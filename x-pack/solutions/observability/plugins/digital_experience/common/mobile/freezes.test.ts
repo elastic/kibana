@@ -5,35 +5,86 @@
  * 2.0.
  */
 
-import { mobilePanelQuery } from './filters';
-import { withFreezeSeries } from './freezes';
+import { completeDaysOf, isCompleteDay, reportedFreezeSessions } from './freezes';
 
-const normalized = (text: string) => text.replace(/\s+/g, ' ');
+describe('reportedFreezeSessions', () => {
+  const row = {
+    sessions: 500,
+    android_sessions: 300,
+    ios_sessions: 200,
+    anr_sessions: 6,
+    hang_sessions: 4,
+  };
 
-const printed = () =>
-  normalized(
-    withFreezeSeries(mobilePanelQuery({ serviceName: 'shop-mobile' }), {
-      value: 1,
-      unit: 'd',
-    }).print('basic')
-  );
-
-describe('withFreezeSeries', () => {
-  it('keeps the ANRs and hangs only, their kind read once as a string', () => {
-    // As a string, so a stream that maps the kind as another type doesn't fail the whole query
-    expect(printed()).toContain(
-      '| EVAL kind = TO_STRING(`attributes.elastic.error.kind`) | WHERE kind IN ("anr", "hang") |'
-    );
+  it('counts every session when both kinds are reported', () => {
+    expect(reportedFreezeSessions(row, { anr: true, hang: true })).toEqual({
+      sessions: 500,
+      freezeSessions: 10,
+    });
   });
 
-  it('counts the freezes per bucket and kind, sorted and capped', () => {
-    // `@timestamp` by name, so a user who can read no logs gets no rows instead of an error
-    expect(printed()).toContain(
-      '| STATS freezes = COUNT(*) BY bucket = BUCKET(@timestamp, 1 day), kind | SORT bucket ASC | LIMIT 10000'
-    );
+  it("leaves out a platform whose SDK hasn't reported its freezes", () => {
+    expect(reportedFreezeSessions(row, { anr: true, hang: false })).toEqual({
+      sessions: 300,
+      freezeSessions: 6,
+    });
+    expect(reportedFreezeSessions(row, { anr: false, hang: true })).toEqual({
+      sessions: 200,
+      freezeSessions: 4,
+    });
+    expect(reportedFreezeSessions(row, { anr: false, hang: false })).toEqual({
+      sessions: 0,
+      freezeSessions: 0,
+    });
   });
 
-  it("doesn't read the crash events: a freeze isn't a crash", () => {
-    expect(printed()).not.toContain('app.crash');
+  it('counts the columns ES|QL drops as none', () => {
+    expect(reportedFreezeSessions({ sessions: 120 }, { anr: true, hang: true })).toEqual({
+      sessions: 120,
+      freezeSessions: 0,
+    });
+  });
+});
+
+describe('isCompleteDay', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('keeps the days whole in the range, not those either edge cuts', () => {
+    const start = 40 * DAY + DAY / 2;
+    const days = completeDaysOf(start, start + 3 * DAY, 'UTC');
+
+    expect(isCompleteDay(40 * DAY, days)).toBe(false);
+    expect(isCompleteDay(41 * DAY, days)).toBe(true);
+    expect(isCompleteDay(42 * DAY, days)).toBe(true);
+    expect(isCompleteDay(43 * DAY, days)).toBe(false);
+  });
+
+  it('keeps the last day whole when it ends at the range end', () => {
+    const days = completeDaysOf(40 * DAY, 43 * DAY, 'UTC');
+
+    expect(isCompleteDay(42 * DAY, days)).toBe(true);
+    expect(isCompleteDay(43 * DAY, days)).toBe(false);
+  });
+
+  it('follows the local days, 23 or 25 hours long when the clocks change', () => {
+    // New York springs forward on 2026-03-08 and falls back on 2026-11-01
+    const springDay = Date.parse('2026-03-08T00:00:00-05:00');
+    const springEnd = Date.parse('2026-03-09T00:00:00-04:00');
+    const fallDay = Date.parse('2026-11-01T00:00:00-04:00');
+    const fallEnd = Date.parse('2026-11-02T00:00:00-05:00');
+
+    expect(isCompleteDay(springDay, completeDaysOf(springDay, springEnd, 'America/New_York'))).toBe(
+      true
+    );
+    expect(isCompleteDay(fallDay, completeDaysOf(fallDay, fallEnd - 1, 'America/New_York'))).toBe(
+      false
+    );
+    expect(isCompleteDay(fallDay, completeDaysOf(fallDay, fallEnd, 'America/New_York'))).toBe(true);
+  });
+
+  it('takes a UTC offset as the time zone', () => {
+    const day = Date.parse('2026-03-08T00:00:00+05:30');
+
+    expect(completeDaysOf(day, day + DAY + 1, '+05:30')).toEqual({ start: day, end: day + DAY });
   });
 });

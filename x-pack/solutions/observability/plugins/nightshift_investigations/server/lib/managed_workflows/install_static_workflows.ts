@@ -22,12 +22,11 @@ const ALWAYS_INSTALLED_WORKFLOW_IDS = [
   NIGHTSHIFT_ONLINE_EVALS_WORKFLOW_ID,
   NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW_ID,
   NIGHTSHIFT_AUTO_SETUP_WORKFLOW_ID,
-] as const;
-// Installed with Wiki, Memory, or decision trees.
-const KNOWLEDGE_WORKFLOW_IDS = [
-  NIGHTSHIFT_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW_ID,
+  // Hosts alert-outcome tracking, which is toggled dynamically via feature flag at runtime.
   NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID,
 ] as const;
+// Installed with Wiki, Memory, or decision trees.
+const KNOWLEDGE_WORKFLOW_IDS = [NIGHTSHIFT_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW_ID] as const;
 const DECISION_TREE_WORKFLOW_IDS = [NIGHTSHIFT_DECISION_TREE_HYDRATE_WORKFLOW_ID] as const;
 
 /**

@@ -124,7 +124,7 @@ const dashboardCreateRequestExamples = {
               '\n' +
               '&nbsp;\n' +
               '\n' +
-              'Created with the [Dashboards API](https://www.elastic.co/docs/api/doc/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:\n' +
+              'Created with the [Dashboards API](https://www.elastic.co/docs/api/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:\n' +
               '- This markdown panel\n' +
               '- 2 metrics, showing request count and average response size\n' +
               '- A line chart based on an ES|QL query\n' +
@@ -244,6 +244,7 @@ const dashboardCreateRequestExamples = {
             values_source: ControlValuesSource.FIELD,
             use_global_filters: true,
             ignore_validations: false,
+            required: false,
             exclude: false,
             exists_selected: false,
             run_past_timeout: false,
@@ -1042,7 +1043,7 @@ const dashboardUpdateResponseExamples = {
                 '\n' +
                 '&nbsp;\n' +
                 '\n' +
-                'Created with the [Dashboards API](https://www.elastic.co/docs/api/doc/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:\n' +
+                'Created with the [Dashboards API](https://www.elastic.co/docs/api/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:\n' +
                 '- This markdown panel\n' +
                 '- 2 metrics, showing request count and average response size\n' +
                 '- A line chart based on an ES|QL query\n' +

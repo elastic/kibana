@@ -1269,6 +1269,12 @@
                 "nullable": true,
                 "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
                 "type": "string"
+              },
+              "lastUsedDateTime": {
+                "format": "date-time",
+                "nullable": true,
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
               }
             },
             "required": [
@@ -6790,6 +6796,13 @@
             "#microsoft.graph.group": "#/components/schemas/microsoft.graph.group",
             "#microsoft.graph.groupLifecyclePolicy": "#/components/schemas/microsoft.graph.groupLifecyclePolicy",
             "#microsoft.graph.groupSetting": "#/components/schemas/microsoft.graph.groupSetting",
+            "#microsoft.graph.identityGovernance.complianceIssue": "#/components/schemas/microsoft.graph.identityGovernance.complianceIssue",
+            "#microsoft.graph.identityGovernance.identityLifecycle": "#/components/schemas/microsoft.graph.identityGovernance.identityLifecycle",
+            "#microsoft.graph.identityGovernance.lifecyclePolicy": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicy",
+            "#microsoft.graph.identityGovernance.lifecyclePolicyReport": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicyReport",
+            "#microsoft.graph.identityGovernance.lifecyclePolicyRule": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicyRule",
+            "#microsoft.graph.identityGovernance.lifecyclePolicySubjectReport": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicySubjectReport",
+            "#microsoft.graph.identityGovernance.userIdentityLifecycle": "#/components/schemas/microsoft.graph.identityGovernance.userIdentityLifecycle",
             "#microsoft.graph.inferenceClassification": "#/components/schemas/microsoft.graph.inferenceClassification",
             "#microsoft.graph.inferenceClassificationOverride": "#/components/schemas/microsoft.graph.inferenceClassificationOverride",
             "#microsoft.graph.itemActivity": "#/components/schemas/microsoft.graph.itemActivity",
@@ -6864,6 +6877,7 @@
             "#microsoft.graph.printerBase": "#/components/schemas/microsoft.graph.printerBase",
             "#microsoft.graph.printerShare": "#/components/schemas/microsoft.graph.printerShare",
             "#microsoft.graph.profilePhoto": "#/components/schemas/microsoft.graph.profilePhoto",
+            "#microsoft.graph.pullPrintPrinter": "#/components/schemas/microsoft.graph.pullPrintPrinter",
             "#microsoft.graph.resourceAccountKeyAuthenticationMethod": "#/components/schemas/microsoft.graph.resourceAccountKeyAuthenticationMethod",
             "#microsoft.graph.resourceSpecificPermissionGrant": "#/components/schemas/microsoft.graph.resourceSpecificPermissionGrant",
             "#microsoft.graph.richLongRunningOperation": "#/components/schemas/microsoft.graph.richLongRunningOperation",
@@ -8430,6 +8444,690 @@
         ],
         "title": "identity",
         "type": "object"
+      },
+      "microsoft.graph.identityGovernance.complianceIssue": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.entity"
+          },
+          {
+            "discriminator": {
+              "propertyName": "@odata.type"
+            },
+            "properties": {
+              "@odata.type": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "governingPolicyReferenceId": {
+                "type": "string"
+              },
+              "issueCode": {
+                "type": "string"
+              },
+              "ruleType": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "complianceIssue",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.identityGovernance.complianceState": {
+        "enum": [
+          "compliant",
+          "warning",
+          "warningNotify",
+          "nonCompliant",
+          "unknownFutureValue"
+        ],
+        "title": "complianceState",
+        "type": "string"
+      },
+      "microsoft.graph.identityGovernance.identityLifecycle": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.entity"
+          },
+          {
+            "discriminator": {
+              "mapping": {
+                "#microsoft.graph.identityGovernance.userIdentityLifecycle": "#/components/schemas/microsoft.graph.identityGovernance.userIdentityLifecycle"
+              },
+              "propertyName": "@odata.type"
+            },
+            "properties": {
+              "@odata.type": {
+                "type": "string"
+              },
+              "complianceIssues": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.identityGovernance.complianceIssue"
+                },
+                "type": "array"
+              },
+              "effectiveGoverningPolicy": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicy"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "lastAttestationDateTime": {
+                "format": "date-time",
+                "nullable": true,
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "identityLifecycle",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicy": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.entity"
+          },
+          {
+            "discriminator": {
+              "propertyName": "@odata.type"
+            },
+            "properties": {
+              "@odata.type": {
+                "type": "string"
+              },
+              "createdBy": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.directoryObject"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "createdDateTime": {
+                "format": "date-time",
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              },
+              "description": {
+                "nullable": true,
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "enforcementAction": {
+                "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicyEnforcementAction"
+              },
+              "gracePeriodInDays": {
+                "format": "int32",
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "nullable": true,
+                "type": "number"
+              },
+              "isEnabled": {
+                "type": "boolean"
+              },
+              "lastModifiedBy": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.directoryObject"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "lastModifiedDateTime": {
+                "format": "date-time",
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              },
+              "notificationSchedule": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicyNotificationSettings"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "policySource": {
+                "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicySource"
+              },
+              "report": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicyReport"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "rules": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicyRule"
+                },
+                "type": "array"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.subjectSet"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "versionNumber": {
+                "format": "int32",
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "number"
+              },
+              "versions": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicy"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "lifecyclePolicy",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicyComplianceStatus": {
+        "enum": [
+          "notEvaluated",
+          "compliant",
+          "nonCompliant",
+          "unknownFutureValue"
+        ],
+        "title": "lifecyclePolicyComplianceStatus",
+        "type": "string"
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicyEnforcementAction": {
+        "discriminator": {
+          "propertyName": "@odata.type"
+        },
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "lifecyclePolicyEnforcementAction",
+        "type": "object"
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicyEnforcementActionState": {
+        "enum": [
+          "none",
+          "warningStateEnabled",
+          "nonComplianceNotificationSent",
+          "firstNotificationSent",
+          "secondNotificationSent",
+          "finalNotificationSent",
+          "disabled",
+          "deleted",
+          "complianceRestored",
+          "unknownFutureValue"
+        ],
+        "title": "lifecyclePolicyEnforcementActionState",
+        "type": "string"
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicyEnforcementStatus": {
+        "enum": [
+          "notRequired",
+          "notStarted",
+          "processing",
+          "waiting",
+          "actionDue",
+          "complete",
+          "unknown",
+          "unknownFutureValue"
+        ],
+        "title": "lifecyclePolicyEnforcementStatus",
+        "type": "string"
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicyNextEnforcementAction": {
+        "enum": [
+          "nonComplianceNotification",
+          "firstNotification",
+          "secondNotification",
+          "finalNotification",
+          "disable",
+          "disableNotification",
+          "delete",
+          "unknownFutureValue"
+        ],
+        "title": "lifecyclePolicyNextEnforcementAction",
+        "type": "string"
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicyNotificationSettings": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "additionalFallbackRecipients": {
+            "items": {
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "offsetsAfterNonComplianceInDays": {
+            "items": {
+              "format": "int32",
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "nullable": true,
+              "type": "number"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "lifecyclePolicyNotificationSettings",
+        "type": "object"
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicyReference": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "number"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "lifecyclePolicyReference",
+        "type": "object"
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicyRelationship": {
+        "enum": [
+          "effective",
+          "inScopeButIneffective",
+          "pending",
+          "unknownFutureValue"
+        ],
+        "title": "lifecyclePolicyRelationship",
+        "type": "string"
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicyReport": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.entity"
+          },
+          {
+            "properties": {
+              "@odata.type": {
+                "type": "string"
+              },
+              "policyVersion": {
+                "format": "int32",
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "number"
+              },
+              "scopeProcessing": {
+                "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicyScopeProcessing"
+              },
+              "subjects": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicySubjectReport"
+                },
+                "type": "array"
+              },
+              "subjectsInScopeCount": {
+                "format": "int32",
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "number"
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "lifecyclePolicyReport",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicyRule": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.entity"
+          },
+          {
+            "discriminator": {
+              "propertyName": "@odata.type"
+            },
+            "properties": {
+              "@odata.type": {
+                "type": "string"
+              },
+              "gracePeriodInDays": {
+                "format": "int32",
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "nullable": true,
+                "type": "number"
+              },
+              "isEnabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "lifecyclePolicyRule",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicyScopeProcessing": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "currentStartedDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "currentStatus": {
+            "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicyScopeProcessingStatus"
+          },
+          "lastSuccessfulProcessingDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "latestAttempt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicyScopeProcessingAttempt"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "lifecyclePolicyScopeProcessing",
+        "type": "object"
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicyScopeProcessingAttempt": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "completedDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.publicError"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "startedDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicyScopeProcessingAttemptStatus"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "lifecyclePolicyScopeProcessingAttempt",
+        "type": "object"
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicyScopeProcessingAttemptStatus": {
+        "enum": [
+          "notStarted",
+          "evaluating",
+          "processing",
+          "completed",
+          "failed",
+          "timedOut",
+          "invalidScope",
+          "unknownFutureValue"
+        ],
+        "title": "lifecyclePolicyScopeProcessingAttemptStatus",
+        "type": "string"
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicyScopeProcessingStatus": {
+        "enum": [
+          "idle",
+          "notStarted",
+          "evaluating",
+          "processing",
+          "unknownFutureValue"
+        ],
+        "title": "lifecyclePolicyScopeProcessingStatus",
+        "type": "string"
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicySource": {
+        "enum": [
+          "userCreated",
+          "systemDefault",
+          "unknownFutureValue"
+        ],
+        "title": "lifecyclePolicySource",
+        "type": "string"
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicySubjectCompliance": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "evaluatedDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicyComplianceStatus"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "lifecyclePolicySubjectCompliance",
+        "type": "object"
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicySubjectEnforcement": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "isLocked": {
+            "type": "boolean"
+          },
+          "isTerminal": {
+            "type": "boolean"
+          },
+          "lastAction": {
+            "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicyEnforcementActionState"
+          },
+          "lastActionDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "nextAction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicyNextEnforcementAction"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "nextActionDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicyEnforcementStatus"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "lifecyclePolicySubjectEnforcement",
+        "type": "object"
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicySubjectReference": {
+        "discriminator": {
+          "propertyName": "@odata.type"
+        },
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "lifecyclePolicySubjectReference",
+        "type": "object"
+      },
+      "microsoft.graph.identityGovernance.lifecyclePolicySubjectReport": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.entity"
+          },
+          {
+            "properties": {
+              "@odata.type": {
+                "type": "string"
+              },
+              "compliance": {
+                "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicySubjectCompliance"
+              },
+              "effectivePolicy": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicyReference"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "enforcement": {
+                "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicySubjectEnforcement"
+              },
+              "relationship": {
+                "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicyRelationship"
+              },
+              "subject": {
+                "$ref": "#/components/schemas/microsoft.graph.identityGovernance.lifecyclePolicySubjectReference"
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "lifecyclePolicySubjectReport",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.identityGovernance.userIdentityLifecycle": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.identityGovernance.identityLifecycle"
+          },
+          {
+            "properties": {
+              "@odata.type": {
+                "default": "#microsoft.graph.identityGovernance.userIdentityLifecycle",
+                "type": "string"
+              },
+              "complianceState": {
+                "$ref": "#/components/schemas/microsoft.graph.identityGovernance.complianceState"
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "userIdentityLifecycle",
+            "type": "object"
+          }
+        ]
       },
       "microsoft.graph.identitySet": {
         "discriminator": {
@@ -15420,6 +16118,12 @@
                 "nullable": true,
                 "type": "string"
               },
+              "releasedDateTime": {
+                "format": "date-time",
+                "nullable": true,
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              },
               "status": {
                 "$ref": "#/components/schemas/microsoft.graph.printJobStatus"
               },
@@ -15616,6 +16320,18 @@
           "unknownFutureValue"
         ],
         "title": "printJobProcessingState",
+        "type": "string"
+      },
+      "microsoft.graph.printJobReleaseMethods": {
+        "enum": [
+          "none",
+          "unknown",
+          "badge",
+          "biometrics",
+          "usernamePassword",
+          "unknownFutureValue"
+        ],
+        "title": "printJobReleaseMethods",
         "type": "string"
       },
       "microsoft.graph.printJobStateDetail": {
@@ -15892,6 +16608,15 @@
                 "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
                 "type": "string"
               },
+              "printerProvidedReleaseSupport": {
+                "$ref": "#/components/schemas/microsoft.graph.printerProvidedReleaseSupport"
+              },
+              "pullPrintPrinters": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.pullPrintPrinter"
+                },
+                "type": "array"
+              },
               "registeredDateTime": {
                 "format": "date-time",
                 "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
@@ -15927,7 +16652,8 @@
             "discriminator": {
               "mapping": {
                 "#microsoft.graph.printer": "#/components/schemas/microsoft.graph.printer",
-                "#microsoft.graph.printerShare": "#/components/schemas/microsoft.graph.printerShare"
+                "#microsoft.graph.printerShare": "#/components/schemas/microsoft.graph.printerShare",
+                "#microsoft.graph.pullPrintPrinter": "#/components/schemas/microsoft.graph.pullPrintPrinter"
               },
               "propertyName": "@odata.type"
             },
@@ -17363,6 +18089,24 @@
         "title": "printerProcessingStateDetail",
         "type": "string"
       },
+      "microsoft.graph.printerProvidedReleaseSupport": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "isPullPrintEnabled": {
+            "type": "boolean"
+          },
+          "jobReleaseMethods": {
+            "$ref": "#/components/schemas/microsoft.graph.printJobReleaseMethods"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "printerProvidedReleaseSupport",
+        "type": "object"
+      },
       "microsoft.graph.printerShare": {
         "allOf": [
           {
@@ -17394,10 +18138,24 @@
                 "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
                 "type": "string"
               },
+              "holdJobsForSecureRelease": {
+                "type": "boolean"
+              },
               "printer": {
                 "anyOf": [
                   {
                     "$ref": "#/components/schemas/microsoft.graph.printer"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "pullPrintPrinter": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.pullPrintPrinter"
                   },
                   {
                     "nullable": true,
@@ -17795,6 +18553,46 @@
         ],
         "title": "publicationFacet",
         "type": "object"
+      },
+      "microsoft.graph.pullPrintPrinter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.printerBase"
+          },
+          {
+            "properties": {
+              "@odata.type": {
+                "default": "#microsoft.graph.pullPrintPrinter",
+                "type": "string"
+              },
+              "includeAllPrinters": {
+                "type": "boolean"
+              },
+              "printers": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.printer"
+                },
+                "type": "array"
+              },
+              "registeredDateTime": {
+                "format": "date-time",
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              },
+              "shares": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.printerShare"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "pullPrintPrinter",
+            "type": "object"
+          }
+        ]
       },
       "microsoft.graph.quota": {
         "properties": {
@@ -20426,6 +21224,21 @@
             "type": "object"
           }
         ]
+      },
+      "microsoft.graph.subjectSet": {
+        "discriminator": {
+          "propertyName": "@odata.type"
+        },
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "subjectSet",
+        "type": "object"
       },
       "microsoft.graph.subscription": {
         "allOf": [
@@ -23853,6 +24666,17 @@
                   "$ref": "#/components/schemas/microsoft.graph.licenseDetails"
                 },
                 "type": "array"
+              },
+              "lifecycle": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.identityGovernance.userIdentityLifecycle"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
               },
               "mail": {
                 "nullable": true,

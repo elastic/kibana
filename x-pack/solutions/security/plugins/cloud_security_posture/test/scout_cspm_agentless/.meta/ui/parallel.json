@@ -1,5 +1,5 @@
 {
-  "sha1": "06790db55a4c7ad51a58f6f0776c838a199af404",
+  "sha1": "61fc60aa9680fa688f5a7c1eaa78e3ba41151ceb",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -11,8 +11,8 @@
       "tags": [],
       "location": {
         "file": "x-pack/solutions/security/plugins/cloud_security_posture/test/scout_cspm_agentless/ui/parallel_tests/global.setup.ts",
-        "line": 5,
-        "column": 1
+        "line": 16,
+        "column": 16
       }
     },
     {
@@ -43,8 +43,24 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/cloud_security_posture/test/scout_cspm_agentless/ui/parallel_tests/cloud_connectors/create_cloud_connector.spec.ts",
-        "line": 97,
+        "line": 100,
         "column": 9
+      }
+    },
+    {
+      "id": "84dbf53c12d7ac8-ff849b0aa660ff7",
+      "title": "Cloud Connectors - Edit a policy saved with a connector AWS CSPM - the edit page shows the saved connector in the CSPM form",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/cloud_security_posture/test/scout_cspm_agentless/ui/parallel_tests/cloud_connectors/edit_cloud_connector.spec.ts",
+        "line": 53,
+        "column": 35
       }
     },
     {

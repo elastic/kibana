@@ -105,6 +105,48 @@ triggers:
         required: false
         description: "Root workflow trigger type propagated by a managed driver."
 steps:
+  # Ahead of the budget, so a source that cannot be sampled takes no unit.
+  - name: check_source
+    type: kibana.request
+    if: '${{ inputs.skipFeatures == false and inputs.sourceType != "metrics" }}'
+    with:
+      method: GET
+      path: '/s/{{ workflow.spaceId }}/internal/streams/{{ inputs.sourceId }}/onboarding/_can_onboard'
+      headers:
+        x-elastic-internal-origin: 'kibana'
+        x-nightshift-source-revision: "{{ inputs.sourceRevision }}"
+    timeout: '20s'
+    on-failure:
+      continue: true
+
+  - name: exit_if_cannot_onboard
+    type: if
+    condition: '${{ steps.check_source.output.canOnboard == false }}'
+    steps:
+      # Cancelled, not failed: the query has to be fixed, nothing broke.
+      - name: output_cannot_onboard
+        type: workflow.output
+        status: cancelled
+        with:
+          sourceId: '${{ inputs.sourceId }}'
+          featuresSkipped: true
+          featuresConnectorUsed: ''
+          discoveredFeatures: []
+          featuresTokensUsed: { prompt: 0, completion: 0, total: 0 }
+          queriesSkipped: true
+          queriesConnectorUsed: ''
+          persistedQueries: []
+          queriesTokensUsed: { prompt: 0, completion: 0, total: 0 }
+          metricsEntitiesCount: 0
+          metricsEntitiesUncoveredDatasetsCount: 0
+          metricsEntitiesExcludedSkipped: 0
+          metricsEntitiesDroppedOverflow: 0
+          metricsEntitiesHandled: false
+          metricsEntitiesSkipReason: ''
+          keepAliveRefreshed: 0
+          reason: '{{ steps.check_source.output.code }}'
+          detail: '{{ steps.check_source.output.reason }}'
+
   # Metrics sources are gated later, only when they fall back to the LLM path.
   - name: check_budget
     type: kibana.request

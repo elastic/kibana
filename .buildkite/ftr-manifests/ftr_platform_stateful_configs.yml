@@ -112,7 +112,6 @@ enabled:
   - src/platform/test/server_integration/http/ssl_with_p12/config.js
   - src/platform/test/server_integration/http/ssl/config.js
   - src/platform/test/ui_capabilities/newsfeed_err/config.ts
-  - x-pack/platform/test/accessibility/apps/group1/config.ts
   - x-pack/platform/test/accessibility/apps/group2/config.ts
   - x-pack/platform/test/accessibility/apps/group3/config.ts
   - x-pack/platform/test/localization/config.ja_jp.ts
@@ -182,7 +181,6 @@ enabled:
   - x-pack/platform/test/fleet_api_integration/config.iac_provisioner.ts
   - x-pack/platform/test/fleet_functional/config.ts
   - x-pack/platform/test/fleet_tasks/config.ts
-  - x-pack/platform/test/ftr_apis/security_and_spaces/config.ts
   - x-pack/platform/test/functional_basic/apps/ml/permissions/config.ts
   - x-pack/platform/test/functional_cors/config.ts
   - x-pack/platform/test/functional_embedded/config.ts
@@ -232,7 +230,6 @@ enabled:
   - x-pack/platform/test/functional/apps/monitoring/config.group2.ts
   - x-pack/platform/test/functional/apps/reporting_management/config.ts
   - x-pack/platform/test/functional/apps/security/cookie_login/config.ts
-  - x-pack/platform/test/functional/apps/status_page/config.ts
   - x-pack/platform/test/functional/apps/visualize/config.ts
   - x-pack/platform/test/functional/config_security_basic.ts
   - x-pack/platform/test/functional/config.ccs.ts
@@ -284,7 +281,6 @@ enabled:
   - x-pack/platform/test/spaces_api_integration/security_and_spaces/config_trial.ts
   - x-pack/platform/test/spaces_api_integration/spaces_only/config.ts
   - x-pack/platform/test/spaces_api_integration/access_control_objects/config.ts
-  - x-pack/platform/test/spaces_api_integration/access_control_objects/feature_disabled.config.ts
   - x-pack/platform/test/ui_capabilities/security_and_spaces/config.ts
   - x-pack/platform/test/ui_capabilities/spaces_only/config.ts
   - x-pack/platform/test/usage_collection/config.ts

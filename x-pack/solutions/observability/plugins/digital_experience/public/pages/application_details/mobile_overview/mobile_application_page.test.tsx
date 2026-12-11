@@ -6,19 +6,26 @@
  */
 
 import React from 'react';
-import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
+import type { SessionsStatus } from '../../../../common/sessions';
+import { useSessionsStatus } from '../../../application/sessions_status_provider';
+import { useApiClient } from '../../../hooks/use_api_client';
 import { useRouteBreadcrumb } from '../../../breadcrumbs/use_route_breadcrumb';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useShareAction } from '../../../hooks/use_share_action';
+import { useEnvironment } from '../../../hooks/use_environment';
+import { useQueryParam } from '../../../hooks/use_query_param';
+import { useCreateAlertMenuItem } from '../../alerts/use_create_alert_menu_item';
 import { MobileApplicationPage } from './mobile_application_page';
 import { MobileCrashesTab } from '../mobile_crashes/mobile_crashes_tab';
 import { MobileOverview } from './mobile_overview';
 import { useMobileAppStarts } from './performance/use_mobile_app_starts';
 import { useMobileReleases } from './release_health/use_mobile_releases';
+import { useMobileCrashRate } from './stability/use_mobile_crash_rate';
 import { useMobileFreezes } from './stability/use_mobile_freezes';
 import { useMobileDiscoverHref } from './use_mobile_discover_href';
 import { useMobileKpis } from './use_mobile_kpis';
@@ -35,9 +42,18 @@ jest.mock('../../../hooks/use_applications_href', () => ({
 }));
 jest.mock('../../../hooks/use_application_links');
 jest.mock('../../../hooks/use_share_action');
+jest.mock('../../../hooks/use_environment');
+jest.mock('../../../hooks/use_query_param');
+jest.mock('../../alerts/use_create_alert_menu_item');
+jest.mock('../../alerts/alerts_tab', () => ({
+  AlertsTab: () => <div data-test-subj="alertsTab" />,
+}));
 jest.mock('./use_mobile_discover_href');
 jest.mock('./use_mobile_kpis');
+jest.mock('../../../application/sessions_status_provider');
+jest.mock('../../../hooks/use_api_client');
 jest.mock('./release_health/use_mobile_releases');
+jest.mock('./stability/use_mobile_crash_rate');
 jest.mock('./performance/use_mobile_app_starts');
 jest.mock('./stability/use_mobile_freezes');
 jest.mock('./mobile_overview', () => ({
@@ -65,6 +81,9 @@ const KPIS_STATE: MobileKpisState = {
     isPartial: false,
     sessions: { value: 4, previous: 2, delta: 2 },
     users: { value: 3, previous: 3, delta: 0 },
+    crashRate: { value: 0, previous: 0, delta: 0 },
+    crashFreeSessions: { value: 1, previous: 1, delta: 0 },
+    crashFreeUsers: { value: 1, previous: 1, delta: 0 },
     errorRate: { value: 0.25, previous: null, delta: null },
     coldStart: { value: 1800, previous: 1500, delta: 300, count: 42, previousCount: 30 },
     warmStart: { value: 400, previous: null, delta: null, count: 2, previousCount: 0 },
@@ -89,12 +108,22 @@ beforeEach(() => {
     reportsHref: '/reports-href',
     frustrationHref: '/frustration-href',
     crashesHref: '/crashes-href',
+    alertsHref: '/alerts-href',
     scorecardReportHref: '/scorecard-href',
     sessionsHref: () => '/sessions-href',
     sessionHref: () => '/session-href',
   });
   jest.mocked(useMobileDiscoverHref).mockReturnValue(DISCOVER_HREF);
   jest.mocked(useMobileKpis).mockReturnValue(KPIS_STATE);
+  jest
+    .mocked(useEnvironment)
+    .mockReturnValue({ environment: 'production', setEnvironment: jest.fn() });
+  jest.mocked(useQueryParam).mockImplementation((name) => ({
+    value: ({ osName: 'Android', release: '1.0.0' } as Record<string, string>)[name],
+    setValue: jest.fn(),
+  }));
+  jest.mocked(useCreateAlertMenuItem).mockReturnValue(undefined);
+  jest.mocked(useSessionsStatus).mockReturnValue({} as ReturnType<typeof useSessionsStatus>);
 });
 
 describe('MobileApplicationPage', () => {
@@ -230,10 +259,107 @@ describe('MobileApplicationPage', () => {
     expect(useMobileAppStarts).not.toHaveBeenCalled();
   });
 
-  it('runs no release health, freezes or app starts query on the Crashes tab', () => {
+  it.each(['overview', 'crashes'] as const)(
+    'prefills the header Create alert with the crash-free sessions of the %s filters',
+    (tab) => {
+      render(<MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />);
+
+      expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith({
+        serviceName: 'shop-mobile',
+        isMobile: true,
+        templateId: 'mobile_crash_free_sessions',
+        environment: 'production',
+        osName: 'Android',
+        release: '1.0.0',
+      });
+    }
+  );
+
+  it('has no header Create alert on the Alerts tab', () => {
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="alerts" />);
+
+    expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('sets the mobile summaries up once, without a click, when the status says the user can (E5)', async () => {
+    const actual = jest.requireActual('../../../application/sessions_status_provider');
+    jest.mocked(useSessionsStatus).mockImplementation(actual.useSessionsStatus);
+    const fetch = jest.fn(async (endpoint: string) =>
+      endpoint.startsWith('POST')
+        ? { installed: true, mobile: { installed: true, rebuilding: true } }
+        : { installed: true, autoEnable: true, mobile: { installed: false, autoEnable: true } }
+    );
+    jest.mocked(useApiClient).mockReturnValue({ fetch } as never);
+
+    render(
+      <actual.SessionsStatusProvider>
+        <MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />
+      </actual.SessionsStatusProvider>
+    );
+
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.filter(
+          ([endpoint]) => endpoint === 'POST /internal/digital_experience/sessions/enable'
+        )
+      ).toHaveLength(1)
+    );
+    // Let the status the enable answered with settle, to see no second one.
+    expect(await screen.findByTestId('mobileOverview')).toBeInTheDocument();
+    expect(
+      fetch.mock.calls.filter(
+        ([endpoint]) => endpoint === 'POST /internal/digital_experience/sessions/enable'
+      )
+    ).toHaveLength(1);
+  });
+
+  describe('mobile summaries', () => {
+    const statusOf = (mobile: Partial<SessionsStatus>) =>
+      ({
+        status: { mobile: { installed: true, rebuilding: false, ...mobile } },
+      }) as ReturnType<typeof useSessionsStatus>;
+
+    it.each([
+      ['overview', 'mobileOverview'],
+      ['crashes', 'mobileCrashesTab'],
+    ] as const)('refreshes and remounts the %s once the summaries are built', (tab, testId) => {
+      const refresh = jest.fn();
+      jest.mocked(useMobileKpis).mockReturnValue({ ...KPIS_STATE, refresh });
+      jest.mocked(useSessionsStatus).mockReturnValue(statusOf({ rebuilding: true }));
+      const { rerender } = render(
+        <MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />
+      );
+      const mounts = jest.mocked(tab === 'overview' ? MobileOverview : MobileCrashesTab).mock.calls
+        .length;
+
+      expect(refresh).not.toHaveBeenCalled();
+      const first = screen.getByTestId(testId);
+
+      jest.mocked(useSessionsStatus).mockReturnValue(statusOf({ rebuilding: false }));
+      rerender(<MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />);
+
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId(testId)).not.toBe(first);
+      expect(
+        jest.mocked(tab === 'overview' ? MobileOverview : MobileCrashesTab).mock.calls.length
+      ).toBeGreaterThan(mounts);
+    });
+
+    it('does not refresh when the summaries were ready from the start', () => {
+      const refresh = jest.fn();
+      jest.mocked(useMobileKpis).mockReturnValue({ ...KPIS_STATE, refresh });
+      jest.mocked(useSessionsStatus).mockReturnValue(statusOf({}));
+      render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);
+
+      expect(refresh).not.toHaveBeenCalled();
+    });
+  });
+
+  it('runs no release health, stability or app starts query on the Crashes tab', () => {
     render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="crashes" />);
 
     expect(useMobileReleases).not.toHaveBeenCalled();
+    expect(useMobileCrashRate).not.toHaveBeenCalled();
     expect(useMobileFreezes).not.toHaveBeenCalled();
     expect(useMobileAppStarts).not.toHaveBeenCalled();
   });

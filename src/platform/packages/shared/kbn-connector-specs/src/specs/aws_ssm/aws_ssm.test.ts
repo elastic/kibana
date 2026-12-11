@@ -97,6 +97,14 @@ describe('AwsSsmConnector', () => {
     expect(input.safeParse(invalidInput).success).toBe(false);
   });
 
+  it('keeps sending a command by tag out of the agent tool set', () => {
+    const workflowOnly = Object.entries(AwsSsmConnector.actions)
+      .filter(([, action]) => !action.isTool)
+      .map(([name]) => name);
+
+    expect(workflowOnly).toEqual(['sendCommandToTargets']);
+  });
+
   it.each([
     ['us-east-1', true],
     ['us-gov-west-1', true],
@@ -233,6 +241,52 @@ describe('AwsSsmConnector', () => {
     });
   });
 
+  describe('sendCommandToTargets', () => {
+    it('sends each tag as a tag: target with the rate controls as strings, and returns the command ID', async () => {
+      mockClient.post.mockResolvedValue({
+        data: {
+          Command: {
+            CommandId: '2b8e7fd1-8a2e-4b8f-9d6a-0123456789ab',
+            MaxConcurrency: '10%',
+            MaxErrors: '0',
+            Status: 'Pending',
+          },
+        },
+      });
+      const { sendCommandToTargets } = AwsSsmConnector.actions;
+      // An unquoted `maxErrors: 0` in workflow YAML arrives as a number.
+      const input = sendCommandToTargets.input.parse({
+        tags: [
+          { key: 'Env', values: ['prod', 'staging'] },
+          { key: 'Role', values: ['web'] },
+        ],
+        maxConcurrency: '10%',
+        maxErrors: 0,
+        documentName: 'AWS-RunShellScript',
+        parameters: { commands: ['uptime'] },
+      });
+
+      const result = await sendCommandToTargets.handler(mockContext, input);
+
+      expect(JSON.parse(mockClient.post.mock.calls[0][1])).toEqual({
+        Targets: [
+          { Key: 'tag:Env', Values: ['prod', 'staging'] },
+          { Key: 'tag:Role', Values: ['web'] },
+        ],
+        MaxConcurrency: '10%',
+        MaxErrors: '0',
+        DocumentName: 'AWS-RunShellScript',
+        Parameters: { commands: ['uptime'] },
+      });
+      expect(result).toMatchObject({
+        commandId: '2b8e7fd1-8a2e-4b8f-9d6a-0123456789ab',
+        maxConcurrency: '10%',
+        maxErrors: '0',
+        status: 'Pending',
+      });
+    });
+  });
+
   describe('getCommandInvocation', () => {
     it('returns the output, and no end time while the command runs', async () => {
       mockClient.post.mockResolvedValue({
@@ -323,13 +377,15 @@ describe('AwsSsmConnector', () => {
   });
 
   describe('listCommands', () => {
-    it('sends lowercase key/value filters, and returns the parameters each command ran with', async () => {
+    it('sends lowercase key/value filters, and returns the parameters and targets each command ran with', async () => {
       mockClient.post.mockResolvedValue({
         data: {
           Commands: [
             {
               CommandId: '2b8e7fd1-8a2e-4b8f-9d6a-0123456789ab',
               Parameters: { commands: ['uptime'] },
+              InstanceIds: [],
+              Targets: [{ Key: 'tag:Env', Values: ['prod'] }],
               RequestedDateTime: 1700000000.5,
             },
           ],
@@ -354,10 +410,65 @@ describe('AwsSsmConnector', () => {
           expect.objectContaining({
             commandId: '2b8e7fd1-8a2e-4b8f-9d6a-0123456789ab',
             parameters: { commands: ['uptime'] },
+            targets: [{ key: 'tag:Env', values: ['prod'] }],
             requestedDateTime: '2023-11-14T22:13:20.500Z',
           }),
         ],
         nextToken: null,
+      });
+    });
+  });
+
+  describe('listCommandInvocations', () => {
+    it('sends lowercase key/value filters, and reports which nodes have finished', async () => {
+      mockClient.post.mockResolvedValue({
+        data: {
+          CommandInvocations: [
+            {
+              InstanceId: 'i-1234567890abcdef0',
+              Status: 'Success',
+              RequestedDateTime: 1700000000.5,
+            },
+            { InstanceId: 'i-0fedcba9876543210', Status: 'InProgress' },
+          ],
+          NextToken: 'next',
+        },
+      });
+
+      const result = await AwsSsmConnector.actions.listCommandInvocations.handler(mockContext, {
+        commandId: '2b8e7fd1-8a2e-4b8f-9d6a-0123456789ab',
+        status: 'Failed',
+        invokedBefore: '2026-11-01T00:00:00Z',
+      });
+
+      expect(mockClient.post).toHaveBeenCalledWith(
+        'https://ssm.us-east-1.amazonaws.com/',
+        JSON.stringify({
+          CommandId: '2b8e7fd1-8a2e-4b8f-9d6a-0123456789ab',
+          Filters: [
+            { key: 'Status', value: 'Failed' },
+            { key: 'InvokedBefore', value: '2026-11-01T00:00:00Z' },
+          ],
+        }),
+        expect.objectContaining({
+          headers: expect.objectContaining({ 'X-Amz-Target': 'AmazonSSM.ListCommandInvocations' }),
+        })
+      );
+      expect(result).toEqual({
+        invocations: [
+          expect.objectContaining({
+            instanceId: 'i-1234567890abcdef0',
+            status: 'Success',
+            isFinished: true,
+            requestedDateTime: '2023-11-14T22:13:20.500Z',
+          }),
+          expect.objectContaining({
+            instanceId: 'i-0fedcba9876543210',
+            status: 'InProgress',
+            isFinished: false,
+          }),
+        ],
+        nextToken: 'next',
       });
     });
   });
@@ -392,7 +503,6 @@ describe('AwsSsmConnector', () => {
       expect(plain).toMatchObject({ type: 'String', value: 'db.internal' });
     });
   });
-
   describe('putParameter', () => {
     it('overwrites a parameter that does not exist yet, sending the type and overwrite flag', async () => {
       mockClient.post

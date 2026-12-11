@@ -192,6 +192,14 @@ describe('IacKeyCheck', () => {
       expect(onValidityChange).toHaveBeenCalledWith(false);
     });
 
+    it('says the update is available, not required, when the host saves whatever the check says', async () => {
+      mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+
+      renderWithIntl(<IacKeyCheck {...defaultProps} isUpdateOptional />);
+
+      expect(await screen.findByText('CloudFormation stack update available')).toBeInTheDocument();
+    });
+
     it('renders the callout on no_key and blocks, like a mismatch', async () => {
       // A missing key means the deployed template is not known to cover the selection.
       mockVerifyResult({ matches: false, reason: 'no_key', integrations: [] });
@@ -231,6 +239,67 @@ describe('IacKeyCheck', () => {
       ).not.toBeInTheDocument();
       // data is undefined → isBlocking is false → fail-open → onValidityChange(true)
       expect(onValidityChange).toHaveBeenCalledWith(true);
+    });
+  });
+
+  // Toggling an input remounts the check with a new query key. Until the new verdict lands, the
+  // identity's last callout stays in place instead of disappearing and coming back.
+  describe('while the check for a new input set is pending', () => {
+    const pending = () =>
+      mockUseVerifyIacKey.mockReturnValue({
+        data: undefined,
+        isInitialLoading: true,
+      } as unknown as ReturnType<typeof useVerifyIacKey>);
+    const otherSet = [
+      { name: 'aws', policyTemplates: [{ name: 'billing', enabledInputs: ['aws/metrics'] }] },
+    ];
+    const mismatch = {
+      matches: false,
+      reason: 'key_mismatch',
+      outcome: 'key_mismatch',
+      integrations: [],
+      deploymentId: STACK_ARN,
+    };
+
+    it("keeps showing the identity's last callout, without an Update to press", () => {
+      queryClient.setQueryData(
+        ['cloud-connector-verify-iac-key', 'connector-1', otherSet, undefined],
+        mismatch
+      );
+      pending();
+
+      renderWithIntl(<IacKeyCheck {...defaultProps} />);
+
+      expect(
+        screen.getByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.CALLOUT)
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.UPDATE_STACK_BUTTON)
+      ).toBeNull();
+    });
+
+    it('shows nothing when the last verdict for the identity matched', () => {
+      queryClient.setQueryData(
+        ['cloud-connector-verify-iac-key', 'connector-1', otherSet, undefined],
+        { ...mismatch, matches: true, reason: undefined, outcome: 'match' }
+      );
+      pending();
+
+      renderWithIntl(<IacKeyCheck {...defaultProps} />);
+
+      expect(screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.CALLOUT)).toBeNull();
+    });
+
+    it("never shows another identity's callout", () => {
+      queryClient.setQueryData(
+        ['cloud-connector-verify-iac-key', 'connector-2', otherSet, undefined],
+        mismatch
+      );
+      pending();
+
+      renderWithIntl(<IacKeyCheck {...defaultProps} />);
+
+      expect(screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.CALLOUT)).toBeNull();
     });
   });
 
@@ -352,6 +421,24 @@ describe('IacKeyCheck', () => {
         })
       );
       expect(mockLaunchOnClick).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports the surface the host passes', async () => {
+      mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+
+      renderWithIntl(<IacKeyCheck {...defaultProps} telemetrySurface="package_policy_editor" />);
+
+      await userEvent.click(
+        await screen.findByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.UPDATE_STACK_BUTTON)
+      );
+
+      expect(mockReportEvent).toHaveBeenCalledWith(
+        'iac_provisioner_key_check_action',
+        expect.objectContaining({
+          surface: 'package_policy_editor',
+          action: 'update_stack_clicked',
+        })
+      );
     });
 
     it('offers no Update, and so never unblocks, while the identity has no stack ARN on record', async () => {
@@ -607,7 +694,47 @@ describe('IacKeyCheck', () => {
       expect(screen.getByText('CloudFormation stack update opened')).toBeInTheDocument();
     });
 
+    it('still writes the key when the render finishes after the check has gone (default write)', async () => {
+      // The console has already opened on the update, so the identity should carry its key.
+      mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+      const getOnTemplateRendered = captureOnTemplateRendered();
+
+      const { unmount } = renderWithIntl(<IacKeyCheck {...defaultProps} />);
+      const lateOnTemplateRendered = getOnTemplateRendered();
+      unmount();
+
+      await act(async () => {
+        lateOnTemplateRendered?.(rendered);
+      });
+
+      expect(mockUpdateCloudConnector).toHaveBeenCalledTimes(1);
+    });
+
     describe('writeOnRender={false}', () => {
+      it('records nothing when the render finishes after the check has gone', async () => {
+        // The user switched identity while the update was rendering, which unmounts this check
+        // (the host keys it by identity); coming back mounts a new one that launched nothing.
+        mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+        const getOnTemplateRendered = captureOnTemplateRendered();
+        const onTemplateRecorded = jest.fn();
+
+        const { unmount } = renderWithIntl(
+          <IacKeyCheck
+            {...defaultProps}
+            writeOnRender={false}
+            onTemplateRecorded={onTemplateRecorded}
+          />
+        );
+        const lateOnTemplateRendered = getOnTemplateRendered();
+        unmount();
+
+        await act(async () => {
+          lateOnTemplateRendered?.(rendered);
+        });
+
+        expect(onTemplateRecorded).not.toHaveBeenCalled();
+      });
+
       it('hands the template details to the host instead of writing the connector', async () => {
         mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
         const getOnTemplateRendered = captureOnTemplateRendered();

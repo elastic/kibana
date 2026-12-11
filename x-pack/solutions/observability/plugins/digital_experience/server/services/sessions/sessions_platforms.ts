@@ -6,16 +6,21 @@
  */
 
 import {
-  MOBILE_SESSIONS_INDEX,
+  MOBILE_CRASH_GROUPS_INDEX_BASE,
+  MOBILE_SESSIONS_INDEX_BASE,
   MOBILE_SESSIONS_TASK_ID,
   MOBILE_SESSIONS_TASK_TYPE,
   MOBILE_SESSIONS_VERSION,
-  SESSIONS_INDEX,
+  SESSIONS_INDEX_BASE,
   SESSIONS_MAX_SESSION_HOURS,
+  SESSIONS_SYNC_DELAY_SECONDS,
   SESSIONS_TASK_ID,
   SESSIONS_TASK_TYPE,
   SESSIONS_VERSION,
 } from '../../../common/sessions';
+import { crashGroupDocumentId, toMobileCrashGroupDocuments } from './mobile_crash_group_documents';
+import { mobileCrashGroupSummaryQuery } from './mobile_crash_group_queries';
+import { mobileCrashGroupsIndexTemplate } from './mobile_crash_groups_index';
 import { mobileSessionsIndexTemplate } from './mobile_sessions_index';
 import { toMobileSessionDocuments } from './mobile_summary_documents';
 import {
@@ -28,15 +33,135 @@ import { toSessionDocuments, type EsqlRow } from './summary_documents';
 import {
   browserSessionEvents,
   sessionSummaryQuery,
+  type CompanionQueryOf,
   type SessionEvents,
   type SummaryQueryOf,
 } from './summary_queries';
 
-/** What every platform's summary has: its document id is made of them. */
+/**
+ * What every platform's summary has: its document id is made of the session and the service, and
+ * the index it goes in of the session's start. `end_time` says whether the session straddles a
+ * week, so a start that moves back over the boundary leaves no copy behind.
+ */
 export interface SummaryDocument {
   session: { id: string };
   service: { name: string };
+  start_time: string;
+  end_time: string;
 }
+
+/** Configuration for bucket-count-gated reconciliation of late-arriving events. */
+export interface BucketReconcileConfig {
+  /** Fixed bucket width in ms (must be a whole number of seconds). */
+  bucketMs: number;
+  /** How far back from the checkpoint to track and probe buckets for late arrivals. */
+  horizonMs: number;
+  /** Minimum interval between probes when caught up and no dirty buckets remain. */
+  probeIntervalMs: number;
+  /** How often the recent probe recounts the newest buckets. */
+  recentProbeIntervalMs: number;
+  /** How far back from the newest sealed bucket the recent probe looks. */
+  recentWindowMs: number;
+  /** The share of its baseline a bucket must gain for the recent probe to take it. */
+  recentMinGain: number;
+  /** How long the recent probe may run, checked between query rounds. */
+  recentBudgetMs: number;
+  /**
+   * How far behind now the regular pass may stop to wait for events a lagging ingest pipeline
+   * still holds: it summarizes no further than the newest event Elasticsearch has.
+   */
+  maxIngestLagMs: number;
+}
+
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+/**
+ * The hourly probe recounts every bucket of the horizon, so how often it runs sets how many times
+ * each event is counted: hourly over three hours counts it three times. The horizon exceeds the
+ * interval by two hours, so an event up to about two hours late is still caught. Between hourly
+ * probes, the recent one recounts the newest half hour every 10 minutes, which reflects late events
+ * there in minutes for one more count of each event; it only takes a bucket that gained 1%, so
+ * stragglers wait for the hourly probe.
+ */
+export const BROWSER_RECONCILE_CONFIG: BucketReconcileConfig = {
+  bucketMs: 5 * MINUTE_MS,
+  horizonMs: 3 * HOUR_MS,
+  probeIntervalMs: HOUR_MS,
+  recentProbeIntervalMs: 10 * MINUTE_MS,
+  recentWindowMs: 30 * MINUTE_MS,
+  recentMinGain: 0.01,
+  recentBudgetMs: 20 * 1000,
+  maxIngestLagMs: 3 * MINUTE_MS,
+};
+
+/**
+ * How far behind now a platform's summaries may wait for their events: the sync delay, or the
+ * ingest watermark's cap for a platform that waits for a lagging pipeline.
+ */
+export const sessionsWaitSecondsOf = ({
+  bucketReconcile,
+}: Pick<SessionsPlatform, 'bucketReconcile'>): number =>
+  Math.max(SESSIONS_SYNC_DELAY_SECONDS, (bucketReconcile?.maxIngestLagMs ?? 0) / 1000);
+
+/**
+ * Where a summary goes: its document id, and the times whose weeks name its index and a stranded
+ * copy's. Weekly indices hold summaries by when they start, as a session's by its start.
+ */
+export interface BulkPlacement {
+  _id: string;
+  start: string;
+  end: string;
+}
+
+/** A summary to write, with where it goes. */
+export interface PlacedDocument {
+  document: object;
+  placement: BulkPlacement;
+}
+
+/**
+ * Summaries a platform writes next to its sessions' from the same batch, into weekly indices of
+ * their own, which enabling creates and retention and a new version drop as they do the sessions'.
+ * Each runs a summary query of its own per batch, beside the sessions'.
+ */
+export interface SessionsCompanion extends SessionsIndex {
+  /** Names the companion in logs, e.g. `crash_groups`. */
+  name: string;
+  summaryQuery: CompanionQueryOf;
+  toPlacedDocuments: (rows: EsqlRow[]) => PlacedDocument[];
+}
+
+/** A companion of documents of type `T`, which `placementOf` keys and dates. */
+export const sessionsCompanion = <T extends object>({
+  toDocuments,
+  placementOf,
+  ...companion
+}: Omit<SessionsCompanion, 'toPlacedDocuments'> & {
+  toDocuments: (rows: EsqlRow[]) => T[];
+  placementOf: (document: T) => BulkPlacement;
+}): SessionsCompanion => ({
+  ...companion,
+  toPlacedDocuments: (rows) =>
+    toDocuments(rows).map((document) => ({ document, placement: placementOf(document) })),
+});
+
+/**
+ * Each mobile session's crash and freeze groups, keyed by session, kind and fingerprint and stored in the
+ * week of the group's first crash.
+ */
+export const MOBILE_CRASH_GROUPS_COMPANION = sessionsCompanion({
+  name: 'crash_groups',
+  indexBase: MOBILE_CRASH_GROUPS_INDEX_BASE,
+  indexTemplate: mobileCrashGroupsIndexTemplate,
+  summaryQuery: mobileCrashGroupSummaryQuery,
+  toDocuments: toMobileCrashGroupDocuments,
+  placementOf: (document) => ({
+    _id: crashGroupDocumentId(document),
+    start: document.first_time,
+    end: document.last_time,
+  }),
+});
 
 /** A platform whose sessions a task of its own summarizes into an index of its own. */
 export interface SessionsPlatform extends SessionsIndex {
@@ -54,15 +179,19 @@ export interface SessionsPlatform extends SessionsIndex {
   taskDescription: string;
   /** Rebuilds the recent sessions every so often, for a platform whose events arrive late. */
   reconcile: boolean;
+  /** Probes fixed time buckets for late arrivals and rebuilds only stale sessions in dirty ones. */
+  bucketReconcile?: BucketReconcileConfig;
   /** How far before its window a changed session is rebuilt from. */
   rebuildHours: number;
+  /** Summaries written from each batch beside the sessions'; none for most platforms. */
+  companions: readonly SessionsCompanion[];
 }
 
 export const BROWSER_SESSIONS_PLATFORM: SessionsPlatform = {
   name: 'browser',
   label: 'Digital Experience sessions',
   version: SESSIONS_VERSION,
-  index: SESSIONS_INDEX,
+  indexBase: SESSIONS_INDEX_BASE,
   indexTemplate: sessionsIndexTemplate,
   events: browserSessionEvents,
   summaryQuery: sessionSummaryQuery,
@@ -73,14 +202,16 @@ export const BROWSER_SESSIONS_PLATFORM: SessionsPlatform = {
   taskDescription:
     'Summarizes the RUM sessions with new events into the Digital Experience sessions index.',
   reconcile: false,
+  bucketReconcile: BROWSER_RECONCILE_CONFIG,
   rebuildHours: SESSIONS_MAX_SESSION_HOURS,
+  companions: [],
 };
 
 export const MOBILE_SESSIONS_PLATFORM: SessionsPlatform = {
   name: 'mobile',
   label: 'Digital Experience mobile sessions',
   version: MOBILE_SESSIONS_VERSION,
-  index: MOBILE_SESSIONS_INDEX,
+  indexBase: MOBILE_SESSIONS_INDEX_BASE,
   indexTemplate: mobileSessionsIndexTemplate,
   events: mobileSessionEvents,
   summaryQuery: mobileSessionSummaryQuery,
@@ -92,6 +223,7 @@ export const MOBILE_SESSIONS_PLATFORM: SessionsPlatform = {
     'Summarizes the EDOT Android and EDOT iOS sessions with new events into the Digital Experience mobile sessions index.',
   reconcile: true,
   rebuildHours: MOBILE_REBUILD_HOURS,
+  companions: [MOBILE_CRASH_GROUPS_COMPANION],
 };
 
 export const SESSIONS_PLATFORMS: readonly SessionsPlatform[] = [
