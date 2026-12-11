@@ -539,19 +539,17 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     { reason = { source: 'api' }, waitForTerminal = true }: AbortExecutionOptions = {}
   ): Promise<AbortExecutionResult> {
     const executionClient = this.createExecutionClient();
-    const execution = await executionClient.get(executionId);
+    const execution = await executionClient.peek(executionId);
 
     if (!execution) {
       this.logger.warn(`Ignoring abort for unknown execution ${executionId}`);
       return { acknowledged: false, terminalPersisted: false };
     }
 
-    if (
-      execution.status !== ExecutionStatus.scheduled &&
-      execution.status !== ExecutionStatus.running
-    ) {
+    const { status, cursor } = execution;
+    if (status !== ExecutionStatus.scheduled && status !== ExecutionStatus.running) {
       this.logger.debug(
-        `Ignoring abort for execution ${executionId} with terminal status ${execution.status}`
+        `Ignoring abort for execution ${executionId} with terminal status ${status}`
       );
       return { acknowledged: false, terminalPersisted: false };
     }
@@ -563,15 +561,15 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
 
     // A scheduled execution never starts (the task handler sees `aborted` and skips it), so there
     // is no record to wait for. A running one is wound down by the executing node, which writes
-    // the interruption to the conversation and then flushes the terminal event to the execution
-    // document: that flush is the signal the record has landed.
-    if (!waitForTerminal || execution.status !== ExecutionStatus.running) {
+    // the interruption to the conversation and then flushes the terminal event to the stored
+    // events of the execution: that flush is the signal the record has landed.
+    if (!waitForTerminal || status !== ExecutionStatus.running) {
       return { acknowledged: true, terminalPersisted: false };
     }
     const terminalPersisted = await this.waitForTerminalEvent({
       executionClient,
       executionId,
-      since: execution.eventCount,
+      from: cursor,
     });
     if (!terminalPersisted) {
       this.logger.warn(
@@ -581,23 +579,29 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     return { acknowledged: true, terminalPersisted };
   }
 
-  /** Polls the execution document until a terminal timeline event lands or the bound elapses. */
+  /**
+   * Polls the stored events of the execution, from the given cursor, until a terminal timeline
+   * event lands or the bound elapses.
+   */
   private async waitForTerminalEvent({
     executionClient,
     executionId,
-    since,
+    from,
   }: {
     executionClient: AgentExecutionClient;
     executionId: string;
-    since: number;
+    from: number;
   }): Promise<boolean> {
     const deadline = Date.now() + ABORT_WAIT_FOR_TERMINAL_TIMEOUT_MS;
-    let lastEventIndex = since;
+    let cursor = from;
     while (true) {
       const peek = await executionClient.peek(executionId);
-      if (peek && peek.eventCount > lastEventIndex) {
-        const { events } = await executionClient.readEvents(executionId, lastEventIndex);
-        lastEventIndex += events.length;
+      if (peek && peek.cursor > cursor) {
+        const { events, cursor: nextCursor } = await executionClient.readEvents(
+          executionId,
+          cursor
+        );
+        cursor = nextCursor;
         if (events.some(isExecutionTerminalEvent)) {
           return true;
         }
