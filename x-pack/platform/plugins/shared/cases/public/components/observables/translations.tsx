@@ -334,3 +334,53 @@ export const OBSERVABLES_PREVIOUS_PAGE = i18n.translate(
 export const OBSERVABLES_NEXT_PAGE = i18n.translate('xpack.cases.caseView.observables.nextPage', {
   defaultMessage: 'Next page',
 });
+
+export const OBSERVABLES_LIMIT_USAGE = (total: number, limit: number) =>
+  i18n.translate('xpack.cases.caseView.observables.limitUsage', {
+    values: { total, limit },
+    defaultMessage: '{total, number} of {limit, number} observables',
+  });
+
+export const OBSERVABLES_LIMIT_EXCEEDED_USAGE = (total: number, limit: number) =>
+  i18n.translate('xpack.cases.caseView.observables.limitExceededUsage', {
+    values: { total, limit },
+    defaultMessage: '{total, number} observables, over the limit of {limit, number}',
+  });
+
+export const OBSERVABLES_LIMIT_NEAR_TITLE = (total: number, limit: number) =>
+  i18n.translate('xpack.cases.caseView.observables.limitNearTitle', {
+    values: { total, limit },
+    defaultMessage: 'This case holds {total, number} of {limit, number} observables',
+  });
+
+export const OBSERVABLES_LIMIT_NEAR_DESCRIPTION = i18n.translate(
+  'xpack.cases.caseView.observables.limitNearDescription',
+  {
+    defaultMessage:
+      'Observables over the limit are not added, including ones extracted from attached alerts.',
+  }
+);
+
+export const OBSERVABLES_LIMIT_REACHED_TITLE = (limit: number) =>
+  i18n.translate('xpack.cases.caseView.observables.limitReachedTitle', {
+    values: { limit },
+    defaultMessage: 'This case holds the maximum of {limit, number} observables',
+  });
+
+export const OBSERVABLES_LIMIT_EXCEEDED_TITLE = (limit: number) =>
+  i18n.translate('xpack.cases.caseView.observables.limitExceededTitle', {
+    values: { limit },
+    defaultMessage: 'This case holds more than the maximum of {limit, number} observables',
+  });
+
+/** A case past the limit, such as one filled before the limit was lowered, is told apart. */
+export const getLimitReachedTitle = (total: number, limit: number): string =>
+  total > limit ? OBSERVABLES_LIMIT_EXCEEDED_TITLE(limit) : OBSERVABLES_LIMIT_REACHED_TITLE(limit);
+
+export const OBSERVABLES_LIMIT_REACHED_DESCRIPTION = i18n.translate(
+  'xpack.cases.caseView.observables.limitReachedDescription',
+  {
+    defaultMessage:
+      'New observables are not added, including ones extracted from attached alerts. Delete observables to make room for new ones.',
+  }
+);

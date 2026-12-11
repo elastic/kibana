@@ -165,6 +165,7 @@ const EXPECTED_EXPOSED_CONFIG_KEYS = [
   'xpack.cases.markdownPlugins.lens (boolean?)',
   'xpack.cases.stack.enabled (boolean?)',
   'xpack.cases.incrementalId.enabled (boolean?)',
+  'xpack.cases.observablesTypeWrites.enabled (boolean?)',
   'xpack.cases.runWorkflows.enabled (boolean?)',
   'xpack.cases.templates.enabled (boolean?)',
   'xpack.ccr.ui.enabled (boolean?)',

@@ -20,7 +20,8 @@ import type {
   SingleCaseMetricsResponse,
   CustomFieldPutRequest,
   CasesSimilarResponse,
-  AddObservableRequest,
+  BulkCreateObservablesResponse,
+  ObservablePost,
   UpdateObservableRequest,
   UserActionInternalFindResponse,
   UserActionFindRequestSources,
@@ -60,7 +61,7 @@ import {
   getCaseUsersUrl,
   getCaseUserActionStatsUrl,
   getCustomFieldReplaceUrl,
-  getCaseCreateObservableUrl,
+  getCaseBulkCreateObservablesUrl,
   getCaseUpdateObservableUrl,
   getCaseDeleteObservableUrl,
   getCaseBulkDeleteObservablesUrl,
@@ -122,6 +123,7 @@ import {
   decodeCasesSearchResponse,
   decodeCasesSimilarResponse,
   decodeFindObservablesResponse,
+  decodeBulkCreateObservablesResponse,
 } from '../api/decoders';
 import { DEFAULT_FROM_DATE, DEFAULT_TO_DATE } from './constants';
 
@@ -685,17 +687,18 @@ export const getCaseUsers = async ({
   });
 };
 
-export const postObservable = async (
-  request: AddObservableRequest,
+/** Adds observables to a case and lists the ones it skipped, as repeats or over the case's limit. */
+export const bulkCreateObservables = async (
   caseId: string,
+  observables: ObservablePost[],
   signal?: AbortSignal
-): Promise<CaseUI> => {
-  const response = await KibanaServices.get().http.fetch<Case>(getCaseCreateObservableUrl(caseId), {
-    method: 'POST',
-    body: JSON.stringify({ observable: request.observable }),
-    signal,
-  });
-  return convertCaseToCamelCase(decodeCaseResponse(response));
+): Promise<BulkCreateObservablesResponse> => {
+  const response = await KibanaServices.get().http.fetch<BulkCreateObservablesResponse>(
+    getCaseBulkCreateObservablesUrl(caseId),
+    { method: 'POST', body: JSON.stringify({ observables }), signal }
+  );
+
+  return decodeBulkCreateObservablesResponse(response);
 };
 
 export const patchObservable = async (

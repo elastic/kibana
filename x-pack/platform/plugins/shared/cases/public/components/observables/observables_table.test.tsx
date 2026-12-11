@@ -13,6 +13,7 @@ import { OBSERVABLE_TYPE_IPV4 } from '../../../common/constants';
 import { mockCase, mockObservables } from '../../containers/mock';
 import { ObservablesTable, type ObservablesTableProps } from './observables_table';
 import { createObservablesListMock } from './use_observables_list.mock';
+import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 import { readCasesPermissions, renderWithTestingProviders } from '../../common/mock';
 
 // Partial mock: keep createCaseWorkflowFilter / createCaseWorkflowComparator / useRunCaseWorkflow
@@ -41,14 +42,60 @@ describe('ObservablesTable', () => {
     (useCanRunCaseWorkflow as jest.Mock).mockReturnValue(false);
   });
 
-  it('renders the page of observables and the total of every page', () => {
-    renderTable({ list: createObservablesListMock({ total: 120 }) });
+  it('renders the page of observables and the matches of every page', () => {
+    renderTable({ list: createObservablesListMock({ total: 120, isFiltered: true }) });
 
     expect(screen.getByTestId('cases-observables-table')).toBeInTheDocument();
     expect(screen.getByText('Showing 120 observables')).toBeInTheDocument();
     expect(screen.getByText('127.0.0.1')).toBeInTheDocument();
     expect(screen.getByText('10.0.0.1')).toBeInTheDocument();
     expect(screen.getByText('Name')).toBeInTheDocument();
+  });
+
+  describe('observables limit', () => {
+    const platinumLicense = licensingMock.createLicense({ license: { type: 'platinum' } });
+
+    const renderCase = (totalObservables: number) =>
+      renderWithTestingProviders(
+        <ObservablesTable
+          caseData={{ ...mockCase, totalObservables }}
+          list={createObservablesListMock()}
+          onExtractObservablesChanged={jest.fn()}
+        />,
+        { wrapperProps: { license: platinumLicense } }
+      );
+
+    it('does not warn below 90% of the limit', () => {
+      renderCase(44);
+
+      expect(screen.queryByTestId('cases-observables-limit-near')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('cases-observables-limit-reached')).not.toBeInTheDocument();
+      expect(screen.getByTestId('cases-observables-limit-usage')).toHaveTextContent(
+        '44 of 50 observables'
+      );
+    });
+
+    it('says when the case is near the limit', () => {
+      renderCase(45);
+
+      expect(screen.getByTestId('cases-observables-limit-near')).toHaveTextContent(
+        'This case holds 45 of 50 observables'
+      );
+      expect(screen.getByTestId('cases-observables-add')).toBeEnabled();
+    });
+
+    it('says when the case is at the limit and disables the add button', () => {
+      renderCase(50);
+
+      expect(screen.getByTestId('cases-observables-limit-reached')).toHaveTextContent(
+        'This case holds the maximum of 50 observables'
+      );
+      expect(screen.getByTestId('cases-observables-add')).toBeDisabled();
+      expect(screen.getByTestId('cases-observables-add')).toHaveAttribute(
+        'title',
+        'This case holds the maximum of 50 observables'
+      );
+    });
   });
 
   it('renders a loading indicator until the first page loads', () => {

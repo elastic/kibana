@@ -1,0 +1,76 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { useRef } from 'react';
+import { EuiSpacer } from '@elastic/eui';
+import { KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { isAtObservablesLimit, isNearObservablesLimit } from './observables_limit';
+import * as i18n from './translations';
+
+type LimitState = 'below' | 'near' | 'at';
+
+const getLimitState = (total: number, limit: number): LimitState => {
+  if (isAtObservablesLimit(total, limit)) {
+    return 'at';
+  }
+  return isNearObservablesLimit(total, limit) ? 'near' : 'below';
+};
+
+export interface ObservablesLimitCalloutProps {
+  /** How many observables the case holds across both stores. */
+  totalObservables: number;
+  limit: number;
+}
+
+/**
+ * Says when a case is near or at its observables limit, because observables over it, including
+ * the ones extracted from attached alerts, are not added.
+ */
+export const ObservablesLimitCallout = ({
+  totalObservables,
+  limit,
+}: ObservablesLimitCalloutProps) => {
+  const state = getLimitState(totalObservables, limit);
+  // A callout that is there when the case opens is part of the page. One that appears after an
+  // add is its result, so screen readers announce it.
+  const initialState = useRef(state).current;
+  const announceOnMount = state !== initialState;
+
+  if (state === 'at') {
+    return (
+      <>
+        <KbnWarningCallout
+          size="s"
+          announceOnMount={announceOnMount}
+          title={i18n.getLimitReachedTitle(totalObservables, limit)}
+          text={i18n.OBSERVABLES_LIMIT_REACHED_DESCRIPTION}
+          data-test-subj="cases-observables-limit-reached"
+        />
+        <EuiSpacer size="s" />
+      </>
+    );
+  }
+
+  if (state === 'near') {
+    return (
+      <>
+        <KbnInfoCallout
+          size="s"
+          announceOnMount={announceOnMount}
+          title={i18n.OBSERVABLES_LIMIT_NEAR_TITLE(totalObservables, limit)}
+          text={i18n.OBSERVABLES_LIMIT_NEAR_DESCRIPTION}
+          data-test-subj="cases-observables-limit-near"
+        />
+        <EuiSpacer size="s" />
+      </>
+    );
+  }
+
+  return null;
+};
+
+ObservablesLimitCallout.displayName = 'ObservablesLimitCallout';
