@@ -24,6 +24,19 @@ export type {
 
 export type { DiscoverESQLLocator, DiscoverESQLLocatorParams } from './esql_locator';
 
+export {
+  DISCOVER_COMPANION_CHANNEL_NAME,
+  DISCOVER_COMPANION_WINDOW_NAME,
+} from './companion_channel';
+export type {
+  DiscoverCompanionAck,
+  DiscoverCompanionAddFilterRequest,
+  DiscoverCompanionMessage,
+  DiscoverCompanionOpenTabRequest,
+  DiscoverCompanionRequest,
+  DiscoverCompanionTimeRange,
+} from './companion_channel';
+
 export type {
   DiscoverSessionEmbeddableByReferenceState,
   DiscoverSessionEmbeddableByValueState,
