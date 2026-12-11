@@ -124,7 +124,7 @@ export const Header = ({
             >
               <EuiFlexItem grow={false}>
                 {isEntityInStore ? (
-                  <FlyoutTitle title={hostName} iconType={'storage'} />
+                  <FlyoutTitle title={hostName} />
                 ) : (
                   <SecuritySolutionLinkAnchor
                     deepLinkId={SecurityPageName.hosts}
@@ -141,7 +141,7 @@ export const Header = ({
                     css={linkTitleCSS}
                     override={urlParamOverride}
                   >
-                    <FlyoutTitle title={hostName} iconType={'storage'} isLink />
+                    <FlyoutTitle title={hostName} isLink />
                   </SecuritySolutionLinkAnchor>
                 )}
               </EuiFlexItem>
@@ -157,15 +157,29 @@ export const Header = ({
             </EuiFlexItem>
           ) : (
             <EuiFlexItem grow={false}>
-              <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+              <EuiFlexGroup
+                gutterSize="xs"
+                alignItems="center"
+                responsive={false}
+                data-test-subj="host-panel-header-badges"
+              >
                 <EuiFlexItem grow={false}>
-                  <EuiBadge data-test-subj="host-panel-header-entity-type-badge" color="hollow">
+                  <EuiBadge
+                    data-test-subj="host-panel-header-entity-type-badge"
+                    color="hollow"
+                    iconType="storage"
+                  >
                     <FormattedMessage
                       id="xpack.securitySolution.flyout.entityDetails.host.entityTypeBadge"
                       defaultMessage="Host"
                     />
                   </EuiBadge>
                 </EuiFlexItem>
+                {isEntityInStore && riskLevel && (
+                  <EuiFlexItem grow={false}>
+                    <RiskLevelBadge riskLevel={riskLevel} />
+                  </EuiFlexItem>
+                )}
                 <EuiFlexItem grow={false}>
                   <EntitySourceBadge
                     isEntityInStore={!!isEntityInStore}
@@ -174,11 +188,6 @@ export const Header = ({
                     data-test-subj="host-panel-header-observed-badge"
                   />
                 </EuiFlexItem>
-                {isEntityInStore && riskLevel && (
-                  <EuiFlexItem grow={false}>
-                    <RiskLevelBadge riskLevel={riskLevel} />
-                  </EuiFlexItem>
-                )}
               </EuiFlexGroup>
             </EuiFlexItem>
           )}

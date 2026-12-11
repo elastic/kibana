@@ -161,6 +161,18 @@ describe('Header', () => {
     expect(getByTestId('user-panel-header-observed-badge')).toHaveTextContent('Observed');
   });
 
+  it('orders badges as type, then criticality, then metadata', () => {
+    const { getByTestId } = render(
+      <TestProviders>
+        <Header {...mockProps} isEntityInStore riskLevel={RiskSeverity.Critical} />
+      </TestProviders>
+    );
+
+    const badges = getByTestId('user-panel-header-badges').textContent ?? '';
+    expect(badges.indexOf('User')).toBeLessThan(badges.indexOf('Risk: Critical'));
+    expect(badges.indexOf('Risk: Critical')).toBeLessThan(badges.indexOf('Entity Store'));
+  });
+
   it('renders risk level badge when isEntityInStore and riskLevel are provided', () => {
     const { getByText } = render(
       <TestProviders>

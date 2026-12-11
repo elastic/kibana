@@ -11,11 +11,12 @@ import { EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldValue } from '@kbn/discover-utils';
-import { EVENT_KIND } from '@kbn/rule-data-utils';
+import { ALERT_SEVERITY, EVENT_KIND } from '@kbn/rule-data-utils';
 import { flyoutHeaderBlockStyles } from '../../shared/components/flyout_header_block';
 import { EventKind } from './constants/event_kinds';
 import { Assignees } from './components/assignees';
 import { Title } from './components/title';
+import { DocumentEntityBadge } from './components/document_entity_badge';
 import { Status } from './components/status';
 import { Notes } from '../../shared/components/notes';
 import { DocumentSeverity } from './components/severity';
@@ -63,8 +64,8 @@ export interface HeaderProps {
 
 /**
  * Document header for the flyout_v2 document flyout.
- * Renders severity, timestamp, title (as a rule-details link for alerts),
- * and alert-only summary blocks (status, risk score assignees, and notes).
+ * Renders severity, title, timestamp, an entity badge, and alert-only summary
+ * blocks (status, risk score, assignees, and notes).
  * The share button is only shown inside the Security Solution app: its link opens the alerts page,
  * which would navigate users away from where they are (e.g. Discover, that has its own share button).
  */
@@ -85,6 +86,11 @@ export const Header: FC<HeaderProps> = memo(
     });
 
     const showPagination = useShowDocumentPagination();
+    const hasSeverity = useMemo(() => {
+      const alertSeverity = getFieldValue(hit, ALERT_SEVERITY);
+      const eventSeverity = getFieldValue(hit, 'event.severity');
+      return alertSeverity != null || eventSeverity != null;
+    }, [hit]);
 
     return (
       <>
@@ -96,26 +102,30 @@ export const Header: FC<HeaderProps> = memo(
             dataTestSubj={DOCUMENT_FLYOUT_HEADER_SHARE_BUTTON_TEST_ID}
           />
         </FlyoutHeaderActions>
-        <EuiFlexGroup
-          gutterSize="s"
-          justifyContent="spaceBetween"
-          alignItems="center"
-          responsive={false}
-        >
-          <EuiFlexItem grow={false}>
-            <DocumentSeverity hit={hit} />
-          </EuiFlexItem>
-          {showPagination && (
-            <EuiFlexItem grow={false}>
-              <DocumentPagination />
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-        <EuiSpacer size="s" />
-        <Timestamp hit={hit}>
-          <EuiSpacer size="xs" />
-        </Timestamp>
+        {(hasSeverity || showPagination) && (
+          <>
+            <EuiFlexGroup
+              gutterSize="s"
+              justifyContent="spaceBetween"
+              alignItems="center"
+              responsive={false}
+            >
+              <EuiFlexItem grow={false}>
+                <DocumentSeverity hit={hit} />
+              </EuiFlexItem>
+              {showPagination && (
+                <EuiFlexItem grow={false}>
+                  <DocumentPagination />
+                </EuiFlexItem>
+              )}
+            </EuiFlexGroup>
+            <EuiSpacer size="s" />
+          </>
+        )}
         <Title hit={hit} hideLink={!canReadRules || isRulePreview} />
+        <EuiSpacer size="xs" />
+        <Timestamp hit={hit} />
+        <DocumentEntityBadge hit={hit} />
         {isAlert && (
           <>
             <EuiSpacer size="m" />

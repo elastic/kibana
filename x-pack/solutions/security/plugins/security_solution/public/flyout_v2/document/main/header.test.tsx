@@ -16,7 +16,10 @@ import {
 } from '../../shared/components/test_ids';
 import { useGetFlyoutLink } from './hooks/use_get_flyout_link';
 import { useIsInSecurityApp } from '../../../common/hooks/is_in_security_app';
-import { FLYOUT_V2_DOCUMENT_PAGINATION_TEST_ID } from './components/test_ids';
+import {
+  DOCUMENT_ENTITY_BADGE_TEST_ID,
+  FLYOUT_V2_DOCUMENT_PAGINATION_TEST_ID,
+} from './components/test_ids';
 import { createPaginationStore } from '../pagination/store';
 import { PaginationStoreProvider } from '../pagination/context';
 
@@ -133,6 +136,7 @@ const alertHit = createMockHit({
   'kibana.alert.rule.name': 'Test Rule',
   'kibana.alert.rule.uuid': 'test-rule-id',
   'kibana.alert.risk_score': 21,
+  'kibana.alert.severity': 'low',
   '@timestamp': '2023-01-01T00:00:00.000Z',
 });
 
@@ -196,6 +200,26 @@ describe('<DocumentHeader />', () => {
     expect(getByTestId('mockPreferenceFormattedDate')).toHaveTextContent(
       '2023-01-01T00:00:00.000Z'
     );
+  });
+
+  it('renders the title above the timestamp and a host badge when the document has a host', () => {
+    const hit = createMockHit({
+      'event.kind': 'alert',
+      'host.name': 'Host-1',
+      '@timestamp': '2023-01-01T00:00:00.000Z',
+    });
+    const { getByTestId } = renderHeader({ hit });
+    const title = getByTestId('mockHeaderTitle');
+    const timestamp = getByTestId('mockPreferenceFormattedDate');
+    const badge = getByTestId(DOCUMENT_ENTITY_BADGE_TEST_ID);
+
+    expect(title.compareDocumentPosition(timestamp) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    expect(timestamp.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    expect(badge).toHaveTextContent('Host');
   });
 
   it('should pass the hit to the header title', () => {

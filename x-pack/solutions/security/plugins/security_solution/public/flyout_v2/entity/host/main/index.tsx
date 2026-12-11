@@ -8,7 +8,15 @@
 import type { FC } from 'react';
 import React, { memo, useCallback, useMemo } from 'react';
 import { noop } from 'lodash/fp';
-import { EuiFlyoutHeader, EuiFlyoutBody, EuiSpacer, EuiFlyoutFooter } from '@elastic/eui';
+import {
+  EuiFlyoutHeader,
+  EuiFlyoutBody,
+  EuiSpacer,
+  EuiFlyoutFooter,
+  useEuiTheme,
+} from '@elastic/eui';
+import { css } from '@emotion/react';
+import { FormattedMessage } from '@kbn/i18n-react';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { FF_ENABLE_ENTITY_STORE_V2, useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import { useUpdateAssetCriticality } from '../../../../entity_analytics/api/hooks/use_update_asset_criticality';
@@ -54,11 +62,13 @@ import {
   mergeLegacyIdentityWhenStoreEntityMissing,
   type IdentityFields,
 } from '../../../shared/utils/document_utils';
-import { HOST_PANEL_RISK_SCORE_QUERY_ID } from './constants';
+import { HOST_PANEL_JSON_TAB_ID, HOST_PANEL_RISK_SCORE_QUERY_ID } from './constants';
 import { useEntityPanelTabs, TABLE_TAB_ID } from '../../shared/hooks/use_entity_panel_tabs';
 import { EntityPanelHeaderTabs } from '../../shared/components/entity_panel_tabs';
+import { ENTITY_PANEL_JSON_TAB_TEST_ID } from '../../shared/components/test_ids';
 import { EntityStoreTableTab } from '../../shared/components/entity_store_table_tab';
 import { EntitySummaryGrid } from '../../shared/components/entity_summary_grid';
+import { JsonTab } from '../../../shared/components/json_tab';
 import type { EntityViewMode } from '../../../../../common/entity_analytics/entity_store/resolution_group';
 
 export interface HostProps {
@@ -276,17 +286,44 @@ export const Host: FC<HostProps> = memo(function Host({
   const noEntityInStore =
     entityStoreV2Enabled && !entityFromStoreResult.isLoading && !observedHost.entityRecord;
 
+  const { euiTheme } = useEuiTheme();
   const { tabs, selectedTabId, setSelectedTabId } = useEntityPanelTabs({
     entityRecord: observedHost.entityRecord ?? null,
     isGroupView,
   });
 
-  const tabsNode = tabs ? (
-    <EntityPanelHeaderTabs
-      tabs={tabs}
-      selectedTabId={selectedTabId}
-      setSelectedTabId={setSelectedTabId}
-    />
+  const headerTabs = useMemo(() => {
+    if (!tabs) {
+      return null;
+    }
+    return [
+      ...tabs,
+      {
+        id: HOST_PANEL_JSON_TAB_ID,
+        'data-test-subj': ENTITY_PANEL_JSON_TAB_TEST_ID,
+        name: (
+          <FormattedMessage
+            id="xpack.securitySolution.flyout.entityDetails.host.jsonTabLabel"
+            defaultMessage="JSON"
+          />
+        ),
+      },
+    ];
+  }, [tabs]);
+
+  const tabsNode = headerTabs ? (
+    <div
+      css={css`
+        margin-inline: -${euiTheme.size.base};
+      `}
+    >
+      <EntityPanelHeaderTabs
+        tabs={headerTabs}
+        selectedTabId={selectedTabId}
+        setSelectedTabId={setSelectedTabId}
+        contentPadding={euiTheme.size.base}
+      />
+    </div>
   ) : undefined;
 
   const onShowHost = useCallback(() => {
@@ -452,7 +489,7 @@ export const Host: FC<HostProps> = memo(function Host({
 
   return (
     <>
-      <EuiFlyoutHeader hasBorder>
+      <EuiFlyoutHeader hasBorder={!headerTabs}>
         <Header
           hostName={hostName}
           lastSeen={observedHost.lastSeen}
@@ -466,21 +503,34 @@ export const Host: FC<HostProps> = memo(function Host({
           scopeId={scopeId}
           showEntityAnalyticsCopyLink
         />
+        {observedHost.entityRecord && (
+          <>
+            <EuiSpacer size="m" />
+            <EntitySummaryGrid
+              layout="divided"
+              entityRecord={observedHost.entityRecord}
+              aliasRecords={aliasRecords}
+              criticalityLevel={entityFromStoreResult.entityRecord?.asset?.criticality}
+              onCriticalitySave={onCriticalitySave}
+            />
+          </>
+        )}
+        {tabsNode && (
+          <>
+            <EuiSpacer size="m" />
+            {tabsNode}
+          </>
+        )}
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        {observedHost.entityRecord && (
-          <EntitySummaryGrid
-            entityRecord={observedHost.entityRecord}
-            aliasRecords={aliasRecords}
-            criticalityLevel={entityFromStoreResult.entityRecord?.asset?.criticality}
-            onCriticalitySave={onCriticalitySave}
-          />
-        )}
-        {isGroupView && !tabs && <EuiSpacer size="l" />}
-        {tabsNode}
-        {tabs && <EuiSpacer size="l" />}
-        {tabs && selectedTabId === TABLE_TAB_ID && observedHost.entityRecord ? (
+        {headerTabs && selectedTabId === TABLE_TAB_ID && observedHost.entityRecord ? (
           <EntityStoreTableTab entityRecord={observedHost.entityRecord} />
+        ) : headerTabs && selectedTabId === HOST_PANEL_JSON_TAB_ID && observedHost.entityRecord ? (
+          <JsonTab
+            value={observedHost.entityRecord as unknown as Record<string, unknown>}
+            showFooterOffset={!assetInventoryEnabled}
+            data-test-subj="hostEntity"
+          />
         ) : (
           <Content
             identityFields={documentEntityIdentifiers}
