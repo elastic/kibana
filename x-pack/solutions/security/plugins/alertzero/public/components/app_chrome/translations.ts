@@ -13,10 +13,6 @@ export const BRAND_TITLE = i18n.translate('xpack.alertzero.chrome.brand', {
   defaultMessage: 'AlertZero',
 });
 
-export const NAV_ESCALATIONS = i18n.translate('xpack.alertzero.chrome.nav.escalations', {
-  defaultMessage: 'Escalations',
-});
-
 export const NAV_WATCHES = i18n.translate('xpack.alertzero.chrome.nav.watches', {
   defaultMessage: 'Watches',
 });

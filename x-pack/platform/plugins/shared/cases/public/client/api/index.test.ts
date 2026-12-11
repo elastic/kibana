@@ -113,5 +113,34 @@ describe('createClientAPI', () => {
         });
       });
     });
+
+    describe('getByAttachmentIds', () => {
+      const http = httpServiceMock.createStartContract({ basePath: '' });
+      const api = createClientAPI({ http });
+      const response = [{ attachmentId: 'conv-1', caseIds: ['case-1'] }];
+
+      it('should return the matching case ids', async () => {
+        http.post.mockResolvedValueOnce(response);
+        expect(
+          await api.cases.getByAttachmentIds({
+            owner: 'securitySolution',
+            type: 'chat',
+            attachmentIds: ['conv-1'],
+          })
+        ).toEqual(response);
+      });
+
+      it('should have been called with the correct path and body', async () => {
+        http.post.mockResolvedValueOnce(response);
+        await api.cases.getByAttachmentIds({
+          owner: 'securitySolution',
+          type: 'chat',
+          attachmentIds: ['conv-1'],
+        });
+        expect(http.post).toHaveBeenCalledWith('/internal/cases/_cases_by_attachment_ids', {
+          body: '{"owner":"securitySolution","type":"chat","attachmentIds":["conv-1"]}',
+        });
+      });
+    });
   });
 });

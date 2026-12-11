@@ -14,6 +14,10 @@ import type {
   UnifiedValueAttachmentPayload,
 } from '../../common/types/domain/attachment/v2';
 import type { AttachmentAttributesV2 } from '../../common/types/domain';
+import type {
+  ChatAlertFinalizer,
+  ChatAttachmentTranslator,
+} from './chat_attachment_translator_registry';
 
 /**
  * Unified attachment state for server-side persistence
@@ -120,4 +124,6 @@ export interface UnifiedAttachmentTypeSetup extends Omit<
 
 export interface AttachmentFramework {
   registerAttachment: (attachmentType: UnifiedAttachmentTypeSetup) => void;
+  registerChatAttachmentTranslator: (translator: ChatAttachmentTranslator) => void;
+  registerChatAlertFinalizer: (finalizer: ChatAlertFinalizer) => void;
 }

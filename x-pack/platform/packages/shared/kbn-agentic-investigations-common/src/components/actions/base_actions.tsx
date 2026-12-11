@@ -70,14 +70,14 @@ const useContextMenuItems = (
   );
 };
 
-export type CardActionType = 'createEscalation' | 'attachToEscalation' | 'close' | 'reopen';
+export type CardActionType = 'createCase' | 'addToCase' | 'close' | 'reopen';
 
 export interface BaseActionsProps {
   investigation: Investigation;
   isFlyout?: boolean;
   onClickAction: (action: CardActionType, recordId: Investigation['recordId']) => void;
-  /** When true the escalation actions (create / add-to) appear in the menu. Requires the manage capability. */
-  canManageEscalations?: boolean;
+  /** When true case actions (create case / add to existing case) appear in the menu. */
+  canAddToCase?: boolean;
   /**
    * When true the menu offers "Close investigation", or "Open investigation" once the
    * investigation is closed. Should only be true when the caller handles both actions and
@@ -96,7 +96,7 @@ export const BaseActions = memo<BaseActionsProps>(
     investigation,
     isFlyout = false,
     onClickAction,
-    canManageEscalations = false,
+    canAddToCase = false,
     canCloseInvestigation = false,
     onCopyLink,
     canOpenInvestigationDetails = true,
@@ -139,19 +139,19 @@ export const BaseActions = memo<BaseActionsProps>(
 
     const actionConfigs = useMemo<ActionConfig[]>(
       () => [
-        ...(canManageEscalations
+        ...(canAddToCase
           ? [
               {
-                key: 'createEscalation',
-                icon: 'document' as IconType,
-                name: ACTIONS_TRANSLATIONS.buttons.openEscalation,
-                onClick: () => onClickAction('createEscalation', investigation.recordId),
+                key: 'createCase',
+                icon: 'briefcase' as IconType,
+                name: ACTIONS_TRANSLATIONS.buttons.createCase,
+                onClick: () => onClickAction('createCase', investigation.recordId),
               },
               {
-                key: 'attachToEscalation',
-                icon: 'branch' as IconType,
-                name: ACTIONS_TRANSLATIONS.buttons.attachToEscalation,
-                onClick: () => onClickAction('attachToEscalation', investigation.recordId),
+                key: 'addToCase',
+                icon: 'casesApp' as IconType,
+                name: ACTIONS_TRANSLATIONS.buttons.addToExistingCase,
+                onClick: () => onClickAction('addToCase', investigation.recordId),
               },
             ]
           : []),
@@ -193,14 +193,7 @@ export const BaseActions = memo<BaseActionsProps>(
                 : []),
             ]),
       ],
-      [
-        decided,
-        investigation,
-        onClickAction,
-        canManageEscalations,
-        canCloseInvestigation,
-        onCopyLink,
-      ]
+      [decided, investigation, onClickAction, canAddToCase, canCloseInvestigation, onCopyLink]
     );
 
     const items = useContextMenuItems(actionConfigs, handleClose);

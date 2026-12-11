@@ -34,6 +34,7 @@ dependsOn:
   - '@kbn/kibana-react-plugin'
   - '@kbn/alertzero-common'
   - '@kbn/agentic-investigations-plugin'
+  - '@kbn/cases-plugin'
   - '@kbn/zod'
   - '@kbn/zod-helpers'
   - '@kbn/i18n'

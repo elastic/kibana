@@ -33,7 +33,7 @@ import type {
   GetArgs,
 } from './types';
 
-import { CASE_SAVED_OBJECT } from '../../../common/constants';
+import { CASE_SAVED_OBJECT, CHAT_ATTACHMENT_TYPE } from '../../../common/constants';
 import { getAttachmentAuthorizationFilter } from '../../authorization/utils';
 import { decodeOrThrowZod, decodeWithExcessOrThrowZod } from '../../common/runtime_types';
 import {
@@ -54,6 +54,19 @@ const normalizeDocumentResponse = (
 ): DocumentResponse =>
   documents.reduce((acc: DocumentResponse, document) => {
     const { ids, indices } = getIDsAndIndicesAsArrays(document.attributes);
+
+    // Chat attachments are not backed by an ES index (no `metadata.index`), so emit them with an
+    // empty index instead of dropping them on the `ids.length !== indices.length` check.
+    if (document.attributes.type === CHAT_ATTACHMENT_TYPE) {
+      acc.push(
+        ...ids.map((id) => ({
+          id,
+          index: indices[0] ?? '',
+          attached_at: document.attributes.created_at,
+        }))
+      );
+      return acc;
+    }
 
     if (ids.length !== indices.length) {
       return acc;

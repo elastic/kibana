@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
 import { chunk, uniqBy } from 'lodash';
 import pMap from 'p-map';
 import type {
@@ -27,6 +26,8 @@ import type {
   AllTagsFindRequest,
   CaseResolveResponse,
   CasesByAlertIDRequest,
+  CasesByAttachmentIDsRequest,
+  GetCaseIDsByAttachmentIDsResponse,
   GetRelatedCasesByAlertResponse,
 } from '../../../common/types/api';
 import {
@@ -35,6 +36,8 @@ import {
   AllTagsFindRequestSchema,
   CaseResolveResponseSchema,
   CasesByAlertIDRequestSchema,
+  CasesByAttachmentIDsRequestSchema,
+  GetCaseIDsByAttachmentIDsResponseSchema,
   GetCategoriesResponseSchema,
   GetRelatedCasesByAlertResponseSchema,
   GetReportersResponseSchema,
@@ -58,14 +61,9 @@ import { getOwnersFilter } from '../../authorization/utils';
 import {
   CASE_ATTACHMENT_SAVED_OBJECT,
   CASE_COMMENT_SAVED_OBJECT,
-  MAX_ATTACHMENT_ID_LENGTH,
-  MAX_ATTACHMENT_IDS_PER_CASES_LOOKUP,
-  MAX_ATTACHMENT_TYPE_LENGTH,
   MAX_BULK_GET_CASES,
   MAX_CONCURRENT_SEARCHES,
-  MAX_OWNER_LENGTH,
 } from '../../../common/constants';
-import { limitedArraySchema, limitedStringSchema } from '../../../common/schema';
 import { combineAuthorizedAndOwnerFilter } from '../utils';
 import { CasesService } from '../../services';
 import type { CasesWithOwnerOfAttachment } from '../../services/attachments/types';
@@ -73,48 +71,14 @@ import type {
   CaseSavedObjectTransformed,
   CaseTransformedAttributes,
 } from '../../common/types/case';
-import { CaseSchema, CaseStatusSchema } from '../../../common/types/domain';
+import { CaseSchema } from '../../../common/types/domain';
 
-export const CasesByAttachmentIDsRequestSchema = z.object({
-  /**
-   * Only the cases of this owner. One owner per call, as a user may read one solution's cases
-   * and not another's.
-   */
-  owner: limitedStringSchema({ fieldName: 'owner', min: 1, max: MAX_OWNER_LENGTH }),
-  /**
-   * The attachment type, e.g. `security.entity`.
-   */
-  type: limitedStringSchema({ fieldName: 'type', min: 1, max: MAX_ATTACHMENT_TYPE_LENGTH }),
-  /**
-   * The ids the attachments point at (their `attachmentId`), not the attachment saved object ids.
-   */
-  attachmentIds: limitedArraySchema({
-    codec: limitedStringSchema({
-      fieldName: 'attachmentIds',
-      min: 1,
-      max: MAX_ATTACHMENT_ID_LENGTH,
-    }),
-    min: 1,
-    max: MAX_ATTACHMENT_IDS_PER_CASES_LOOKUP,
-    fieldName: 'attachmentIds',
-  }),
-  /**
-   * Only the cases with one of these statuses.
-   */
-  status: z.union([CaseStatusSchema, z.array(CaseStatusSchema)]).optional(),
-});
-
-export const GetCaseIDsByAttachmentIDsResponseSchema = z.array(
-  z.object({
-    attachmentId: z.string().max(MAX_ATTACHMENT_ID_LENGTH),
-    caseIds: z.array(z.string().max(MAX_ATTACHMENT_ID_LENGTH)),
-  })
-);
-
-export type CasesByAttachmentIDsRequest = z.infer<typeof CasesByAttachmentIDsRequestSchema>;
-export type GetCaseIDsByAttachmentIDsResponse = z.infer<
-  typeof GetCaseIDsByAttachmentIDsResponseSchema
->;
+export {
+  CasesByAttachmentIDsRequestSchema,
+  GetCaseIDsByAttachmentIDsResponseSchema,
+  type CasesByAttachmentIDsRequest,
+  type GetCaseIDsByAttachmentIDsResponse,
+};
 
 /**
  * Parameters for finding cases IDs using an alert ID

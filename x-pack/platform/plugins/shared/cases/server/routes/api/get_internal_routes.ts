@@ -31,10 +31,15 @@ import { bulkDeleteObservablesRoute } from './observables/bulk_delete_observable
 import { deleteObservableRoute } from './observables/delete_observable';
 import { findUserActionsRoute } from './internal/find_user_actions';
 import { findCasesContainingAllDocumentsRoute } from './internal/find_cases_containing_all_documents';
+import { getCasesByAttachmentIdsRoute } from './internal/get_cases_by_attachment_ids';
 import type { ConfigType } from '../../config';
 import { getTemplateRoutes } from './templates';
 import { getFieldDefinitionRoutes } from './field_definitions';
 import { createRunWorkflowRoute } from './internal/run_workflow';
+import {
+  createTranslateChatAttachmentsRoute,
+  type TranslateChatAttachmentsRouteDeps,
+} from './internal/translate_chat_attachments';
 
 export const getInternalRoutes = (
   userProfileService: UserProfileService,
@@ -43,7 +48,8 @@ export const getInternalRoutes = (
     service: CasesWorkflowRunService;
     getSpaceId: (request: KibanaRequest) => string;
     getWorkflowRunContext: (request: KibanaRequest) => Promise<CasesWorkflowRunContext>;
-  }
+  },
+  translateChatAttachments?: TranslateChatAttachmentsRouteDeps
 ) =>
   [
     bulkCreateAttachmentsRoute,
@@ -67,7 +73,11 @@ export const getInternalRoutes = (
     similarCaseRoute,
     findUserActionsRoute,
     findCasesContainingAllDocumentsRoute,
+    getCasesByAttachmentIdsRoute,
     ...getTemplateRoutes(config),
     ...getFieldDefinitionRoutes(config),
     ...(workflowRun ? [createRunWorkflowRoute(workflowRun)] : []),
+    ...(translateChatAttachments
+      ? [createTranslateChatAttachmentsRoute(translateChatAttachments)]
+      : []),
   ] as CaseRoute[];

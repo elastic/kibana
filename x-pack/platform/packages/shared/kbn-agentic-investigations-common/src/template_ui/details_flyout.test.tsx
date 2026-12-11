@@ -18,7 +18,7 @@ import {
 } from './details_flyout';
 import { ACTIONS_TRANSLATIONS } from '../components/actions/translations';
 
-const OPEN_ESCALATION = ACTIONS_TRANSLATIONS.buttons.openEscalation;
+const ADD_TO_CASE = ACTIONS_TRANSLATIONS.buttons.addToCase;
 
 const conversation = (overrides: Partial<Conversation> = {}) =>
   ({
@@ -157,66 +157,41 @@ describe('useInvestigationDetailsFlyout', () => {
     expect(renderInvestigation({}, { isOpenedFromChat: true }).footer?.secondary).toBeUndefined();
   });
 
-  it('offers no escalation without a modal renderer', () => {
+  it('offers no case action without useCaseActions', () => {
     expect(renderInvestigation().footer?.primary).toBeUndefined();
   });
 
-  it('opens the escalation modal from the footer action, and closes it', () => {
-    const renderEscalationModal = jest.fn(({ mode, onClose }) => (
-      <div>
-        Escalation modal {mode}
-        <button onClick={onClose}>Close modal</button>
-      </div>
-    ));
-    renderModule({ renderEscalationModal });
+  it('invokes onAddToCase with the investigation when Add to case is clicked', () => {
+    const onAddToCase = jest.fn();
+    renderModule({
+      context: {
+        useCaseActions: () => ({
+          canAddToCase: true,
+          onAddToCase,
+        }),
+      },
+    });
 
-    expect(screen.queryByText('Escalation modal create')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: ADD_TO_CASE }));
 
-    fireEvent.click(screen.getByRole('button', { name: OPEN_ESCALATION }));
-
-    expect(screen.getByText('Escalation modal create')).toBeInTheDocument();
-    expect(renderEscalationModal).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        investigation: expect.objectContaining({ title: 'Checkout errors' }),
-      })
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Close modal' }));
-
-    expect(screen.queryByText('Escalation modal create')).not.toBeInTheDocument();
+    expect(onAddToCase).toHaveBeenCalledWith(expect.objectContaining({ title: 'Checkout errors' }));
   });
 
-  it('keeps an open escalation modal on the investigation the flyout shows now', () => {
-    const renderEscalationModal = jest.fn(({ investigation }) => (
-      <div>Escalating {investigation.title}</div>
-    ));
-    const { showConversation } = renderModule(
-      { renderEscalationModal },
-      conversation({ title: 'Untitled investigation' })
-    );
-    fireEvent.click(screen.getByRole('button', { name: OPEN_ESCALATION }));
-    expect(screen.getByText('Escalating Untitled investigation')).toBeInTheDocument();
-
-    showConversation(conversation({ title: 'Checkout errors traced to payment-service' }));
-
-    expect(
-      screen.getByText('Escalating Checkout errors traced to payment-service')
-    ).toBeInTheDocument();
-  });
-
-  it('hides Open an escalation from a user who may not escalate, inside the plugin Provider', () => {
+  it('hides Add to case when useCaseActions returns canAddToCase: false inside the plugin Provider', () => {
     const PluginContext = React.createContext(false);
     renderModule({
-      renderEscalationModal: () => null,
       context: {
         Provider: ({ children }) => (
           <PluginContext.Provider value={false}>{children}</PluginContext.Provider>
         ),
-        useCanOpenEscalation: () => React.useContext(PluginContext),
+        useCaseActions: () => ({
+          canAddToCase: React.useContext(PluginContext),
+          onAddToCase: jest.fn(),
+        }),
       },
     });
 
-    expect(screen.queryByRole('button', { name: OPEN_ESCALATION })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: ADD_TO_CASE })).not.toBeInTheDocument();
   });
 
   it('shows "None" for assignees without renderAssignees or any assignee', () => {

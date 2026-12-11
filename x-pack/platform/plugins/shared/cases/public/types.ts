@@ -57,12 +57,16 @@ import type {
   CasesFindRequest,
   CasesBulkGetRequest,
   CasesBulkGetResponse,
+  CasesByAttachmentIDsRequest,
   CasesMetricsRequest,
+  GetCaseIDsByAttachmentIDsResponse,
+  TranslateChatAttachmentsResponse,
 } from '../common/types/api';
 import type { UnifiedAttachmentPayload } from '../common/types/domain';
 import type { DashboardAttachmentPayload } from '../common/types/domain/attachment/dashboard/v2';
 import type { MapAttachmentPayload } from '../common/types/domain/attachment/map/v2';
 import type { DiscoverSessionAttachmentPayload } from '../common/types/domain/attachment/saved_object/v2';
+import type { ChatAttachmentPayload } from '../common/types/domain/attachment/chat/v2';
 
 export interface CasesPublicSetupDependencies {
   files: FilesSetup;
@@ -136,10 +140,18 @@ export interface CasesPublicStart {
       alertId: string,
       query: CasesByAlertIDRequest
     ) => Promise<GetRelatedCasesByAlertResponse>;
+    translateChatAttachments: (
+      conversationId: string,
+      signal?: AbortSignal
+    ) => Promise<TranslateChatAttachmentsResponse>;
     cases: {
       find: (query: CasesFindRequest, signal?: AbortSignal) => Promise<CasesFindResponseUI>;
       getCasesMetrics: (query: CasesMetricsRequest, signal?: AbortSignal) => Promise<CasesMetrics>;
       bulkGet: (params: CasesBulkGetRequest, signal?: AbortSignal) => Promise<CasesBulkGetResponse>;
+      getByAttachmentIds: (
+        params: CasesByAttachmentIDsRequest,
+        signal?: AbortSignal
+      ) => Promise<GetCaseIDsByAttachmentIDsResponse>;
     };
   };
   ui: {
@@ -194,7 +206,8 @@ export type SupportedCaseAttachment =
   // generic `UnifiedAttachmentPayload` shape.
   | DashboardAttachmentPayload
   | MapAttachmentPayload
-  | DiscoverSessionAttachmentPayload;
+  | DiscoverSessionAttachmentPayload
+  | ChatAttachmentPayload;
 
 export type CaseAttachments = SupportedCaseAttachment[];
 export type CaseAttachmentWithoutOwner = DistributiveOmit<SupportedCaseAttachment, 'owner'>;

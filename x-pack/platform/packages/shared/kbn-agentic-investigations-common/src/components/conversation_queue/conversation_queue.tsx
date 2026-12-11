@@ -78,8 +78,8 @@ interface ConversationQueueProps {
   isFiltered?: boolean;
   /** Plural: the flyout shows an investigation, which several rows can share. */
   selectedIds?: readonly string[];
-  /** When true escalation actions are shown on every card. Requires the manage capability. */
-  canManageEscalations?: boolean;
+  /** When true case actions (create / add-to) are shown on every card. */
+  canAddToCase?: boolean;
   /** When true the "Close investigation" action is shown on every card. */
   canCloseInvestigation?: boolean;
   /** Adds a "Copy link" item to each card's menu. */
@@ -91,6 +91,8 @@ interface ConversationQueueProps {
   renderAssignees: (investigation: Investigation) => React.ReactNode;
   /** Optional: render an in-flight approve/decline badge on each full card. */
   renderInFlightStatus?: (investigation: Investigation) => React.ReactNode;
+  /** Optional: render linked-case badge(s) on each card. */
+  renderLinkedCases?: (investigation: Investigation) => React.ReactNode;
 }
 
 const StyledAccordion = styled(EuiAccordion)`
@@ -130,11 +132,12 @@ export const ConversationQueue = memo<ConversationQueueProps>(
     getChatHref,
     getOutcomeLabel,
     selectedIds,
-    canManageEscalations,
+    canAddToCase,
     canCloseInvestigation,
     onCopyLink,
     renderAssignees,
     renderInFlightStatus,
+    renderLinkedCases,
   }) => {
     const { euiTheme } = useEuiTheme();
     // Work already finished reads as a list. Pinned to the bucket, not a prop: which
@@ -203,9 +206,10 @@ export const ConversationQueue = memo<ConversationQueueProps>(
             onOpenChat,
             canOpenInvestigationDetails,
             chatHref: getChatHref?.(investigation.id),
-            canManageEscalations,
+            canAddToCase,
             canCloseInvestigation,
             onCopyLink,
+            renderLinkedCases,
           };
 
           return isClosedBucket ? (

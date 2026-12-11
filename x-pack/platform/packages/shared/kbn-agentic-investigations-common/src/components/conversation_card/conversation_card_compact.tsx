@@ -59,8 +59,11 @@ interface ConversationCardCompactProps {
   onOpenChat: (id: Investigation['id']) => void;
   /** When false the card is inert and its chat control and menu are disabled. Defaults to true. */
   canOpenInvestigationDetails?: boolean;
+  canAddToCase?: boolean;
   chatHref?: string;
   onCopyLink: BaseActionsProps['onCopyLink'];
+  /** Optional: render linked-case badge(s) for this investigation, or nothing when unlinked. */
+  renderLinkedCases?: (investigation: Investigation) => React.ReactNode;
 }
 
 /**
@@ -76,11 +79,14 @@ export const ConversationCardCompact = memo<ConversationCardCompactProps>(
     onClickCard,
     onOpenChat,
     canOpenInvestigationDetails = true,
+    canAddToCase,
     chatHref,
     onCopyLink,
+    renderLinkedCases,
   }) => {
     const { euiTheme } = useEuiTheme();
     const { proposalDecidedAt } = investigation;
+    const linkedCasesNode = renderLinkedCases?.(investigation);
 
     return (
       <StyledEuiPanel
@@ -137,6 +143,15 @@ export const ConversationCardCompact = memo<ConversationCardCompactProps>(
             {/* Tighter gutter than the row: with the divider's own margin, the outcome
                 sits as far from the line as the agent icon glyph does on the other side. */}
             <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+              {linkedCasesNode ? (
+                <EuiFlexItem
+                  grow={false}
+                  onClick={(e: React.MouseEvent) => e.stopPropagation()}
+                  onKeyDown={(e: React.KeyboardEvent) => e.stopPropagation()}
+                >
+                  {linkedCasesNode}
+                </EuiFlexItem>
+              ) : null}
               {outcome ? (
                 // Capped and truncating: the decider's display name can be long, and
                 // unbounded it would eat the title before overflowing the row.
@@ -163,6 +178,7 @@ export const ConversationCardCompact = memo<ConversationCardCompactProps>(
                   onOpenChat={() => onOpenChat(investigation.id)}
                   chatHref={chatHref}
                   canOpenInvestigationDetails={canOpenInvestigationDetails}
+                  canAddToCase={canAddToCase}
                   onCopyLink={onCopyLink}
                 />
               </EuiFlexItem>

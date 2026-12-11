@@ -20,13 +20,17 @@ import {
   type CardActionType,
   type Investigation,
   InvestigationActionModals,
-  type EscalationModalRenderProps,
   Impact,
   useEntityFilter,
 } from '@kbn/agentic-investigations-common';
+import { SECURITY_SOLUTION_OWNER } from '@kbn/cases-plugin/common';
+import type { CasesOwners } from '@kbn/cases-plugin/public';
 import { queryKeys as platformQueryKeys } from '@kbn/proposals-plugin/public';
 import {
+  LinkedCasesBadge,
+  useAddInvestigationToCase,
   useAssignInvestigation,
+  useCasesByConversationIds,
   useSetInvestigationStatus,
   useProposalImpactPills,
   impactPillsQueryKeys,
@@ -34,7 +38,6 @@ import {
   useOpenInChat,
   EscalationModalBoundary,
   LazyConnectedCloseInvestigationModal,
-  LazyConnectedEscalationModal,
 } from '@kbn/agentic-investigations-plugin/public';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
@@ -81,6 +84,8 @@ import {
   useReportErrorShown,
   useReportHomeOpened,
 } from '../../telemetry';
+
+const SECURITY_CASE_OWNERS: CasesOwners[] = [SECURITY_SOLUTION_OWNER];
 
 const wrapScanFailureCallout = (callout: JSX.Element) => (
   <EuiFlexItem grow={false}>{callout}</EuiFlexItem>
@@ -295,22 +300,60 @@ const ConversationsPageContent: React.FC = () => {
     [conversations, notifications, queryClient, setInvestigationStatus]
   );
 
+  const { canAddToCase, openAddToCase } = useAddInvestigationToCase({
+    owners: SECURITY_CASE_OWNERS,
+  });
+
+  const visibleConversationIds = useMemo(
+    () =>
+      conversations
+        .map((c) => c.conversationId)
+        .filter((id): id is string => typeof id === 'string' && id.length > 0),
+    [conversations]
+  );
+
+  const { casesByConversationId } = useCasesByConversationIds({
+    conversationIds: visibleConversationIds,
+    owners: SECURITY_CASE_OWNERS,
+  });
+
+  const renderLinkedCases = useCallback(
+    (investigation: Investigation) => {
+      const linkedCases = investigation.conversationId
+        ? casesByConversationId.get(investigation.conversationId)
+        : undefined;
+      return linkedCases && linkedCases.length > 0 ? (
+        <LinkedCasesBadge cases={linkedCases} />
+      ) : null;
+    },
+    [casesByConversationId]
+  );
+
   const onClickAction: BaseActionsProps['onClickAction'] = useCallback(
     (action, recordId) => {
       if (action === 'reopen') {
         void reopenInvestigation(recordId);
         return;
       }
+      if (action === 'createCase' || action === 'addToCase') {
+        const investigation = conversations.find((c) => c.recordId === recordId);
+        const conversationId = investigation?.conversationId ?? investigation?.id;
+        if (conversationId) {
+          void openAddToCase({
+            conversationId,
+            mode: action,
+            fallbackTitle: investigation?.title,
+          });
+        }
+        return;
+      }
       setModalState({ type: action, recordId });
     },
-    [reopenInvestigation]
+    [conversations, openAddToCase, reopenInvestigation]
   );
 
-  const {
-    manageEscalations: canManageEscalations,
-    manageInvestigations: canManageInvestigations,
-    canAccessAgentBuilder,
-  } = useAlertZeroInvestigationsCapabilities();
+  const { manageInvestigations: canManageInvestigations, canAccessAgentBuilder } =
+    useAlertZeroInvestigationsCapabilities();
 
   // ---------------------------------------------------------------------------
   // Assignee picker — shared across all non-closed investigation cards
@@ -356,15 +399,6 @@ const ConversationsPageContent: React.FC = () => {
       </EscalationModalBoundary>
     ),
     [dropDecided]
-  );
-
-  const renderEscalationModal = useCallback(
-    (props: EscalationModalRenderProps) => (
-      <EscalationModalBoundary>
-        <LazyConnectedEscalationModal {...props} />
-      </EscalationModalBoundary>
-    ),
-    []
   );
 
   // Agent Builder owns the flyout: it loads the conversation and renders the slots this solution
@@ -419,7 +453,6 @@ const ConversationsPageContent: React.FC = () => {
         investigation={actionInvestigation}
         onCloseAction={closeModal}
         renderCloseModal={canManageInvestigations ? renderCloseModal : undefined}
-        renderEscalationModal={renderEscalationModal}
       />
 
       {/* No `wrap`: a wrapping column sizes each line to its widest content, which let a
@@ -502,11 +535,12 @@ const ConversationsPageContent: React.FC = () => {
                 onOpenChat={openChatForProposal}
                 canOpenInvestigationDetails={canAccessAgentBuilder}
                 getChatHref={getChatHrefForProposal}
-                canManageEscalations={canManageEscalations}
+                canAddToCase={canAddToCase}
                 canCloseInvestigation={canManageInvestigations}
                 onCopyLink={copyLinkForProposal}
                 renderAssignees={renderAssignees}
                 renderInFlightStatus={renderInFlightStatus}
+                renderLinkedCases={renderLinkedCases}
               />
             </EuiFlexItem>
           ))}

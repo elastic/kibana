@@ -18,6 +18,7 @@ import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
 import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { UnifiedDocViewerStart } from '@kbn/unified-doc-viewer-plugin/public';
+import type { CasesPublicStart } from '@kbn/cases-plugin/public';
 import type { AlertSubjectSnapshot } from '../common/subjects/subject';
 import type { InvestigationCardProps } from './conversation_templates/templates/investigation/card';
 
@@ -40,6 +41,7 @@ export interface AgenticInvestigationsPublicStartDependencies {
   spaces?: SpacesPluginStart;
   unifiedDocViewer?: UnifiedDocViewerStart;
   charts?: ChartsPluginStart;
+  cases?: CasesPublicStart;
 }
 
 /** The part of `xpack.agenticInvestigations` exposed to the browser. */

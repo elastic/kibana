@@ -17,6 +17,7 @@ import { isSavedObjectErrorResult } from '@kbn/core/server';
 import {
   isAlertAttachmentType,
   isAttackAttachmentType,
+  isChatAttachmentType,
   isEventAttachmentType,
 } from '../../../common/utils/attachments';
 import type { AttachmentAttributes, Case } from '../../../common/types/domain';
@@ -359,6 +360,7 @@ export class CaseCommentModel {
     // their own intra-request set — an attack must never be dropped because an alert in the same
     // request happened to share its id.
     const attackIdsAlreadySeen = new Set<string>();
+    const chatIdsAlreadySeen = new Set<string>();
 
     // Dedup helper for unified alert/event attachments. The unified contract for
     // metadata.index is "scalar broadcast OR 1-to-1 array of matching length"; an array
@@ -431,23 +433,39 @@ export class CaseCommentModel {
         )
       ),
     ];
+    const requestedChatIds = [
+      ...new Set(
+        attachments.flatMap((attachment) =>
+          isChatAttachmentType(attachment.type) && 'attachmentId' in attachment
+            ? getIDsAndIndicesAsArrays(attachment).ids
+            : []
+        )
+      ),
+    ];
 
     // Only look up the id types the request carries.
-    const [alertsAttachedToCase, eventsAttachedToCase, attacksAttachedToCase] = await Promise.all([
-      hasAlerts ? getter.getAllAlertIds({ caseId: this.caseInfo.id }) : new Set<string>(),
-      hasEvents
-        ? getter.getAllEventIds({
-            caseId: this.caseInfo.id,
-            owner: this.caseInfo.attributes.owner,
-          })
-        : new Set<string>(),
-      requestedAttackIds.length > 0
-        ? getter.getAttachedAttackIds({
-            caseId: this.caseInfo.id,
-            attackIds: requestedAttackIds,
-          })
-        : new Set<string>(),
-    ]);
+    const [alertsAttachedToCase, eventsAttachedToCase, attacksAttachedToCase, chatsAttachedToCase] =
+      await Promise.all([
+        hasAlerts ? getter.getAllAlertIds({ caseId: this.caseInfo.id }) : new Set<string>(),
+        hasEvents
+          ? getter.getAllEventIds({
+              caseId: this.caseInfo.id,
+              owner: this.caseInfo.attributes.owner,
+            })
+          : new Set<string>(),
+        requestedAttackIds.length > 0
+          ? getter.getAttachedAttackIds({
+              caseId: this.caseInfo.id,
+              attackIds: requestedAttackIds,
+            })
+          : new Set<string>(),
+        requestedChatIds.length > 0
+          ? getter.getAttachedChatIds({
+              caseId: this.caseInfo.id,
+              chatIds: requestedChatIds,
+            })
+          : new Set<string>(),
+      ]);
 
     attachments.forEach((attachment) => {
       if (isAlertAttachmentType(attachment.type)) {
@@ -475,6 +493,23 @@ export class CaseCommentModel {
           (id) => attacksAttachedToCase.has(id) || attackIdsAlreadySeen.has(id)
         );
         ids.forEach((id) => attackIdsAlreadySeen.add(id));
+
+        if (!isDuplicate) {
+          dedupedAttachments.push(attachment);
+        }
+        return;
+      }
+
+      if (isChatAttachmentType(attachment.type)) {
+        if (!('attachmentId' in attachment)) {
+          throw Boom.badRequest(`Chat attachment is missing required field 'attachmentId'`);
+        }
+
+        const { ids } = getIDsAndIndicesAsArrays(attachment);
+        const isDuplicate = ids.some(
+          (id) => chatsAttachedToCase.has(id) || chatIdsAlreadySeen.has(id)
+        );
+        ids.forEach((id) => chatIdsAlreadySeen.add(id));
 
         if (!isDuplicate) {
           dedupedAttachments.push(attachment);

@@ -10,7 +10,7 @@ import { i18n } from '@kbn/i18n';
 import type { ConversationTemplateBriefCardRenderProps } from '@kbn/agent-builder-browser';
 import {
   registerAgenticInvestigationTemplateUI,
-  type EscalationModalRenderProps,
+  type InvestigationFlyoutCaseActions,
   type OverviewSlotRenderProps,
   type LiveStateSlotRenderProps,
   type SeveritySlotRenderProps,
@@ -44,8 +44,6 @@ export const investigationTemplate: TemplateDefinition = {
     core,
     startDeps,
     services,
-    escalationsEnabled,
-    makeLazyWithProviders,
     loadFlyoutProvider,
     groupedAttachments,
     renderAssignees,
@@ -53,23 +51,7 @@ export const investigationTemplate: TemplateDefinition = {
     getImpactEntityOpener,
     getOverviewCallout,
   }) => {
-    const { agentBuilder, proposals } = startDeps;
-
-    // Write actions are registered unconditionally and decide at render time, inside these lazy
-    // chunks, whether the user may use them: the privileges probe cannot answer during `start`.
-    const LazyEscalationModal = makeLazyWithProviders<EscalationModalRenderProps>(async () => {
-      const [{ ConnectedEscalationModal }, { PrivilegeGate }] = await Promise.all([
-        import('../../shared/escalation_modal/connected_escalation_modal'),
-        import('../../shared/privileges/privilege_gate'),
-      ]);
-      const GatedEscalationModal: React.FC<EscalationModalRenderProps> = (props) =>
-        React.createElement(
-          PrivilegeGate,
-          { privilege: 'manageEscalations' },
-          React.createElement(ConnectedEscalationModal, props)
-        );
-      return GatedEscalationModal;
-    });
+    const { agentBuilder, proposals, cases } = startDeps;
 
     // Shares `getSharedInvestigationsQueryClient()` with a solution's queue page rather than
     // creating its own — see https://github.com/elastic/kibana/pull/292946#discussion_r4092473937.
@@ -195,31 +177,35 @@ export const investigationTemplate: TemplateDefinition = {
       briefCard: InvestigationBriefCardWithFallback,
       // The flyout's Copy link button confirms success itself; only a failure needs a toast.
       onCopyLink: (url) => copyLink(core.notifications.toasts, url),
-      // Without escalations the footer has no "Open escalation" button.
-      renderEscalationModal: escalationsEnabled
-        ? (props) =>
-            React.createElement(
-              EscalationModalBoundary,
-              null,
-              React.createElement(LazyEscalationModal, props)
-            )
-        : undefined,
-      // The header's title, read from the investigation it polls with the overview; and, with
-      // escalations, whether the user may open one.
+      // The header's title, read from the investigation it polls with the overview; and, when Cases
+      // is available, the "Add to case" footer action backed by chat attachment translation.
       loadDetailsFlyoutContext: async () => {
-        const [Provider, { useInvestigationTitle }, escalationPrivileges] = await Promise.all([
+        const [Provider, { useInvestigationTitle }, caseActionsModule] = await Promise.all([
           loadFlyoutProvider({ getQueryClient: getSharedInvestigationsQueryClient }),
           import('./flyout/use_investigation_title'),
-          escalationsEnabled
-            ? import('../../../escalations/hooks/use_escalation_privileges')
-            : undefined,
+          cases ? import('../../../cases/use_add_investigation_to_case') : undefined,
         ]);
+        const useCaseActions: (() => InvestigationFlyoutCaseActions) | undefined = caseActionsModule
+          ? () => {
+              const { canAddToCase, isLoading, openAddToCase } =
+                caseActionsModule.useAddInvestigationToCase();
+              return {
+                canAddToCase,
+                isLoading,
+                onAddToCase: (investigation) => {
+                  void openAddToCase({
+                    conversationId: investigation.id,
+                    mode: 'addToCase',
+                    fallbackTitle: investigation.title,
+                  });
+                },
+              };
+            }
+          : undefined;
         return {
           Provider,
           useTitle: useInvestigationTitle,
-          ...(escalationPrivileges && {
-            useCanOpenEscalation: escalationPrivileges.useCanManageEscalations,
-          }),
+          useCaseActions,
         };
       },
       // Listing and deciding proposals needs the proposals plugin, which is optional here.

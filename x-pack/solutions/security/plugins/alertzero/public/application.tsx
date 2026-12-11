@@ -13,6 +13,7 @@ import { Router } from '@kbn/shared-ux-router';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { QueryClientProvider } from '@kbn/react-query';
 import { ALERTZERO_PLUGIN_NAME } from '@kbn/alertzero-common';
+import { SECURITY_SOLUTION_OWNER } from '@kbn/cases-plugin/common';
 import { getSharedInvestigationsQueryClient } from '@kbn/agentic-investigations-plugin/public';
 import { AccessBoundary } from './components/access_boundary';
 import type { SubscriptionAvailability } from '../common/availability';
@@ -51,9 +52,24 @@ export const renderApp = async ({
   // directly instead of needing a cross-boundary signal to bridge two separate ones.
   const queryClient = await getSharedInvestigationsQueryClient();
 
+  const CasesContext = startDeps.cases?.ui.getCasesContext();
+  const casesPermissions = startDeps.cases?.helpers.canUseCases([SECURITY_SOLUTION_OWNER]);
+
+  const appContent = (
+    <QueryClientProvider client={queryClient}>
+      <AppChromeLayout>
+        <AlertZeroRoutes />
+      </AppChromeLayout>
+    </QueryClientProvider>
+  );
+
   /**
    * `KibanaContextProvider` backs `useKibana()` from `@kbn/kibana-react-plugin`, which the app uses
    * for `services.http` and `services.notifications`.
+   *
+   * `QueryClientProvider` sits inside `CasesContext` because `CasesProvider` mounts its own
+   * `casesQueryClient` for Cases modals/flyouts; nesting `CasesContext` inside AlertZero's
+   * `QueryClientProvider` would shadow the shared investigations `QueryClient`.
    */
   const App = () => (
     <KibanaContextProvider
@@ -67,21 +83,23 @@ export const renderApp = async ({
         appParams: { history: params.history },
       }}
     >
-      <QueryClientProvider client={queryClient}>
-        <Router history={params.history}>
-          <div style={rootStyle}>
-            <AccessBoundary
-              availability$={availability$}
-              spaceSupported$={spaceSupported$}
-              serviceAccountsEnabled={coreStart.security.serviceAccounts.isEnabled()}
-            >
-              <AppChromeLayout>
-                <AlertZeroRoutes />
-              </AppChromeLayout>
-            </AccessBoundary>
-          </div>
-        </Router>
-      </QueryClientProvider>
+      <Router history={params.history}>
+        <div style={rootStyle}>
+          <AccessBoundary
+            availability$={availability$}
+            spaceSupported$={spaceSupported$}
+            serviceAccountsEnabled={coreStart.security.serviceAccounts.isEnabled()}
+          >
+            {CasesContext && casesPermissions ? (
+              <CasesContext owner={[SECURITY_SOLUTION_OWNER]} permissions={casesPermissions}>
+                {appContent}
+              </CasesContext>
+            ) : (
+              appContent
+            )}
+          </AccessBoundary>
+        </div>
+      </Router>
     </KibanaContextProvider>
   );
 

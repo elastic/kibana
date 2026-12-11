@@ -25,7 +25,7 @@ import { useShowLegacyCustomFields } from '../../common/use_show_old_custom_fiel
 
 export interface FormContextProps {
   children?: JSX.Element | JSX.Element[];
-  initialValue?: Pick<CasePostRequest, 'title' | 'description'>;
+  initialValue?: Partial<Pick<CasePostRequest, 'title' | 'description' | 'assignees' | 'severity'>>;
   currentConfiguration: CasesConfigurationUI;
   selectedOwner: string;
   onSubmitCase: UseSubmitCaseValue['submitCase'];
@@ -71,7 +71,11 @@ export const FormContext: React.FC<FormContextProps> = ({
         connector: currentConfiguration.connector,
         settings: getInitialCreateCaseSettings(selectedOwner, currentConfiguration),
       }),
-      ...initialValue,
+      ...(initialValue
+        ? Object.fromEntries(
+            Object.entries(initialValue).filter(([, value]) => value !== undefined)
+          )
+        : {}),
     },
     options: { stripEmptyFields: false },
     schema,

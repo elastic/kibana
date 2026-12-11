@@ -19,7 +19,6 @@ const alertZero = {
   overview: 'https://example.com/alertzero',
   setUp: 'https://example.com/alertzero/set-up',
   proposedActions: 'https://example.com/alertzero/proposed-actions',
-  escalations: 'https://example.com/alertzero/escalations',
   watches: 'https://example.com/alertzero/watches',
 };
 

@@ -7,6 +7,11 @@
 
 import React from 'react';
 import type { CoreStart } from '@kbn/core/public';
+import {
+  GENERAL_CASES_OWNER,
+  OBSERVABILITY_OWNER,
+  SECURITY_SOLUTION_OWNER,
+} from '@kbn/cases-plugin/common';
 import type {
   FlyoutGroupedAttachmentsRegistry,
   RenderAssignees,
@@ -89,12 +94,48 @@ export const registerTemplate = ({
         getQueryClient?.(),
       ]);
     const queryClient = sharedQueryClient ?? new QueryClient();
-    const FlyoutProvider: React.FC<{ children: React.ReactNode }> = ({ children }) =>
-      React.createElement(
-        KibanaContextProvider,
-        { services },
-        React.createElement(QueryClientProvider, { client: queryClient }, children)
-      );
+    const CasesContextComponent = startDeps.cases?.ui.getCasesContext();
+    const casesOwnerAndPermissions = startDeps.cases
+      ? (() => {
+          const securityPermissions = startDeps.cases.helpers.canUseCases([
+            SECURITY_SOLUTION_OWNER,
+          ]);
+          const hasSecurityCases =
+            securityPermissions.all ||
+            securityPermissions.read ||
+            securityPermissions.create ||
+            securityPermissions.createComment;
+          if (hasSecurityCases) {
+            return {
+              owner: [SECURITY_SOLUTION_OWNER],
+              permissions: securityPermissions,
+            };
+          }
+          const allOwners = [SECURITY_SOLUTION_OWNER, OBSERVABILITY_OWNER, GENERAL_CASES_OWNER];
+          return {
+            owner: allOwners,
+            permissions: startDeps.cases.helpers.canUseCases(allOwners),
+          };
+        })()
+      : undefined;
+
+    const FlyoutProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+      // Wrap `CasesContextComponent` outside the investigations `QueryClientProvider` so
+      // `CasesProvider`'s internal `casesQueryClient` doesn't shadow `queryClient`.
+      const queryTree = React.createElement(QueryClientProvider, { client: queryClient }, children);
+      const inner =
+        CasesContextComponent && casesOwnerAndPermissions
+          ? React.createElement(
+              CasesContextComponent,
+              {
+                owner: casesOwnerAndPermissions.owner,
+                permissions: casesOwnerAndPermissions.permissions,
+              },
+              queryTree
+            )
+          : queryTree;
+      return React.createElement(KibanaContextProvider, { services }, inner);
+    };
     return FlyoutProvider;
   };
 

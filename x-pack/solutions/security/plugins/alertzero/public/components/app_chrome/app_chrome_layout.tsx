@@ -22,7 +22,7 @@ import {
 } from '../../hooks/use_alertzero_documentation_link';
 import { AppHeadingDocLinkContext } from './app_heading_doc_link';
 import { AppHeadingTitleContext } from './app_heading_title';
-import { BRAND_TITLE, NAV_ESCALATIONS, NAV_WATCHES, SECURITY_BREADCRUMB } from './translations';
+import { BRAND_TITLE, NAV_WATCHES, SECURITY_BREADCRUMB } from './translations';
 
 /**
  * Routes that rely on the chrome's application scroll container (`#kbnChromeLayoutApplication`).
@@ -48,7 +48,6 @@ const matchesRoute = (pathname: string, prefixes: string[]) =>
   prefixes.some((prefix) => pathname.startsWith(prefix));
 
 const getSectionTitle = (pathname: string): string | undefined => {
-  if (matchesRoute(pathname, ['/escalations'])) return NAV_ESCALATIONS;
   if (matchesRoute(pathname, ['/watches'])) return NAV_WATCHES;
   return undefined;
 };

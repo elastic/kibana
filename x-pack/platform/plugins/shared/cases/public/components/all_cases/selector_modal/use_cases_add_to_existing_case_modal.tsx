@@ -8,10 +8,19 @@
 import { useCallback, useMemo } from 'react';
 import { useAttachEventsEBT } from '../../../analytics/use_attach_events_ebt';
 import { useApplication } from '../../../common/lib/kibana/use_application';
-import { CaseStatuses } from '../../../../common/types/domain';
+import { MAX_ASSIGNEES_PER_CASE } from '../../../../common/constants';
+import {
+  CaseStatuses,
+  type CaseAssignees,
+  type CaseUserProfiles,
+} from '../../../../common/types/domain';
 import type { AllCasesSelectorModalProps } from '.';
 import { useCasesToast } from '../../../common/use_cases_toast';
 import type { AttachmentUIV2, CaseUI } from '../../../containers/types';
+import { getCase, patchCase } from '../../../containers/api';
+import { casesQueriesKeys } from '../../../containers/constants';
+import { isRetryableCaseConflictError } from '../../../containers/conflict_rebase';
+import { casesQueryClient } from '../../cases_context/query_client';
 import { CasesContextStoreActionsList } from '../../cases_context/state/cases_context_reducer';
 import { useCasesContext } from '../../cases_context/use_cases_context';
 import { useCasesAddToNewCaseFlyout } from '../../create/flyout/use_cases_add_to_new_case_flyout';
@@ -20,6 +29,39 @@ import type { CaseAttachmentsWithoutOwner } from '../../../types';
 import { useCreateAttachments } from '../../../containers/use_create_attachments';
 import { useAddAttachmentToExistingCaseTransaction } from '../../../common/apm/use_cases_transactions';
 import { ALREADY_ATTACHED_TO_CASE, NO_ATTACHMENTS_ADDED } from '../translations';
+
+/**
+ * Merges incoming assignees into an existing case's assignees list, deduplicating by `uid`,
+ * stripping read-model identity fields (PATCH `/api/cases` strictly accepts `{ uid }` only),
+ * and capping at `MAX_ASSIGNEES_PER_CASE`. Returns `null` if no new assignees were added.
+ */
+export const mergeCaseAssignees = (
+  existing: CaseAssignees,
+  incoming: CaseUserProfiles
+): CaseUserProfiles | null => {
+  const seen = new Set<string>();
+  const merged: CaseUserProfiles = [];
+
+  for (const { uid } of existing) {
+    if (uid && !seen.has(uid)) {
+      seen.add(uid);
+      merged.push({ uid });
+    }
+  }
+
+  const existingCount = merged.length;
+  for (const { uid } of incoming) {
+    if (merged.length >= MAX_ASSIGNEES_PER_CASE) {
+      break;
+    }
+    if (uid && !seen.has(uid)) {
+      seen.add(uid);
+      merged.push({ uid });
+    }
+  }
+
+  return merged.length > existingCount ? merged : null;
+};
 
 export type AddToExistingCaseModalProps = Omit<AllCasesSelectorModalProps, 'onRowClick'> & {
   createCaseFlyout?: Pick<CreateCaseFlyoutProps, 'headerContent' | 'initialValue'>;
@@ -89,10 +131,56 @@ export const useCasesAddToExistingCaseModal = ({
 
   const trackAttachEvents = useAttachEventsEBT();
 
+  const mergeAssigneesIntoCase = useCallback(
+    async (caseId: string, assignees?: CaseUserProfiles): Promise<boolean> => {
+      if (!assignees || assignees.length === 0) {
+        return false;
+      }
+
+      const tryPatch = async (): Promise<boolean> => {
+        const freshCase = await getCase({ caseId });
+        const merged = mergeCaseAssignees(freshCase.assignees ?? [], assignees);
+        if (!merged) {
+          return false;
+        }
+        await patchCase({
+          caseId: freshCase.id,
+          version: freshCase.version,
+          updatedCase: { assignees: merged },
+        });
+        return true;
+      };
+
+      try {
+        let patched: boolean;
+        try {
+          patched = await tryPatch();
+        } catch (error) {
+          if (!isRetryableCaseConflictError(error)) {
+            throw error;
+          }
+          patched = await tryPatch();
+        }
+        if (patched) {
+          void casesQueryClient.invalidateQueries({ queryKey: casesQueriesKeys.case(caseId) });
+          void casesQueryClient.invalidateQueries({ queryKey: casesQueriesKeys.casesList() });
+        }
+        return patched;
+      } catch {
+        return false;
+      }
+    },
+    []
+  );
+
   const handleOnRowClick = useCallback(
     async (
       theCase: CaseUI | undefined,
-      getAttachments: ({ theCase }: { theCase?: CaseUI }) => CaseAttachmentsWithoutOwner
+      getAttachments: ({ theCase }: { theCase?: CaseUI }) => CaseAttachmentsWithoutOwner,
+      options?: {
+        assignees?: CaseUserProfiles;
+        createCaseFlyout?: Pick<CreateCaseFlyoutProps, 'headerContent' | 'initialValue'>;
+      }
     ) => {
       // when the case is undefined in the modal
       // the user clicked "create new case". The case (and its owner) doesn't exist yet,
@@ -101,9 +189,20 @@ export const useCasesAddToExistingCaseModal = ({
       // getAttachments depends on theCase.owner.
       if (theCase === undefined) {
         closeModal();
+        const flyoutInitialValue = {
+          ...createCaseFlyout?.initialValue,
+          ...options?.createCaseFlyout?.initialValue,
+          ...(options?.assignees &&
+          !options?.createCaseFlyout?.initialValue?.assignees &&
+          !createCaseFlyout?.initialValue?.assignees
+            ? { assignees: options.assignees }
+            : {}),
+        };
         openCreateNewCaseFlyout({
           getAttachments: (owner: string) => getAttachments({ theCase: { owner } as CaseUI }) ?? [],
-          headerContent: createCaseFlyout?.headerContent,
+          headerContent:
+            options?.createCaseFlyout?.headerContent ?? createCaseFlyout?.headerContent,
+          initialValue: Object.keys(flyoutInitialValue).length > 0 ? flyoutInitialValue : undefined,
         });
         return;
       }
@@ -120,6 +219,7 @@ export const useCasesAddToExistingCaseModal = ({
       try {
         // add attachments to the case
         if (attachments === undefined || attachments.length === 0) {
+          await mergeAssigneesIntoCase(theCase.id, options?.assignees);
           handleNoAttachmentsAdded();
 
           return;
@@ -132,6 +232,8 @@ export const useCasesAddToExistingCaseModal = ({
           caseOwner: theCase.owner,
           attachments,
         });
+
+        await mergeAssigneesIntoCase(theCase.id, options?.assignees);
 
         // The server only drops attachments that are already on the case, so creating none of a
         // non-empty payload means all of it was already attached.
@@ -159,7 +261,9 @@ export const useCasesAddToExistingCaseModal = ({
     [
       closeModal,
       createCaseFlyout?.headerContent,
+      createCaseFlyout?.initialValue,
       openCreateNewCaseFlyout,
+      mergeAssigneesIntoCase,
       startTransaction,
       appId,
       createAttachments,
@@ -175,7 +279,15 @@ export const useCasesAddToExistingCaseModal = ({
   );
 
   const openModal = useCallback(
-    ({ getAttachments }: { getAttachments: GetAttachments }) => {
+    ({
+      getAttachments,
+      assignees,
+      createCaseFlyout: openCreateCaseFlyout,
+    }: {
+      getAttachments: GetAttachments;
+      assignees?: CaseUserProfiles;
+      createCaseFlyout?: Pick<CreateCaseFlyoutProps, 'headerContent' | 'initialValue'>;
+    }) => {
       dispatch({
         type: CasesContextStoreActionsList.OPEN_ADD_TO_CASE_MODAL,
         payload: {
@@ -183,7 +295,10 @@ export const useCasesAddToExistingCaseModal = ({
           onCreateCaseClicked,
           getAttachments,
           onRowClick: (theCase?: CaseUI) => {
-            handleOnRowClick(theCase, getAttachments);
+            handleOnRowClick(theCase, getAttachments, {
+              assignees,
+              createCaseFlyout: openCreateCaseFlyout,
+            });
           },
           onClose: (theCase?: CaseUI, isCreateCase?: boolean) => {
             closeModal();

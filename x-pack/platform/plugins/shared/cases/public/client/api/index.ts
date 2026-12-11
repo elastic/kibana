@@ -11,9 +11,11 @@ import type {
   GetRelatedCasesByAlertResponse,
   CasesFindRequest,
   CasesMetricsRequest,
+  TranslateChatAttachmentsResponse,
 } from '../../../common/types/api';
+import { INTERNAL_TRANSLATE_CHAT_ATTACHMENTS_URL } from '../../../common/constants';
 import { getCasesFromAlertsUrl } from '../../../common/api';
-import { bulkGetCases, getCases, getCasesMetrics } from '../../api';
+import { bulkGetCases, getCases, getCasesByAttachmentIds, getCasesMetrics } from '../../api';
 import type { CasesFindResponseUI, CasesMetrics } from '../../../common/ui';
 import type { CasesPublicStart } from '../../types';
 
@@ -24,12 +26,25 @@ export const createClientAPI = ({ http }: { http: HttpStart }): CasesPublicStart
       query: CasesByAlertIDRequest
     ): Promise<GetRelatedCasesByAlertResponse> =>
       http.get<GetRelatedCasesByAlertResponse>(getCasesFromAlertsUrl(alertId), { query }),
+    translateChatAttachments: async (
+      conversationId: string,
+      signal?: AbortSignal
+    ): Promise<TranslateChatAttachmentsResponse> =>
+      http.post<TranslateChatAttachmentsResponse>(
+        INTERNAL_TRANSLATE_CHAT_ATTACHMENTS_URL.replace(
+          '{conversation_id}',
+          encodeURIComponent(conversationId)
+        ),
+        { signal }
+      ),
     cases: {
       find: (query: CasesFindRequest, signal?: AbortSignal): Promise<CasesFindResponseUI> =>
         getCases({ http, query, signal }),
       getCasesMetrics: (query: CasesMetricsRequest, signal?: AbortSignal): Promise<CasesMetrics> =>
         getCasesMetrics({ http, signal, query }),
       bulkGet: (params, signal?: AbortSignal) => bulkGetCases({ http, signal, params }),
+      getByAttachmentIds: (params, signal?: AbortSignal) =>
+        getCasesByAttachmentIds({ http, signal, params }),
     },
   };
 };

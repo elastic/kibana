@@ -54,7 +54,7 @@ describe('findCasesContainingAllDocuments', () => {
       expect(filter).not.toContain('cases-attachments.attributes.type');
     });
 
-    it('includes the security.entity and security.attack unified types so they participate', async () => {
+    it('includes the security.entity, security.attack, and chat unified types so they participate', async () => {
       const casesClient = buildCasesClient({ documents: [{ id: 'alert-id' }] });
 
       await processCase(casesClient, 'case-id', new Set(['alert-id']));
@@ -63,7 +63,11 @@ describe('findCasesContainingAllDocuments', () => {
         calls: [params],
       } = jest.mocked(casesClient.attachments.getAllDocumentsAttachedToCase).mock;
 
-      expect(params[0].unifiedAttachmentTypes).toEqual(['security.entity', 'security.attack']);
+      expect(params[0].unifiedAttachmentTypes).toEqual([
+        'security.entity',
+        'security.attack',
+        'chat',
+      ]);
     });
 
     it('returns case id when the attack and its alerts are present', async () => {

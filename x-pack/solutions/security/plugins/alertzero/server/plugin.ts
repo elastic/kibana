@@ -79,6 +79,7 @@ import { createAssertAlertZeroAccess } from './agent_builder_tools/assert_alertz
 import { agentType, ensureAgent, ensureAgentSafe, registerAgentType } from './agent';
 import { createActionDiscoverySkill } from './agent_builder/skills/action_discovery';
 import { registerAttachments } from './agent_builder/attachments/register_attachments';
+import { significantSecurityEventChatTranslator } from './cases/significant_security_event_translator';
 import type { StoryProposal } from './services/investigation_summary/format_story';
 import { resolveScopedModel } from './routes/hunt/lib/scoped_model';
 import { makeIsContextEngineEnabled } from './step_types/is_context_engine_enabled';
@@ -208,6 +209,7 @@ export class AlertZeroPlugin implements Plugin<
       agentBuilder,
       proposals,
       agenticInvestigations,
+      cases,
       contextEngine,
       cps,
       features,
@@ -261,6 +263,9 @@ export class AlertZeroPlugin implements Plugin<
       });
       registerAgentType(agentBuilder);
       registerAttachments(agentBuilder);
+      cases?.attachmentFramework.registerChatAttachmentTranslator(
+        significantSecurityEventChatTranslator
+      );
       // Registered in setup so the builtin tool is available to Agent Builder before
       // the first agent run; the handler resolves the service lazily like the routes do.
       agentBuilder.tools.register({

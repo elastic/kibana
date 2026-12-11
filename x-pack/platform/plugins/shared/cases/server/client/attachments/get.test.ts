@@ -6,9 +6,10 @@
  */
 
 import { omit } from 'lodash';
+import { CHAT_ATTACHMENT_TYPE } from '../../../common/constants';
 import { mockCaseUnifiedAttachments } from '../../mocks';
-import { createCasesClientMockArgs } from '../mocks';
-import { find, get } from './get';
+import { createCasesClientMockArgs, createCasesClientMock } from '../mocks';
+import { find, get, getAllDocumentsAttachedToCase } from './get';
 
 const toLegacyShaped = (so: (typeof mockCaseUnifiedAttachments)[number], id = so.id) => {
   return {
@@ -157,6 +158,54 @@ describe('get', () => {
           output: expect.objectContaining({ statusCode: 404 }),
         }),
       });
+    });
+  });
+
+  describe('getAllDocumentsAttachedToCase', () => {
+    const clientArgs = createCasesClientMockArgs();
+    const casesClient = createCasesClientMock();
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      casesClient.cases.get.mockResolvedValue({
+        id: 'case-1',
+        owner: 'securitySolution',
+      } as never);
+    });
+
+    it('includes chat attachments even though they have no metadata.index', async () => {
+      clientArgs.services.attachmentService.getter.getAllDocumentsAttachedToCase.mockResolvedValue([
+        {
+          id: 'chat-so-1',
+          type: 'cases-attachments',
+          references: [],
+          attributes: {
+            type: CHAT_ATTACHMENT_TYPE,
+            attachmentId: 'conv-1',
+            owner: 'securitySolution',
+            created_at: '2026-01-01T00:00:00.000Z',
+            created_by: { username: 'elastic', full_name: null, email: null },
+            updated_at: null,
+            updated_by: null,
+            pushed_at: null,
+            pushed_by: null,
+          },
+        },
+      ] as never);
+
+      const res = await getAllDocumentsAttachedToCase(
+        { caseId: 'case-1', unifiedAttachmentTypes: [CHAT_ATTACHMENT_TYPE] },
+        clientArgs,
+        casesClient
+      );
+
+      expect(res).toEqual([
+        {
+          id: 'conv-1',
+          index: '',
+          attached_at: '2026-01-01T00:00:00.000Z',
+        },
+      ]);
     });
   });
 });

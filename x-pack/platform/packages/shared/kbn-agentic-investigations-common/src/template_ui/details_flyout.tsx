@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { FormattedMessage, FormattedRelative, FormattedTime } from '@kbn/i18n-react';
 import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import type { EuiBadgeProps } from '@elastic/eui';
@@ -14,9 +14,6 @@ import type {
   ConversationTemplateDetailsFlyoutModule,
   ConversationTemplateDetailsFlyoutRenderProps,
 } from '@kbn/agent-builder-browser';
-import type { EscalationModalRenderProps } from '../components/modals/investigation_action_modals';
-import type { EscalationModalMode } from '../components/modals/escalation_modal/types';
-import type { Investigation } from '../types';
 import { getHeaderBlocks, type HeaderBlockValues } from '../components/details/header_blocks';
 import { SEVERITY_COLORS, SEVERITY_LABELS } from '../components/details/severity';
 import { DETAILS_FLYOUT_LABELS } from '../components/details/translations';
@@ -99,42 +96,11 @@ const getSeverityBadges = (severity: string | undefined): Badges => {
 
 const useConversationTitle = ({ title }: TitleSlotRenderProps) => title;
 
-const useNoEscalationGate = () => true;
-
-interface EscalationModalControls {
-  open: (mode: EscalationModalMode) => void;
-  showInvestigation: (investigation: Investigation) => void;
-}
-
-const EscalationModalContext = createContext<EscalationModalControls | undefined>(undefined);
-
-/**
- * Renders the escalation modal the footer action opens. The flyout's footer is data, so the modal
- * is rendered here, around the flyout, where the module's `Provider` puts it. The flyout hands over
- * each investigation it renders, so an open modal follows it: a title generated while the modal
- * loads reaches the escalation form.
- */
-const EscalationModalHost = ({
-  renderEscalationModal,
-  children,
-}: {
-  renderEscalationModal: NonNullable<InvestigationDetailsFlyoutOptions['renderEscalationModal']>;
-  children: React.ReactNode;
-}) => {
-  const [mode, setMode] = useState<EscalationModalMode>();
-  const [investigation, setInvestigation] = useState<Investigation>();
-  const controls = useMemo<EscalationModalControls>(
-    () => ({ open: setMode, showInvestigation: setInvestigation }),
-    []
-  );
-  const closeModal = useCallback(() => setMode(undefined), []);
-  return (
-    <EscalationModalContext.Provider value={controls}>
-      {children}
-      {mode && investigation && renderEscalationModal({ mode, investigation, onClose: closeModal })}
-    </EscalationModalContext.Provider>
-  );
-};
+const useNoCaseActions = () => ({
+  canAddToCase: false,
+  isLoading: false,
+  onAddToCase: () => {},
+});
 
 export interface InvestigationDetailsFlyoutOptions {
   renderAssignees?: RenderAssignees;
@@ -143,8 +109,6 @@ export interface InvestigationDetailsFlyoutOptions {
   renderLiveState?: RenderLiveState;
   /** Opens the investigation's chat; offered only when the flyout was opened outside it. */
   onOpenChat: (props: { conversationId: string; agentId: string }) => void;
-  /** When provided, the footer offers "Open an escalation", if the user may open one. */
-  renderEscalationModal?: (props: EscalationModalRenderProps) => React.ReactNode;
   context?: InvestigationDetailsFlyoutContext;
 }
 
@@ -164,16 +128,12 @@ export const useInvestigationDetailsFlyout = (
     context,
   }: InvestigationDetailsFlyoutOptions
 ): Descriptor => {
-  const useCanOpenEscalation = context?.useCanOpenEscalation ?? useNoEscalationGate;
-  const canOpenEscalation = useCanOpenEscalation();
+  const useCaseActions = context?.useCaseActions ?? useNoCaseActions;
+  const caseActions = useCaseActions();
   const useTitle = context?.useTitle ?? useConversationTitle;
   const title = useTitle({ conversationId: conversation.id, title: conversation.title });
-  const escalationModal = useContext(EscalationModalContext);
 
   const investigation = useMemo(() => conversationToInvestigation(conversation), [conversation]);
-  useEffect(() => {
-    escalationModal?.showInvestigation(investigation);
-  }, [escalationModal, investigation]);
   const conversationId = conversation.id;
   const statusNode = renderStatus?.({
     conversationId,
@@ -228,15 +188,15 @@ export const useInvestigationDetailsFlyout = (
           'data-test-subj': 'investigationFlyoutOpenChat',
         },
       }),
-      ...(escalationModal &&
-        canOpenEscalation && {
-          primary: {
-            iconType: 'document',
-            label: ACTIONS_TRANSLATIONS.buttons.openEscalation,
-            onClick: () => escalationModal.open('create'),
-            'data-test-subj': 'investigationFlyoutOpenEscalation',
-          },
-        }),
+      ...(caseActions.canAddToCase && {
+        primary: {
+          iconType: 'casesApp',
+          label: ACTIONS_TRANSLATIONS.buttons.addToCase,
+          isLoading: caseActions.isLoading,
+          onClick: () => caseActions.onAddToCase(investigation),
+          'data-test-subj': 'investigationFlyoutAddToCase',
+        },
+      }),
     },
   };
 };
@@ -290,18 +250,9 @@ export const useEscalationDetailsFlyout = (
 export const createInvestigationDetailsFlyoutModule = (
   options: InvestigationDetailsFlyoutOptions
 ): ConversationTemplateDetailsFlyoutModule => {
-  const { renderEscalationModal, context } = options;
-  const ContextProvider = context?.Provider;
-  const Provider = ({ children }: { children: React.ReactNode }) => {
-    const content = renderEscalationModal ? (
-      <EscalationModalHost renderEscalationModal={renderEscalationModal}>
-        {children}
-      </EscalationModalHost>
-    ) : (
-      children
-    );
-    return ContextProvider ? <ContextProvider>{content}</ContextProvider> : <>{content}</>;
-  };
+  const ContextProvider = options.context?.Provider;
+  const Provider = ({ children }: { children: React.ReactNode }) =>
+    ContextProvider ? <ContextProvider>{children}</ContextProvider> : <>{children}</>;
   return {
     Provider,
     useDetailsFlyout: (props) => useInvestigationDetailsFlyout(props, options),

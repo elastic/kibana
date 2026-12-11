@@ -33,8 +33,8 @@ interface ConversationCardProps {
   canOpenInvestigationDetails?: boolean;
   /** URL for this card's chat, so its control renders as a link. */
   chatHref?: string;
-  /** When true escalation actions are shown. Requires the manage escalations capability. */
-  canManageEscalations?: boolean;
+  /** When true case actions (create / add-to) are shown. */
+  canAddToCase?: boolean;
   /** When true the "Close investigation" action appears. */
   canCloseInvestigation?: boolean;
   onCopyLink: BaseActionsProps['onCopyLink'];
@@ -50,6 +50,12 @@ interface ConversationCardProps {
    * Supplied by the page so the mutation state stays outside the package.
    */
   renderInFlightStatus?: (investigation: Investigation) => React.ReactNode;
+  /**
+   * Optional: render linked-case badge(s) for this investigation, or nothing when unlinked.
+   * Pointer and keyboard events are stopped from bubbling so clicking a case link does not
+   * trigger the card click.
+   */
+  renderLinkedCases?: (investigation: Investigation) => React.ReactNode;
 }
 
 const StyledEuiPanel = styled(EuiPanel, {
@@ -87,13 +93,15 @@ export const ConversationCard = memo<ConversationCardProps>(
     onOpenChat,
     canOpenInvestigationDetails = true,
     chatHref,
-    canManageEscalations,
+    canAddToCase,
     canCloseInvestigation,
     onCopyLink,
     renderAssignees,
     renderInFlightStatus,
+    renderLinkedCases,
   }) => {
     const { euiTheme } = useEuiTheme();
+    const linkedCasesNode = renderLinkedCases?.(investigation);
 
     return (
       <StyledEuiPanel
@@ -128,10 +136,23 @@ export const ConversationCard = memo<ConversationCardProps>(
               direction="row"
             >
               <EuiFlexItem grow={false}>
-                <ConversationMetaInfo
-                  timestamp={investigation.createdAt}
-                  inFlightStatus={renderInFlightStatus?.(investigation)}
-                />
+                <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+                  <EuiFlexItem grow={false}>
+                    <ConversationMetaInfo
+                      timestamp={investigation.createdAt}
+                      inFlightStatus={renderInFlightStatus?.(investigation)}
+                    />
+                  </EuiFlexItem>
+                  {linkedCasesNode ? (
+                    <EuiFlexItem
+                      grow={false}
+                      onClick={(e: React.MouseEvent) => e.stopPropagation()}
+                      onKeyDown={(e: React.KeyboardEvent) => e.stopPropagation()}
+                    >
+                      {linkedCasesNode}
+                    </EuiFlexItem>
+                  ) : null}
+                </EuiFlexGroup>
               </EuiFlexItem>
               <EuiFlexItem
                 grow={false}
@@ -162,7 +183,7 @@ export const ConversationCard = memo<ConversationCardProps>(
                       onOpenChat={() => onOpenChat(investigation.id)}
                       chatHref={chatHref}
                       canOpenInvestigationDetails={canOpenInvestigationDetails}
-                      canManageEscalations={canManageEscalations}
+                      canAddToCase={canAddToCase}
                       canCloseInvestigation={canCloseInvestigation}
                       onCopyLink={onCopyLink}
                     />
