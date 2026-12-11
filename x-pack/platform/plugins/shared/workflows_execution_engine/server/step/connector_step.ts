@@ -15,8 +15,6 @@ import type { BaseStep, RunStepResult } from './node_implementation';
 import { BaseAtomicNodeImplementation } from './node_implementation';
 import type { ConnectorExecutor } from '../connector_executor';
 import { canStepUseSecrets } from '../secrets/secret_references';
-import { getSecretMask } from '../secrets/secret_scrubber';
-import type { WorkflowSecrets } from '../secrets/workflow_secrets';
 import type { StepExecutionRuntime } from '../workflow_context_manager/step_execution_runtime';
 import type { WorkflowExecutionRuntimeManager } from '../workflow_context_manager/workflow_execution_runtime_manager';
 import type { IWorkflowEventLogger } from '../workflow_event_logger';
@@ -92,46 +90,21 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
     super(step, stepExecutionRuntime, connectorExecutor, workflowState);
   }
 
-  private getSecretsUsed(): { names: string[]; workflowSecrets: WorkflowSecrets } | undefined {
-    const { contextManager } = this.stepExecutionRuntime;
-    const { workflowSecrets } = contextManager.getDependencies();
-    if (!workflowSecrets || !canStepUseSecrets(this.step.type)) {
-      return undefined;
-    }
-    const names = contextManager.getReferencedSecretNames(this.step.with);
-    return names.length > 0 ? { names, workflowSecrets } : undefined;
-  }
-
-  private renderInput(
-    secrets?: Record<string, string | undefined>
-  ): Promise<Record<string, unknown>> {
+  public getInput(): Promise<Record<string, unknown>> {
     const { contextManager } = this.stepExecutionRuntime;
     const template = this.step.with || {};
-    return secrets
-      ? contextManager.renderObjectAccordingToContextAsync(template, { secrets })
-      : contextManager.renderObjectAccordingToContextAsync(template);
-  }
-
-  // What is recorded: the secrets render as their masks.
-  public getInput(): Promise<Record<string, unknown>> {
-    const used = this.getSecretsUsed();
-    return this.renderInput(
-      used && Object.fromEntries(used.names.map((name) => [name, getSecretMask(name)]))
-    );
-  }
-
-  // What the step runs with: the secrets render as their values, and are never recorded.
-  protected async getRunInput(
-    recordedInput: Record<string, unknown>
-  ): Promise<Record<string, unknown>> {
-    const used = this.getSecretsUsed();
-    if (!used) {
-      return recordedInput;
+    const { workflowSecrets } = contextManager.getDependencies();
+    if (!workflowSecrets || !canStepUseSecrets(this.step.type)) {
+      return contextManager.renderObjectAccordingToContextAsync(template);
     }
-    const { names, workflowSecrets } = used;
-    return this.renderInput(
-      Object.fromEntries(names.map((name) => [name, workflowSecrets.values.get(name)]))
+    const names = contextManager.getReferencedSecretNames(this.step.with);
+    if (names.length === 0) {
+      return contextManager.renderObjectAccordingToContextAsync(template);
+    }
+    const secrets = Object.fromEntries(
+      names.map((name) => [name, workflowSecrets.values.get(name)])
     );
+    return contextManager.renderObjectAccordingToContextAsync(template, { secrets });
   }
 
   public async _run(withInputs: Record<string, unknown>): Promise<RunStepResult> {

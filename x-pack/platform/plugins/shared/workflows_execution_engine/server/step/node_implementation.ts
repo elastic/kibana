@@ -154,16 +154,6 @@ export abstract class BaseAtomicNodeImplementation<
     return {};
   }
 
-  /**
-   * The input to run the step with. It is the recorded input, unless the step has values that must
-   * stay out of what is recorded.
-   */
-  protected getRunInput(
-    recordedInput: Record<string, unknown>
-  ): Record<string, unknown> | Promise<Record<string, unknown>> {
-    return recordedInput;
-  }
-
   /** Input recorded on the first entry of this step execution. */
   private async recordedInput(): Promise<Record<string, unknown>> {
     const stored = await this.stepExecutionRuntime.getCurrentStepInput();
@@ -306,9 +296,7 @@ export abstract class BaseAtomicNodeImplementation<
       return { input, suspended: true };
     }
     const mockConfig = this.getActiveDebugMock();
-    return mockConfig
-      ? this.runStepMock(input, mockConfig)
-      : this._run(await this.getRunInput(input));
+    return mockConfig ? this.runStepMock(input, mockConfig) : this._run(input);
   }
 
   /**

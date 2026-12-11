@@ -12,8 +12,8 @@ const createMocks = () => {
     contextManager: {
       renderValueAccordingToContext: jest.fn((v: unknown) => v),
       renderObjectAccordingToContextAsync: jest.fn(async (v: Record<string, unknown>) => v),
-      getDependencies: jest.fn(() => ({})),
-      getReferencedSecretNames: jest.fn(() => []),
+      getDependencies: jest.fn((): Record<string, unknown> => ({})),
+      getReferencedSecretNames: jest.fn((): string[] => []),
     },
     abortController: new AbortController(),
     node: { configuration: {} },
@@ -685,5 +685,59 @@ describe('ConnectorStepImpl', () => {
     expect(
       stepExecutionRuntime.contextManager.renderObjectAccordingToContextAsync
     ).toHaveBeenCalledWith({ text: 'hi {{ inputs.name }}' });
+  });
+
+  it('renders secret inputs once and sends the same rendered values that are recorded', async () => {
+    const { stepExecutionRuntime, connectorExecutor, workflowRuntime, workflowLogger } =
+      createMocks();
+    const { contextManager } = stepExecutionRuntime;
+    const rendered = {
+      url: 'https://example.com',
+      headers: { Authorization: 'Bearer sup3r-s3cret', 'X-Ts': '1' },
+    };
+    contextManager.getDependencies.mockReturnValue({
+      workflowSecrets: { values: new Map([['api_key', 'sup3r-s3cret']]) },
+    });
+    contextManager.getReferencedSecretNames.mockReturnValue(['api_key']);
+    contextManager.renderObjectAccordingToContextAsync
+      .mockResolvedValueOnce(rendered)
+      .mockResolvedValueOnce({ ...rendered, headers: { ...rendered.headers, 'X-Ts': '2' } });
+    connectorExecutor.executeSystemConnector.mockResolvedValue({
+      status: 'ok',
+      actionId: 'a',
+      data: {},
+    });
+
+    const step = {
+      name: 'http-step',
+      stepId: 'http-step',
+      type: 'http',
+      with: {
+        url: 'https://example.com',
+        headers: {
+          Authorization: 'Bearer {{ secrets.api_key }}',
+          'X-Ts': '{{ "now" | date: "%s" }}',
+        },
+      },
+    };
+
+    const impl = new ConnectorStepImpl(
+      step,
+      stepExecutionRuntime as any,
+      connectorExecutor as any,
+      workflowRuntime as any,
+      workflowLogger as any
+    );
+
+    await impl.run();
+
+    expect(contextManager.renderObjectAccordingToContextAsync).toHaveBeenCalledTimes(1);
+    expect(contextManager.renderObjectAccordingToContextAsync).toHaveBeenCalledWith(step.with, {
+      secrets: { api_key: 'sup3r-s3cret' },
+    });
+    expect(stepExecutionRuntime.setInput).toHaveBeenCalledWith(rendered);
+    expect(connectorExecutor.executeSystemConnector).toHaveBeenCalledWith(
+      expect.objectContaining({ input: expect.objectContaining(rendered) })
+    );
   });
 });
