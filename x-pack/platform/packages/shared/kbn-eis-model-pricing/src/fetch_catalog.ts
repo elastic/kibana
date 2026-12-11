@@ -11,7 +11,7 @@ import { EIS_MODEL_PRICES, PRICE_TABLE_VERSION } from './snapshot';
 import type { ModelPriceTable } from './types';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
-/** The catalog is about 1.5 MB; anything far larger is not the catalog. */
+/** The catalog is about 2 MB; anything far larger is not the catalog. */
 const DEFAULT_MAX_BODY_BYTES = 10 * 1024 * 1024;
 
 export type CatalogFetch = (
@@ -21,8 +21,41 @@ export type CatalogFetch = (
   ok: boolean;
   status: number;
   headers: { get: (name: string) => string | null };
-  text: () => Promise<string>;
+  body: ReadableStream<Uint8Array> | null;
 }>;
+
+const TOO_LARGE = 'The price catalog response is too large';
+
+/** Reads the body chunk by chunk, counting bytes, and stops as soon as it exceeds the limit. */
+const readBoundedBody = async (
+  { headers, body }: Awaited<ReturnType<CatalogFetch>>,
+  maxBodyBytes: number
+): Promise<string> => {
+  const contentLength = headers.get('content-length');
+  if (contentLength !== null && !(Number(contentLength) <= maxBodyBytes)) {
+    throw new PriceCatalogError(TOO_LARGE);
+  }
+  if (!body) {
+    throw new PriceCatalogError('The price catalog response has no body');
+  }
+
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  try {
+    for (let next = await reader.read(); !next.done; next = await reader.read()) {
+      received += next.value.byteLength;
+      if (received > maxBodyBytes) {
+        await reader.cancel();
+        throw new PriceCatalogError(TOO_LARGE);
+      }
+      chunks.push(next.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks).toString('utf8');
+};
 
 export interface FetchEisModelPricesOptions {
   fetchFn?: CatalogFetch;
@@ -54,14 +87,7 @@ export const fetchEisPriceCatalog = async ({
         `The price catalog request failed with status ${response.status}`
       );
     }
-    const contentLength = Number(response.headers.get('content-length'));
-    if (Number.isFinite(contentLength) && contentLength > maxBodyBytes) {
-      throw new PriceCatalogError('The price catalog response is too large');
-    }
-    const body = await response.text();
-    if (body.length > maxBodyBytes) {
-      throw new PriceCatalogError('The price catalog response is too large');
-    }
+    const body = await readBoundedBody(response, maxBodyBytes);
     return parseEisPriceCatalog(JSON.parse(body), { effectiveAt: now, onWarning });
   } finally {
     deadline.dispose();

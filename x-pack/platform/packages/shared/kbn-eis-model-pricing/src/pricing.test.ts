@@ -15,18 +15,19 @@ import {
 import { EIS_MODEL_PRICES } from './snapshot';
 import type { ModelPrice, ModelPriceTable } from './types';
 
+const longContext = {
+  aboveInputTokens: 272_000,
+  input: 15,
+  cachedInput: 1.5,
+  cacheWrite: 18.75,
+  output: 63,
+};
 const tiered: ModelPrice = {
   input: 7.5,
   cachedInput: 0.75,
   cacheWrite: 9.375,
   output: 42,
-  longContext: {
-    aboveInputTokens: 272_000,
-    input: 15,
-    cachedInput: 1.5,
-    cacheWrite: 18.75,
-    output: 63,
-  },
+  longContext,
 };
 const prices: ModelPriceTable = {
   'openai-gpt-5-6-sol': tiered,
@@ -61,7 +62,7 @@ describe('getLongContextThresholds', () => {
     expect(
       getLongContextThresholds({
         ...prices,
-        other: { ...tiered, longContext: { ...tiered.longContext!, aboveInputTokens: 200_000 } },
+        other: { ...tiered, longContext: { ...longContext, aboveInputTokens: 200_000 } },
       })
     ).toEqual([272_000, 200_000]);
   });
@@ -88,5 +89,14 @@ describe('estimateCostUsd', () => {
       prices['google-gemini-4-neon']
     );
     expect(cost).toBeCloseTo(2);
+  });
+
+  it('rejects cache traffic larger than the input it is part of', () => {
+    expect(() =>
+      estimateCostUsd(
+        { inputTokens: 100, cachedTokens: 80, cacheWriteTokens: 30, outputTokens: 0 },
+        getTokenRates(tiered, 0)
+      )
+    ).toThrow(RangeError);
   });
 });

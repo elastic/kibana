@@ -119,16 +119,26 @@ const parseRow = (row: unknown, effectiveMs: number, warn: (message: string) => 
   return { modelKey, operation: OPERATIONS[operationName], tier, amount, startMs };
 };
 
-/** The rows of the latest generation (start date) for one model, operation and tier kind. */
-const latestByTier = (rows: CatalogRow[]): Map<Tier['kind'], CatalogRow> => {
-  const latest = new Map<Tier['kind'], CatalogRow>();
-  for (const row of rows) {
-    const current = latest.get(row.tier.kind);
-    if (!current || row.startMs > current.startMs) {
-      latest.set(row.tier.kind, row);
-    }
+/**
+ * The rows of the latest generation (start date) for one model and operation, by tier kind, so
+ * a superseded flat price never mixes with a newer tiered one.
+ */
+const latestGeneration = (rows: CatalogRow[]): Map<Tier['kind'], CatalogRow> => {
+  const latestStartMs = Math.max(...rows.map(({ startMs }) => startMs));
+  return new Map(
+    rows.filter(({ startMs }) => startMs === latestStartMs).map((row) => [row.tier.kind, row])
+  );
+};
+
+type TierShape = 'flat' | 'tiered' | 'incomplete' | 'mixed';
+
+const tierShape = (tiers: Map<Tier['kind'], CatalogRow>): TierShape => {
+  const hasLower = tiers.has('lower');
+  const hasUpper = tiers.has('upper');
+  if (tiers.has('flat')) {
+    return hasLower || hasUpper ? 'mixed' : 'flat';
   }
-  return latest;
+  return hasLower && hasUpper ? 'tiered' : 'incomplete';
 };
 
 const buildModelPrice = (
@@ -138,7 +148,27 @@ const buildModelPrice = (
 ): ModelPrice | null => {
   const byOperation = new Map<Operation, Map<Tier['kind'], CatalogRow>>();
   for (const operation of new Set(rows.map((row) => row.operation))) {
-    byOperation.set(operation, latestByTier(rows.filter((row) => row.operation === operation)));
+    byOperation.set(operation, latestGeneration(rows.filter((row) => row.operation === operation)));
+  }
+
+  const inputTiers = byOperation.get('input');
+  const outputTiers = byOperation.get('output');
+  if (!inputTiers || !outputTiers) {
+    warn(`Skipping model "${modelKey}": the catalog lists no input or output price`);
+    return null;
+  }
+  // A cache price may lack an upper tier, but input and output must both be flat or both
+  // complete tier pairs, or large prompts would be charged the lower rates.
+  const shape = tierShape(inputTiers);
+  if (
+    (shape !== 'flat' && shape !== 'tiered') ||
+    tierShape(outputTiers) !== shape ||
+    [...byOperation.values()].some((tiers) => tierShape(tiers) === 'mixed')
+  ) {
+    warn(
+      `Skipping model "${modelKey}": its latest prices are neither flat nor complete prompt-size tiers`
+    );
+    return null;
   }
 
   const base = (operation: Operation) => {
@@ -146,13 +176,6 @@ const buildModelPrice = (
     return tiers?.get('flat') ?? tiers?.get('lower');
   };
   const upper = (operation: Operation) => byOperation.get(operation)?.get('upper');
-
-  const input = base('input');
-  const output = base('output');
-  if (!input || !output) {
-    warn(`Skipping model "${modelKey}": the catalog lists no input or output price`);
-    return null;
-  }
 
   const rates = (pick: (operation: Operation) => CatalogRow | undefined): TokenRates | null => {
     const inputRow = pick('input');
@@ -176,7 +199,7 @@ const buildModelPrice = (
   }
   const longContextRates = rates(upper);
   const upperInput = upper('input');
-  if (!longContextRates || !upperInput || upperInput.tier.kind !== 'upper') {
+  if (shape === 'flat' || !longContextRates || upperInput?.tier.kind !== 'upper') {
     return baseRates;
   }
 

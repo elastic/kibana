@@ -95,6 +95,62 @@ describe('parseEisPriceCatalog', () => {
     });
   });
 
+  it('reads the latest generation per operation, so a superseded flat price does not beat newer tiers', () => {
+    const later = { start: '2026-09-01T00:00:00Z' };
+    const prices = parseEisPriceCatalog(
+      [
+        row('input_openai-gpt-5-6-luna', 1.5, { start: '2026-08-01T00:00:00Z' }),
+        row('output_openai-gpt-5-6-luna', 8.4, { start: '2026-08-01T00:00:00Z' }),
+        row('cache-read_openai-gpt-5-6-luna_0-272k', 0.03, later),
+        row('cache-read_openai-gpt-5-6-luna_272k-inf', 0.06, later),
+        row('input_openai-gpt-5-6-luna_0-272k', 0.3, later),
+        row('input_openai-gpt-5-6-luna_272k-inf', 0.6, later),
+        row('output_openai-gpt-5-6-luna_0-272k', 1.68, later),
+        row('output_openai-gpt-5-6-luna_272k-inf', 2.52, later),
+        row('cache-write_openai-gpt-5-6-luna_0-272k', 0.375, later),
+      ],
+      { effectiveAt: new Date('2026-10-01T00:00:00Z') }
+    );
+
+    expect(prices['openai-gpt-5-6-luna']).toEqual({
+      input: 0.3,
+      cachedInput: 0.03,
+      cacheWrite: 0.375,
+      output: 1.68,
+      longContext: {
+        aboveInputTokens: 272_000,
+        input: 0.6,
+        cachedInput: 0.06,
+        cacheWrite: null,
+        output: 2.52,
+      },
+    });
+  });
+
+  it('skips models whose latest input or output prices are an incomplete or mixed tier set', () => {
+    const warnings: string[] = [];
+    const prices = parseEisPriceCatalog(
+      [
+        row('input_openai-gpt-6-sol', 3),
+        row('output_openai-gpt-6-sol', 14),
+        row('input_missing-upper-input_0-272k', 1),
+        row('output_missing-upper-input_0-272k', 2),
+        row('output_missing-upper-input_272k-inf', 3),
+        row('input_flat-and-tiered', 1),
+        row('input_flat-and-tiered_0-272k', 1),
+        row('input_flat-and-tiered_272k-inf', 2),
+        row('output_flat-and-tiered', 4),
+      ],
+      { effectiveAt, onWarning: (message) => warnings.push(message) }
+    );
+
+    expect(Object.keys(prices)).toEqual(['openai-gpt-6-sol']);
+    expect(warnings).toEqual([
+      expect.stringContaining('"flat-and-tiered"'),
+      expect.stringContaining('"missing-upper-input"'),
+    ]);
+  });
+
   it('skips models without input or output prices, rows of other products and invalid rows', () => {
     const warnings: string[] = [];
     const prices = parseEisPriceCatalog(

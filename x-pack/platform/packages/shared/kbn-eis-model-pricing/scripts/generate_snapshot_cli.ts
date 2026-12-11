@@ -9,7 +9,9 @@ import { timeoutSignal } from '@kbn/std';
 import { execFileSync } from 'child_process';
 import Fs from 'fs';
 import Path from 'path';
+import { isDeepStrictEqual } from 'util';
 import { EIS_PRICE_CATALOG_URL, parseEisPriceCatalog } from '../src/catalog';
+import { EIS_MODEL_PRICES, PRICE_TABLE_VERSION } from '../src/snapshot';
 import type { ModelPriceTable } from '../src/types';
 
 const PACKAGE_DIR = Path.resolve(__dirname, '..');
@@ -39,7 +41,7 @@ const loadCatalog = async (input: string | undefined): Promise<unknown> => {
     if (!response.ok) {
       throw new Error(`Fetching ${EIS_PRICE_CATALOG_URL} failed with status ${response.status}`);
     }
-    return response.json();
+    return await response.json();
   } finally {
     deadline.dispose();
   }
@@ -85,13 +87,24 @@ export const run = async (): Promise<void> => {
     onWarning: (message) => warnings.push(message),
   });
 
+  warnings.forEach((warning) => process.stderr.write(`warning: ${warning}\n`));
+  // Keeps PRICE_TABLE_VERSION pointing at the last real price change.
+  if (isDeepStrictEqual(prices, EIS_MODEL_PRICES)) {
+    process.stdout.write(
+      `No price changed since ${PRICE_TABLE_VERSION}; left ${Path.relative(
+        REPO_ROOT,
+        SNAPSHOT_FILE
+      )} as is\n`
+    );
+    return;
+  }
+
   Fs.writeFileSync(SNAPSHOT_FILE, renderSnapshot(version, prices));
   execFileSync(process.execPath, ['scripts/oxfmt', SNAPSHOT_FILE], {
     cwd: REPO_ROOT,
     stdio: 'ignore',
   });
 
-  warnings.forEach((warning) => process.stderr.write(`warning: ${warning}\n`));
   process.stdout.write(
     `Wrote ${Object.keys(prices).length} model prices as of ${version} to ${Path.relative(
       REPO_ROOT,

@@ -22,11 +22,12 @@ const COLUMNS = [
   { name: 'cached_tokens', type: 'long' },
   { name: 'cache_write_tokens', type: 'long' },
   { name: 'output_tokens', type: 'long' },
+  { name: 'trace_ids', type: 'keyword' },
   { name: 'model', type: 'keyword' },
   { name: 'prompt_tier', type: 'integer' },
 ];
 
-type Row = Array<number | string | null>;
+type Row = Array<number | string | string[] | null>;
 
 interface ChatTokens {
   input: number;
@@ -34,6 +35,7 @@ interface ChatTokens {
   writes?: number;
   output?: number;
   tier?: number;
+  traces?: string | string[];
 }
 
 // openai-gpt-5.6-sol: $7.5 input, $0.75 cached input, $9.375 cache write, $42 output per 1M
@@ -44,8 +46,8 @@ const FLASH_LITE = 'google-gemini-3.5-flash-lite';
 
 const chat = (
   model: string | null,
-  { input, cached = 0, writes = 0, output = 0, tier = 0 }: ChatTokens
-): Row => [input, cached, writes, output, model, tier];
+  { input, cached = 0, writes = 0, output = 0, tier = 0, traces = VALID_TRACE_ID }: ChatTokens
+): Row => [input, cached, writes, output, traces, model, tier];
 
 const CACHE_READ_FIELD = 'attributes.gen_ai.usage.cache_read.input_tokens';
 const CACHE_WRITE_FIELD = 'attributes.gen_ai.usage.cache_write.input_tokens';
@@ -122,20 +124,74 @@ describe('createEstimatedCostEvaluator', () => {
     expect(queryMock()).toHaveBeenCalledTimes(1);
   });
 
-  it('prices every trace of a multi-round task', async () => {
-    mockResponse([chat(SOL, { input: 1_000_000, output: 100_000 })]);
+  describe('on a multi-round task', () => {
     const firstRound = 'abcdef1234567890abcdef1234567890';
+    const evaluateRounds = (traceIds: string[]) =>
+      createEstimatedCostEvaluator({ traceEsClient: mockEsClient, log: mockLog }).evaluate({
+        input: {},
+        output: { traceId: VALID_TRACE_ID, traceIds },
+        expected: {},
+        metadata: {},
+      });
 
-    await createEstimatedCostEvaluator({ traceEsClient: mockEsClient, log: mockLog }).evaluate({
-      input: {},
-      output: { traceId: VALID_TRACE_ID, traceIds: [firstRound, VALID_TRACE_ID] },
-      expected: {},
-      metadata: {},
+    it('prices every round', async () => {
+      mockResponse([
+        chat(SOL, { input: 1_000_000, output: 100_000, traces: [firstRound, VALID_TRACE_ID] }),
+      ]);
+
+      const result = await evaluateRounds([firstRound, VALID_TRACE_ID]);
+
+      expect(result.score).toBeCloseTo(11.7);
+      expect(result.label).toBeUndefined();
+      expect(queryMock().mock.calls[0][0].query).toContain(
+        `trace.id IN ("${firstRound}", "${VALID_TRACE_ID}")`
+      );
     });
 
-    expect(queryMock().mock.calls[0][0].query).toContain(
-      `trace.id IN ("${firstRound}", "${VALID_TRACE_ID}")`
-    );
+    it('retries until the last round is searchable instead of accepting a partial sum', async () => {
+      queryMock()
+        .mockResolvedValueOnce({
+          columns: COLUMNS,
+          values: [chat(SOL, { input: 1_000_000, traces: firstRound })],
+        })
+        .mockResolvedValueOnce({
+          columns: COLUMNS,
+          values: [
+            chat(SOL, { input: 2_000_000, traces: [firstRound, VALID_TRACE_ID] }),
+            chat(FLASH_LITE, { input: 1_000_000, traces: VALID_TRACE_ID }),
+          ],
+        });
+
+      const promise = evaluateRounds([firstRound, VALID_TRACE_ID]);
+      await jest.advanceTimersByTimeAsync(60_000);
+      const result = await promise;
+
+      expect(result.score).toBeCloseTo(15 + 0.45);
+      expect(result.label).toBeUndefined();
+      expect(queryMock()).toHaveBeenCalledTimes(2);
+    });
+
+    it('marks the cost potentially incomplete when a round never shows up', async () => {
+      mockResponse([chat(SOL, { input: 1_000_000, traces: firstRound })]);
+
+      const promise = evaluateRounds([firstRound, VALID_TRACE_ID]);
+      await jest.advanceTimersByTimeAsync(300_000);
+      const result = await promise;
+
+      expect(result.score).toBeCloseTo(7.5);
+      expect(result.label).toBe('potentially_incomplete');
+      expect(result.metadata?.incomplete).toBe(true);
+    });
+
+    it('leaves out an invalid extra trace id instead of failing', async () => {
+      mockResponse([chat(SOL, { input: 1_000_000 })]);
+
+      const result = await evaluateRounds(['not-a-trace-id', VALID_TRACE_ID]);
+
+      expect(result.score).toBeCloseTo(7.5);
+      expect(queryMock().mock.calls[0][0].query).toContain(`trace.id == "${VALID_TRACE_ID}"`);
+      expect(mockLog.warning).toHaveBeenCalledWith(expect.stringContaining('not-a-trace-id'));
+    });
   });
 
   it('prices cache reads at the cached input rate', async () => {

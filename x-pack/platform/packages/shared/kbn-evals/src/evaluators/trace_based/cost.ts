@@ -58,9 +58,14 @@ const getCacheColumns = async (traceEsClient: EsClient): Promise<CacheColumns> =
 
 // Buckets each request by the largest tier boundary its prompt exceeds (0 below all of them).
 // A prompt of exactly the boundary stays in the lower tier, matching the catalog's `<=272K` rows.
-const promptTierExpression = `CASE(${getLongContextThresholds()
-  .map((threshold) => `prompt_tokens > ${threshold}, ${threshold}`)
-  .join(', ')}, 0)`;
+const buildPromptTierExpression = (thresholds: readonly number[]): string =>
+  thresholds.length === 0
+    ? '0'
+    : `CASE(${thresholds
+        .map((threshold) => `prompt_tokens > ${threshold}, ${threshold}`)
+        .join(', ')}, 0)`;
+
+const promptTierExpression = buildPromptTierExpression(getLongContextThresholds());
 
 const buildCostQuery = (
   traceIds: readonly string[],
@@ -82,7 +87,8 @@ const buildCostQuery = (
         | STATS
         input_tokens = SUM(prompt_tokens),
         ${cacheStats}
-        output_tokens = SUM(TO_LONG(attributes.gen_ai.usage.output_tokens))
+        output_tokens = SUM(TO_LONG(attributes.gen_ai.usage.output_tokens)),
+        trace_ids = VALUES(trace.id)
         BY model = CASE(
           attributes.gen_ai.request.model IS NULL OR attributes.gen_ai.request.model == "${UNKNOWN_MODEL}",
           attributes.gen_ai.response.model,
@@ -140,6 +146,17 @@ const parseTraceUsage = ({ columns, values }: EsqlResponse): ModelUsage[] => {
   });
 };
 
+/**
+ * Whether token usage came back for every requested trace. A round exported last may not be
+ * searchable yet, and its sum would otherwise pass as the whole task's cost.
+ */
+const coversEveryTrace = ({ columns, values }: EsqlResponse, traceIds: readonly string[]) => {
+  const index = columns.findIndex(({ name }) => name === 'trace_ids');
+  // VALUES returns a single value unwrapped and several as an array.
+  const seen = new Set<string>(values.flatMap((row) => row[index] ?? []));
+  return traceIds.every((traceId) => seen.has(traceId));
+};
+
 const describeModelUsage = ({
   model,
   promptTier,
@@ -182,7 +199,10 @@ export function createEstimatedCostEvaluator({
         parseTraceUsage(response).some(({ costUsd }) => costUsd === null),
       extractResult: (response) =>
         parseTraceUsage(response).reduce((total, { costUsd }) => total + (costUsd ?? 0), 0),
-      isResultValid: (result) => result !== null && result > 0,
+      // Missing rounds go through the retry path and end as potentially incomplete. A round with
+      // no token-reporting LLM span is never covered, so it also ends there.
+      isResultValid: (result, { response, traceIds }) =>
+        result !== null && result > 0 && coversEveryTrace(response, traceIds),
       describeResult: (response) => {
         const usages = parseTraceUsage(response);
         const unpriced = usages

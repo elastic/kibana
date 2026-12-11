@@ -31,13 +31,17 @@ const catalog = [
 const respondWith =
   (
     body: string,
-    { ok = true, status = 200 }: { ok?: boolean; status?: number } = {}
+    {
+      ok = true,
+      status = 200,
+      contentLength = null,
+    }: { ok?: boolean; status?: number; contentLength?: string | null } = {}
   ): CatalogFetch =>
   async () => ({
     ok,
     status,
-    headers: { get: () => null },
-    text: async () => body,
+    headers: { get: (name) => (name === 'content-length' ? contentLength : null) },
+    body: new Response(body).body,
   });
 
 const now = new Date('2026-06-01T00:00:00Z');
@@ -59,6 +63,21 @@ describe('fetchEisPriceCatalog', () => {
     ).rejects.toThrow('status 503');
     await expect(
       fetchEisPriceCatalog({ fetchFn: respondWith(JSON.stringify(catalog)), maxBodyBytes: 10, now })
+    ).rejects.toThrow('too large');
+    await expect(
+      fetchEisPriceCatalog({
+        fetchFn: respondWith('[]', { contentLength: '999999' }),
+        maxBodyBytes: 10,
+        now,
+      })
+    ).rejects.toThrow('too large');
+  });
+
+  it('counts the body limit in bytes rather than characters', async () => {
+    // Three characters but four bytes past the catalog, as "é" is two bytes in UTF-8.
+    const body = `${JSON.stringify(catalog)}  é`;
+    await expect(
+      fetchEisPriceCatalog({ fetchFn: respondWith(body), maxBodyBytes: body.length, now })
     ).rejects.toThrow('too large');
   });
 });

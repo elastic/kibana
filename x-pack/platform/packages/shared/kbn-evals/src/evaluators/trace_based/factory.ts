@@ -28,8 +28,12 @@ export interface TraceBasedEvaluatorConfig {
   // metrics that sum over a multi-round task; `traceId` is the task's main trace.
   buildQuery: (traceId: string, traceIds: readonly string[]) => string | Promise<string>;
   extractResult: (response: EsqlResponse) => number | null;
-  // Optional validation for the extracted result. Return false to signal the trace data looks incomplete, which triggers a retry
-  isResultValid?: (result: number | null) => boolean;
+  // Optional validation for the extracted result. Return false to signal the trace data looks
+  // incomplete, which triggers a retry. `traceIds` are the traces the query asked for.
+  isResultValid?: (
+    result: number | null,
+    context: { response: EsqlResponse; traceIds: readonly string[] }
+  ) => boolean;
   // Trace is present but never emitted this metric, so retrying cannot help. Scored as unreported
   // rather than zero, which the provider never measured.
   isNotReported?: (response: EsqlResponse) => boolean;
@@ -105,11 +109,8 @@ export function createTraceBasedEvaluator({
         };
       }
 
-      const validTraceIds = traceIds.filter(
-        (id): id is string => typeof id === 'string' && isValidTraceId(id)
-      );
-      if (typeof reportedTraceId !== 'string' || validTraceIds.length !== traceIds.length) {
-        log.error(`Invalid traceId for ${name} (traceIds: ${traceIds.join(', ')})`);
+      if (typeof reportedTraceId !== 'string' || !isValidTraceId(reportedTraceId)) {
+        log.error(`Invalid traceId for ${name}: ${String(reportedTraceId)}`);
         return {
           score: null,
           label: 'error',
@@ -118,6 +119,18 @@ export function createTraceBasedEvaluator({
         };
       }
       const traceId: string = reportedTraceId;
+      // Only the main trace is required; a bad extra id is left out rather than failing the metric.
+      const validTraceIds = traceIds.filter(
+        (id): id is string => typeof id === 'string' && isValidTraceId(id)
+      );
+      if (validTraceIds.length !== traceIds.length) {
+        log.warning(
+          `Ignoring invalid extra trace ids for ${name}: ${traceIds
+            .filter((id) => !validTraceIds.includes(id as string))
+            .map(String)
+            .join(', ')}`
+        );
+      }
 
       let lastResult: number | null | undefined;
       let lastResponse: EsqlResponse | undefined;
@@ -181,7 +194,9 @@ export function createTraceBasedEvaluator({
         lastResult = result;
         lastResultResponse = response;
 
-        const valid = isResultValid ? isResultValid(result) : result !== null;
+        const valid = isResultValid
+          ? isResultValid(result, { response, traceIds: validTraceIds })
+          : result !== null;
         if (!valid) {
           throw new Error(`${name} result looks incomplete (value: ${result}), retrying`);
         }

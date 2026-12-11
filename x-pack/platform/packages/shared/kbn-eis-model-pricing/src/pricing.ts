@@ -44,13 +44,18 @@ export const getTokenRates = (
 
 /**
  * Prices token usage in USD. Cache reads and writes are part of `inputTokens` and must not exceed
- * it; a model without a cache price is charged its input rate for them.
+ * it, or this throws a `RangeError`; a model without a cache price is charged its input rate for them.
  */
 export const estimateCostUsd = (
   { inputTokens, cachedTokens, cacheWriteTokens, outputTokens }: TokenUsage,
   { input, cachedInput, cacheWrite, output }: TokenRates
 ): number => {
   const uncached = inputTokens - cachedTokens - cacheWriteTokens;
+  if (uncached < 0) {
+    throw new RangeError(
+      `Cache reads (${cachedTokens}) and writes (${cacheWriteTokens}) exceed input tokens (${inputTokens})`
+    );
+  }
   return (
     (uncached * input +
       cachedTokens * (cachedInput ?? input) +
