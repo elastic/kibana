@@ -5,13 +5,14 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../../common/indices';
 import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getOtelErrors } from './get_otel_errors';
 
-const PARAMS = { serviceName: 'shop', start: 10, end: 20 };
+const PARAMS = { indices: LOCAL_INDICES, serviceName: 'shop', start: 10, end: 20 };
 const HISTOGRAM_RANGE = {
   start: '1970-01-01T00:00:00.010Z',
   end: '1970-01-01T00:00:00.020Z',

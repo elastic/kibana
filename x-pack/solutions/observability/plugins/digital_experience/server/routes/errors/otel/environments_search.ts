@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { ENVIRONMENT_FIELDS, OTEL_LOGS_INDEX } from '../../../../common/otel_data';
+import { ENVIRONMENT_FIELDS } from '../../../../common/otel_data';
 import { MAX_ENVIRONMENTS } from '../../../lib/constants';
 import { environmentNotDefinedFilter } from '../../../lib/helpers/environment';
 import {
@@ -20,10 +20,10 @@ import type { ApplicationSearchParams } from '../../application_tab_route';
  * `MAX_ENVIRONMENTS` whatever the selected one, and whether some documents have none.
  */
 export const errorsEnvironmentsSearch = (
-  application: Pick<ApplicationSearchParams, 'serviceName' | 'start' | 'end' | 'kuery'>
+  application: Pick<ApplicationSearchParams, 'indices' | 'serviceName' | 'start' | 'end' | 'kuery'>
 ) => {
   return {
-    ...otelSearchDefaults(OTEL_LOGS_INDEX),
+    ...otelSearchDefaults(application.indices.logs),
     query: {
       bool: {
         filter: applicationDocuments(application),

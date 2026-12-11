@@ -5,11 +5,16 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { errorsGroupsFilter, jsErrorGroupsQuery } from './errors_query';
 
 const PARAMS = { serviceName: 'shop', start: 1000, end: 2000 };
 
-const RANGE = { start: Date.UTC(2021, 0, 18, 12), end: Date.UTC(2021, 0, 18, 13) };
+const RANGE = {
+  indices: LOCAL_INDICES,
+  start: Date.UTC(2021, 0, 18, 12),
+  end: Date.UTC(2021, 0, 18, 13),
+};
 
 const queryOf = (filters = {}) => jsErrorGroupsQuery(filters, RANGE).toRequest().query;
 

@@ -14,15 +14,20 @@ import { isRetryableEsClientError } from './is_retryable_es_client_error';
 
 export interface RetryTransientEsErrorsOptions {
   /** Receives a warning before each retry. */
-  readonly logger: Logger;
+  readonly logger?: Logger;
   /** Names the call in log messages, e.g. `create index .kibana_foo`. */
-  readonly operation: string;
-  /** Retries after the first attempt. Defaults to 3. */
+  readonly operation?: string;
+  /** Retries after the first attempt, `Infinity` for no limit. Defaults to 3. */
   readonly maxRetries?: number;
   /** Delay before the first retry, before jitter. Defaults to 1 second. */
   readonly initialDelayMs?: number;
   /** Upper bound of the delay before any retry. Defaults to 30 seconds. */
   readonly maxDelayMs?: number;
+  /**
+   * Decides which errors are retried, given the number of the retry it would be.
+   * Defaults to the Elasticsearch client errors {@link isRetryableEsClientError} considers transient.
+   */
+  readonly isRetryable?: (error: Error, retry: number) => boolean;
 }
 
 const isTransient = (error: Error): boolean =>
@@ -37,25 +42,27 @@ export const retryTransientEsErrors = <T>(
   esCall: () => Promise<T>,
   {
     logger,
-    operation,
+    operation = 'Elasticsearch operation',
     maxRetries = 3,
     initialDelayMs = 1_000,
     maxDelayMs = 30_000,
-  }: RetryTransientEsErrorsOptions
+    isRetryable = isTransient,
+  }: RetryTransientEsErrorsOptions = {}
 ): Promise<T> =>
   pRetry(() => esCall(), {
-    retries: maxRetries,
+    ...(Number.isFinite(maxRetries) ? { retries: maxRetries } : { forever: true }),
     factor: 2,
     minTimeout: initialDelayMs,
     maxTimeout: maxDelayMs,
     randomize: true,
     onFailedAttempt: (error) => {
       // Throwing here rejects with this error; otherwise p-retry rejects with the most frequent one.
-      if (!isTransient(error) || error.retriesLeft === 0) {
+      if (error.attemptNumber > maxRetries || !isRetryable(error, error.attemptNumber)) {
         throw error;
       }
-      logger.warn(
-        `${operation} failed with a transient Elasticsearch error, retry ${error.attemptNumber} of ${maxRetries}: ${error.message}`
+      const limit = Number.isFinite(maxRetries) ? ` of ${maxRetries}` : '';
+      logger?.warn(
+        `${operation} failed with a transient Elasticsearch error, retry ${error.attemptNumber}${limit}: ${error.message}`
       );
     },
   });

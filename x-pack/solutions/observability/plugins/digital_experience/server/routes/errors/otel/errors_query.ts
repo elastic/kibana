@@ -21,7 +21,7 @@ import {
   esqlLogConditions,
 } from '../../../../common/overview_filters_esql';
 import type { OverviewFilters } from '../../../../common/overview_filters';
-import { EVENT_EXCEPTION, OTEL_LOGS_INDEX } from '../../../../common/otel_data';
+import { EVENT_EXCEPTION } from '../../../../common/otel_data';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import { JS_ERROR_HISTOGRAM_BUCKETS } from '../../../../common/types/errors';
 import { applicationDocuments, inEnvironmentFilter } from '../../../lib/otel/queries';
@@ -73,7 +73,7 @@ export const errorsGroupsFilter = ({
  * narrowed by the Overview's filters as the Errors tab always has: the page too, which errors carry
  * as the route they were thrown on, but not the URL text.
  */
-const errorDocuments = (filters: OverviewFilters): string[] => {
+const errorDocuments = (filters: OverviewFilters, logsIndex: string): string[] => {
   const filterEvals = esqlFilterEvals(filters);
   const conditions = [
     `${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_EXCEPTION)}`,
@@ -81,7 +81,7 @@ const errorDocuments = (filters: OverviewFilters): string[] => {
     ...esqlLogConditions(filters),
   ];
   return [
-    `FROM ${OTEL_LOGS_INDEX}`,
+    `FROM ${logsIndex}`,
     ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
     `| WHERE ${conditions.join(' AND ')}`,
   ];
@@ -111,7 +111,7 @@ export const ERROR_GROUPS_LIMIT = ERROR_GROUPS_ROWS + 1;
  */
 export const jsErrorGroupsQuery = (
   filters: OverviewFilters,
-  { start, end }: { start: number; end: number }
+  { indices, start, end }: Pick<ApplicationSearchParams, 'indices' | 'start' | 'end'>
 ): ComposerQuery => {
   const { stackBody, stackFrames, fingerprint, noFramesMessage, bucket } = COLUMNS;
   const body = esql.col(stackBody);
@@ -130,8 +130,10 @@ export const jsErrorGroupsQuery = (
   ].map((field) => `\`${field}\``);
   return (
     // The OTel attributes an index doesn't map read as null instead of failing the query.
-    esql(errorDocuments(filters).join('\n')).addSetCommand('unmapped_fields', 'nullify')
-      .pipe`EVAL ${body} = ${jsErrorStackBody()}`
+    esql(errorDocuments(filters, indices.logs).join('\n')).addSetCommand(
+      'unmapped_fields',
+      'nullify'
+    ).pipe`EVAL ${body} = ${jsErrorStackBody()}`
       .pipe`EVAL ${esql.col(noFramesMessage)} = CASE(${body} IS NULL OR ${body} == "", ${jsErrorMessageFrames()}, NULL),
         ${esql.col(bucket)} = ${histogramBucket(start, end)}`.pipe(
       `STATS events = COUNT(*), last_seen = MAX(@timestamp),

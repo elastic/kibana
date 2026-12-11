@@ -5,9 +5,10 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { errorsEnvironmentsSearch } from './environments_search';
 
-const PARAMS = { serviceName: 'shop', start: 1000, end: 2000 };
+const PARAMS = { indices: LOCAL_INDICES, serviceName: 'shop', start: 1000, end: 2000 };
 
 describe('errorsEnvironmentsSearch', () => {
   it('searches the browser documents of the application in the local OTel logs', () => {
