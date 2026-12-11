@@ -134,7 +134,7 @@ export const ADD_FIELD_LABEL = i18n.translate('xpack.cases.observableTypes.addFi
 
 export const ADD_FIELD_HELP = i18n.translate('xpack.cases.observableTypes.addFieldHelp', {
   defaultMessage:
-    'Enter the name of a field in the alert document, for example user.id. Extraction reads the flattened _source of the alert, not runtime fields.',
+    'Select an ECS field or enter the name of any field in the alert document. Extraction reads the flattened _source of the alert, not runtime fields.',
 });
 
 export const SHOW_FIELDS = (typeLabel: string) =>
@@ -152,7 +152,7 @@ export const HIDE_FIELDS = (typeLabel: string) =>
 export const FIELD_NAME_PLACEHOLDER = i18n.translate(
   'xpack.cases.observableTypes.fieldNamePlaceholder',
   {
-    defaultMessage: 'For example, user.id',
+    defaultMessage: 'Search ECS fields or enter a field name',
   }
 );
 
@@ -275,6 +275,12 @@ export const EXCLUDED_VALUE_TOO_LONG = (maxLength: number) =>
   i18n.translate('xpack.cases.observableTypes.excludedValueTooLong', {
     values: { maxLength },
     defaultMessage: 'A value can have at most {maxLength} characters.',
+  });
+
+export const FIELD_NAME_TOO_LONG = (maxLength: number) =>
+  i18n.translate('xpack.cases.observableTypes.fieldNameTooLong', {
+    values: { maxLength },
+    defaultMessage: 'A field name can have at most {maxLength} characters.',
   });
 
 export const EXCLUDED_VALUES_LIMIT = (maxValues: number) =>

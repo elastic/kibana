@@ -20,7 +20,7 @@ import { AiIndexNotFoundError, AiIndexWriteForbiddenError } from '../ai_indices/
 import { BackgroundWriteTracker } from '../session_memory/background_write_tracker';
 import type { SessionEventsService } from '../session_events/types';
 import type { SessionMemory, SessionMemoryService } from '../session_memory/types';
-import type { SessionMemoryClientDeps } from './client';
+import type { MemoryWriteCandidate, SessionMemoryClientDeps } from './client';
 import { createSessionMemoryClient } from './client';
 import {
   ContextEngineDisabledError,
@@ -560,13 +560,12 @@ describe('session memory client', () => {
       createClient().remember({ ...input, ...overrides });
     const remembered = () => sessionMemory.remember.mock.calls[0];
 
-    it('rejects a managed AI index without writing the memory', async () => {
+    it('accepts a managed AI index', async () => {
       aiIndexService.get.mockImplementation(async (id: string) => aiIndex(id, true));
 
-      await expect(remember({ aiIndexIds: ['shared'] })).rejects.toThrow(
-        "AI index 'shared' is not writable. It is managed, and managed AI indices do not take memories."
-      );
-      expect(sessionMemory.remember).not.toHaveBeenCalled();
+      await remember({ aiIndexIds: ['shared'] });
+
+      expect(remembered()[1]).toEqual(expect.objectContaining({ aiIndexIds: ['shared'] }));
     });
 
     it('remembers in the background under a generated id with deduplicated AI indices', async () => {
@@ -1367,6 +1366,105 @@ describe('session memory client', () => {
         new MemoryForbiddenError(NO_PROFILE_READ_MESSAGE)
       );
       expect(sessionMemory.hasAny).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getMemoryWritableAiIndexIds', () => {
+    const dreaming = { enabled: true, facts: [{ type: 'preference' }] };
+    const candidate = (
+      id: string,
+      overrides: Partial<MemoryWriteCandidate> = {}
+    ): MemoryWriteCandidate => ({
+      id,
+      dreaming,
+      dest: { type: 'data_stream', value: `ai-index-ds-${id}` },
+      ...overrides,
+    });
+    const managedCandidate = { ...candidate('shared'), managed: true };
+    const writableIds = (aiIndices: MemoryWriteCandidate[]) =>
+      createClient().getMemoryWritableAiIndexIds(aiIndices);
+
+    it('returns the AI indices that take memories and whose backing index the caller can write, managed or not', async () => {
+      notWritableDests.add('ai-index-ds-sales');
+
+      await expect(
+        writableIds([
+          candidate('ops'),
+          candidate('sales'),
+          managedCandidate,
+          candidate('dormant', { dreaming: { ...dreaming, enabled: false } }),
+          candidate('plain', { dreaming: undefined }),
+        ])
+      ).resolves.toEqual(new Set(['ops', 'shared']));
+    });
+
+    it('checks the Context Engine write privilege and each backing index of an AI index that takes memories, in one check', async () => {
+      await writableIds([
+        candidate('ops'),
+        candidate('ops-copy', { dest: { type: 'data_stream', value: 'ai-index-ds-ops' } }),
+        candidate('sales'),
+        candidate('dormant', { dreaming: { ...dreaming, enabled: false } }),
+      ]);
+
+      expect(checkPrivileges).toHaveBeenCalledTimes(1);
+      expect(checkPrivileges).toHaveBeenCalledWith({
+        kibana: [actionOf(apiPrivileges.writeContextEngine)],
+        elasticsearch: {
+          cluster: [],
+          index: { 'ai-index-ds-ops': ['write'], 'ai-index-ds-sales': ['write'] },
+        },
+      });
+    });
+
+    it('returns none to a caller without the Context Engine write privilege', async () => {
+      grantedPrivileges = new Set();
+
+      await expect(writableIds([candidate('ops')])).resolves.toEqual(new Set());
+    });
+
+    it('checks no privilege when no AI index takes memories', async () => {
+      await expect(
+        writableIds([candidate('dormant', { dreaming: { ...dreaming, enabled: false } })])
+      ).resolves.toEqual(new Set());
+      await expect(writableIds([])).resolves.toEqual(new Set());
+      expect(checkPrivileges).not.toHaveBeenCalled();
+    });
+
+    it('reads no setting and audits nothing', async () => {
+      settings = {};
+
+      await expect(writableIds([candidate('ops')])).resolves.toEqual(new Set(['ops']));
+      expect(auditLog).not.toHaveBeenCalled();
+    });
+
+    it('rethrows a failed privilege check', async () => {
+      checkPrivileges.mockRejectedValueOnce(new Error('es unreachable'));
+
+      await expect(writableIds([candidate('ops')])).rejects.toThrow('es unreachable');
+    });
+
+    it('agrees with saveEvents and remember on which AI indices the caller can write', async () => {
+      notWritableDests.add('ai-index-ds-sales');
+      const candidates = [candidate('ops'), candidate('sales'), managedCandidate];
+      aiIndexService.get.mockImplementation(async (id: string) =>
+        id === managedCandidate.id ? managedCandidate : candidate(id)
+      );
+      const client = createClient();
+
+      const writable = await client.getMemoryWritableAiIndexIds(candidates);
+
+      for (const { id } of candidates) {
+        const save = client.saveEvents({ sessionId: 's1', aiIndexIds: [id], events: [userEvent] });
+        const remember = client.remember({ sessionId: 's1', aiIndexIds: [id], content: 'note' });
+        if (writable.has(id)) {
+          await expect(save).resolves.toBeDefined();
+          await expect(remember).resolves.toBeDefined();
+        } else {
+          await expect(save).rejects.toThrow(new AiIndexWriteForbiddenError(id));
+          await expect(remember).rejects.toThrow(new AiIndexWriteForbiddenError(id));
+        }
+      }
+      expect(writable).toEqual(new Set(['ops', 'shared']));
     });
   });
 });

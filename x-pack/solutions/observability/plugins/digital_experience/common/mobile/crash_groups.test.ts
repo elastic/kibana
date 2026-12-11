@@ -8,12 +8,14 @@
 import {
   CRASH_DELAY_MS,
   crashEventsInDiscoverRange,
+  crashGroupLabelsQuery,
   sessionCrashEvents,
   withCrashFingerprint,
   withCrashGroup,
   withLatestCrash,
   withStoredCrashGroup,
 } from './crash_groups';
+import { LOCAL_INDICES, resolveIndices } from '../indices';
 
 const SESSION = { serviceName: 'ride-ios', sessionId: 'abc-session' };
 
@@ -81,7 +83,7 @@ describe('crashEventsInDiscoverRange', () => {
 
 describe('sessionCrashEvents', () => {
   it("reads one session's crashes, its id in any case, without a release filter", () => {
-    const { query, params } = sessionCrashEvents(SESSION).toRequest();
+    const { query, params } = sessionCrashEvents(SESSION, LOCAL_INDICES).toRequest();
 
     expect(query).toContain('FROM logs-*.otel-* |');
     expect(query).toContain(
@@ -95,15 +97,35 @@ describe('sessionCrashEvents', () => {
   });
 
   it("reads one session's freezes when asked, dated when they were sent", () => {
-    expect(sessionCrashEvents(SESSION, 'freezes').print('basic')).toContain(
+    expect(sessionCrashEvents(SESSION, LOCAL_INDICES, 'freezes').print('basic')).toContain(
       '| WHERE TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang") | EVAL crash_time = @timestamp |'
     );
   });
 });
 
+describe('crash queries with remote clusters searched', () => {
+  const remote = resolveIndices(['eu-west']);
+
+  it("reads one session's crashes from the logs of the clusters it is given", () => {
+    expect(sessionCrashEvents(SESSION, remote).toRequest().query).toContain(
+      'FROM logs-*.otel-*, eu-west:logs-*.otel-*'
+    );
+  });
+
+  it("reads the groups' messages from the logs of the clusters it is given", () => {
+    const { query } = crashGroupLabelsQuery({
+      indices: remote,
+      serviceName: 'shop',
+      groups: [{ fingerprint: 'abc', sessionId: 'abc-session', lastTime: 1_000 }],
+    }).toRequest();
+
+    expect(query).toContain('FROM logs-*.otel-*, eu-west:logs-*.otel-*');
+  });
+});
+
 describe('withCrashFingerprint', () => {
   it('adds the fingerprint of each crash', () => {
-    const { query } = withCrashFingerprint(sessionCrashEvents(SESSION)).toRequest();
+    const { query } = withCrashFingerprint(sessionCrashEvents(SESSION, LOCAL_INDICES)).toRequest();
 
     expect(query).toContain(
       '| EVAL fingerprint = COALESCE(`attributes.elastic.error.grouping_key`'
@@ -113,7 +135,7 @@ describe('withCrashFingerprint', () => {
 
 describe('crash group detail', () => {
   const groupCrashes = () =>
-    withCrashGroup(withCrashFingerprint(sessionCrashEvents(SESSION)), 'abc');
+    withCrashGroup(withCrashFingerprint(sessionCrashEvents(SESSION, LOCAL_INDICES)), 'abc');
 
   it("keeps the group's crashes, the fingerprint as a param", () => {
     const { query, params } = groupCrashes().toRequest();
@@ -124,7 +146,7 @@ describe('crash group detail', () => {
 
   it("keeps a stored group's crashes by their stored fingerprint, computing none", () => {
     const { query, params } = withStoredCrashGroup(
-      sessionCrashEvents(SESSION),
+      sessionCrashEvents(SESSION, LOCAL_INDICES),
       'ingest-fingerprint'
     ).toRequest();
 
