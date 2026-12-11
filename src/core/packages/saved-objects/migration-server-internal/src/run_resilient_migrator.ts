@@ -27,6 +27,7 @@ import { createInitialState } from './initial_state';
 import { migrationStateActionMachine } from './migrations_state_action_machine';
 import { cleanup } from './migrations_state_machine_cleanup';
 import type { State } from './state';
+import type { MigrationRunStats } from './metrics';
 
 /**
  * To avoid the Elasticsearch-js client aborting our requests before we
@@ -57,6 +58,8 @@ export interface RunResilientMigratorParams {
   typeRegistry: ISavedObjectTypeRegistry;
   docLinks: DocLinksServiceStart;
   esCapabilities: ElasticsearchCapabilities;
+  /** Collects what the migrator did, to be recorded as metrics */
+  stats?: MigrationRunStats;
 }
 
 /**
@@ -80,6 +83,7 @@ export async function runResilientMigrator({
   typeRegistry,
   docLinks,
   esCapabilities,
+  stats,
 }: RunResilientMigratorParams): Promise<MigrationResult> {
   const initialState = createInitialState({
     kibanaVersion,
@@ -105,5 +109,6 @@ export async function runResilientMigrator({
     abort: async (state?: State) => {
       await cleanup(client, state);
     },
+    stats,
   });
 }

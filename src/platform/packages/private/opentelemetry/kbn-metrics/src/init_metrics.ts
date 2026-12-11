@@ -167,5 +167,8 @@ export function initMetrics(initMetricsOptions: InitMetricsOptions) {
 
   metrics.setGlobalMeterProvider(meterProvider);
 
-  cleanupBeforeExit(() => meterProvider.shutdown());
+  // Shutting down the provider exports the metrics recorded since the last periodic export.
+  // Block the exit on it, otherwise short-lived processes (e.g. `migrator` nodes, which exit
+  // right after running the SO migrations) call `process.exit` before any export happens.
+  cleanupBeforeExit(() => meterProvider.shutdown(), { blockExit: true });
 }

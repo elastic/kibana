@@ -27,7 +27,6 @@ import {
 } from '@kbn/core-saved-objects-base-server-internal';
 import Semver, { SemVer } from 'semver';
 import { pick } from 'lodash';
-import type { Histogram } from '@opentelemetry/api';
 import type { DocumentMigrator } from './document_migrator';
 import { buildActiveMappings, createIndexMap } from './core';
 import { runResilientMigrator } from './run_resilient_migrator';
@@ -35,6 +34,11 @@ import { LOW_MEMORY_BATCH_SIZE, isMemoryConstrained } from './low_memory';
 import { migrateRawDocsSafely } from './core/migrate_raw_docs';
 import type { IndexDetails } from './core/get_index_details';
 import { extractVersionFromKibanaIndexAliases, getIndexDetails } from './core/get_index_details';
+import {
+  createMigrationRunStats,
+  type MigrationMetricsRecorder,
+  type MigrationRunStats,
+} from './metrics';
 
 export interface RunV2MigrationOpts {
   /** The current Kibana version */
@@ -65,8 +69,8 @@ export interface RunV2MigrationOpts {
   esCapabilities: ElasticsearchCapabilities;
   /** If we are upgrading from an older Kibana, ensure that the previous version is at least the specified value (e.g. kibanaVersionCheck: '8.18.0') */
   kibanaVersionCheck: string | undefined;
-  /** The OTel Histogram metric to record the duration of each migrator */
-  meter: Histogram;
+  /** Records the OTel metrics of each migrator run */
+  metrics: MigrationMetricsRecorder;
 }
 
 export const runV2Migration = async (options: RunV2MigrationOpts): Promise<MigrationResult[]> => {
@@ -147,7 +151,7 @@ export const runV2Migration = async (options: RunV2MigrationOpts): Promise<Migra
 
   const migrators = Array.from(new Set(Object.keys(indexMap))).map((indexName, i) => {
     return {
-      migrate: (): Promise<MigrationResult> => {
+      migrate: (stats: MigrationRunStats): Promise<MigrationResult> => {
         // a migrator's index might no longer have any associated types to it
         const typeDefinitions = indexMap[indexName]?.typeMappings ?? {};
 
@@ -185,6 +189,7 @@ export const runV2Migration = async (options: RunV2MigrationOpts): Promise<Migra
           typeRegistry: options.typeRegistry,
           docLinks: options.docLinks,
           esCapabilities: options.esCapabilities,
+          stats,
         });
       },
       indexPrefix: indexName,
@@ -192,19 +197,22 @@ export const runV2Migration = async (options: RunV2MigrationOpts): Promise<Migra
   });
 
   const runMigrator = async (migrator: (typeof migrators)[number]): Promise<MigrationResult> => {
+    const stats = createMigrationRunStats();
     const startTime = performance.now();
     try {
-      const result = await migrator.migrate();
-      const duration = performance.now() - startTime;
-      options.meter.record(duration, {
-        'kibana.saved_objects.migrations.migrator': migrator.indexPrefix,
+      const result = await migrator.migrate(stats);
+      options.metrics.recordMigratorRun({
+        migrator: migrator.indexPrefix,
+        durationMs: performance.now() - startTime,
+        stats,
       });
       return result;
     } catch (error) {
-      const duration = performance.now() - startTime;
-      options.meter.record(duration, {
-        'kibana.saved_objects.migrations.migrator': migrator.indexPrefix,
-        'error.type': error.message, // Ideally, we had codes for each error instead.
+      options.metrics.recordMigratorRun({
+        migrator: migrator.indexPrefix,
+        durationMs: performance.now() - startTime,
+        stats,
+        error,
       });
       throw error;
     }

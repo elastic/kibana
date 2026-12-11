@@ -25,6 +25,11 @@ jest.mock('@opentelemetry/sdk-metrics', () => {
   };
 });
 
+jest.mock('@kbn/cleanup-before-exit', () => ({
+  cleanupBeforeExit: jest.fn(),
+}));
+
+import { cleanupBeforeExit } from '@kbn/cleanup-before-exit';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { PrometheusExporter, initMetrics } from '..';
 import type { MetricsExporterConfig } from '@kbn/metrics-config';
@@ -65,6 +70,30 @@ describe('initMetrics', () => {
     delete process.env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT;
     delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
     jest.clearAllMocks();
+  });
+
+  test('should flush the metrics on shutdown, blocking the process exit', async () => {
+    initMetrics({
+      resource,
+      metricsConfig: { enabled: true, exporters, interval: duration(10, 's') },
+      monitoringCollectionConfig: {
+        enabled: false,
+        opentelemetry: {
+          metrics: {
+            prometheus: { enabled: false },
+            otlp: { exportIntervalMillis: 5000, logLevel: 'error' },
+          },
+        },
+      },
+    });
+
+    expect(cleanupBeforeExit).toHaveBeenCalledTimes(1);
+    expect(cleanupBeforeExit).toHaveBeenCalledWith(expect.any(Function), { blockExit: true });
+
+    const meterProvider = MeterProviderMock.mock.results[0].value;
+    const shutdownSpy = jest.spyOn(meterProvider, 'shutdown');
+    await (cleanupBeforeExit as jest.Mock).mock.calls[0][0]();
+    expect(shutdownSpy).toHaveBeenCalledTimes(1);
   });
 
   test('should register the prometheus exporter if enabled in config', () => {
