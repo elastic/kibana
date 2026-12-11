@@ -245,7 +245,6 @@ const ScoreCell: React.FC<{
     ) : (
       <span tabIndex={examples === undefined ? undefined : 0}>{label}</span>
     );
-  const hint = onShowExamples ? ` ${i18n.CELL_DRILLDOWN_HINT}` : '';
   return (
     <div
       css={{
@@ -268,11 +267,18 @@ const ScoreCell: React.FC<{
         text
       ) : (
         <EuiToolTip
-          content={`${
-            partial && column.sharedExamples !== undefined
-              ? i18n.getPartialCellTooltip(examples, column.sharedExamples)
-              : i18n.getCellTooltip(examples)
-          }${hint}`}
+          content={
+            <>
+              <p>
+                {partial && column.sharedExamples !== undefined
+                  ? i18n.getPartialCellTooltip(examples, column.sharedExamples)
+                  : i18n.getCellTooltip(examples)}
+              </p>
+              {onShowExamples && (
+                <p css={{ marginTop: euiTheme.size.xs }}>{i18n.CELL_DRILLDOWN_HINT}</p>
+              )}
+            </>
+          }
         >
           {text}
         </EuiToolTip>
