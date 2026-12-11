@@ -200,6 +200,9 @@ components:
             owns:
               $ref: '#/components/schemas/EntityRelationship'
               description: Entities owned by this entity.
+            grants:
+              $ref: '#/components/schemas/EntityRelationship'
+              description: Entities this entity confers access to (for example, a group that grants a cloud role).
             supervises:
               $ref: '#/components/schemas/EntityRelationship'
               description: Entities supervised by this entity.
