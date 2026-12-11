@@ -6,7 +6,11 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import type { RawAction, ActionTypeExecutorResult } from '../../../../types';
+import type {
+  RawAction,
+  ActionTypeExecutorResult,
+  ActionTypeExecutorRawResult,
+} from '../../../../types';
 import { getActionKibanaPrivileges } from '../../../../lib/get_action_kibana_privileges';
 import { isPreconfigured } from '../../../../lib/is_preconfigured';
 import { isSystemAction } from '../../../../lib/is_system_action';
@@ -48,32 +52,51 @@ export async function execute(
     params,
     source?.type
   );
+  const auditExecute = (specVersion?: string, error?: Error) => {
+    context.auditLogger?.log(
+      connectorAuditEvent({
+        action: ConnectorAuditAction.EXECUTE,
+        savedObject: { type: ACTION_SAVED_OBJECT_TYPE, id: actionId },
+        specVersion,
+        error,
+      })
+    );
+  };
+
+  let result: ActionTypeExecutorRawResult<unknown>;
   try {
     await context.authorization.ensureAuthorized({
       operation: 'execute',
       additionalPrivileges,
       actionTypeId,
     });
+
+    result = await context.actionExecutor.execute({
+      actionId,
+      params,
+      source,
+      request: context.request,
+      spaceId: context.spaceId,
+      relatedSavedObjects,
+      actionExecutionId: uuidv4(),
+      connectorTokenClient: context.connectorTokenClient,
+      signal,
+    });
   } catch (error) {
-    context.auditLogger?.log(
-      connectorAuditEvent({
-        action: ConnectorAuditAction.EXECUTE,
-        savedObject: { type: ACTION_SAVED_OBJECT_TYPE, id: actionId },
-        error,
-      })
-    );
+    // Authorization and executor failures that throw. The spec version is not known here.
+    auditExecute(undefined, error);
     throw error;
   }
 
-  return context.actionExecutor.execute({
-    actionId,
-    params,
-    source,
-    request: context.request,
-    spaceId: context.spaceId,
-    relatedSavedObjects,
-    actionExecutionId: uuidv4(),
-    connectorTokenClient: context.connectorTokenClient,
-    signal,
-  });
+  // The raw upstream `serviceMessage` is deliberately not copied into the audit log.
+  const resultError =
+    result.status === 'error'
+      ? (result.error ??
+        Object.assign(new Error(result.message ?? 'Connector execution failed'), {
+          name: result.errorName ?? 'ConnectorExecutionError',
+        }))
+      : undefined;
+  auditExecute(result.specVersion, resultError);
+
+  return result;
 }

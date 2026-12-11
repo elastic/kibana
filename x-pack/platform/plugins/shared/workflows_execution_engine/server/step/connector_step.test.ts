@@ -745,6 +745,24 @@ describe('ConnectorStepImpl', () => {
       expect(noData.output).toBeUndefined();
     });
 
+    it('carries metadata.specVersion on the output of a failed step', async () => {
+      const result = await runStep({
+        status: 'error',
+        message: 'upstream failed',
+        specVersion: '1.2',
+      });
+
+      expect(result.error).toBeDefined();
+      expect(result.output).toEqual({ metadata: { specVersion: '1.2' } });
+    });
+
+    it('has no output on a failed step when no spec version ran', async () => {
+      const result = await runStep({ status: 'error', message: 'upstream failed' });
+
+      expect(result.error).toBeDefined();
+      expect(result.output).toBeUndefined();
+    });
+
     it.each([
       ['an array', [1, 2, 3]],
       ['a string', 'plain text'],

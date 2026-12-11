@@ -392,8 +392,8 @@ The following events have no `event.type` value.
 
 | **Action** | **Outcome** | **Description** |
 | --- | --- | --- |
-| `connector_execute` | `success` | User has executed a connector. For a versioned spec-backed connector, `kibana.action.spec_version` records the exact spec version that ran. |
-| | `failure` | Failed attempt to execute a connector. This includes a user who is not authorized to execute connectors, a connector that returned an error, and a spec version that is not available. `kibana.action.spec_version` is set only when a spec version was resolved. |
+| `connector_execute` | `success` | User has executed a connector. Logged for user-initiated executions through the actions client or the `/_execute` API. Background runs, such as rule actions run by Task Manager, are not audited. For a versioned spec-backed connector, `kibana.action.spec_version` records the exact spec version that ran. |
+| | `failure` | Failed attempt to execute a connector. This includes a user who is not authorized to execute connectors, a connector that returned an error, a spec version that is not available, and an execution that failed before the connector ran (for example, a disabled connector type, a connector that is not found or cannot be decrypted, or invalid parameters). `kibana.action.spec_version` is set only when the result reports the spec version that ran. |
 
 ### Category: iam
 #### Type: creation

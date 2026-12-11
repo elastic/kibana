@@ -3001,6 +3001,114 @@ describe('update()', () => {
 describe('execute()', () => {
   beforeEach(() => {
     actionTypeRegistry.register(getConnectorType());
+    actionExecutor.execute.mockResolvedValue({ actionId: 'action-id', status: 'ok' });
+  });
+
+  describe('connector_execute audit', () => {
+    const executeParams = () => ({
+      actionId: 'action-id',
+      params: { name: 'my name' },
+      source: asHttpRequestExecutionSource(request),
+    });
+
+    beforeEach(() => {
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(actionTypeIdFromSavedObjectMock());
+    });
+
+    test('logs a success event with the executed spec version', async () => {
+      actionExecutor.execute.mockResolvedValueOnce({
+        actionId: 'action-id',
+        status: 'ok',
+        specVersion: '1.2',
+      });
+
+      await actionsClient.execute(executeParams());
+
+      expect(auditLogger.log).toHaveBeenCalledTimes(1);
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'connector_execute', outcome: 'success' }),
+          kibana: {
+            saved_object: { id: 'action-id', type: 'action' },
+            action: { spec_version: '1.2' },
+          },
+        })
+      );
+    });
+
+    test('omits kibana.action when the result has no spec version', async () => {
+      actionExecutor.execute.mockResolvedValueOnce({ actionId: 'action-id', status: 'ok' });
+
+      await actionsClient.execute(executeParams());
+
+      expect(auditLogger.log).toHaveBeenCalledTimes(1);
+      const [auditEvent] = auditLogger.log.mock.calls[0];
+      expect(auditEvent?.event).toEqual(
+        expect.objectContaining({ action: 'connector_execute', outcome: 'success' })
+      );
+      expect(auditEvent?.kibana).not.toHaveProperty('action');
+    });
+
+    test('logs a failure with a clean error and the spec version for an error result', async () => {
+      actionExecutor.execute.mockResolvedValueOnce({
+        actionId: 'action-id',
+        status: 'error',
+        message: 'error calling the service',
+        serviceMessage: 'raw upstream text with details',
+        errorName: 'ServiceCallError',
+        specVersion: '1.2',
+      });
+
+      await actionsClient.execute(executeParams());
+
+      expect(auditLogger.log).toHaveBeenCalledTimes(1);
+      const [auditEvent] = auditLogger.log.mock.calls[0];
+      expect(auditEvent).toEqual(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'connector_execute', outcome: 'failure' }),
+          kibana: {
+            saved_object: { id: 'action-id', type: 'action' },
+            action: { spec_version: '1.2' },
+          },
+          error: { code: 'ServiceCallError', message: 'error calling the service' },
+        })
+      );
+      expect(JSON.stringify(auditEvent)).not.toContain('raw upstream text');
+    });
+
+    test('uses a default error name for an error result without one', async () => {
+      actionExecutor.execute.mockResolvedValueOnce({
+        actionId: 'action-id',
+        status: 'error',
+        message: 'failed',
+      });
+
+      await actionsClient.execute(executeParams());
+
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          error: { code: 'ConnectorExecutionError', message: 'failed' },
+        })
+      );
+    });
+
+    test('logs a failure once when the executor throws', async () => {
+      actionExecutor.execute.mockRejectedValueOnce(new Error('connector type is disabled'));
+
+      await expect(actionsClient.execute(executeParams())).rejects.toThrow(
+        'connector type is disabled'
+      );
+
+      expect(auditLogger.log).toHaveBeenCalledTimes(1);
+      const [auditEvent] = auditLogger.log.mock.calls[0];
+      expect(auditEvent).toEqual(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'connector_execute', outcome: 'failure' }),
+          kibana: { saved_object: { id: 'action-id', type: 'action' } },
+          error: { code: 'Error', message: 'connector type is disabled' },
+        })
+      );
+    });
   });
 
   describe('authorization', () => {
@@ -3065,6 +3173,7 @@ describe('execute()', () => {
           error: { code: 'Error', message: 'Unauthorized to execute all actions' },
         })
       );
+      expect(auditLogger.log).toHaveBeenCalledTimes(1);
       expect(actionExecutor.execute).not.toHaveBeenCalled();
     });
 
