@@ -149,10 +149,10 @@ export class CustomIconsPanel extends Component<Props, State> {
     }
 
     const customIconsList = this.props.customIcons.map((icon) => {
-      const { symbol_id: symbolId, label, svg } = icon;
+      const { symbol_id, label, svg } = icon;
       return {
         label,
-        key: symbolId,
+        key: symbol_id,
         icon: (
           <SymbolIcon
             symbolId={label}
