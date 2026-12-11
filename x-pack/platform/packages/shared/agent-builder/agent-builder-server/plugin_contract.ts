@@ -165,14 +165,6 @@ export interface AgentsStart {
    */
   getRegistry: (opts: { request: KibanaRequest }) => Promise<AgentRegistry>;
   /**
-   * Read the actual workload binding without user authorization. Callers must authorize exposing
-   * the binding before returning it to a user.
-   */
-  getServiceAccountBinding: (opts: {
-    agentId: string;
-    spaceId: string;
-  }) => Promise<string | null>;
-  /**
    * Ensure a system-owned persisted agent exists in a space without overwriting later edits.
    * Intended for code-owned startup installation; does not require a user request.
    *

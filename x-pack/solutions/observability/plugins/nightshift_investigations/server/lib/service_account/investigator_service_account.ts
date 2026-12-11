@@ -232,15 +232,9 @@ export const createInvestigatorServiceAccountService = ({
       ...workflow,
       bound: agentServiceAccountId !== null && workflow.runAs === agentServiceAccountId,
     }));
-    const [canModifyBoundWorkflows, automationsServiceAccountId, agentBinding] = await Promise.all([
+    const [canModifyBoundWorkflows, automationsServiceAccountId] = await Promise.all([
       canManageSecurity(request).catch(() => false),
       agentServiceAccountId ? readAutomationsServiceAccountId(spaceId) : undefined,
-      agentServiceAccountId && core.security.serviceAccounts.isEnabled()
-        ? getAgentBuilder?.()?.agents.getServiceAccountBinding({
-            agentId: NIGHTSHIFT_INVESTIGATION_AGENT_ID,
-            spaceId,
-          })
-        : null,
     ]);
     return {
       canModifyBoundWorkflows,
@@ -250,7 +244,7 @@ export const createInvestigatorServiceAccountService = ({
       workflowId: getBoundInvestigationWorkflowId(spaceId),
       installed: entryPoint.installed,
       enabled: entryPoint.enabled,
-      bound: agentServiceAccountId !== null && agentBinding === agentServiceAccountId,
+      bound: agentServiceAccountId !== null,
       serviceAccounts: getServiceAccounts({
         ...(agentServiceAccountId ? { agent: agentServiceAccountId } : {}),
         ...(automationsServiceAccountId ? { automations: automationsServiceAccountId } : {}),
@@ -475,11 +469,6 @@ export const createInvestigatorServiceAccountService = ({
     if (status.enabled !== true) {
       throw Boom.internal(
         `Nightshift setup in space [${spaceId}] left its entry point [${status.workflowId}] disabled`
-      );
-    }
-    if (!status.bound) {
-      throw Boom.internal(
-        `Nightshift setup in space [${spaceId}] did not bind the investigation agent to [${agentServiceAccountId}]`
       );
     }
   };

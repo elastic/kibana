@@ -73,7 +73,7 @@ export interface InvestigatorServiceAccountStatus {
   workflowId: string;
   installed: boolean;
   enabled: boolean | null;
-  /** Whether the entry point and investigation agent are bound to the same account. */
+  /** Whether the entry point is bound to the agent account. */
   bound: boolean;
   /** Every Nightshift service account, with its role. */
   serviceAccounts: NightshiftServiceAccountInfo[];

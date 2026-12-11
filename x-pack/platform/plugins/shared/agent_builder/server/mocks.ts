@@ -68,7 +68,6 @@ const createStartContractMock = (): AgentBuilderPluginStartMock => {
     agents: {
       runAgent: jest.fn(),
       getRegistry: jest.fn().mockImplementation(() => createMockedAgentRegistry()),
-      getServiceAccountBinding: jest.fn().mockResolvedValue(null),
       ensure: jest.fn(),
     },
     tools: {
