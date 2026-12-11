@@ -1332,6 +1332,22 @@
       "approvedBy": "@elastic/security-detection-engineering",
       "oasdiffId": "request-property-any-of-removed",
       "prUrl": "https://github.com/elastic/kibana/pull/300369"
+    },
+    {
+      "path": "/api/detection_engine/signals/assignees",
+      "method": "post",
+      "reason": "False-positive: the request body changed from one object schema to a oneOf of two object schemas, so oasdiff reports the top-level type as empty. Both variants are objects. Every request that was valid before is still valid.",
+      "approvedBy": "@elastic/security-detection-engineering",
+      "oasdiffId": "request-body-type-changed",
+      "prUrl": "https://github.com/elastic/kibana/pull/309461"
+    },
+    {
+      "path": "/api/detection_engine/signals/assignees",
+      "method": "post",
+      "reason": "False-positive: assignees and ids moved from the top-level schema into the oneOf variants, which oasdiff does not read into. assignees stays required in both variants, and ids stays required in the ids variant. No property left the wire contract.",
+      "approvedBy": "@elastic/security-detection-engineering",
+      "oasdiffId": "request-property-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/309461"
     }
   ]
 }

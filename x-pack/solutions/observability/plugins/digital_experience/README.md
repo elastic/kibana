@@ -1546,6 +1546,35 @@ its checkpoint, rebuilding what it missed within the lookback. Removing a task
 (`digital_experience:sessions-summaries`, `digital_experience:mobile-sessions-summaries`) with the
 Task Manager API also stops it and invalidates its key.
 
+`POST /internal/digital_experience/sessions/run` runs the browser summaries task now instead of at its
+next interval, for a user waiting for the first sessions of an application. It needs only read
+access, as it decides when the task runs and never what it reads (that is the enabling user's
+access, as on the interval). It answers `{ started }` and never fails. Starting nothing costs one
+read of the task: it starts nothing when sessions are off or still being built (which run again by
+themselves), when the task ran in the last 10 seconds, or, once a session was written, when the
+summaries are within 10 seconds of the sync delay. So any number of viewers make the task run at
+most that often.
+
+The Sessions tab checks for the first sessions while its list is empty and unfiltered, and only
+until a first session has been written (`lastWriteAt` is of the task, so it says nothing of one
+application once any wrote), while sessions are set up and healthy, and while the time range reaches
+the present. Each check asks for a run and reads the status (again 3 seconds later when a run
+started), unless a status request is still waiting for its answer. Checks wait 5 seconds at first,
+then up to 30, and stop after 5 minutes; refreshing the list starts them again. The list is
+fetched again only when `lastWriteAt` in the status changes, that is when a run wrote sessions, so
+an application with no sessions does not keep the list being queried. While sessions rebuild, the
+status is read every 2 seconds for the first 30 seconds of the rebuild and every 30 after that,
+however often a page is left and shown again.
+
+Until a run has written a session (`lastWriteAt` is `null` in the task state), it summarizes the
+events inside the sync delay too, in the same pass (`reachNow`), but keeps the checkpoint at the
+delay, or where the events have landed when the browser's ingest lags behind it: the next run
+summarizes those events again from the checkpoint and rewrites the sessions, so events that were
+still arriving are not lost. The first sessions of a deployment then show up within seconds of their
+events rather than after the 60-second sync delay, at no more queries than a regular pass, and
+sessions are never summarized twice in steady state. A new application in a deployment that already
+has sessions still waits for the delay.
+
 Turning sessions off leaves the task's key valid, unused, until they are turned back on. Revoking
 it then was considered:
 
