@@ -291,6 +291,53 @@ export class ServiceMapPage {
     return this.getServiceNodeRoot(serviceName).getByTestId('serviceMapNodeStats');
   }
 
+  /**
+   * Where the node is on the map and how big it is, in the map's own coordinates, so the values
+   * don't change when the view pans or zooms.
+   */
+  async getNodeRect(nodeId: string) {
+    return await this.getNodeById(nodeId).evaluate((el: HTMLElement) => {
+      const { e: x, f: y } = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+      return { x, y, width: el.offsetWidth, height: el.offsetHeight };
+    });
+  }
+
+  private async getScreenBox(locator: Locator, description: string) {
+    const box = await locator.boundingBox();
+    if (!box) {
+      throw new Error(`${description} is not drawn on the map`);
+    }
+    return box;
+  }
+
+  /**
+   * Drags a service node by its circle and drops it with its center over another node, at the given
+   * fractions of that node's width and height. The mouse moves in steps, as React Flow only starts a
+   * drag once the mouse moves while pressed.
+   */
+  async dragServiceNodeOver(
+    serviceName: string,
+    targetNodeId: string,
+    { x, y }: { x: number; y: number }
+  ) {
+    const nodeBox = await this.getScreenBox(this.getNodeById(serviceName), serviceName);
+    const circleBox = await this.getScreenBox(
+      this.getServiceNode(serviceName),
+      `The circle of ${serviceName}`
+    );
+    const targetBox = await this.getScreenBox(this.getNodeById(targetNodeId), targetNodeId);
+    const grab = { x: circleBox.x + circleBox.width / 2, y: circleBox.y + circleBox.height / 2 };
+    // Where the grab point ends up when the node's center is over the target
+    const drop = {
+      x: targetBox.x + targetBox.width * x + grab.x - (nodeBox.x + nodeBox.width / 2),
+      y: targetBox.y + targetBox.height * y + grab.y - (nodeBox.y + nodeBox.height / 2),
+    };
+    await this.page.mouse.move(grab.x, grab.y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(drop.x, drop.y, { steps: 10 });
+    await this.page.mouse.up();
+  }
+
   async waitForNodeToLoad(nodeId: string) {
     await this.getNodeById(nodeId).waitFor({ state: 'visible', timeout: EXTENDED_TIMEOUT });
   }

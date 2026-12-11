@@ -63,7 +63,11 @@ jest.mock('@xyflow/react', () => {
       onEdgeClick?: (event: React.MouseEvent, edge: ServiceMapEdge) => void;
       onPaneClick?: (event: React.MouseEvent) => void;
       onMoveStart?: () => void;
-      onNodeDragStart?: () => void;
+      onNodeDragStart?: (
+        event: React.MouseEvent,
+        node: ServiceMapNode,
+        nodes: ServiceMapNode[]
+      ) => void;
     }) => (
       <div data-test-subj="reactFlow">
         {nodes.map((node) => (
@@ -85,7 +89,10 @@ jest.mock('@xyflow/react', () => {
         ))}
         <button data-test-subj="serviceMapPaneClick" onClick={(event) => onPaneClick?.(event)} />
         <button data-test-subj="serviceMapMoveStart" onClick={() => onMoveStart?.()} />
-        <button data-test-subj="serviceMapNodeDragStart" onClick={() => onNodeDragStart?.()} />
+        <button
+          data-test-subj="serviceMapNodeDragStart"
+          onClick={(event) => onNodeDragStart?.(event, nodes[0], [nodes[0]])}
+        />
         {children}
       </div>
     ),

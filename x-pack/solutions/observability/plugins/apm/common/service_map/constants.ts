@@ -81,10 +81,18 @@ export const DEPENDENCY_NODE_DIAMOND_CONTAINER_SIZE = Math.ceil(
 );
 
 // Dagre layout constants
-export const NODE_WIDTH = 200;
-export const NODE_HEIGHT = 80;
-export const RANK_SEPARATION = 120;
-export const NODE_SEPARATION = 80;
+/**
+ * Width of the slot the layout gives each node (px): that of the widest node drawn, whose label is
+ * `NODE_LABEL_MAX_WIDTH` wide, with 10 px of the node's frame on each side.
+ */
+export const NODE_WIDTH = 240;
+/**
+ * Height of the slot the layout gives each node (px): that of the tallest node drawn, a closed group
+ * with badges, its label, member count and stats.
+ */
+export const NODE_HEIGHT = 170;
+export const RANK_SEPARATION = 48;
+export const NODE_SEPARATION = 32;
 export const GRAPH_MARGIN = 50;
 
 /** Space between the members of an open group and the edge of its box. */
@@ -92,6 +100,9 @@ export const GROUP_BOX_PADDING = 24;
 
 /** Room at the top of an open group's box for its label and close button. */
 export const GROUP_BOX_HEADER_HEIGHT = 48;
+
+/** Space kept between two nodes when a dropped node pushes the nodes it overlaps out of the way. */
+export const NODE_COLLISION_GAP = 16;
 
 /**
  * Class of the part of the box of an open group that moves the group when it is dragged. The rest
