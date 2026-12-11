@@ -564,6 +564,7 @@ export class SecurityPlugin implements Plugin<
           kibanaServerResourceURL,
           elasticsearchUrl: this.elasticsearchUrl,
           kibanaVersion: this.initializerContext.env.packageInfo.version,
+          encryptionKey: config.encryptionKey,
         })
       : undefined;
     this.uiam = uiam;

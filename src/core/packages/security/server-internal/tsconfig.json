@@ -23,9 +23,11 @@
     "@kbn/core-base-server-mocks",
     "@kbn/core-http-server-mocks",
     "@kbn/config",
+    "@kbn/config-schema",
     "@kbn/core-logging-server-mocks",
     "@kbn/config-mocks",
     "@kbn/core-spaces-common",
     "@kbn/std",
+    "@kbn/dev-utils",
   ]
 }
