@@ -162,12 +162,10 @@ secret.
 
 ## Open questions
 
-- On QA: whether the Cloud API key, granted Elasticsearch and Kibana API access, is accepted as the
-  UIAM credential for creating service accounts, and whether ES|QL over the system indices is
-  allowed with it. Locally both work: `elastic_serverless` can query them, and the mock IdP admin
-  session can create service accounts. A rejected query is stored as an error row and does not end
-  the collection. An index that does not exist yet, such as the token usage data stream before the
-  first tracked call, counts as no rows.
+- A rejected query is stored as an error row and does not end the collection. An index that does
+  not exist yet, such as the token usage data stream before the first tracked call, counts as no
+  rows. On QA, a Cloud API key with Admin on Security projects and Elasticsearch and Kibana API
+  access creates the Worker service accounts and can run every query.
 - Without an API key, a project the runner creates falls back to the reset internal credentials,
   which UIAM refuses for service accounts, so `up` stops at the Workers step.
 - The mock's service account does not exist yet, so the Cloud Run deploy is untested end to end.
