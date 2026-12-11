@@ -7,6 +7,7 @@
 
 import React, { useMemo } from 'react';
 import { BarSeries, Chart, ScaleType, Settings, Tooltip, type PartialTheme } from '@elastic/charts';
+import { useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useElasticChartsTheme } from '@kbn/charts-theme';
 import type { ApplicationErrorsResponse } from '../../../../common/types/errors';
@@ -33,6 +34,7 @@ export function ErrorHistogram({
   errorType: string;
 }) {
   const baseTheme = useElasticChartsTheme();
+  const { euiTheme } = useEuiTheme();
   const { formatDate, timeZone } = useFormatters();
   const { data, xDomain } = useMemo(() => {
     const min = Date.parse(range.start);
@@ -66,6 +68,7 @@ export function ErrorHistogram({
           yScaleType={ScaleType.Linear}
           xAccessor="timestamp"
           yAccessors={['count']}
+          color={euiTheme.colors.danger}
           data={data}
           timeZone={timeZone}
           enableHistogramMode
