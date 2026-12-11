@@ -21,6 +21,13 @@ export const V2_ALERT_INDEX = '.rule-events';
  * still runs: a rule that holds an alert active (`no_data` strategy `keep_last`, or an activate
  * lock) writes only one marker event when the alert goes quiet, and writes nothing after that, so a
  * held alert leaves the window one day after its last event.
+ *
+ * The group values of an alert must be in the window too. Only an event for a row of the rule's
+ * query carries them; the events a rule writes for an alert without such a row (`no_data`, a
+ * recovery, or the continued breach of a rule with a recovery query whose data neither breaches nor
+ * recovers) carry an empty `data`. So an alert whose last row is older than the window is not
+ * counted, even while those events keep it active. Reading older events for its values would make
+ * the cost of the query grow with the whole history of the alerts instead of with the window.
  */
 export const V2_ALERT_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 
