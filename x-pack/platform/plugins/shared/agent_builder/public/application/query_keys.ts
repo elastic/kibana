@@ -14,10 +14,15 @@ export const queryKeys = {
   conversations: {
     all: ['conversations'] as const,
     list: ['conversations', 'list'] as const,
-    byAgent: (agentId: string, opts: { pinned?: boolean } = {}) => [
+    listWithThreads: ['conversations', 'list', { includeThreads: true }] as const,
+    byAgent: (agentId: string, opts: { pinned?: boolean; includeThreads?: boolean } = {}) => [
       'conversations',
       'list',
-      { agentId, pinned: opts.pinned ?? null },
+      {
+        agentId,
+        pinned: opts.pinned ?? null,
+        includeThreads: Boolean(opts.includeThreads),
+      },
     ],
     search: (query: string, opts: { agentId?: string } = {}) =>
       ['conversations', 'search', { query, agentId: opts.agentId ?? null }] as const,

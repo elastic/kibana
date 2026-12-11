@@ -7,6 +7,11 @@
 
 import type { InfiniteData } from '@kbn/react-query';
 import { QueryClient } from '@kbn/react-query';
+import {
+  ConversationParentRelation,
+  type Conversation,
+  type Thread,
+} from '@kbn/agent-builder-common';
 
 import type {
   ListConversationsResponse,
@@ -14,6 +19,7 @@ import type {
 } from '../../../common/http_api/conversations';
 import { queryKeys } from '../query_keys';
 import {
+  collectCachedThreadIds,
   movePinnedConversationBetweenLists,
   patchConversationList,
 } from './conversation_sidebar_list_cache';
@@ -37,6 +43,16 @@ const buildItem = (
   created_at: '2020-01-01T00:00:00.000Z',
   updated_at: '2020-01-01T00:00:00.000Z',
   permissions: { rename: true, delete: true, update_access_control: true },
+  ...extra,
+});
+
+const buildThread = (id: string, title = 'Thread title', extra: Partial<Thread> = {}): Thread => ({
+  id,
+  user: { id: 'u', username: 'kim' },
+  title,
+  created_at: '2020-01-02T00:00:00.000Z',
+  updated_at: '2020-01-02T00:00:00.000Z',
+  read: true,
   ...extra,
 });
 
@@ -129,6 +145,75 @@ describe('conversation_sidebar_list_cache', () => {
         values: { title: 'whatever' },
       });
       expect(queryClient.getQueryData<ConversationListCache>(unpinnedKey)).toBeUndefined();
+    });
+
+    it('patches a nested thread inside results[].threads without modifying sibling threads', () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const threadsKey = queryKeys.conversations.byAgent(agentId, {
+        pinned: false,
+        includeThreads: true,
+      });
+      queryClient.setQueryData<ConversationListCache>(
+        threadsKey,
+        buildCache(
+          buildPage([
+            buildItem('parent-1', agentId, 'Parent', {
+              threads: {
+                results: [
+                  buildThread('thread-1', 'Old title', { read: false }),
+                  buildThread('thread-2', 'Other thread', { read: true }),
+                ],
+                total: 2,
+              },
+            }),
+          ])
+        )
+      );
+
+      patchConversationList({
+        queryClient,
+        agentId,
+        conversationId: 'thread-1',
+        values: { title: 'Renamed thread', read: true },
+      });
+
+      const cached = queryClient.getQueryData<ConversationListCache>(threadsKey);
+      const threads = cached?.pages[0].results[0].threads?.results;
+      expect(threads?.[0].title).toBe('Renamed thread');
+      expect(threads?.[0].read).toBe(true);
+      expect(threads?.[1].title).toBe('Other thread');
+      expect(threads?.[1].read).toBe(true);
+    });
+
+    it('preserves cache reference when patching a nested thread with unchanged values', () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const threadsKey = queryKeys.conversations.byAgent(agentId, {
+        pinned: false,
+        includeThreads: true,
+      });
+      queryClient.setQueryData<ConversationListCache>(
+        threadsKey,
+        buildCache(
+          buildPage([
+            buildItem('parent-1', agentId, 'Parent', {
+              threads: {
+                results: [buildThread('thread-1', 'Same title', { read: true })],
+                total: 1,
+              },
+            }),
+          ])
+        )
+      );
+      const before = queryClient.getQueryData<ConversationListCache>(threadsKey);
+
+      patchConversationList({
+        queryClient,
+        agentId,
+        conversationId: 'thread-1',
+        values: { title: 'Same title', read: true },
+      });
+
+      expect(queryClient.getQueryData<ConversationListCache>(threadsKey)).toBe(before);
     });
   });
 
@@ -334,6 +419,108 @@ describe('conversation_sidebar_list_cache', () => {
 
       // The updater must return the original `prev` reference, not a new object.
       expect(queryClient.getQueryData<ConversationListCache>(unpinnedKey)).toBe(sourceCache);
+    });
+
+    it('moves a parent row with its threads intact in includeThreads list caches', () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const unpinnedWithThreadsKey = queryKeys.conversations.byAgent(agentId, {
+        pinned: false,
+        includeThreads: true,
+      });
+      const pinnedWithThreadsKey = queryKeys.conversations.byAgent(agentId, {
+        pinned: true,
+        includeThreads: true,
+      });
+      const parentThreads = {
+        results: [buildThread('thread-1', 'Nested thread')],
+        total: 1,
+      };
+
+      queryClient.setQueryData<ConversationListCache>(
+        unpinnedWithThreadsKey,
+        buildCache(
+          buildPage([buildItem('parent-1', agentId, 'Parent', { threads: parentThreads })])
+        )
+      );
+      queryClient.setQueryData<ConversationListCache>(
+        pinnedWithThreadsKey,
+        buildCache(buildPage([], 1, 0))
+      );
+
+      movePinnedConversationBetweenLists({
+        queryClient,
+        agentId,
+        conversationId: 'parent-1',
+        pinned: true,
+      });
+
+      const unpinned = queryClient.getQueryData<ConversationListCache>(unpinnedWithThreadsKey);
+      const pinned = queryClient.getQueryData<ConversationListCache>(pinnedWithThreadsKey);
+      expect(unpinned?.pages[0].results).toHaveLength(0);
+      expect(pinned?.pages[0].results).toHaveLength(1);
+      expect(pinned?.pages[0].results[0].id).toBe('parent-1');
+      expect(pinned?.pages[0].results[0].pinned).toBe(true);
+      expect(pinned?.pages[0].results[0].threads).toEqual(parentThreads);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  describe('collectCachedThreadIds', () => {
+    it('collects thread IDs from both list caches and single-conversation caches', () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const threadsKey = queryKeys.conversations.byAgent(agentId, {
+        pinned: false,
+        includeThreads: true,
+      });
+
+      queryClient.setQueryData<ConversationListCache>(
+        threadsKey,
+        buildCache(
+          buildPage([
+            buildItem('parent-1', agentId, 'Parent 1', {
+              threads: {
+                results: [buildThread('thread-1'), buildThread('thread-2')],
+                total: 3,
+              },
+            }),
+            buildItem('parent-2', agentId, 'Parent 2', {
+              threads: {
+                results: [buildThread('other-thread')],
+                total: 1,
+              },
+            }),
+          ])
+        )
+      );
+
+      const olderThread: Conversation = {
+        id: 'thread-3',
+        agent_id: agentId,
+        user: { id: 'u', username: 'kim' },
+        title: 'Older thread outside top 5',
+        created_at: '2020-01-01T00:00:00.000Z',
+        updated_at: '2020-01-01T00:00:00.000Z',
+        rounds: [],
+        parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+      };
+      const subagentChild: Conversation = {
+        id: 'subagent-1',
+        agent_id: agentId,
+        user: { id: 'u', username: 'kim' },
+        title: 'Subagent child',
+        created_at: '2020-01-01T00:00:00.000Z',
+        updated_at: '2020-01-01T00:00:00.000Z',
+        rounds: [],
+        parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.subagent },
+      };
+      queryClient.setQueryData(queryKeys.conversations.byId('thread-3'), olderThread);
+      queryClient.setQueryData(queryKeys.conversations.byId('subagent-1'), subagentChild);
+
+      expect(Array.from(collectCachedThreadIds(queryClient, 'parent-1')).sort()).toEqual([
+        'thread-1',
+        'thread-2',
+        'thread-3',
+      ]);
     });
   });
 });

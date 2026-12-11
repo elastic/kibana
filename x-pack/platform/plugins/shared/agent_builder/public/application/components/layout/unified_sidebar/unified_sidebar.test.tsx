@@ -40,6 +40,10 @@ jest.mock('../../../hooks/use_conversation_list', () => ({
   useConversationList: () => ({ conversations: [], isLoading: false, refresh: jest.fn() }),
 }));
 
+jest.mock('../../../hooks/threads/use_is_threads_enabled', () => ({
+  useIsThreadsEnabled: () => false,
+}));
+
 jest.mock('../../../hooks/use_route_access_config', () => ({
   useRouteAccessConfig: () => ({
     featureFlags: { experimental: false },
