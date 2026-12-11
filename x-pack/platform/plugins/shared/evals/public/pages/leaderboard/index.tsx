@@ -24,6 +24,7 @@ import {
   EuiSpacer,
   EuiSwitch,
   EuiText,
+  EuiTextColor,
   EuiTitle,
   EuiToolTip,
   type EuiBasicTableColumn,
@@ -120,9 +121,7 @@ const SliceMeansTable: React.FC<{ model: LeaderboardModel; slices: LeaderboardSl
         slice.ranked ? (
           slice.evaluatorName
         ) : (
-          <EuiText size="s" color="subdued">
-            {slice.evaluatorName}
-          </EuiText>
+          <EuiTextColor color="subdued">{slice.evaluatorName}</EuiTextColor>
         ),
     },
     {
