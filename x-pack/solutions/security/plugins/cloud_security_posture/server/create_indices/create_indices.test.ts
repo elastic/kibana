@@ -108,4 +108,34 @@ describe('createBenchmarkScoreIndex', () => {
     expect(mockEsClient.indices.create).toHaveBeenCalledTimes(0);
     expect(mockEsClient.indices.putMapping).toHaveBeenCalledTimes(1);
   });
+
+  it('maps @timestamp and event.ingested as dates in the template and on the existing index', async () => {
+    mockEsClient.indices.exists.mockResolvedValueOnce(true);
+
+    await createBenchmarkScoreIndex(
+      mockEsClient,
+      { serverless: { enabled: true }, enabled: true, enableExperimental: [] },
+      logger
+    );
+
+    const timestampFields = {
+      '@timestamp': { type: 'date' },
+      'event.ingested': { type: 'date' },
+    };
+    expect(mockEsClient.indices.putIndexTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        template: expect.objectContaining({
+          mappings: expect.objectContaining({
+            properties: expect.objectContaining(timestampFields),
+          }),
+        }),
+      })
+    );
+    expect(mockEsClient.indices.putMapping).toHaveBeenCalledWith(
+      expect.objectContaining({
+        index: BENCHMARK_SCORE_INDEX_DEFAULT_NS,
+        properties: expect.objectContaining(timestampFields),
+      })
+    );
+  });
 });
