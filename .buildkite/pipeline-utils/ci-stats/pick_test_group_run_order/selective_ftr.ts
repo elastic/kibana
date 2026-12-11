@@ -7,11 +7,34 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import JSON5 from 'json5';
 import {
   allChangedFilesInScope,
   getAffectedPackages,
   touchedCriticalFiles,
 } from '../../affected-packages/index.ts';
+import { getModuleLookup } from '../../affected-packages/module_lookup.ts';
+import { getKibanaDir } from '../../utils.ts';
+
+const FTR_SOLUTIONS = ['observability', 'search', 'security', 'vectordb'] as const;
+type FtrSolution = (typeof FTR_SOLUTIONS)[number];
+
+export type FtrSelection =
+  | { mode: 'full' }
+  | { mode: 'skip'; modules: string[] }
+  | { mode: 'solution'; solution: FtrSolution };
+
+/** Applies a dependency-based decision to the configs already eligible for this build. */
+export function filterFtrManifestEntries<T extends { domain: string }>(
+  entries: readonly T[],
+  selection: FtrSelection
+): T[] {
+  if (selection.mode === 'full') return [...entries];
+  if (selection.mode === 'skip') return [];
+  return entries.filter(({ domain }) => domain === selection.solution);
+}
 
 /**
  * Modules that cannot affect FTR. When a PR only touches these (and no critical
@@ -57,18 +80,26 @@ export const FTR_EXCLUDED_MODULES: ReadonlySet<string> = new Set([
   '@kbn/eslint-plugin-kbn-ui',
   '@kbn/eslint-plugin-kbn-monaco',
   '@kbn/check-kibana-settings-cli',
+  '@kbn/workflow-step-schema-cli',
 ]);
 
 /** Always keep FTR on when these paths change. */
 export const FTR_CRITICAL_PATHS: readonly string[] = [
   '.buildkite/ftr-manifests/**',
   '.buildkite/scripts/steps/test/ftr_configs.sh',
+  '.buildkite/scripts/steps/test/ftr_smart_retry.sh',
   '.buildkite/scripts/steps/functional/**',
   '.buildkite/pipeline-utils/ci-stats/pick_test_group_run_order/**',
   '.buildkite/pipeline-utils/affected-packages/**',
+  // FTR suites and fixtures take precedence over the Jest test-file exclusion below.
+  '**/test/functional/**',
+  '**/test/api_integration/**',
+  '**/test_suites/**',
   'scripts/functional_tests.js',
   'scripts/functional_tests_server.js',
   'scripts/functional_test_runner.js',
+  'scripts/ftr_check_retry_result.js',
+  '**/kibana.jsonc',
   'package.json',
   'pnpm-lock.yaml',
   '.nvmrc',
@@ -85,7 +116,6 @@ export const FTR_IRRELEVANT_PATHS: readonly string[] = [
   '**/*.mdx',
   '**/*.asciidoc',
   'fleet_packages.json',
-  '.buildkite/**',
   '.claude/**',
   '.github/**',
   '**/.github/**',
@@ -104,33 +134,30 @@ export const FTR_IRRELEVANT_PATHS: readonly string[] = [
   'LICENSE',
   'LICENSE.txt',
   '.backportrc.json',
-  '**/*.png',
-  '**/*.svg',
-  '**/*.gif',
-  '**/*.jpg',
-  '**/*.jpeg',
-  '**/*.webp',
   // Scout (Playwright) test trees never affect FTR, whichever module owns them.
   '**/test/scout{_*,}/**',
+  // Jest test bodies do not run in FTR; keep shared source and FTR suites relevant.
+  '**/*.test.{ts,tsx}',
   // Enforced in Build Kibana Distribution; cannot affect FTR runtime.
   'packages/kbn-rspack-optimizer/limits.yml',
 ];
 
 /**
- * Modules directly owning changed files, ignoring FTR-irrelevant paths so e.g. a plugin's
+ * Modules affected by changed files, ignoring FTR-irrelevant paths so e.g. a plugin's
  * `test/scout/**` changes don't count as changes to that plugin. Returns null on failure.
  */
 export async function getFtrRelevantModules(
-  changedFiles: readonly string[]
+  changedFiles: readonly string[],
+  includeDownstream = false
 ): Promise<Set<string> | null> {
   return getAffectedPackages(undefined, {
     changedFiles: [...changedFiles],
     strategy: 'git',
-    includeDownstream: false,
+    includeDownstream,
     ignorePatterns: FTR_IRRELEVANT_PATHS,
-    ignoreUncategorizedChanges: true,
+    ignoreUncategorizedChanges: false,
   }).catch((error) => {
-    console.error('Error getting affected packages for FTR skip check', error);
+    console.error('Error getting affected packages for FTR selection', error);
     return null;
   });
 }
@@ -164,12 +191,52 @@ export function shouldSkipFtrTests(
   return false;
 }
 
-/** Directly affected modules when the diff cannot affect FTR; null when FTR must run. */
-export async function getFtrSkipModules(changedFiles: string[]): Promise<string[] | null> {
-  const directlyAffected = await getFtrRelevantModules(changedFiles);
+const getSingleSolution = (modules: ReadonlySet<string>): FtrSolution | null => {
+  const { byId } = getModuleLookup();
+  const solutions = new Set<FtrSolution>();
 
-  if (directlyAffected === null || !shouldSkipFtrTests(directlyAffected, changedFiles)) {
-    return null;
+  for (const id of modules) {
+    if (FTR_EXCLUDED_MODULES.has(id)) continue;
+
+    const moduleDir = byId.get(id);
+    if (!moduleDir) return null;
+
+    const manifest = JSON5.parse(
+      readFileSync(path.join(getKibanaDir(), moduleDir, 'kibana.jsonc'), 'utf8')
+    ) as { group?: string; visibility?: string };
+    const solution = FTR_SOLUTIONS.find((group) => group === manifest.group);
+    if (!solution || manifest.visibility !== 'private') return null;
+    solutions.add(solution);
+    if (solutions.size > 1) return null;
   }
-  return [...directlyAffected];
+
+  return solutions.size === 1 ? [...solutions][0] : null;
+};
+
+/** Select FTR for one private solution only when its downstream closure stays there. */
+export async function getFtrSelection(changedFiles: string[]): Promise<FtrSelection> {
+  if (changedFiles.length === 0 || touchedCriticalFiles(changedFiles, [...FTR_CRITICAL_PATHS])) {
+    return { mode: 'full' };
+  }
+
+  const directlyAffected = await getFtrRelevantModules(changedFiles);
+  if (directlyAffected === null) return { mode: 'full' };
+  if (shouldSkipFtrTests(directlyAffected, changedFiles)) {
+    return { mode: 'skip', modules: [...directlyAffected] };
+  }
+
+  try {
+    const solution = getSingleSolution(directlyAffected);
+    if (!solution) return { mode: 'full' };
+
+    const downstream = await getFtrRelevantModules(changedFiles, true);
+    if (downstream === null || getSingleSolution(downstream) !== solution) {
+      return { mode: 'full' };
+    }
+
+    return { mode: 'solution', solution };
+  } catch (error) {
+    console.error('Error resolving FTR solution from affected modules', error);
+    return { mode: 'full' };
+  }
 }

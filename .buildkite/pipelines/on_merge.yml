@@ -7,7 +7,7 @@ agents:
 env:
   GITHUB_COMMIT_STATUS_ENABLED: 'true'
   GITHUB_COMMIT_STATUS_CONTEXT: 'buildkite/on-merge'
-  # off | shadow; shadow records what selective testing would run while every suite still runs in full.
+  # off | shadow; records the selection that on-merge would run for Jest/FTR.
   ON_MERGE_SELECTIVE_MODE: 'shadow'
 steps:
   - command: .buildkite/scripts/lifecycle/pre_build.sh
@@ -40,6 +40,7 @@ steps:
       FTR_CONFIGS_SCRIPT: '.buildkite/scripts/steps/test/ftr_configs.sh'
       FTR_CONFIGS_DEPS: 'build'
       FTR_TEST_CHANNELS: ci-on-commit
+      ON_MERGE_SKIP_FTR_WHEN_UNAFFECTED: 'true'
     retry:
       automatic:
         - exit_status: '*'
