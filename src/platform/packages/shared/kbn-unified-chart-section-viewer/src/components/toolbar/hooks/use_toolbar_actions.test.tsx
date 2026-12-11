@@ -29,7 +29,10 @@ const useMetricsExperienceStateMock =
     typeof metricsExperienceStateProvider.useMetricsExperienceState
   >;
 
-const renderToolbarActionsHook = (externalServices?: ExternalServices) => {
+const renderToolbarActionsHook = (
+  externalServices?: ExternalServices,
+  actions: Parameters<typeof useToolbarActions>[0]['actions'] = {}
+) => {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <ExternalServicesProvider externalServices={externalServices}>
       {children}
@@ -39,6 +42,7 @@ const renderToolbarActionsHook = (externalServices?: ExternalServices) => {
   return renderHook(
     () =>
       useToolbarActions({
+        actions,
         allDimensions: [],
         renderToggleActions: () => undefined,
         onOpenGridSettings: jest.fn(),
@@ -76,6 +80,23 @@ describe('useToolbarActions', () => {
         'data-test-subj': METRICS_TOOLBAR_SEARCH_BUTTON_DATA_TEST_SUBJ,
       })
     );
+  });
+
+  it('renders View in Discover before the search, edit, and fullscreen actions outside Discover', () => {
+    const viewGridInDiscover = jest.fn();
+    const { result } = renderToolbarActionsHook(undefined, { viewGridInDiscover });
+
+    expect(result.current.rightSideActions[0]).toEqual(
+      expect.objectContaining({
+        label: 'View in Discover',
+        'data-test-subj': 'metricsExperienceViewInDiscoverButton',
+      })
+    );
+
+    act(() => {
+      result.current.rightSideActions[0].onClick();
+    });
+    expect(viewGridInDiscover).toHaveBeenCalledTimes(1);
   });
 
   it('does not render the expanded search input until the search button is activated', () => {

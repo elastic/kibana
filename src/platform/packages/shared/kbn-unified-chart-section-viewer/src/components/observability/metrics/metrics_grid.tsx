@@ -526,7 +526,14 @@ const ChartItem = React.memo(
           services={services}
           onBrushEnd={onBrushEnd}
           onFilter={onFilter}
-          onExploreInDiscoverTab={actions.openInNewTab}
+          onExploreInDiscoverTab={actions.exploreInDiscover ?? actions.openInNewTab}
+          exploreInDiscoverLabel={
+            actions.exploreInDiscover
+              ? i18n.translate('metricsExperience.exploreInDiscover', {
+                  defaultMessage: 'Explore in Discover',
+                })
+              : undefined
+          }
           onViewDetails={handleViewDetailsCallback}
           isLoading={shouldRenderHistogram && histogramBoundsLoading}
           error={shouldRenderHistogram ? boundsError : undefined}
