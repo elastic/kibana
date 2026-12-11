@@ -38,6 +38,11 @@ export interface ProviderAdapter<P extends Provider = Provider> {
     provider: P,
     context: EvaluationContext
   ): Promise<Record<string, unknown> | undefined>;
+  /**
+   * Calls `onReady` once a provider that failed to initialize becomes ready.
+   * Only needed for vendors that keep connecting in the background without emitting `PROVIDER_READY` when they recover.
+   */
+  onReadyAfterFailedInitialization?(provider: P, onReady: () => void): void;
 }
 
 const FORWARDED_AS_IS_EVENTS = [
@@ -68,9 +73,19 @@ export class ProviderWrapper<P extends Provider = Provider> implements Provider 
     this.transformContext = (context) => adapter.transformContext?.(context) ?? context;
   }
 
+  /**
+   * OpenFeature calls it only once per provider instance, even if it fails.
+   */
   public async initialize(context?: EvaluationContext): Promise<void> {
     const provider = await this.loadProvider();
-    await provider.initialize?.(context && this.transformContext(context));
+    try {
+      await provider.initialize?.(context && this.transformContext(context));
+    } catch (error) {
+      this.adapter.onReadyAfterFailedInitialization?.(provider, () =>
+        this.events.emit(ServerProviderEvents.Ready)
+      );
+      throw error;
+    }
   }
 
   public async onClose(): Promise<void> {
@@ -169,21 +184,13 @@ export class ProviderWrapper<P extends Provider = Provider> implements Provider 
     return this.provider;
   }
 
-  private async loadProvider(): Promise<P> {
-    if (this.provider) {
-      return this.provider;
-    }
-    // Reset on failure, so a retried initialization tries to load the provider again.
-    this.loadingProvider ??= this.adapter.load().catch((error) => {
-      this.loadingProvider = undefined;
-      throw error;
-    });
-    const provider = await this.loadingProvider;
-    if (!this.provider) {
+  private loadProvider(): Promise<P> {
+    this.loadingProvider ??= this.adapter.load().then((provider) => {
       this.provider = provider;
       this.forwardEvents(provider);
-    }
-    return provider;
+      return provider;
+    });
+    return this.loadingProvider;
   }
 
   private forwardEvents(provider: P): void {

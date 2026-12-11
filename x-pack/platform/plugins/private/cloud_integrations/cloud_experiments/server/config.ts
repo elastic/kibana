@@ -31,7 +31,7 @@ const configSchema = schema.object({
   config_cat: schema.maybe(
     schema.object({
       sdk_key: schema.string({ minLength: 1 }),
-      poll_interval: schema.duration({ defaultValue: '5m' }),
+      poll_interval: schema.duration({ defaultValue: '5m', min: '10s' }),
     })
   ),
 
@@ -45,7 +45,7 @@ const configSchema = schema.object({
             ? undefined
             : 'must contain exactly 64 hexadecimal characters',
       }),
-      poll_interval: schema.duration({ defaultValue: '10s' }),
+      poll_interval: schema.duration({ defaultValue: '10s', min: '10s' }),
     })
   ),
 

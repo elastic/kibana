@@ -34,4 +34,14 @@ export const createLaunchDarklyAdapter = ({
     const flagsState = await provider.getClient().allFlagsState(context as LDMultiKindContext);
     return flagsState.valid ? flagsState.allValues() : undefined;
   },
+  // The LaunchDarkly client keeps connecting after the initialization times out, but its provider doesn't emit `PROVIDER_READY`.
+  onReadyAfterFailedInitialization: (provider, onReady) => {
+    const client = provider.getClient();
+    if (client.initialized()) {
+      // Deferred, so OpenFeature handles the failed initialization first.
+      setImmediate(onReady);
+      return;
+    }
+    client.once('ready', onReady);
+  },
 });

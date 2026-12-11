@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { EventEmitter } from 'events';
 import { LaunchDarklyProvider } from '@launchdarkly/openfeature-node-server';
+import { ServerProviderEvents } from '@openfeature/server-sdk';
 import { loggerMock } from '@kbn/logging-mocks';
 import { ProviderWrapper } from '../provider_wrapper';
 import { createLaunchDarklyAdapter } from './launch_darkly';
@@ -21,11 +23,13 @@ const LaunchDarklyProviderMock = LaunchDarklyProvider as jest.MockedClass<
 
 describe('LaunchDarkly adapter', () => {
   const allFlagsState = jest.fn();
+  const initialized = jest.fn();
+  let client: EventEmitter;
   const launchDarklyProvider = {
     metadata: { name: 'launchdarkly-node-provider' },
     initialize: jest.fn(),
     resolveBooleanEvaluation: jest.fn(),
-    getClient: () => ({ allFlagsState }),
+    getClient: () => Object.assign(client, { allFlagsState, initialized }),
   };
   const logger = loggerMock.create();
   const application = { id: 'kibana-server', version: '9.7.0' };
@@ -34,6 +38,8 @@ describe('LaunchDarkly adapter', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    client = new EventEmitter();
+    initialized.mockReturnValue(false);
     LaunchDarklyProviderMock.mockImplementation(
       () => launchDarklyProvider as unknown as LaunchDarklyProvider
     );
@@ -82,5 +88,43 @@ describe('LaunchDarkly adapter', () => {
     await provider.initialize();
 
     await expect(provider.getAllFlags({ kind: 'multi' })).resolves.toBeUndefined();
+  });
+
+  describe('when the initialization times out', () => {
+    const readyHandler = jest.fn();
+
+    beforeEach(() => {
+      launchDarklyProvider.initialize.mockRejectedValueOnce(new Error('Timed out'));
+      provider.events.addHandler(ServerProviderEvents.Ready, readyHandler);
+    });
+
+    test('emits PROVIDER_READY once the client connects', async () => {
+      await expect(provider.initialize()).rejects.toThrow('Timed out');
+      expect(readyHandler).not.toHaveBeenCalled();
+
+      client.emit('ready');
+
+      expect(readyHandler).toHaveBeenCalledTimes(1);
+    });
+
+    test('emits PROVIDER_READY if the client connected right after the timeout', async () => {
+      initialized.mockReturnValue(true);
+
+      await expect(provider.initialize()).rejects.toThrow('Timed out');
+      expect(readyHandler).not.toHaveBeenCalled();
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(readyHandler).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  test('does not emit PROVIDER_READY itself when the initialization succeeds', async () => {
+    const readyHandler = jest.fn();
+    provider.events.addHandler(ServerProviderEvents.Ready, readyHandler);
+
+    await provider.initialize();
+    client.emit('ready');
+
+    expect(readyHandler).not.toHaveBeenCalled();
   });
 });

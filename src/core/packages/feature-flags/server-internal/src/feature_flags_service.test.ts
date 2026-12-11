@@ -715,16 +715,11 @@ describe('FeatureFlagsService Server', () => {
       openFeatureAddHandlerSpy.mockRestore();
     });
 
-    test('does not wait after provider setup gives up', async () => {
+    test('does not wait after provider setup fails', async () => {
       jest.useFakeTimers();
       jest.spyOn(OpenFeature, 'setProviderAndWait').mockRejectedValue(new Error('setup failed'));
       setupContract.setProvider({ metadata: { name: 'fake provider' } } as Provider);
-
-      // Initial attempt plus 5 retries, then the failure is reported.
-      for (let i = 0; i < 5; i++) {
-        await jest.advanceTimersByTimeAsync(1000 * Math.pow(2, i));
-      }
-      await jest.advanceTimersByTimeAsync(32_000);
+      await jest.advanceTimersByTimeAsync(0);
 
       const getBooleanDetailsSpy = jest.spyOn(featureFlagsClient, 'getBooleanDetails');
       await expect(startContract.getBooleanValue('my-flag', false)).resolves.toEqual(false);

@@ -46,6 +46,7 @@ describe('ProviderWrapper', () => {
       ),
       transformContext: jest.fn((context) => ({ ...context, transformed: true })),
       getAllFlags: jest.fn(),
+      onReadyAfterFailedInitialization: jest.fn(),
     };
     wrapper = new ProviderWrapper(adapter);
   });
@@ -73,12 +74,33 @@ describe('ProviderWrapper', () => {
       expect(innerProvider.initialize).toHaveBeenCalledTimes(3);
     });
 
-    test('tries to load the provider again after a failure', async () => {
+    test('fails if the provider cannot be loaded', async () => {
       adapter.load.mockRejectedValueOnce(new Error('Failed to load'));
       await expect(wrapper.initialize()).rejects.toThrow('Failed to load');
+      expect(innerProvider.initialize).not.toHaveBeenCalled();
+      expect(adapter.onReadyAfterFailedInitialization).not.toHaveBeenCalled();
+    });
+
+    test('does not watch for a late PROVIDER_READY if the initialization succeeds', async () => {
       await wrapper.initialize();
-      expect(adapter.load).toHaveBeenCalledTimes(2);
-      expect(innerProvider.initialize).toHaveBeenCalledTimes(1);
+      expect(adapter.onReadyAfterFailedInitialization).not.toHaveBeenCalled();
+    });
+
+    test('emits PROVIDER_READY when the adapter reports that a provider that failed to initialize is ready', async () => {
+      const readyHandler = jest.fn();
+      wrapper.events.addHandler(ServerProviderEvents.Ready, readyHandler);
+      innerProvider.initialize.mockRejectedValueOnce(new Error('Timed out'));
+
+      await expect(wrapper.initialize()).rejects.toThrow('Timed out');
+      expect(adapter.onReadyAfterFailedInitialization).toHaveBeenCalledWith(
+        innerProvider,
+        expect.any(Function)
+      );
+      expect(readyHandler).not.toHaveBeenCalled();
+
+      const [[, onReady]] = adapter.onReadyAfterFailedInitialization.mock.calls;
+      onReady();
+      expect(readyHandler).toHaveBeenCalledTimes(1);
     });
   });
 

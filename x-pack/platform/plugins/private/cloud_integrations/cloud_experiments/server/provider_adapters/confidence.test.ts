@@ -78,9 +78,10 @@ describe('Confidence adapter', () => {
     });
 
   const mockFetchResponses = (stateStatus: number) =>
-    fetchMock.mockImplementation(async (url: string) => ({
-      status: url === STATE_URL ? stateStatus : 200,
-    }));
+    fetchMock.mockImplementation(async (url: string) => {
+      const status = url === STATE_URL ? stateStatus : 200;
+      return { status, ok: status >= 200 && status < 300 };
+    });
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -175,7 +176,7 @@ describe('Confidence adapter', () => {
       expect(confidenceProvider.resolve).toHaveBeenCalledWith({ kind: 'multi' }, [], false);
     });
 
-    test('throws when the resolution fails', async () => {
+    test('returns undefined while the provider has no state', async () => {
       confidenceProvider.resolve.mockResolvedValue({
         flags: {},
         resolveId: '',
@@ -184,11 +185,82 @@ describe('Confidence adapter', () => {
         errorMessage: 'Provider is not ready',
       });
 
+      await expect(provider.getAllFlags({ kind: 'multi' })).resolves.toBeUndefined();
+    });
+
+    test('throws when the resolution fails', async () => {
+      confidenceProvider.resolve.mockResolvedValue({
+        flags: {},
+        resolveId: '',
+        resolveToken: '',
+        errorCode: 'GENERAL',
+        errorMessage: 'Boom',
+      });
+
       await expect(
         provider.getAllFlags({ kind: 'multi' })
       ).rejects.toThrowErrorMatchingInlineSnapshot(
-        `"Failed to resolve Confidence flags: PROVIDER_NOT_READY Provider is not ready"`
+        `"Failed to resolve Confidence flags: GENERAL Boom"`
       );
+    });
+  });
+
+  describe('state fetch failures', () => {
+    const mockStateFetchError = (error: Error) =>
+      fetchMock.mockImplementation(async (url: string) => {
+        if (url === STATE_URL) throw error;
+        return { status: 200, ok: true };
+      });
+
+    beforeEach(async () => {
+      configureNextProvider((mock) =>
+        mock.resolve.mockResolvedValue(resolveResponse({ 'my--flag': true }))
+      );
+      await provider.initialize();
+    });
+
+    test('logs a warning for the first failure of a streak, and info when it recovers', async () => {
+      mockFetchResponses(503);
+      await confidenceProvider.updateState();
+      mockStateFetchError(new Error('ECONNRESET'));
+      await expect(confidenceProvider.updateState()).rejects.toThrow('ECONNRESET');
+
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Failed to fetch the Confidence resolver state, retrying: HTTP 503'
+      );
+
+      mockFetchResponses(304);
+      await confidenceProvider.updateState();
+      expect(logger.info).toHaveBeenCalledWith('Fetched the Confidence resolver state again');
+
+      mockStateFetchError(new Error('ECONNRESET'));
+      await expect(confidenceProvider.updateState()).rejects.toThrow('ECONNRESET');
+      expect(logger.warn).toHaveBeenCalledTimes(2);
+      expect(logger.warn).toHaveBeenLastCalledWith(
+        'Failed to fetch the Confidence resolver state, retrying: Error: ECONNRESET'
+      );
+    });
+
+    test('does not log the failures of other requests', async () => {
+      fetchMock.mockImplementation(async (url: string) =>
+        url === STATE_URL ? { status: 304, ok: false } : { status: 500, ok: false }
+      );
+      await confidenceProvider.updateState();
+
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    test('does not log aborted requests', async () => {
+      const controller = new AbortController();
+      controller.abort();
+      mockStateFetchError(new Error('Aborted'));
+      const [[{ fetch: wrappedFetch }]] = createConfidenceServerProviderMock.mock.calls;
+
+      await expect(wrappedFetch?.(STATE_URL, { signal: controller.signal })).rejects.toThrow(
+        'Aborted'
+      );
+      expect(logger.warn).not.toHaveBeenCalled();
     });
   });
 

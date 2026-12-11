@@ -53,6 +53,12 @@ Confidence only supports keys made of letters, digits and dots. Other keys (e.g.
 - **LaunchDarkly** and **Confidence** receive the context as described below.
 - **ConfigCat** doesn't support nested attributes, so the context is flattened into dot-separated attributes (e.g. `kibana.has_data`). Dates such as `organization.trial_end_date` are sent as seconds since the epoch, which ConfigCat's date comparators accept.
 
+The context has no top-level `targetingKey`, so percentage rollouts must be keyed on an explicit attribute in every provider, the same way as in LaunchDarkly: `organization.key` to roll out per organization, or `kibana.key` per deployment/project.
+
+### Troubleshooting Confidence
+
+Confidence logs through the [`debug`](https://www.npmjs.com/package/debug) package instead of Kibana's logger. Kibana only logs failed state fetches (once per failure streak); start Kibana with `DEBUG=cnfd:*` to see all of Confidence's logs.
+
 ### Switching providers
 
 1. Recreate the flags, segments and targeting rules in the new provider, using the translated keys and the context attributes above. Any flag missing from the new provider evaluates to its default value in code.

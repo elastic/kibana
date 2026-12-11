@@ -8,6 +8,7 @@
 import { isEqual } from 'lodash';
 import type { Logger } from '@kbn/logging';
 import {
+  ErrorCode,
   FlagNotFoundError,
   ServerProviderEvents,
   type EvaluationContext,
@@ -34,7 +35,6 @@ export const CONFIDENCE_VALUE_PROPERTY = 'value';
 
 /**
  * Host serving the resolver state. It replies `304 Not Modified` while the state doesn't change.
- * Only used to detect state updates, see {@link emitConfigurationChangedOnStateUpdates}.
  */
 const STATE_CDN_HOSTNAME = 'confidence-resolver-state-cdn.spotifycdn.com';
 
@@ -68,16 +68,48 @@ const getRequestUrl = (input: Parameters<typeof fetch>[0]): string => {
   return input.url;
 };
 
-const isStateResponse = (input: Parameters<typeof fetch>[0], response: Response): boolean =>
-  response.status === 200 && new URL(getRequestUrl(input)).hostname === STATE_CDN_HOSTNAME;
+const isStateRequest = (input: Parameters<typeof fetch>[0]): boolean =>
+  new URL(getRequestUrl(input)).hostname === STATE_CDN_HOSTNAME;
 
+/**
+ * Confidence logs through the `debug` package, so its errors don't reach Kibana's logs unless `DEBUG=cnfd:*` is set.
+ * It retries failed state fetches and keeps serving the last state, so only the first failure of a streak is logged.
+ */
+const createStateFetchMonitor = (logger: Logger) => {
+  let isFailing = false;
+  return {
+    onSuccess: () => {
+      if (isFailing) {
+        isFailing = false;
+        logger.info('Fetched the Confidence resolver state again');
+      }
+    },
+    onFailure: (reason: string) => {
+      if (!isFailing) {
+        isFailing = true;
+        logger.warn(`Failed to fetch the Confidence resolver state, retrying: ${reason}`);
+      }
+    },
+  };
+};
+
+// Confidence doesn't export its `ErrorCode` enum, but its values match OpenFeature's.
+const isProviderNotReady = (errorCode?: string): boolean =>
+  errorCode === ErrorCode.PROVIDER_NOT_READY;
+
+/**
+ * Returns the values of all the flags, or `undefined` while the provider hasn't loaded a state yet.
+ */
 const resolveAllFlags = async (
   provider: ConfidenceServerProvider,
   context: EvaluationContext
-): Promise<Record<string, unknown>> => {
+): Promise<Record<string, unknown> | undefined> => {
   // `resolve` is public but undocumented (https://github.com/spotify/confidence-resolver/issues/724).
   // An empty list resolves all the flags, and `false` skips logging exposures.
   const { flags, errorCode, errorMessage } = await provider.resolve(context, [], false);
+  if (isProviderNotReady(errorCode)) {
+    return undefined;
+  }
   if (errorCode) {
     throw new Error(`Failed to resolve Confidence flags: ${errorCode} ${errorMessage ?? ''}`);
   }
@@ -87,6 +119,17 @@ const resolveAllFlags = async (
       return value === undefined ? [] : [[flagName, value]];
     })
   );
+};
+
+const resolveInstalledStateFlags = async (
+  provider: ConfidenceServerProvider,
+  context: EvaluationContext
+): Promise<Record<string, unknown>> => {
+  const flags = await resolveAllFlags(provider, context);
+  if (!flags) {
+    throw new Error('Failed to resolve Confidence flags: the provider has no state');
+  }
+  return flags;
 };
 
 const getChangedFlags = (
@@ -123,7 +166,7 @@ const emitConfigurationChangedOnStateUpdates = (
 
   const resolveSnapshot = async (context: EvaluationContext) => {
     try {
-      return { context, flags: await resolveAllFlags(provider, context) };
+      return { context, flags: await resolveInstalledStateFlags(provider, context) };
     } catch (error) {
       logger.warn(`Failed to resolve the flags before the state update: ${error}`);
       return undefined;
@@ -145,7 +188,7 @@ const emitConfigurationChangedOnStateUpdates = (
     // 3. Compare the new values with the snapshot.
     try {
       const context = getContext();
-      const flags = await resolveAllFlags(provider, context);
+      const flags = await resolveInstalledStateFlags(provider, context);
       const previousSnapshot = snapshot;
       snapshot = { context, flags };
       isDetectionPending = false;
@@ -181,16 +224,33 @@ export const createConfidenceAdapter = ({
     const { createConfidenceServerProvider: createProvider } =
       await import('@spotify-confidence/openfeature-server-provider-local/node');
     const hasFetchedState = { current: false };
+    const stateFetchMonitor = createStateFetchMonitor(logger);
     const { fetch: fetchFn = fetch } = providerOptions;
     const provider = createProvider({
       ...providerOptions,
-      // Overriding the `fetch` option to detect state updates, refer to {@link emitConfigurationChangedOnStateUpdates}.
+      // Overriding the `fetch` option to detect state updates (refer to {@link emitConfigurationChangedOnStateUpdates}),
+      // and to log failed state fetches.
       fetch: async (input, init) => {
-        const response = await fetchFn(input, init);
-        if (isStateResponse(input, response)) {
-          hasFetchedState.current = true;
+        if (!isStateRequest(input)) {
+          return fetchFn(input, init);
         }
-        return response;
+        try {
+          const response = await fetchFn(input, init);
+          if (response.status === 200) {
+            hasFetchedState.current = true;
+          }
+          if (response.ok || response.status === 304) {
+            stateFetchMonitor.onSuccess();
+          } else {
+            stateFetchMonitor.onFailure(`HTTP ${response.status}`);
+          }
+          return response;
+        } catch (error) {
+          if (!init?.signal?.aborted) {
+            stateFetchMonitor.onFailure(`${error}`);
+          }
+          throw error;
+        }
       },
     });
     emitConfigurationChangedOnStateUpdates(provider, { getContext, logger }, hasFetchedState);

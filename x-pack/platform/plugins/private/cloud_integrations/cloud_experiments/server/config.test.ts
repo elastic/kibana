@@ -111,6 +111,14 @@ describe('cloudExperiments config', () => {
         `"[config_cat.sdk_key]: expected value of type [string] but got [undefined]"`
       );
     });
+
+    test('rejects a poll_interval shorter than 10s', () => {
+      expect(() =>
+        config.schema.validate({ config_cat: { sdk_key: 'sdk-1234', poll_interval: '9s' } })
+      ).toThrowErrorMatchingInlineSnapshot(
+        `"[config_cat.poll_interval]: Value must be equal to or greater than [PT10S]"`
+      );
+    });
   });
 
   describe('confidence', () => {
@@ -135,6 +143,20 @@ describe('cloudExperiments config', () => {
         config.schema.validate({ confidence: { sdk_key: 'sdk-1234' } })
       ).toThrowErrorMatchingInlineSnapshot(
         `"[confidence.encryption_key]: expected value of type [string] but got [undefined]"`
+      );
+    });
+
+    test('rejects a poll_interval shorter than 10s', () => {
+      expect(() =>
+        config.schema.validate({
+          confidence: {
+            sdk_key: 'sdk-1234',
+            encryption_key: CONFIDENCE_ENCRYPTION_KEY,
+            poll_interval: '9s',
+          },
+        })
+      ).toThrowErrorMatchingInlineSnapshot(
+        `"[confidence.poll_interval]: Value must be equal to or greater than [PT10S]"`
       );
     });
 

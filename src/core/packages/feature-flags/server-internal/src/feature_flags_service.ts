@@ -56,7 +56,7 @@ import type {
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { schema } from '@kbn/config-schema';
 import { createOpenFeatureLogger } from './create_open_feature_logger';
-import { setProviderWithRetries } from './set_provider_with_retries';
+import { setProvider } from './set_provider';
 import { type FeatureFlagsConfig, featureFlagsConfig } from './feature_flags_config';
 import {
   type FeatureFlagEvaluationDetails,
@@ -233,8 +233,9 @@ export class FeatureFlagsService {
           throw new Error('A provider has already been set. This API cannot be called twice.');
         }
         this.providerReady$.next(false); // Set the provider as not ready.
-        setProviderWithRetries(provider, this.logger).finally(() => this.providerReady$.next(true));
-        // Unblock in-flight evaluations and reevaluate subscribed flags once the provider is ready.
+        setProvider(provider, this.logger).finally(() => this.providerReady$.next(true));
+        // Unblock in-flight evaluations and reevaluate subscribed flags once the provider is ready,
+        // including when it recovers after a failed initialization.
         OpenFeature.addHandler(ServerProviderEvents.Ready, () => this.providerReady$.next(true));
       },
       appendContext: (contextToAppend) => this.appendContext(contextToAppend),
