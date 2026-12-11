@@ -372,3 +372,22 @@ Actual outcome: run-tests "1 passed (16.0s)"; the runner's own dev-mode Kibana r
 Artifact paths (logs, assertions, screenshots, build evidence): webmcp/test/scout/ui/tests/discover_tools.spec.ts; plugin README "Driving it from Scout"; scratch (not committed): scout-run3.log, scout-hold.log
 Limitations/deviations and next action: the external client was Playwright over CDP, not chrome-devtools-mcp itself (same attach mechanism as its --browserUrl, but the MCP server's own list/execute route was not re-run here); bundled Chromium cannot be used until it ships WebMCP, so the gate selects the installed Chrome; stateful classic only; the spec runs on the default Scout config set.
 ```
+
+```text
+Gate/check and protocol version: evals suite dry run on the rebuilt branch (feat/webmcp-plugin + main), protocol v2
+Status: pass (dry run; no H1 claim)
+Date, operator, reviewer disposition: Dec 11, 2026; Claude (Fable 5.1) with Eyo Okon Eyo; review pending
+Kibana commit + local diff/artifact: branch claude/webmcp-slice4-guardrails-e6ac98 after the merge of upstream/main (5c3caef2d183) onto feat/webmcp-plugin; kbn-evals-suite-webmcp unchanged apart from oxfmt
+Node, Chrome, MCP version/commit: Node v24.24.0; chrome-devtools-mcp 1.15.0 (npx cache; bin at out/Default/gen/src/bin/chrome-devtools-mcp.js, not the 1.12.0 build/ path) with WEBMCP_HEADLESS=1; Scout-started Kibana 9.7.0-SNAPSHOT on 5620
+Configuration and exact reproduction commands:
+  KIBANA_TESTING_AI_CONNECTORS=<dummy .gen-ai, see suite README> WEBMCP_DRY_RUN=1 WEBMCP_HEADLESS=1 WEBMCP_MCP_ENTRY=<entry> \
+    node scripts/evals start --profile local --suite webmcp --model webmcp-dry-run --judge webmcp-dry-run --repetitions 1
+  (start timed out at "Scout did not become ready within 180s" while the daemon kept booting; once Kibana was up:)
+  ... node scripts/evals run --profile local --suite webmcp --model webmcp-dry-run --judge webmcp-dry-run --repetitions 1 \
+    --evaluations-kbn-url http://elastic:changeme@localhost:5620 --trace-es-url http://elastic:changeme@localhost:9220
+  (the local profile otherwise targets a dev server on 5601)
+Expected outcome: the scripted policy completes all three variants in both arms; oracle marks every run correct; summary and evals UI link produced
+Actual outcome: 1 passed (2.2m); A: 3/3 correct, median 1334 ms, median 2 tool calls; B: 3/3 correct, median 847 ms, median 2 tool calls; B used execute_3p_developer_tool only (T1: 1 call vs A's 1 evaluate_script; T3: 3 calls vs A's 5); decision inputs: bNoFewerCorrectThanA true, bMedianChargedAtLeast20pctLower true, 14-of-15 null (one repetition)
+Artifact paths (logs, assertions, screenshots, build evidence): <tmpdir>/kibana-webmcp-evals/webmcp-ab-2026-12-11T08-45-55-583Z.json; Scout Kibana /app/management/ai/evals/experiments/f751df3a-e69f-530c-a941-5b4f94769d3a
+Limitations/deviations and next action: dry run only (scripted policy, one repetition); nothing about H1; the suite README pins 1.12.0 but 1.15.0 ran unchanged; next: scored runs with a real connector and 5 repetitions.
+```
