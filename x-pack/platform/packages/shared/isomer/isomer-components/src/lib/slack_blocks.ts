@@ -15,6 +15,7 @@ export type SlackBlockOf<TType extends SlackBlock['type']> = Extract<SlackBlock,
 
 export type SlackActionsBlock = SlackBlockOf<'actions'>;
 export type SlackContextBlock = SlackBlockOf<'context'>;
+export type SlackImageBlock = SlackBlockOf<'image'>;
 export type SlackRichTextBlock = SlackBlockOf<'rich_text'>;
 export type SlackSectionBlock = SlackBlockOf<'section'>;
 export type SlackTableBlock = SlackBlockOf<'table'>;

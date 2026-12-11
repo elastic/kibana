@@ -12,6 +12,7 @@ export type {
   SlackActionsBlock,
   SlackButtonElement,
   SlackContextBlock,
+  SlackImageBlock,
   SlackRichTextBlock,
   SlackRichTextPreformatted,
   SlackSectionBlock,
