@@ -30852,6 +30852,430 @@ paths:
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
+  /api/detection_engine/gap_auto_fill_scheduler:
+    delete:
+      description: |
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb delete">delete</span>&nbsp;<span class="operation-path">/s/{space_id}/api/detection_engine/gap_auto_fill_scheduler</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Delete the gap auto fill scheduler of the current Kibana space and the backfills it scheduled.
+
+        Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+        Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+        requirement every operation returns `403`.
+      operationId: DeleteGapAutoFillScheduler
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                default:
+                  value:
+                    created_at: '2026-01-01T00:00:00.000Z'
+                    created_by: elastic
+                    enabled: true
+                    excluded_reasons:
+                      - rule_disabled
+                    gap_fill_range: now-90d
+                    id: security-solution-gap-auto-fill-scheduler-default
+                    max_backfills: 100
+                    name: Security Solution Gap Auto Fill Scheduler
+                    num_retries: 3
+                    rule_types:
+                      - consumer: siem
+                        type: siem.esqlRule
+                      - consumer: siem
+                        type: siem.eqlRule
+                      - consumer: siem
+                        type: siem.indicatorRule
+                      - consumer: siem
+                        type: siem.mlRule
+                      - consumer: siem
+                        type: siem.queryRule
+                      - consumer: siem
+                        type: siem.savedQueryRule
+                      - consumer: siem
+                        type: siem.thresholdRule
+                      - consumer: siem
+                        type: siem.newTermsRule
+                    schedule:
+                      interval: 2m
+                    scope:
+                      - security_solution
+                    updated_at: '2026-01-01T00:00:00.000Z'
+                    updated_by: elastic
+              schema:
+                $ref: '#/components/schemas/Security_Detections_API_GapAutoFillScheduler'
+          description: Indicates a successful call.
+        '403':
+          description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
+        '404':
+          description: The current Kibana space has no gap auto fill scheduler.
+      summary: Delete the gap auto fill scheduler
+      tags:
+        - Security Detections API
+      x-state: Technical Preview; added in 9.7.0
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
+    get:
+      description: |
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb get">get</span>&nbsp;<span class="operation-path">/s/{space_id}/api/detection_engine/gap_auto_fill_scheduler</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Retrieve the gap auto fill scheduler of the current Kibana space.
+
+        There is at most one gap auto fill scheduler per Kibana space. It periodically schedules
+        backfills for execution gaps detected on Security Solution detection rules.
+
+        Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+        Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+        requirement every operation returns `403`.
+      operationId: GetGapAutoFillScheduler
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                default:
+                  value:
+                    created_at: '2026-01-01T00:00:00.000Z'
+                    created_by: elastic
+                    enabled: true
+                    excluded_reasons:
+                      - rule_disabled
+                    gap_fill_range: now-90d
+                    id: security-solution-gap-auto-fill-scheduler-default
+                    max_backfills: 100
+                    name: Security Solution Gap Auto Fill Scheduler
+                    num_retries: 3
+                    rule_types:
+                      - consumer: siem
+                        type: siem.esqlRule
+                      - consumer: siem
+                        type: siem.eqlRule
+                      - consumer: siem
+                        type: siem.indicatorRule
+                      - consumer: siem
+                        type: siem.mlRule
+                      - consumer: siem
+                        type: siem.queryRule
+                      - consumer: siem
+                        type: siem.savedQueryRule
+                      - consumer: siem
+                        type: siem.thresholdRule
+                      - consumer: siem
+                        type: siem.newTermsRule
+                    schedule:
+                      interval: 2m
+                    scope:
+                      - security_solution
+                    updated_at: '2026-01-01T00:00:00.000Z'
+                    updated_by: elastic
+              schema:
+                $ref: '#/components/schemas/Security_Detections_API_GapAutoFillScheduler'
+          description: Indicates a successful call.
+        '403':
+          description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
+        '404':
+          description: The current Kibana space has no gap auto fill scheduler.
+      summary: Retrieve the gap auto fill scheduler
+      tags:
+        - Security Detections API
+      x-state: Technical Preview; added in 9.7.0
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
+    patch:
+      description: |
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb patch">patch</span>&nbsp;<span class="operation-path">/s/{space_id}/api/detection_engine/gap_auto_fill_scheduler</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Update the settings sent in the request body and keep every other setting of the gap auto
+        fill scheduler of the current Kibana space as it is. So `{ "enabled": false }` disables a
+        customized scheduler without resetting it, and a request that sets one parameter changes
+        only that parameter. At least one parameter must be sent. The scheduler must already
+        exist: create it with `PUT`.
+
+        An enabled scheduler schedules backfills for every Security Solution detection rule with
+        execution gaps in the gap fill range. Writing the scheduler requires the `Manage rule
+        settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
+        feature; the `Trigger manual rule runs` privilege is not required.
+
+        Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can be sent. The
+        scheduler's id, name, scope, rule types, maximum number of outstanding backfills and number
+        of retries are managed by the Security Solution and are written back to their Security
+        Solution values on every request; sending them, or any other property, including the
+        read-only fields of a `GET` response, is rejected with `400`.
+
+        A request whose write is overtaken by a concurrent request returns `409` instead of the other
+        request's state; retrieve the scheduler and retry.
+
+        Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+        Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+        requirement every operation returns `403`.
+      operationId: PatchGapAutoFillScheduler
+      requestBody:
+        content:
+          application/json:
+            examples:
+              change_one_setting:
+                description: Only the schedule interval changes; whether the scheduler is enabled and every other setting stay as they are.
+                summary: Change one setting
+                value:
+                  schedule:
+                    interval: 30m
+              disable:
+                summary: Disable and keep every other setting
+                value:
+                  enabled: false
+            schema:
+              additionalProperties: false
+              type: object
+              properties:
+                enabled:
+                  description: Whether the scheduler automatically fills execution gaps.
+                  type: boolean
+                excluded_reasons:
+                  description: Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed.
+                  items:
+                    $ref: '#/components/schemas/Security_Detections_API_GapReason'
+                  maxItems: 10
+                  type: array
+                gap_fill_range:
+                  description: Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days.
+                  maxLength: 100
+                  type: string
+                schedule:
+                  additionalProperties: false
+                  description: How often the scheduler looks for gaps to fill.
+                  type: object
+                  properties:
+                    interval:
+                      description: Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.
+                      maxLength: 100
+                      type: string
+                  required:
+                    - interval
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                default:
+                  value:
+                    created_at: '2026-01-01T00:00:00.000Z'
+                    created_by: elastic
+                    enabled: true
+                    excluded_reasons:
+                      - rule_disabled
+                    gap_fill_range: now-90d
+                    id: security-solution-gap-auto-fill-scheduler-default
+                    max_backfills: 100
+                    name: Security Solution Gap Auto Fill Scheduler
+                    num_retries: 3
+                    rule_types:
+                      - consumer: siem
+                        type: siem.esqlRule
+                      - consumer: siem
+                        type: siem.eqlRule
+                      - consumer: siem
+                        type: siem.indicatorRule
+                      - consumer: siem
+                        type: siem.mlRule
+                      - consumer: siem
+                        type: siem.queryRule
+                      - consumer: siem
+                        type: siem.savedQueryRule
+                      - consumer: siem
+                        type: siem.thresholdRule
+                      - consumer: siem
+                        type: siem.newTermsRule
+                    schedule:
+                      interval: 2m
+                    scope:
+                      - security_solution
+                    updated_at: '2026-01-01T00:00:00.000Z'
+                    updated_by: elastic
+              schema:
+                $ref: '#/components/schemas/Security_Detections_API_GapAutoFillScheduler'
+          description: Indicates a successful call.
+        '400':
+          description: The request body is invalid, for example it sets no parameter or an unknown property, a schedule interval under one minute or over 90 days, or a gap fill range that is not in the past or looks back further than 90 days.
+        '403':
+          description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
+        '404':
+          description: The current Kibana space has no gap auto fill scheduler. Create it with `PUT`.
+        '409':
+          description: |
+            The scheduler could not be written. The message says which case applies:
+
+            - The scheduler's task id is owned by a scheduler created with the same id in another space through the internal alerting API. This blocks enabling the scheduler; disabling it or changing its other settings is never blocked this way. Disable or delete that other scheduler, then retry.
+            - A concurrent request modified the scheduler. Retrieve it and retry.
+      summary: Patch the gap auto fill scheduler
+      tags:
+        - Security Detections API
+      x-state: Technical Preview; added in 9.7.0
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
+    put:
+      description: |
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb put">put</span>&nbsp;<span class="operation-path">/s/{space_id}/api/detection_engine/gap_auto_fill_scheduler</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Create the gap auto fill scheduler of the current Kibana space, or replace it if it already exists.
+
+        The request body is the scheduler's complete configuration: every omitted parameter takes its
+        Security Solution default, whether the scheduler is being created or already exists, so
+        `{ "enabled": false }` disables the scheduler and resets its other settings to the defaults.
+        To change some settings of an existing scheduler and keep the rest, use `PATCH`. Only
+        `enabled` is required.
+
+        An enabled scheduler schedules backfills for every Security Solution detection rule with
+        execution gaps in the gap fill range. Writing the scheduler requires the `Manage rule
+        settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
+        feature; the `Trigger manual rule runs` privilege is not required.
+
+        Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can be sent. The
+        scheduler's id, name, scope, rule types, maximum number of outstanding backfills and number
+        of retries are managed by the Security Solution and are written to their Security Solution
+        values on every request; sending them, or any other property, including the read-only
+        fields of a `GET` response, is rejected with `400`.
+
+        A request whose write is overtaken by a concurrent request returns `409` instead of the other
+        request's state; retrieve the scheduler and retry.
+
+        Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+        Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+        requirement every operation returns `403`.
+      operationId: UpsertGapAutoFillScheduler
+      requestBody:
+        content:
+          application/json:
+            examples:
+              customize:
+                summary: Enable with a custom schedule
+                value:
+                  enabled: true
+                  excluded_reasons: []
+                  gap_fill_range: now-7d
+                  schedule:
+                    interval: 10m
+              disable_and_reset:
+                description: Every omitted parameter takes its default, so a customized schedule, gap fill range and excluded reasons are reset. To disable and keep them, use `PATCH`.
+                summary: Disable and reset to the Security defaults
+                value:
+                  enabled: false
+              enable:
+                summary: Enable with Security defaults
+                value:
+                  enabled: true
+            schema:
+              additionalProperties: false
+              type: object
+              properties:
+                enabled:
+                  description: Whether the scheduler automatically fills execution gaps.
+                  type: boolean
+                excluded_reasons:
+                  description: Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed. `[rule_disabled]` when omitted.
+                  items:
+                    $ref: '#/components/schemas/Security_Detections_API_GapReason'
+                  maxItems: 10
+                  type: array
+                gap_fill_range:
+                  description: Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days. `now-90d` when omitted.
+                  maxLength: 100
+                  type: string
+                schedule:
+                  additionalProperties: false
+                  description: How often the scheduler looks for gaps to fill. `2m` when omitted.
+                  type: object
+                  properties:
+                    interval:
+                      description: Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.
+                      maxLength: 100
+                      type: string
+                  required:
+                    - interval
+              required:
+                - enabled
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                default:
+                  value:
+                    created_at: '2026-01-01T00:00:00.000Z'
+                    created_by: elastic
+                    enabled: true
+                    excluded_reasons:
+                      - rule_disabled
+                    gap_fill_range: now-90d
+                    id: security-solution-gap-auto-fill-scheduler-default
+                    max_backfills: 100
+                    name: Security Solution Gap Auto Fill Scheduler
+                    num_retries: 3
+                    rule_types:
+                      - consumer: siem
+                        type: siem.esqlRule
+                      - consumer: siem
+                        type: siem.eqlRule
+                      - consumer: siem
+                        type: siem.indicatorRule
+                      - consumer: siem
+                        type: siem.mlRule
+                      - consumer: siem
+                        type: siem.queryRule
+                      - consumer: siem
+                        type: siem.savedQueryRule
+                      - consumer: siem
+                        type: siem.thresholdRule
+                      - consumer: siem
+                        type: siem.newTermsRule
+                    schedule:
+                      interval: 2m
+                    scope:
+                      - security_solution
+                    updated_at: '2026-01-01T00:00:00.000Z'
+                    updated_by: elastic
+              schema:
+                $ref: '#/components/schemas/Security_Detections_API_GapAutoFillScheduler'
+          description: Indicates a successful call.
+        '400':
+          description: The request body is invalid, for example an unknown property, a schedule interval under one minute or over 90 days, or a gap fill range that is not in the past or looks back further than 90 days.
+        '403':
+          description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
+        '409':
+          description: |
+            The scheduler could not be written. The message says which case applies:
+
+            - Another gap auto fill scheduler in the current space, created through the internal alerting API, already covers Security Solution rule types. There is at most one scheduler per rule type and space, and that scheduler cannot be managed through this API. Delete it through the API that created it, or remove the Security Solution rule types from it, then retry. This applies to creating the scheduler whether `enabled` is true or false; once the Security Solution scheduler exists it is never blocked this way.
+            - The scheduler's task id is owned by a scheduler created with the same id in another space through the internal alerting API. This blocks creating the scheduler, with `enabled` true or false, and enabling it; once the scheduler exists, disabling it is never blocked this way. Disable or delete that other scheduler, then retry.
+            - A concurrent request modified the scheduler. Retrieve it and retry.
+      summary: Create or update the gap auto fill scheduler
+      tags:
+        - Security Detections API
+      x-state: Technical Preview; added in 9.7.0
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
   /api/detection_engine/privileges:
     get:
       description: |
@@ -207763,12 +208187,104 @@ components:
         - updated_at
         - updatedAt
       type: string
+    Security_Detections_API_GapAutoFillScheduler:
+      type: object
+      properties:
+        created_at:
+          description: When the scheduler was created.
+          format: date-time
+          type: string
+        created_by:
+          description: User who created the scheduler.
+          nullable: true
+          type: string
+        enabled:
+          description: Whether the scheduler automatically fills execution gaps.
+          type: boolean
+        excluded_reasons:
+          description: Gaps detected for these reasons are not filled automatically.
+          items:
+            $ref: '#/components/schemas/Security_Detections_API_GapReason'
+          type: array
+        gap_fill_range:
+          description: Date math expression for how far back gaps are filled, relative to now.
+          type: string
+        id:
+          description: Scheduler id, derived from the Kibana space.
+          type: string
+        max_backfills:
+          description: Maximum number of backfills the scheduler can have outstanding at a time, as stored. Every `PUT` or `PATCH` sets it back to the Security Solution value of `100`. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete.
+          type: integer
+        name:
+          description: Scheduler name, set by the Security Solution.
+          type: string
+        num_retries:
+          description: How many times a gap is retried before it is skipped, as stored. Every `PUT` or `PATCH` sets it back to the Security Solution value of `3`.
+          type: integer
+        rule_types:
+          description: Rule types whose gaps the scheduler fills, set by the Security Solution.
+          items:
+            type: object
+            properties:
+              consumer:
+                description: Consumer of the rule type, for example `siem`.
+                type: string
+              type:
+                description: Rule type id, for example `siem.queryRule`.
+                type: string
+            required:
+              - type
+              - consumer
+          type: array
+        schedule:
+          description: How often the scheduler looks for gaps to fill.
+          type: object
+          properties:
+            interval:
+              description: Interval between scheduler runs, for example `2m` or `1h`.
+              type: string
+          required:
+            - interval
+        scope:
+          description: Scope of the scheduler, set by the Security Solution, for example `security_solution`.
+          items:
+            type: string
+          type: array
+        updated_at:
+          description: When the scheduler was last updated.
+          format: date-time
+          type: string
+        updated_by:
+          description: User who last updated the scheduler.
+          nullable: true
+          type: string
+      required:
+        - id
+        - name
+        - enabled
+        - schedule
+        - gap_fill_range
+        - max_backfills
+        - num_retries
+        - rule_types
+        - scope
+        - excluded_reasons
+        - created_by
+        - updated_by
+        - created_at
+        - updated_at
     Security_Detections_API_GapFillStatus:
       enum:
         - unfilled
         - in_progress
         - filled
         - error
+      type: string
+    Security_Detections_API_GapReason:
+      description: Why an execution gap was detected. `rule_disabled` means the rule was disabled and enabled again. `rule_did_not_run` means the cause is unknown, or the rule failed to run for another reason.
+      enum:
+        - rule_disabled
+        - rule_did_not_run
       type: string
     Security_Detections_API_HistoryWindowStart:
       description: Start date to use when checking if a term has been seen before. Supports relative dates – for example, now-30d will search the last 30 days of data when checking if a term is new. We do not recommend using absolute dates, which can cause issues with rule performance due to querying increasing amounts of data over time.

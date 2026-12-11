@@ -38,7 +38,7 @@ export interface ScheduleBackfillProps {
   timeRange: TimeRange;
 }
 
-export interface GapAutoFillSchedulerBase {
+export interface GapAutoFillSchedulerResponse {
   id: string;
   name: string;
   scope: string[];
@@ -48,15 +48,12 @@ export interface GapAutoFillSchedulerBase {
   maxBackfills: number;
   numRetries: number;
   enabled: boolean;
-  excludedReasons?: string[];
-}
-
-export type GapAutoFillSchedulerResponse = GapAutoFillSchedulerBase & {
+  excludedReasons: string[];
   createdBy: string | null;
   updatedBy: string | null;
   createdAt: string;
   updatedAt: string;
-};
+}
 
 export interface GapAutoFillSchedulerLogEntry {
   timestamp: string;
