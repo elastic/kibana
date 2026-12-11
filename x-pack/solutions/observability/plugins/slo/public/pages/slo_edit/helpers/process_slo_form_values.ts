@@ -22,6 +22,7 @@ import {
   APM_LATENCY_DEFAULT_VALUES,
   CUSTOM_KQL_DEFAULT_VALUES,
   CUSTOM_METRIC_DEFAULT_VALUES,
+  ESQL_CUSTOM_DEFAULT_VALUES,
   HISTOGRAM_DEFAULT_VALUES,
   SETTINGS_DEFAULT_VALUES,
   SLO_EDIT_FORM_DEFAULT_VALUES,
@@ -195,6 +196,11 @@ function transformPartialIndicatorState(
       return {
         type: 'sli.kql.custom' as const,
         params: Object.assign({}, CUSTOM_KQL_DEFAULT_VALUES.params, indicator.params ?? {}),
+      };
+    case 'sli.esql.custom':
+      return {
+        type: 'sli.esql.custom' as const,
+        params: Object.assign({}, ESQL_CUSTOM_DEFAULT_VALUES.params, indicator.params ?? {}),
       };
     case 'sli.metric.custom':
       return {

@@ -8,6 +8,7 @@ import type { z } from '@kbn/zod';
 import type {
   apmTransactionDurationIndicatorSchema,
   apmTransactionErrorRateIndicatorSchema,
+  esqlCustomIndicatorSchema,
   histogramIndicatorSchema,
   indicatorSchema,
   indicatorTypesSchema,
@@ -41,6 +42,7 @@ type TimesclieMetricPercentileMetric = z.input<typeof timesliceMetricPercentileM
 type HistogramIndicator = z.input<typeof histogramIndicatorSchema>;
 
 type KQLCustomIndicator = z.input<typeof kqlCustomIndicatorSchema>;
+type ESQLCustomIndicator = z.input<typeof esqlCustomIndicatorSchema>;
 type KqlWithFiltersSchema = z.output<typeof kqlWithFiltersSchema>;
 type QuerySchema = z.output<typeof querySchema>;
 type FiltersSchema = z.output<typeof filtersSchema>;
@@ -59,6 +61,7 @@ export type {
   TimesliceMetricDocCountMetric,
   HistogramIndicator,
   KQLCustomIndicator,
+  ESQLCustomIndicator,
   KqlWithFiltersSchema,
   QuerySchema,
   FiltersSchema,

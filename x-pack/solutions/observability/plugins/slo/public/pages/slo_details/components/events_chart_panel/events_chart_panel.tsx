@@ -45,6 +45,7 @@ export function EventsChartPanel({ slo, range, dynamicTimeRange = false, onBrush
   const { discover, uiSettings } = useKibana().services;
 
   const isApmSlo = isApmIndicatorType(slo.indicator);
+  const isEsqlSlo = slo.indicator.type === 'sli.esql.custom';
 
   const {
     data: { transaction: transactionIndex },
@@ -69,14 +70,19 @@ export function EventsChartPanel({ slo, range, dynamicTimeRange = false, onBrush
 
   const viewEventsHref = useMemo(
     () =>
-      isApmSlo
-        ? getApmTracesEsqlLink({ slo, timeRange, discover, transactionIndex })
-        : getDiscoverLink({ slo, timeRange, discover, uiSettings }),
-    [isApmSlo, slo, timeRange, discover, transactionIndex, uiSettings]
+      isEsqlSlo
+        ? undefined
+        : isApmSlo
+          ? getApmTracesEsqlLink({ slo, timeRange, discover, transactionIndex })
+          : getDiscoverLink({ slo, timeRange, discover, uiSettings }),
+    [isEsqlSlo, isApmSlo, slo, timeRange, discover, transactionIndex, uiSettings]
   );
 
   const handleGoodBadEventsBarClick = useCallback(
     (barTimeRange: TimeRange, eventType: SloEventType) => {
+      if (isEsqlSlo) {
+        return;
+      }
       if (isApmSlo) {
         navigateToApmTracesEsqlLink({
           slo,
@@ -96,7 +102,7 @@ export function EventsChartPanel({ slo, range, dynamicTimeRange = false, onBrush
         });
       }
     },
-    [isApmSlo, slo, discover, transactionIndex, uiSettings]
+    [isEsqlSlo, isApmSlo, slo, discover, transactionIndex, uiSettings]
   );
 
   function getChartTitle() {

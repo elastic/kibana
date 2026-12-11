@@ -915,6 +915,8 @@ export class GetPreviewData {
           return this.getCustomMetricPreviewData(params.indicator, options);
         case 'sli.metric.timeslice':
           return this.getTimesliceMetricPreviewData(params.indicator, options);
+        case 'sli.esql.custom':
+          return { results: [] };
         default:
           assertNever(type);
       }

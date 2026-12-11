@@ -29,6 +29,7 @@ import type {
 import type { SLOGlobalSettingsRepository } from '../../services/global_settings';
 import type { SLOSettingsRepository } from '../../services/slo_settings_repository';
 import type { SLOTemplateRepository } from '../../services/slo_template_repository';
+import type { EsqlExecutionRepository } from '../../services/esql_rollup/esql_execution_repository';
 import type { SloTelemetryReporter } from '../../lib/telemetry';
 
 export type GetScopedClients = ({
@@ -53,6 +54,7 @@ export interface RouteHandlerScopedClients {
   settingsRepository: SLOSettingsRepository;
   globalSettingsRepository: SLOGlobalSettingsRepository;
   templateRepository: SLOTemplateRepository;
+  esqlExecutionRepository: EsqlExecutionRepository;
   transformManager: ITransformManager;
   summaryTransformManager: ITransformManager;
   telemetry: SloTelemetryReporter;

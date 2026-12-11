@@ -36,6 +36,8 @@ import type { SLODefinitionRepository } from './slo_definition_repository';
 import { createTempSummaryDocument } from './summary_transform_generator/helpers/create_temp_summary';
 import type { ITransformManager } from './transform_manager';
 import { assertExpectedIndicatorSourceIndexPrivileges } from './utils/assert_expected_indicator_source_index_privileges';
+import type { EsqlExecutionRepository } from './esql_rollup/esql_execution_repository';
+import { isEsqlSLO } from './esql_rollup/is_esql_slo';
 import { getSloApmLabels } from './utils';
 
 export class ResetSLO {
@@ -47,7 +49,8 @@ export class ResetSLO {
     private logger: Logger,
     private spaceId: string,
     private basePath: IBasePath,
-    private telemetry: SloTelemetryReporter
+    private telemetry: SloTelemetryReporter,
+    private esqlExecutionRepository: EsqlExecutionRepository
   ) {}
 
   public async execute(sloId: string): Promise<ResetSLOResponse> {
@@ -63,6 +66,10 @@ export class ResetSLO {
       { signal }
     );
 
+    const apiKey = isEsqlSLO(originalSlo)
+      ? await this.esqlExecutionRepository.grantApiKey(originalSlo.id)
+      : undefined;
+
     await this.deleteOriginalSLO(originalSlo, signal);
 
     const resetedSlo: SLODefinition = {
@@ -72,7 +79,23 @@ export class ResetSLO {
       updatedAt: new Date(),
     };
 
-    await this.installResetedSLO(resetedSlo, signal);
+    try {
+      await this.installResetedSLO(resetedSlo, signal);
+      if (apiKey) {
+        await this.esqlExecutionRepository.create(
+          { sloId: resetedSlo.id, revision: resetedSlo.revision, spaceId: this.spaceId },
+          apiKey
+        );
+      }
+    } catch (err) {
+      if (apiKey) {
+        await this.esqlExecutionRepository.invalidateApiKey(apiKey.id);
+      }
+      throw err;
+    }
+    if (apiKey) {
+      await this.esqlExecutionRepository.invalidateAndDelete(originalSlo.id, originalSlo.revision);
+    }
 
     await this.repository.update(resetedSlo);
 
@@ -164,6 +187,7 @@ export class ResetSLO {
     const { id, revision } = slo;
     const rollupTransformId = getSLOTransformId(id, revision);
     const summaryTransformId = getSLOSummaryTransformId(id, revision);
+    const isEsql = isEsqlSLO(slo);
     try {
       const sloPipelinePromise = this.createPipeline(
         getSLIPipelineTemplate(slo, this.spaceId),
@@ -173,10 +197,14 @@ export class ResetSLO {
         this.deletePipeline(getSLOPipelineId(id, revision), rollbackSignal)
       );
 
-      const rollupTransformPromise = this.transformManager.install(slo, { signal });
-      rollbackOperations.push((rollbackSignal) =>
-        this.transformManager.uninstall(rollupTransformId, { signal: rollbackSignal })
-      );
+      const rollupTransformPromise = isEsql
+        ? Promise.resolve()
+        : this.transformManager.install(slo, { signal });
+      if (!isEsql) {
+        rollbackOperations.push((rollbackSignal) =>
+          this.transformManager.uninstall(rollupTransformId, { signal: rollbackSignal })
+        );
+      }
 
       const summaryPipelinePromise = this.createPipeline(
         getSummaryPipelineTemplate(slo, this.spaceId, this.basePath),
@@ -206,7 +234,7 @@ export class ResetSLO {
 
       // transforms can only be started after the pipelines are created
       await allSettledOrThrow([
-        this.transformManager.start(rollupTransformId, { signal }),
+        isEsql ? Promise.resolve() : this.transformManager.start(rollupTransformId, { signal }),
         this.summaryTransformManager.start(summaryTransformId, { signal }),
       ]);
     } catch (err) {

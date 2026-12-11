@@ -134,9 +134,11 @@ export const fetcher = async (
         total: acc.total + 1, // deprecated in favor of definitions.total
         definitions: {
           total: acc.definitions.total + 1,
-          total_with_ccs: isNonLocalIndexName(so.attributes.indicator.params.index)
-            ? acc.definitions.total_with_ccs + 1
-            : acc.definitions.total_with_ccs,
+          total_with_ccs:
+            'index' in so.attributes.indicator.params &&
+            isNonLocalIndexName(so.attributes.indicator.params.index)
+              ? acc.definitions.total_with_ccs + 1
+              : acc.definitions.total_with_ccs,
           total_with_groups: [so.attributes.groupBy].flat().includes(ALL_VALUE)
             ? acc.definitions.total_with_groups
             : acc.definitions.total_with_groups + 1,

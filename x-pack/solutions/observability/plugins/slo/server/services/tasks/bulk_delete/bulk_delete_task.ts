@@ -12,6 +12,7 @@ import type { EventOrigin, SloTelemetryService } from '../../../lib/telemetry';
 import { toEventOrigin } from '../../../lib/telemetry';
 import type { SLOPluginStartDependencies } from '../../../types';
 import { DeleteSLO } from '../../delete_slo';
+import { createEsqlExecutionRepository } from '../../esql_rollup/esql_execution_repository';
 import { DefaultSLODefinitionRepository } from '../../slo_definition_repository';
 import type { ITransformParamsGenerator } from '../../transform_manager';
 import { TransformManager } from '../../transform_manager';
@@ -102,6 +103,11 @@ export class BulkDeleteTask {
                 rulesClient,
                 this.logger,
                 telemetry,
+                createEsqlExecutionRepository({
+                  coreStart,
+                  encryptedSavedObjects: pluginStart.encryptedSavedObjects,
+                  logger: this.logger,
+                }),
                 signal
               );
 

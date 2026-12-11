@@ -283,6 +283,7 @@ export default function ({ getService }: FtrProviderContext) {
         'session_cleanup',
         'slo:bulk-delete-task',
         'slo:composite-slo-summary-task',
+        'slo:esql-rollup-task',
         'slo:health-scan-task',
         'slo:resources-reconcile-task',
         'slo:sli-empty-index-cleanup-task',

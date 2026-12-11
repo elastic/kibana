@@ -46,6 +46,9 @@ import type { SLODefinitionRepository } from './slo_definition_repository';
 import { createTempSummaryDocument } from './summary_transform_generator/helpers/create_temp_summary';
 import type { ITransformManager } from './transform_manager';
 import { assertExpectedIndicatorSourceIndexPrivileges } from './utils/assert_expected_indicator_source_index_privileges';
+import type { EsqlExecutionRepository } from './esql_rollup/esql_execution_repository';
+import { isEsqlSLO } from './esql_rollup/is_esql_slo';
+import { validateEsqlIndicator } from './esql_rollup/validate_esql_indicator';
 import { getTransformQueryComposite } from './utils/get_transform_compite_query';
 import { getSloApmLabels } from './utils';
 
@@ -60,7 +63,8 @@ export class CreateSLO {
     private spaceId: string,
     private basePath: IBasePath,
     private username: string,
-    private telemetry: SloTelemetryReporter
+    private telemetry: SloTelemetryReporter,
+    private esqlExecutionRepository: EsqlExecutionRepository
   ) {}
 
   public async execute(params: CreateSLOParams): Promise<CreateSLOResponse> {
@@ -79,7 +83,19 @@ export class CreateSLO {
       }),
     ]);
 
+    const isEsql = isEsqlSLO(slo);
+    if (isEsql) {
+      await validateEsqlIndicator(slo, this.scopedClusterClient.asCurrentUser, { signal });
+    }
+    const apiKey = isEsql ? await this.esqlExecutionRepository.grantApiKey(slo.id) : undefined;
+
     const rollbackOperations: RollbackOperation[] = [];
+    if (apiKey) {
+      rollbackOperations.push(async () => {
+        await this.esqlExecutionRepository.invalidateApiKey(apiKey.id);
+        await this.esqlExecutionRepository.invalidateAndDelete(slo.id, slo.revision);
+      });
+    }
     const createPromise = this.repository.create(slo);
 
     const rollupTransformId = getSLOTransformId(slo.id, slo.revision);
@@ -93,10 +109,14 @@ export class CreateSLO {
         this.deletePipeline(getSLOPipelineId(slo.id, slo.revision), rollbackSignal)
       );
 
-      const rollupTransformPromise = this.transformManager.install(slo, { signal });
-      rollbackOperations.push((rollbackSignal) =>
-        this.transformManager.uninstall(rollupTransformId, { signal: rollbackSignal })
-      );
+      const rollupTransformPromise = isEsql
+        ? Promise.resolve()
+        : this.transformManager.install(slo, { signal });
+      if (!isEsql) {
+        rollbackOperations.push((rollbackSignal) =>
+          this.transformManager.uninstall(rollupTransformId, { signal: rollbackSignal })
+        );
+      }
 
       const summaryPipelinePromise = this.createPipeline(
         getSummaryPipelineTemplate(slo, this.spaceId, this.basePath),
@@ -118,6 +138,12 @@ export class CreateSLO {
 
       await allSettledOrThrow([
         createPromise,
+        apiKey
+          ? this.esqlExecutionRepository.create(
+              { sloId: slo.id, revision: slo.revision, spaceId: this.spaceId },
+              apiKey
+            )
+          : Promise.resolve(),
         sloPipelinePromise,
         rollupTransformPromise,
         summaryPipelinePromise,
@@ -127,7 +153,7 @@ export class CreateSLO {
 
       // transforms can only be started after the related pipelines are created
       await allSettledOrThrow([
-        this.transformManager.start(rollupTransformId, { signal }),
+        isEsql ? Promise.resolve() : this.transformManager.start(rollupTransformId, { signal }),
         this.summaryTransformManager.start(summaryTransformId, { signal }),
       ]);
     } catch (err) {
@@ -237,7 +263,7 @@ export class CreateSLO {
     slo: CreateSLOParams;
     rollUpPipeline: Record<string, any>;
     summaryPipeline: Record<string, any>;
-    rollUpTransform: TransformPutTransformRequest;
+    rollUpTransform?: TransformPutTransformRequest;
     summaryTransform: TransformPutTransformRequest;
     temporaryDoc: Record<string, any>;
     rollUpTransformCompositeQuery: string;
@@ -246,7 +272,7 @@ export class CreateSLO {
     const slo = this.toSLO(params);
     validateSLO(slo);
 
-    const rollUpTransform = await this.transformManager.inspect(slo);
+    const rollUpTransform = isEsqlSLO(slo) ? undefined : await this.transformManager.inspect(slo);
     const rollUpPipeline = getSLIPipelineTemplate(slo, this.spaceId);
     const summaryPipeline = getSummaryPipelineTemplate(slo, this.spaceId, this.basePath);
     const summaryTransform = await this.summaryTransformManager.inspect(slo);
@@ -259,7 +285,9 @@ export class CreateSLO {
       temporaryDoc,
       summaryTransform,
       rollUpTransform,
-      rollUpTransformCompositeQuery: getTransformQueryComposite(rollUpTransform),
+      rollUpTransformCompositeQuery: rollUpTransform
+        ? getTransformQueryComposite(rollUpTransform)
+        : '',
       summaryTransformCompositeQuery: getTransformQueryComposite(summaryTransform),
     };
   }

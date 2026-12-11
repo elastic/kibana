@@ -17,6 +17,7 @@ import { MAX_WIDTH } from '../constants';
 import { ApmAvailabilityIndicatorTypeForm } from './indicator_section/apm_availability/apm_availability_indicator_type_form';
 import { ApmLatencyIndicatorTypeForm } from './indicator_section/apm_latency/apm_latency_indicator_type_form';
 import { CustomKqlIndicatorTypeForm } from './indicator_section/custom_kql/custom_kql_indicator_type_form';
+import { EsqlCustomIndicatorTypeForm } from './indicator_section/esql_custom/esql_custom_indicator_type_form';
 import { CustomMetricIndicatorTypeForm } from './indicator_section/custom_metric/custom_metric_type_form';
 import { HistogramIndicatorTypeForm } from './indicator_section/histogram/histogram_indicator_type_form';
 import { ProjectRoutingsSelector } from './indicator_section/project_routings_selector';
@@ -57,6 +58,8 @@ export function SloEditFormIndicatorSection({ formSettings }: SloEditFormIndicat
         return <HistogramIndicatorTypeForm />;
       case 'sli.metric.timeslice':
         return <TimesliceMetricIndicatorTypeForm />;
+      case 'sli.esql.custom':
+        return <EsqlCustomIndicatorTypeForm />;
       default:
         assertNever(indicatorType);
     }

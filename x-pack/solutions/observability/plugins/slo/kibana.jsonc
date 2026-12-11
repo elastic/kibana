@@ -20,6 +20,7 @@
       "dataViewFieldEditor",
       "dataViews",
       "discoverShared",
+      "encryptedSavedObjects",
       "embeddable",
       "features",
       "fieldFormats",
@@ -52,6 +53,7 @@
       "observabilityAgentBuilder"
     ],
     "requiredBundles": [
+      "esql",
       "embeddable",
       "ingestPipelines",
       "kibanaReact",

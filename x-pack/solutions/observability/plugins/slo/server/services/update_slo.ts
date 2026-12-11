@@ -42,6 +42,9 @@ import type { SLODefinitionRepository } from './slo_definition_repository';
 import { createTempSummaryDocument } from './summary_transform_generator/helpers/create_temp_summary';
 import type { ITransformManager } from './transform_manager';
 import { assertExpectedIndicatorSourceIndexPrivileges } from './utils/assert_expected_indicator_source_index_privileges';
+import type { EsqlExecutionRepository } from './esql_rollup/esql_execution_repository';
+import { isEsqlSLO } from './esql_rollup/is_esql_slo';
+import { validateEsqlIndicator } from './esql_rollup/validate_esql_indicator';
 import { getSloApmLabels } from './utils';
 
 export class UpdateSLO {
@@ -54,7 +57,8 @@ export class UpdateSLO {
     private spaceId: string,
     private basePath: IBasePath,
     private userId: string,
-    private telemetry: SloTelemetryReporter
+    private telemetry: SloTelemetryReporter,
+    private esqlExecutionRepository: EsqlExecutionRepository
   ) {}
 
   public async execute(sloId: string, params: UpdateSLOParams): Promise<UpdateSLOResponse> {
@@ -94,7 +98,22 @@ export class UpdateSLO {
       { signal }
     );
 
+    const esqlSlo = isEsqlSLO(updatedSlo) ? updatedSlo : undefined;
+    const isEsql = esqlSlo !== undefined;
+    const newEsqlRevision = requireRevisionBump ? esqlSlo : undefined;
+    if (newEsqlRevision) {
+      await validateEsqlIndicator(newEsqlRevision, this.scopedClusterClient.asCurrentUser, {
+        signal,
+      });
+    }
+    const apiKey = newEsqlRevision
+      ? await this.esqlExecutionRepository.grantApiKey(newEsqlRevision.id)
+      : undefined;
+
     const rollbackOperations: RollbackOperation[] = [];
+    if (apiKey) {
+      rollbackOperations.push(() => this.esqlExecutionRepository.invalidateApiKey(apiKey.id));
+    }
 
     await this.repository.update(updatedSlo);
     const restoreOriginalSLO = () => this.repository.update(originalSlo);
@@ -153,10 +172,14 @@ export class UpdateSLO {
         this.deletePipeline(getSLOPipelineId(updatedSlo.id, updatedSlo.revision), rollbackSignal)
       );
 
-      const rollupTransformPromise = this.transformManager.install(updatedSlo, { signal });
-      rollbackOperations.push((rollbackSignal) =>
-        this.transformManager.uninstall(updatedRollupTransformId, { signal: rollbackSignal })
-      );
+      const rollupTransformPromise = isEsql
+        ? Promise.resolve()
+        : this.transformManager.install(updatedSlo, { signal });
+      if (!isEsql) {
+        rollbackOperations.push((rollbackSignal) =>
+          this.transformManager.uninstall(updatedRollupTransformId, { signal: rollbackSignal })
+        );
+      }
 
       const summaryPipelinePromise = this.createPipeline(
         getSummaryPipelineTemplate(updatedSlo, this.spaceId, this.basePath),
@@ -193,9 +216,18 @@ export class UpdateSLO {
 
       // transforms can only be started after the pipelines are created
       await allSettledOrThrow([
-        this.transformManager.start(updatedRollupTransformId, { signal }),
+        isEsql
+          ? Promise.resolve()
+          : this.transformManager.start(updatedRollupTransformId, { signal }),
         this.summaryTransformManager.start(updatedSummaryTransformId, { signal }),
       ]);
+
+      if (apiKey) {
+        await this.esqlExecutionRepository.create(
+          { sloId: updatedSlo.id, revision: updatedSlo.revision, spaceId: this.spaceId },
+          apiKey
+        );
+      }
     } catch (err) {
       this.logger.warn('Cannot update the SLO. Rolling back.', {
         service: { name: 'update_slo' },
@@ -218,6 +250,10 @@ export class UpdateSLO {
       }
 
       throw err;
+    }
+
+    if (requireRevisionBump && isEsqlSLO(originalSlo)) {
+      await this.esqlExecutionRepository.invalidateAndDelete(originalSlo.id, originalSlo.revision);
     }
 
     // the cleanup gets its own budget so a slow install does not leave the previous revision running

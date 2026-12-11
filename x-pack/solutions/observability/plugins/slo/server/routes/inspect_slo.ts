@@ -30,6 +30,7 @@ export const inspectSLORoute = createSloServerRoute({
       transformManager,
       summaryTransformManager,
       telemetry,
+      esqlExecutionRepository,
     } = await getScopedClients({ request, logger });
 
     const core = await context.core;
@@ -46,7 +47,8 @@ export const inspectSLORoute = createSloServerRoute({
       spaceId,
       basePath,
       username,
-      telemetry
+      telemetry,
+      esqlExecutionRepository
     );
 
     return await createSLO.inspect(params.body);

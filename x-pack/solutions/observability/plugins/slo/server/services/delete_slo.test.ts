@@ -20,7 +20,11 @@ import {
 } from '../lib/telemetry/slo_telemetry_service.mock';
 import { SLONotFound } from '../errors';
 import { DeleteSLO } from './delete_slo';
-import { createAPMTransactionErrorRateIndicator, createSLO } from './fixtures/slo';
+import {
+  createAPMTransactionErrorRateIndicator,
+  createESQLCustomIndicator,
+  createSLO,
+} from './fixtures/slo';
 import {
   createSLORepositoryMock,
   createSummaryTransformManagerMock,
@@ -28,8 +32,10 @@ import {
 } from './mocks';
 import type { SLODefinitionRepository } from './slo_definition_repository';
 import type { ITransformManager } from './transform_manager';
+import { createEsqlExecutionRepositoryMock } from './esql_rollup/esql_execution_repository.mock';
 
 describe('DeleteSLO', () => {
+  let mockExecutionRepository: ReturnType<typeof createEsqlExecutionRepositoryMock>;
   let mockRepository: jest.Mocked<SLODefinitionRepository>;
   let mockTransformManager: jest.Mocked<ITransformManager>;
   let mockSummaryTransformManager: jest.Mocked<ITransformManager>;
@@ -47,6 +53,7 @@ describe('DeleteSLO', () => {
     mockRulesClient = rulesClientMock.create();
     mockLogger = loggingSystemMock.createLogger();
     mockTelemetry = createSloTelemetryReporterMock();
+    mockExecutionRepository = createEsqlExecutionRepositoryMock();
     deleteSLO = new DeleteSLO(
       mockRepository,
       mockTransformManager,
@@ -54,7 +61,8 @@ describe('DeleteSLO', () => {
       mockScopedClusterClient,
       mockRulesClient,
       mockLogger,
-      mockTelemetry
+      mockTelemetry,
+      mockExecutionRepository
     );
   });
 
@@ -75,6 +83,29 @@ describe('DeleteSLO', () => {
       expect(mockScopedClusterClient.asCurrentUser.deleteByQuery).toMatchSnapshot();
       expect(mockRulesClient.bulkDeleteRules).toMatchSnapshot();
       expect(mockRepository.deleteById).toMatchSnapshot();
+    });
+
+    it('does not delete an ES|QL rollup state for other indicator types', async () => {
+      const slo = createSLO({ id: 'irrelevant' });
+      mockRepository.findById.mockResolvedValueOnce(slo);
+
+      await deleteSLO.execute(slo.id);
+
+      expect(mockExecutionRepository.invalidateAndDelete).not.toHaveBeenCalled();
+    });
+
+    it('invalidates the key and deletes the execution document of the current revision', async () => {
+      const slo = createSLO({
+        id: 'esql-slo',
+        revision: 3,
+        indicator: createESQLCustomIndicator(),
+      });
+      mockRepository.findById.mockResolvedValueOnce(slo);
+
+      await deleteSLO.execute(slo.id);
+
+      expect(mockExecutionRepository.invalidateAndDelete).toHaveBeenCalledWith('esql-slo', 3);
+      expect(mockRepository.deleteById).toHaveBeenCalledWith('esql-slo', { ignoreNotFound: true });
     });
 
     it('reports the slo_deleted telemetry event', async () => {

@@ -6,6 +6,8 @@
  */
 
 import {
+  EuiCode,
+  EuiCodeBlock,
   EuiDescriptionList,
   EuiDescriptionListDescription,
   EuiDescriptionListTitle,
@@ -49,6 +51,7 @@ export function IndicatorPanel({ slo }: Props) {
       break;
   }
 
+  const isEsql = slo.indicator.type === 'sli.esql.custom';
   const groupBy = [slo.groupBy].flat();
   const hasGroupBy = !groupBy.includes(ALL_VALUE) && groupBy.length > 0;
 
@@ -128,6 +131,61 @@ export function IndicatorPanel({ slo }: Props) {
           </EuiDescriptionList>
         </EuiFlexItem>
         {IndicatorOverview && <EuiFlexItem grow={false}>{IndicatorOverview}</EuiFlexItem>}
+        {slo.indicator.type === 'sli.esql.custom' && (
+          <>
+            <EuiFlexItem grow={false}>
+              <DefinitionItem
+                title={
+                  <EuiText size="s">
+                    <strong>
+                      {i18n.translate('xpack.slo.sloDetails.overview.esqlQueryTitle', {
+                        defaultMessage: 'ES|QL query',
+                      })}
+                    </strong>
+                  </EuiText>
+                }
+                subtitle={
+                  <EuiCodeBlock language="esql" fontSize="s" paddingSize="s" isCopyable>
+                    {slo.indicator.params.query}
+                  </EuiCodeBlock>
+                }
+              />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiDescriptionList
+                type="column"
+                columnGutterSize="s"
+                rowGutterSize="s"
+                compressed={true}
+              >
+                <EuiDescriptionListTitle>
+                  {i18n.translate('xpack.slo.sloDetails.overview.esqlGoodTitle', {
+                    defaultMessage: 'Good events',
+                  })}
+                </EuiDescriptionListTitle>
+                <EuiDescriptionListDescription>
+                  <EuiCode>{slo.indicator.params.good}</EuiCode>
+                </EuiDescriptionListDescription>
+                <EuiDescriptionListTitle>
+                  {i18n.translate('xpack.slo.sloDetails.overview.esqlTotalTitle', {
+                    defaultMessage: 'Total events',
+                  })}
+                </EuiDescriptionListTitle>
+                <EuiDescriptionListDescription>
+                  <EuiCode>{slo.indicator.params.total}</EuiCode>
+                </EuiDescriptionListDescription>
+                <EuiDescriptionListTitle>
+                  {i18n.translate('xpack.slo.sloDetails.overview.esqlTimestampFieldTitle', {
+                    defaultMessage: 'Timestamp field',
+                  })}
+                </EuiDescriptionListTitle>
+                <EuiDescriptionListDescription>
+                  <EuiCode>{slo.indicator.params.timestampField}</EuiCode>
+                </EuiDescriptionListDescription>
+              </EuiDescriptionList>
+            </EuiFlexItem>
+          </>
+        )}
         {'filter' in slo.indicator.params && slo.indicator.params.filter && (
           <EuiFlexItem grow={false}>
             <DefinitionItem
@@ -149,66 +207,70 @@ export function IndicatorPanel({ slo }: Props) {
             />
           </EuiFlexItem>
         )}
-        {'good' in slo.indicator.params && is(querySchema, slo.indicator.params.good) && (
-          <EuiFlexItem grow={false}>
-            <DefinitionItem
-              title={
-                goodQueryDiscoverLink ? (
-                  <EuiLink
-                    href={goodQueryDiscoverLink}
-                    external
-                    target="_blank"
-                    data-test-subj="sloDefinitionGoodQueryDiscoverLink"
-                  >
-                    {i18n.translate('xpack.slo.sloDetails.overview.goodQueryTitle', {
+        {!isEsql &&
+          'good' in slo.indicator.params &&
+          is(querySchema, slo.indicator.params.good) && (
+            <EuiFlexItem grow={false}>
+              <DefinitionItem
+                title={
+                  goodQueryDiscoverLink ? (
+                    <EuiLink
+                      href={goodQueryDiscoverLink}
+                      external
+                      target="_blank"
+                      data-test-subj="sloDefinitionGoodQueryDiscoverLink"
+                    >
+                      {i18n.translate('xpack.slo.sloDetails.overview.goodQueryTitle', {
+                        defaultMessage: 'Good query',
+                      })}
+                    </EuiLink>
+                  ) : (
+                    i18n.translate('xpack.slo.sloDetails.overview.goodQueryTitle', {
                       defaultMessage: 'Good query',
-                    })}
-                  </EuiLink>
-                ) : (
-                  i18n.translate('xpack.slo.sloDetails.overview.goodQueryTitle', {
-                    defaultMessage: 'Good query',
-                  })
-                )
-              }
-              subtitle={
-                <DisplayQuery
-                  query={slo.indicator.params.good}
-                  index={'index' in slo.indicator.params ? slo.indicator.params.index : ''}
-                />
-              }
-            />
-          </EuiFlexItem>
-        )}
-        {'total' in slo.indicator.params && is(querySchema, slo.indicator.params.total) && (
-          <EuiFlexItem grow={false}>
-            <DefinitionItem
-              title={
-                totalQueryDiscoverLink ? (
-                  <EuiLink
-                    href={totalQueryDiscoverLink}
-                    external
-                    target="_blank"
-                    data-test-subj="sloDefinitionTotalQueryDiscoverLink"
-                  >
-                    {i18n.translate('xpack.slo.sloDetails.overview.totalQueryTitle', {
+                    })
+                  )
+                }
+                subtitle={
+                  <DisplayQuery
+                    query={slo.indicator.params.good}
+                    index={'index' in slo.indicator.params ? slo.indicator.params.index : ''}
+                  />
+                }
+              />
+            </EuiFlexItem>
+          )}
+        {!isEsql &&
+          'total' in slo.indicator.params &&
+          is(querySchema, slo.indicator.params.total) && (
+            <EuiFlexItem grow={false}>
+              <DefinitionItem
+                title={
+                  totalQueryDiscoverLink ? (
+                    <EuiLink
+                      href={totalQueryDiscoverLink}
+                      external
+                      target="_blank"
+                      data-test-subj="sloDefinitionTotalQueryDiscoverLink"
+                    >
+                      {i18n.translate('xpack.slo.sloDetails.overview.totalQueryTitle', {
+                        defaultMessage: 'Total query',
+                      })}
+                    </EuiLink>
+                  ) : (
+                    i18n.translate('xpack.slo.sloDetails.overview.totalQueryTitle', {
                       defaultMessage: 'Total query',
-                    })}
-                  </EuiLink>
-                ) : (
-                  i18n.translate('xpack.slo.sloDetails.overview.totalQueryTitle', {
-                    defaultMessage: 'Total query',
-                  })
-                )
-              }
-              subtitle={
-                <DisplayQuery
-                  query={slo.indicator.params.total}
-                  index={'index' in slo.indicator.params ? slo.indicator.params.index : ''}
-                />
-              }
-            />
-          </EuiFlexItem>
-        )}
+                    })
+                  )
+                }
+                subtitle={
+                  <DisplayQuery
+                    query={slo.indicator.params.total}
+                    index={'index' in slo.indicator.params ? slo.indicator.params.index : ''}
+                  />
+                }
+              />
+            </EuiFlexItem>
+          )}
       </EuiFlexGroup>
     </EuiPanel>
   );
