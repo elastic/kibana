@@ -5,35 +5,9 @@
  * 2.0.
  */
 
+import { formatJavaDouble } from './java_format';
+
 const Z_TYPE_OFFSET = 1000;
-const PLAIN_NOTATION_MIN = 1e-3;
-const PLAIN_NOTATION_MAX = 1e7;
-
-/**
- * Formats a double as Java's `Double.toString` does. Both pick the shortest digits that
- * round-trip, except for subnormals, where Java may print two digits (`4.9E-324` vs `5e-324`).
- * Ported from `java.lang.Double.toString`, which `WellKnownText` uses for every coordinate.
- */
-const formatJavaDouble = (value: number): string => {
-  if (Number.isNaN(value)) {
-    return 'NaN';
-  }
-  if (!Number.isFinite(value)) {
-    return value > 0 ? 'Infinity' : '-Infinity';
-  }
-  if (value === 0) {
-    return Object.is(value, -0) ? '-0.0' : '0.0';
-  }
-
-  const magnitude = Math.abs(value);
-  if (magnitude >= PLAIN_NOTATION_MIN && magnitude < PLAIN_NOTATION_MAX) {
-    const plain = String(value);
-    return plain.includes('.') ? plain : `${plain}.0`;
-  }
-
-  const [mantissa, exponent] = value.toExponential().split('e');
-  return `${mantissa.includes('.') ? mantissa : `${mantissa}.0`}E${Number(exponent)}`;
-};
 
 class WkbReader {
   private readonly view: DataView;

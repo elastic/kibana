@@ -47,22 +47,8 @@ const wkb = (...parts: number[][]): Uint8Array => Uint8Array.from(parts.flat());
 
 describe('decodeWkb', () => {
   describe('coordinates', () => {
-    it.each([
-      [1, '1.0'],
-      [-12.5, '-12.5'],
-      [0, '0.0'],
-      [-0, '-0.0'],
-      [23.72749998781085, '23.72749998781085'],
-      [0.001, '0.001'],
-      [0.0001, '1.0E-4'],
-      [1.5e-5, '1.5E-5'],
-      [9999999.5, '9999999.5'],
-      [1e7, '1.0E7'],
-      [-123456789.123, '-1.23456789123E8'],
-      [NaN, 'NaN'],
-      [Infinity, 'Infinity'],
-    ])('formats %p as Java Double.toString does', (value, formatted) => {
-      expect(decodeWkb(wkb(header(POINT), coords(value, 0)))).toBe(`POINT (${formatted} 0.0)`);
+    it('formats coordinates as Java Double.toString does', () => {
+      expect(decodeWkb(wkb(header(POINT), coords(1.5e-5, 1e7)))).toBe('POINT (1.5E-5 1.0E7)');
     });
   });
 

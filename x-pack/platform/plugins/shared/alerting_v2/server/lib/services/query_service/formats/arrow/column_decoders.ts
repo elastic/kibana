@@ -10,6 +10,7 @@ import { toEpochMillis } from '../../row_coercion';
 import { decodeGeohash, decodeGeohex, decodeGeotile } from './decode_geo_grid';
 import { decodeIp } from './decode_ip';
 import { decodeJson } from './decode_json';
+import { decodeDateRange, decodeDoubleRange } from './decode_range';
 import { decodeWkb } from './decode_wkb';
 
 /** Field metadata key under which Elasticsearch names the ES|QL type of an Arrow column. */
@@ -27,6 +28,8 @@ type ValueDecoder = (value: unknown) => unknown;
 const VALUE_DECODERS: ReadonlyMap<string, ValueDecoder> = new Map<string, ValueDecoder>([
   ['date', toEpochMillis],
   ['date_nanos', toEpochMillis],
+  ['date_range', decodeDateRange],
+  ['double_range', decodeDoubleRange],
   ['ip', decodeIp],
   ['_source', decodeJson],
   ['flattened', decodeJson],

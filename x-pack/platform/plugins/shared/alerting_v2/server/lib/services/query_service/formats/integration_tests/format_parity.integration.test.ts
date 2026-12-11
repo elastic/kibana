@@ -41,6 +41,8 @@ const MAPPINGS = {
     area: { type: 'geo_shape' },
     spot: { type: 'point' },
     floor: { type: 'shape' },
+    window: { type: 'date_range' },
+    band: { type: 'double_range' },
   },
 } as const;
 
@@ -68,6 +70,8 @@ const DOCUMENTS = [
     area: 'POLYGON ((0 0, 4 0, 0 4, 0 0), (1 1, 2 1, 1 2, 1 1))',
     spot: 'POINT (0.00001 15000000)',
     floor: 'MULTILINESTRING ((0 0, 1 1), (2 2, 3 3))',
+    window: { gte: '2026-01-01T00:00:00Z', lt: '2026-02-01T12:30:00.123Z' },
+    band: { gte: 0.1, lt: 15000000 },
   },
   {
     host: 'host-b',
@@ -91,12 +95,18 @@ const DOCUMENTS = [
     area: 'BBOX (-10, 10, 20, -20)',
     spot: 'POINT (-1234.5 0.001)',
     floor: 'MULTIPOLYGON (((0 0, 1 0, 0 1, 0 0)), ((5 5, 6 5, 5 6, 5 5)))',
+    window: { gte: '-0001-06-01T00:00:00Z', lte: '2026-01-01' },
+    band: { gt: -1 },
   },
   {
     host: 'host-c',
     client_ip: '::ffff:10.1.2.3',
     unsigned: '9223372036854775808',
     area: 'GEOMETRYCOLLECTION (POINT (1 2), LINESTRING (3 4, 5 6))',
+    band: [
+      { gte: 3, lt: 4 },
+      { gte: 1, lt: 2 },
+    ],
   },
 ];
 
@@ -187,6 +197,8 @@ describe('ES|QL response format parity (integration)', () => {
         area: 'POLYGON ((0.0 0.0, 4.0 0.0, 0.0 4.0, 0.0 0.0), (1.0 1.0, 2.0 1.0, 1.0 2.0, 1.0 1.0))',
         spot: 'POINT (1.0E-5 1.5E7)',
         floor: 'MULTILINESTRING ((0.0 0.0, 1.0 1.0),(2.0 2.0, 3.0 3.0))',
+        window: '2026-01-01T00:00:00.000Z..2026-02-01T12:30:00.123Z',
+        band: '0.1..1.5E7',
         geohash_coarse: 's',
         geohash_fine: 'swbb5ftzdvd2',
         geotile_coarse: '0/0/0',
@@ -219,6 +231,8 @@ describe('ES|QL response format parity (integration)', () => {
         spot: 'POINT (-1234.5 0.001)',
         floor:
           'MULTIPOLYGON (((0.0 0.0, 1.0 0.0, 0.0 1.0, 0.0 0.0)),((5.0 5.0, 6.0 5.0, 5.0 6.0, 5.0 5.0)))',
+        window: '-0001-06-01T00:00:00.000Z..2026-01-02T00:00:00.000Z',
+        band: '-0.9999999999999999..Infinity',
         geohash_coarse: 'z',
         geohash_fine: 'zzzzzzzzzy0s',
         geotile_coarse: '0/0/0',
@@ -250,6 +264,8 @@ describe('ES|QL response format parity (integration)', () => {
         area: 'GEOMETRYCOLLECTION (POINT (1.0 2.0),LINESTRING (3.0 4.0, 5.0 6.0))',
         spot: null,
         floor: null,
+        window: null,
+        band: ['1.0..2.0', '3.0..4.0'],
         geohash_coarse: null,
         geohash_fine: null,
         geotile_coarse: null,
