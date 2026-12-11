@@ -25,7 +25,11 @@ import {
 import type { EntityViewMode } from '../../../common/entity_analytics/entity_store/resolution_group';
 import { FLYOUT_ORIGIN } from '../../common/lib/telemetry/events/flyout_v2/types';
 
-import { SecurityPageName, ENTITY_ANALYTICS_HOME_PAGE_PATH } from '../../../common/constants';
+import {
+  SecurityPageName,
+  ENTITY_ANALYTICS_ALL_ENTITIES_PATH,
+  ENTITY_ANALYTICS_HOME_PAGE_PATH,
+} from '../../../common/constants';
 import {
   HostPanelKey,
   ServicePanelKey,
@@ -43,7 +47,11 @@ const USER_EUID_PREFIX = 'user:';
 const AGENT_BUILDER_SIDEBAR_APP_ID = 'agentBuilder' as const;
 
 const getEntityAnalyticsStateSearchParams = (): URLSearchParams => {
-  if (!window.location.pathname.includes(ENTITY_ANALYTICS_HOME_PAGE_PATH)) {
+  const { pathname } = window.location;
+  const isEntitiesPage =
+    pathname.includes(ENTITY_ANALYTICS_HOME_PAGE_PATH) ||
+    pathname.includes(ENTITY_ANALYTICS_ALL_ENTITIES_PATH);
+  if (!isEntitiesPage) {
     return new URLSearchParams();
   }
 

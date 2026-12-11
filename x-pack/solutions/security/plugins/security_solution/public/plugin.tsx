@@ -54,7 +54,14 @@ import type {
 } from './types';
 import { ASSISTANT_MANAGEMENT_TITLE, SOLUTION_NAME } from './common/translations';
 
-import { AI_VALUE_PATH, APP_ICON_SOLUTION, APP_ID, APP_PATH, APP_UI_ID } from '../common/constants';
+import {
+  AI_VALUE_PATH,
+  APP_ICON_SOLUTION,
+  APP_ID,
+  APP_PATH,
+  APP_UI_ID,
+  ENTITY_ANALYTICS_REIMAGINE_NAVIGATION_FLAG,
+} from '../common/constants';
 
 import type { AppLinkItems } from './common/links';
 import {
@@ -1042,6 +1049,7 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
       appLinks: initialAppLinks,
       getFilteredLinks,
       registerDeepLinksUpdater,
+      withEntityAnalyticsLinks,
     } = await this.lazyApplicationLinks();
 
     registerDeepLinksUpdater(this.appUpdater$, solutionNavigationTree$);
@@ -1055,16 +1063,26 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
 
     const appLinksToUpdate$ = new BehaviorSubject<AppLinkItems>(initialAppLinks);
 
-    appLinksToUpdate$.pipe(combineLatestWith(license$)).subscribe(([appLinks, license]) => {
-      const params: ApplicationLinksUpdateParams = {
-        experimentalFeatures: this.experimentalFeatures,
-        upselling: upsellingService,
-        capabilities,
-        uiSettingsClient: core.uiSettings,
-        ...(license.type != null && { license }),
-      };
-      applicationLinksUpdater.update(appLinks, params);
-    });
+    const entityAnalyticsReimagineNavigation$ = core.featureFlags.getBooleanValue$(
+      ENTITY_ANALYTICS_REIMAGINE_NAVIGATION_FLAG,
+      false
+    );
+
+    appLinksToUpdate$
+      .pipe(combineLatestWith(license$, entityAnalyticsReimagineNavigation$))
+      .subscribe(([appLinks, license, isEntityAnalyticsReimagineNavigationEnabled]) => {
+        const params: ApplicationLinksUpdateParams = {
+          experimentalFeatures: this.experimentalFeatures,
+          upselling: upsellingService,
+          capabilities,
+          uiSettingsClient: core.uiSettings,
+          ...(license.type != null && { license }),
+        };
+        applicationLinksUpdater.update(
+          withEntityAnalyticsLinks(appLinks, isEntityAnalyticsReimagineNavigationEnabled),
+          params
+        );
+      });
 
     const filteredLinks = await getFilteredLinks(core, plugins, this.experimentalFeatures);
     appLinksToUpdate$.next(filteredLinks);
