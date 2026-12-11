@@ -340,6 +340,26 @@ steps:
         ${{ steps.draft_ready.output.ok == true
           and steps.attach_draft.output.attachment_id != null }}
 
+  # The proposal's backtest sentence, one case per line.
+  - name: describe_backtest
+    type: data.set
+    with:
+      text: |-
+        {%- assign preview = steps.preview_creation.output -%}
+        {%- if preview.unreadable_indices != blank -%}
+        Not run: the Rule Coverage worker's service account cannot read these drafted rule indices: `{{ preview.unreadable_indices }}`. The worker reads only the default security index patterns, so a draft on other indices cannot be backtested. To check the draft yourself, ask the agent in this investigation to preview it.
+        {%- elsif preview.no_matching_indices == true -%}
+        Not run: no index the Rule Coverage worker can read matches the drafted rule's index patterns. Either they do not exist, or the worker's service account cannot read them: it reads only the default security index patterns. To check the draft yourself, ask the agent in this investigation to preview it.
+        {%- elsif preview.succeeded == true and preview.is_aborted == false -%}
+        {%- if preview.alert_limit_reached == true or preview.partial_data == true %}At least {% endif -%}
+        {{ preview.alert_count }} expected matches over {{ inputs.preview_invocation_count }} simulated runs.
+        {%- if preview.alert_limit_reached == true %} The preview stopped at the rule's maximum alerts per execution, so the real number is higher.{% endif -%}
+        {%- if preview.partial_data == true %} Some of the rule's data could not be searched{% if preview.skipped_clusters != blank %} (skipped clusters: `{{ preview.skipped_clusters }}`){% endif %}, so the real number may be higher.{% endif -%}
+        {%- else -%}
+        Inconclusive: the backtest could not run, so the rule might not work as drafted.
+        {%- if preview.error_text != blank and steps.post_backtest_error.error == null %} The error is in the investigation.{% endif -%}
+        {%- endif -%}
+
   # The proposal gate records the draft on the investigation, parks on the
   # analyst's decision for up to 72h, and on approval runs the create action as
   # the approver with the drafted rule as its input. When nobody answers the gate
@@ -375,7 +395,7 @@ steps:
           ```
 
           **Backtest**
-          {% if steps.preview_creation.output.unreadable_indices != blank %}Not run: the Rule Coverage worker's service account cannot read these drafted rule indices: `{{ steps.preview_creation.output.unreadable_indices }}`. The worker reads only the default security index patterns, so a draft on other indices cannot be backtested. To check the draft yourself, ask the agent in this investigation to preview it.{% elsif steps.preview_creation.output.no_matching_indices == true %}Not run: no index the Rule Coverage worker can read matches the drafted rule's index patterns. Either they do not exist, or the worker's service account cannot read them: it reads only the default security index patterns. To check the draft yourself, ask the agent in this investigation to preview it.{% elsif steps.preview_creation.output.succeeded == true and steps.preview_creation.output.is_aborted == false %}{% if steps.preview_creation.output.alert_limit_reached == true %}At least {% endif %}{{ steps.preview_creation.output.alert_count }} expected matches over {{ inputs.preview_invocation_count }} simulated runs.{% if steps.preview_creation.output.alert_limit_reached == true %} The preview stopped at the rule's maximum alerts per execution, so the real number is higher.{% endif %}{% else %}Inconclusive: the backtest could not run, so the rule might not work as drafted.{% if steps.preview_creation.output.error_text != blank and steps.post_backtest_error.error == null %} The error is in the investigation.{% endif %}{% endif %}
+          {{ steps.describe_backtest.output.text | strip }}
 
           **On approval**
           If you approve, the agent creates and enables the rule under your identity, so it starts running on its next scheduled interval. If you dismiss, the agent discards the draft.

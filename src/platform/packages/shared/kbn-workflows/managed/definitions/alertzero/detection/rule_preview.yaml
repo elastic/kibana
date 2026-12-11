@@ -67,6 +67,14 @@ outputs:
     type: boolean
   - name: proposed_alert_limit_reached
     type: boolean
+  - name: partial_data
+    type: boolean
+  - name: proposed_partial_data
+    type: boolean
+  - name: skipped_clusters
+    type: string
+  - name: proposed_skipped_clusters
+    type: string
 steps:
   # The preview runs as the caller's identity, usually a worker's service account
   # whose role reads a fixed set of index patterns. An index it cannot read is
@@ -181,6 +189,25 @@ steps:
         {%- endfor -%}
         {%- endfor -%}
         {{ hit }}
+      # 'true' when a remote cluster was skipped or some shards were not searched: the
+      # reachable data still counts, so the count is a floor, not a failure.
+      partial_data: |-
+        {%- assign hit = false -%}
+        {%- for log in steps.preview_rule.output.logs -%}
+        {%- for warn in log.warnings -%}
+        {%- if warn contains 'missing from this rule run' or warn contains 'only executed on the available shards' -%}{%- assign hit = true -%}{%- endif -%}
+        {%- endfor -%}
+        {%- endfor -%}
+        {{ hit }}
+      # Aliases of the skipped clusters, from `Cluster "<alias>" is "<status>" ...`.
+      skipped_clusters: |-
+        {%- assign names = '' | split: ',' -%}
+        {%- for log in steps.preview_rule.output.logs -%}
+        {%- for warn in log.warnings -%}
+        {%- if warn contains 'missing from this rule run' -%}{%- assign parts = warn | split: '"' -%}{%- assign names = names | concat: parts[1] -%}{%- endif -%}
+        {%- endfor -%}
+        {%- endfor -%}
+        {{ names | uniq | join: ', ' }}
 
   # The second body runs inside this same execution on purpose: two consecutive
   # synchronous child workflows in a caller share one immediate-resume slot, and a
@@ -239,6 +266,22 @@ steps:
         {%- endfor -%}
         {%- endfor -%}
         {{ hit }}
+      partial_data: |-
+        {%- assign hit = false -%}
+        {%- for log in steps.preview_proposed.output.logs -%}
+        {%- for warn in log.warnings -%}
+        {%- if warn contains 'missing from this rule run' or warn contains 'only executed on the available shards' -%}{%- assign hit = true -%}{%- endif -%}
+        {%- endfor -%}
+        {%- endfor -%}
+        {{ hit }}
+      skipped_clusters: |-
+        {%- assign names = '' | split: ',' -%}
+        {%- for log in steps.preview_proposed.output.logs -%}
+        {%- for warn in log.warnings -%}
+        {%- if warn contains 'missing from this rule run' -%}{%- assign parts = warn | split: '"' -%}{%- assign names = names | concat: parts[1] -%}{%- endif -%}
+        {%- endfor -%}
+        {%- endfor -%}
+        {{ names | uniq | join: ', ' }}
 
   # A partial or timed-out count could report fewer alerts than the preview produced,
   # so it fails the verdict rather than understating a backtest.
@@ -274,3 +317,7 @@ steps:
       proposed_no_matching_indices: "${{ steps.collect_proposed_errors.output.error_text contains 'Unable to find matching' }}"
       alert_limit_reached: "${{ steps.collect_errors.output.limit_reached == 'true' }}"
       proposed_alert_limit_reached: "${{ steps.collect_proposed_errors.output.limit_reached == 'true' }}"
+      partial_data: "${{ steps.collect_errors.output.partial_data == 'true' }}"
+      proposed_partial_data: "${{ steps.collect_proposed_errors.output.partial_data == 'true' }}"
+      skipped_clusters: "{{ steps.collect_errors.output.skipped_clusters }}"
+      proposed_skipped_clusters: "{{ steps.collect_proposed_errors.output.skipped_clusters }}"

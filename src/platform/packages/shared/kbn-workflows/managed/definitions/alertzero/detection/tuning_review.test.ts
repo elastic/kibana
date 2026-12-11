@@ -649,6 +649,38 @@ describe('tuning_review proposal text', () => {
     );
   });
 
+  // A skipped cluster leaves the reachable data counted, so the count is a floor and the
+  // comparison is incomplete; the proposal names the cluster rather than present it as full.
+  it('marks a count that missed data as "at least" and names the skipped cluster', () => {
+    const comment = renderComment(
+      { change_type: 'query', proposed_query: 'b' },
+      { query: 'a' },
+      {
+        record_preview_outcome: {
+          output: {
+            current_succeeded: true,
+            current_is_aborted: false,
+            current_alert_count: 5,
+            current_partial: true,
+            proposed_succeeded: true,
+            proposed_is_aborted: false,
+            proposed_alert_count: 3,
+            skipped_clusters: 'remote_lab',
+            current_error_text: '',
+            proposed_error_text: '',
+          },
+        },
+      }
+    );
+    expect(backtest(comment)).toContain(
+      [
+        'Alerts with the current rule: at least 5',
+        'Alerts with the proposed change: 3',
+        'Some of the rule\'s data could not be searched (skipped clusters: `remote_lab`), so a count marked "at least" may be higher and the comparison is incomplete.',
+      ].join('\n')
+    );
+  });
+
   it("gives each schedule's own backtest window", () => {
     const comment = renderComment(
       { change_type: 'schedule', proposed_interval: '10m', proposed_from: 'now-11m' },
