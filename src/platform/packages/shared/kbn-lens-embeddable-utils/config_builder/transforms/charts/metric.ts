@@ -138,17 +138,33 @@ function getCompareVisualsState(compare: MetricApiCompareType) {
   return 'both';
 }
 
+const REVERSED_SUFFIX = '_reversed';
+
+// Linear-time on purpose: the palette is an unbounded API string, so avoid a backtracking regex.
+function stripReversedSuffix(palette: string | undefined): string | undefined {
+  if (palette == null) return palette;
+  let end = palette.length;
+  while (end >= REVERSED_SUFFIX.length && palette.endsWith(REVERSED_SUFFIX, end)) {
+    end -= REVERSED_SUFFIX.length;
+  }
+  return palette.slice(0, end);
+}
+
 function fromCompareAPIToLensState(compareToConfig: MetricApiCompareType): {
   secondaryTrend: Extract<MetricVisualizationState['secondaryTrend'], { type: 'dynamic' }>;
 } {
+  // The API palette carries a `_reversed` suffix, which Lens state stores separately in `reversed`.
+  // Strip every trailing suffix so values that were already doubled by earlier writes normalise.
+  const apiPalette = compareToConfig.palette;
+  const paletteId = stripReversedSuffix(apiPalette);
   return {
     secondaryTrend: {
       type: 'dynamic',
       baselineValue:
         compareToConfig.to === 'primary' ? compareToConfig.to : compareToConfig.baseline,
       visuals: getCompareVisualsState(compareToConfig),
-      reversed: compareToConfig.palette?.includes('reversed') ?? LENS_METRIC_COMPARE_TO_REVERSED,
-      paletteId: (compareToConfig.palette as KbnPaletteId) ?? DEFAULT_SECONDARY_COMPARE_TO_PALETTE,
+      reversed: apiPalette?.endsWith(REVERSED_SUFFIX) ?? LENS_METRIC_COMPARE_TO_REVERSED,
+      paletteId: (paletteId as KbnPaletteId) ?? DEFAULT_SECONDARY_COMPARE_TO_PALETTE,
     },
   };
 }
@@ -355,7 +371,10 @@ function fromCompareLensStateToAPI(
   compare: Extract<MetricVisualizationState['secondaryTrend'], { type: 'dynamic' }>
 ): MetricApiCompareType {
   const sharedProps = {
-    palette: `${compare.paletteId}${compare.reversed ? '_reversed' : ''}`,
+    palette:
+      compare.reversed && !compare.paletteId.endsWith(REVERSED_SUFFIX)
+        ? `${compare.paletteId}${REVERSED_SUFFIX}`
+        : compare.paletteId,
     icon: compare.visuals === 'icon' || compare.visuals === 'both',
     value: compare.visuals === 'value' || compare.visuals === 'both',
   };

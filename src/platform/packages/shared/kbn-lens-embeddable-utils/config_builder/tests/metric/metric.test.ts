@@ -110,6 +110,49 @@ describe('Metric', () => {
     });
   });
 
+  describe('compare palette round trip', () => {
+    const getComparePalette = (palette: string) => {
+      const builder = new LensConfigBuilder(undefined, true);
+      const config = {
+        ...baseMetric,
+        metrics: [
+          ...baseMetric.metrics,
+          {
+            type: 'secondary',
+            operation: 'count',
+            compare: { to: 'baseline', baseline: 0, palette },
+          },
+        ],
+      } as MetricConfig;
+      const apiOutput = builder.toAPIFormat(builder.fromAPIFormat(config)) as MetricConfig;
+      const secondary = apiOutput.metrics.find(({ type }) => type === 'secondary');
+      return (secondary as { compare?: { palette?: string } }).compare?.palette;
+    };
+
+    it.each([
+      ['compare_to', 'compare_to'],
+      ['compare_to_reversed', 'compare_to_reversed'],
+      ['compare_to_reversed_reversed', 'compare_to_reversed'],
+    ])('should write %s back as %s', (palette, expected) => {
+      expect(getComparePalette(palette)).toBe(expected);
+    });
+
+    it('should normalise a very long run of _reversed suffixes quickly', () => {
+      const start = Date.now();
+      expect(getComparePalette('compare_to' + '_reversed'.repeat(10000))).toBe(
+        'compare_to_reversed'
+      );
+      expect(Date.now() - start).toBeLessThan(2000);
+    });
+
+    it('should not strip _reversed tokens that are followed by another character', () => {
+      const palette = '_reversed'.repeat(10000) + 'x';
+      const start = Date.now();
+      expect(getComparePalette(palette)).toBe(`${palette}_reversed`);
+      expect(Date.now() - start).toBeLessThan(2000);
+    });
+  });
+
   describe('trendline persistence', () => {
     it('should preserve an ESQL metric trendline when serializing renderable Lens state', () => {
       const builder = new LensConfigBuilder(undefined, true);
