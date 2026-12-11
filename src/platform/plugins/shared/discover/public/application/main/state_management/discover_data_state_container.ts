@@ -514,6 +514,7 @@ export function getDataStateContainer({
                   scopedProfilesManager,
                   profileAppStateDefaults: appliedProfileAppStateDefaults,
                   dataSource: existingSource,
+                  initialBreakdownField: getCurrentTab().appState.breakdownField,
                 })
               : undefined;
           const preFetchStateUpdate = resolvedProfileAppStateDefaults?.getPreFetchState();
@@ -604,6 +605,7 @@ export function getDataStateContainer({
               const postFetchStateUpdate = resolvedProfileAppStateDefaults?.getPostFetchState({
                 defaultColumns,
                 dataSource: dataSource ?? existingSource,
+                currentBreakdownField: getCurrentTab().appState.breakdownField,
               });
 
               if (postFetchStateUpdate) {
