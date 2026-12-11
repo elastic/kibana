@@ -130,6 +130,7 @@ export const registerInvestigationEvaluation = ({
         kbnUrl,
         kbnClient,
         samlAuth,
+        evaluators: { traceBasedEvaluators },
       }) => {
         if (orca) {
           expect(repetitions, 'ORCA runs each incident once').toBe(1);
@@ -169,6 +170,8 @@ export const registerInvestigationEvaluation = ({
           ...(orcaRubrics ? createOrcaEvaluators(judgeDeps, { rubrics: orcaRubrics }) : []),
           executionSuccessEvaluator,
           ...efficiencyEvaluators,
+          // Prices every round's trace in `traceIds` at EIS list prices.
+          traceBasedEvaluators.estimatedCost,
           ...extraEvaluators(judgeDeps),
         ].filter(({ name: evaluatorName }) => !excludeEvaluators.includes(evaluatorName));
         const evaluatorsByName = new Map(evaluators.map((each) => [each.name, each]));
