@@ -9,7 +9,10 @@ import type { IKibanaResponse } from '@kbn/core-http-server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
-import { BULK_CREATE_ALERT_NOTES_URL } from '../../../../../common/constants';
+import {
+  BULK_CREATE_ALERT_NOTES_LIMIT,
+  BULK_CREATE_ALERT_NOTES_URL,
+} from '../../../../../common/constants';
 import { buildSiemResponse } from '../../../detection_engine/routes/utils';
 import { buildFrameworkRequest } from '../../utils/common';
 import {
@@ -20,6 +23,24 @@ import { bulkCreateAlertNotes } from '../../saved_object/notes/bulk_create_alert
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
 import { auditAlertNotesCreate } from './audit_alert_notes';
 import { findReadableAlertIds } from './find_readable_alert_ids';
+
+const mapNotesToAlertIds = (
+  notes: BulkCreateAlertNotesRequestBody['notes']
+): { noteByAlertId: Map<string, string> } | { error: string } => {
+  const noteByAlertId = new Map<string, string>();
+  for (const { alert_ids: alertIds, note } of notes) {
+    for (const alertId of new Set(alertIds)) {
+      if (noteByAlertId.has(alertId)) {
+        return { error: `Alert [id=${alertId}] is listed in more than one notes entry` };
+      }
+      if (noteByAlertId.size === BULK_CREATE_ALERT_NOTES_LIMIT) {
+        return { error: `notes list more than ${BULK_CREATE_ALERT_NOTES_LIMIT} alerts` };
+      }
+      noteByAlertId.set(alertId, note);
+    }
+  }
+  return { noteByAlertId };
+};
 
 export const bulkCreateAlertNotesRoute = (
   router: SecuritySolutionPluginRouter,
@@ -49,19 +70,24 @@ export const bulkCreateAlertNotesRoute = (
       ): Promise<IKibanaResponse<BulkCreateAlertNotesResponse>> => {
         const siemResponse = buildSiemResponse(response);
 
+        const mapped = mapNotesToAlertIds(request.body.notes);
+        if ('error' in mapped) {
+          return siemResponse.error({ statusCode: 400, body: mapped.error });
+        }
+        const { noteByAlertId } = mapped;
+
         try {
           const [core, securitySolution] = await Promise.all([
             context.core,
             context.securitySolution,
           ]);
-          const { alert_ids: alertIds, note } = request.body;
 
           const readableAlertIds = await findReadableAlertIds({
             esClient: core.elasticsearch.client.asCurrentUser,
             index: securitySolution.getAppClient().getAlertsIndex(),
-            alertIds,
+            alertIds: [...noteByAlertId.keys()],
           });
-          const notFoundErrors = [...new Set(alertIds)]
+          const notFoundErrors = [...noteByAlertId.keys()]
             .filter((alertId) => !readableAlertIds.has(alertId))
             .map((alertId) => ({
               alert_id: alertId,
@@ -72,8 +98,9 @@ export const bulkCreateAlertNotesRoute = (
           const frameworkRequest = await buildFrameworkRequest(context, request);
           const { created, errors } = await bulkCreateAlertNotes({
             request: frameworkRequest,
-            alertIds: [...readableAlertIds],
-            note,
+            noteByAlertId: new Map(
+              [...noteByAlertId].filter(([alertId]) => readableAlertIds.has(alertId))
+            ),
           });
           const result = { created, errors: [...notFoundErrors, ...errors] };
           auditAlertNotesCreate(securitySolution.getAuditLogger(), result);

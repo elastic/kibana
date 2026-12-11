@@ -18,21 +18,22 @@ export interface CreatedAlertNotes {
   errors: BulkCreateAlertNotesResponse['errors'];
 }
 
-/** Creates one independent note per alert and collects per-alert failures instead of throwing. */
+/**
+ * Creates one independent note per alert and collects per-alert failures instead of throwing.
+ * Takes one note per alert, because concurrent creates on one alert can pass its note limit.
+ */
 export const bulkCreateAlertNotes = async ({
   request,
-  alertIds,
-  note,
+  noteByAlertId,
 }: {
   request: FrameworkRequest;
-  alertIds: readonly string[];
-  note: string;
+  noteByAlertId: ReadonlyMap<string, string>;
 }): Promise<CreatedAlertNotes> => {
   const result: CreatedAlertNotes = { created: [], errors: [] };
 
-  for (const batch of chunk([...new Set(alertIds)], CONCURRENT_NOTE_CREATES)) {
+  for (const batch of chunk([...noteByAlertId], CONCURRENT_NOTE_CREATES)) {
     const settled = await Promise.allSettled(
-      batch.map((alertId) =>
+      batch.map(([alertId, note]) =>
         createNote({
           request,
           noteId: null,
@@ -47,7 +48,7 @@ export const bulkCreateAlertNotes = async ({
         return;
       }
       const { message, statusCode } = transformError(outcome.reason);
-      result.errors.push({ alert_id: batch[index], message, status_code: statusCode });
+      result.errors.push({ alert_id: batch[index][0], message, status_code: statusCode });
     });
   }
 
