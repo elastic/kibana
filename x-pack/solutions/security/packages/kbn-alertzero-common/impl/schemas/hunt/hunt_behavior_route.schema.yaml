@@ -295,22 +295,23 @@ components:
             maxLength: 512
         indicator_hosts:
           type: array
-          maxItems: 50
+          maxItems: 400
           description: >-
             The affected hosts seen on a document that matched an extracted
             indicator. A match on one of these hosts is tied to the report. A
-            host that is only in `affected_hosts` is not.
+            host that is only in `affected_hosts` is not. IOC Hunt lists up to
+            twice its `max_assets`.
           items:
             type: string
             maxLength: 512
         indicator_users:
           type: array
-          maxItems: 50
+          maxItems: 400
           description: >-
             The affected users seen on a document that matched an extracted
             indicator. A match by one of these users is tied to the report
             only when its document names no host: a user name is not unique
-            to one host.
+            to one host. IOC Hunt lists up to twice its `max_assets`.
           items:
             type: string
             maxLength: 512

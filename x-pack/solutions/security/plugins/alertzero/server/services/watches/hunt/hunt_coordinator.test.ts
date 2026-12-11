@@ -2174,13 +2174,18 @@ describe('huntCoordinator', () => {
       per_index: [],
     });
 
-    await huntCoordinator({ esClient, reportsEsClient: esClient }, allTiers({} as ScopedModel), logger, {
-      spaceId: 'default',
-      indexPatterns: INDEX_PATTERNS,
-      trigger: 'scheduled',
-      run_id: 'run-indicator-link-many',
-      text: 'report text',
-    });
+    await huntCoordinator(
+      { esClient, reportsEsClient: esClient },
+      allTiers({} as ScopedModel),
+      logger,
+      {
+        spaceId: 'default',
+        indexPatterns: INDEX_PATTERNS,
+        trigger: 'scheduled',
+        run_id: 'run-indicator-link-many',
+        text: 'report text',
+      }
+    );
 
     const [, , { article_context: articleContext }] = mockT2.mock.calls[0];
     expect(HuntBehaviorArticleContext.safeParse(articleContext).error).toBeUndefined();

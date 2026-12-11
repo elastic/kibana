@@ -259,6 +259,12 @@ export interface HuntCoordinatorResult extends HuntCoordinatorCoreResult {
 const DEFAULT_TIER2_SAMPLE_EVENTS = 5;
 /** Matches the OpenAPI `HuntBehaviorArticleContext.matched_indices` maxItems; `per_index` can carry far more buckets. */
 const MAX_MATCHED_INDICES = 50;
+/**
+ * Matches the OpenAPI `HuntBehaviorArticleContext` maxItems for `affected_hosts` and
+ * `affected_users`. They only steer generation, so the busiest are enough. The indicator lists
+ * decide the link to the report and are never cut.
+ */
+const MAX_CONTEXT_ASSETS = 50;
 
 /**
  * Elasticsearch clients the coordinator needs. Telemetry, alerts, and ES|QL run
@@ -351,8 +357,14 @@ const buildArticleContext = (
 ): HuntBehaviorArticleContext | undefined => {
   if (tier1.status === 'environment_hits_found') {
     const context: HuntBehaviorArticleContext = {};
-    const hosts = tier1.affected_assets.hosts.map((h) => h.name).filter((n) => n.length > 0);
-    const users = tier1.affected_assets.users.map((u) => u.name).filter((n) => n.length > 0);
+    const hosts = tier1.affected_assets.hosts
+      .map((h) => h.name)
+      .filter((n) => n.length > 0)
+      .slice(0, MAX_CONTEXT_ASSETS);
+    const users = tier1.affected_assets.users
+      .map((u) => u.name)
+      .filter((n) => n.length > 0)
+      .slice(0, MAX_CONTEXT_ASSETS);
     if (hosts.length > 0) context.affected_hosts = hosts;
     if (users.length > 0) context.affected_users = users;
     // An asset seen only on alerts that carry a technique id matched no indicator, so it does

@@ -47,24 +47,24 @@ export const HuntBehaviorArticleContext = lazySchema(() =>
     affected_hosts: z.array(z.string().max(512)).max(50).optional(),
     affected_users: z.array(z.string().max(512)).max(50).optional(),
     /**
-     * The affected hosts seen on a document that matched an extracted indicator. A match on one of these hosts is tied to the report. A host that is only in `affected_hosts` is not.
+     * The affected hosts seen on a document that matched an extracted indicator. A match on one of these hosts is tied to the report. A host that is only in `affected_hosts` is not. IOC Hunt lists up to twice its `max_assets`.
      */
     indicator_hosts: z
       .array(z.string().max(512))
-      .max(50)
+      .max(400)
       .optional()
       .describe(
-        'The affected hosts seen on a document that matched an extracted indicator. A match on one of these hosts is tied to the report. A host that is only in `affected_hosts` is not.'
+        'The affected hosts seen on a document that matched an extracted indicator. A match on one of these hosts is tied to the report. A host that is only in `affected_hosts` is not. IOC Hunt lists up to twice its `max_assets`.'
       ),
     /**
-     * The affected users seen on a document that matched an extracted indicator. A match by one of these users is tied to the report only when its document names no host: a user name is not unique to one host.
+     * The affected users seen on a document that matched an extracted indicator. A match by one of these users is tied to the report only when its document names no host: a user name is not unique to one host. IOC Hunt lists up to twice its `max_assets`.
      */
     indicator_users: z
       .array(z.string().max(512))
-      .max(50)
+      .max(400)
       .optional()
       .describe(
-        'The affected users seen on a document that matched an extracted indicator. A match by one of these users is tied to the report only when its document names no host: a user name is not unique to one host.'
+        'The affected users seen on a document that matched an extracted indicator. A match by one of these users is tied to the report only when its document names no host: a user name is not unique to one host. IOC Hunt lists up to twice its `max_assets`.'
       ),
     sample_events: z.array(z.string().max(2048)).max(50).optional(),
     time_range: z
