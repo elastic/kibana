@@ -10,6 +10,7 @@ The package currently provides:
 - required stable row identity;
 - a fixed header and contained vertical scroll owner;
 - bounded row virtualization with dynamic measurement support;
+- scroll position restoration by stable row identity;
 - declarative column sizing and pointer column resizing;
 - density and appearance options;
 - grid markup styled with EUI design tokens;
@@ -151,10 +152,41 @@ underlined header:
 headers still name their cells, and the row count and row indexes do not change. A hidden header has
 no resize handles.
 
+## Scroll position
+
+The grid keeps the content in view still while rows change height: a row above the visible rows
+that grows or shrinks, as a row scrolled under the header does when its content expands, or as rows
+re-wrap after the grid's width changes, moves the scroll position with it.
+
+To restore a scroll position, save the scroll anchor that `onScrollAnchorChange` reports, the row at
+the top of the visible rows by row ID and how far the grid is scrolled past that row's top, and
+pass it back as `initialScrollAnchor` when the grid mounts again. The grid starts at that row, in its
+first painted frame, even when the rows above it now have different heights. It reads
+`initialScrollAnchor` only when it mounts, and starts at the top when the anchor's row is not one of
+its rows.
+
+```tsx
+// Kept by a component that outlives the grid, such as the one that switches between views.
+const scrollAnchorRef = useRef<DataGridScrollAnchor>();
+
+<DataGrid
+  // …
+  initialScrollAnchor={scrollAnchorRef.current}
+  onScrollAnchorChange={(anchor) => {
+    scrollAnchorRef.current = anchor;
+  }}
+/>
+```
+
+`onScrollAnchorChange` is called as rows come into view while the grid scrolls, and with the exact
+offset once scrolling stops. It is not called for the place the grid starts at.
+
 ## Keyboard and focus behavior
 
-The first body cell is the initial tab stop. The last surviving logical cell is restored on later
-entry, and an empty grid uses the named grid itself as its tab stop. Static headers are semantic but
+The first time focus enters the grid, it goes to the first body cell of the first row in view, or of
+the row that spans the viewport when no row starts in it, without scrolling. The last surviving
+logical cell is restored on later entry, and an empty grid uses the named grid itself as its tab
+stop. Static headers are semantic but
 are not part of the keyboard navigation plane.
 
 The active cell's row stays rendered while it is scrolled out of view, so focus, including focus
@@ -180,7 +212,8 @@ such as links rendered by a field formatter. Those elements are never Tab stops:
 them with Enter, and they stay clickable and reachable through screen-reader link navigation.
 
 - Visually hidden focus guards before and after the grid catch Tab and Shift+Tab entry and move focus
-  to the logical active cell, scrolling to it if it is out of view.
+  to the first row in view on the first entry, and later to the logical active cell, scrolling to it
+  if it is out of view.
 - Tab and Shift+Tab from a cell, or from an empty grid, hand focus to the matching guard, and the
   browser's default Tab continues from there, past the grid.
 
