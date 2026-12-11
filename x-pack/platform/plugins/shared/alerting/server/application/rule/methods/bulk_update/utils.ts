@@ -9,6 +9,7 @@ import Boom from '@hapi/boom';
 import { isEqual, omit } from 'lodash';
 import { withSpan } from '@kbn/apm-utils';
 import type { SavedObject } from '@kbn/core/server';
+import { stableStringify } from '@kbn/std';
 import { isIntervalSchedule } from '@kbn/response-ops-scheduling-types';
 import { parseDuration, type RuleSchedule } from '../../../../../common';
 import {
@@ -307,7 +308,8 @@ export const updateTaskSchedules = async (
       continue;
     }
     // Rrule schedules have no single scalar to group by, so key on the whole schedule.
-    const key = JSON.stringify(prepared.newSchedule);
+    // Sorted keys put equal schedules in the same group, whatever their key order.
+    const key = stableStringify(prepared.newSchedule);
     const group = groups.get(key) ?? { taskIds: [], schedule: prepared.newSchedule };
     group.taskIds.push(prepared.scheduledTaskId);
     groups.set(key, group);

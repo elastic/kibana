@@ -9,7 +9,7 @@ import { schema } from '@kbn/config-schema';
 import { ruleParamsSchema } from '@kbn/response-ops-rule-params';
 import { adHocRunStatus } from '../../../../../common/constants';
 import { actionSchema as ruleActionSchema } from '../../../rule/schemas/action_schemas';
-import { scheduleSchema } from '../../../rule/schemas/rule_schemas';
+import { scheduleSchema } from '../../../rule/schemas/schedule_schema';
 import { backfillInitiator } from '../../../../../common/constants';
 
 export const statusSchema = schema.oneOf([

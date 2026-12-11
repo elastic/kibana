@@ -1188,6 +1188,9 @@ describe('enable()', () => {
       );
     });
   });
+  // The saved objects client is mocked, so these tests only cover the rules client logic.
+  // Until rrule rules can be created, the v18 create schema rejects saving them
+  // (see rule_model_versions.test.ts).
   describe('rrule schedules', () => {
     const mockRruleSchedule = {
       rrule: {
