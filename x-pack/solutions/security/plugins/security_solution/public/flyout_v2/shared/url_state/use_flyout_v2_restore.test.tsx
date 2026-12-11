@@ -21,6 +21,7 @@ import { useDataView } from '../../../data_view_manager/hooks/use_data_view';
 import { PageScope } from '../../../data_view_manager/constants';
 import { markFlyoutV2UrlWrite } from './flyout_v2_url_write_guard';
 import { FLYOUT_ORIGIN } from '../../../common/lib/telemetry/events/flyout_v2/types';
+import { useRestoreIocIndicator } from './use_restore_ioc_indicator';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -31,6 +32,7 @@ jest.mock('@kbn/unified-doc-viewer-plugin/public', () => ({
   useEsDocSearch: jest.fn(),
 }));
 jest.mock('../../../data_view_manager/hooks/use_data_view');
+jest.mock('./use_restore_ioc_indicator');
 
 const mockFlyoutApi = createFlyoutApiMock();
 (useFlyoutApi as jest.Mock).mockReturnValue(mockFlyoutApi);
@@ -51,6 +53,10 @@ const withHit = (record: Record<string, unknown>) =>
 
 const loadingHit = () =>
   (useEsDocSearch as jest.Mock).mockReturnValue([ElasticRequestState.Loading, null, jest.fn()]);
+
+// useRestoreIocIndicator returns { isSettled, indicator }.
+const mockIocIndicatorResult = (result: { isSettled: boolean; indicator?: unknown }) =>
+  (useRestoreIocIndicator as jest.Mock).mockReturnValue({ indicator: undefined, ...result });
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -102,6 +108,7 @@ describe('useFlyoutV2RestoreFromUrl', () => {
     (useFlyoutApi as jest.Mock).mockReturnValue(mockFlyoutApi);
     (useDataView as jest.Mock).mockReturnValue({ dataView: mockDataView, status: 'ready' });
     noHit();
+    mockIocIndicatorResult({ isSettled: true });
   });
 
   afterEach(() => {
@@ -1456,26 +1463,60 @@ describe('useFlyoutV2RestoreFromUrl', () => {
   // IOC (needs indicator fetch)
   // -----------------------------------------------------------------------
 
-  it('opens the IOC flyout once the indicator document is fetched', () => {
-    const iocHit = {
-      id: 'ioc-1',
-      raw: { _id: 'ioc-1', _index: 'ti-*', fields: { 'threat.indicator.type': ['domain'] } },
-      flattened: {},
+  it('opens the IOC flyout once the indicator is fetched, runtime fields included', () => {
+    const indicator = {
+      _id: 'ioc-1',
+      _index: 'ti-*',
+      fields: { 'threat.indicator.type': ['domain'], 'threat.indicator.name': ['example.com'] },
     };
-    withHit(iocHit);
+    mockIocIndicatorResult({ isSettled: true, indicator });
+    renderRestore(buildUrl([{ kind: 'ioc', indicatorId: 'ioc-1', indicatorIndex: 'ti-*' }]));
+    act(() => {
+      jest.runAllTimers();
+    });
+    expect(useRestoreIocIndicator).toHaveBeenCalledWith({
+      indicatorId: 'ioc-1',
+      indicatorIndex: 'ti-*',
+      skip: false,
+    });
+    expect(mockFlyoutApi.openIocFlyout).toHaveBeenCalledWith(
+      expect.objectContaining({ indicator })
+    );
+  });
+
+  it('skips the indicator fetch when there is no IOC descriptor', () => {
+    renderRestore(buildUrl([{ kind: 'rule', ruleId: 'rule-1' }]));
+    expect(useRestoreIocIndicator).toHaveBeenCalledWith({
+      indicatorId: '',
+      indicatorIndex: '',
+      skip: true,
+    });
+  });
+
+  it('waits for the indicator fetch to settle before opening the IOC flyout', () => {
+    mockIocIndicatorResult({ isSettled: false });
+    renderRestore(buildUrl([{ kind: 'ioc', indicatorId: 'ioc-1', indicatorIndex: 'ti-*' }]));
+    act(() => {
+      jest.runAllTimers();
+    });
+    expect(mockFlyoutApi.openIocFlyout).not.toHaveBeenCalled();
+  });
+
+  it('does not wait for the default data view to open the IOC flyout', () => {
+    (useDataView as jest.Mock).mockReturnValue({ dataView: null, status: 'loading' });
+    const indicator = { _id: 'ioc-1', _index: 'ti-*', fields: {} };
+    mockIocIndicatorResult({ isSettled: true, indicator });
     renderRestore(buildUrl([{ kind: 'ioc', indicatorId: 'ioc-1', indicatorIndex: 'ti-*' }]));
     act(() => {
       jest.runAllTimers();
     });
     expect(mockFlyoutApi.openIocFlyout).toHaveBeenCalledWith(
-      expect.objectContaining({
-        indicator: expect.objectContaining({ _id: 'ioc-1', _index: 'ti-*' }),
-      })
+      expect.objectContaining({ indicator })
     );
   });
 
   it('does not open the IOC flyout when the indicator cannot be fetched', () => {
-    noHit();
+    mockIocIndicatorResult({ isSettled: true, indicator: undefined });
     renderRestore(buildUrl([{ kind: 'ioc', indicatorId: 'ioc-1', indicatorIndex: 'ti-*' }]));
     act(() => {
       jest.runAllTimers();

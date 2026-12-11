@@ -62,6 +62,7 @@ import type {
   UserDescriptor,
 } from './flyout_v2_url_param';
 import { decodeFlyoutV2UrlParam } from './flyout_v2_url_param';
+import { useRestoreIocIndicator } from './use_restore_ioc_indicator';
 import { consumeFlyoutV2UrlWrite } from './flyout_v2_url_write_guard';
 import { DEFAULT_PREVIEW_INDEX } from '../../../../common/constants';
 
@@ -1013,13 +1014,12 @@ export const useFlyoutV2RestoreFromUrl = (urlParamKey: string): void => {
     skip: !attackFetchDescriptor || !attackDataViewReady || !attackEventId || !attackIndexName,
   });
 
-  const iocEventId = iocDescriptor?.indicatorId ?? '';
-  const iocIndexName = iocDescriptor?.indicatorIndex ?? '';
-  const [iocRequestState, iocHitRecord] = useEsDocSearch({
-    id: iocEventId,
-    index: iocIndexName,
-    dataView,
-    skip: !iocDescriptor || !dataViewReady || !iocEventId || !iocIndexName,
+  // Indicators are NOT resolved with `useEsDocSearch`: `threat.indicator.name` is a runtime field
+  // that only the threat intelligence search strategy computes (see `useRestoreIocIndicator`).
+  const { isSettled: iocSettled, indicator: iocIndicator } = useRestoreIocIndicator({
+    indicatorId: iocDescriptor?.indicatorId ?? '',
+    indicatorIndex: iocDescriptor?.indicatorIndex ?? '',
+    skip: !iocDescriptor,
   });
 
   // -----------------------------------------------------------------------
@@ -1030,8 +1030,7 @@ export const useFlyoutV2RestoreFromUrl = (urlParamKey: string): void => {
     if (hasRestoredRef.current || !descriptors) return;
 
     // Wait for the relevant data view(s) to be ready before any fetch-dependent restore.
-    const needsDefaultDataView = !!docFetchDescriptor || !!iocDescriptor;
-    if (needsDefaultDataView && !dataViewReady) return;
+    if (docFetchDescriptor && !dataViewReady) return;
     if (attackFetchDescriptor && !attackDataViewReady) return;
 
     // A needed fetch is "settled" once `useEsDocSearch` resolves: Found WITH a record, or a terminal
@@ -1051,7 +1050,7 @@ export const useFlyoutV2RestoreFromUrl = (urlParamKey: string): void => {
 
     if (!isSettled(!!docFetchDescriptor, docRequestState, docHitRecord)) return;
     if (!isSettled(!!attackFetchDescriptor, attackRequestState, attackHitRecord)) return;
-    if (!isSettled(!!iocDescriptor, iocRequestState, iocHitRecord)) return;
+    if (!iocSettled) return;
 
     // All required fetches are done. Mark restored before setTimeout so a fast
     // double-render cannot trigger a second open.
@@ -1062,7 +1061,6 @@ export const useFlyoutV2RestoreFromUrl = (urlParamKey: string): void => {
     // Build resolved context. `useEsDocSearch` already returns `DataTableRecord`s.
     const docHit = docHitRecord ?? undefined;
     const attackHit = attackHitRecord ?? undefined;
-    const iocIndicator = iocHitRecord ? recordToIndicator(iocHitRecord) : undefined;
 
     const ctx: RestoreContext = { docHit, attackHit, iocIndicator };
     const [first, second] = descriptors;
@@ -1087,7 +1085,7 @@ export const useFlyoutV2RestoreFromUrl = (urlParamKey: string): void => {
     docHitRecord,
     attackRequestState,
     attackHitRecord,
-    iocRequestState,
-    iocHitRecord,
+    iocSettled,
+    iocIndicator,
   ]);
 };

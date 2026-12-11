@@ -30,11 +30,18 @@ export interface RawIndicatorsResponse {
 
 export interface FetchParams {
   indicatorId: string;
+  /**
+   * Optional index (or pattern) to search in. When omitted, the search is not scoped to an index.
+   */
+  indicatorIndex?: string;
 }
 
 export const createFetchIndicatorById =
   ({ searchService, inspectorAdapter }: FetchIndicatorsDependencies) =>
-  async ({ indicatorId }: FetchParams, signal?: AbortSignal): Promise<Indicator | undefined> => {
+  async (
+    { indicatorId, indicatorIndex }: FetchParams,
+    signal?: AbortSignal
+  ): Promise<Indicator | undefined> => {
     const query = {
       bool: {
         must: [
@@ -61,6 +68,7 @@ export const createFetchIndicatorById =
       searchService,
       {
         params: {
+          ...(indicatorIndex ? { index: indicatorIndex } : {}),
           query,
           fields,
           size: 1,
