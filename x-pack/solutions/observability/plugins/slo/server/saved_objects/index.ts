@@ -19,3 +19,8 @@ export {
   SO_SLO_ESQL_ROLLUP_STATE_TYPE,
   getEsqlRollupStateId,
 } from './slo_esql_rollup_state';
+export {
+  sloEsqlRollupApiKey,
+  sloEsqlRollupApiKeyEncryption,
+  SO_SLO_ESQL_ROLLUP_API_KEY_TYPE,
+} from './slo_esql_rollup_api_key';

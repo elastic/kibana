@@ -37,6 +37,7 @@ import { createTempSummaryDocument } from './summary_transform_generator/helpers
 import type { ITransformManager } from './transform_manager';
 import { assertExpectedIndicatorSourceIndexPrivileges } from './utils/assert_expected_indicator_source_index_privileges';
 import type { EsqlRollupStateRepository } from './esql_rollup/esql_rollup_state_repository';
+import type { EsqlRollupApiKeyService } from './esql_rollup/esql_rollup_api_key';
 import { isEsqlSLO } from './esql_rollup/is_esql_slo';
 import { getSloApmLabels } from './utils';
 
@@ -50,7 +51,8 @@ export class ResetSLO {
     private spaceId: string,
     private basePath: IBasePath,
     private telemetry: SloTelemetryReporter,
-    private esqlRollupStateRepository: EsqlRollupStateRepository
+    private esqlRollupStateRepository: EsqlRollupStateRepository,
+    private esqlRollupApiKeyService: EsqlRollupApiKeyService
   ) {}
 
   public async execute(sloId: string): Promise<ResetSLOResponse> {
@@ -66,6 +68,11 @@ export class ResetSLO {
       { signal }
     );
 
+    // the reset SLO gets a key for the current caller, replacing the previous key once installed
+    const apiKey = isEsqlSLO(originalSlo)
+      ? await this.esqlRollupApiKeyService.grant(originalSlo.id)
+      : undefined;
+
     await this.deleteOriginalSLO(originalSlo, signal);
 
     const resetedSlo: SLODefinition = {
@@ -75,7 +82,17 @@ export class ResetSLO {
       updatedAt: new Date(),
     };
 
-    await this.installResetedSLO(resetedSlo, signal);
+    try {
+      await this.installResetedSLO(resetedSlo, signal);
+    } catch (err) {
+      if (apiKey) {
+        await this.esqlRollupApiKeyService.invalidate(apiKey.id);
+      }
+      throw err;
+    }
+    if (apiKey) {
+      await this.esqlRollupApiKeyService.store(resetedSlo.id, apiKey);
+    }
 
     await this.repository.update(resetedSlo);
 

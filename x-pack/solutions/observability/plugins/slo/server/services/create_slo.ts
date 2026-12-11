@@ -46,6 +46,7 @@ import type { SLODefinitionRepository } from './slo_definition_repository';
 import { createTempSummaryDocument } from './summary_transform_generator/helpers/create_temp_summary';
 import type { ITransformManager } from './transform_manager';
 import { assertExpectedIndicatorSourceIndexPrivileges } from './utils/assert_expected_indicator_source_index_privileges';
+import type { EsqlRollupApiKeyService } from './esql_rollup/esql_rollup_api_key';
 import { isEsqlSLO } from './esql_rollup/is_esql_slo';
 import { validateEsqlIndicator } from './esql_rollup/validate_esql_indicator';
 import { getTransformQueryComposite } from './utils/get_transform_compite_query';
@@ -62,7 +63,8 @@ export class CreateSLO {
     private spaceId: string,
     private basePath: IBasePath,
     private username: string,
-    private telemetry: SloTelemetryReporter
+    private telemetry: SloTelemetryReporter,
+    private esqlRollupApiKeyService: EsqlRollupApiKeyService
   ) {}
 
   public async execute(params: CreateSLOParams): Promise<CreateSLOResponse> {
@@ -86,8 +88,16 @@ export class CreateSLO {
     if (isEsql) {
       await validateEsqlIndicator(slo, this.scopedClusterClient.asCurrentUser, { signal });
     }
+    // the rollup task runs the ES|QL query with a key holding the caller's privileges
+    const apiKey = isEsql ? await this.esqlRollupApiKeyService.grant(slo.id) : undefined;
 
     const rollbackOperations: RollbackOperation[] = [];
+    if (apiKey) {
+      rollbackOperations.push(async () => {
+        await this.esqlRollupApiKeyService.invalidate(apiKey.id);
+        await this.esqlRollupApiKeyService.invalidateAndDelete(slo.id);
+      });
+    }
     const createPromise = this.repository.create(slo);
 
     const rollupTransformId = getSLOTransformId(slo.id, slo.revision);
@@ -130,6 +140,7 @@ export class CreateSLO {
 
       await allSettledOrThrow([
         createPromise,
+        apiKey ? this.esqlRollupApiKeyService.store(slo.id, apiKey) : Promise.resolve(),
         sloPipelinePromise,
         rollupTransformPromise,
         summaryPipelinePromise,

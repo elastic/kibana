@@ -18,6 +18,7 @@ import { toEventOrigin } from '../../../lib/telemetry';
 import type { SLOPluginStartDependencies } from '../../../types';
 import { SO_SLO_ESQL_ROLLUP_STATE_TYPE } from '../../../saved_objects';
 import { DeleteSLO } from '../../delete_slo';
+import { createEsqlRollupApiKeyService } from '../../esql_rollup/esql_rollup_api_key';
 import { EsqlRollupStateRepository } from '../../esql_rollup/esql_rollup_state_repository';
 import { DefaultSLODefinitionRepository } from '../../slo_definition_repository';
 import type { ITransformParamsGenerator } from '../../transform_manager';
@@ -115,6 +116,12 @@ export class BulkDeleteTask {
                 this.logger,
                 telemetry,
                 esqlRollupStateRepository,
+                createEsqlRollupApiKeyService({
+                  coreStart,
+                  encryptedSavedObjects: pluginStart.encryptedSavedObjects,
+                  canEncrypt: false,
+                  logger: this.logger,
+                }),
                 signal
               );
 

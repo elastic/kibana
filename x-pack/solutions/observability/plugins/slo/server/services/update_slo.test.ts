@@ -54,10 +54,12 @@ import {
 import type { SLODefinitionRepository } from './slo_definition_repository';
 import type { ITransformManager } from './transform_manager';
 import { UpdateSLO } from './update_slo';
+import { createEsqlRollupApiKeyServiceMock } from './esql_rollup/esql_rollup_api_key.mock';
 
 const flushPromises = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 describe('UpdateSLO', () => {
+  let mockApiKeyService: ReturnType<typeof createEsqlRollupApiKeyServiceMock>;
   let mockRepository: jest.Mocked<SLODefinitionRepository>;
   let mockTransformManager: jest.Mocked<ITransformManager>;
   let mockScopedClusterClient: ScopedClusterClientMock;
@@ -75,6 +77,7 @@ describe('UpdateSLO', () => {
     mockSummaryTransformManager = createSummaryTransformManagerMock();
     mockScopedClusterClient = elasticsearchServiceMock.createScopedClusterClient();
     mockSoClient = savedObjectsClientMock.create();
+    mockApiKeyService = createEsqlRollupApiKeyServiceMock();
     updateSLO = new UpdateSLO(
       mockRepository,
       mockTransformManager,
@@ -85,7 +88,8 @@ describe('UpdateSLO', () => {
       httpServiceMock.createStartContract().basePath,
       'some-user-id',
       mockTelemetry,
-      new EsqlRollupStateRepository(mockSoClient)
+      new EsqlRollupStateRepository(mockSoClient),
+      mockApiKeyService
     );
   });
 
@@ -244,6 +248,8 @@ describe('UpdateSLO', () => {
         await updateSLO.execute(slo.id, { name: 'updated name' });
 
         expect(mockScopedClusterClient.asCurrentUser.esql.query).not.toHaveBeenCalled();
+        expect(mockApiKeyService.grant).not.toHaveBeenCalled();
+        expect(mockApiKeyService.store).not.toHaveBeenCalled();
         expect(mockRepository.update).toHaveBeenCalledWith(
           expect.objectContaining({ name: 'updated name', revision: slo.revision })
         );
@@ -384,6 +390,11 @@ describe('UpdateSLO', () => {
       expect(mockSummaryTransformManager.install).toHaveBeenCalled();
       expect(mockSummaryTransformManager.start).toHaveBeenCalled();
       expect(mockSoClient.delete).toHaveBeenCalledWith('slo-esql-rollup-state', 'esql-slo-1');
+      expect(mockApiKeyService.grant).toHaveBeenCalledWith('esql-slo');
+      expect(mockApiKeyService.store).toHaveBeenCalledWith('esql-slo', {
+        id: 'new-key-id',
+        apiKey: 'new-key',
+      });
     });
 
     it('considers a settings change as a breaking change', async () => {

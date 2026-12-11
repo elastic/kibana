@@ -18,6 +18,7 @@ import {
   createTransformManagerMock,
 } from '../../mocks';
 import { runBulkDelete } from './run_bulk_delete';
+import { createEsqlRollupApiKeyServiceMock } from '../../esql_rollup/esql_rollup_api_key.mock';
 
 describe('runBulkDelete', () => {
   let telemetry: jest.Mocked<SloTelemetryReporter>;
@@ -34,7 +35,8 @@ describe('runBulkDelete', () => {
       rulesClientMock.create(),
       loggingSystemMock.createLogger(),
       telemetry,
-      new EsqlRollupStateRepository(savedObjectsClientMock.create())
+      new EsqlRollupStateRepository(savedObjectsClientMock.create()),
+      createEsqlRollupApiKeyServiceMock()
     );
     executeSpy = jest
       .spyOn(deleteSLO, 'execute')

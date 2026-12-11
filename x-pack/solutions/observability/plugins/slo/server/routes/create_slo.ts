@@ -51,6 +51,7 @@ export const createSLORoute = createSloServerRoute({
       transformManager,
       summaryTransformManager,
       telemetry,
+      esqlRollupApiKeyService,
     } = await getScopedClients({ request, logger });
 
     const core = await context.core;
@@ -67,7 +68,8 @@ export const createSLORoute = createSloServerRoute({
       spaceId,
       basePath,
       userId,
-      telemetry
+      telemetry,
+      esqlRollupApiKeyService
     );
 
     return await createSLO.execute(params.body);

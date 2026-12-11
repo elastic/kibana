@@ -37,6 +37,8 @@ import {
   sloComposite,
   sloGlobalSettings,
   sloEsqlRollupState,
+  sloEsqlRollupApiKey,
+  sloEsqlRollupApiKeyEncryption,
   sloSettings,
   SO_SLO_COMPOSITE_TYPE,
   SO_SLO_GLOBAL_SETTINGS_TYPE,
@@ -56,6 +58,7 @@ import { DefaultSLOGlobalSettingsRepository } from './services/global_settings';
 import { DefaultSLOSettingsRepository } from './services/slo_settings_repository';
 import { DefaultSLOTemplateRepository } from './services/slo_template_repository';
 import { EsqlRollupStateRepository } from './services/esql_rollup/esql_rollup_state_repository';
+import { createEsqlRollupApiKeyService } from './services/esql_rollup/esql_rollup_api_key';
 import { SummaryTransformGenerator } from './services/summary_transform_generator/summary_transform_generator';
 import { BulkDeleteTask } from './services/tasks/bulk_delete/bulk_delete_task';
 import { CompositeSloSummaryTask } from './services/tasks/composite_slo_summary_task/composite_slo_summary_task';
@@ -64,6 +67,7 @@ import { OrphanSummaryCleanupTask } from './services/tasks/orphan_summary_cleanu
 import { ResourcesReconcileTask } from './services/tasks/resources_reconcile_task/resources_reconcile_task';
 import { SliEmptyIndexCleanupTask } from './services/tasks/sli_empty_index_cleanup_task/sli_empty_index_cleanup_task';
 import { SliRetentionTask } from './services/tasks/sli_retention_task/sli_retention_task';
+import { EsqlRollupTask } from './services/tasks/esql_rollup_task/esql_rollup_task';
 import { StaleInstancesCleanupTask } from './services/tasks/stale_instances_cleanup_task/stale_instances_cleanup_task';
 import { TempSummaryCleanupTask } from './services/tasks/temp_summary_cleanup_task/temp_summary_cleanup_task';
 import {
@@ -97,6 +101,7 @@ export class SLOPlugin implements Plugin<
   private resourcesReconcileTask?: ResourcesReconcileTask;
   private sliRetentionTask?: SliRetentionTask;
   private sliEmptyIndexCleanupTask?: SliEmptyIndexCleanupTask;
+  private esqlRollupTask?: EsqlRollupTask;
 
   constructor(private readonly initContext: PluginInitializerContext) {
     this.logger = this.initContext.logger.get();
@@ -179,6 +184,8 @@ export class SLOPlugin implements Plugin<
     core.savedObjects.registerType(sloComposite);
     core.savedObjects.registerType(sloGlobalSettings);
     core.savedObjects.registerType(sloEsqlRollupState);
+    core.savedObjects.registerType(sloEsqlRollupApiKey);
+    plugins.encryptedSavedObjects.registerType(sloEsqlRollupApiKeyEncryption);
 
     registerBurnRateRule(plugins.alerting, core.http.basePath, this.isCpsEnabled);
     registerSloUsageCollector(
@@ -283,6 +290,14 @@ export class SLOPlugin implements Plugin<
             )
           );
 
+          const esqlRollupApiKeyService = createEsqlRollupApiKeyService({
+            coreStart,
+            encryptedSavedObjects: pluginsStart.encryptedSavedObjects,
+            canEncrypt: plugins.encryptedSavedObjects.canEncrypt,
+            logger,
+            request,
+          });
+
           const transformManager = new TransformManager(
             new RollupTransformGenerator(
               createTransformGenerators(
@@ -317,6 +332,7 @@ export class SLOPlugin implements Plugin<
             globalSettingsRepository,
             templateRepository,
             esqlRollupStateRepository,
+            esqlRollupApiKeyService,
             transformManager,
             summaryTransformManager,
             racClient,
@@ -379,6 +395,13 @@ export class SLOPlugin implements Plugin<
       config: this.config,
     });
 
+    this.esqlRollupTask = new EsqlRollupTask({
+      core,
+      taskManager: plugins.taskManager,
+      logFactory: this.initContext.logger,
+      config: this.config,
+    });
+
     new BulkDeleteTask({
       core,
       taskManager: plugins.taskManager,
@@ -415,6 +438,9 @@ export class SLOPlugin implements Plugin<
     this.sliEmptyIndexCleanupTask
       ?.start(plugins)
       .catch((e) => this.logger.error(`Failed to start the empty SLI index cleanup task: ${e}`));
+    this.esqlRollupTask
+      ?.start(plugins)
+      .catch((e) => this.logger.error(`Failed to start the ES|QL rollup task: ${e}`));
 
     return {
       getSloClientWithRequest: async (request: KibanaRequest) => {

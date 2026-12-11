@@ -42,8 +42,10 @@ import {
 } from './mocks';
 import type { SLODefinitionRepository } from './slo_definition_repository';
 import type { ITransformManager } from './transform_manager';
+import { createEsqlRollupApiKeyServiceMock } from './esql_rollup/esql_rollup_api_key.mock';
 
 describe('CreateSLO', () => {
+  let mockApiKeyService: ReturnType<typeof createEsqlRollupApiKeyServiceMock>;
   let mockScopedClusterClient: ScopedClusterClientMock;
   let mockSavedObjectsClient: jest.Mocked<SavedObjectsClientContract>;
   let mockLogger: jest.Mocked<MockedLogger>;
@@ -63,6 +65,7 @@ describe('CreateSLO', () => {
     mockTransformManager = createTransformManagerMock();
     mockTelemetry = createSloTelemetryReporterMock();
     mockSummaryTransformManager = createSummaryTransformManagerMock();
+    mockApiKeyService = createEsqlRollupApiKeyServiceMock();
     createSLO = new CreateSLO(
       mockScopedClusterClient,
       mockRepository,
@@ -73,7 +76,8 @@ describe('CreateSLO', () => {
       'some-space',
       httpServiceMock.createStartContract().basePath,
       'some-user-id',
-      mockTelemetry
+      mockTelemetry,
+      mockApiKeyService
     );
   });
 
@@ -187,6 +191,29 @@ describe('CreateSLO', () => {
         2
       );
       expect(mockRepository.create).toHaveBeenCalled();
+      expect(mockApiKeyService.grant).toHaveBeenCalledWith('esql-slo');
+      expect(mockApiKeyService.store).toHaveBeenCalledWith('esql-slo', {
+        id: 'new-key-id',
+        apiKey: 'new-key',
+      });
+    });
+
+    it('invalidates the granted API key when the creation fails', async () => {
+      const sloParams = createSLOParams({ id: 'esql-slo', indicator: createESQLCustomIndicator() });
+      mockScopedClusterClient.asCurrentUser.esql.query.mockResolvedValueOnce({
+        columns: [
+          { name: 'slo.numerator', type: 'long' },
+          { name: 'slo.denominator', type: 'long' },
+          { name: '@timestamp', type: 'date' },
+        ],
+        values: [],
+      });
+      mockSummaryTransformManager.install.mockRejectedValueOnce(new Error('boom'));
+
+      await expect(createSLO.execute(sloParams)).rejects.toThrow('boom');
+
+      expect(mockApiKeyService.invalidate).toHaveBeenCalledWith('new-key-id');
+      expect(mockApiKeyService.invalidateAndDelete).toHaveBeenCalledWith('esql-slo');
     });
 
     it('rejects an invalid ES|QL indicator before creating anything', async () => {

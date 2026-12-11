@@ -10,6 +10,10 @@ import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { CPSServerSetup } from '@kbn/cps/server';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { DataViewsServerPluginStart } from '@kbn/data-views-plugin/server';
+import type {
+  EncryptedSavedObjectsPluginSetup,
+  EncryptedSavedObjectsPluginStart,
+} from '@kbn/encrypted-saved-objects-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type { LicensingPluginSetup, LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type {
@@ -52,6 +56,7 @@ export interface SLOPluginSetupDependencies {
   dataViews: DataViewsServerPluginStart;
   security: SecurityPluginStart;
   sloShared: SloSharedPluginSetup;
+  encryptedSavedObjects: EncryptedSavedObjectsPluginSetup;
   embeddable: EmbeddableSetup;
   observabilityAgentBuilder?: ObservabilityAgentBuilderPluginSetup;
 }
@@ -64,4 +69,5 @@ export interface SLOPluginStartDependencies {
   dataViews: DataViewsServerPluginStart;
   licensing: LicensingPluginStart;
   sloShared: SloSharedPluginStart;
+  encryptedSavedObjects: EncryptedSavedObjectsPluginStart;
 }

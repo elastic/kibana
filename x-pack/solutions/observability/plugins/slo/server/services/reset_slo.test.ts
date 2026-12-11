@@ -44,10 +44,12 @@ import type { ITransformManager } from './transform_manager';
 import type { SLODefinition } from '../domain/models';
 import { SLOOperationTimeout } from '../errors';
 import { REQUEST_DEADLINE_MS } from '../utils/with_deadline';
+import { createEsqlRollupApiKeyServiceMock } from './esql_rollup/esql_rollup_api_key.mock';
 
 const TEST_DATE = new Date('2023-01-01T00:00:00.000Z');
 
 describe('ResetSLO', () => {
+  let mockApiKeyService: ReturnType<typeof createEsqlRollupApiKeyServiceMock>;
   let mockRepository: jest.Mocked<SLODefinitionRepository>;
   let mockTransformManager: jest.Mocked<ITransformManager>;
   let mockSummaryTransformManager: jest.Mocked<ITransformManager>;
@@ -65,6 +67,7 @@ describe('ResetSLO', () => {
     mockSummaryTransformManager = createSummaryTransformManagerMock();
     mockTelemetry = createSloTelemetryReporterMock();
     mockSoClient = savedObjectsClientMock.create();
+    mockApiKeyService = createEsqlRollupApiKeyServiceMock();
     resetSLO = new ResetSLO(
       mockScopedClusterClient,
       mockRepository,
@@ -74,7 +77,8 @@ describe('ResetSLO', () => {
       'some-space',
       httpServiceMock.createStartContract().basePath,
       mockTelemetry,
-      new EsqlRollupStateRepository(mockSoClient)
+      new EsqlRollupStateRepository(mockSoClient),
+      mockApiKeyService
     );
     jest.useFakeTimers().setSystemTime(TEST_DATE);
   });
@@ -97,6 +101,7 @@ describe('ResetSLO', () => {
 
       await resetSLO.execute(slo.id);
 
+      expect(mockApiKeyService.grant).not.toHaveBeenCalled();
       // delete existing resources and data
       expectDeletionOfOriginalSLOResources(slo);
 
@@ -129,6 +134,11 @@ describe('ResetSLO', () => {
       expect(mockSummaryTransformManager.start).toHaveBeenCalled();
       expect(mockSoClient.delete).toHaveBeenCalledWith('slo-esql-rollup-state', 'esql-slo-2');
       expect(mockRepository.update).toHaveBeenCalledWith(expect.objectContaining({ revision: 3 }));
+      expect(mockApiKeyService.grant).toHaveBeenCalledWith('esql-slo');
+      expect(mockApiKeyService.store).toHaveBeenCalledWith('esql-slo', {
+        id: 'new-key-id',
+        apiKey: 'new-key',
+      });
     });
 
     it('reports the slo_reset telemetry event', async () => {

@@ -24,6 +24,7 @@ import type { SLODefinitionRepository } from './slo_definition_repository';
 import type { ITransformManager } from './transform_manager';
 import { getSloApmLabels } from './utils';
 import type { EsqlRollupStateRepository } from './esql_rollup/esql_rollup_state_repository';
+import type { EsqlRollupApiKeyService } from './esql_rollup/esql_rollup_api_key';
 import { isEsqlSLO } from './esql_rollup/is_esql_slo';
 
 interface Options {
@@ -42,6 +43,7 @@ export class DeleteSLO {
     private logger: Logger,
     private telemetry: SloTelemetryReporter,
     private esqlRollupStateRepository: EsqlRollupStateRepository,
+    private esqlRollupApiKeyService: EsqlRollupApiKeyService,
     private signal: AbortSignal = new AbortController().signal
   ) {}
 
@@ -77,7 +79,12 @@ export class DeleteSLO {
         )
       ),
       this.repository.deleteById(slo.id, { ignoreNotFound: true }),
-      ...(isEsqlSLO(slo) ? [this.esqlRollupStateRepository.delete(slo.id, slo.revision)] : []),
+      ...(isEsqlSLO(slo)
+        ? [
+            this.esqlRollupStateRepository.delete(slo.id, slo.revision),
+            this.esqlRollupApiKeyService.invalidateAndDelete(slo.id),
+          ]
+        : []),
     ]);
 
     this.telemetry.report(SLO_DELETED_EBT_EVENT_TYPE, () => ({

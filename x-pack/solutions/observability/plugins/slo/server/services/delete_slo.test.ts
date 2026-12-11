@@ -35,8 +35,10 @@ import {
 } from './mocks';
 import type { SLODefinitionRepository } from './slo_definition_repository';
 import type { ITransformManager } from './transform_manager';
+import { createEsqlRollupApiKeyServiceMock } from './esql_rollup/esql_rollup_api_key.mock';
 
 describe('DeleteSLO', () => {
+  let mockApiKeyService: ReturnType<typeof createEsqlRollupApiKeyServiceMock>;
   let mockRepository: jest.Mocked<SLODefinitionRepository>;
   let mockTransformManager: jest.Mocked<ITransformManager>;
   let mockSummaryTransformManager: jest.Mocked<ITransformManager>;
@@ -56,6 +58,7 @@ describe('DeleteSLO', () => {
     mockLogger = loggingSystemMock.createLogger();
     mockTelemetry = createSloTelemetryReporterMock();
     mockSoClient = savedObjectsClientMock.create();
+    mockApiKeyService = createEsqlRollupApiKeyServiceMock();
     deleteSLO = new DeleteSLO(
       mockRepository,
       mockTransformManager,
@@ -64,7 +67,8 @@ describe('DeleteSLO', () => {
       mockRulesClient,
       mockLogger,
       mockTelemetry,
-      new EsqlRollupStateRepository(mockSoClient)
+      new EsqlRollupStateRepository(mockSoClient),
+      mockApiKeyService
     );
   });
 
@@ -94,6 +98,7 @@ describe('DeleteSLO', () => {
       await deleteSLO.execute(slo.id);
 
       expect(mockSoClient.delete).not.toHaveBeenCalled();
+      expect(mockApiKeyService.invalidateAndDelete).not.toHaveBeenCalled();
     });
 
     it('deletes the ES|QL rollup state of the current revision', async () => {
@@ -107,6 +112,7 @@ describe('DeleteSLO', () => {
       await deleteSLO.execute(slo.id);
 
       expect(mockSoClient.delete).toHaveBeenCalledWith('slo-esql-rollup-state', 'esql-slo-3');
+      expect(mockApiKeyService.invalidateAndDelete).toHaveBeenCalledWith('esql-slo');
       expect(mockRepository.deleteById).toHaveBeenCalledWith('esql-slo', { ignoreNotFound: true });
     });
 
