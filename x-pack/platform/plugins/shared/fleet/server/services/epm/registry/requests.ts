@@ -48,11 +48,38 @@ function toFetchSystemError(url: string, error: unknown): unknown {
   return error;
 }
 
+// fetch rejects a URL with a user name and password, so they are sent as Basic authorization instead.
+function withoutCredentials(url: string): { href: string; authorization?: string } {
+  if (!URL.canParse(url)) {
+    return { href: url };
+  }
+  const parsed = new URL(url);
+  if (!parsed.username && !parsed.password) {
+    return { href: url };
+  }
+  const credentials = `${decodeURIComponent(parsed.username)}:${decodeURIComponent(
+    parsed.password
+  )}`;
+  parsed.username = '';
+  parsed.password = '';
+  return {
+    href: parsed.href,
+    authorization: `Basic ${Buffer.from(credentials).toString('base64')}`,
+  };
+}
+
 // not sure what to call this function, but we're not exporting it
 async function registryFetch(url: string) {
   let response: Response;
   try {
-    response = await fetch(url, getFetchOptions(url));
+    const { href, authorization } = withoutCredentials(url);
+    const options = getFetchOptions(url);
+    response = await fetch(
+      href,
+      authorization
+        ? { ...options, headers: { ...options.headers, Authorization: authorization } }
+        : options
+    );
   } catch (error) {
     throw toFetchSystemError(url, error);
   }

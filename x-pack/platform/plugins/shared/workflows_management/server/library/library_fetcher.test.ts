@@ -421,6 +421,8 @@ describe('LibraryFetcher.listTemplates', () => {
     const fetcher = buildFetcher({ maxCatalogBytes: 10 });
 
     await expect(fetcher.listTemplates()).rejects.toMatchObject({ reason: 'too-large' });
+    // The size of the response is not transient, so it is not retried.
+    expect(mockedFetch).toHaveBeenCalledTimes(1);
   });
 });
 

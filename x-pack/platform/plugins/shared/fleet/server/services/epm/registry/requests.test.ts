@@ -82,6 +82,26 @@ describe('Registry requests', () => {
     });
   });
 
+  describe('credentials in the registry URL', () => {
+    beforeEach(() => {
+      mockRegistryProxyUrl = undefined;
+      fetchMock.mockImplementationOnce(() => Promise.resolve(new Response('')));
+      mockedAppContextService.getKibanaVersion.mockReturnValue('8.0.0');
+      mockedAppContextService.getLogger.mockReturnValue(loggerMock.create());
+    });
+
+    it('sends them as Basic authorization, because fetch rejects them in the URL', async () => {
+      await getResponse('https://user:p%40ss@registry.example.com/search');
+
+      expect(fetchMock).toHaveBeenCalledWith('https://registry.example.com/search', {
+        headers: {
+          'User-Agent': 'Kibana/8.0.0 node-fetch',
+          Authorization: `Basic ${Buffer.from('user:p@ss').toString('base64')}`,
+        },
+      });
+    });
+  });
+
   describe('categorizeRegistryConnectionError', () => {
     it.each([
       ['ETIMEDOUT', 'timeout'],

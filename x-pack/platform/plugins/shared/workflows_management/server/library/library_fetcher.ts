@@ -374,8 +374,8 @@ export class LibraryFetcher extends LibrarySource {
 }
 
 /**
- * A single attempt, bounded by `timeoutMs` (including the body) and `maxBytes`. Network failures,
- * timeouts and oversized responses become a {@link LibraryFetchError}, which p-retry retries.
+ * A single attempt, bounded by `timeoutMs` (including the body) and `maxBytes`. Network failures
+ * and timeouts become a {@link LibraryFetchError}, which p-retry retries; oversized responses are not retried.
  */
 async function doRequest(
   url: string,
@@ -446,10 +446,13 @@ async function readText(response: Response, url: string, maxBytes?: number): Pro
     size += chunk.value.byteLength;
     if (size > maxBytes) {
       await reader.cancel();
-      throw new LibraryFetchError(
-        `Response from ${url} exceeded the maximum allowed size of ${maxBytes} bytes.`,
-        'too-large',
-        url
+      // The size of the response is not transient: do not retry.
+      throw new AbortError(
+        new LibraryFetchError(
+          `Response from ${url} exceeded the maximum allowed size of ${maxBytes} bytes.`,
+          'too-large',
+          url
+        )
       );
     }
     chunks.push(chunk.value);

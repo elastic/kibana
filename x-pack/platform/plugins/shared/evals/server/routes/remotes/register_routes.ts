@@ -423,7 +423,13 @@ export const registerRemoteConfigsRoutes = ({
             },
           });
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
+          // fetch rejects network failures with a generic message, and the reason in the `cause`
+          const message =
+            error instanceof Error
+              ? [error.message, (error.cause as Error | undefined)?.message]
+                  .filter(Boolean)
+                  .join(': ')
+              : String(error);
           logger.warn(`Remote connection test failed: ${message}`);
           return response.ok({
             body: { success: false, statusCode: 0, message },
