@@ -147,6 +147,7 @@ import {
 import { createCustomContextClient } from './custom_context';
 import { createSandboxAllowlistClient } from './sandbox_allowlist';
 import { createInvestigationQuotaClient } from './lib/investigation_quotas';
+import { createInvestigateKeywordResolver } from './lib/investigate_keyword_resolver';
 import { createSlackTurnAdmissionCheck } from './lib/slack_turn_admission';
 import { getNightshiftSettingsUrl } from './lib/notifications/notify_investigation_not_started';
 import type {
@@ -388,15 +389,25 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         },
         logger: this.logger,
       });
+      const getSettingsUrl = (spaceId: string) =>
+        getNightshiftSettingsUrl({
+          locator: settingsLocator,
+          spaceId,
+          kibanaUrl: core.http.basePath.publicBaseUrl,
+        });
       plugins.agentBuilder.callbacks.registerOnBeforeNewConversation(
         createSlackTurnAdmissionCheck({
           getQuotaCallback: () => this.investigationQuotaCallback,
-          getSettingsUrl: (spaceId) =>
-            getNightshiftSettingsUrl({
-              locator: settingsLocator,
-              spaceId,
-              kibanaUrl: core.http.basePath.publicBaseUrl,
-            }),
+          getSettingsUrl,
+          logger: this.logger,
+        })
+      );
+      plugins.agentBuilder.callbacks.registerConversationResolver(
+        createInvestigateKeywordResolver({
+          getClient: (request) => this.getInvestigationsClient(request),
+          getSecurity: () => this.securityStart,
+          telemetry,
+          getSettingsUrl,
           logger: this.logger,
         })
       );

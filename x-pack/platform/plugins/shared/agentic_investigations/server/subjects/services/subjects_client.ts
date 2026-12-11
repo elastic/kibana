@@ -15,7 +15,11 @@ import type {
 import type { InvestigationsPrivilegesChecker } from '../../investigations/services/check_investigations_privileges';
 import { filterReadableConversationIds } from '../../investigations/services/readable_conversation_ids';
 import type { ResolveUser } from '../../services/resolve_user';
-import type { ClaimSubjectsParams, ClaimSubjectsResult } from './subject_claims_service';
+import type {
+  ClaimHolder,
+  ClaimSubjectsParams,
+  ClaimSubjectsResult,
+} from './subject_claims_service';
 import type { SubjectsService } from './subjects_service';
 
 /**
@@ -32,6 +36,8 @@ export interface SubjectsClient {
   /** Investigations the caller can read that hold any of the subjects, open or closed. */
   findConversationIdsBySubjects: (subjects: InvestigationSubjectKey[]) => Promise<string[]>;
   listByConversationIds: (conversationIds: string[]) => Promise<InvestigationSubject[]>;
+  /** The holder of the subject's claim, open or closed and unchecked for access. */
+  findClaimHolder: (subject: InvestigationSubjectKey) => Promise<ClaimHolder | undefined>;
   /** Claims every subject for a new investigation, or returns the investigation holding one. */
   claimSubjects: (params: Omit<ClaimSubjectsParams, 'spaceId'>) => Promise<ClaimSubjectsResult>;
   /** Releases the claims a new investigation holds, for a start that failed before it ran. */
@@ -93,6 +99,10 @@ export const createSubjectsClient =
         return [];
       }
       return getSubjectsService().listByConversationIds(readableIds, getSpaceId(request));
+    },
+    findClaimHolder: async (subject) => {
+      await privileges.assertCanRead(request);
+      return getSubjectsService().findClaimHolder(subject, getSpaceId(request));
     },
     claimSubjects: async (params) => {
       await privileges.assertCanManage(request);

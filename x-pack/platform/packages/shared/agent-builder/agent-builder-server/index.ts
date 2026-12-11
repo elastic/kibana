@@ -236,6 +236,8 @@ export type {
   OnBeforeNewConversationRelease,
   CallbackConversationResolver,
   CallbackConversationResolverContext,
+  CallbackConversationResolution,
+  CallbackConversationResolverRelease,
   CallbackTransportDefinition,
 } from './callbacks';
 export {

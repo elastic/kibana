@@ -56,6 +56,12 @@ export interface ClaimSubjectsParams {
   isHolderOpen: (conversationId: string) => Promise<boolean>;
 }
 
+/** The investigation holding a claim, and whether the claim is within its pending window. */
+export interface ClaimHolder {
+  conversationId: string;
+  pending: boolean;
+}
+
 /** The subject claim index, as the storage adapter provides it. */
 export type SubjectClaimStorage = InvestigationAttachmentStorage<SubjectClaimDocument>;
 
@@ -188,10 +194,19 @@ export class SubjectClaimsService {
     );
   }
 
-  /** The investigation (conversation id) holding the subject's claim in the space, open or closed. */
-  async findHolder(spaceId: string, subject: InvestigationSubjectKey): Promise<string | undefined> {
+  /** The holder of the subject's claim in the space, open or closed. */
+  async findHolder(
+    spaceId: string,
+    subject: InvestigationSubjectKey
+  ): Promise<ClaimHolder | undefined> {
     const existing = await this.findVersioned(subjectClaimId(spaceId, subject));
-    return existing?.claim.conversationId;
+    if (!existing) {
+      return undefined;
+    }
+    return {
+      conversationId: existing.claim.conversationId,
+      pending: this.isPending(existing.claim),
+    };
   }
 
   /** Maintenance: removes every claim in the space. */
@@ -291,15 +306,16 @@ export class SubjectClaimsService {
     throw new InvestigationAttachmentConflictError(SUBJECT_CLAIM_INDEX_NAME, id);
   }
 
+  private isPending({ claimedAt }: SubjectClaimDocument): boolean {
+    const claimedAtMs = Date.parse(claimedAt);
+    return Number.isFinite(claimedAtMs) && this.now() - claimedAtMs < SUBJECT_CLAIM_PENDING_MS;
+  }
+
   private async isHolderLive(
-    { claimedAt, conversationId }: SubjectClaimDocument,
+    claim: SubjectClaimDocument,
     isHolderOpen: ClaimSubjectsParams['isHolderOpen']
   ): Promise<boolean> {
-    const claimedAtMs = Date.parse(claimedAt);
-    if (Number.isFinite(claimedAtMs) && this.now() - claimedAtMs < SUBJECT_CLAIM_PENDING_MS) {
-      return true;
-    }
-    return isHolderOpen(conversationId);
+    return this.isPending(claim) || isHolderOpen(claim.conversationId);
   }
 
   /**
