@@ -327,6 +327,46 @@ describe('resolveGraphQLFieldUse', () => {
     });
   });
 
+  it('finds a field only on the union members the query selects it on', () => {
+    const search = `
+      type Query { search: Result }
+      union Result = Issue | Board
+      type Issue { name: String }
+      type Board { name: String, id: ID }
+    `;
+    // ... on Issue { name } ... on Board { id }
+    expect(
+      resolveGraphQLFieldUse(
+        search,
+        { method: 'query', path: 'search' },
+        {
+          read: ['name'],
+          copied: [],
+          returned: [],
+          selected: ['id', 'name'],
+          conditions: ['id=Board', 'name=Issue'],
+        }
+      )
+    ).toMatchObject({ read: ['Issue.name'], selectedFields: ['Board.id', 'Issue.name'] });
+  });
+
+  it('finds a field on every type of an interface the query selects it on', () => {
+    const node = `
+      type Query { node: Node }
+      interface Node { name: String }
+      type Item implements Node { name: String }
+      type Board implements Node { name: String }
+    `;
+    // node { name }
+    expect(
+      resolveGraphQLFieldUse(
+        node,
+        { method: 'query', path: 'node' },
+        { read: ['name'], copied: [], returned: [], selected: ['name'], conditions: ['name='] }
+      )
+    ).toMatchObject({ read: ['Board.name', 'Item.name', 'Node.name'] });
+  });
+
   it('reads a scalar root field as the root field itself', () => {
     expect(
       resolveGraphQLFieldUse(

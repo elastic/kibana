@@ -47,6 +47,26 @@ describe('trackGraphQLFieldUse', () => {
     expect([...(uses.get('count')?.read ?? [])]).toEqual(['']);
   });
 
+  it('records the type condition of the fragment each field is selected under', () => {
+    const { uses } = trackRoots(
+      { data: { search: [] } },
+      `query {
+        search {
+          __typename
+          ... on Issue { name }
+          ...BoardFields
+        }
+      }
+      fragment BoardFields on Board { id ... { name } }`
+    );
+
+    expect([...(uses.get('search')?.conditions ?? [])].sort()).toEqual([
+      'id=Board',
+      'name=Board',
+      'name=Issue',
+    ]);
+  });
+
   it("doesn't record a scalar root the handler leaves alone", () => {
     const { uses } = trackRoots({ data: { count: 3 } }, 'query { count }');
 

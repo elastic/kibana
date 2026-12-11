@@ -17,6 +17,7 @@ import type {
 import {
   findSchemaChanges,
   getNamedType,
+  isAbstractType,
   isEnumType,
   isInputObjectType,
   isInterfaceType,
@@ -496,6 +497,39 @@ const aliasesOf = (aliased: readonly string[] = []): ReadonlyMap<string, readonl
   return aliases;
 };
 
+// `items/name=Item` pairs: the type condition of the fragment a selected field is under, or none
+// (`items/name=`). Calls of one action may select a field under several, so a path has all of them.
+const conditionsOf = (
+  conditions: readonly string[] = []
+): ReadonlyMap<string, readonly string[]> => {
+  const byPath = new Map<string, string[]>();
+  for (const entry of conditions) {
+    const separator = entry.lastIndexOf('=');
+    if (separator < 0) {
+      continue;
+    }
+    const path = entry.slice(0, separator);
+    byPath.set(path, [...(byPath.get(path) ?? []), entry.slice(separator + 1)]);
+  }
+  return byPath;
+};
+
+// Whether a query that selected a field under these type conditions selected it on `owner`. A
+// field under no condition, or one recorded before conditions were, is selected on every type.
+const selectedOn = (
+  schema: GraphQLSchema,
+  owner: GraphQLNamedType,
+  conditions: readonly string[] | undefined
+): boolean =>
+  conditions === undefined ||
+  conditions.some((condition) => {
+    if (condition === '' || condition === owner.name) {
+      return true;
+    }
+    const type = schema.getType(condition);
+    return isAbstractType(type) && isObjectType(owner) && schema.isSubType(type, owner);
+  });
+
 // Follows a field use path (`items/name`, array elements as `items`) from a type, to each field
 // it can mean.
 const resolvePaths = (
@@ -505,7 +539,9 @@ const resolvePaths = (
   // Selection paths name fields only, so lists are stepped into by themselves.
   unwrapLists = false,
   // Read paths go by the keys of the response, which are aliases where the query gave one.
-  aliases?: ReadonlyMap<string, readonly string[]>
+  aliases?: ReadonlyMap<string, readonly string[]>,
+  // The type conditions each selected field is under, by selection path.
+  conditions?: ReadonlyMap<string, readonly string[]>
 ): Resolved[] => {
   const segments = path === '' ? [] : path.split('/');
   const walk = (resolved: Resolved, index: number, responsePath: string): Resolved[] => {
@@ -534,25 +570,29 @@ const resolvePaths = (
         ? [named, ...schema.getPossibleTypes(named)]
         : [named];
     const keyPath = responsePath ? `${responsePath}/${segment}` : segment;
-    // Every type that has the field, as two union members can both have `name`, and a change to
-    // either concerns the query.
-    return (aliases?.get(keyPath) ?? [segment]).flatMap((name) =>
-      candidates
-        .filter((candidate) => Object.hasOwn(fieldsOf(candidate), name))
-        .flatMap((owner) =>
-          walk(
-            {
-              type: fieldsOf(owner)[name].type,
-              coordinate: `${owner.name}.${name}`,
-              parent: owner,
-              field: name,
-              selectionPath: resolved.selectionPath ? `${resolved.selectionPath}/${name}` : name,
-            },
-            index + 1,
-            keyPath
-          )
+    // Every type that has the field and the query selects it on: two union members can both
+    // have `name`, and a query can select it on one of them or on both.
+    return (aliases?.get(keyPath) ?? [segment]).flatMap((name) => {
+      const selectionPath = resolved.selectionPath ? `${resolved.selectionPath}/${name}` : name;
+      const owners = candidates.filter((candidate) => Object.hasOwn(fieldsOf(candidate), name));
+      const selected = owners.filter((owner) =>
+        selectedOn(schema, owner, conditions?.get(selectionPath))
+      );
+      // Conditions naming no type that has the field are from another schema; keep them all.
+      return (selected.length > 0 ? selected : owners).flatMap((owner) =>
+        walk(
+          {
+            type: fieldsOf(owner)[name].type,
+            coordinate: `${owner.name}.${name}`,
+            parent: owner,
+            field: name,
+            selectionPath,
+          },
+          index + 1,
+          keyPath
         )
-    );
+      );
+    });
   };
   return walk({ type: start, selectionPath: '' }, 0, '');
 };
@@ -573,18 +613,21 @@ export const resolveGraphQLFieldUse = (
     return undefined;
   }
   const aliases = aliasesOf(use.aliased);
+  const conditions = conditionsOf(use.conditions);
   const withCoordinate = (path: string) =>
-    resolvePaths(schema, field.type, path, false, aliases).filter(({ coordinate }) => coordinate);
+    resolvePaths(schema, field.type, path, false, aliases, conditions).filter(
+      ({ coordinate }) => coordinate
+    );
   const resolvedRead = use.read.flatMap(withCoordinate);
   // A GraphQL response has only the fields the query selects, so those are what passes along.
   const selected = (use.selected ?? []).flatMap((path) =>
-    resolvePaths(schema, field.type, path, true).flatMap((resolved) =>
+    resolvePaths(schema, field.type, path, true, undefined, conditions).flatMap((resolved) =>
       resolved.coordinate ? [{ path, ...resolved }] : []
     )
   );
   const passedPaths = [...use.copied, ...use.returned];
   const resolvedPassed = passedPaths.flatMap((path) =>
-    resolvePaths(schema, field.type, path, false, aliases).flatMap((resolved) => {
+    resolvePaths(schema, field.type, path, false, aliases, conditions).flatMap((resolved) => {
       const prefix = resolved.selectionPath;
       const under = selected.filter((candidate) => prefix === '' || within(candidate.path, prefix));
       return [...(resolved.coordinate ? [resolved] : []), ...under];
@@ -594,7 +637,7 @@ export const resolveGraphQLFieldUse = (
   const reached =
     use.selected === undefined
       ? passedPaths.flatMap((path) =>
-          resolvePaths(schema, field.type, path, false, aliases).flatMap((resolved) =>
+          resolvePaths(schema, field.type, path, false, aliases, conditions).flatMap((resolved) =>
             [...outputTypesFrom(schema, getNamedType(resolved.type))].filter(
               (name) => !isScalarType(schema.getType(name))
             )
@@ -796,7 +839,8 @@ export const compareGraphQLFields = (
   afterSdl: string,
   rootField: GraphQLRootField,
   fields: readonly string[],
-  aliased?: readonly string[]
+  aliased?: readonly string[],
+  selectedConditions?: readonly string[]
 ): Array<{ field: string; changes: string[] }> => {
   const before = schemaOf(beforeSdl);
   const after = schemaOf(afterSdl);
@@ -805,29 +849,32 @@ export const compareGraphQLFields = (
     return [];
   }
   const aliases = aliasesOf(aliased);
+  const conditions = conditionsOf(selectedConditions);
   const rootChanges = fields.length > 0 ? changesOfType([was.type, is.type], [before, after]) : [];
   return [
     ...(rootChanges.length > 0 ? [{ field: rootField.path, changes: rootChanges }] : []),
     ...fields.flatMap((field) => {
-      const changes = resolvePaths(before, was.type, field, false, aliases).flatMap((previous) => {
-        if (!previous.coordinate || !previous.parent || !previous.field) {
-          return [];
+      const changes = resolvePaths(before, was.type, field, false, aliases, conditions).flatMap(
+        (previous) => {
+          if (!previous.coordinate || !previous.parent || !previous.field) {
+            return [];
+          }
+          const latestParent = after.getType(previous.parent.name);
+          const latest = latestParent ? fieldsOf(latestParent)[previous.field] : undefined;
+          if (!latest) {
+            return ['not in the latest spec'];
+          }
+          const found = changesOfType([previous.type, latest.type], [before, after]);
+          const wasField = fieldsOf(previous.parent)[previous.field];
+          if (
+            deprecationReasonOf(latest) !== undefined &&
+            deprecationReasonOf(wasField) === undefined
+          ) {
+            found.push('deprecated');
+          }
+          return found;
         }
-        const latestParent = after.getType(previous.parent.name);
-        const latest = latestParent ? fieldsOf(latestParent)[previous.field] : undefined;
-        if (!latest) {
-          return ['not in the latest spec'];
-        }
-        const found = changesOfType([previous.type, latest.type], [before, after]);
-        const wasField = fieldsOf(previous.parent)[previous.field];
-        if (
-          deprecationReasonOf(latest) !== undefined &&
-          deprecationReasonOf(wasField) === undefined
-        ) {
-          found.push('deprecated');
-        }
-        return found;
-      });
+      );
       const unique = [...new Set(changes)];
       return unique.length > 0 ? [{ field, changes: unique }] : [];
     }),

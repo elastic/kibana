@@ -81,6 +81,8 @@ export interface RecordedFieldUse {
   readonly values?: readonly string[];
   /** GraphQL only: the arguments each selection of a field sent; left out when none. */
   readonly occurrences?: readonly string[];
+  /** GraphQL only: the type condition each selected field is under, as `path=Type`; left out when none. */
+  readonly conditions?: readonly string[];
 }
 
 export interface RequestedPath {
@@ -549,6 +551,9 @@ export const recordActions = async ({
                     ...(use.values.size > 0 ? { values: sortedList(use.values) } : {}),
                     ...(use.occurrences.size > 0
                       ? { occurrences: sortedList(use.occurrences) }
+                      : {}),
+                    ...(use.conditions.size > 0
+                      ? { conditions: sortedList(use.conditions) }
                       : {}),
                   },
                 ])
