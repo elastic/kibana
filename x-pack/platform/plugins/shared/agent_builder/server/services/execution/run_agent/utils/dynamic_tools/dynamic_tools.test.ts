@@ -184,8 +184,8 @@ describe('DynamicTools', () => {
       expect(skills.prepare.mock.invocationCallOrder[0]).toBeLessThan(
         skills.sync.mock.invocationCallOrder[0]
       );
-      // no attachment changed: their definitions are left as they are
-      expect(attachments.prepare).not.toHaveBeenCalled();
+      // no attachment changed: there is no attachment event to prepare
+      expect(attachments.prepare).toHaveBeenCalledWith([]);
     });
 
     it('syncs the attachments after the skills when only a skill was loaded', async () => {
@@ -201,7 +201,7 @@ describe('DynamicTools', () => {
       );
     });
 
-    it('leaves the skills as they are when only an attachment changed', async () => {
+    it('prepares the attachments, then syncs the skills and the attachments, when only an attachment changed', async () => {
       const { attachments, skills, toolManager, dynamicTools } = setup();
 
       await dynamicTools.announce([attachmentEvent], toolManager);
@@ -211,8 +211,24 @@ describe('DynamicTools', () => {
       expect(attachments.prepare.mock.invocationCallOrder[0]).toBeLessThan(
         attachments.sync.mock.invocationCallOrder[0]
       );
-      expect(skills.prepare).not.toHaveBeenCalled();
-      expect(skills.sync).not.toHaveBeenCalled();
+      // no skill was loaded: there is no skill event to prepare
+      expect(skills.prepare).toHaveBeenCalledWith([]);
+      // every sync is the whole sync, in the one order: the skills, then the attachments
+      expect(skills.sync).toHaveBeenCalledWith(toolManager);
+      expect(skills.sync.mock.invocationCallOrder[0]).toBeLessThan(
+        attachments.sync.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('restores the skills a compaction summary lists before syncing, when only an attachment changed', async () => {
+      const { skills, toolManager, dynamicTools } = setup({ restoredSkillIds: ['skill-1'] });
+
+      await dynamicTools.announce([attachmentEvent], toolManager);
+
+      expect(skills.restore).toHaveBeenCalledWith(['skill-1']);
+      expect(skills.restore.mock.invocationCallOrder[0]).toBeLessThan(
+        skills.sync.mock.invocationCallOrder[0]
+      );
     });
 
     it('syncs the skills before the attachments when a batch produced events of both', async () => {
