@@ -647,6 +647,11 @@ describe('check metadata transforms task', () => {
         reinstallEsAssetsSpy = jest.spyOn(mockPackageClient, 'reinstallEsAssets');
         reinstallEsAssetsSpy.mockResolvedValue([{}, {}]);
         esClient.transform.getTransformStats.mockResponse(buildFailedStatsResponse().body);
+        // a configured remote counts even when disconnected: with `skip_unavailable: false` it still
+        // fails the transform
+        (esClient.cluster.remoteInfo as unknown as jest.Mock).mockResolvedValue({
+          remote_a: { connected: false },
+        });
       });
 
       const expectRestartAttempted = () => {
@@ -755,6 +760,40 @@ describe('check metadata transforms task', () => {
         await runTask();
 
         expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+        expectRestartAttempted();
+      });
+
+      it('should not reinstall a remote source no policy needs when no remote cluster is configured', async () => {
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex, remoteMetadataCurrentIndex],
+          })
+        );
+        (esClient.cluster.remoteInfo as unknown as jest.Mock).mockResolvedValue({});
+
+        const taskResponse = (await runTask()) as RunResult;
+
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+        expect(taskResponse?.state.reinstallAttempts).toEqual(0);
+        expectRestartAttempted();
+      });
+
+      it('should log an error and run the health checks when the remote clusters check fails', async () => {
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex, remoteMetadataCurrentIndex],
+          })
+        );
+        (esClient.cluster.remoteInfo as unknown as jest.Mock).mockRejectedValue(
+          new Error('remote info failed')
+        );
+
+        await runTask();
+
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+        expect(loggingSystemMock.collect(mockEndpointAppContext.logFactory).error).toContainEqual([
+          expect.stringContaining('remote info failed'),
+        ]);
         expectRestartAttempted();
       });
 

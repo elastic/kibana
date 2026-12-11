@@ -33,6 +33,7 @@ import {
 } from '../../../../common/endpoint/constants';
 import { WARNING_TRANSFORM_STATES } from '../../../../common/constants';
 import { wrapErrorIfNeeded } from '../../utils';
+import { hasRemoteClusters } from '../../utils/ccs_utils';
 import { stateSchemaByVersion, emptyState, type LatestTaskStateSchema } from './task_state';
 import { isEndpointPackageV2 } from '../../../../common/endpoint/utils/package_v2';
 
@@ -331,8 +332,9 @@ export class CheckMetadataTransformsTask {
   /**
    * Compares the source of the installed united transform with what Fleet would install today: it
    * only reads remote clusters when an Elastic Defend policy uses a remote Elasticsearch output.
-   * Returns the reason of the mismatch, or `undefined` when the source is as expected or cannot be
-   * checked.
+   * An unneeded remote source only counts while a remote cluster is configured, since the reinstall
+   * fixing it rebuilds the metadata destination indices. Returns the reason of the mismatch, or
+   * `undefined` when the source is as expected or cannot be checked.
    */
   private getUnitedTransformSourceDrift = async (
     esClient: ElasticsearchClient,
@@ -376,6 +378,11 @@ export class CheckMetadataTransformsTask {
         .agentPolicy.isPackageUsingRemoteElasticsearchOutput(FLEET_ENDPOINT_PACKAGE);
 
       if (hasRemoteSource && !shouldReadRemote) {
+        // without remote clusters the remote source resolves to nothing, and a reinstall would only
+        // rebuild the metadata destination indices
+        if (!(await hasRemoteClusters(esClient))) {
+          return undefined;
+        }
         return `transform [${unitedTransformId}] reads remote clusters but no Elastic Defend policy uses a remote Elasticsearch output`;
       }
       if (!hasRemoteSource && shouldReadRemote) {
