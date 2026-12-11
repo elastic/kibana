@@ -13,6 +13,7 @@ import type {
 } from 'axios';
 import axios from 'axios';
 import type { Logger } from '@kbn/core/server';
+import { getAuthModeForAuthTypeId } from '@kbn/connector-specs';
 import type {
   AuthMode,
   AuthContext,
@@ -30,6 +31,7 @@ import { getBeforeRedirectFn } from './before_redirect';
 import { getAxiosAuthStrategy } from './axios_auth_strategies';
 import { recordConnectorAuth } from './connector_metrics';
 import type { AuthStrategyDeps, AxiosAuthStrategy } from './axios_auth_strategies';
+import { createSessionCache } from './single_file_connectors/create_session_cache';
 
 export type ConnectorInfo = Omit<ActionInfo, 'rawAction'>;
 
@@ -137,6 +139,13 @@ const resolveConnectorAuth = (
     logger,
     proxySettings: configurationUtilities.getProxySettings(),
     sslSettings: configurationUtilities.getSSLSettings(),
+    sessionCache:
+      connectorId &&
+      connectorTokenClient &&
+      authMode !== 'per-user' &&
+      getAuthModeForAuthTypeId(authTypeId) !== 'per-user'
+        ? createSessionCache({ connectorId, connectorTokenClient, logger })
+        : undefined,
   };
 
   return { authTypeId, authType, strategy, strategyDeps, authCtx };
