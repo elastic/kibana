@@ -599,6 +599,8 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
 > info
 > You cannot add and remove the same assignee in the same request.
 
+Select the alerts with `ids` or with a `query`. Send exactly one of the two.
+
       */
   setAlertAssignees(props: SetAlertAssigneesProps, kibanaSpace: string = 'default') {
     return supertest
