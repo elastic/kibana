@@ -13,10 +13,15 @@
  */
 export type VisualizationRenderer = 'lens' | 'vega' | 'custom_content' | 'embeddable';
 
-/** The page query and filters a copied panel was shown with. */
+/** The page settings a copied panel was shown with, and the dashboard panel it was copied from. */
 export interface VisualizationContext {
   query?: { expression: string | Record<string, unknown>; language: string };
   filters?: Array<Record<string, unknown>>;
+  /** The dashboard attachment holding the panel the copy was made from. */
+  dashboard_attachment_id?: string;
+  panel_id?: string;
+  controls?: Array<Record<string, unknown>>;
+  esql_variables?: Array<{ key: string; value: string | number | Array<string | number> }>;
 }
 
 interface VisualizationAttachmentDataBase {

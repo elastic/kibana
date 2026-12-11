@@ -61,6 +61,12 @@ export interface ShownAttachmentVersion {
   version: number;
 }
 
+/** The open dashboard and the attachment its panel copies link to, if any. */
+export interface LinkedDashboard {
+  api: DashboardApi;
+  attachmentId?: string;
+}
+
 export interface DashboardAppIntegrationParams {
   agentBuilder: AgentBuilderPluginStart;
   api: DashboardApi;
@@ -72,6 +78,7 @@ export interface DashboardAppIntegrationParams {
   checkSavedDashboardExist: (dashboardId: string) => Promise<boolean>;
   /** Called with the attachment version the open dashboard shows, `undefined` when it shows none. */
   setShownAttachmentVersion: (shown: ShownAttachmentVersion | undefined) => void;
+  setLinkedDashboard: (linked: LinkedDashboard | undefined) => void;
   /**
    * Lookup for the framework-provided `updateOrigin` callback bound to a specific
    * attachment id. Returns `undefined` when the attachment has not been rendered yet
@@ -101,6 +108,7 @@ export const registerDashboardAppIntegration = ({
   draftAttachmentId,
   checkSavedDashboardExist,
   setShownAttachmentVersion,
+  setLinkedDashboard,
   getUpdateOrigin,
 }: DashboardAppIntegrationParams): (() => void) => {
   const chat = createChatAdapter({ agentBuilder, draftAttachmentId, getUpdateOrigin });
@@ -126,6 +134,7 @@ export const registerDashboardAppIntegration = ({
       isNewConversation: !conversationId,
       draftAttachmentId: draftAttachmentId.current,
     });
+    setLinkedDashboard({ api, attachmentId: linkable ? attachmentId : undefined });
     const { attributes: dashboardState } = api.getSerializedState();
     const isShown = dashboardAttachment
       ? await isAttachmentShownInDashboard({
@@ -278,6 +287,7 @@ export const registerDashboardAppIntegration = ({
     integrationSubscription.unsubscribe();
     originSyncSubscription.unsubscribe();
     setShownAttachmentVersion(undefined);
+    setLinkedDashboard(undefined);
     otherDashboardUpdateNotifier.removeAll();
   };
 };

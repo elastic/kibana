@@ -229,6 +229,7 @@ describe('registerDashboardAppIntegration', () => {
       draftAttachmentId,
       checkSavedDashboardExist,
       setShownAttachmentVersion,
+      setLinkedDashboard: jest.fn(),
       getUpdateOrigin,
     });
   };

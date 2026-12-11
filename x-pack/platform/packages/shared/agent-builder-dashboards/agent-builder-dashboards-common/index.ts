@@ -28,6 +28,7 @@ export {
   dashboardStateToAttachmentData,
   attachmentDataToDashboardState,
   panelToVisualizationData,
+  toLegacyVegaPanelId,
 } from './converters';
 
 export {
