@@ -120,7 +120,7 @@ describe('ActivityStatusLine', () => {
   describe('something went wrong', () => {
     it.each([
       { variant: ACTIVITY_LINE_VARIANT.dot, expected: 'Something went wrong.' },
-      { variant: ACTIVITY_LINE_VARIANT.compact, expected: 'Error' },
+      { variant: ACTIVITY_LINE_VARIANT.compact, expected: 'Failed' },
     ])('shows "$expected" at once for the $variant variant', ({ variant, expected }) => {
       renderLine(ACTIVITY_STATUS.somethingWentWrong, variant, ERROR);
 

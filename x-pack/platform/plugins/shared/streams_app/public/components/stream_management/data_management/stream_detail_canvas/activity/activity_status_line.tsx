@@ -25,9 +25,9 @@ export const ACTIVITY_LINE_VARIANT = {
 export type ActivityLineVariant =
   (typeof ACTIVITY_LINE_VARIANT)[keyof typeof ACTIVITY_LINE_VARIANT];
 
-/** The text of Something went wrong on the compact node. Design has not decided it yet. */
-const COMPACT_ERROR_TEXT = i18n.translate('xpack.streams.canvas.activity.compactErrorText', {
-  defaultMessage: 'Error',
+/** The text of Something went wrong on the compact node. */
+const COMPACT_FAILED_TEXT = i18n.translate('xpack.streams.canvas.activity.compactFailedText', {
+  defaultMessage: 'Failed',
 });
 
 const LABELS = {
@@ -96,7 +96,7 @@ export const ActivityStatusLine = ({
 
   if (status === ACTIVITY_STATUS.somethingWentWrong) {
     const text =
-      variant === ACTIVITY_LINE_VARIANT.compact ? COMPACT_ERROR_TEXT : LABELS.somethingWentWrong;
+      variant === ACTIVITY_LINE_VARIANT.compact ? COMPACT_FAILED_TEXT : LABELS.somethingWentWrong;
     const line = (
       <EuiText size="xs" color="danger" data-test-subj={dataTestSubj}>
         {text}
