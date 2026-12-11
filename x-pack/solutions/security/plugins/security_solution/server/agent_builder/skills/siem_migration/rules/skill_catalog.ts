@@ -17,6 +17,12 @@ interface RuleMigrationSkillInfo {
  * Must not import skill or content modules (they import this file).
  */
 export const RULE_MIGRATION_SKILLS = {
+  CREATE: {
+    id: 'automatic-migration-rules-create-migration',
+    description: `Create a new Automatic Rule Migration by showing a card in the chat. In the card the user picks the source SIEM, uploads the rules export and any missing resources, and starts translation.
+
+Use when the user wants to migrate, upload or import rules from another SIEM, or set up a new rule migration. Not for an existing migration: starting, reprocessing, resuming or uploading missing resources to one.`,
+  },
   SUMMARIZE: {
     id: 'automatic-migration-rules-summarize',
     description: `Summarize Automatic Rule Migration progress: list every rule migration with its status and rule counts, or drill into one migration's task progress, translation stats, and missing resources.
@@ -29,7 +35,9 @@ Read-only. Automatic Migration also covers dashboards — this skill handles rul
     id: 'automatic-migration-rules-start-migration',
     description: `Start, reprocess, or resume an Automatic Rule Migration translation run. Mutating.
 
-Resolves the inference endpoint (AI connector), runs a missing-resources pre-flight check before a fresh start, and picks the right request body (START vs REPROCESS vs RESUME) from the rule migration state.`,
+Resolves the inference endpoint (AI connector), runs a missing-resources pre-flight check before a fresh start, and picks the right request body (START vs REPROCESS vs RESUME) from the rule migration state.
+
+For a migration that already exists. To create a new migration, use automatic-migration-rules-create-migration.`,
   },
   STOP: {
     id: 'automatic-migration-rules-stop-migration',

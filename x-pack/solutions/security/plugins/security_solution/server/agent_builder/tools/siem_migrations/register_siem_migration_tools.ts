@@ -22,6 +22,7 @@ import { deleteRuleMigrationTool } from './rules/delete_rule_migration_tool';
 import { updateTranslatedRuleTool } from './rules/update_translated_rule_tool';
 
 import { installMigrationRulesTool } from './rules/install_migration_rules_tool';
+import { showCreateRuleMigrationCardTool } from './rules/show_create_rule_migration_card_tool';
 
 export const registerSiemMigrationTools = (
   agentBuilder: AgentBuilderPluginSetup,
@@ -45,4 +46,7 @@ export const registerSiemMigrationTools = (
   agentBuilder.tools.register(deleteRuleMigrationTool(core, logger, productFeaturesService));
   agentBuilder.tools.register(updateTranslatedRuleTool(core, logger, productFeaturesService));
   agentBuilder.tools.register(installMigrationRulesTool(core, logger, productFeaturesService));
+  agentBuilder.tools.register(
+    showCreateRuleMigrationCardTool(core, logger, productFeaturesService)
+  );
 };

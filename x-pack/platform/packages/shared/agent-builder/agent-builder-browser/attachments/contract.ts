@@ -60,6 +60,13 @@ export interface CanvasRenderCallbacks {
   /** Close the canvas (expanded flyout view) */
   closeCanvas: () => void;
   /**
+   * Sends a message to the agent as the user, in the conversation this canvas belongs to, exactly
+   * as if it was typed in the input: it is shown in the conversation and starts an agent round.
+   * Use it to hand the conversation back to the agent after a canvas action finished.
+   * Undefined in hosts without a conversation input.
+   */
+  sendMessage?: (message: string) => void;
+  /**
    * Optional callback for externally-controlled inline preview state.
    * Use to mark an attachment as currently previewed outside canvas.
    */

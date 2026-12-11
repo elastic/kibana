@@ -768,6 +768,7 @@ export enum SecurityAgentBuilderAttachments {
   rule = 'security.rule',
   rulePreview = 'security.rule.preview',
   ruleMigrationItems = 'security.siem_migration.rule_migration_items',
+  createRuleMigration = 'security.siem_migration.create_rule_migration',
 }
 
 export const SECURITY_RULE_ATTACHMENT_ID = 'ai-rule-creation';

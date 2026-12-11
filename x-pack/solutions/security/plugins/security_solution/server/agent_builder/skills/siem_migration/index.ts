@@ -12,3 +12,4 @@ export { automaticMigrationRulesUpdateMigrationSkill } from './automatic_migrati
 export { automaticMigrationRulesDeleteMigrationSkill } from './automatic_migration_rules_delete_migration_skill';
 export { automaticMigrationRulesUpdateTranslatedRuleSkill } from './automatic_migration_rules_update_translated_rule_skill';
 export { automaticMigrationRulesInstallRulesSkill } from './automatic_migration_rules_install_rules_skill';
+export { automaticMigrationRulesCreateMigrationSkill } from './automatic_migration_rules_create_migration_skill';

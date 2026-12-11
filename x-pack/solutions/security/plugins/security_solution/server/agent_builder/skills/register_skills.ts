@@ -32,6 +32,7 @@ import {
   automaticMigrationRulesDeleteMigrationSkill,
   automaticMigrationRulesUpdateTranslatedRuleSkill,
   automaticMigrationRulesInstallRulesSkill,
+  automaticMigrationRulesCreateMigrationSkill,
 } from './siem_migration';
 import { entityAnalyticsLeadsSkill } from './entity_analytics_leads';
 import { createRecommendPrebuiltRulesSkill } from './recommend_prebuilt_rules';
@@ -115,6 +116,7 @@ export const registerSkills = async ({
     !experimentalFeatures.siemMigrationsDisabled &&
     experimentalFeatures.siemRuleMigrationsAgentBuilderEnabled
   ) {
+    await agentBuilder.skills.register(automaticMigrationRulesCreateMigrationSkill);
     await agentBuilder.skills.register(automaticMigrationRulesSummarizeSkill);
     await agentBuilder.skills.register(automaticMigrationRulesStartMigrationSkill);
     await agentBuilder.skills.register(automaticMigrationRulesStopMigrationSkill);

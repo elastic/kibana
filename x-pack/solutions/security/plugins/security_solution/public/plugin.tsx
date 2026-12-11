@@ -98,6 +98,7 @@ import {
   registerRuleAttachment,
   registerRulePreviewAttachment,
   registerSiemMigrationRuleItemsAttachment,
+  registerCreateRuleMigrationAttachment,
   registerInvestigationTimelineAttachment,
   registerInvestigationIocsAttachment,
 } from './agent_builder/attachment_types';
@@ -404,6 +405,17 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
 
       registerAttachmentUiDefinitions({ attachments: plugins.agentBuilder.attachments });
       registerSiemMigrationRuleItemsAttachment(plugins.agentBuilder.attachments);
+      if (
+        !this.experimentalFeatures.siemMigrationsDisabled &&
+        this.experimentalFeatures.siemRuleMigrationsAgentBuilderEnabled
+      ) {
+        registerCreateRuleMigrationAttachment({
+          attachments: plugins.agentBuilder.attachments,
+          docLinks: core.docLinks,
+          resolveSecurityCanvasContext: () =>
+            this.getSecurityCanvasContext(core, plugins as StartPluginsDependencies),
+        });
+      }
       this.registerFlyoutGroupedAttachments(core, plugins);
       registerAttackDiscoveryAttachment({
         attachments: plugins.agentBuilder.attachments,

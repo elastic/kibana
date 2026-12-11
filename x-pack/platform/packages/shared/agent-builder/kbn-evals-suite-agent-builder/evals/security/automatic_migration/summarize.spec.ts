@@ -31,7 +31,7 @@ rule migrations exist.`,
                 output: {
                   expected: `There are currently no rule migrations available.
 The tool returned total: 0 and an empty migrations list.
-You can start a new migration from LaunchPad → Manage Automatic Migrations.`,
+I can show you a card to create a new migration right here, or you can use LaunchPad → Manage Automatic Migrations.`,
                 },
                 metadata: {
                   query_intent: 'Rule Migration Overview',
@@ -46,7 +46,7 @@ You can start a new migration from LaunchPad → Manage Automatic Migrations.`,
                 output: {
                   expected: `There are currently no rule migrations available.
 The tool get_all_rule_migration_stats returned total: 0 with an empty list.
-You can create a migration from LaunchPad → Manage Automatic Migrations.`,
+I can show you a card to create a new migration right here, or you can use LaunchPad → Manage Automatic Migrations.`,
                 },
                 metadata: {
                   query_intent: 'Rule Migration Overview',
