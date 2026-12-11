@@ -519,7 +519,10 @@ describe('Workflow routes', () => {
   describe('GET:/internal/workflows/{id}/access_control/_profiles', () => {
     const key = 'GET:/internal/workflows/{id}/access_control/_profiles';
     const createRequest = (authzResult: Record<string, boolean> = defaultAuthzResult) => {
-      const request = httpServerMock.createKibanaRequest({ params: { id: 'wf-1' } });
+      const request = httpServerMock.createKibanaRequest({
+        params: { id: 'wf-1' },
+        spaceId: asSpaceId('default-space'),
+      });
       Object.defineProperty(request, 'authzResult', { value: authzResult });
       return request;
     };
@@ -943,7 +946,10 @@ describe('Workflow routes', () => {
 
     it('should reject cloning a managed workflow without managed workflow read privilege', async () => {
       mockApi.getWorkflow.mockResolvedValue({ id: 'managed-wf', managed: true });
-      const request = httpServerMock.createKibanaRequest({ params: { id: 'managed-wf' } });
+      const request = httpServerMock.createKibanaRequest({
+        params: { id: 'managed-wf' },
+        spaceId: asSpaceId('default-space'),
+      });
       (request as any).authzResult = {
         [WorkflowsManagementApiActions.read]: true,
         [WorkflowsManagementApiActions.create]: true,
@@ -965,7 +971,10 @@ describe('Workflow routes', () => {
       const cloned = { id: 'wf-2', managed: false };
       mockApi.getWorkflow.mockResolvedValue(wf);
       mockApi.cloneWorkflow.mockResolvedValue(cloned);
-      const request = httpServerMock.createKibanaRequest({ params: { id: 'managed-wf' } });
+      const request = httpServerMock.createKibanaRequest({
+        params: { id: 'managed-wf' },
+        spaceId: asSpaceId('default-space'),
+      });
       const response = mockResponse();
       const context = createLicensingContext() as any;
 
