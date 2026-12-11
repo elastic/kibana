@@ -180,12 +180,17 @@ export const totalCostUsd = ({
 /**
  * The cost of each stage and of both, lower is better, so a run that costs more shows as worse.
  * The tokens, and what dreaming wrote, are in the metadata of the stage they belong to.
+ *
+ * Each stage is named for who owns it. Dreaming is the memory's own spend. Answering is the Agent
+ * Builder agent's round, so its prompt, tools and loop are the harness's, and the recall results it
+ * reads are the memory's part of it, which are in its input tokens and not separated from them.
  */
 export const createCostEvaluators = (): DreamingEventsEvaluator[] => [
   createCostEvaluator({
     name: DREAMING_EVENTS_DREAMING_COST_EVALUATOR,
     pick: (output) => output.dreamingSpend?.costUsd,
     details: (output) => ({
+      component: 'memory',
       ...(output.dreamingSpend ? stageDetails(output.dreamingSpend) : {}),
       ...knowledgeDetails(output),
       dreamingDurationMs: output.dreamingDurationMs,
@@ -195,6 +200,7 @@ export const createCostEvaluators = (): DreamingEventsEvaluator[] => [
     name: DREAMING_EVENTS_ANSWERING_COST_EVALUATOR,
     pick: (output) => output.answeringSpend?.costUsd,
     details: ({ answeringSpend, answeringCalls, traceId }) => ({
+      component: 'agent_builder',
       ...(answeringSpend ? stageDetails(answeringSpend) : {}),
       ...answeringCalls,
       traceId,

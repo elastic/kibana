@@ -61,6 +61,6 @@ export const DREAMING_EVENTS_QUESTION_IDS = [
 ] as const;
 export const DREAMING_EVENTS_DATASET_NAME = 'context-engine-memory: longmemeval-dreaming-events-v1';
 export const DREAMING_EVENTS_SUITE_VERSION = 'longmemeval-dreaming-events-suite-v1';
-export const DREAMING_EVENTS_DREAMING_COST_EVALUATOR = 'dreaming-cost-usd';
-export const DREAMING_EVENTS_ANSWERING_COST_EVALUATOR = 'answering-cost-usd';
+export const DREAMING_EVENTS_DREAMING_COST_EVALUATOR = 'memory-dreaming-cost-usd';
+export const DREAMING_EVENTS_ANSWERING_COST_EVALUATOR = 'agent-builder-answering-cost-usd';
 export const DREAMING_EVENTS_TOTAL_COST_EVALUATOR = 'total-cost-usd';

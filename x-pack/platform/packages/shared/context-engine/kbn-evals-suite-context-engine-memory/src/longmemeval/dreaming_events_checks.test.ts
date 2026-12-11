@@ -17,8 +17,8 @@ const okOutput = (overrides: Partial<DreamingEventsOutput> = {}): DreamingEvents
 
 const NAMES = [
   'longmemeval-answer-accuracy',
-  'dreaming-cost-usd',
-  'answering-cost-usd',
+  'memory-dreaming-cost-usd',
+  'agent-builder-answering-cost-usd',
   'total-cost-usd',
 ];
 
@@ -107,7 +107,7 @@ describe('assessDreamingRun', () => {
 
     expect(result.problems).toEqual([
       'q2: longmemeval-answer-accuracy score not found in the score store',
-      'q2: answering-cost-usd score not found in the score store',
+      'q2: agent-builder-answering-cost-usd score not found in the score store',
     ]);
     expect(result.persistedScored).toBe(6);
   });

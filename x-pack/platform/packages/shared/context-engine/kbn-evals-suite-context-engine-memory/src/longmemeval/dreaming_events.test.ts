@@ -165,21 +165,24 @@ describe('cost evaluators', () => {
     const evaluators = createCostEvaluators();
 
     expect(evaluators.map(({ name }) => name)).toEqual([
-      'dreaming-cost-usd',
-      'answering-cost-usd',
+      'memory-dreaming-cost-usd',
+      'agent-builder-answering-cost-usd',
       'total-cost-usd',
     ]);
     expect(evaluators.every(({ direction }) => direction === 'minimize')).toBe(true);
-    expect((await evaluateWith(byName('dreaming-cost-usd'), withSpend)).score).toBe(1.05);
-    expect((await evaluateWith(byName('answering-cost-usd'), withSpend)).score).toBe(0.37);
+    expect((await evaluateWith(byName('memory-dreaming-cost-usd'), withSpend)).score).toBe(1.05);
+    expect((await evaluateWith(byName('agent-builder-answering-cost-usd'), withSpend)).score).toBe(
+      0.37
+    );
     expect((await evaluateWith(byName('total-cost-usd'), withSpend)).score).toBeCloseTo(1.42, 4);
   });
 
   it('keeps the tokens, and what dreaming wrote, in the metadata of the stage', async () => {
-    const dreaming = await evaluateWith(byName('dreaming-cost-usd'), withSpend);
-    const answering = await evaluateWith(byName('answering-cost-usd'), withSpend);
+    const dreaming = await evaluateWith(byName('memory-dreaming-cost-usd'), withSpend);
+    const answering = await evaluateWith(byName('agent-builder-answering-cost-usd'), withSpend);
 
     expect(dreaming.metadata).toEqual({
+      component: 'memory',
       inputTokens: 164_641,
       outputTokens: 14_683,
       cachedTokens: 0,
@@ -191,6 +194,7 @@ describe('cost evaluators', () => {
       dreamingDurationMs: 90_000,
     });
     expect(answering.metadata).toMatchObject({
+      component: 'agent_builder',
       inputTokens: 81_482,
       outputTokens: 209,
       llmCalls: 2,
@@ -207,7 +211,7 @@ describe('cost evaluators', () => {
 
   it('leaves the current year share out when the history has the current year, as it cannot tell', async () => {
     const result = await evaluateWith(
-      byName('dreaming-cost-usd'),
+      byName('memory-dreaming-cost-usd'),
       okOutput({ historyYears: ['2026'], dreamingSpend: spend() })
     );
 
@@ -216,7 +220,7 @@ describe('cost evaluators', () => {
 
   it('has no dated share for knowledge that is empty', async () => {
     const result = await evaluateWith(
-      byName('dreaming-cost-usd'),
+      byName('memory-dreaming-cost-usd'),
       okOutput({ knowledge: [], dreamingSpend: spend() })
     );
 
@@ -238,17 +242,19 @@ describe('cost evaluators', () => {
       score: null,
       label: 'unavailable',
     });
-    expect(await evaluateWith(byName('dreaming-cost-usd'), unpriced)).toMatchObject({
+    expect(await evaluateWith(byName('memory-dreaming-cost-usd'), unpriced)).toMatchObject({
       score: null,
       label: 'unavailable',
       metadata: { unpricedTokens: 1_100 },
     });
-    expect((await evaluateWith(byName('answering-cost-usd'), unpriced)).score).toBe(0.5);
+    expect((await evaluateWith(byName('agent-builder-answering-cost-usd'), unpriced)).score).toBe(
+      0.5
+    );
   });
 
   it('is unavailable for a failed task', async () => {
     expect(
-      await evaluateWith(byName('dreaming-cost-usd'), {
+      await evaluateWith(byName('memory-dreaming-cost-usd'), {
         finalResponse: null,
         taskStatus: 'error',
         dreamingSpend: spend(),
@@ -261,6 +267,10 @@ describe('createDreamingEventsEvaluators', () => {
   it('has the three cost evaluators, each by a different name', () => {
     const names = createDreamingEventsEvaluators().map(({ name }) => name);
 
-    expect(names).toEqual(['dreaming-cost-usd', 'answering-cost-usd', 'total-cost-usd']);
+    expect(names).toEqual([
+      'memory-dreaming-cost-usd',
+      'agent-builder-answering-cost-usd',
+      'total-cost-usd',
+    ]);
   });
 });
