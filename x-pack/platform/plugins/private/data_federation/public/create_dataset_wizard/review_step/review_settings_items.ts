@@ -14,12 +14,9 @@ import { getManagedSettingKeys } from '../dataset_form_initial_values';
 import { getFormatDisplayLabel } from '../define_step/fields/format_select';
 import { getErrorModeDisplayLabel } from '../options_step/all_types/fields/error_mode_select';
 import {
-  DELIMITER_FIELD_ID,
-  getCsvTsvFieldDefinition,
   getCsvTsvFieldDefinitions,
   getFieldLabel,
   getFieldValueLabel,
-  MODE_FIELD_ID,
 } from '../options_step/csv_tsv/csv_tsv_field_definitions';
 
 type SettingValue = NonNullable<DatasetSettings[keyof DatasetSettings]>;
@@ -91,14 +88,20 @@ const getReviewedSettingsByStep = (
   };
 };
 
-/** Values read the same as the option picked in the form. */
+/**
+ * Values read the same as the option picked in the form. A field definition's value reads as
+ * its option's label, or as the value itself when no option has a label for it.
+ */
 const getValueLabelGetters = (
   format: DatasetFormatFormValue
 ): Partial<Record<string, (value: string) => string>> => ({
+  ...Object.fromEntries(
+    getCsvTsvFieldDefinitions(format).map((definition) => [
+      definition.id,
+      (value: string) => getFieldValueLabel(definition, value),
+    ])
+  ),
   format: getFormatDisplayLabel,
-  delimiter: (value) =>
-    getFieldValueLabel(getCsvTsvFieldDefinition(format, DELIMITER_FIELD_ID), value),
-  mode: (value) => getFieldValueLabel(getCsvTsvFieldDefinition(format, MODE_FIELD_ID), value),
   partition_detection: getPartitionDetectionDisplayLabel,
   error_mode: getErrorModeDisplayLabel,
   schema_resolution: getSchemaResolutionDisplayLabel,
