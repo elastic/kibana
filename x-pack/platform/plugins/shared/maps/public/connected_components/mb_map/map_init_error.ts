@@ -7,24 +7,16 @@
 
 import { i18n } from '@kbn/i18n';
 
-// maplibre-gl reports a missing WebGL context as a "GPUInitializationError" ("WebGL2 is required ...")
-// or, in older versions, as "Failed to initialize WebGL" followed by a JSON blob of context details.
-const WEBGL_ERROR_REGEX = /webgl/i;
-
-export function isWebGlError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') {
-    return false;
-  }
-  const { name, message } = error as { name?: unknown; message?: unknown };
-  return (
-    name === 'GPUInitializationError' ||
-    (typeof message === 'string' && WEBGL_ERROR_REGEX.test(message))
-  );
-}
-
-export function isWebGl2Available(): boolean {
+// Requests the context with the attributes maplibre-gl uses, so this check and the real map agree.
+export function isWebGl2Available(preserveDrawingBuffer: boolean): boolean {
   try {
-    const gl = document.createElement('canvas').getContext('webgl2');
+    const gl = document.createElement('canvas').getContext('webgl2', {
+      alpha: true,
+      depth: true,
+      stencil: true,
+      premultipliedAlpha: true,
+      preserveDrawingBuffer,
+    });
     if (!gl) {
       return false;
     }
@@ -41,11 +33,4 @@ export function getWebGlUnavailableMessage(): string {
     defaultMessage:
       'Maps requires WebGL, which is not available in your browser. Enable WebGL and hardware acceleration in your browser settings, then reload the page.',
   });
-}
-
-export function getMapInitErrorMessage(error: unknown): string {
-  if (isWebGlError(error)) {
-    return getWebGlUnavailableMessage();
-  }
-  return error instanceof Error ? error.message : String(error);
 }

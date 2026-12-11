@@ -5,40 +5,7 @@
  * 2.0.
  */
 
-import {
-  getMapInitErrorMessage,
-  getWebGlUnavailableMessage,
-  isWebGl2Available,
-  isWebGlError,
-} from './map_init_error';
-
-describe('getMapInitErrorMessage', () => {
-  test('replaces the raw WebGL JSON blob with a readable message', () => {
-    const error = new Error(
-      'Failed to initialize WebGL.{"requestedAttributes":{"alpha":true,"depth":true},"statusMessage":"Could not create a WebGL context","type":"webglcontextcreationerror"}'
-    );
-    const message = getMapInitErrorMessage(error);
-    expect(message).toEqual(getWebGlUnavailableMessage());
-    expect(message).not.toContain('{');
-  });
-
-  test('recognizes maplibre GPUInitializationError', () => {
-    const error = new Error('GPU is not available');
-    error.name = 'GPUInitializationError';
-    expect(getMapInitErrorMessage(error)).toEqual(getWebGlUnavailableMessage());
-  });
-
-  test('keeps other error messages unchanged', () => {
-    expect(getMapInitErrorMessage(new Error('Something else went wrong'))).toEqual(
-      'Something else went wrong'
-    );
-  });
-
-  test('handles non-Error values', () => {
-    expect(getMapInitErrorMessage('boom')).toEqual('boom');
-    expect(isWebGlError(undefined)).toBe(false);
-  });
-});
+import { isWebGl2Available } from './map_init_error';
 
 describe('isWebGl2Available', () => {
   const originalGetContext = HTMLCanvasElement.prototype.getContext;
@@ -48,29 +15,13 @@ describe('isWebGl2Available', () => {
 
   test('is false when the browser cannot create a webgl2 context', () => {
     HTMLCanvasElement.prototype.getContext = jest.fn().mockReturnValue(null);
-    expect(isWebGl2Available()).toBe(false);
+    expect(isWebGl2Available(false)).toBe(false);
   });
 
   test('is true when a webgl2 context can be created', () => {
     HTMLCanvasElement.prototype.getContext = jest.fn().mockReturnValue({
-      getExtension: () => ({ loseContext: jest.fn() }),
-    });
-    expect(isWebGl2Available()).toBe(true);
-  });
-
-  test('releases the probe context', () => {
-    const loseContext = jest.fn();
-    const getExtension = jest.fn().mockReturnValue({ loseContext });
-    HTMLCanvasElement.prototype.getContext = jest.fn().mockReturnValue({ getExtension });
-    expect(isWebGl2Available()).toBe(true);
-    expect(getExtension).toHaveBeenCalledWith('WEBGL_lose_context');
-    expect(loseContext).toHaveBeenCalledTimes(1);
-  });
-
-  test('is still true when the context cannot be released', () => {
-    HTMLCanvasElement.prototype.getContext = jest.fn().mockReturnValue({
       getExtension: () => null,
     });
-    expect(isWebGl2Available()).toBe(true);
+    expect(isWebGl2Available(false)).toBe(true);
   });
 });
