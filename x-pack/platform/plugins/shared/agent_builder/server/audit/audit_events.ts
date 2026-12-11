@@ -243,7 +243,6 @@ export function conversationAuditEvent({
 }
 
 const MCP_TOOL_CALL_ERROR_CODE = 'tool_error';
-const MAX_ERROR_MESSAGE_LENGTH = 1024;
 const NANOSECONDS_PER_MILLISECOND = 1_000_000;
 
 export interface McpToolCallAuditEventParams {
@@ -254,8 +253,6 @@ export interface McpToolCallAuditEventParams {
   durationMs: number;
   /** `unknown` when the client closed the request before the result of the call was known. */
   outcome: AUDIT_OUTCOME | `${AUDIT_OUTCOME}`;
-  /** Why the call failed. */
-  errorMessage?: string;
 }
 
 export interface McpToolCallAuditEvent extends AuditEvent {
@@ -274,7 +271,6 @@ export function mcpToolCallAuditEvent({
   userAgent,
   durationMs,
   outcome,
-  errorMessage,
 }: McpToolCallAuditEventParams): McpToolCallAuditEvent {
   const action = AgentBuilderAuditAction.MCP_TOOL_CALL;
   const doc = toolId ? `tool [id=${toolId}]` : 'a tool';
@@ -296,14 +292,8 @@ export function mcpToolCallAuditEvent({
       outcome,
       duration: Math.round(durationMs * NANOSECONDS_PER_MILLISECOND),
     },
-    ...(outcome === AUDIT_OUTCOME.FAILURE
-      ? {
-          error: {
-            code: MCP_TOOL_CALL_ERROR_CODE,
-            message: errorMessage?.slice(0, MAX_ERROR_MESSAGE_LENGTH),
-          },
-        }
-      : {}),
+    // The reason of a failure can quote the arguments of the call, so only its code is logged.
+    ...(outcome === AUDIT_OUTCOME.FAILURE ? { error: { code: MCP_TOOL_CALL_ERROR_CODE } } : {}),
     mcp: { method: { name: MCP_TOOL_CALL_METHOD } },
     ...(toolId ? { gen_ai: { tool: { name: toolId } } } : {}),
     ...(userAgent ? { user_agent: { original: userAgent } } : {}),

@@ -86,7 +86,8 @@ function hashSensitiveAttributes(attributes: Record<string, unknown>): Record<st
 /**
  * Replaces real `user.id` with SemConv `user.hash` and strips `user.name`,
  * `user.email`, `user.full_name`, the API key and the user agent when
- * user-identity attributes are disabled.
+ * user-identity attributes are disabled. A user without an id, such as the
+ * owner of an API key who has no profile, is hashed by username instead.
  */
 function anonymizeUserData(attributes: Record<string, unknown>): Record<string, unknown> {
   const {
@@ -99,9 +100,9 @@ function anonymizeUserData(attributes: Record<string, unknown>): Record<string, 
     ...result
   } = attributes;
 
-  const userId = result[UserAttributes.UserId];
-  if (userId != null) {
-    result[UserAttributes.UserHash] = toHashedId(String(userId));
+  const hashedIdentity = result[UserAttributes.UserId] ?? _userName;
+  if (hashedIdentity != null) {
+    result[UserAttributes.UserHash] = toHashedId(String(hashedIdentity));
     delete result[UserAttributes.UserId];
   }
 

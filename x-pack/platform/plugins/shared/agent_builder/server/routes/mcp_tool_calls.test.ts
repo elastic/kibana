@@ -103,7 +103,10 @@ describe('MCP route — tool calls', () => {
       body,
     });
 
-  const handle = async (request: KibanaRequest): Promise<IKibanaResponse> => {
+  const handle = async (
+    request: KibanaRequest,
+    responseFactory: typeof kibanaResponseFactory = kibanaResponseFactory
+  ): Promise<IKibanaResponse> => {
     const handlerContext = {
       core: Promise.resolve({
         uiSettings: { client: { get: jest.fn(async (id: string) => settings[id] ?? false) } },
@@ -113,7 +116,7 @@ describe('MCP route — tool calls', () => {
     return await postHandler(
       handlerContext as unknown as Parameters<RequestHandler>[0],
       request,
-      kibanaResponseFactory
+      responseFactory
     );
   };
 
@@ -130,22 +133,58 @@ describe('MCP route — tool calls', () => {
   const callTool = (name: string, args?: Record<string, unknown>) =>
     callMcp(toolCallBody(name, args));
 
+  /** A tool call request whose client can close it. */
+  const createClosableRequest = () => {
+    const aborted$ = new Subject<void>();
+    const request = createRequest(toolCallBody(BUILTIN_TOOL_MCP_NAME));
+    Object.defineProperty(request, 'events', { value: { aborted$, completed$: aborted$ } });
+
+    return { request, closeRequest: () => aborted$.next() };
+  };
+
   /** Calls a tool that runs forever, and resolves once it runs with the means to close the request. */
   const callToolThatNeverReturns = async () => {
-    const aborted$ = new Subject<void>();
     const toolStarted = new Promise<void>((resolve) => {
       execute.mockImplementation(() => {
         resolve();
         return new Promise(() => {});
       });
     });
-    const request = createRequest(toolCallBody(BUILTIN_TOOL_MCP_NAME));
-    Object.defineProperty(request, 'events', { value: { aborted$, completed$: aborted$ } });
+    const { request, closeRequest } = createClosableRequest();
 
     const pendingResponse = handle(request);
     await toolStarted;
 
-    return { request, pendingResponse, closeRequest: () => aborted$.next() };
+    return { request, pendingResponse, closeRequest };
+  };
+
+  /**
+   * Calls a tool and resolves once its result is known, while the route still waits for the
+   * caller of the call to be resolved.
+   */
+  const callToolAndHoldCallerLookup = async () => {
+    let finishCallerLookup = () => {};
+    coreStart.userProfile.bulkGet.mockReturnValue(
+      new Promise((resolve) => {
+        finishCallerLookup = () => resolve([]);
+      })
+    );
+    const { request, closeRequest } = createClosableRequest();
+    let markAnswered = () => {};
+    const answered = new Promise<void>((resolve) => {
+      markAnswered = resolve;
+    });
+    const pendingResponse = handle(request, {
+      ...kibanaResponseFactory,
+      ok: (options) => {
+        markAnswered();
+        return kibanaResponseFactory.ok(options);
+      },
+    });
+    await answered;
+    await new Promise((resolve) => setImmediate(resolve));
+
+    return { request, pendingResponse, closeRequest, finishCallerLookup };
   };
 
   const getSpans = async (): Promise<ReadableSpan[]> => {
@@ -314,17 +353,18 @@ describe('MCP route — tool calls', () => {
       const rootSpan = findSpan(spans, 'tools/call custom');
       expect(rootSpan.attributes[GenAISemanticConventions.GenAIToolName]).toBe('custom');
       expect(rootSpan.attributes[UserAttributes.UserHash]).toBe(toHashedId(USER_PROFILE_UID));
-      expect(Object.keys(rootSpan.attributes)).toEqual(
-        expect.not.arrayContaining([
-          UserAttributes.UserId,
-          UserAttributes.UserName,
-          UserAttributes.UserEmail,
-          UserAttributes.UserFullName,
-          API_KEY_ID_ATTR,
-          API_KEY_NAME_ATTR,
-          USER_AGENT_ORIGINAL_ATTR,
-        ])
-      );
+      const recordedAttributes = Object.keys(rootSpan.attributes);
+      for (const userDataAttribute of [
+        UserAttributes.UserId,
+        UserAttributes.UserName,
+        UserAttributes.UserEmail,
+        UserAttributes.UserFullName,
+        API_KEY_ID_ATTR,
+        API_KEY_NAME_ATTR,
+        USER_AGENT_ORIGINAL_ATTR,
+      ]) {
+        expect(recordedAttributes).not.toContain(userDataAttribute);
+      }
     });
 
     it('names the span after the tool id rather than the MCP name of the tool', async () => {
@@ -454,7 +494,6 @@ describe('MCP route — tool calls', () => {
         userAgent: USER_AGENT,
         durationMs: expect.any(Number),
         outcome: 'success',
-        errorMessage: undefined,
       });
     });
 
@@ -470,29 +509,27 @@ describe('MCP route — tool calls', () => {
       );
     });
 
-    it('logs a failure with its reason when the tool returns only error results', async () => {
+    it('logs a failure when the tool returns only error results', async () => {
       execute.mockResolvedValue({ results: errorResults });
 
       await callTool(BUILTIN_TOOL_MCP_NAME);
 
-      expect(logMcpToolCall).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          toolId: BUILTIN_TOOL_ID,
-          outcome: 'failure',
-          errorMessage: 'index not found',
-        })
-      );
+      expect(logMcpToolCall).toHaveBeenCalledWith(expect.anything(), {
+        toolId: BUILTIN_TOOL_ID,
+        userAgent: USER_AGENT,
+        durationMs: expect.any(Number),
+        outcome: 'failure',
+      });
     });
 
-    it('logs a failure with its reason when the tool throws', async () => {
+    it('logs a failure when the tool throws', async () => {
       execute.mockRejectedValue(new Error('boom'));
 
       await callTool(BUILTIN_TOOL_MCP_NAME);
 
       expect(logMcpToolCall).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ outcome: 'failure', errorMessage: 'boom' })
+        expect.objectContaining({ toolId: BUILTIN_TOOL_ID, outcome: 'failure' })
       );
     });
 
@@ -502,11 +539,7 @@ describe('MCP route — tool calls', () => {
       expect(execute).not.toHaveBeenCalled();
       expect(logMcpToolCall).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({
-          toolId: BUILTIN_TOOL_ID,
-          outcome: 'failure',
-          errorMessage: expect.stringContaining('Input validation error'),
-        })
+        expect.objectContaining({ toolId: BUILTIN_TOOL_ID, outcome: 'failure' })
       );
     });
 
@@ -525,11 +558,7 @@ describe('MCP route — tool calls', () => {
 
       expect(logMcpToolCall).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({
-          toolId: BUILTIN_TOOL_ID,
-          outcome: 'failure',
-          errorMessage: expect.stringContaining('406'),
-        })
+        expect.objectContaining({ toolId: BUILTIN_TOOL_ID, outcome: 'failure' })
       );
     });
 
@@ -542,11 +571,7 @@ describe('MCP route — tool calls', () => {
       expect(logMcpToolCall).toHaveBeenCalledTimes(1);
       expect(logMcpToolCall).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({
-          toolId: undefined,
-          outcome: 'failure',
-          errorMessage: 'registry unavailable',
-        })
+        expect.objectContaining({ toolId: undefined, outcome: 'failure' })
       );
     });
 
@@ -562,6 +587,23 @@ describe('MCP route — tool calls', () => {
         request,
         expect.objectContaining({ toolId: BUILTIN_TOOL_ID, outcome: 'unknown' })
       );
+    });
+
+    it('logs a success when the client closes the request once the result is known', async () => {
+      const { request, pendingResponse, closeRequest, finishCallerLookup } =
+        await callToolAndHoldCallerLookup();
+
+      closeRequest();
+      finishCallerLookup();
+      const response = await pendingResponse;
+
+      expect(response.status).toBe(200);
+      expect(logMcpToolCall).toHaveBeenCalledWith(
+        request,
+        expect.objectContaining({ toolId: BUILTIN_TOOL_ID, outcome: 'success' })
+      );
+      const rootSpan = findSpan(await getSpans(), `tools/call ${BUILTIN_TOOL_ID}`);
+      expect(rootSpan.status.code).not.toBe(SpanStatusCode.ERROR);
     });
 
     it('does not log requests other than tool calls', async () => {

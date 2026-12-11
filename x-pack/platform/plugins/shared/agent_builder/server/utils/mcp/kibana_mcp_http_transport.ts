@@ -315,7 +315,11 @@ export class KibanaMcpHttpTransport implements Transport {
 
       if (isJSONRPCResponse(message) || isJSONRPCError(message)) {
         this._logger.debug(`Processing response for request ${String(requestId)}`);
-        this._onResponse?.(message);
+        try {
+          this._onResponse?.(message);
+        } catch (error) {
+          this._logger.error(`Response observer failed: ${error.message}`);
+        }
         this._requestResponseMap.set(requestId, message);
         const relatedIds = Array.from(this._requestToStreamMapping.entries())
           .filter(([_, sid]) => this._streamMapping.get(sid) === responseFactory)

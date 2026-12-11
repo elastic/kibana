@@ -47,7 +47,13 @@ export const loadMcpToolCallCaller = async ({
   privacySettings: TracingPrivacySettings;
   logger: Logger;
 }): Promise<McpToolCallCaller> => {
+  // Known without a lookup, so kept when the user cannot be resolved.
+  const caller: McpToolCallCaller = { userAgent: getUserAgent(request) };
   try {
+    const { id: apiKeyId, name: apiKeyName } =
+      security.authc.getCurrentUser(request)?.api_key ?? {};
+    Object.assign(caller, { apiKeyId, apiKeyName });
+
     const { id: userId, username } = await getUserFromRequest({ request, security, esClient });
     const { email, fullName } = await loadTracedUserProfile({
       userId,
@@ -55,22 +61,12 @@ export const loadMcpToolCallCaller = async ({
       userProfile,
       logger,
     });
-    const { id: apiKeyId, name: apiKeyName } =
-      security.authc.getCurrentUser(request)?.api_key ?? {};
 
-    return {
-      userId,
-      username,
-      email,
-      fullName,
-      apiKeyId,
-      apiKeyName,
-      userAgent: getUserAgent(request),
-    };
+    return { ...caller, userId, username, email, fullName };
   } catch (error) {
     // Tracing must never fail the call it describes.
     logger.warn(`Failed to resolve the caller of an MCP tool call for tracing: ${error.message}`);
-    return {};
+    return caller;
   }
 };
 

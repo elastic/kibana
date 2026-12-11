@@ -558,6 +558,26 @@ describe('KibanaMcpHttpTransport', () => {
     });
   });
 
+  describe('Response observer failures', () => {
+    it('should still answer the request when onResponse throws', async () => {
+      const { transport: observedTransport } = await createTestServer({
+        sessionIdGenerator: undefined,
+        onResponse: () => {
+          throw new Error('observer failed');
+        },
+      });
+      const request = createMockKibanaRequest(TEST_MESSAGES.toolsList, {
+        'content-type': 'application/json',
+        accept: 'application/json',
+      });
+
+      const response = await observedTransport.handleRequest(request, responseFactory);
+
+      expect(response.status).toBe(200);
+      await observedTransport.close();
+    });
+  });
+
   describe('Connection Management', () => {
     it('should clean up resources on close', async () => {
       const initRequest = createMockKibanaRequest(TEST_MESSAGES.initialize, {

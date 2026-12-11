@@ -430,7 +430,7 @@ Across the `service_account_create`, `service_account_workload_bind`, `service_a
 | **Action** | **Outcome** | **Description** |
 | --- | --- | --- |
 | `agent_builder_mcp_tool_call` {applies_to}`{stack: ga 9.7+, serverless: ga}` | `success` | User has called tool [id=x] through the MCP server. |
-| | `failure` | Failed attempt to call tool [id=x] through the MCP server. The tool returned only errors or threw, its arguments were rejected, the request was rejected before it reached the tool, or the MCP server does not expose a tool with that name. In the last case the message reads "a tool" and the event has no `gen_ai.tool.name`. `error.message` gives the reason. |
+| | `failure` | Failed attempt to call tool [id=x] through the MCP server. The tool returned only errors or threw, its arguments were rejected, the request was rejected before it reached the tool, or the MCP server does not expose a tool with that name. In the last case the message reads "a tool" and the event has no `gen_ai.tool.name`. `error.code` is `tool_error`; the reason of the failure is not logged, as it can quote the arguments of the call. |
 | | `unknown` | User is calling tool [id=x] through the MCP server. The client closed the request before the result of the call was known, so the tool may have finished, failed, or still be running. |
 
 ::::{note}
@@ -554,7 +554,7 @@ Recorded on `agent_builder_mcp_tool_call` events.
 | **Field** | **Description** |
 | --- | --- |
 | `error.code` | Error code describing the error. |
-| `error.message` | Error message. On `agent_builder_mcp_tool_call` events, the reason the call failed, cut to 1024 characters. |
+| `error.message` | Error message. |
 
 
 ### HTTP and URL fields

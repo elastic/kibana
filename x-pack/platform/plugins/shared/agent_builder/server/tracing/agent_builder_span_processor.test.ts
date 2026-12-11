@@ -20,6 +20,7 @@ import {
   AGENT_BUILDER_BUILTIN_AGENTS,
   AGENT_BUILDER_BUILTIN_TOOLS,
 } from '@kbn/agent-builder-server/allow_lists';
+import { toHashedId } from '@kbn/agent-builder-server/telemetry';
 import { AgentBuilderSpanProcessor } from './agent_builder_span_processor';
 import type { TracingPrivacySettings } from './privacy_settings';
 import {
@@ -603,6 +604,25 @@ describe('AgentBuilderSpanProcessor', () => {
       expect(exported.attributes[UserAttributes.UserHash]).toMatch(/^[a-f0-9]{16}$/);
       expect(exported.attributes[UserAttributes.UserHash]).not.toBe('profile-uid-or-realm-id');
       expect(exported.attributes[UserAttributes.UserId]).toBeUndefined();
+    });
+
+    it('hashes the username into user.hash when the user has no id and includeUserData is false', () => {
+      const exported = exportWith(
+        { includeUserData: false },
+        { [UserAttributes.UserName]: 'jane' }
+      );
+
+      expect(exported.attributes[UserAttributes.UserHash]).toBe(toHashedId('jane'));
+      expect(exported.attributes[UserAttributes.UserName]).toBeUndefined();
+    });
+
+    it('hashes user.id rather than the username when the user has both', () => {
+      const exported = exportWith(
+        { includeUserData: false },
+        { [UserAttributes.UserId]: 'profile-uid', [UserAttributes.UserName]: 'jane' }
+      );
+
+      expect(exported.attributes[UserAttributes.UserHash]).toBe(toHashedId('profile-uid'));
     });
 
     it('preserves user.id when includeUserData is true', () => {

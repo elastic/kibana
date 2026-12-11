@@ -158,29 +158,18 @@ describe('Agent Builder audit event builders', () => {
       });
     });
 
-    it('returns a failure event with the reason the call failed', () => {
+    it('returns a failure event with an error code and no error text', () => {
       const event = mcpToolCallAuditEvent({
         toolId: 'platform.core.search',
         durationMs: 1,
         outcome: AUDIT_OUTCOME.FAILURE,
-        errorMessage: 'index not found',
       });
 
       expect(event).toMatchObject({
         message: 'Failed attempt to call tool [id=platform.core.search] through the MCP server',
         event: { outcome: AUDIT_OUTCOME.FAILURE },
-        error: { code: 'tool_error', message: 'index not found' },
       });
-    });
-
-    it('shortens a long failure reason', () => {
-      const event = mcpToolCallAuditEvent({
-        durationMs: 1,
-        outcome: AUDIT_OUTCOME.FAILURE,
-        errorMessage: 'x'.repeat(5000),
-      });
-
-      expect(event.error?.message).toHaveLength(1024);
+      expect(event.error).toStrictEqual({ code: 'tool_error' });
     });
 
     it('returns an event with an unknown outcome for a call whose result is not known', () => {
