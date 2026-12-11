@@ -354,7 +354,6 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         esHosts: this.esHosts,
       }),
       logger: this.logger.get('onboarding'),
-      ensureFailureSweep: this.ensureFailureSweep,
     });
 
     const listSandboxConnectors = createListSandboxConnectors({

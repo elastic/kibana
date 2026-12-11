@@ -21,9 +21,12 @@ let mockStatus: {
   refetch?: () => void;
 };
 
+const mockSetUp = { mutate: jest.fn(), isLoading: false };
+
 jest.mock('../../../data/service_accounts/use_investigator_service_account', () => ({
   ...jest.requireActual('../../../data/service_accounts/use_investigator_service_account'),
   useInvestigatorServiceAccount: () => mockStatus,
+  useSetUpNightshiftServiceAccount: () => mockSetUp,
 }));
 
 const status = (overrides: Record<string, unknown> = {}) => ({
@@ -102,6 +105,31 @@ describe('InvestigationIdentitySection', () => {
     renderSection();
 
     expect(screen.getByTestId('nightshiftServiceAccountOff')).toBeInTheDocument();
+  });
+
+  it('asks an admin to enable again when a bound workflow is missing', () => {
+    mockStatus = status({
+      canModifyBoundWorkflows: true,
+      boundWorkflows: [
+        { workflowId: 'sweep-default', installed: false, enabled: null, bound: false, valid: null },
+      ],
+    });
+    renderSection();
+
+    screen.getByTestId('nightshiftServiceAccountEnableAgain').click();
+    expect(mockSetUp.mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask a user without manage_security to enable again', () => {
+    mockStatus = status({
+      canModifyBoundWorkflows: false,
+      boundWorkflows: [
+        { workflowId: 'sweep-default', installed: false, enabled: null, bound: false, valid: null },
+      ],
+    });
+    renderSection();
+
+    expect(screen.queryByTestId('nightshiftServiceAccountOutdated')).not.toBeInTheDocument();
   });
 
   it('explains a failed status read and offers a retry', () => {
