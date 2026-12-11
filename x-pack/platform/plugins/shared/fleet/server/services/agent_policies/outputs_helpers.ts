@@ -6,6 +6,7 @@
  */
 
 import type { SavedObjectsClientContract } from '@kbn/core/server';
+import { escapeQuotes } from '@kbn/es-query';
 
 import {
   getAllowedOutputTypesForIntegration,
@@ -13,14 +14,26 @@ import {
   getAllowedOutputTypesForPackagePolicy,
 } from '../../../common/services/output_helpers';
 
-import type { AgentPolicySOAttributes, AgentPolicy, PackagePolicy } from '../../types';
+import type {
+  AgentPolicySOAttributes,
+  AgentPolicy,
+  OutputSOAttributes,
+  PackagePolicy,
+} from '../../types';
 import {
   LICENCE_FOR_PER_POLICY_OUTPUT,
   AGENTLESS_MANAGED_BULK_OUTPUT_IDS,
+  PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+  OUTPUT_SAVED_OBJECT_TYPE,
+  SO_SEARCH_LIMIT,
+  outputType,
 } from '../../../common/constants';
 import { policyHasFleetServer, policyHasSyntheticsIntegration } from '../../../common/services';
 import { appContextService } from '..';
 import { outputService } from '../output';
+import { agentPolicyService, getAgentPolicySavedObjectType } from '../agent_policy';
+import { packagePolicyService } from '../package_policy';
+import { auditLoggingService } from '../audit_logging';
 import { OutputInvalidError, OutputLicenceError, OutputNotFoundError } from '../../errors';
 
 /**
@@ -175,4 +188,91 @@ export async function validateAgentPolicyOutputForIntegration(
       );
     }
   }
+}
+
+/**
+ * Return true if any package policy of the given package, in any space, sends its data to a remote Elasticsearch output.
+ */
+export async function isPackageUsingRemoteElasticsearchOutput(
+  packageName: string
+): Promise<boolean> {
+  const soClient = appContextService.getInternalUserSOClientWithoutSpaceExtension();
+
+  // Raw find to avoid decrypting outputs; policies may reference an output by its SO id or `output_id`
+  const { saved_objects: outputs } = await soClient.find<OutputSOAttributes>({
+    type: OUTPUT_SAVED_OBJECT_TYPE,
+    perPage: SO_SEARCH_LIMIT,
+    fields: ['output_id', 'type'],
+  });
+  const outputIds = new Set<string>();
+  const remoteOutputIds = new Set<string>();
+  for (const { id, attributes } of outputs) {
+    auditLoggingService.writeCustomSoAuditLog({
+      action: 'find',
+      id,
+      savedObjectType: OUTPUT_SAVED_OBJECT_TYPE,
+    });
+    const refIds = attributes.output_id ? [id, attributes.output_id] : [id];
+    for (const refId of refIds) {
+      outputIds.add(refId);
+      if (attributes.type === outputType.RemoteElasticsearch) {
+        remoteOutputIds.add(refId);
+      }
+    }
+  }
+  if (remoteOutputIds.size === 0) {
+    return false;
+  }
+
+  // Agent policies of the package policies that inherit their data output from the agent policy
+  const inheritingAgentPolicyIds = new Set<string>();
+  for await (const packagePolicies of await packagePolicyService.fetchAllItems(soClient, {
+    kuery: `${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.package.name:"${escapeQuotes(packageName)}"`,
+    fields: ['output_id', 'policy_ids'],
+    spaceIds: ['*'],
+  })) {
+    for (const { output_id: outputId, policy_ids: policyIds } of packagePolicies) {
+      if (outputId && remoteOutputIds.has(outputId)) {
+        return true;
+      }
+      // A missing override output falls back to the agent policy data output
+      if (!outputId || !outputIds.has(outputId)) {
+        for (const agentPolicyId of policyIds ?? []) {
+          inheritingAgentPolicyIds.add(agentPolicyId);
+        }
+      }
+    }
+  }
+
+  if (inheritingAgentPolicyIds.size === 0) {
+    return false;
+  }
+
+  const defaultDataOutputId = await outputService.getDefaultDataOutputId();
+  // Unlike the package policy one, the agent policy iterator does not map a kuery to the legacy type
+  const agentPolicySavedObjectType = await getAgentPolicySavedObjectType();
+  let kuery = `${agentPolicySavedObjectType}.data_output_id:(${[...remoteOutputIds]
+    .map((id) => `"${escapeQuotes(id)}"`)
+    .join(' or ')})`;
+  if (defaultDataOutputId && remoteOutputIds.has(defaultDataOutputId)) {
+    kuery += ` or (not ${agentPolicySavedObjectType}.data_output_id:*)`;
+  }
+  for await (const agentPolicies of await agentPolicyService.fetchAllAgentPolicies(soClient, {
+    kuery,
+    fields: ['data_output_id'],
+    spaceId: '*',
+  })) {
+    for (const { id, data_output_id: dataOutputId } of agentPolicies) {
+      const effectiveDataOutputId = dataOutputId || defaultDataOutputId;
+      if (
+        inheritingAgentPolicyIds.has(id) &&
+        !!effectiveDataOutputId &&
+        remoteOutputIds.has(effectiveDataOutputId)
+      ) {
+        return true;
+      }
+    }
+  }
+
+  return false;
 }

@@ -27,6 +27,10 @@ import type {
   FleetStartContract,
   MessageSigningServiceInterface,
 } from '@kbn/fleet-plugin/server';
+import { FLEET_ENDPOINT_PACKAGE } from '@kbn/fleet-plugin/common';
+import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
+import { debounce } from 'lodash';
 import type {
   AlertingAuthorization,
   AlertingServerStart,
@@ -90,12 +94,17 @@ import type { ResponseActionAgentType } from '../../common/endpoint/service/resp
 import { ScopedEndpointArtifactListClient } from './services/scoped_endpoint_artifact_list_client';
 import { SimpleMemCache } from './lib/simple_mem_cache';
 import { hasConnectedRemoteClusters } from './utils/ccs_utils';
+import { CHECK_METADATA_TRANSFORMS_TASK_ID } from './lib/metadata/check_metadata_transforms_task';
 import { setYaraLogger } from './lib/libyara';
 
-/** Time-to-live (seconds) for the cached connected-remote-clusters check backing `isCcsEnabled` */
+/** Time-to-live (seconds) for the cached CCS applicability check backing `isCcsEnabled` */
 const CCS_CACHE_TTL_SECONDS = 60;
 /** Single cache key used by `isCcsEnabled` (the cache only ever holds this one entry) */
-const CCS_CACHE_KEY = 'hasConnectedRemoteClusters';
+const CCS_CACHE_KEY = 'isCcsApplicable';
+/** A metadata transforms check runs this long (ms) after the last request, so a burst of requests becomes one task run */
+export const METADATA_TRANSFORMS_CHECK_DELAY_MS = 30_000;
+/** Times a check request is retried while the task is running; covers the task's 4m timeout */
+export const METADATA_TRANSFORMS_CHECK_MAX_RETRIES = 10;
 
 export interface EndpointAppContextServiceSetupContract {
   securitySolutionRequestContextFactory: IRequestContextFactory;
@@ -134,6 +143,8 @@ export interface EndpointAppContextServiceStartContract {
   spacesService: SpacesServiceStart | undefined;
   agentBuilder?: AgentBuilderPluginStart;
   getExceptionListClient?: ListPluginSetup['getExceptionListClient'];
+  /** Used to request an out-of-schedule run of the metadata transforms check task */
+  taskManager?: TaskManagerStartContract;
 }
 
 /**
@@ -194,6 +205,15 @@ export class EndpointAppContextService {
   private fleetServicesFactory: EndpointFleetServicesFactoryInterface | null = null;
   private savedObjectsFactoryService: SavedObjectsClientFactory | null = null;
   private readonly ccsCache = new SimpleMemCache({ ttl: CCS_CACHE_TTL_SECONDS });
+  /** In-flight `isCcsEnabled` check, shared by the callers that miss the cache at the same time */
+  private ccsCheck: Promise<boolean> | undefined;
+  /** Bumped by `resetCcsCache`, so a check started before the reset does not cache its result */
+  private ccsCacheGeneration = 0;
+  private metadataTransformsCheckRetries = 0;
+  private stopped = false;
+  private readonly scheduleMetadataTransformsCheck = debounce(() => {
+    void this.runMetadataTransformsCheck();
+  }, METADATA_TRANSFORMS_CHECK_DELAY_MS);
   // Endpoint auth is per user. Same request = same user (normally)
   // Add optional cache support for duration of request (via WeakMap).
   private readonly authzCache = new WeakMap<KibanaRequest, Promise<EndpointAuthz>>();
@@ -211,6 +231,7 @@ export class EndpointAppContextService {
 
     this.startDependencies = dependencies;
     this.security = dependencies.security;
+    this.stopped = false;
 
     setYaraLogger(this.createLogger('libyara'));
 
@@ -250,9 +271,12 @@ export class EndpointAppContextService {
   /**
    * Keeps the start dependencies: core stops this plugin while Task Manager can still run its rules,
    * and closes Elasticsearch and saved objects only after all plugins stop, so those rules keep working.
+   * Cancels a pending metadata transforms check request and ignores later ones.
    */
   public stop() {
     setYaraLogger(undefined);
+    this.stopped = true;
+    this.scheduleMetadataTransformsCheck.cancel();
   }
 
   private registerListsExtensions() {
@@ -350,12 +374,14 @@ export class EndpointAppContextService {
 
   /**
    * Returns `true` when Cross-Cluster Search (CCS) for Elastic Defend should be applied — i.e. the
-   * `defendRemoteOutputCcs` feature flag is enabled AND the cluster currently has at least one
-   * connected remote cluster. The remote-cluster check is cached (see `CCS_CACHE_TTL_SECONDS`) so
-   * callers can derive this at every index-pattern build site without repeatedly hitting
+   * `defendRemoteOutputCcs` feature flag is enabled AND an Elastic Defend integration policy uses a
+   * Fleet output of type `remote_elasticsearch` AND the cluster currently has at least one connected
+   * remote cluster. The combined result is cached (see `CCS_CACHE_TTL_SECONDS`) so callers can
+   * derive this at every index-pattern build site without repeatedly querying Fleet and
    * `_remote/info` — keeping CCS awareness transparent to the services that read endpoint indices.
+   * Callers that miss the cache at the same time share one check.
    *
-   * A transient `remoteInfo()` failure resolves to `false` but is NOT cached, so the next call
+   * A transient failure of either check resolves to `false` but is NOT cached, so the next call
    * retries instead of serving a stale `false` that would hide remote endpoints.
    */
   public async isCcsEnabled(): Promise<boolean> {
@@ -368,20 +394,97 @@ export class EndpointAppContextService {
       return cached;
     }
 
+    if (!this.ccsCheck) {
+      const ccsCheck = this.checkCcsApplicable(this.ccsCacheGeneration).finally(() => {
+        if (this.ccsCheck === ccsCheck) {
+          this.ccsCheck = undefined;
+        }
+      });
+      this.ccsCheck = ccsCheck;
+    }
+
+    return this.ccsCheck;
+  }
+
+  private async checkCcsApplicable(cacheGeneration: number): Promise<boolean> {
     try {
-      const hasRemoteClusters = await hasConnectedRemoteClusters(this.getInternalEsClient());
-      this.ccsCache.set(CCS_CACHE_KEY, hasRemoteClusters);
-      return hasRemoteClusters;
+      if (!this.startDependencies) {
+        throw new EndpointAppContentServicesNotStartedError();
+      }
+
+      const isUsingRemoteOutput =
+        await this.startDependencies.fleetStartServices.agentPolicyService.isPackageUsingRemoteElasticsearchOutput(
+          FLEET_ENDPOINT_PACKAGE
+        );
+      const isCcsApplicable =
+        isUsingRemoteOutput && (await hasConnectedRemoteClusters(this.getInternalEsClient()));
+
+      if (cacheGeneration === this.ccsCacheGeneration) {
+        this.ccsCache.set(CCS_CACHE_KEY, isCcsApplicable);
+      }
+      return isCcsApplicable;
     } catch (error) {
       // Don't cache the failure (so a transient error retries next call), but leave a breadcrumb —
-      // otherwise a persistent `_remote/info` failure (e.g. missing privileges on the internal user)
-      // is indistinguishable from "no remotes connected" for an operator debugging missing endpoints.
+      // otherwise a persistent failure (e.g. missing privileges on the internal user) is
+      // indistinguishable from "no remote output / no remotes connected" for an operator
+      // debugging missing endpoints.
       this.createLogger('isCcsEnabled').debug(
-        `Failed to check connected remote clusters; treating CCS as disabled: ${
+        `Failed to check remote Elasticsearch output usage or connected remote clusters; treating CCS as disabled: ${
           error?.stack ?? error
         }`
       );
       return false;
+    }
+  }
+
+  /** Drops the cached `isCcsEnabled` result, and any check in flight, so the next call recomputes it */
+  public resetCcsCache(): void {
+    this.ccsCacheGeneration++;
+    this.ccsCheck = undefined;
+    this.ccsCache.delete(CCS_CACHE_KEY);
+  }
+
+  /**
+   * Requests a run of the metadata transforms check task, which reconciles the
+   * installed endpoint transforms with the current remote output usage. The run starts
+   * `METADATA_TRANSFORMS_CHECK_DELAY_MS` after the last request: bulk policy updates (one Fleet
+   * callback per policy) cause a single task run, and a request made before a policy update is
+   * saved runs after it. Never throws.
+   */
+  public requestMetadataTransformsCheck(): void {
+    if (this.stopped) {
+      return;
+    }
+
+    this.metadataTransformsCheckRetries = 0;
+    this.scheduleMetadataTransformsCheck();
+  }
+
+  private async runMetadataTransformsCheck(): Promise<void> {
+    const taskManager = this.startDependencies?.taskManager;
+
+    if (!taskManager) {
+      return;
+    }
+
+    try {
+      await taskManager.runSoon(CHECK_METADATA_TRANSFORMS_TASK_ID);
+    } catch (error) {
+      if (
+        error instanceof TaskAlreadyRunningError &&
+        !this.stopped &&
+        this.metadataTransformsCheckRetries < METADATA_TRANSFORMS_CHECK_MAX_RETRIES
+      ) {
+        // The running task may have read the transforms before the change that requested this run
+        this.metadataTransformsCheckRetries++;
+        this.scheduleMetadataTransformsCheck();
+        return;
+      }
+
+      // Expected when the task is not (yet) scheduled, or still running once the retries are used up
+      this.createLogger('requestMetadataTransformsCheck').debug(
+        `Unable to request a run of task [${CHECK_METADATA_TRANSFORMS_TASK_ID}]: ${error.message}`
+      );
     }
   }
 

@@ -10,18 +10,35 @@ import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 
 import {
+  AGENT_POLICY_SAVED_OBJECT_TYPE,
   BEATS_OUTPUT_TYPES,
   ECH_AGENTLESS_MANAGED_BULK_OUTPUT_ID,
+  LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
+  OUTPUT_SAVED_OBJECT_TYPE,
+  PACKAGE_POLICY_SAVED_OBJECT_TYPE,
   SERVERLESS_AGENTLESS_MANAGED_BULK_OUTPUT_ID,
+  outputType,
 } from '../../../common/constants';
 import { appContextService } from '..';
 import { outputService } from '../output';
+import { agentPolicyService } from '../agent_policy';
+import { packagePolicyService } from '../package_policy';
+import { auditLoggingService } from '../audit_logging';
+import type { AgentPolicy, PackagePolicy } from '../../types';
+import { isSpaceAwarenessEnabled } from '../spaces/helpers';
 
 import { validateOutputForPolicy } from '.';
-import { validateAgentPolicyOutputForIntegration } from './outputs_helpers';
+import {
+  isPackageUsingRemoteElasticsearchOutput,
+  validateAgentPolicyOutputForIntegration,
+} from './outputs_helpers';
 
 jest.mock('../app_context');
 jest.mock('../output');
+jest.mock('../spaces/helpers', () => ({
+  ...jest.requireActual('../spaces/helpers'),
+  isSpaceAwarenessEnabled: jest.fn(),
+}));
 
 const mockedAppContextService = appContextService as jest.Mocked<typeof appContextService>;
 mockedAppContextService.getSecuritySetup.mockImplementation(() => ({
@@ -515,5 +532,242 @@ describe('validateAgentPolicyOutputForIntegration', () => {
     ).rejects.toThrow(
       'Integration "some_package" cannot be added to agent policy "Agent policy" because it uses output type "logstash".'
     );
+  });
+});
+
+describe('isPackageUsingRemoteElasticsearchOutput', () => {
+  interface FakeOutput {
+    soId: string;
+    type: string;
+    outputId?: string;
+  }
+
+  const output = (soId: string, type: string, outputId?: string): FakeOutput => ({
+    soId,
+    type,
+    outputId,
+  });
+
+  const toIterable = <T>(items: T[]): AsyncIterable<T[]> =>
+    (async function* () {
+      yield items;
+    })();
+
+  const setup = ({
+    outputs,
+    defaultDataOutputId = 'es-default',
+    packagePolicies = [],
+    agentPolicies = [],
+  }: {
+    outputs: FakeOutput[];
+    defaultDataOutputId?: string;
+    packagePolicies?: Array<{ output_id?: string; policy_ids: string[] }>;
+    agentPolicies?: Array<{ id: string; data_output_id?: string }>;
+  }) => {
+    mockedOutputService.getDefaultDataOutputId.mockResolvedValue(defaultDataOutputId);
+
+    const soClient = savedObjectsClientMock.create();
+    soClient.find.mockResolvedValue({
+      saved_objects: outputs.map(({ soId, type, outputId }) => ({
+        id: soId,
+        type: OUTPUT_SAVED_OBJECT_TYPE,
+        attributes: outputId ? { type, output_id: outputId } : { type },
+        references: [],
+        score: 0,
+      })),
+      total: outputs.length,
+      per_page: outputs.length,
+      page: 1,
+    });
+    mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(soClient);
+
+    const fetchAllItems = jest
+      .spyOn(packagePolicyService, 'fetchAllItems')
+      .mockResolvedValue(toIterable(packagePolicies as PackagePolicy[]));
+    const fetchAllAgentPolicies = jest
+      .spyOn(agentPolicyService, 'fetchAllAgentPolicies')
+      .mockResolvedValue(toIterable(agentPolicies as AgentPolicy[]));
+
+    return { soClient, fetchAllItems, fetchAllAgentPolicies };
+  };
+
+  const esDefault = output('es-default', outputType.Elasticsearch);
+  const remote = output('remote-1', outputType.RemoteElasticsearch);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(true);
+    jest.spyOn(auditLoggingService, 'writeCustomSoAuditLog').mockImplementation(() => {});
+  });
+
+  it('should return false without querying policies when there is no remote output', async () => {
+    const { soClient, fetchAllItems } = setup({
+      outputs: [esDefault, output('logstash-1', outputType.Logstash)],
+      packagePolicies: [{ output_id: 'logstash-1', policy_ids: ['ap-1'] }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(false);
+    expect(soClient.find).toHaveBeenCalledWith(
+      expect.objectContaining({ type: OUTPUT_SAVED_OBJECT_TYPE, fields: ['output_id', 'type'] })
+    );
+    expect(fetchAllItems).not.toHaveBeenCalled();
+    expect(mockedOutputService.getDefaultDataOutputId).not.toHaveBeenCalled();
+  });
+
+  it('should look up outputs without listing (decrypting) them', async () => {
+    setup({
+      outputs: [esDefault, remote],
+      packagePolicies: [{ output_id: 'remote-1', policy_ids: ['ap-1'] }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(true);
+    expect(mockedOutputService.list).not.toHaveBeenCalled();
+    expect(auditLoggingService.writeCustomSoAuditLog).toHaveBeenCalledWith({
+      action: 'find',
+      id: 'remote-1',
+      savedObjectType: OUTPUT_SAVED_OBJECT_TYPE,
+    });
+  });
+
+  it('should return true when a package policy output_id is a remote output', async () => {
+    const { fetchAllItems, fetchAllAgentPolicies } = setup({
+      outputs: [esDefault, remote],
+      packagePolicies: [{ output_id: 'remote-1', policy_ids: ['ap-1'] }],
+      agentPolicies: [{ id: 'ap-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(true);
+    expect(fetchAllItems).toHaveBeenCalledWith(expect.anything(), {
+      kuery: `${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.package.name:"endpoint"`,
+      fields: ['output_id', 'policy_ids'],
+      spaceIds: ['*'],
+    });
+    expect(fetchAllAgentPolicies).not.toHaveBeenCalled();
+  });
+
+  it('should match a preconfigured remote output by its output_id', async () => {
+    setup({
+      outputs: [
+        esDefault,
+        output('preconfigured-so-id', outputType.RemoteElasticsearch, 'my-remote-es'),
+      ],
+      packagePolicies: [{ output_id: 'my-remote-es', policy_ids: ['ap-1'] }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(true);
+  });
+
+  it('should match a preconfigured remote output by its saved object id', async () => {
+    setup({
+      outputs: [
+        esDefault,
+        output('preconfigured-so-id', outputType.RemoteElasticsearch, 'my-remote-es'),
+      ],
+      packagePolicies: [{ output_id: 'preconfigured-so-id', policy_ids: ['ap-1'] }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(true);
+  });
+
+  it('should return false when the package policy output_id overrides a remote agent policy output', async () => {
+    const { fetchAllAgentPolicies } = setup({
+      outputs: [esDefault, remote],
+      packagePolicies: [{ output_id: 'es-default', policy_ids: ['ap-1'] }],
+      agentPolicies: [{ id: 'ap-1', data_output_id: 'remote-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(false);
+    expect(fetchAllAgentPolicies).not.toHaveBeenCalled();
+  });
+
+  it('should fall back to the agent policy data output when the package policy output is missing', async () => {
+    setup({
+      outputs: [esDefault, remote],
+      packagePolicies: [{ output_id: 'deleted-output', policy_ids: ['ap-1'] }],
+      agentPolicies: [{ id: 'ap-1', data_output_id: 'remote-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(true);
+  });
+
+  it('should return true when an agent policy holding a package policy has a remote data_output_id', async () => {
+    const { fetchAllAgentPolicies } = setup({
+      outputs: [esDefault, remote],
+      packagePolicies: [{ policy_ids: ['ap-1', 'ap-2'] }],
+      agentPolicies: [{ id: 'ap-2', data_output_id: 'remote-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(true);
+    expect(fetchAllAgentPolicies).toHaveBeenCalledWith(expect.anything(), {
+      kuery: `${AGENT_POLICY_SAVED_OBJECT_TYPE}.data_output_id:("remote-1")`,
+      fields: ['data_output_id'],
+      spaceId: '*',
+    });
+  });
+
+  it('should query the legacy agent policy type when space awareness is disabled', async () => {
+    jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
+    const { fetchAllAgentPolicies } = setup({
+      outputs: [esDefault, remote],
+      packagePolicies: [{ policy_ids: ['ap-1'] }],
+      agentPolicies: [{ id: 'ap-1', data_output_id: 'remote-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(true);
+    expect(fetchAllAgentPolicies).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        kuery: `${LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE}.data_output_id:("remote-1")`,
+      })
+    );
+  });
+
+  it('should return false when the remote agent policy does not hold a package policy of the package', async () => {
+    setup({
+      outputs: [esDefault, remote],
+      packagePolicies: [{ policy_ids: ['ap-1'] }],
+      agentPolicies: [{ id: 'ap-2', data_output_id: 'remote-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(false);
+  });
+
+  it('should return true when the default data output is remote and the agent policy has no data_output_id', async () => {
+    const { fetchAllAgentPolicies } = setup({
+      outputs: [output('es-1', outputType.Elasticsearch), remote],
+      defaultDataOutputId: 'remote-1',
+      packagePolicies: [{ policy_ids: ['ap-1'] }],
+      agentPolicies: [{ id: 'ap-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(true);
+    expect(fetchAllAgentPolicies).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        kuery: `${AGENT_POLICY_SAVED_OBJECT_TYPE}.data_output_id:("remote-1") or (not ${AGENT_POLICY_SAVED_OBJECT_TYPE}.data_output_id:*)`,
+      })
+    );
+  });
+
+  it('should return false when the default data output is remote but the agent policy sets a local data_output_id', async () => {
+    setup({
+      outputs: [output('es-1', outputType.Elasticsearch), remote],
+      defaultDataOutputId: 'remote-1',
+      packagePolicies: [{ policy_ids: ['ap-1'] }],
+      agentPolicies: [{ id: 'ap-1', data_output_id: 'es-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(false);
+  });
+
+  it('should return false when no package policy of the package exists', async () => {
+    const { fetchAllAgentPolicies } = setup({
+      outputs: [esDefault, remote],
+      packagePolicies: [],
+      agentPolicies: [{ id: 'ap-2', data_output_id: 'remote-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(false);
+    expect(fetchAllAgentPolicies).not.toHaveBeenCalled();
   });
 });

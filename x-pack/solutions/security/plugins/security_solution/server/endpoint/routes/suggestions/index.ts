@@ -172,7 +172,8 @@ export const getEndpointSuggestionsRequestHandler = (
         }
       } else if (suggestionType === 'endpoints') {
         suggestionMethod = termsAggSuggestions;
-        index = prefixIndexPatternsWithCcs(INDEX_PATTERNS[suggestionType], ccsEnabled);
+        // The united index is built locally; remote copies are never needed.
+        index = INDEX_PATTERNS[suggestionType];
 
         const agentPolicyIds: string[] = [];
         const fleetService = securitySolutionContext.getInternalFleetServices();

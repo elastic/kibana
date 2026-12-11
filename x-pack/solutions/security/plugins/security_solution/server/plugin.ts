@@ -1094,6 +1094,7 @@ export class Plugin implements ISecuritySolutionPlugin {
       spacesService: plugins.spaces?.spacesService,
       agentBuilder: plugins.agentBuilder,
       getExceptionListClient: this.lists?.getExceptionListClient,
+      taskManager: plugins.taskManager,
     });
 
     if (this.lists && plugins.taskManager && plugins.fleet) {

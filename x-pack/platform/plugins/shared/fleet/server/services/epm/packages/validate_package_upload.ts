@@ -20,6 +20,7 @@ import type { ArchiveIterator } from '../../../../common/types';
 import {
   dataStreamUsesOtelInput,
   getRegistryDataStreamAssetBaseName,
+  isRemoteIndexExpression,
   isValidDataset,
   isValidDataStreamType,
 } from '../../../../common/services';
@@ -28,7 +29,6 @@ import { appContextService } from '../../app_context';
 import { airGappedUtils } from '../airgapped';
 import { getPathParts } from '../archive';
 import { isTopLevelPipeline } from '../elasticsearch/ingest_pipeline/helpers';
-import { isRemoteIndexExpression } from '../elasticsearch/transform/ccs_transform_source';
 import {
   getDestinationIndexAliases,
   isTransform,
