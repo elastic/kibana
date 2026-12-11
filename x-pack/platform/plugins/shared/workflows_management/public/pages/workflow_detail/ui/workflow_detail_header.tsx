@@ -550,7 +550,9 @@ export const WorkflowDetailHeader = React.memo(
             isSaving ||
             isManagedWorkflow ||
             !isYamlSynced ||
-            !hasUnsavedChanges,
+            // A workflow that was never saved has nothing to be unchanged from, even when it was
+            // seeded (a remix): only a saved one has no reason to save without a change.
+            (Boolean(workflowId) && !hasUnsavedChanges),
           isLoading: isSaving,
           tooltipContent: saveWorkflowTooltipContent ?? undefined,
           testId: 'saveWorkflowHeaderButton',

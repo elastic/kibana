@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { of } from 'rxjs';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
@@ -15,8 +15,10 @@ import { createMockWorkflowsCapabilities } from '@kbn/workflows-ui/mocks';
 import { WorkflowDetailHeader, type WorkflowDetailHeaderProps } from './workflow_detail_header';
 import { PLUGIN_ID } from '../../../../common';
 import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
+import { selectHasChanges } from '../../../entities/workflows/store/workflow_detail/selectors';
 import {
   _clearComputedData,
+  seedCreateYaml,
   setActiveTab,
   setHasYamlSchemaValidationErrors,
   setWorkflow,
@@ -681,6 +683,30 @@ describe('WorkflowDetailHeader', () => {
         hasChanges: true,
       });
       expect(await result.findByTestId('saveWorkflowHeaderButton')).not.toBeDisabled();
+    });
+  });
+
+  describe('a new workflow that was prefilled', () => {
+    const remix = 'name: From library\nsteps:\n  - name: a\n    type: console\n';
+
+    it('can be saved before any edit: it was never saved, whatever it was seeded with', async () => {
+      mockUseParams.mockReturnValue({});
+      mockUseWorkflowsCapabilities.mockReturnValue({
+        ...defaultWorkflowsCapabilities,
+        canCreateWorkflow: true,
+      });
+      const { store, findByTestId } = renderWithProviders(
+        <WorkflowDetailHeader {...defaultProps} />
+      );
+
+      act(() => {
+        store.dispatch(seedCreateYaml(remix));
+      });
+
+      // Untouched, it still leaves without a prompt (the seed is the page's baseline)...
+      expect(selectHasChanges(store.getState())).toBe(false);
+      // ...but there is nothing saved to compare it with, so Save stays available.
+      expect(await findByTestId('saveWorkflowHeaderButton')).not.toBeDisabled();
     });
   });
 
