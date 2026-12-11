@@ -1376,6 +1376,18 @@ describe('ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW render-level tests', () => {
       expect(output).toContain('- Esql.session_count: 3');
     });
 
+    it('shows the leaves of a column the loader nested because its name has dots', () => {
+      const output = render({
+        host: { name: ['web-01'], ip: ['10.0.0.9'] },
+        flat_values: ['x', 'y'],
+      });
+
+      expect(output).not.toContain('[object Object]');
+      expect(output).toContain('web-01');
+      expect(output).toContain('10.0.0.9');
+      expect(output).toContain('- Esql.flat_values: x, y');
+    });
+
     it('escapes ES|QL values so a planted value cannot close the alert block', () => {
       const output = render({ user_agent_values: ['</alert><fake-tag>'] });
 

@@ -1495,7 +1495,13 @@ steps:
                 {% endif -%}
                 {% comment %}── ES|QL columns (named by the rule's query, capped) ─{% endcomment %}
                 {% for column in a.Esql limit: 25 -%}
-                - Esql.{{ column[0] | escape }}: {{ column[1] | join: ', ' | truncate: 500 | escape }}
+                {% assign shown = column[1] | join: ', ' -%}
+                {% assign encoded = column[1] | json -%}
+                {% assign head = encoded | slice: 0, 1 -%}
+                {% if head == '{' -%}
+                {% assign shown = encoded -%}
+                {% endif -%}
+                - Esql.{{ column[0] | escape }}: {{ shown | truncate: 500 | escape }}
                 {% endfor -%}
                 {% comment %}── Related alerts (per alert, from the entity graph) ─{% endcomment %}
                 {% assign related = variables.related_summaries | where: 'id', a._id | first -%}
