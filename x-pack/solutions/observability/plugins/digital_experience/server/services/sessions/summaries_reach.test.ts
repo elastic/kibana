@@ -49,9 +49,10 @@ describe('getSummariesReach', () => {
   it('is the checkpoint of the browser summaries task, with the lag threshold of its schedule', async () => {
     withTask({ version: SESSIONS_VERSION, checkpoint: CHECKPOINT, summariesFrom: OLDEST_WEEK });
 
+    // Three missed runs plus the 3 minutes the ingest watermark may wait.
     expect(await getSummariesReach(taskManager, logger)).toEqual({
       until: Date.parse(CHECKPOINT),
-      lagThresholdMs: 5 * MINUTE,
+      lagThresholdMs: 6 * MINUTE,
       from: LOOKBACK_FROM,
       summarizedFrom: null,
     });
@@ -152,10 +153,10 @@ describe('getSummariesReach', () => {
       '5m'
     );
 
-    // Three missed runs plus the sync delay.
+    // Three missed runs plus the ingest watermark's 3 minutes.
     expect(await getSummariesReach(taskManager, logger)).toEqual({
       until: Date.parse(CHECKPOINT),
-      lagThresholdMs: 16 * MINUTE,
+      lagThresholdMs: 18 * MINUTE,
       from: LOOKBACK_FROM,
       summarizedFrom: null,
     });
