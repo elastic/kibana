@@ -2,7 +2,7 @@
 
 Field rules live here; `SKILL.md` is the procedure. `check-pack`, `check-draft`, `infer-deployment`, `format-title`, and `scan-sensitive` are the source of truth — if prose and a script disagree, trust the script. On create (`--title`), `check-draft` also requires a visible stamp and filled Describe / Version / Steps / Current / Expected sections. Filled template headings count as pack answers even when the finding JSON does not mirror them. Comment / reopen omit `--title`.
 
-Repo: `$TARGET_REPO` (SKILL.md Classify; `elastic/kibana` unless security-sensitive). Body: this skill's `templates/bug-report.md` (not `.github/ISSUE_TEMPLATE/Bug_report.md`). Follow `.agents/skills/kbn-github` (explicit confirm, then `gh`).
+Repo: `$TARGET_REPO` (SKILL.md Classify; `elastic/kibana` unless security-sensitive). Body: this skill's `templates/bug-report.md` (not `.github/ISSUE_TEMPLATE/Bug_report.md`). Follow `.agents/skills/kbn-pr` (explicit confirm, then `gh`).
 
 Do not invent steps, expected behaviour, versions, or feature-flag names.
 
