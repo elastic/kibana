@@ -15,6 +15,7 @@ import {
   EuiTab,
   EuiTabs,
   EuiTitle,
+  EuiToolTip,
 } from '@elastic/eui';
 import { Router, Route, Routes } from '@kbn/shared-ux-router';
 import type { AppMountParameters, ChromeBreadcrumb } from '@kbn/core/public';
@@ -78,6 +79,14 @@ const leaderboardTabLabel = i18n.translate('xpack.evals.navigation.leaderboard',
 const technicalPreviewLabel = i18n.translate('xpack.evals.navigation.technicalPreview', {
   defaultMessage: 'Technical preview',
 });
+
+const leaderboardTechnicalPreviewTooltip = i18n.translate(
+  'xpack.evals.navigation.leaderboardTechnicalPreviewTooltip',
+  {
+    defaultMessage:
+      'The leaderboard is experimental. How models are ranked may change, so check surprising results against the underlying runs.',
+  }
+);
 
 const experimentsTabLabel = i18n.translate('xpack.evals.navigation.experiments', {
   defaultMessage: 'Experiments',
@@ -274,26 +283,32 @@ const EvalsNavigation: React.FC = () => {
             {onlineTabLabel}
           </EuiTab>
         ) : null}
-        <EuiTab
-          isSelected={isLeaderboardSelected}
-          onClick={() => history.push(LEADERBOARD_PATH)}
-          data-test-subj="evalsLeaderboardTab"
+        <EuiToolTip
+          title={technicalPreviewLabel}
+          content={leaderboardTechnicalPreviewTooltip}
+          position="bottom"
         >
-          <EuiFlexGroup
-            component="span"
-            gutterSize="xs"
-            alignItems="center"
-            responsive={false}
-            wrap={false}
+          <EuiTab
+            isSelected={isLeaderboardSelected}
+            onClick={() => history.push(LEADERBOARD_PATH)}
+            data-test-subj="evalsLeaderboardTab"
           >
-            <EuiFlexItem component="span" grow={false}>
-              {leaderboardTabLabel}
-            </EuiFlexItem>
-            <EuiFlexItem component="span" grow={false}>
-              <EuiIcon type="flask" size="s" title={technicalPreviewLabel} />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiTab>
+            <EuiFlexGroup
+              component="span"
+              gutterSize="xs"
+              alignItems="center"
+              responsive={false}
+              wrap={false}
+            >
+              <EuiFlexItem component="span" grow={false}>
+                {leaderboardTabLabel}
+              </EuiFlexItem>
+              <EuiFlexItem component="span" grow={false}>
+                <EuiIcon type="flask" size="s" aria-hidden={true} />
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiTab>
+        </EuiToolTip>
       </EuiTabs>
     </div>
   );
