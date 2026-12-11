@@ -16,7 +16,6 @@ import type {
   TestFramework,
 } from '@kbn/scout-reporting';
 import { redactSensitiveGithubFailureText } from '../failed_tests_reporter/report_failure';
-import { testHistoryUrl } from '../failed_tests_reporter/test_history_dashboard';
 
 /** Markdown building blocks of the flaky suite issue body. */
 
@@ -39,15 +38,6 @@ export const CATEGORY_LABELS: Record<string, string> = {
 export const NBSP = '&nbsp;';
 
 export const KIBANA_BLOB_URL = 'https://github.com/elastic/kibana/blob/main';
-export const BUILDKITE_ORG_URL = 'https://buildkite.com/elastic';
-/** A button with the Kibana logo; GitHub strips the HTML that could style a link as one. */
-const DASHBOARD_BUTTON_IMAGE_URL =
-  'https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white';
-
-/** The Kibana logo button that opens the test's history dashboard. */
-export const dashboardButton = (testId: string): string =>
-  `[![Dashboard](${DASHBOARD_BUTTON_IMAGE_URL})](${testHistoryUrl(testId)})`;
-
 /** Forbids a line break between two emoji, which browsers otherwise allow. */
 const WORD_JOINER = '\u2060';
 
@@ -105,16 +95,6 @@ export const targetEnvironment = ({ mode, type }: { mode: string; type: string }
   return type;
 };
 
-/** How a pipeline judged on its own runs the tests differently, for its targets' environment. */
-const PIPELINE_ENVIRONMENTS: Readonly<Record<string, string>> = {
-  'kibana-fips': 'FIPS enabled',
-};
-
-/** The Elasticsearch versions of a pipeline that tests a Kibana branch against newer ones. */
-const PIPELINE_ES_VERSIONS: Readonly<Record<string, string>> = {
-  'kibana-es-forward-compatibility-testing-9-dot-x': 'Elasticsearch 9.x',
-};
-
 /** Run scope of an ES forward compatibility build, e.g. `es-forward-compatibility-9.7`. */
 const ES_FORWARD_SCOPE = /^es-forward-compatibility-(\d+\.\d+)$/;
 
@@ -123,44 +103,6 @@ export const scopeEnvironment = (scope: string | undefined): string | undefined 
   const esMinor = scope?.match(ES_FORWARD_SCOPE)?.[1];
   return esMinor ? `Elasticsearch ${esMinor}` : undefined;
 };
-
-/**
- * `Local deployment (FIPS enabled)`: the environment of a target of a pipeline judged on its own,
- * whose local targets would otherwise read like those of the pipelines judged together. A Cloud
- * target already says where it ran. An Elasticsearch version comes with the Kibana `branch` it
- * was tested with, when known: `Local deployment (Kibana 8.19 with Elasticsearch 9.7)`.
- */
-export const pipelineTargetEnvironment = (target: {
-  mode: string;
-  type: string;
-  pipeline?: string;
-  scope?: string;
-  branch?: string;
-}): string => {
-  const environment = targetEnvironment(target);
-  if (target.pipeline === undefined) {
-    return environment;
-  }
-  const esVersion = scopeEnvironment(target.scope) ?? PIPELINE_ES_VERSIONS[target.pipeline];
-  if (esVersion) {
-    return target.branch
-      ? `${environment} (Kibana ${target.branch} with ${esVersion})`
-      : `${environment} (${esVersion})`;
-  }
-  const note = PIPELINE_ENVIRONMENTS[target.pipeline];
-  if (note) {
-    return `${environment} (${note})`;
-  }
-  return target.type === 'local' ? `${environment} (${inlineCode(target.pipeline)})` : environment;
-};
-
-/** `**19%** (98 / 505)`, the rate first and in bold, as in the tests table, kept on one line. */
-export const formatFailedBuilds = ({
-  builds,
-  failedBuilds,
-  buildFailRate,
-}: Pick<FlakyTestBranchStats, 'builds' | 'failedBuilds' | 'buildFailRate'>): string =>
-  `**${formatPercent(buildFailRate)}**${NBSP}(${failedBuilds}${NBSP}/${NBSP}${builds})`;
 
 /** `2026-09-08 16:05 UTC` */
 export const formatDateTime = (date: Date): string =>
@@ -171,24 +113,6 @@ export const formatDay = (date: Date, withYear = false): string =>
   `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}${
     withYear ? ` ${date.getUTCFullYear()}` : ''
   }`;
-
-/** `8 Sep 16:05`, UTC: a time within the report window, short enough for a table cell. */
-export const formatShortDateTime = (date: Date): string =>
-  `${formatDay(date)} ${date.toISOString().slice(11, 16)}`;
-
-/** `3–10 Sep 2026`, `28 Aug – 4 Sep 2026`, `28 Dec 2025 – 4 Jan 2026`, or `7 Sep 2026` for one day. */
-export const formatDateRange = (from: Date, to: Date): string => {
-  if (from.toISOString().slice(0, 10) === to.toISOString().slice(0, 10)) {
-    return formatDay(to, true);
-  }
-  if (from.getUTCFullYear() !== to.getUTCFullYear()) {
-    return `${formatDay(from, true)} – ${formatDay(to, true)}`;
-  }
-  if (from.getUTCMonth() !== to.getUTCMonth()) {
-    return `${formatDay(from)} – ${formatDay(to, true)}`;
-  }
-  return `${from.getUTCDate()}–${formatDay(to, true)}`;
-};
 
 /** `` `kibana-on-merge`, `kibana-pull-request` `` */
 export const formatPipelines = (report: FlakyTestReport): string =>
@@ -238,126 +162,54 @@ export const isFlakyBranch = (
   stats.failedBuilds >= minFailedBuilds &&
   stats.buildFailRate >= minFailRate;
 
-/**
- * `` **`9.5` 3% (4 / 122)** ``, one line per branch on which the test clears every threshold of the
- * report, highest rate first, a pipeline judged on its own named. The total over branches is left
- * out on purpose, a clean branch dilutes it below what qualified. The rate and counts stay on one
- * line.
- */
-export const formatBranchRates = (
-  test: Pick<FlakyTestEntry, 'byBranch'>,
-  thresholds: BranchThresholds
-): string => {
-  const flaky = test.byBranch.filter((stats) => isFlakyBranch(stats, thresholds));
-  if (flaky.length === 0) {
-    return '-';
-  }
-  return flaky
-    .sort(
-      (a, b) =>
-        b.buildFailRate - a.buildFailRate ||
-        b.failedBuilds - a.failedBuilds ||
-        formatScope(a).localeCompare(formatScope(b))
-    )
-    .map(
-      (stats) =>
-        `**${formatScope(stats)} ${formatPercent(stats.buildFailRate)}${NBSP}(${
-          stats.failedBuilds
-        }${NBSP}/${NBSP}${stats.builds})**`
-    )
-    .join('<br>');
-};
-
 /** Days of the window a test failed and ran on, as days before the window's end. */
 export interface TestDays {
   failed: ReadonlySet<number>;
   ran: ReadonlySet<number>;
+  /** Days it failed with no retry rescuing it; absent when unknown. */
+  unrecovered?: ReadonlySet<number>;
 }
 
+type DayFields = Pick<FlakyTestBranchStats, 'failedDaysAgo' | 'ranDaysAgo' | 'unrecoveredDaysAgo'>;
+
 /**
- * The days the test failed and ran on the branches it is flaky on, those of the tests table.
- * Undefined for reports written before the days were recorded.
+ * The days any of the rows failed and ran on, and failed with no retry rescuing it. Undefined when
+ * a row has no days recorded, as in reports written before they were; the unrecovered days are
+ * left out when a row doesn't know them.
  */
-export const flakyDays = (
-  test: Pick<FlakyTestEntry, 'byBranch'>,
-  thresholds: BranchThresholds,
-  lookbackDays: number
-): TestDays | undefined => {
-  const flaky = test.byBranch.filter((stats) => isFlakyBranch(stats, thresholds));
-  if (flaky.length === 0 || flaky.some((stats) => stats.ranDaysAgo === undefined)) {
+export const daysOf = (rows: readonly DayFields[], lookbackDays: number): TestDays | undefined => {
+  if (rows.length === 0 || rows.some((row) => row.ranDaysAgo === undefined)) {
     return undefined;
   }
   // A run at the very start of the window is a whole window before its end
   const days = (values: Array<number[] | undefined>) =>
     new Set(values.flatMap((value) => value ?? []).map((day) => Math.min(day, lookbackDays - 1)));
   return {
-    failed: days(flaky.map((stats) => stats.failedDaysAgo)),
-    ran: days(flaky.map((stats) => stats.ranDaysAgo)),
+    failed: days(rows.map((row) => row.failedDaysAgo)),
+    ran: days(rows.map((row) => row.ranDaysAgo)),
+    ...(rows.every((row) => row.unrecoveredDaysAgo !== undefined)
+      ? { unrecovered: days(rows.map((row) => row.unrecoveredDaysAgo)) }
+      : {}),
   };
 };
 
 /**
- * `🟩🟥🟥🟩⬜🟥🟥`: one square per day of the window, oldest first, red for a day the test failed
- * on, green for one it only passed on, white for one it did not run on. The squares never wrap.
+ * `🟩🟨🟥🟩⬜🟨🟨`: one square per day of the window, oldest first: red for a day the test failed
+ * on with no retry rescuing it, yellow for one a retry rescued every failure of, green for one it
+ * only passed on, white for one it did not run on. Without the unrecovered days, every day it
+ * failed on is red. The squares never wrap.
  */
-export const dayStrip = ({ failed, ran }: TestDays, lookbackDays: number): string =>
+export const dayStrip = ({ failed, ran, unrecovered }: TestDays, lookbackDays: number): string =>
   Array.from({ length: lookbackDays }, (_, index) => {
     const daysAgo = lookbackDays - 1 - index;
-    if (failed.has(daysAgo)) return '🟥';
+    if (failed.has(daysAgo)) {
+      return !unrecovered || unrecovered.has(daysAgo) ? '🟥' : '🟨';
+    }
     return ran.has(daysAgo) ? '🟩' : '⬜';
   }).join(WORD_JOINER);
 
-/**
- * Rows of the per-test table: a button to each test's history dashboard unless told otherwise,
- * the test's flaky branches, the days it failed on when the report has them, and the issues each
- * test was tracked in before when any has some; the suite's tests come ranked.
- */
-export const testsTable = (
-  tests: readonly FlakyTestEntry[],
-  {
-    withDashboardLinks,
-    maxRows,
-    thresholds,
-    lookbackDays,
-    previousIssues,
-  }: {
-    withDashboardLinks: boolean;
-    maxRows: number;
-    thresholds: BranchThresholds;
-    /** Days of the report window, one square each in the strip of the days a test failed on. */
-    lookbackDays?: number;
-    previousIssues?: PreviousIssues;
-  }
-): string => {
-  const shown = tests.slice(0, maxRows);
-  const previousOf = (test: FlakyTestEntry) => previousIssues?.get(test.testId) ?? [];
-  const withPrevious = shown.some((test) => previousOf(test).length > 0);
-  const daysOf = (test: FlakyTestEntry) =>
-    lookbackDays ? flakyDays(test, thresholds, lookbackDays) : undefined;
-  const withDays = lookbackDays !== undefined && shown.some((test) => daysOf(test) !== undefined);
-  const header = [
-    ...(withDashboardLinks ? [''] : []),
-    'Test',
-    'Flaky branches',
-    ...(withDays ? [`Past${NBSP}${lookbackDays}${NBSP}days`] : []),
-    ...(withPrevious ? ['Previously tracked in'] : []),
-  ];
-  const rows = shown.map((test) => {
-    const days = daysOf(test);
-    return [
-      ...(withDashboardLinks ? [dashboardButton(test.testId)] : []),
-      test.title,
-      formatBranchRates(test, thresholds),
-      ...(withDays ? [days && lookbackDays ? dayStrip(days, lookbackDays) : '-'] : []),
-      ...(withPrevious ? [issueList(previousOf(test))] : []),
-    ];
-  });
-  const rest = tests.length - maxRows;
-  return [
-    table(header, rows),
-    ...(rest > 0 ? [`and ${plural(rest, 'more flaky test')} in this file.`] : []),
-  ].join('\n\n');
-};
+/** `1,654` */
+export const formatCount = (count: number): string => count.toLocaleString('en-US');
 
 const MAX_FAILURE_LINES = 12;
 const MAX_FAILURE_CHARACTERS = 1200;
@@ -404,6 +256,13 @@ export interface BuildkiteRef {
 /** The job's tab of the build page, which opens its log and artifacts; the build page without a job. */
 export const buildkiteJobUrl = (buildUrl: string, jobId?: string): string =>
   jobId && !buildUrl.includes('#') ? `${buildUrl}#${jobId}` : buildUrl;
+
+/** `[kibana-pull-request #498441](…#job)`: a build named by its pipeline, opening the job's tab. */
+export const pipelineBuildLink = (buildUrl: string, jobId?: string): string => {
+  const [, pipeline, number] = buildUrl.match(/\/([^/]+)\/builds\/(\d+)/) ?? [];
+  const name = pipeline && number ? `${pipeline} #${number}` : 'build';
+  return `[${name}](${buildkiteJobUrl(buildUrl, jobId)})`;
+};
 
 /**
  * `[#498441](https://buildkite.com/elastic/kibana-pull-request/builds/498441#0199-abcd) · FTR Configs #3 · 2026-09-08 16:05 UTC`,

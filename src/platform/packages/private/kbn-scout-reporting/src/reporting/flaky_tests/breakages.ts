@@ -130,6 +130,29 @@ export const branchCountsWithout = <T extends BranchCounts>(
   });
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Per `scopeKey`, the days before `to` with a build that failed every attempt in a setup, sorted:
+ * the failures no retry rescued. A setup the test never failed in has none and is not listed.
+ */
+export const unrecoveredDaysByScope = (
+  setups: readonly SetupBuilds[],
+  to: Date
+): Map<string, number[]> => {
+  const byScope = new Map<string, Set<number>>();
+  for (const setup of setups) {
+    const days = byScope.get(scopeKey(setup)) ?? new Set<number>();
+    for (const build of setup.builds) {
+      if (failedEveryAttempt(build) && build.failedAt) {
+        days.add(Math.floor((to.getTime() - build.failedAt.getTime()) / DAY_MS));
+      }
+    }
+    byScope.set(scopeKey(setup), days);
+  }
+  return new Map([...byScope].map(([key, days]) => [key, [...days].sort((a, b) => a - b)]));
+};
+
 /** `12 builds in a row failing every attempt on main (#113410 to #113421) in kibana-on-merge …` */
 export const describeBreakage = ({ branch, setup, builds }: Breakage): string =>
   `${builds.length} builds in a row failing every attempt on ${branch} ` +

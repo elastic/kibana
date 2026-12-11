@@ -130,6 +130,13 @@ export const FlakyTestBranchStatsSchema = lazySchema(() =>
     failedDaysAgo: z.optional(z.array(z.int())),
     /** Days of the window with an execution on this branch, counted as `failedDaysAgo`. */
     ranDaysAgo: z.optional(z.array(z.int())),
+    /**
+     * Days of the window with a build that failed every attempt of the test in a setup, a
+     * Buildkite retry of the job included: the failures no retry rescued, counted as
+     * `failedDaysAgo`. Absent when unknown: in reports written before the field existed, and for
+     * tests that were not checked for breakages.
+     */
+    unrecoveredDaysAgo: z.optional(z.array(z.int())),
   })
 );
 export type FlakyTestBranchStats = z.infer<typeof FlakyTestBranchStatsSchema>;
@@ -250,27 +257,38 @@ export const FlakyTestEntrySchema = lazySchema(() =>
 export type FlakyTestEntry = z.infer<typeof FlakyTestEntrySchema>;
 
 /** Build counts on one Buildkite pipeline, any branch, for the tests of one file. */
-export const FlakyTestPipelineStatsSchema = z.object({
-  pipeline: z.string(),
-  builds: z.int(),
-  failedBuilds: z.int(),
-  /** `failedBuilds / builds` on this pipeline. */
-  buildFailRate: z.number(),
-  /** Distinct branches with at least one failed execution. */
-  failedBranches: z.int(),
-  /**
-   * Names of those branches, sorted; pull request builds record the head ref as `owner:branch`.
-   * Absent in reports written before the field existed.
-   */
-  failedBranchNames: z.optional(z.array(z.string())),
-  lastFailedAt: z.optional(z.coerce.date()),
-  /** The most recent build with a failure. */
-  lastFailedBuildUrl: z.optional(z.string()),
-  /** Buildkite job of that failure; `<lastFailedBuildUrl>#<lastFailedJobId>` opens its log. */
-  lastFailedJobId: z.optional(z.string()),
-  /** Label of the Buildkite step that failure ran in. */
-  lastFailedStepLabel: z.optional(z.string()),
-});
+export const FlakyTestPipelineStatsSchema = lazySchema(() =>
+  z.object({
+    pipeline: z.string(),
+    builds: z.int(),
+    failedBuilds: z.int(),
+    /** `failedBuilds / builds` on this pipeline. */
+    buildFailRate: z.number(),
+    /** Distinct branches with at least one failed execution. */
+    failedBranches: z.int(),
+    /**
+     * Names of those branches, sorted; pull request builds record the head ref as `owner:branch`.
+     * Absent in reports written before the field existed.
+     */
+    failedBranchNames: z.optional(z.array(z.string())),
+    lastFailedAt: z.optional(z.coerce.date()),
+    /** The most recent build with a failure. */
+    lastFailedBuildUrl: z.optional(z.string()),
+    /** Buildkite job of that failure; `<lastFailedBuildUrl>#<lastFailedJobId>` opens its log. */
+    lastFailedJobId: z.optional(z.string()),
+    /** Label of the Buildkite step that failure ran in. */
+    lastFailedStepLabel: z.optional(z.string()),
+    /**
+     * Days of the window with a failed build, as `FlakyTestBranchStats.failedDaysAgo`. Absent in
+     * reports written before the field existed.
+     */
+    failedDaysAgo: z.optional(z.array(z.int())),
+    /** Days of the window with a build, counted as `failedDaysAgo`. */
+    ranDaysAgo: z.optional(z.array(z.int())),
+    /** Days of the window with a build no retry rescued, as `FlakyTestBranchStats.unrecoveredDaysAgo`. */
+    unrecoveredDaysAgo: z.optional(z.array(z.int())),
+})
+);
 export type FlakyTestPipelineStats = z.infer<typeof FlakyTestPipelineStatsSchema>;
 
 /**
