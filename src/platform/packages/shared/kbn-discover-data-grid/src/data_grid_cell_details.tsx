@@ -217,8 +217,8 @@ export const DataGridCellDetails = ({
           container={placement.container}
           buffer={placement.buffer}
           panelPaddingSize="none"
-          panelStyle={{ inlineSize: placement.inlineSize }}
-          panelProps={{ tabIndex: -1 }}
+          panelStyle={{ inlineSize: placement.inlineSize, maxBlockSize: placement.maxBlockSize }}
+          panelProps={{ tabIndex: -1, css: styles.panel }}
           panelRef={setPanelRef}
           focusTrapProps={focusTrapProps}
           aria-label={i18n.translate('discoverDataGrid.cellDetails.dialogAriaLabel', {
@@ -226,7 +226,7 @@ export const DataGridCellDetails = ({
           })}
           onKeyDown={onKeyDown}
         >
-          <div css={styles.body} style={{ maxBlockSize: placement.maxBlockSize }}>
+          <div css={styles.body}>
             <div css={styles.content}>{children}</div>
             {actions.length > 0 && (
               <div css={styles.footer}>
@@ -254,29 +254,29 @@ const getDataGridCellDetailsStyles = (themeContext: UseEuiTheme) => {
       display: 'grid',
       pointerEvents: 'none',
     }),
-    // Pads the details itself, so that their maximum size includes the padding.
+    // The panel has focus when the details open, so scrolling it lets keys scroll the content.
+    panel: css({
+      overflowY: 'auto',
+    }),
     body: css({
-      display: 'flex',
-      flexDirection: 'column',
-      boxSizing: 'border-box',
-      padding: euiTheme.size.s,
       color: euiTheme.colors.textParagraph,
       fontFamily: euiTheme.font.family,
       ...euiFontSize(themeContext, 's'),
     }),
     content: css({
-      minBlockSize: 0,
-      overflowY: 'auto',
+      padding: euiTheme.size.s,
       overflowWrap: 'anywhere',
     }),
+    // Stays at the bottom of the panel while the content scrolls under it.
     footer: css({
+      position: 'sticky',
+      insetBlockEnd: 0,
       display: 'flex',
       flexWrap: 'wrap',
-      flexShrink: 0,
       gap: euiTheme.size.xs,
-      marginBlockStart: euiTheme.size.s,
-      paddingBlockStart: euiTheme.size.xs,
+      padding: `${euiTheme.size.xs} ${euiTheme.size.s} ${euiTheme.size.s}`,
       borderBlockStart: euiTheme.border.thin,
+      backgroundColor: euiTheme.colors.backgroundBasePlain,
     }),
   };
 };
