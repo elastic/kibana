@@ -18,7 +18,9 @@ export const LEADERBOARD_PAGE_SIZE = 10_000;
 export const MAX_LEADERBOARD_SUITES = 50;
 /** Upper bound on per-run buckets read for one leaderboard. */
 export const MAX_LEADERBOARD_BUCKETS = 500_000;
+export const MAX_LEADERBOARD_PIPELINES = 20;
 const MAX_AVAILABLE_SUITES = 500;
+const MAX_AVAILABLE_PIPELINES = 50;
 const MAX_JUDGE_MODELS_PER_SLICE = 10;
 
 export interface LeaderboardFilterOptions {
@@ -26,10 +28,30 @@ export interface LeaderboardFilterOptions {
   from: string;
   to: string;
   branch?: string;
-  ciOnly: boolean;
+  /** CI pipeline slugs to keep; every CI pipeline when empty. */
+  pipelines?: string[];
+  /** Also keep runs that recorded no CI build. */
+  includeLocalRuns: boolean;
   judgeModelId?: string;
   spaceId: string;
 }
+
+const LOCAL_RUN_FILTER: QueryDslQueryContainer = {
+  bool: { must_not: { exists: { field: 'metadata.ci.build_id' } } },
+};
+
+const buildRunSourceFilter = (
+  pipelines: string[],
+  includeLocalRuns: boolean
+): QueryDslQueryContainer | undefined => {
+  if (pipelines.length === 0) {
+    return includeLocalRuns ? undefined : { exists: { field: 'metadata.ci.build_id' } };
+  }
+  const pipelineFilter = { terms: { 'metadata.ci.pipeline_slug': pipelines } };
+  return includeLocalRuns
+    ? { bool: { should: [pipelineFilter, LOCAL_RUN_FILTER], minimum_should_match: 1 } }
+    : pipelineFilter;
+};
 
 export type CompositeAfterKey = Record<string, string | number | null>;
 
@@ -65,7 +87,8 @@ export const buildLeaderboardFilterQuery = ({
   from,
   to,
   branch,
-  ciOnly,
+  pipelines = [],
+  includeLocalRuns,
   judgeModelId,
   spaceId,
 }: LeaderboardFilterOptions): QueryDslQueryContainer => {
@@ -80,8 +103,9 @@ export const buildLeaderboardFilterQuery = ({
   if (branch) {
     filter.push({ term: { 'metadata.git.branch': branch } });
   }
-  if (ciOnly) {
-    filter.push({ exists: { field: 'metadata.ci.build_id' } });
+  const runSourceFilter = buildRunSourceFilter(pipelines, includeLocalRuns);
+  if (runSourceFilter) {
+    filter.push(runSourceFilter);
   }
   if (judgeModelId) {
     filter.push({
@@ -146,12 +170,20 @@ export const buildLeaderboardSlicesAggregation = (
   },
 });
 
-export const buildAvailableSuitesAggregation = (): Record<
+/** The suites and CI pipelines that have scores, for the leaderboard pickers. */
+export const buildFilterOptionsAggregation = (): Record<
   string,
   AggregationsAggregationContainer
 > => ({
   suites: {
     terms: { field: 'metadata.suite_id', size: MAX_AVAILABLE_SUITES, order: { _key: 'asc' } },
+  },
+  pipelines: {
+    terms: {
+      field: 'metadata.ci.pipeline_slug',
+      size: MAX_AVAILABLE_PIPELINES,
+      order: { _key: 'asc' },
+    },
   },
 });
 
@@ -232,5 +264,10 @@ export const parseLeaderboardSlices = (
   return { slices, afterKey };
 };
 
-export const parseAvailableSuites = (aggregations: Record<string, unknown> | undefined): string[] =>
-  ((aggregations?.suites as TermsBuckets | undefined)?.buckets ?? []).map(({ key }) => key);
+export const parseFilterOptions = (
+  aggregations: Record<string, unknown> | undefined
+): { suites: string[]; pipelines: string[] } => {
+  const keys = (name: string) =>
+    ((aggregations?.[name] as TermsBuckets | undefined)?.buckets ?? []).map(({ key }) => key);
+  return { suites: keys('suites'), pipelines: keys('pipelines') };
+};

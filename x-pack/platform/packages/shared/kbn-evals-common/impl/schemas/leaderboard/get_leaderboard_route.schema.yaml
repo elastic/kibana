@@ -57,13 +57,29 @@ paths:
             minLength: 1
             maxLength: 256
           description: Only count runs from this git branch. All branches when omitted.
-        - name: ci_only
+        # maxItems is not set because the generator cannot apply it to an optional
+        # query array; the route caps the number of pipelines instead.
+        - name: pipelines
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 256
+          style: form
+          explode: true
+          description: >-
+            Only count runs from these CI pipelines (Buildkite pipeline slugs).
+            Every CI pipeline counts when omitted.
+        - name: include_local_runs
           in: query
           required: false
           schema:
             type: boolean
-            default: true
-          description: Only count runs that recorded a CI build.
+            default: false
+          description: Also count runs that recorded no CI build, such as runs started from a laptop.
         - name: judge_model_id
           in: query
           required: false
@@ -123,6 +139,11 @@ paths:
                     description: Suites with scores in the time window, for the suite picker.
                     items:
                       type: string
+                  availablePipelines:
+                    type: array
+                    description: CI pipelines with scores in the time window, for the pipeline picker.
+                    items:
+                      type: string
                   bootstrapSamples:
                     type: integer
                     description: Resamples behind the score and rank intervals.
@@ -135,6 +156,7 @@ paths:
                   - evaluators
                   - headToHead
                   - availableSuites
+                  - availablePipelines
                   - bootstrapSamples
                   - truncated
 

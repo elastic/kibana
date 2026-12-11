@@ -602,7 +602,8 @@ export interface LeaderboardFilters {
   from: string;
   to: string;
   branch?: string;
-  ci_only: boolean;
+  pipelines?: string[];
+  include_local_runs: boolean;
   judge_model_id?: string;
   latest_runs_per_example?: number;
   min_coverage: number;

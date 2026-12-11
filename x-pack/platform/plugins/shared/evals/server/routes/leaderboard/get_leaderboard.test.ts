@@ -75,7 +75,7 @@ describe('GET /internal/evals/leaderboard', () => {
         suite_ids: ['suite-a'],
         from: 'now-30d',
         to: 'now',
-        ci_only: true,
+        include_local_runs: false,
         latest_runs_per_example: 3,
         min_coverage: 0.8,
         ...query,
@@ -96,7 +96,12 @@ describe('GET /internal/evals/leaderboard', () => {
       if (aggs.slices) {
         return { aggregations: { slices: { buckets: [] } } };
       }
-      return { aggregations: { suites: { buckets: [{ key: 'suite-a' }, { key: 'suite-b' }] } } };
+      return {
+        aggregations: {
+          suites: { buckets: [{ key: 'suite-a' }, { key: 'suite-b' }] },
+          pipelines: { buckets: [{ key: 'kibana-evals-daily-llm-evals' }] },
+        },
+      };
     });
 
     const response = await handler(context, makeRequest({ branch: 'main' }), kibanaResponseFactory);
@@ -112,6 +117,7 @@ describe('GET /internal/evals/leaderboard', () => {
       ['b', 2],
     ]);
     expect(response.payload.availableSuites).toEqual(['suite-a', 'suite-b']);
+    expect(response.payload.availablePipelines).toEqual(['kibana-evals-daily-llm-evals']);
     expect(response.payload.truncated).toBe(false);
 
     const observationCalls = evaluationScoreService.search.mock.calls.filter(
@@ -126,6 +132,33 @@ describe('GET /internal/evals/leaderboard', () => {
         { exists: { field: 'metadata.ci.build_id' } },
       ])
     );
+  });
+
+  it('keeps the selected pipelines, plus local runs when asked', async () => {
+    const { handler, context, evaluationScoreService } = setup(({ aggs }) => ({
+      aggregations: aggs.observations
+        ? { observations: { buckets: [] } }
+        : { slices: { buckets: [] }, suites: { buckets: [] }, pipelines: { buckets: [] } },
+    }));
+
+    await handler(
+      context,
+      makeRequest({ pipelines: ['kibana-evals-weekly-llm-evals'], include_local_runs: true }),
+      kibanaResponseFactory
+    );
+
+    const [[observationRequest]] = evaluationScoreService.search.mock.calls.filter(
+      ([request]) => request.aggs.observations
+    );
+    expect(observationRequest.query.bool.filter).toContainEqual({
+      bool: {
+        should: [
+          { terms: { 'metadata.ci.pipeline_slug': ['kibana-evals-weekly-llm-evals'] } },
+          { bool: { must_not: { exists: { field: 'metadata.ci.build_id' } } } },
+        ],
+        minimum_should_match: 1,
+      },
+    });
   });
 
   it('returns 500 when the search fails', async () => {

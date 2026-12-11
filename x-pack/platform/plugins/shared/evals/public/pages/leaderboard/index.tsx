@@ -11,7 +11,7 @@ import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { useHistory, useLocation } from 'react-router-dom';
 import { useModelLeaderboard } from '../../hooks/use_evals_api';
 import { getErrorMessage } from '../../utils/get_error_message';
-import { DEFAULT_ADVANCED_FILTERS, LeaderboardFilterBar, type AdvancedFilters } from './filter_bar';
+import { DEFAULT_FILTERS, LeaderboardFilterBar, type LeaderboardFilters } from './filter_bar';
 import { LeaderboardDataDetails } from './data_details';
 import { BY_SUITE } from './leaderboard_helpers';
 import { LeaderboardMethodology } from './methodology';
@@ -22,7 +22,6 @@ import * as i18n from './translations';
 const SUITES_PARAM = 'suites';
 const VIEW_PARAM = 'view';
 const METHODOLOGY_VIEW = 'methodology';
-const DEFAULT_DAYS = 30;
 
 const useUrlState = () => {
   const history = useHistory();
@@ -66,18 +65,18 @@ const resolveBreakdown = (suites: string[], choice: string): string => {
 export const LeaderboardPage: React.FC = () => {
   const { selectedSuites, methodologyHref, setSelectedSuites, isMethodology, setMethodology } =
     useUrlState();
-  const [days, setDays] = useState(DEFAULT_DAYS);
-  const [advanced, setAdvanced] = useState<AdvancedFilters>(DEFAULT_ADVANCED_FILTERS);
+  const [filters, setFilters] = useState<LeaderboardFilters>(DEFAULT_FILTERS);
   const [breakdownChoice, setBreakdownChoice] = useState<string>(BY_SUITE);
 
   const { data, isFetching, error } = useModelLeaderboard({
     suite_ids: selectedSuites,
-    from: `now-${days}d`,
+    from: `now-${filters.days}d`,
     to: 'now',
-    ...(advanced.branch.length > 0 && { branch: advanced.branch }),
-    ci_only: advanced.ciOnly,
-    ...(advanced.latestRuns !== undefined && { latest_runs_per_example: advanced.latestRuns }),
-    min_coverage: advanced.minCoverage,
+    ...(filters.branch.length > 0 && { branch: filters.branch }),
+    ...(filters.pipelines.length > 0 && { pipelines: filters.pipelines }),
+    include_local_runs: filters.includeLocalRuns,
+    ...(filters.latestRuns !== undefined && { latest_runs_per_example: filters.latestRuns }),
+    min_coverage: filters.minCoverage,
   });
 
   const models = useMemo(() => data?.models ?? [], [data?.models]);
@@ -160,12 +159,11 @@ export const LeaderboardPage: React.FC = () => {
     <EuiPageSection paddingSize="none" data-test-subj="evalsLeaderboardPage">
       <LeaderboardFilterBar
         availableSuites={data?.availableSuites ?? []}
+        availablePipelines={data?.availablePipelines ?? []}
         selectedSuites={selectedSuites}
         onSuitesChange={setSelectedSuites}
-        days={days}
-        onDaysChange={setDays}
-        advanced={advanced}
-        onAdvancedChange={setAdvanced}
+        filters={filters}
+        onFiltersChange={setFilters}
       />
       <EuiSpacer size="m" />
       <EuiTabs size="s" bottomBorder>

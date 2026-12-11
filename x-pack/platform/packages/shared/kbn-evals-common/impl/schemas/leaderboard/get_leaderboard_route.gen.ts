@@ -259,11 +259,19 @@ export const GetModelLeaderboardRequestQuery = lazySchema(() =>
       .optional()
       .describe('Only count runs from this git branch. All branches when omitted.'),
     /**
-     * Only count runs that recorded a CI build.
+     * Only count runs from these CI pipelines (Buildkite pipeline slugs). Every CI pipeline counts when omitted.
      */
-    ci_only: BooleanFromString.optional()
-      .default(true)
-      .describe('Only count runs that recorded a CI build.'),
+    pipelines: ArrayFromString(z.string().min(1).max(256))
+      .optional()
+      .describe(
+        'Only count runs from these CI pipelines (Buildkite pipeline slugs). Every CI pipeline counts when omitted.'
+      ),
+    /**
+     * Also count runs that recorded no CI build, such as runs started from a laptop.
+     */
+    include_local_runs: BooleanFromString.optional()
+      .default(false)
+      .describe('Also count runs that recorded no CI build, such as runs started from a laptop.'),
     /**
      * Only count scores graded by this judge model. Code evaluators are always kept.
      */
@@ -319,6 +327,12 @@ export const GetModelLeaderboardResponse = lazySchema(() =>
     availableSuites: z
       .array(z.string())
       .describe('Suites with scores in the time window, for the suite picker.'),
+    /**
+     * CI pipelines with scores in the time window, for the pipeline picker.
+     */
+    availablePipelines: z
+      .array(z.string())
+      .describe('CI pipelines with scores in the time window, for the pipeline picker.'),
     /**
      * Resamples behind the score and rank intervals.
      */

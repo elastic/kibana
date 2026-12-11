@@ -14,12 +14,13 @@ import {
   buildLeaderboardFilterQuery,
   buildLeaderboardObservationsAggregation,
   buildLeaderboardSlicesAggregation,
-  buildAvailableSuitesAggregation,
+  buildFilterOptionsAggregation,
   parseLeaderboardObservations,
   parseLeaderboardSlices,
-  parseAvailableSuites,
+  parseFilterOptions,
   DEFAULT_LEADERBOARD_BOOTSTRAP_SAMPLES,
   MAX_LEADERBOARD_BUCKETS,
+  MAX_LEADERBOARD_PIPELINES,
   MAX_LEADERBOARD_SUITES,
   type CompositeAfterKey,
   type GetModelLeaderboardResponse,
@@ -100,7 +101,8 @@ export const registerGetLeaderboardRoute = ({ router, logger, getSpaceId }: Rout
             from,
             to,
             branch,
-            ci_only: ciOnly,
+            pipelines = [],
+            include_local_runs: includeLocalRuns,
             judge_model_id: judgeModelId,
             latest_runs_per_example: latestRunsPerExample,
             min_coverage: minCoverage,
@@ -111,14 +113,35 @@ export const registerGetLeaderboardRoute = ({ router, logger, getSpaceId }: Rout
               body: { message: `At most ${MAX_LEADERBOARD_SUITES} suites can be ranked together.` },
             });
           }
+          if (pipelines.length > MAX_LEADERBOARD_PIPELINES) {
+            return response.badRequest({
+              body: { message: `At most ${MAX_LEADERBOARD_PIPELINES} pipelines can be selected.` },
+            });
+          }
 
           const { evaluationScoreService } = await context.evals;
           const spaceId = getSpaceId ? await getSpaceId(request) : DEFAULT_SPACE_ID;
-          const filters = { from, to, branch, ciOnly, judgeModelId, spaceId };
-          const query = buildLeaderboardFilterQuery({ ...filters, suiteIds });
+          const query = buildLeaderboardFilterQuery({
+            suiteIds,
+            from,
+            to,
+            branch,
+            pipelines,
+            includeLocalRuns,
+            judgeModelId,
+            spaceId,
+          });
+          // The pickers list every suite and pipeline in the window, whatever is selected.
+          const optionsQuery = buildLeaderboardFilterQuery({
+            from,
+            to,
+            branch,
+            includeLocalRuns: true,
+            spaceId,
+          });
           const hasSuites = suiteIds.length > 0;
 
-          const [{ observations, truncated }, sliceMetadata, suitesResponse] = await Promise.all([
+          const [{ observations, truncated }, sliceMetadata, optionsResponse] = await Promise.all([
             hasSuites
               ? fetchObservations(evaluationScoreService, query)
               : { observations: [], truncated: false },
@@ -126,11 +149,14 @@ export const registerGetLeaderboardRoute = ({ router, logger, getSpaceId }: Rout
               ? fetchSliceMetadata(evaluationScoreService, query)
               : new Map<string, LeaderboardSliceMetadata>(),
             evaluationScoreService.search({
-              query: buildLeaderboardFilterQuery(filters),
+              query: optionsQuery,
               size: 0,
-              aggs: buildAvailableSuitesAggregation(),
+              aggs: buildFilterOptionsAggregation(),
             }),
           ]);
+          const { suites: availableSuites, pipelines: availablePipelines } = parseFilterOptions(
+            optionsResponse.aggregations
+          );
 
           if (truncated) {
             logger.warn(
@@ -146,7 +172,8 @@ export const registerGetLeaderboardRoute = ({ router, logger, getSpaceId }: Rout
               minCoverage,
               bootstrapSamples: DEFAULT_LEADERBOARD_BOOTSTRAP_SAMPLES,
             }),
-            availableSuites: parseAvailableSuites(suitesResponse.aggregations),
+            availableSuites,
+            availablePipelines,
             bootstrapSamples: DEFAULT_LEADERBOARD_BOOTSTRAP_SAMPLES,
             truncated,
           };

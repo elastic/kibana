@@ -36,8 +36,22 @@ export const getLastDaysOption = (days: number) =>
     values: { days },
   });
 
-export const ADVANCED_BUTTON = i18n.translate('xpack.evals.leaderboard.advancedButton', {
-  defaultMessage: 'Advanced',
+export const PIPELINES_LABEL = i18n.translate('xpack.evals.leaderboard.pipelinesLabel', {
+  defaultMessage: 'Pipelines',
+});
+
+export const PIPELINES_HELP = i18n.translate('xpack.evals.leaderboard.pipelinesHelp', {
+  defaultMessage:
+    'Which Buildkite pipelines to count runs from, including builds started with the bk CLI. Leave empty for every CI pipeline. Add Local runs to also count runs started from a laptop, which can include local changes.',
+});
+
+export const PIPELINES_PLACEHOLDER = i18n.translate(
+  'xpack.evals.leaderboard.pipelinesPlaceholder',
+  { defaultMessage: 'All CI pipelines' }
+);
+
+export const LOCAL_RUNS_OPTION = i18n.translate('xpack.evals.leaderboard.localRunsOption', {
+  defaultMessage: 'Local runs',
 });
 
 export const BRANCH_LABEL = i18n.translate('xpack.evals.leaderboard.branchLabel', {
@@ -53,16 +67,17 @@ export const RUNS_LABEL = i18n.translate('xpack.evals.leaderboard.runsLabel', {
 });
 
 export const RUNS_HELP = i18n.translate('xpack.evals.leaderboard.runsHelp', {
-  defaultMessage: 'Use only the latest runs of each example to leave out older code versions.',
+  defaultMessage:
+    'Average every run of an example in the time range, or only its latest runs to leave out older code versions.',
 });
 
 export const ALL_RUNS_OPTION = i18n.translate('xpack.evals.leaderboard.allRunsOption', {
-  defaultMessage: 'Every run in the time range',
+  defaultMessage: 'All runs',
 });
 
 export const getLatestRunsOption = (runs: number) =>
   i18n.translate('xpack.evals.leaderboard.latestRunsOption', {
-    defaultMessage: 'Latest {runs, plural, one {run} other {# runs}} of each example',
+    defaultMessage: 'Latest {runs, plural, one {run} other {# runs}}',
     values: { runs },
   });
 
@@ -72,15 +87,6 @@ export const MIN_COVERAGE_LABEL = i18n.translate('xpack.evals.leaderboard.minCov
 
 export const MIN_COVERAGE_HELP = i18n.translate('xpack.evals.leaderboard.minCoverageHelp', {
   defaultMessage: 'Models that ran less of the test set than this are not ranked.',
-});
-
-export const CI_ONLY_LABEL = i18n.translate('xpack.evals.leaderboard.ciOnlyLabel', {
-  defaultMessage: 'CI runs only',
-});
-
-export const CI_ONLY_HELP = i18n.translate('xpack.evals.leaderboard.ciOnlyHelp', {
-  defaultMessage:
-    'Only count Buildkite runs: the daily, weekly and on-demand pipelines, including builds started with the bk CLI. Runs started from a laptop are left out.',
 });
 
 // Verdict
@@ -169,7 +175,7 @@ export const TOO_FEW_RANKED_TITLE = i18n.translate('xpack.evals.leaderboard.tooF
 
 export const TOO_FEW_RANKED_BODY = i18n.translate('xpack.evals.leaderboard.tooFewRankedBody', {
   defaultMessage:
-    'At least two models need to have run most of the test set. Widen the time range, or lower the minimum coverage under Advanced.',
+    'At least two models need to have run most of the test set. Widen the time range or the pipelines, or lower the minimum coverage.',
 });
 
 // Scorecard
