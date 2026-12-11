@@ -29,6 +29,9 @@ const dataViewColumnName = i18n.translate('eventAnnotationListing.tableList.data
   defaultMessage: 'Data view',
 });
 
+/** Managed groups are kept up to date by Kibana: their row actions are disabled. */
+const isNotManaged = ({ managed }: ContentListItem): boolean => !managed;
+
 export interface EventAnnotationListingProps {
   /** Invoked when the empty-state CTA is clicked. */
   onCreateAnnotation: () => void;
@@ -71,8 +74,8 @@ export const EventAnnotationListing = ({
         />
         <Column.UpdatedAt />
         <Column.Actions>
-          <Action.Edit />
-          <Action.Delete />
+          <Action.Edit enabled={isNotManaged} />
+          <Action.Delete enabled={isNotManaged} />
         </Column.Actions>
       </ContentListTable>
       <ContentListFooter />

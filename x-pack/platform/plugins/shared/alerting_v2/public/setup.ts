@@ -13,14 +13,33 @@ import type { SharePluginSetup } from '@kbn/share-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
-import type { LensPublicStart } from '@kbn/lens-plugin/public';
-import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
+import type { LensPublicSetup, LensPublicStart } from '@kbn/lens-plugin/public';
+import {
+  ALERTING_V2_EPISODES_LOCATOR,
+  ALERTING_V2_RULES_LOCATOR,
+} from '@kbn/alerting-v2-constants';
+import type { UiActionsSetup, UiActionsStart } from '@kbn/ui-actions-plugin/public';
+import type { ChartsPluginSetup } from '@kbn/charts-plugin/public';
+import { ANNOTATION_CLICK_TRIGGER } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import type { DashboardStart } from '@kbn/dashboard-plugin/public';
 import type { CPSPluginStart } from '@kbn/cps/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/public';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 import type { PluginInitializerContext } from '@kbn/core/public';
 import { isAlertingV2Enabled } from '@kbn/alerting-v2-utils';
+import {
+  openAnnotationClickPopover,
+  trackPointer,
+} from './lib/alert_episode_annotations/annotation_click_popover';
+import {
+  createAlertEpisodesAnnotationClickAction,
+  type EpisodeClick,
+} from './lib/alert_episode_annotations/annotation_click_action';
+import { openEpisodeDetailsFlyout } from './lib/alert_episode_annotations/episode_details_flyout';
+import { createAlertEpisodesGroupExtension } from './lib/alert_episode_annotations/annotation_group_extension';
+import { createEpisodeLookups } from './lib/alert_episode_annotations/episode_lookups';
+import type { EpisodeLookups } from './lib/alert_episode_annotations/episode_summary';
+import { createAlertEpisodesAnnotationTooltip } from './lib/alert_episode_annotations/annotation_tooltip_renderer';
 import { registerTriggerDefinitions } from './lib/workflow_extensions/register_trigger_definitions';
 import { registerCreateAlertEventStep } from './lib/workflow_extensions/register_create_alert_event_step';
 import { registerCreateSignalEventStep } from './lib/workflow_extensions/register_create_signal_event_step';
@@ -32,7 +51,71 @@ import {
   AlertingV2EpisodesLocatorDefinition,
   AlertingV2ActionPoliciesLocatorDefinition,
   AlertingV2ExecutionHistoryLocatorDefinition,
+  OBSERVABILITY_ALERTING_HOST,
+  type AlertingV2EpisodesLocatorParams,
+  type AlertingV2RulesLocatorParams,
 } from '../common/locators';
+
+/** KQL for the episodes list, in its field vocabulary: `alert.id` is the episode id. */
+const getEpisodesQueryString = (episodeIds: readonly string[]): string =>
+  `alert.id : (${episodeIds.map((id) => `"${id.replace(/["\\]/g, '\\$&')}"`).join(' or ')})`;
+
+/**
+ * Opens the popover of clicked alert episodes from the library group:
+ * each row links to its episode's details flyout and its rule, and a grouped marker links to the
+ * filtered episodes list.
+ */
+const createEpisodesClickHandler = (
+  share: SharePluginSetup,
+  getStartServices: StartServicesAccessor,
+  lookups: EpisodeLookups
+): ((click: EpisodeClick) => void) => {
+  trackPointer();
+  const host = OBSERVABILITY_ALERTING_HOST.alerts;
+  const getEpisodesLocator = () =>
+    share.url.locators.get<AlertingV2EpisodesLocatorParams>(ALERTING_V2_EPISODES_LOCATOR);
+  const getRulesLocator = () =>
+    share.url.locators.get<AlertingV2RulesLocatorParams>(ALERTING_V2_RULES_LOCATOR);
+  const getRuleParams = (ruleId: string): AlertingV2RulesLocatorParams => ({
+    host: OBSERVABILITY_ALERTING_HOST.rules,
+    ruleId,
+    page: 'details',
+  });
+  const flyoutLinks = {
+    getEpisodeDetailsHref: (episodeId: string) =>
+      getEpisodesLocator()?.getRedirectUrl({ host, episodeId }) ?? '',
+    getRuleDetailsHref: (ruleId: string) =>
+      getRulesLocator()?.getRedirectUrl(getRuleParams(ruleId)) ?? '',
+  };
+
+  return (click) => {
+    void getStartServices().then(([coreStart]) =>
+      openAnnotationClickPopover(coreStart, click, {
+        onViewDetails: (episodeId) => openEpisodeDetailsFlyout(coreStart, episodeId, flyoutLinks),
+        onOpenRule: (ruleId) => void getRulesLocator()?.navigate(getRuleParams(ruleId)),
+        onOpenList: () =>
+          void getEpisodesLocator()?.navigate({
+            host,
+            timeRange: click.timeRange,
+            filters: { queryString: getEpisodesQueryString(click.episodeIds) },
+          }),
+        ...lookups,
+      })
+    );
+  };
+};
+
+/** Opens the episodes popover on a click on the alert episodes library group. */
+const registerAlertEpisodesAnnotationClick = (
+  uiActions: UiActionsSetup,
+  onEpisodesClick: (click: EpisodeClick) => void
+): void => {
+  uiActions.addTriggerActionAsync(
+    ANNOTATION_CLICK_TRIGGER,
+    'alertingV2.annotationClick.openEpisodes',
+    async () => createAlertEpisodesAnnotationClickAction(onEpisodesClick)
+  );
+};
 
 /** Registers the plugin's share locators. */
 const registerLocators = (share: SharePluginSetup): void => {
@@ -136,9 +219,24 @@ export const registerOnSetup =
     getStartServices: StartServicesAccessor,
     workflowsExtensions: WorkflowsExtensionsPublicPluginSetup,
     analytics: AnalyticsServiceSetup,
-    share: SharePluginSetup
+    share: SharePluginSetup,
+    lens: LensPublicSetup,
+    uiActions: UiActionsSetup,
+    charts: ChartsPluginSetup
   ) =>
   (): void => {
+    const lookups = createEpisodeLookups(async () => (await getStartServices())[0].http);
+    // A click on the library group's annotations opens the episodes popover
+    const onEpisodesClick = createEpisodesClickHandler(share, getStartServices, lookups);
+    // Their hover shows a short summary of the same episodes
+    charts.annotationTooltips.register(createAlertEpisodesAnnotationTooltip());
+    // Rule tag controls on chart layers of the alert episodes library group
+    lens.registerAnnotationGroupExtension(
+      createAlertEpisodesGroupExtension({
+        getHttp: async () => (await getStartServices())[0].http,
+      })
+    );
+    registerAlertEpisodesAnnotationClick(uiActions, onEpisodesClick);
     registerTriggerDefinitions(workflowsExtensions);
     registerCreateAlertEventStep(workflowsExtensions);
     registerCreateSignalEventStep(workflowsExtensions);

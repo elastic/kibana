@@ -21,7 +21,10 @@ import type {
 import type { XYVisualizationState, XYAnnotationLayerConfig } from '../../types';
 import { getUnlinkLayerAction } from './unlink_action';
 import { getSaveLayerAction } from './save_action';
-import { isByReferenceAnnotationsLayer } from '../../visualization_helpers';
+import {
+  isByReferenceAnnotationsLayer,
+  isManagedAnnotationsLayer,
+} from '../../visualization_helpers';
 import { getRevertChangesAction } from './revert_changes_action';
 
 export const createAnnotationActions = ({
@@ -91,7 +94,11 @@ export const createAnnotationActions = ({
       })
     );
 
-    actions.push(getRevertChangesAction({ state, layer, setState, core }));
+    // A managed layer cannot hold local changes, so there is nothing to revert. Unlinking stays:
+    // it makes an editable copy.
+    if (!isManagedAnnotationsLayer(layer)) {
+      actions.push(getRevertChangesAction({ state, layer, setState, core }));
+    }
   }
 
   return actions;

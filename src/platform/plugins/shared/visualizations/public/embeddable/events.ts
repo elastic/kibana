@@ -9,6 +9,7 @@
 
 import {
   ALERT_RULE_TRIGGER,
+  ANNOTATION_CLICK_TRIGGER,
   ON_CLICK_ROW,
   ON_APPLY_FILTER,
   ON_SELECT_RANGE,
@@ -23,6 +24,7 @@ export interface VisEventToTrigger {
   ['multiFilter']: typeof MULTI_VALUE_CLICK_TRIGGER;
   ['tableRowContextMenuClick']: typeof ON_CLICK_ROW;
   ['alertRule']: typeof ALERT_RULE_TRIGGER;
+  ['annotationClick']: typeof ANNOTATION_CLICK_TRIGGER;
 }
 
 export const VIS_EVENT_TO_TRIGGER: VisEventToTrigger = {
@@ -32,4 +34,5 @@ export const VIS_EVENT_TO_TRIGGER: VisEventToTrigger = {
   multiFilter: MULTI_VALUE_CLICK_TRIGGER,
   tableRowContextMenuClick: ON_CLICK_ROW,
   alertRule: ALERT_RULE_TRIGGER,
+  annotationClick: ANNOTATION_CLICK_TRIGGER,
 };

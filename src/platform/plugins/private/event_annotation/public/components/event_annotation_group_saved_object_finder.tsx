@@ -32,10 +32,12 @@ export const EventAnnotationGroupSavedObjectFinder = ({
   checkHasAnnotationGroups,
   onChoose,
   onCreateNew,
+  hideQueryAnnotationGroups = false,
 }: {
   uiSettings: IUiSettingsClient;
   contentClient: ContentClient;
   fixedPageSize?: number;
+  hideQueryAnnotationGroups?: boolean;
   checkHasAnnotationGroups: () => Promise<boolean>;
   onChoose: (value: {
     id: string;
@@ -112,7 +114,9 @@ export const EventAnnotationGroupSavedObjectFinder = ({
           defaultMessage="No matching annotation groups found."
         />
       }
-      savedObjectMetaData={savedObjectMetaData}
+      savedObjectMetaData={
+        hideQueryAnnotationGroups ? withoutQueryAnnotationGroupsMetaData : savedObjectMetaData
+      }
       services={{ contentClient, uiSettings }}
     />
   );
@@ -128,3 +132,20 @@ const savedObjectMetaData = [
     includeFields: ['*'],
   },
 ];
+
+const isQueryAnnotation = (annotation: unknown): boolean =>
+  typeof annotation === 'object' &&
+  annotation !== null &&
+  'type' in annotation &&
+  annotation.type === 'query';
+
+/** True when a group holds a query annotation, which needs the group's data view to run. */
+const hasQueryAnnotations = ({ attributes }: SavedObjectCommon): boolean =>
+  'annotations' in attributes &&
+  Array.isArray(attributes.annotations) &&
+  attributes.annotations.some(isQueryAnnotation);
+
+const withoutQueryAnnotationGroupsMetaData = savedObjectMetaData.map((metaData) => ({
+  ...metaData,
+  showSavedObject: (savedObject: SavedObjectCommon) => !hasQueryAnnotations(savedObject),
+}));

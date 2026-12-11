@@ -35,6 +35,7 @@ import type {
   DocumentToExpressionReturnType,
   LensDocument,
   TextBasedPersistedState,
+  AnnotationGroupParams,
 } from '@kbn/lens-common';
 import { COLOR_MAPPING_OFF_BY_DEFAULT } from '../../../common/constants';
 
@@ -49,6 +50,10 @@ import {
 import { withEsqlLayerDataViewSpecs } from '../../data_views_service/esql_layer_data_view_specs';
 import { getDatasourceLayers } from '../../state_management/utils';
 import { applyStateHydration } from '../../state_hydration';
+import {
+  getResolvedAnnotationGroupKey,
+  resolveAnnotationGroup,
+} from '../../annotation_group_extensions';
 
 // there are 2 ways of coloring, the color mapping where the user can map specific colors to
 // specific terms, and the palette assignment where the colors are assinged automatically
@@ -207,9 +212,25 @@ async function initializeDataViews(
   };
 }
 
+interface LayerWithGroupParams {
+  annotationGroupRef: string;
+  annotationGroupParams: AnnotationGroupParams;
+}
+
+const isLayerWithGroupParams = (layer: unknown): layer is LayerWithGroupParams =>
+  typeof layer === 'object' &&
+  layer !== null &&
+  'annotationGroupRef' in layer &&
+  typeof layer.annotationGroupRef === 'string' &&
+  'annotationGroupParams' in layer &&
+  typeof layer.annotationGroupParams === 'object' &&
+  layer.annotationGroupParams !== null;
+
 const initializeEventAnnotationGroups = async (
   eventAnnotationService: EventAnnotationServiceType,
-  references?: Reference[]
+  references?: Reference[],
+  /** The persisted visualization state, whose library layers may narrow their group. */
+  visualizationState?: unknown
 ) => {
   const annotationGroups: Record<string, EventAnnotationGroupConfig> = {};
 
@@ -221,6 +242,21 @@ const initializeEventAnnotationGroups = async (
           annotationGroups[id] = group;
         })
       )
+  );
+
+  // A layer with choices in its group owner's controls draws the group as resolved with them,
+  // kept next to the plain group under its own key.
+  const { layers } = (visualizationState ?? {}) as { layers?: unknown[] };
+  await Promise.allSettled(
+    (layers ?? []).filter(isLayerWithGroupParams).map(async (layer) => {
+      const groupId = references?.find(({ name }) => name === layer.annotationGroupRef)?.id;
+      const group = groupId ? annotationGroups[groupId] : undefined;
+      if (!groupId || !group) {
+        return;
+      }
+      annotationGroups[getResolvedAnnotationGroupKey(groupId, layer.annotationGroupParams)] =
+        await resolveAnnotationGroup(groupId, group, layer.annotationGroupParams);
+    })
   );
 
   return annotationGroups;
@@ -270,7 +306,8 @@ export async function initializeSources(
     : references;
   const annotationGroups = await initializeEventAnnotationGroups(
     eventAnnotationService,
-    allReferences
+    allReferences,
+    visualizationState.state
   );
 
   // Regenerate ESQL ad-hoc DataViews once at editor initialization.
@@ -437,7 +474,8 @@ export async function persistedStateToExpression(
 
   const annotationGroups = await initializeEventAnnotationGroups(
     services.eventAnnotationService,
-    references
+    references,
+    persistedVisualizationState
   );
 
   const visualization = visualizations[visualizationType!];

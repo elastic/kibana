@@ -279,6 +279,26 @@ describe('annotation group save action', () => {
       expect(props.toasts.addSuccess).toHaveBeenCalledTimes(1);
     });
 
+    test('saves a layer of an ES|QL chart as a group with no data view', async () => {
+      (props.dataViews.get as jest.Mock).mockResolvedValueOnce({
+        type: 'esql',
+        isPersisted: () => false,
+        toSpec: () => ({ id: 'esql-ad-hoc-data-view' }),
+      } as Partial<DataView>);
+
+      await onSave(props);
+
+      expect(props.eventAnnotationService.createAnnotationGroup).toHaveBeenCalledWith({
+        annotations: props.layer.annotations,
+        indexPatternId: undefined,
+        ignoreGlobalFilters: props.layer.ignoreGlobalFilters,
+        title: props.modalOnSaveProps.newTitle,
+        description: props.modalOnSaveProps.newDescription,
+        tags: props.modalOnSaveProps.newTags,
+        dataViewSpec: undefined,
+      });
+    });
+
     test('failed initial save', async () => {
       (props.eventAnnotationService.createAnnotationGroup as jest.Mock).mockRejectedValue(
         new Error('oh noooooo')

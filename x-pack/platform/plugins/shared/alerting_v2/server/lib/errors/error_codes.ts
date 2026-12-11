@@ -791,6 +791,17 @@ export const ALERTING_LOG_CODES = {
    * for invalidation remain until the next scheduled run.
    */
   TASKS_API_KEY_INVALIDATION_RUN_FAILED: 'TASKS_API_KEY_INVALIDATION_RUN_FAILED',
+  /**
+   * The annotation group install failed to list spaces or to write the annotation group of a
+   * space. The group is retried on the next start. The space is carried in
+   * `labels.space_id` when it is a single-space failure.
+   */
+  TASKS_ANNOTATION_GROUP_RUN_FAILED: 'TASKS_ANNOTATION_GROUP_RUN_FAILED',
+  /**
+   * Adding the alert episodes annotation group to a linked dashboard failed. The dashboard is
+   * retried the next time the rule is saved. The rule is carried in `labels.rule_id`.
+   */
+  DASHBOARD_ANNOTATIONS_FAILED: 'DASHBOARD_ANNOTATIONS_FAILED',
 
   // ─────────────────────────────── Routes ──────────────────────────────
   /** An alerting v2 HTTP route handler failed with an unexpected 5xx error. */

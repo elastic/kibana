@@ -127,26 +127,59 @@ apiTest.describe('ES|QL annotations in dashboard panels', { tag: tags.deployment
     responseType: 'json' as const,
   });
 
-  apiTest('rejects ES|QL annotations on charts with data view layers', async ({ apiClient }) => {
-    // the same chart is valid with a manual annotation, so the rejection is about the event
-    const manual = await apiClient.post(
-      DASHBOARDS_API_PATH,
-      createRequest({
-        dataLayer: DSL_DATA_LAYER,
-        event: { type: 'point', timestamp: '2015-09-21T12:00:00.000Z' },
-      })
-    );
-    expect(manual).toHaveStatusCode(201);
-    const esql = await apiClient.post(
-      DASHBOARDS_API_PATH,
-      createRequest({
-        dataLayer: DSL_DATA_LAYER,
-        event: ESQL_POINT_EVENT,
-      })
-    );
-    expect(esql).toHaveStatusCode(400);
-    expectBadRequest(esql);
-  });
+  apiTest(
+    'creates and reads back a library annotation group on an ES|QL chart',
+    async ({ apiClient }) => {
+      const headers = { ...HEADERS, ...editorCredentials.apiKeyHeader };
+      const groupLayer = { type: 'annotation_group', group_id: 'esql-annotation-group' };
+      const created = await apiClient.post(DASHBOARDS_API_PATH, {
+        headers,
+        body: {
+          title: `ES|QL annotation group - ${Date.now()} - ${Math.random()}`,
+          panels: [
+            {
+              grid: { x: 0, y: 0, w: 24, h: 15 },
+              type: 'vis',
+              config: { type: 'xy', layers: [ESQL_DATA_LAYER, groupLayer] },
+            },
+          ],
+        },
+        responseType: 'json',
+      });
+      expect(created).toHaveStatusCode(201);
+
+      const response = await apiClient.get(`${DASHBOARDS_API_PATH}/${created.body.id}`, {
+        headers,
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      const [panel] = response.body.data.panels;
+      expect(panel.config.layers).toContainEqual(groupLayer);
+    }
+  );
+
+  apiTest(
+    'creates and reads back ES|QL annotations on charts with data view layers',
+    async ({ apiClient }) => {
+      const headers = { ...HEADERS, ...editorCredentials.apiKeyHeader };
+      const created = await apiClient.post(
+        DASHBOARDS_API_PATH,
+        createRequest({ dataLayer: DSL_DATA_LAYER, event: ESQL_POINT_EVENT })
+      );
+      expect(created).toHaveStatusCode(201);
+
+      const response = await apiClient.get(`${DASHBOARDS_API_PATH}/${created.body.id}`, {
+        headers,
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      const [panel] = response.body.data.panels;
+      const annotationLayer = panel.config.layers.find(
+        ({ type }: { type: string }) => type === 'annotations'
+      );
+      expect(annotationLayer.events).toStrictEqual([expect.objectContaining(ESQL_POINT_EVENT)]);
+    }
+  );
 
   apiTest('rejects point-only styling on ES|QL range annotations', async ({ apiClient }) => {
     const valid = await apiClient.post(

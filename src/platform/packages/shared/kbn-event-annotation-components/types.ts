@@ -51,6 +51,8 @@ export interface EventAnnotationServiceType {
   }) => ExpressionAstExpression[];
   renderEventAnnotationGroupSavedObjectFinder: (props: {
     fixedPageSize?: number;
+    /** Hides groups that hold query annotations, which need a data view (for ES|QL charts). */
+    hideQueryAnnotationGroups?: boolean;
     onChoose: (value: {
       id: string;
       type: string;

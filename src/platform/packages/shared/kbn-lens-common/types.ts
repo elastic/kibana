@@ -1117,6 +1117,8 @@ export type VisualizationDimensionEditorProps<T = unknown> = VisualizationConfig
   esqlVariables?: ESQLControlVariable[];
   /** Whether the panel's ES|QL queries run in approximation mode. */
   isApproximate?: boolean;
+  /** The dimension's group is read-only: the editor shows its settings without changing them. */
+  isReadOnly?: boolean;
 };
 
 export type VisualizationDimensionGroupConfig = SharedDimensionProps & {
@@ -1160,6 +1162,11 @@ export type VisualizationDimensionGroupConfig = SharedDimensionProps & {
   enableFormatSelector?: boolean;
   labels?: { buttonAriaLabel: string; buttonLabel: string };
   isHidden?: boolean;
+  /**
+   * The group's dimensions can be opened but not changed, removed or moved, for example when
+   * Kibana manages them. Set `supportsMoreColumns: false` too, to hide the add button.
+   */
+  isReadOnly?: boolean;
 };
 
 export interface VisualizationDimensionChangeProps<T> {

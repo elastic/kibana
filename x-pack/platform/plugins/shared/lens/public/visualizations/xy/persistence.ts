@@ -19,6 +19,7 @@ import {
   type XYPersistedState,
 } from '@kbn/lens-common';
 import { nonNullable } from '../../utils';
+import { getResolvedAnnotationGroupKey } from '../../annotation_group_extensions';
 import { annotationLayerHasUnsavedChanges } from './state_helpers';
 import type {
   XYAnnotationLayerConfig,
@@ -89,6 +90,10 @@ export function convertToPersistable(state: XYVisualizationState) {
         layerId: layer.layerId,
         layerType: layer.layerType,
         annotationGroupRef: referenceName,
+        // Its annotations are resolved from these on load, so they are not saved
+        ...(layer.annotationGroupParams
+          ? { annotationGroupParams: layer.annotationGroupParams }
+          : {}),
       };
 
       persistableLayers.push(persistableLayer);
@@ -213,12 +218,25 @@ function injectReferences(
           };
 
           if (isPersistedByReferenceAnnotationsLayer(persistedLayer)) {
+            const { annotationGroupParams } = persistedLayer;
+            // A layer with choices in the group owner's controls draws the group as resolved
+            // with them, when the loader resolved it
+            const drawnGroup =
+              (annotationGroupParams &&
+                annotationGroups[
+                  getResolvedAnnotationGroupKey(annotationGroupId, annotationGroupParams)
+                ]) ||
+              annotationGroup;
             // a clean by-reference layer inherits everything from the library annotation group
             injectedLayer = {
               ...commonProps,
               ignoreGlobalFilters: annotationGroup.ignoreGlobalFilters,
-              indexPatternId: annotationGroup.indexPatternId,
-              annotations: structuredClone(annotationGroup.annotations),
+              // a group with only static and ES|QL annotations has no data view: use the chart's
+              indexPatternId:
+                annotationGroup.indexPatternId ??
+                getIndexPatternIdFromReferences(persistedLayer.layerId),
+              annotations: structuredClone(drawnGroup.annotations),
+              ...(annotationGroupParams ? { annotationGroupParams } : {}),
             };
           } else {
             // a linked by-value layer gets settings from visualization state while

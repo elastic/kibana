@@ -364,6 +364,37 @@ export const esqlChartWithManualAnnotationLayer: LensAttributes = {
 };
 
 /**
+ * Derives from esqlChart, adding a library annotation group layer. The group lives in its own saved
+ * object, referenced as `ref-<layerId>`.
+ */
+export const esqlChartWithByRefAnnotationLayer: LensAttributes = {
+  ...esqlChart,
+  title: 'ES|QL bar with a library annotation group',
+  references: [
+    {
+      id: 'my-annotation-group-id',
+      name: 'ref-16f0980e-4f7a-43d0-b5aa-e8c75c4cd930',
+      type: 'event-annotation-group',
+    },
+  ],
+  state: {
+    ...esqlChart.state,
+    visualization: {
+      ...(esqlChart.state.visualization as Record<string, unknown>),
+      layers: [
+        ...(esqlChart.state.visualization as { layers: unknown[] }).layers,
+        {
+          layerId: '16f0980e-4f7a-43d0-b5aa-e8c75c4cd930',
+          layerType: 'annotations',
+          persistanceType: 'byReference',
+          annotationGroupRef: 'ref-16f0980e-4f7a-43d0-b5aa-e8c75c4cd930',
+        },
+      ],
+    },
+  },
+};
+
+/**
  * Derives from esqlChart, adding a form-based (data view) reference line layer.
  * Reference line layers on ES|QL charts route to the form-based datasource.
  */

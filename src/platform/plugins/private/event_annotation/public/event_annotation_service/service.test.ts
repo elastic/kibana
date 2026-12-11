@@ -756,6 +756,36 @@ describe('Event Annotation Service', () => {
       });
     });
 
+    it('creates a group of ES|QL annotations with no data view', async () => {
+      const esqlAnnotation = {
+        id: 'esql-annotation',
+        type: 'esql' as const,
+        key: { type: 'point_in_time' as const },
+        label: 'Deployments',
+        color: '#ff0000',
+        query: { esql: 'FROM deployments | KEEP @timestamp' },
+        timeColumn: '@timestamp',
+      };
+      await eventAnnotationService.createAnnotationGroup({
+        title: 'ES|QL group',
+        description: '',
+        tags: [],
+        ignoreGlobalFilters: true,
+        annotations: [esqlAnnotation],
+      });
+      expect(contentClient.create).toHaveBeenCalledWith({
+        contentTypeId: 'event-annotation-group',
+        data: {
+          title: 'ES|QL group',
+          description: '',
+          ignoreGlobalFilters: true,
+          dataViewSpec: null,
+          annotations: [esqlAnnotation],
+        },
+        options: { references: [] },
+      });
+    });
+
     it('persists auto for annotation colors when no custom color is set', async () => {
       await eventAnnotationService.createAnnotationGroup({
         title: 'newGroupTitle',

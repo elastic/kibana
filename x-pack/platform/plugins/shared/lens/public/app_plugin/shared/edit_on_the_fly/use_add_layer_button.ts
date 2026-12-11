@@ -160,8 +160,7 @@ export const useAddLayerButton = (
         },
         registerLibraryAnnotationGroup: registerLibraryAnnotationGroupFunction,
         isInlineEditing: Boolean(setIsInlineFlyoutVisible),
-        // annotation library groups are data-view-based and not supported on ES|QL charts
-        hideAnnotationLibrary: isEsqlChart(framePublicAPI.datasourceLayers),
+        // ES|QL charts load library groups too; the picker hides groups with query annotations
         isEsqlChart: isEsqlChart(framePublicAPI.datasourceLayers),
       }) ?? null
     );

@@ -45,7 +45,12 @@ export const buildDashboardArtifactsFromSelection = ({
       {
         id: resolveArtifactId(DASHBOARD_ARTIFACT_TYPE, existingArtifact?.id),
         type: DASHBOARD_ARTIFACT_TYPE,
-        data: { dashboard_id: dashboardId },
+        data: {
+          dashboard_id: dashboardId,
+          ...(existingArtifact?.data.add_alert_annotations === true
+            ? { add_alert_annotations: true }
+            : {}),
+        },
       },
     ];
   });

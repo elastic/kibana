@@ -30,6 +30,20 @@ import type { RuleEvent } from '../rule_event_publisher/events';
 import type { RuleExecutorEvent } from '../rule_executor_event_publisher/events';
 import type { AlertStatusChangedEvent } from '../alert_status_changed_event_publisher/events';
 import type { ActionPolicyEvent } from '../action_policy_event_publisher/events';
+import type {
+  DashboardAnnotationsRemovalRequestedEvent,
+  DashboardAnnotationsRequestedEvent,
+} from '../dashboard_annotations_subscriber/events';
+
+export type {
+  DashboardAnnotationsRemovalRequestedEvent,
+  DashboardAnnotationsRequestedEvent,
+  DashboardAnnotationsRequestedPayload,
+} from '../dashboard_annotations_subscriber/events';
+export {
+  DASHBOARD_ANNOTATIONS_REMOVAL_REQUESTED_EVENT_TYPE,
+  DASHBOARD_ANNOTATIONS_REQUESTED_EVENT_TYPE,
+} from '../dashboard_annotations_subscriber/events';
 
 export type {
   AlertActionEvent,
@@ -125,7 +139,9 @@ export type AlertingDomainEvent =
   | RuleEvent
   | RuleExecutorEvent
   | AlertStatusChangedEvent
-  | ActionPolicyEvent;
+  | ActionPolicyEvent
+  | DashboardAnnotationsRequestedEvent
+  | DashboardAnnotationsRemovalRequestedEvent;
 
 /**
  * Publisher-side context threaded through every alerting bus publish call.

@@ -11,6 +11,7 @@ import type { EuiSelectableOnChangeEvent } from '@elastic/eui/src/components/sel
 import {
   EuiButton,
   EuiButtonEmpty,
+  EuiCheckbox,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLoadingSpinner,
@@ -90,6 +91,8 @@ export const ManageDashboardsPopover = ({
   const [isLoadingOptions, setIsLoadingOptions] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [addAlertAnnotations, setAddAlertAnnotations] = useState(false);
+  const addAlertAnnotationsCheckboxId = useGeneratedHtmlId({ prefix: 'addAlertAnnotations' });
 
   const popoverContentStyles = useMemo(
     () => css`
@@ -178,6 +181,9 @@ export const ManageDashboardsPopover = ({
       return dashboardId ? [dashboardId] : [];
     });
     setSelectedIds(new Set(attachedIds));
+    setAddAlertAnnotations(
+      existingDashboardArtifacts.some((artifact) => artifact.data.add_alert_annotations === true)
+    );
     setTitleById(new Map());
     setSearchResults([]);
     setSearchValue('');
@@ -300,11 +306,14 @@ export const ManageDashboardsPopover = ({
       return {
         id: resolveArtifactId(DASHBOARD_ARTIFACT_TYPE, existingArtifact?.id),
         type: DASHBOARD_ARTIFACT_TYPE,
-        data: { dashboard_id: dashboardId },
+        data: {
+          dashboard_id: dashboardId,
+          ...(addAlertAnnotations ? { add_alert_annotations: true } : {}),
+        },
       };
     });
     onSave(mapArtifacts([...otherArtifacts, ...draftDashboardArtifacts]) ?? null);
-  }, [existingDashboardArtifacts, onSave, otherArtifacts, selectedIds]);
+  }, [addAlertAnnotations, existingDashboardArtifacts, onSave, otherArtifacts, selectedIds]);
 
   return (
     <EuiPopover
@@ -394,6 +403,18 @@ export const ManageDashboardsPopover = ({
             )}
           </EuiSelectable>
         ) : null}
+      </div>
+      <div css={searchPaddingStyles}>
+        <EuiCheckbox
+          id={addAlertAnnotationsCheckboxId}
+          label={i18n.translate(
+            'xpack.alertingV2.ruleDetails.artifacts.dashboards.addAlertAnnotationsLabel',
+            { defaultMessage: 'Add alert annotations to dashboard' }
+          )}
+          checked={addAlertAnnotations}
+          onChange={(event) => setAddAlertAnnotations(event.target.checked)}
+          data-test-subj="ruleDashboardArtifactsAddAlertAnnotations"
+        />
       </div>
       <EuiPopoverFooter paddingSize="m">
         <EuiFlexGroup justifyContent="flexEnd" gutterSize="s" responsive={false}>

@@ -56,6 +56,8 @@ export function registerBuiltinArtifactTypes(registry: ArtifactTypeRegistry): vo
     dataSchema: z
       .object({
         dashboard_id: dashboardIdSchema,
+        // POC: show the alert episodes annotations on this dashboard
+        add_alert_annotations: z.boolean().optional(),
       })
       .strict(),
     references: [{ field: 'dashboard_id', savedObjectType: 'dashboard' }],

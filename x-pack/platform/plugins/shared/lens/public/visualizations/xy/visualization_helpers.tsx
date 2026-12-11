@@ -206,6 +206,10 @@ export const isByReferenceAnnotationsLayer = (
 ): layer is XYByReferenceAnnotationLayerConfig =>
   'annotationGroupId' in layer && '__lastSaved' in layer;
 
+/** A layer linked to a library group that Kibana manages: users cannot change it. */
+export const isManagedAnnotationsLayer = (layer: XYLayerConfig): boolean =>
+  isByReferenceAnnotationsLayer(layer) && Boolean(layer.__lastSaved.managed);
+
 export const getAnnotationsLayers = (layers: Array<Pick<XYLayerConfig, 'layerType'>>) =>
   (layers || []).filter((layer): layer is XYAnnotationLayerConfig => isAnnotationsLayer(layer));
 
@@ -408,7 +412,8 @@ const newLayerFn = {
         annotationGroupId,
 
         annotations: structuredClone(libraryGroupConfig.annotations),
-        indexPatternId: libraryGroupConfig.indexPatternId,
+        // a group with only static and ES|QL annotations has no data view: use the chart's
+        indexPatternId: libraryGroupConfig.indexPatternId ?? indexPatternId,
         ignoreGlobalFilters: libraryGroupConfig.ignoreGlobalFilters,
         __lastSaved: libraryGroupConfig,
       };

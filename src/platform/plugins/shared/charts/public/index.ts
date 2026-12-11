@@ -15,10 +15,16 @@ import type {
   MultiValueClickContext,
 } from '@kbn/embeddable-plugin/public';
 import { ChartsPlugin } from './plugin';
+import type { AnnotationClickDatum } from './annotation_click_datum';
 
 export const plugin = () => new ChartsPlugin();
 
 export type { ChartsPluginSetup, ChartsPluginStart } from './plugin';
+export type { AnnotationClickDatum } from './annotation_click_datum';
+export type {
+  AnnotationTooltipRenderer,
+  RenderAnnotationTooltip,
+} from './services/annotation_tooltips';
 
 export {
   createColorPalette,
@@ -53,17 +59,6 @@ export interface BrushTriggerEvent {
 export interface MultiClickTriggerEvent {
   name: 'multiFilter';
   data: MultiValueClickContext['data'];
-}
-
-export interface AnnotationClickDatum {
-  id: string;
-  type: 'point' | 'range';
-  time: string;
-  endTime?: string;
-  label?: string;
-  isGrouped?: boolean;
-  /** Query-driven extra fields (keys are the source field names, without a `field:` prefix). */
-  extras?: Record<string, unknown>;
 }
 
 export interface AnnotationClickTriggerEvent {

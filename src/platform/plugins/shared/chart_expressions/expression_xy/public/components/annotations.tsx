@@ -29,6 +29,7 @@ import type {
   PointEventAnnotationRow,
 } from '@kbn/event-annotation-plugin/common';
 import type { FieldFormat, FormatFactory } from '@kbn/field-formats-plugin/common';
+import type { RenderAnnotationTooltip } from '@kbn/charts-plugin/public';
 import { getResolvedAnnotationColor } from '@kbn/event-annotation-common';
 import type { Datatable, DatatableColumn, DatatableRow } from '@kbn/expressions-plugin/common';
 import { i18n } from '@kbn/i18n';
@@ -37,7 +38,7 @@ import { css } from '@emotion/react';
 import type { MergedAnnotation } from '../../common';
 import { AnnotationIcon, hasIcon, Marker, MarkerBody } from '../helpers';
 import { mapVerticalToHorizontalPlacement, LINES_MARKER_SIZE } from '../helpers';
-import { getLineAnnotationChartId } from '../helpers/annotation_click';
+import { getLineAnnotationChartId, toAnnotationClickDatum } from '../helpers/annotation_click';
 import { getExtraFields } from '../helpers/get_extra_fields';
 
 export interface AnnotationsProps {
@@ -52,6 +53,7 @@ export interface AnnotationsProps {
   minInterval?: number;
   isBarChart?: boolean;
   outsideDimension: number;
+  renderAnnotationTooltip?: RenderAnnotationTooltip;
 }
 
 const TooltipAnnotationDetails = ({
@@ -87,9 +89,17 @@ const createCustomTooltip =
     formatFactory: FormatFactory,
     columns: DatatableColumn[] | undefined,
     timeFormat: string,
-    isDarkMode: boolean
+    isDarkMode: boolean,
+    renderAnnotationTooltip?: RenderAnnotationTooltip
   ): CustomAnnotationTooltip =>
   () => {
+    // A registered renderer gets the rows as a click on the marker reports them
+    const rendered = renderAnnotationTooltip?.(
+      rows.map((row) => toAnnotationClickDatum(row, rows.length > 1))
+    );
+    if (rendered) {
+      return rendered;
+    }
     // Each annotation reports its own overflow on one of its rows, so sum across the bucket.
     const skippedCountFromRequest = rows.reduce((sum, row) => sum + (row.skippedCount || 0), 0);
     const displayedSkippedCount =
@@ -212,7 +222,8 @@ export const getAnnotationsGroupedByInterval = (
   columns: DatatableColumn[] | undefined,
   formatFactory: FormatFactory,
   timeFormat: string,
-  isDarkMode: boolean
+  isDarkMode: boolean,
+  renderAnnotationTooltip?: RenderAnnotationTooltip
 ) => {
   const visibleGroupedConfigs = annotations.reduce<Record<string, PointEventAnnotationRow[]>>(
     (acc, current) => {
@@ -246,7 +257,8 @@ export const getAnnotationsGroupedByInterval = (
         formatFactory,
         columns,
         timeFormat,
-        isDarkMode
+        isDarkMode,
+        renderAnnotationTooltip
       ),
       isGrouped: false,
       rows: rowsPerBucket,
@@ -301,6 +313,7 @@ export const Annotations = ({
   minInterval,
   isBarChart,
   outsideDimension,
+  renderAnnotationTooltip,
 }: AnnotationsProps) => {
   const { colorMode } = useEuiTheme();
   const isDarkMode = colorMode === 'DARK';
@@ -389,47 +402,52 @@ export const Annotations = ({
           <RectAnnotation
             id={id}
             key={id}
-            customTooltip={() => (
-              <EuiPanel
-                color="plain"
-                hasShadow={false}
-                hasBorder={false}
-                paddingSize="none"
-                borderRadius="none"
-                css={styles.tooltip}
-              >
-                <div css={styles.tooltipRow}>
-                  <EuiFlexGroup gutterSize="xs">
-                    <EuiFlexItem grow={false}>
-                      <EuiIcon type="stopFill" color={resolvedColor} aria-hidden={true} />
-                    </EuiFlexItem>
-                    <EuiFlexItem>
-                      <EuiTitle size="xxxs">
-                        <h6>{label}</h6>
-                      </EuiTitle>
-                      <EuiFlexItem>{`${moment(time).format(timeFormat)} — ${moment(endTime).format(
-                        timeFormat
-                      )}`}</EuiFlexItem>
-                      <TooltipAnnotationDetails row={row} extraFields={extraFields} />
-                    </EuiFlexItem>
-                  </EuiFlexGroup>
-                </div>
-                {row.skippedCount ? (
-                  <div css={styles.tooltipSkippedCount}>
-                    <EuiSpacer size="xs" />
-                    <EuiHorizontalRule margin="none" />
-                    <EuiSpacer size="xs" />
-                    <div css={styles.tooltipRow}>
-                      <FormattedMessage
-                        id="expressionXY.annotations.skippedCount"
-                        defaultMessage="+{value} more…"
-                        values={{ value: row.skippedCount }}
-                      />
-                    </div>
+            // Without a tooltip the range also drops out of the chart's annotation hit-test, so it
+            // is not clickable, but the chart's own hover works inside it
+            hideTooltips={Boolean(row.hideTooltip)}
+            customTooltip={() =>
+              renderAnnotationTooltip?.([toAnnotationClickDatum(row)]) ?? (
+                <EuiPanel
+                  color="plain"
+                  hasShadow={false}
+                  hasBorder={false}
+                  paddingSize="none"
+                  borderRadius="none"
+                  css={styles.tooltip}
+                >
+                  <div css={styles.tooltipRow}>
+                    <EuiFlexGroup gutterSize="xs">
+                      <EuiFlexItem grow={false}>
+                        <EuiIcon type="stopFill" color={resolvedColor} aria-hidden={true} />
+                      </EuiFlexItem>
+                      <EuiFlexItem>
+                        <EuiTitle size="xxxs">
+                          <h6>{label}</h6>
+                        </EuiTitle>
+                        <EuiFlexItem>{`${moment(time).format(timeFormat)} — ${moment(
+                          endTime
+                        ).format(timeFormat)}`}</EuiFlexItem>
+                        <TooltipAnnotationDetails row={row} extraFields={extraFields} />
+                      </EuiFlexItem>
+                    </EuiFlexGroup>
                   </div>
-                ) : null}
-              </EuiPanel>
-            )}
+                  {row.skippedCount ? (
+                    <div css={styles.tooltipSkippedCount}>
+                      <EuiSpacer size="xs" />
+                      <EuiHorizontalRule margin="none" />
+                      <EuiSpacer size="xs" />
+                      <div css={styles.tooltipRow}>
+                        <FormattedMessage
+                          id="expressionXY.annotations.skippedCount"
+                          defaultMessage="+{value} more…"
+                          values={{ value: row.skippedCount }}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+                </EuiPanel>
+              )
+            }
             dataValues={[
               {
                 coordinates: {

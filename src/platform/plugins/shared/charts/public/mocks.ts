@@ -21,12 +21,14 @@ export type Start = jest.Mocked<ReturnType<ChartsPlugin['start']>>;
 const createSetupContract = (): Setup => ({
   theme: themeServiceMock,
   palettes: paletteServiceMock.setup(createCoreSetupMock().theme.theme$),
+  annotationTooltips: { register: jest.fn() },
 });
 
 const createStartContract = (): Start => ({
   theme: themeServiceMock,
   activeCursor: activeCursorMock,
   palettes: paletteServiceMock.setup(createCoreSetupMock().theme.theme$),
+  annotationTooltips: { render: jest.fn() },
 });
 
 export const chartPluginMock = {

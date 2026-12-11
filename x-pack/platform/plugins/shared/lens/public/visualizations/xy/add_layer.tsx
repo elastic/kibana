@@ -349,6 +349,7 @@ export function AddLayerButton({
           setLoadLibraryFlyoutVisible={setLoadLibraryFlyoutVisible}
           eventAnnotationService={eventAnnotationService}
           isInlineEditing={isInlineEditing}
+          hideQueryAnnotationGroups={Boolean(isEsqlChart)}
           addLayer={(extraArg) => {
             addLayer(LayerTypes.ANNOTATIONS, { extraArg });
           }}

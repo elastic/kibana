@@ -37,7 +37,8 @@ export interface DimensionButtonProps {
   groupLabel: string;
   children: React.ReactElement;
   onClick: (id: string) => void;
-  onRemoveClick: (id: string) => void;
+  /** Leave out for a dimension that cannot be removed: the remove button is not shown. */
+  onRemoveClick?: (id: string) => void;
   accessorConfig: AccessorConfig;
   label: string;
   message?: Message;
@@ -103,44 +104,46 @@ function DimensionButtonImpl({
           </EuiToolTip>
         </EuiFlexItem>
       </EuiFlexGroup>
-      <EuiToolTip
-        content={i18n.translate('visualizationUiComponents.dimensionButton.removeColumnLabel', {
-          defaultMessage: 'Remove configuration from "{groupLabel}"',
-          values: { groupLabel },
-        })}
-        disableScreenReaderOutput
-      >
-        <EuiButtonIcon
-          className="lnsLayerPanel__dimensionRemove"
-          data-test-subj="indexPattern-dimension-remove"
-          iconType="trash"
-          size="xs"
-          color="danger"
-          aria-label={i18n.translate(
-            'visualizationUiComponents.dimensionButton.removeColumnLabel',
-            {
-              defaultMessage: 'Remove configuration from "{groupLabel}"',
-              values: { groupLabel },
-            }
-          )}
-          onClick={() => onRemoveClick(accessorConfig.columnId)}
-          css={css`
-            color: ${euiTheme.colors.textSubdued}
-            transition: ${euiTheme.animation.fast} ease-in-out;
-            transition-property: color, opacity, background-color, transform;
-            opacity: 0;
+      {onRemoveClick && (
+        <EuiToolTip
+          content={i18n.translate('visualizationUiComponents.dimensionButton.removeColumnLabel', {
+            defaultMessage: 'Remove configuration from "{groupLabel}"',
+            values: { groupLabel },
+          })}
+          disableScreenReaderOutput
+        >
+          <EuiButtonIcon
+            className="lnsLayerPanel__dimensionRemove"
+            data-test-subj="indexPattern-dimension-remove"
+            iconType="trash"
+            size="xs"
+            color="danger"
+            aria-label={i18n.translate(
+              'visualizationUiComponents.dimensionButton.removeColumnLabel',
+              {
+                defaultMessage: 'Remove configuration from "{groupLabel}"',
+                values: { groupLabel },
+              }
+            )}
+            onClick={() => onRemoveClick(accessorConfig.columnId)}
+            css={css`
+              color: ${euiTheme.colors.textSubdued}
+              transition: ${euiTheme.animation.fast} ease-in-out;
+              transition-property: color, opacity, background-color, transform;
+              opacity: 0;
 
-            .domDraggable:hover &,
-            .domDraggable:focus-within & {
-              opacity: 1;
-            }
-            &:hover,
-            &:focus {
-              color: ${euiTheme.colors.textDanger};
-            }
-          `}
-        />
-      </EuiToolTip>
+              .domDraggable:hover &,
+              .domDraggable:focus-within & {
+                opacity: 1;
+              }
+              &:hover,
+              &:focus {
+                color: ${euiTheme.colors.textDanger};
+              }
+            `}
+          />
+        </EuiToolTip>
+      )}
       <PaletteIndicator accessorConfig={accessorConfig} />
     </div>
   );
