@@ -23,6 +23,7 @@ import {
 } from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
 import { esqlMaxRows } from './esql_max_rows';
+import { pendingWindowSchema } from './session_window_cursor';
 import {
   getSessionsIndices,
   oldestSessionsWeek,
@@ -143,13 +144,25 @@ const bucketReconcileFields = {
 /** The state of a platform's task that probes bucket event counts for late arrivals. */
 const bucketReconcileStateSchemaV1 = stateSchemaV1.extends(bucketReconcileFields);
 
-const allTaskStateSchemaV1 = reconcilingStateSchemaV1.extends(bucketReconcileFields);
+const pendingWindowFields = { pendingWindow: schema.maybe(pendingWindowSchema) };
+const reconcilingWindowFields = {
+  ...pendingWindowFields,
+  reconcilePendingWindow: schema.maybe(pendingWindowSchema),
+};
+const allTaskStateSchemaV2 = reconcilingStateSchemaV1.extends({
+  ...bucketReconcileFields,
+  ...reconcilingWindowFields,
+});
 
 /** A task's state across platforms. */
-export type SessionsTaskState = TypeOf<typeof allTaskStateSchemaV1>;
+export type SessionsTaskState = TypeOf<typeof allTaskStateSchemaV2>;
 type ReconcileState = Pick<
   SessionsTaskState,
-  'reconcileFrom' | 'reconcileUntil' | 'reconcileWindowMs' | 'lastReconcileStartedAt'
+  | 'reconcileFrom'
+  | 'reconcileUntil'
+  | 'reconcileWindowMs'
+  | 'reconcilePendingWindow'
+  | 'lastReconcileStartedAt'
 >;
 
 export interface RunSessionsTaskParams {
@@ -206,11 +219,13 @@ const reconcileStateOf = ({
   reconcileFrom,
   reconcileUntil,
   reconcileWindowMs,
+  reconcilePendingWindow,
   lastReconcileStartedAt,
 }: SessionsTaskState): ReconcileState => ({
   reconcileFrom,
   reconcileUntil,
   reconcileWindowMs,
+  reconcilePendingWindow,
   lastReconcileStartedAt,
 });
 
@@ -253,11 +268,12 @@ export const reconcilePassOf = (
 /** The state of the pass after a run of it: done once it reached its end. */
 const afterReconcilePass = (
   pass: ReconcilePass,
-  { checkpoint, windowMs, caughtUp }: SummarizeSessionsResult
+  { checkpoint, windowMs, pendingWindow, caughtUp }: SummarizeSessionsResult
 ): ReconcileState => ({
   reconcileFrom: caughtUp ? null : checkpoint,
   reconcileUntil: caughtUp ? null : pass.until,
   reconcileWindowMs: windowMs,
+  reconcilePendingWindow: pendingWindow,
   lastReconcileStartedAt: pass.startedAt,
 });
 
@@ -355,6 +371,7 @@ export const runSessionsTask = async ({
       signal,
       now,
       checkpoint: rebuild ? null : (state.checkpoint ?? null),
+      pendingWindow: rebuild ? undefined : state.pendingWindow,
       earliest,
       windowMs: rebuild ? INITIAL_WINDOW_MS : (state.windowMs ?? INITIAL_WINDOW_MS),
       budgetMs: RUN_BUDGET_MS,
@@ -433,6 +450,7 @@ export const runSessionsTask = async ({
               signal,
               now,
               checkpoint: pass.from,
+              pendingWindow: reconcileState.reconcilePendingWindow,
               earliest,
               until: Date.parse(pass.until),
               rebuildUntil: Date.parse(result.checkpoint),
@@ -447,6 +465,7 @@ export const runSessionsTask = async ({
         } catch (error) {
           reconcileError = describeError(error);
           reconcileState = {
+            ...reconcileState,
             reconcileFrom: pass.from,
             reconcileUntil: pass.until,
             reconcileWindowMs: pass.windowMs,
@@ -586,6 +605,7 @@ export const runSessionsTask = async ({
       state: {
         version: platform.version,
         checkpoint: result.checkpoint,
+        pendingWindow: result.pendingWindow,
         windowMs: result.windowMs,
         caughtUp,
         lastRunAt: at,
@@ -617,6 +637,8 @@ export const runSessionsTask = async ({
         ...(rebuild
           ? {
               checkpoint: null,
+              pendingWindow: undefined,
+              ...(platform.reconcile ? { reconcilePendingWindow: undefined } : {}),
               caughtUp: false,
               windowMs: INITIAL_WINDOW_MS,
               summarizedFrom: null,
@@ -735,7 +757,15 @@ export const registerSessionsTask = ({
       // query.
       timeout: '5m',
       cost: taskCostOf(configuredConcurrency),
-      stateSchemaByVersion: { 1: { schema: stateSchema, up: (state) => state } },
+      stateSchemaByVersion: {
+        1: { schema: stateSchema, up: (state) => state },
+        2: {
+          schema: stateSchema.extends(
+            platform.reconcile ? reconcilingWindowFields : pendingWindowFields
+          ),
+          up: (state) => state,
+        },
+      },
       createTaskRunner: ({ taskInstance, signal, fakeRequest }) => ({
         run: async () => {
           const [coreStart] = await core.getStartServices();
