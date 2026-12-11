@@ -37,6 +37,7 @@ import {
 import type { InjectedIntl } from '@kbn/i18n-react';
 import type { ActionsPublicPluginSetup } from '@kbn/actions-plugin/public';
 import type { ReportingCSVSharingData } from '@kbn/reporting-public/types';
+import { DEFAULT_USE_CSV_V2 } from '@kbn/reporting-public/share/shared/get_search_csv_job_params';
 import type { ReportingSetup, ReportingStart } from '.';
 import { ReportingNotifierStreamHandler as StreamHandler } from './lib/stream_handler';
 import type { StartServices } from './types';
@@ -96,7 +97,7 @@ export class ReportingPublicPlugin implements Plugin<
   private contract?: ReportingSetup;
   private startServices$?: StartServices$;
   private isServerless: boolean;
-  private isDiscoverCsvV2Enabled = true;
+  private isDiscoverCsvV2Enabled = DEFAULT_USE_CSV_V2;
 
   constructor(initializerContext: PluginInitializerContext) {
     this.config = initializerContext.config.get<ClientConfigType>();
@@ -165,7 +166,10 @@ export class ReportingPublicPlugin implements Plugin<
     from(getStartServices())
       .pipe(
         switchMap(([coreStart]) =>
-          coreStart.featureFlags.getBooleanValue$(REPORTING_DISCOVER_CSV_V2_ENABLED, true)
+          coreStart.featureFlags.getBooleanValue$(
+            REPORTING_DISCOVER_CSV_V2_ENABLED,
+            DEFAULT_USE_CSV_V2
+          )
         ),
         takeUntil(this.stop$)
       )

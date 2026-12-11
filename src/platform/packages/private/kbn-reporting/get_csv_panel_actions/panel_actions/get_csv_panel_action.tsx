@@ -253,6 +253,9 @@ export class ReportingCsvPanelAction implements ActionDefinition<EmbeddableApiCo
       });
     }
 
+    // Non ES|QL panels still use csv_searchsource, unlike the CSV exports of the Discover UI. Moving them to
+    // csv_v2 needs locator params built from the embeddable, and is tracked in
+    // https://github.com/elastic/kibana/issues/151190
     return this.executeGenerate({
       title,
       searchModeParams: { reportType: CSV_JOB_TYPE, searchSource, columns },

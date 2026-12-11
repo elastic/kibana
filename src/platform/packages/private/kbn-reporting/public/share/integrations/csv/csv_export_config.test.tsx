@@ -10,6 +10,7 @@ import crypto from 'crypto';
 import { NEVER } from 'rxjs';
 
 jest.mock('../../shared/get_search_csv_job_params', () => ({
+  ...jest.requireActual('../../shared/get_search_csv_job_params'),
   getSearchCsvJobParams: jest.fn(() => ({
     reportType: 'csv_v2',
     decoratedJobParams: {},

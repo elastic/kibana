@@ -17,6 +17,12 @@ import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
 import type { LocatorParams, BaseParams } from '@kbn/reporting-common/types';
 import type { ReportingAPIClient } from '../../reporting_api_client';
 
+/**
+ * Whether Discover CSV exports use csv_v2 when nothing says otherwise, such as before the
+ * `reporting.discoverCsvV2Enabled` feature flag has been read.
+ */
+export const DEFAULT_USE_CSV_V2 = true;
+
 export type CsvSearchModeParams =
   | {
       reportType: typeof CSV_JOB_TYPE;
