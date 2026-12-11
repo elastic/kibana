@@ -7,15 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, {
-  useState,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  type FormEvent,
-  type MouseEvent,
-} from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef, type FormEvent } from 'react';
 
 import { css } from '@emotion/react';
 import moment from 'moment';
@@ -263,8 +255,7 @@ const ShorthandDisplay = ({ value, isDisabled }: ShorthandDisplayProps) => {
 
   const displayValue = isDisabled ? customTimeRangePanelTexts.notAvailable : value;
 
-  const copy = (event: MouseEvent) => {
-    event.preventDefault();
+  const copy = () => {
     copyToClipboard(displayValue);
     setIsCopied(true);
   };
@@ -301,6 +292,7 @@ const ShorthandDisplay = ({ value, isDisabled }: ShorthandDisplayProps) => {
             <EuiFormAppend
               iconLeft="copy"
               element="button"
+              type="button"
               onClick={copy}
               onBlur={() => setIsCopied(false)}
               disabled={isDisabled}
