@@ -406,3 +406,34 @@ describe('NewAgentPolicySchema reporting mode string fields', () => {
     ).not.toThrow();
   });
 });
+
+describe('agent policy space_ids "All Spaces" exclusivity', () => {
+  const body = (spaceIds: string[]) => ({
+    name: 'policy',
+    namespace: 'default',
+    space_ids: spaceIds,
+  });
+  const schemas = [
+    ['NewAgentPolicySchema', NewAgentPolicySchema],
+    ['UpdateAgentPolicyRequestSchema', UpdateAgentPolicyRequestSchema.body],
+  ] as const;
+
+  describe.each(schemas)('%s', (_name, validator) => {
+    it('rejects "*" combined with other spaces', () => {
+      expect(() => validator.validate(body(['*', 'default']))).toThrow(
+        /"\*" \(All Spaces\) cannot be combined with other spaces/
+      );
+      expect(() => validator.validate(body(['default', '*']))).toThrow(
+        /"\*" \(All Spaces\) cannot be combined with other spaces/
+      );
+    });
+
+    it('accepts "*" alone', () => {
+      expect(() => validator.validate(body(['*']))).not.toThrow();
+    });
+
+    it('accepts several specific spaces', () => {
+      expect(() => validator.validate(body(['default', 'other']))).not.toThrow();
+    });
+  });
+});
