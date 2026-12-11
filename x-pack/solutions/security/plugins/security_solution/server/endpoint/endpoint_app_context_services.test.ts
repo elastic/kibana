@@ -128,6 +128,48 @@ describe('test endpoint app context services', () => {
       expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(1);
     });
 
+    it('shares one check between callers that miss the cache at the same time', async () => {
+      startService(true);
+      remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
+
+      expect(await Promise.all([service.isCcsEnabled(), service.isCcsEnabled()])).toEqual([
+        true,
+        true,
+      ]);
+      expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(1);
+      expect(remoteInfoMock()).toHaveBeenCalledTimes(1);
+    });
+
+    it('shares a failed check, and retries on the next call', async () => {
+      startService(true);
+      isUsingRemoteOutputMock.mockRejectedValueOnce(new Error('transient')).mockResolvedValue(true);
+      remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
+
+      expect(await Promise.all([service.isCcsEnabled(), service.isCcsEnabled()])).toEqual([
+        false,
+        false,
+      ]);
+      expect(await service.isCcsEnabled()).toBe(true);
+      expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not share nor cache a check started before resetCcsCache()', async () => {
+      startService(true);
+      const staleCheck = Promise.withResolvers<boolean>();
+      isUsingRemoteOutputMock.mockReturnValueOnce(staleCheck.promise).mockResolvedValue(true);
+      remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
+
+      const staleResult = service.isCcsEnabled();
+      service.resetCcsCache();
+      expect(await service.isCcsEnabled()).toBe(true);
+
+      // the stale check settles last, and must not overwrite the fresh cached result
+      staleCheck.resolve(false);
+      expect(await staleResult).toBe(false);
+      expect(await service.isCcsEnabled()).toBe(true);
+      expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(2);
+    });
+
     it('recomputes the result after resetCcsCache()', async () => {
       startService(true);
       isUsingRemoteOutputMock.mockResolvedValueOnce(false).mockResolvedValue(true);

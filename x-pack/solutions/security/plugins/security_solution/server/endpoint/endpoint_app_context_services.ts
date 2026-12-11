@@ -205,6 +205,10 @@ export class EndpointAppContextService {
   private fleetServicesFactory: EndpointFleetServicesFactoryInterface | null = null;
   private savedObjectsFactoryService: SavedObjectsClientFactory | null = null;
   private readonly ccsCache = new SimpleMemCache({ ttl: CCS_CACHE_TTL_SECONDS });
+  /** In-flight `isCcsEnabled` check, shared by the callers that miss the cache at the same time */
+  private ccsCheck: Promise<boolean> | undefined;
+  /** Bumped by `resetCcsCache`, so a check started before the reset does not cache its result */
+  private ccsCacheGeneration = 0;
   private metadataTransformsCheckRetries = 0;
   private stopped = false;
   private readonly scheduleMetadataTransformsCheck = debounce(() => {
@@ -375,6 +379,7 @@ export class EndpointAppContextService {
    * remote cluster. The combined result is cached (see `CCS_CACHE_TTL_SECONDS`) so callers can
    * derive this at every index-pattern build site without repeatedly querying Fleet and
    * `_remote/info` — keeping CCS awareness transparent to the services that read endpoint indices.
+   * Callers that miss the cache at the same time share one check.
    *
    * A transient failure of either check resolves to `false` but is NOT cached, so the next call
    * retries instead of serving a stale `false` that would hide remote endpoints.
@@ -389,6 +394,19 @@ export class EndpointAppContextService {
       return cached;
     }
 
+    if (!this.ccsCheck) {
+      const ccsCheck = this.checkCcsApplicable(this.ccsCacheGeneration).finally(() => {
+        if (this.ccsCheck === ccsCheck) {
+          this.ccsCheck = undefined;
+        }
+      });
+      this.ccsCheck = ccsCheck;
+    }
+
+    return this.ccsCheck;
+  }
+
+  private async checkCcsApplicable(cacheGeneration: number): Promise<boolean> {
     try {
       if (!this.startDependencies) {
         throw new EndpointAppContentServicesNotStartedError();
@@ -401,7 +419,9 @@ export class EndpointAppContextService {
       const isCcsApplicable =
         isUsingRemoteOutput && (await hasConnectedRemoteClusters(this.getInternalEsClient()));
 
-      this.ccsCache.set(CCS_CACHE_KEY, isCcsApplicable);
+      if (cacheGeneration === this.ccsCacheGeneration) {
+        this.ccsCache.set(CCS_CACHE_KEY, isCcsApplicable);
+      }
       return isCcsApplicable;
     } catch (error) {
       // Don't cache the failure (so a transient error retries next call), but leave a breadcrumb —
@@ -417,8 +437,10 @@ export class EndpointAppContextService {
     }
   }
 
-  /** Drops the cached `isCcsEnabled` result so the next call recomputes it */
+  /** Drops the cached `isCcsEnabled` result, and any check in flight, so the next call recomputes it */
   public resetCcsCache(): void {
+    this.ccsCacheGeneration++;
+    this.ccsCheck = undefined;
     this.ccsCache.delete(CCS_CACHE_KEY);
   }
 
