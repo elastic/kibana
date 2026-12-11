@@ -11,6 +11,7 @@ import {
   buildScorecardSections,
   formatScorecardValue,
   getCellIntensity,
+  getColumnWinRates,
   groupByTier,
   joinList,
   type ScorecardView,
@@ -170,6 +171,33 @@ describe('formatScorecardValue', () => {
     expect(formatScorecardValue(quality, 0.634)).toBe('63%');
     expect(formatScorecardValue(efficiency, 15353.4)).toBe('15.4K');
     expect(formatScorecardValue(efficiency, null)).toBe('—');
+  });
+});
+
+describe('getColumnWinRates', () => {
+  it('scores how often each ranked model beats the others, lower being better where it should', () => {
+    const latencyModel = (modelId: string, latency: number, status = 'ranked') =>
+      makeModel({
+        modelId,
+        status: status as LeaderboardModel['status'],
+        evaluatorScores: [
+          { suiteId: 'suite-a', evaluatorName: 'latency', mean: latency, examples: 10 },
+        ],
+      });
+    const models = [
+      latencyModel('fast', 100),
+      latencyModel('slow', 900),
+      latencyModel('middle', 400),
+      latencyModel('unranked', 1, 'provisional'),
+    ];
+    const columns = sections('suite-a', { view: 'efficiency' })[0].columns;
+
+    const rates = getColumnWinRates(columns, models);
+
+    expect(rates.get('fast')).toBe(1);
+    expect(rates.get('middle')).toBe(0.5);
+    expect(rates.get('slow')).toBe(0);
+    expect(rates.get('unranked')).toBeNull();
   });
 });
 

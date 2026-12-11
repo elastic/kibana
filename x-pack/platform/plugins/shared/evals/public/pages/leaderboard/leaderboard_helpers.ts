@@ -226,6 +226,56 @@ export const buildScorecardSections = ({
 };
 
 /**
+ * Mean win rate of each ranked model over `columns`: per column, the share of the other ranked
+ * models it beats (ties count half), averaged over the columns. Neutral columns are left out.
+ * Null for provisional models and models with no comparable column.
+ */
+export const getColumnWinRates = (
+  columns: ScorecardColumn[],
+  models: LeaderboardModel[]
+): Map<string, number | null> => {
+  const ranked = models.filter(({ status }) => status === 'ranked');
+  const rates = new Map<string, number[]>(ranked.map(({ modelId }) => [modelId, []]));
+  for (const column of columns) {
+    if (column.direction !== 'maximize' && column.direction !== 'minimize') {
+      continue;
+    }
+    const values = ranked.flatMap((model) => {
+      const { value } = column.value(model);
+      return value === null ? [] : [{ modelId: model.modelId, value }];
+    });
+    if (values.length < 2) {
+      continue;
+    }
+    const lowerIsBetter = column.direction === 'minimize';
+    for (const own of values) {
+      const points = values.reduce((total, other) => {
+        if (other.modelId === own.modelId) {
+          return total;
+        }
+        if (other.value === own.value) {
+          return total + 0.5;
+        }
+        const wins = lowerIsBetter ? own.value < other.value : own.value > other.value;
+        return total + (wins ? 1 : 0);
+      }, 0);
+      rates.get(own.modelId)?.push(points / (values.length - 1));
+    }
+  }
+  return new Map(
+    models.map(({ modelId }) => {
+      const modelRates = rates.get(modelId) ?? [];
+      return [
+        modelId,
+        modelRates.length > 0
+          ? modelRates.reduce((total, rate) => total + rate, 0) / modelRates.length
+          : null,
+      ];
+    })
+  );
+};
+
+/**
  * How strongly to shade a ranked model's cell, from 0 for the worst ranked model in the
  * column to 1 for the best. Undefined for cells that should not be shaded, including
  * neutral evaluators, where neither direction is better.

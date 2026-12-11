@@ -76,17 +76,14 @@ const leaderboardTabLabel = i18n.translate('xpack.evals.navigation.leaderboard',
   defaultMessage: 'Leaderboard',
 });
 
-const technicalPreviewLabel = i18n.translate('xpack.evals.navigation.technicalPreview', {
-  defaultMessage: 'Technical preview',
+const leaderboardBetaLabel = i18n.translate('xpack.evals.navigation.leaderboardBeta', {
+  defaultMessage: 'Beta',
 });
 
-const leaderboardTechnicalPreviewTooltip = i18n.translate(
-  'xpack.evals.navigation.leaderboardTechnicalPreviewTooltip',
-  {
-    defaultMessage:
-      'The leaderboard is experimental. How models are ranked may change, so check surprising results against the underlying runs.',
-  }
-);
+const leaderboardBetaTooltip = i18n.translate('xpack.evals.navigation.leaderboardBetaTooltip', {
+  defaultMessage:
+    'The leaderboard is experimental. How models are ranked may change, so check surprising results against the underlying runs.',
+});
 
 const experimentsTabLabel = i18n.translate('xpack.evals.navigation.experiments', {
   defaultMessage: 'Experiments',
@@ -283,11 +280,7 @@ const EvalsNavigation: React.FC = () => {
             {onlineTabLabel}
           </EuiTab>
         ) : null}
-        <EuiToolTip
-          title={technicalPreviewLabel}
-          content={leaderboardTechnicalPreviewTooltip}
-          position="bottom"
-        >
+        <EuiToolTip title={leaderboardBetaLabel} content={leaderboardBetaTooltip} position="bottom">
           <EuiTab
             isSelected={isLeaderboardSelected}
             onClick={() => history.push(LEADERBOARD_PATH)}

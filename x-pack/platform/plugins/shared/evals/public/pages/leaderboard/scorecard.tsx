@@ -38,6 +38,7 @@ import {
   formatPercent,
   formatScorecardValue,
   getCellIntensity,
+  getColumnWinRates,
   getCompletion,
   LOW_COMPLETION_RATE,
   type ScorecardColumn,
@@ -217,15 +218,36 @@ const ScoreCell: React.FC<{
 const ScoreTable: React.FC<{
   models: LeaderboardModel[];
   section: ScorecardSection;
+  view: ScorecardView;
   isLoading: boolean;
-}> = ({ models, section, isLoading }) => {
+}> = ({ models: rankedModels, section, view, isLoading }) => {
+  const isEfficiency = view === 'efficiency';
+  // In the efficiency view the score column ranks by the section's measurements, and so does the
+  // row order, so lean, fast models come first; the quality tier stays for context.
+  const efficiencyScores = useMemo(
+    () => (isEfficiency ? getColumnWinRates(section.columns, rankedModels) : undefined),
+    [isEfficiency, section.columns, rankedModels]
+  );
+  const models = useMemo(
+    () =>
+      efficiencyScores
+        ? [...rankedModels].sort(
+            (a, b) =>
+              (efficiencyScores.get(b.modelId) ?? -1) - (efficiencyScores.get(a.modelId) ?? -1)
+          )
+        : rankedModels,
+    [efficiencyScores, rankedModels]
+  );
   const showCompletion = models.some((model) => getCompletion(model, section.datasetId) !== null);
   const fixedColumns = useMemo(
     (): Array<EuiBasicTableColumn<LeaderboardModel>> => [
       {
         name: (
           <FixedHeight height={HEADER_HEIGHT}>
-            <HeaderWithTip label={i18n.COLUMN_TIER} tip={i18n.COLUMN_TIER_TOOLTIP} />
+            <HeaderWithTip
+              label={isEfficiency ? i18n.COLUMN_QUALITY_TIER : i18n.COLUMN_TIER}
+              tip={i18n.COLUMN_TIER_TOOLTIP}
+            />
           </FixedHeight>
         ),
         render: (model: LeaderboardModel) => (
@@ -279,18 +301,24 @@ const ScoreTable: React.FC<{
       {
         name: (
           <FixedHeight height={HEADER_HEIGHT} alignEnd>
-            <HeaderWithTip label={i18n.COLUMN_OVERALL} tip={i18n.COLUMN_OVERALL_TOOLTIP} />
+            {efficiencyScores ? (
+              <HeaderWithTip label={i18n.COLUMN_EFFICIENCY} tip={i18n.COLUMN_EFFICIENCY_TOOLTIP} />
+            ) : (
+              <HeaderWithTip label={i18n.COLUMN_OVERALL} tip={i18n.COLUMN_OVERALL_TOOLTIP} />
+            )}
           </FixedHeight>
         ),
         align: 'right',
-        render: ({ score }: LeaderboardModel) => (
+        render: ({ modelId, score }: LeaderboardModel) => (
           <FixedHeight height={ROW_HEIGHT} alignEnd>
-            <strong>{formatPercent(score)}</strong>
+            <strong>
+              {formatPercent(efficiencyScores ? efficiencyScores.get(modelId) : score)}
+            </strong>
           </FixedHeight>
         ),
       },
     ],
-    [showCompletion, section.datasetId]
+    [showCompletion, section.datasetId, isEfficiency, efficiencyScores]
   );
 
   const scoreColumns = useMemo(
@@ -544,7 +572,12 @@ export const LeaderboardScorecard: React.FC<{
                 <EuiSpacer size="m" />
               </>
             )}
-            <ScoreTable models={models} section={section} isLoading={isLoading} />
+            <ScoreTable
+              models={models}
+              section={section}
+              view={isSuiteBreakdown ? view : 'quality'}
+              isLoading={isLoading}
+            />
           </EuiPanel>
         </React.Fragment>
       ))}
