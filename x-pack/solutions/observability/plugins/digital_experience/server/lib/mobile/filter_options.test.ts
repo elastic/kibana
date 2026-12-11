@@ -39,17 +39,17 @@ describe('toFilterOptions', () => {
     expect(toFilterOptions('os', rows([{ value: 'iOS' }]))).toEqual([{ key: 'iOS', count: 0 }]);
   });
 
-  it('lists the releases newest first, by their numbers', () => {
+  it('keeps the releases in the order of the query, which sorts them as versions', () => {
     expect(
       toFilterOptions(
         'release',
         rows([
-          { value: '1.9.0', count: 9 },
-          { value: '1.10.0', count: 1 },
-          { value: '1.2.0', count: 5 },
+          { value: '2.0.0', count: 1 },
+          { value: '2.0.0-rc.1', count: 9 },
+          { value: 'debug', count: 5 },
         ])
       ).map(({ key }) => key)
-    ).toEqual(['1.10.0', '1.9.0', '1.2.0']);
+    ).toEqual(['2.0.0', '2.0.0-rc.1', 'debug']);
   });
 
   it('leaves out a value longer than the filter accepts', () => {

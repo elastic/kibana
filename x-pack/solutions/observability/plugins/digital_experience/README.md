@@ -75,7 +75,9 @@ on serverless and stateful.
   range, on any platform, whatever its session count, compared as versions so `2.10.0` is after
   `2.9.0` and `1.10` after `1.9` (`server/lib/mobile/queries.ts`, one row per application, so no
   row limit drops one). Only plain releases are compared (`RELEASE_VERSION_PATTERN`: dot-separated
-  numbers without leading zeros): the `version` type sorts any other string after all of them, so
+  numbers without leading zeros, of at most 9 digits, as `TO_VERSION` overflows past 2^31 - 1 and
+  then nulls every row of the query, or fails it): the `version` type sorts any other string after
+  all of them, so
   a pre-release, a build suffix or a debug build (`3.0.0-beta`, `1.2.3+45`, `debug`, `v2.1.0`)
   would otherwise override the rollout. Empty versions are ignored. An application without a plain
   release falls back to the release that first showed up last, and among releases that first
@@ -1434,7 +1436,10 @@ before the crash, each read for one session located through the summaries.
 - **Filter options:** `GET .../mobile_applications/{serviceName}/filter_options` lists each
   filter's values with their sessions over the session summaries, one query per filter
   (`getMobileFilterOptions`), each narrowed by the other filters and the environment but not by its
-  own, so its other values stay selectable. Releases are listed newest first; OS versions without a
+  own, so its other values stay selectable. The most used releases are listed newest first, sorted
+  in the query as the `version` type orders them (`VERSION_PATTERN`: SemVer, any number of version
+  numbers, so `1.10` is before `1.9` and `2.0.0` before `2.0.0-rc.1`), then the values that aren't
+  versions (`v2.1.0`, `debug`), highest as text first; OS versions without a
   numeric major and values longer than their filter takes are dropped. Country only shows once some
   session has one, as it needs GeoIP at ingest. The KPI route no longer lists options; it keeps the
   application's platforms and environments.

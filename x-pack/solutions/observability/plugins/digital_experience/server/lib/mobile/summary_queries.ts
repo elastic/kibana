@@ -54,7 +54,7 @@ import {
 import type { HistogramInterval } from '../../../common/types/applications';
 import { sessionOverlapFilters } from '../helpers/session_overlap';
 import { MAX_ENVIRONMENTS } from '../constants';
-import { withLatestReleases } from './queries';
+import { VERSION_PATTERN, withLatestReleases } from './queries';
 import { runEsql } from '../esql';
 import { environmentFilter } from '../helpers/environment';
 import { includeExcludeClauses, termsFilterClauses } from '../helpers/filter_clauses';
@@ -315,20 +315,30 @@ const filterOptionValue = (name: MobileFilterName, fields: MobileFilterFields): 
     : `\`${fields[name]}\``;
 
 /**
+ * The newest version first, as the `version` type orders them (`1.10` before `1.9`, `2.0.0`
+ * before `2.0.0-rc.1`), then the values that aren't versions, highest as text first.
+ */
+const newestVersionFirst = (query: ComposerQuery): ComposerQuery =>
+  query.pipe`SORT CASE(${resultColumn('value')} RLIKE ${VERSION_PATTERN}, TO_VERSION(${resultColumn('value')}), NULL) DESC NULLS LAST, ${resultColumn('value')} DESC`;
+
+/**
  * The values of filter `name` in the summaries of `source`, each with its `count` (an aggregation,
- * e.g. `COUNT(*)`), most counted first.
+ * e.g. `COUNT(*)`): the most counted, the releases then listed newest first and the other filters'
+ * most counted first.
  */
 export const mobileFilterOptionsQuery = (
   source: ComposerQuery,
   name: MobileFilterName,
   { fields, count }: { fields: MobileFilterFields; count: string }
-): ComposerQuery =>
-  source
+): ComposerQuery => {
+  const mostCounted = source
     .pipe(`EVAL ${col('value')} = ${filterOptionValue(name, fields)}`)
     .pipe(`WHERE ${col('value')} IS NOT NULL AND ${col('value')} != ""`)
     .pipe(`STATS ${col('count')} = ${count} BY ${col('value')}`)
     .pipe(`SORT ${col('count')} DESC, ${col('value')} DESC`)
     .pipe(`LIMIT ${FILTER_OPTION_ROWS[name]}`);
+  return name === 'release' ? newestVersionFirst(mostCounted) : mostCounted;
+};
 
 /** The platforms of the session summaries, as one `VALUES` column. */
 export const mobilePlatformsQuery = (indices: MobileSummaryIndices): ComposerQuery =>

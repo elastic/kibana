@@ -39,6 +39,7 @@ import {
   mobileSummaryKpiStats,
   previousPeriodInSummaries,
 } from './summary_queries';
+import { VERSION_PATTERN } from './queries';
 import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -333,6 +334,27 @@ describe('mobile summaries queries', () => {
     expect(query).toContain('STATS count = COUNT(*) BY value');
     expect(query).toContain('SORT count DESC, value DESC');
     expect(query).toContain(`LIMIT ${MAX_RELEASE_ROWS}`);
+  });
+
+  it('lists the most used releases newest first as versions, then the other values as text', () => {
+    const { query } = mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'release', {
+      fields: SESSION_FILTER_FIELDS,
+      count: 'COUNT(*)',
+    }).toRequest();
+
+    expect(query).toContain(
+      `LIMIT ${MAX_RELEASE_ROWS} | SORT CASE(value RLIKE "${VERSION_PATTERN}", TO_VERSION(value), NULL) DESC NULLS LAST, value DESC`
+    );
+  });
+
+  it('lists the options of the other filters most counted first', () => {
+    const { query } = mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'device', {
+      fields: SESSION_FILTER_FIELDS,
+      count: 'COUNT(*)',
+    }).toRequest();
+
+    expect(query).not.toContain('TO_VERSION');
+    expect(query).toMatch(/SORT count DESC, value DESC \| LIMIT \d+$/);
   });
 
   it('groups the OS versions by OS name and major, as the OS version filter reads them', () => {

@@ -38,25 +38,18 @@ const OPERATION_SUFFIXES: Readonly<Record<MobileFilterName, string>> = {
   country: 'countries',
 };
 
-/** Compares releases by their numbers, the newest first: `1.10` before `1.9`. */
-const newestReleaseFirst = (a: FacetBucket, b: FacetBucket): number =>
-  b.key.localeCompare(a.key, undefined, { numeric: true });
-
 /**
- * The options of filter `name` from its rows: the values it accepts, as an option longer than its
- * limit, or an OS version without a numeric major, couldn't be applied. Releases newest first.
+ * The options of filter `name` from its rows, in their order: the values it accepts, as an option
+ * longer than its limit, or an OS version without a numeric major, couldn't be applied.
  */
-export const toFilterOptions = (name: MobileFilterName, rows: FilterOptionRow[]): FacetBucket[] => {
-  const options = rows.flatMap(
-    ({ [RESULT_COLUMNS.value]: key, [RESULT_COLUMNS.count]: count }): FacetBucket[] =>
-      key &&
-      key.length <= MOBILE_FILTER_MAX_LENGTHS[name] &&
-      (name !== 'osVersion' || parseOsMajorVersion(key))
-        ? [{ key, count: count ?? 0 }]
-        : []
+export const toFilterOptions = (name: MobileFilterName, rows: FilterOptionRow[]): FacetBucket[] =>
+  rows.flatMap(({ [RESULT_COLUMNS.value]: key, [RESULT_COLUMNS.count]: count }): FacetBucket[] =>
+    key &&
+    key.length <= MOBILE_FILTER_MAX_LENGTHS[name] &&
+    (name !== 'osVersion' || parseOsMajorVersion(key))
+      ? [{ key, count: count ?? 0 }]
+      : []
   );
-  return name === 'release' ? options.sort(newestReleaseFirst) : options;
-};
 
 export interface GetMobileFilterOptionsParams {
   esClient: TracedElasticsearchClient;
