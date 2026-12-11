@@ -2217,7 +2217,12 @@ describe('SAMLAuthenticationProvider', () => {
         let userProfileActivation: { userDataHash: string; activatedAt: number };
 
         const refresh = (
-          sessionValue: Pick<Partial<SessionValue>, 'userProfileId'> = {},
+          {
+            state,
+            ...sessionValue
+          }: Pick<Partial<SessionValue>, 'userProfileId'> & {
+            state?: { userProfileActivation?: typeof userProfileActivation };
+          } = {},
           user = mockUser
         ) => {
           mockScopedClusterClient.asCurrentUser.security.authenticate.mockRejectedValueOnce(
@@ -2233,6 +2238,7 @@ describe('SAMLAuthenticationProvider', () => {
                 refreshToken: 'essu_dev_valid-refresh-token',
                 realm: ELASTIC_CLOUD_SSO_REALM_NAME,
                 userProfileActivation,
+                ...state,
               },
               ...sessionValue,
             })
@@ -2325,6 +2331,22 @@ describe('SAMLAuthenticationProvider', () => {
             ).not.toBe(userProfileActivation.userDataHash);
           }
         );
+
+        it('returns user profile grant if the session has a user profile ID, but no record of the last activation.', async () => {
+          jest.mocked(Date.now).mockReturnValue(now + hour);
+
+          const result = await refresh({ state: { userProfileActivation: undefined } });
+
+          expect(result.userProfileGrant).toEqual({
+            type: 'uiamAccessToken',
+            accessToken: 'essu_dev_new-access-token',
+            clientAuthentication: { scheme: 'SharedSecret', value: 'some-secret' },
+          });
+          expect(result.state).toHaveProperty('userProfileActivation', {
+            userDataHash: userProfileActivation.userDataHash,
+            activatedAt: now + hour,
+          });
+        });
 
         it('returns user profile grant if the session has no user profile ID.', async () => {
           jest.mocked(Date.now).mockReturnValue(now + hour);
