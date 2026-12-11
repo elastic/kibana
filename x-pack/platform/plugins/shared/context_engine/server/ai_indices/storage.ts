@@ -19,7 +19,7 @@ import type { AiIndexDreamingConfig, DreamingEntities } from '../../common/dream
 import type { AiIndexAutomationInterval } from './automation_history';
 import type { DreamingCursorSource } from '../../common/step_types/dreaming_cursor';
 
-export const aiIndicesIndexName = '.contextengine-ai-indices';
+export const aiIndicesIndexName = '.context-engine-ai-indices';
 
 // Only for managed entries: ids are registered in code so they are bounded, and a colon is
 // safe because neither a space id nor an AI index id may contain one.

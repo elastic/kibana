@@ -62,6 +62,7 @@ import {
 import { AiIndexChangeNotifier } from './ai_indices/changes';
 import { AiIndexDataReadService } from './ai_indices/data_read_service';
 import { AiIndexService } from './ai_indices/service';
+import { migrateLegacyAiIndices } from './ai_indices/migrate_legacy_index';
 import { AiIndexRegistry } from './ai_indices/registry';
 import { ImprovementsService } from './improvements/service';
 import { installImprovementsIndexTemplate } from './improvements/storage';
@@ -554,9 +555,12 @@ export class ContextEnginePlugin implements Plugin<
       return true;
     };
 
+    const internalEsClient = this.esClient;
     this.aiIndexService = new AiIndexService({
-      esClient: this.esClient,
+      esClient: internalEsClient,
       logger: aiIndexLogger,
+      migrateLegacy: () =>
+        migrateLegacyAiIndices({ esClient: internalEsClient, logger: aiIndexLogger }),
       managedBootstrap: {
         isManaged: (id) => this.aiIndexRegistry.has(id),
         getManagedIds: () => this.aiIndexRegistry.getManagedIds(),
@@ -572,7 +576,6 @@ export class ContextEnginePlugin implements Plugin<
     });
     const signalsService = this.signalsService;
 
-    const internalEsClient = coreStart.elasticsearch.client.asInternalUser;
     this.spendService = new SpendService({
       aiIndexService,
       priceCatalog: createPriceCatalog({
