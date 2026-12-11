@@ -119,6 +119,8 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   CREATE_ALERT: 'createAlert',
   /** The user opens the Create SLO flyout from a page's header. */
   CREATE_SLO: 'createSlo',
+  /** The user takes the SLO of a template on to the SLO plugin's editor, before creating it. */
+  OPEN_SLO_EDITOR: 'openSloEditor',
 } as const;
 
 /*
@@ -162,6 +164,7 @@ export const APPLICATIONS_LIST_EBT_ELEMENTS = {
 export const SLOS_EBT_ELEMENTS = {
   CHIP_BREACH_LINK: 'sloChipBreachLink',
   CHIP_CREATE: 'sloChipCreate',
+  EDIT_IN_SLO_EDITOR: 'sloEditInEditor',
 } as const;
 
 export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {

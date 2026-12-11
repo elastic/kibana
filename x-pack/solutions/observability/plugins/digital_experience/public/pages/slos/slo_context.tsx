@@ -7,6 +7,7 @@
 
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import type { CreateSLOInput } from '@kbn/slo-schema';
 import type { SloScope, SloTarget, SloTemplateId } from '../../../common/slo_templates';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { CreateSloFlyout } from './create_slo_flyout';
@@ -63,6 +64,8 @@ export function SloProvider({ children }: { children: ReactNode }) {
   const canWriteSlos = available && Boolean(application.capabilities.slo?.write);
   const [prefill, setPrefill] = useState<CreateSloPrefill | null>(null);
   const [selected, setSelected] = useState<DigitalExperienceSlo | null>(null);
+  // The SLO of a template, handed on to the SLO plugin's own editor to be changed before it is saved.
+  const [editorValues, setEditorValues] = useState<CreateSLOInput | null>(null);
   const [slosRevision, setSlosRevision] = useState(0);
   const [pageCounts, setPageCounts] = useState<Record<string, number>>({});
 
@@ -76,6 +79,15 @@ export function SloProvider({ children }: { children: ReactNode }) {
   const handleCreated = useCallback(() => {
     setSlosRevision((current) => current + 1);
     setPrefill(null);
+  }, []);
+  const handleEditInEditor = useCallback((slo: CreateSLOInput) => {
+    setPrefill(null);
+    setEditorValues(slo);
+  }, []);
+  // The editor says when it closes, not whether the SLO was saved: load the SLOs again either way.
+  const handleEditorClosed = useCallback(() => {
+    setEditorValues(null);
+    setSlosRevision((current) => current + 1);
   }, []);
 
   const value = useMemo<SloContextValue>(
@@ -109,6 +121,13 @@ export function SloProvider({ children }: { children: ReactNode }) {
           prefill={prefill}
           onClose={() => setPrefill(null)}
           onCreated={handleCreated}
+          onEditInSloEditor={sloPlugin ? handleEditInEditor : undefined}
+        />
+      )}
+      {editorValues && sloPlugin && (
+        <sloPlugin.getCreateSLOFormFlyout
+          initialValues={editorValues}
+          onClose={handleEditorClosed}
         />
       )}
       {selected && sloPlugin && (

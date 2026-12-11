@@ -168,11 +168,46 @@ describe('PageSloCell', () => {
 });
 
 describe('CreateSloFlyout', () => {
-  const renderFlyout = (prefill: Parameters<typeof CreateSloFlyout>[0]['prefill']) => {
+  const renderFlyout = (
+    prefill: Parameters<typeof CreateSloFlyout>[0]['prefill'],
+    onEditInSloEditor?: jest.Mock
+  ) => {
     const onCreated = jest.fn();
-    render(<CreateSloFlyout prefill={prefill} onClose={jest.fn()} onCreated={onCreated} />);
+    render(
+      <CreateSloFlyout
+        prefill={prefill}
+        onClose={jest.fn()}
+        onCreated={onCreated}
+        onEditInSloEditor={onEditInSloEditor}
+      />
+    );
     return { onCreated };
   };
+
+  it('hands the SLO as filled in on to the SLO editor, without creating it', () => {
+    const onEditInSloEditor = jest.fn();
+    renderFlyout(
+      { serviceName: 'shop', templateId: 'cls', scope: 'groupByPage' },
+      onEditInSloEditor
+    );
+
+    fireEvent.click(screen.getByTestId('digitalExperienceCreateSloEditInEditor'));
+
+    expect(createSlo).not.toHaveBeenCalled();
+    expect(onEditInSloEditor).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Good CLS by page (shop)',
+        groupBy: ['attributes.url.template'],
+        budgetingMethod: 'occurrences',
+        tags: expect.arrayContaining(['digital-experience-slo:application:shop']),
+      })
+    );
+  });
+
+  it('has no SLO editor button without an SLO editor to hand it to', () => {
+    renderFlyout({ serviceName: 'shop', templateId: 'lcp' });
+    expect(screen.queryByTestId('digitalExperienceCreateSloEditInEditor')).not.toBeInTheDocument();
+  });
 
   it('creates the SLO and says why a burn rate rule was not created', async () => {
     jest.mocked(createSlo).mockResolvedValue({

@@ -27,9 +27,12 @@ import {
   EuiSwitch,
   EuiText,
   EuiTitle,
+  EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
+import type { CreateSLOInput } from '@kbn/slo-schema';
 import {
   DEFAULT_SLO_TARGET,
   SLO_GROUP_BY_PAGE_WARNING_COUNT,
@@ -51,6 +54,7 @@ import {
   type SloTemplateId,
 } from '../../../common/slo_templates';
 import { useSessionsStatus } from '../../application/sessions_status_provider';
+import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SLOS_EBT_ELEMENTS } from '../../ebt_constants';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { createSlo } from './slo_api';
 import { useSlos, type CreateSloPrefill } from './slo_context';
@@ -131,10 +135,13 @@ export function CreateSloFlyout({
   prefill,
   onClose,
   onCreated,
+  onEditInSloEditor,
 }: {
   prefill: CreateSloPrefill;
   onClose: () => void;
   onCreated: () => void;
+  /** Takes the SLO as filled in on to the SLO plugin's editor; the button is there with it. */
+  onEditInSloEditor?: (slo: CreateSLOInput) => void;
 }) {
   const { http, notifications } = useKibanaServices();
   const { status: sessionsStatus } = useSessionsStatus();
@@ -568,17 +575,46 @@ export function CreateSloFlyout({
             </EuiButtonEmpty>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <EuiButton
-              fill
-              onClick={handleSubmit}
-              isLoading={isSubmitting}
-              isDisabled={!isValid}
-              data-test-subj="digitalExperienceCreateSloSubmit"
-            >
-              {i18n.translate('xpack.digitalExperience.slos.flyout.submit', {
-                defaultMessage: 'Create SLO',
-              })}
-            </EuiButton>
+            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+              {onEditInSloEditor && (
+                <EuiFlexItem grow={false}>
+                  <EuiToolTip
+                    content={i18n.translate('xpack.digitalExperience.slos.flyout.editInEditorTip', {
+                      defaultMessage:
+                        'Change the index, filter, time window and other settings in the SLO editor. It creates the SLO only, with no burn rate alert.',
+                    })}
+                  >
+                    <EuiButtonEmpty
+                      iconType="pencil"
+                      isDisabled={!isValid || isSubmitting}
+                      onClick={() => onEditInSloEditor(buildSlo(input).slo)}
+                      {...getEbtProps({
+                        action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_SLO_EDITOR,
+                        element: SLOS_EBT_ELEMENTS.EDIT_IN_SLO_EDITOR,
+                      })}
+                      data-test-subj="digitalExperienceCreateSloEditInEditor"
+                    >
+                      {i18n.translate('xpack.digitalExperience.slos.flyout.editInEditor', {
+                        defaultMessage: 'Edit in SLO editor',
+                      })}
+                    </EuiButtonEmpty>
+                  </EuiToolTip>
+                </EuiFlexItem>
+              )}
+              <EuiFlexItem grow={false}>
+                <EuiButton
+                  fill
+                  onClick={handleSubmit}
+                  isLoading={isSubmitting}
+                  isDisabled={!isValid}
+                  data-test-subj="digitalExperienceCreateSloSubmit"
+                >
+                  {i18n.translate('xpack.digitalExperience.slos.flyout.submit', {
+                    defaultMessage: 'Create SLO',
+                  })}
+                </EuiButton>
+              </EuiFlexItem>
+            </EuiFlexGroup>
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlyoutFooter>
