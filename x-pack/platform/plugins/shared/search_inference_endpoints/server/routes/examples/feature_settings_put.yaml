@@ -28,7 +28,7 @@ responses:
                         reasoning:
                           effort: low
   400:
-    description: The request has an unknown feature_id, the same feature or model listed twice, or a reasoning effort the model does not support.
+    description: The request has an unknown feature_id, a feature with no models, the same feature or model listed twice, or a reasoning effort the model does not support.
     content:
       application/json:
         examples:
