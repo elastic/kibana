@@ -28,13 +28,8 @@ import {
   type RowContext,
 } from './classify_decide_row';
 import { dropSupersededMemberships, findJoinedSeries } from './classify_memberships';
-import {
-  summarizeOutcomes,
-  toAgentEntry,
-  toSkipMarker,
-  type ClassifyDetectionsOutput,
-  type RowOutcome,
-} from './classify_output';
+import { summarizeOutcomes, toAgentEntry, toSkipMarker, type RowOutcome } from './classify_output';
+import type { ClassifyDetectionsOutput } from '../../common/workflows/steps/classify_detections';
 
 /**
  * How far back a recorded breach says a rule's query returns rows now. A rule runs its query every

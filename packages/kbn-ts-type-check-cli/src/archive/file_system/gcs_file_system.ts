@@ -9,7 +9,6 @@
 import Fs from 'fs';
 import Os from 'os';
 import Path from 'path';
-import { pipeline } from 'stream/promises';
 import { REPO_ROOT } from '@kbn/repo-info';
 import type { SomeDevLog } from '@kbn/some-dev-log';
 import execa from 'execa';
@@ -81,10 +80,7 @@ export class GcsFileSystem extends AbstractFileSystem {
     }
 
     try {
-      await Promise.all([
-        pipeline(catProcess.stdout, createArchiveExtractor(this.log)),
-        catProcess,
-      ]);
+      await Promise.all([createArchiveExtractor(this.log, catProcess.stdout), catProcess]);
     } catch (error) {
       killChild(catProcess);
       throw error;

@@ -9,6 +9,7 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import { esql } from '@elastic/esql';
 import { getEsqlColumnSchema, type EsqlColumnSchema } from '@kbn/ai-tools';
+import type { OnboardingBlockerCode } from '@kbn/significant-events-schema';
 import { SOURCE_TIMESTAMP_FIELD, getTimestampColumnProblem } from '@kbn/nightshift-shared';
 import { parseError } from '../../streams/parse_error';
 import { isIndexNotFoundError } from '../latest_source_query';
@@ -36,7 +37,7 @@ export const withSamplingErrorContext = async <T>(
 export type SampleColumnsProbe =
   | { kind: 'supported'; columns: EsqlColumnSchema[] | undefined }
   | { kind: 'empty' }
-  | { kind: 'unsupported'; problem: string };
+  | { kind: 'unsupported'; code: OnboardingBlockerCode; problem: string };
 
 interface ProbeSampleColumnsParams {
   esClient: ElasticsearchClient;
@@ -80,6 +81,7 @@ const probeColumns = async ({
     if (type === 'verification_exception') {
       return {
         kind: 'unsupported',
+        code: 'invalid_query',
         problem: `Elasticsearch rejects the query behind [${index}]: ${message}`,
       };
     }
@@ -113,7 +115,11 @@ const probeColumns = async ({
 const checkTimestampColumn = (index: string, columns: EsqlColumnSchema[]): SampleColumnsProbe => {
   const problem = getTimestampColumnProblem(columns);
   return problem
-    ? { kind: 'unsupported', problem: `Cannot sample [${index}]: ${problem}` }
+    ? {
+        kind: 'unsupported',
+        code: 'invalid_timestamp',
+        problem: `Cannot sample [${index}]: ${problem}`,
+      }
     : { kind: 'supported', columns };
 };
 

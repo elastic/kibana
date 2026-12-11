@@ -104,7 +104,8 @@ export const ProfilesTable = ({
           );
         }}
       />
-      <Column.Actions>
+      {/* Content List caps the column at its icons' width, which cuts the header above one icon. */}
+      <Column.Actions maxWidth={undefined}>
         <Action.Edit />
         <Action {...DUPLICATE_ACTION_PROPS} data-test-subj="searchBoostDuplicateProfile" />
         <Action

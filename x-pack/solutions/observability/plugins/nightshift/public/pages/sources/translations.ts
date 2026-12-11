@@ -43,6 +43,23 @@ export const ONBOARDING_STATUS_COLUMN_HEADER = i18n.translate(
   { defaultMessage: 'Status' }
 );
 
+export const getOnboardingCancellationLabel = (code?: string): string => {
+  switch (code) {
+    case 'invalid_query':
+      return i18n.translate('xpack.nightshift.sources.onboardingCancellation.invalidQuery', {
+        defaultMessage: 'Invalid query',
+      });
+    case 'invalid_timestamp':
+      return i18n.translate('xpack.nightshift.sources.onboardingCancellation.invalidTimestamp', {
+        defaultMessage: 'Invalid timestamp',
+      });
+    default:
+      return i18n.translate('xpack.nightshift.sources.onboardingCancellation.genericLabel', {
+        defaultMessage: 'Canceled',
+      });
+  }
+};
+
 export const ACTIONS_COLUMN_HEADER = i18n.translate('xpack.nightshift.sources.actionsColumnName', {
   defaultMessage: 'Actions',
 });

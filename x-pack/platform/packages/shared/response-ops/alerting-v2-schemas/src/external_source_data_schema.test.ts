@@ -5,9 +5,11 @@
  * 2.0.
  */
 
+import { FIND_MAX_RESULT_WINDOW, MAX_PER_PAGE, MAX_SEARCH_LENGTH } from './constants';
 import {
   createExternalSourceDataSchema,
   externalSourceResponseSchema,
+  findExternalSourcesRequestSchema,
   updateExternalSourceDataSchema,
 } from './external_source_data_schema';
 
@@ -93,6 +95,73 @@ describe('externalSourceResponseSchema', () => {
   it('rejects an unsupported type', () => {
     expect(
       externalSourceResponseSchema.safeParse({ ...validResponse, type: 'pagerduty' }).success
+    ).toBe(false);
+  });
+});
+
+describe('findExternalSourcesRequestSchema', () => {
+  it('accepts an empty query', () => {
+    expect(findExternalSourcesRequestSchema.parse({})).toEqual({});
+  });
+
+  it('accepts every filter and coerces the paging query strings to numbers', () => {
+    expect(
+      findExternalSourcesRequestSchema.parse({
+        page: '3',
+        per_page: '10',
+        search: 'production',
+        sort_field: 'kind',
+        sort_order: 'desc',
+        connector_id: 'connector-1',
+        type: 'datadog',
+      })
+    ).toEqual({
+      page: 3,
+      per_page: 10,
+      search: 'production',
+      sort_field: 'kind',
+      sort_order: 'desc',
+      connector_id: 'connector-1',
+      type: 'datadog',
+    });
+  });
+
+  it('rejects unknown fields', () => {
+    expect(findExternalSourcesRequestSchema.safeParse({ unknown_field: 'x' }).success).toBe(false);
+  });
+
+  it('rejects an unsupported type and sort field', () => {
+    expect(findExternalSourcesRequestSchema.safeParse({ type: 'pagerduty' }).success).toBe(false);
+    expect(findExternalSourcesRequestSchema.safeParse({ sort_field: 'created_at' }).success).toBe(
+      false
+    );
+  });
+
+  it('bounds per_page and search', () => {
+    expect(findExternalSourcesRequestSchema.safeParse({ per_page: MAX_PER_PAGE }).success).toBe(
+      true
+    );
+    expect(findExternalSourcesRequestSchema.safeParse({ per_page: MAX_PER_PAGE + 1 }).success).toBe(
+      false
+    );
+    expect(
+      findExternalSourcesRequestSchema.safeParse({ search: 'a'.repeat(MAX_SEARCH_LENGTH + 1) })
+        .success
+    ).toBe(false);
+  });
+
+  it('rejects a page past the result window', () => {
+    expect(
+      findExternalSourcesRequestSchema.safeParse({
+        page: FIND_MAX_RESULT_WINDOW / 100,
+        per_page: 100,
+      }).success
+    ).toBe(true);
+    expect(
+      findExternalSourcesRequestSchema.safeParse({
+        page: FIND_MAX_RESULT_WINDOW / 100 + 1,
+        per_page: 100,
+      }).success
     ).toBe(false);
   });
 });

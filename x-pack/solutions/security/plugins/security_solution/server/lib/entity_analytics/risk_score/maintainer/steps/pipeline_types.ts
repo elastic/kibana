@@ -48,7 +48,7 @@ export interface EntityStoreModifierSource {
     attributes?: { watchlists?: unknown };
     relationships?: { resolution?: { resolved_to?: unknown } };
   };
-  asset?: RiskScoreModifierEntity['asset'] | null;
+  asset?: { criticality?: unknown } | null;
 }
 
 /** Shared scored page shape used across scoring loops. */
@@ -70,6 +70,6 @@ export interface StepResult {
 
 /** Phase 2 scoring summary with optional skip reason. */
 export interface ResolutionStepResult extends StepResult {
-  skippedReason?: 'lookup_empty';
+  skippedReason?: 'no_alias_groups';
   scores: Record<string, number>;
 }
