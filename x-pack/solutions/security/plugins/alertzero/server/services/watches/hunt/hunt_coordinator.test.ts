@@ -8,6 +8,7 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { ScopedModel } from '@kbn/agent-builder-server';
+import { HuntBehaviorArticleContext } from '@kbn/alertzero-common';
 import type { HuntModels } from './types';
 import type { HuntForThreatServiceResult } from './tier1/types';
 import { buildTier1Result } from './tier1/tier1_result_fixtures';
@@ -2139,6 +2140,53 @@ describe('huntCoordinator', () => {
         indicator_hosts: ['web-host'],
         indicator_users: ['alice', 'escalated-role'],
       })
+    );
+  });
+
+  it('keeps every indicator host and user in a context the Behavior Hunt route accepts when IOC Hunt lists more assets than its top 50', async () => {
+    const { huntForThreat: mockT1 } = jest.requireMock('./tier1/hunt_for_threat');
+    const { huntBehavior: mockT2 } = jest.requireMock('./tier2/hunt_behavior');
+    mockT2.mockClear();
+    const busiest = (prefix: string) =>
+      Array.from({ length: 50 }, (_, i) => ({ name: `${prefix}-busy-${i}`, hit_count: 100 - i }));
+    const onIndicator = (prefix: string) =>
+      Array.from({ length: 50 }, (_, i) => ({
+        name: `${prefix}-indicator-${i}`,
+        hit_count: 1,
+        indicator_hit_count: 1,
+      }));
+    mockT1.mockResolvedValueOnce({
+      status: 'environment_hits_found',
+      has_confirmed_hit: true,
+      searched_iocs: 1,
+      searched_ioc_count: 1,
+      searched_techniques: 1,
+      resolved_iocs: [{ type: 'ip', value: '192.0.2.30' }],
+      resolved_techniques: ['T1543.002'],
+      time_range: { from: 'now-7d', to: 'now' },
+      counts: { total_hits: 9, returned_hits: 0, affected_hosts: 100, affected_users: 50 },
+      hits: [],
+      affected_assets: {
+        hosts: [...busiest('host'), ...onIndicator('host')],
+        users: [...busiest('user'), ...onIndicator('user')],
+        services: onIndicator('role'),
+      },
+      per_index: [],
+    });
+
+    await huntCoordinator({ esClient, reportsEsClient: esClient }, allTiers({} as ScopedModel), logger, {
+      spaceId: 'default',
+      indexPatterns: INDEX_PATTERNS,
+      trigger: 'scheduled',
+      run_id: 'run-indicator-link-many',
+      text: 'report text',
+    });
+
+    const [, , { article_context: articleContext }] = mockT2.mock.calls[0];
+    expect(HuntBehaviorArticleContext.safeParse(articleContext).error).toBeUndefined();
+    expect(articleContext.indicator_hosts).toEqual(onIndicator('host').map(({ name }) => name));
+    expect(articleContext.indicator_users).toEqual(
+      [...onIndicator('user'), ...onIndicator('role')].map(({ name }) => name)
     );
   });
 
