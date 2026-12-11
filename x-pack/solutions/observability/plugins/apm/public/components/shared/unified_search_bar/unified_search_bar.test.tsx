@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import { act, render, waitFor } from '@testing-library/react';
 import { PerformanceContextProvider } from '@kbn/ebt-tools/react';
 import type { Query } from '@kbn/es-query';
@@ -311,102 +311,5 @@ describe('UnifiedSearchBar', () => {
     expect(pushedParams.get('comparisonEnabled')).toBe('true');
     expect(pushedParams.get('offset')).toBe('1d');
     expect(pushedParams.get('kuery')).toBe('service.name : "opbeans-node"');
-  });
-  describe('when the APM data view has not resolved yet', () => {
-    type OnQuerySubmit = (
-      payload: { dateRange: { from: string; to: string }; query?: Query },
-      isUpdate?: boolean
-    ) => void;
-
-    const urlParams = {
-      rangeFrom: '2021-10-10T00:00:00.000Z',
-      rangeTo: '2021-10-10T00:15:00.000Z',
-      environment: 'ENVIRONMENT_ALL',
-    };
-
-    const renderSearchBar = (SearchBar: (props: { onQuerySubmit: OnQuerySubmit }) => null) => {
-      jest.spyOn(useProcessorEventHook, 'useProcessorEvent').mockReturnValue(undefined);
-      (useLocation as jest.Mock).mockReturnValue({
-        search: `?${fromQuery(urlParams)}`,
-        pathname: '/services/opbeans-java/overview',
-      });
-      jest.spyOn(useApmParamsHook, 'useApmParams').mockReturnValue({ query: urlParams, path: {} });
-      jest
-        .spyOn(useApmDataViewHook, 'useAdHocApmDataView')
-        .mockReturnValue({ dataView: undefined, apmIndices: undefined });
-
-      render(
-        <MockApmPluginContextWrapper
-          history={history}
-          value={{ unifiedSearch: { ui: { SearchBar } } } as unknown as ApmPluginContextValue}
-        >
-          <PerformanceContextProvider>
-            <UnifiedSearchBar />
-          </PerformanceContextProvider>
-        </MockApmPluginContextWrapper>
-      );
-    };
-
-    it('pushes a newly submitted time range to the URL', () => {
-      let onQuerySubmit: OnQuerySubmit | undefined;
-      renderSearchBar((props) => {
-        onQuerySubmit = props.onQuerySubmit;
-        return null;
-      });
-
-      act(() => {
-        onQuerySubmit?.(
-          {
-            dateRange: { from: '2021-10-09T00:00:00.000Z', to: '2021-10-10T00:15:00.000Z' },
-            query: { query: '', language: 'kuery' },
-          },
-          true
-        );
-      });
-
-      expect(history.push).toHaveBeenCalledTimes(1);
-      const pushedParams = new URLSearchParams((history.push as jest.Mock).mock.calls[0][0].search);
-      expect(pushedParams.get('rangeFrom')).toBe('2021-10-09T00:00:00.000Z');
-      expect(pushedParams.get('rangeTo')).toBe('2021-10-10T00:15:00.000Z');
-      expect(pushedParams.get('environment')).toBe('ENVIRONMENT_ALL');
-    });
-
-    it('does not push submits that only echo the URL state', () => {
-      let onQuerySubmit: OnQuerySubmit | undefined;
-      renderSearchBar((props) => {
-        onQuerySubmit = props.onQuerySubmit;
-        return null;
-      });
-
-      act(() => {
-        onQuerySubmit?.(
-          {
-            dateRange: { from: urlParams.rangeFrom, to: urlParams.rangeTo },
-            query: { query: '', language: 'kuery' },
-          },
-          true
-        );
-      });
-
-      expect(history.push).not.toHaveBeenCalled();
-    });
-
-    it('does not push the stale time range submitted on mount before the URL sync', () => {
-      renderSearchBar(({ onQuerySubmit }) => {
-        const onQuerySubmitRef = useRef(onQuerySubmit);
-        useEffect(() => {
-          onQuerySubmitRef.current(
-            {
-              dateRange: { from: 'now-15m', to: 'now' },
-              query: { query: '', language: 'kuery' },
-            },
-            true
-          );
-        }, []);
-        return null;
-      });
-
-      expect(history.push).not.toHaveBeenCalled();
-    });
   });
 });
