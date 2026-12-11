@@ -356,7 +356,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   const store = useStore();
   const workflowId = useSelector(selectWorkflowId);
   const loadedConnectors = useSelector(selectConnectors);
-  const { canExecuteWorkflow, canUpdateWorkflow } = useWorkflowsCapabilities();
+  const { canExecuteWorkflow } = useWorkflowsCapabilities();
   const { selectedStepId, setSelectedStep, setEditorView, editorView } = useWorkflowUrlState();
   const dispatch = useDispatch();
   // The insert menu is a lazy chunk shared with the YAML editor: fetch it while idle.
@@ -369,10 +369,10 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
     WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID
   );
 
-  // Mirrors the YAML editor's read-only gate (managed workflows, per-workflow edit
-  // permission, executions tab) so graph authoring never outpaces what YAML allows.
-  const canEdit =
-    isVisualEditorEnabled && Boolean(canUpdateWorkflow) && !isExecutionsTab && !isEditorReadOnly;
+  // Mirrors the YAML editor's read-only gate (Create for a new workflow, Update and the
+  // per-workflow edit permission for a saved one, managed workflows, executions tab) so graph
+  // authoring never outpaces what YAML allows.
+  const canEdit = isVisualEditorEnabled && !isExecutionsTab && !isEditorReadOnly;
 
   // Same contract set that generates the YAML schema, including dynamic connector types.
   const connectors = useMemo(
