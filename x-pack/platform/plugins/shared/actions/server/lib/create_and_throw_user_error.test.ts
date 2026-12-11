@@ -6,11 +6,15 @@
  */
 
 import type { AxiosError } from 'axios';
-import { createAndThrowUserError, httpResponseUserErrorCodes } from './create_and_throw_user_error';
+import {
+  createAndThrowUserError,
+  httpResponseUpstreamUserErrorCodes,
+  httpResponseUserErrorCodes,
+} from './create_and_throw_user_error';
 import { getErrorSource, TaskErrorSource } from '@kbn/task-manager-plugin/server/task_running';
 
 describe('createAndThrowUserError', () => {
-  it.each(httpResponseUserErrorCodes)(
+  it.each([...httpResponseUserErrorCodes, ...httpResponseUpstreamUserErrorCodes])(
     'should throw a user error for %s error responses',
     (statusCode) => {
       const error = {
@@ -18,18 +22,15 @@ describe('createAndThrowUserError', () => {
           status: statusCode,
         },
       } as AxiosError;
-      try {
-        createAndThrowUserError(error);
-      } catch (e) {
-        expect(getErrorSource(e)).toEqual(TaskErrorSource.USER);
-      }
+      expect(() => createAndThrowUserError(error)).toThrow();
+      expect(getErrorSource(error)).toEqual(TaskErrorSource.USER);
     }
   );
 
-  it('should not throw a user error for non-user error responses', () => {
+  it.each([500, 503, 504])('should not throw a user error for %s error responses', (status) => {
     const error = {
       response: {
-        status: 500,
+        status,
       },
     } as AxiosError;
     expect(() => createAndThrowUserError(error)).not.toThrow();

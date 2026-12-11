@@ -29,6 +29,8 @@ export interface EvalsSuiteShard {
   specFiles: string[];
   /** Evaluation connector for this shard's steps, overriding the suite-wide judge. */
   judge?: string;
+  /** A key of the suite's `concurrencyGroups`, whose limit this shard's steps share instead. */
+  concurrencyGroup?: string;
 }
 
 export interface EvalsSuiteSpecModelGroup {
@@ -49,11 +51,39 @@ export interface EvalsSuiteMetadataEntry {
   defaultJudge?: string;
   shards?: EvalsSuiteShard[];
   stepTimeoutInMinutes?: number;
+  /** Step timeout for one-shard fanout steps, which run a fraction of the suite. */
+  shardStepTimeoutInMinutes?: number;
+  /**
+   * How many of the suite's fanout steps run at once, across builds; 4 when unset. Shards in one of
+   * `concurrencyGroups` count against that group's limit instead.
+   */
+  fanoutConcurrency?: number;
+  /** Named concurrency limits, across builds, for shards that set `concurrencyGroup`. */
+  concurrencyGroups?: Record<string, number>;
   specModelGroups?: EvalsSuiteSpecModelGroup[];
   /** PRs changing these paths need an evals decision label (enforced by the `evals gate` status). */
   requireDecisionOnPaths?: EvalsDecisionPaths;
   /** Blocks the `evals gate` on a regression of one pre-registered metric. */
   regressionGate?: EvalsRegressionGate;
+  /** Compares PR runs against the suite's pinned baseline instead of the branch tip. */
+  pinnedBaseline?: boolean;
+  /** `evals:all` leaves the suite out; only its own label selects it (for costly multi-model defaults). */
+  excludeFromEvalsAll?: boolean;
+  /** Thresholds for the pinned-baseline regression report (`evals compare --report-gates`). */
+  regressionReportGates?: EvalsRegressionReportGates;
+}
+
+interface EvalsRegressionReportThresholds {
+  failRelativeChange?: number;
+  warnRelativeChange?: number;
+  alpha?: number;
+}
+
+export interface EvalsRegressionReportGates {
+  defaults?: EvalsRegressionReportThresholds;
+  evaluators?: Record<string, EvalsRegressionReportThresholds>;
+  /** Evaluators reported but never gated (noise floor above any useful threshold). */
+  excludeEvaluators?: string[];
 }
 
 function pathExistsInGitTree(repoRelativePath: string): boolean {
@@ -268,7 +298,10 @@ function buildEvalsYaml({
     // `getPipeline()` strips `steps:` so fragments concatenate under one top-level `steps:`.
     `  - group: LLM Evals`,
     `    key: kibana-evals`,
+    // `build` is skipped when the PR build's artifact is reused, which no longer orders the evals
+    // after `pre_build`, the step that pins the ES snapshot manifest for the whole build.
     `    depends_on:`,
+    `      - pre_build`,
     `      - build`,
     `    steps:`,
     suiteSteps,
@@ -309,14 +342,15 @@ function resolveEvalSelection(githubPrLabels: string): EvalSelection | null {
   // Run eval suite(s) when their GH label(s) are present (see `evals.suites.json`).
   const evalSuites = readEvalsSuiteMetadata();
   const runAllEvals = parsedLabels.includes(EVALS_ALL_LABEL);
-  const selectedEvalSuites = (
-    runAllEvals
-      ? evalSuites
-      : evalSuites.filter((suite) => {
-          const labels = suite.ciLabels?.length ? suite.ciLabels : [`evals:${suite.id}`];
-          return labels.some((label) => parsedLabels.includes(label));
-        })
-  ).filter((suite) => !isSuiteSkipped(parsedLabels, suite));
+  const isSelectedByOwnLabel = (suite: EvalsSuiteMetadataEntry): boolean => {
+    const labels = suite.ciLabels?.length ? suite.ciLabels : [`evals:${suite.id}`];
+    return labels.some((label) => parsedLabels.includes(label));
+  };
+  const selectedEvalSuites = evalSuites
+    .filter(
+      (suite) => isSelectedByOwnLabel(suite) || (runAllEvals && suite.excludeFromEvalsAll !== true)
+    )
+    .filter((suite) => !isSuiteSkipped(parsedLabels, suite));
   // Model filtering (models:* labels): none => skip (explicit selection required);
   // `models:<group>` => run those groups; aliases (e.g. `models:weekly-eis-models`) expand.
   const rawEvaluationConnectorId = parsedLabels
@@ -344,7 +378,7 @@ function resolveEvalSelection(githubPrLabels: string): EvalSelection | null {
 
   const resolveModelGroups = (suite: EvalsSuiteMetadataEntry): string[] => {
     const weeklyModels = useWeeklyEisModels
-      ? suite.weeklyEisModelGroups ?? DEFAULT_WEEKLY_EIS_MODELS
+      ? (suite.weeklyEisModelGroups ?? DEFAULT_WEEKLY_EIS_MODELS)
       : [];
     const defaultModels = suite.defaultModelGroups ?? [];
     const resolved = [...new Set([...explicitModelGroups, ...weeklyModels])];

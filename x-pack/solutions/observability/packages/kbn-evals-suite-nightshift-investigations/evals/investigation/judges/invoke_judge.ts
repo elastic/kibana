@@ -6,9 +6,11 @@
  */
 
 import type { BoundInferenceClient, ToolChoice } from '@kbn/inference-common';
+import { isChatCompletionMessageEvent } from '@kbn/inference-common';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { ElasticGenAIAttributes, withActiveInferenceSpan } from '@kbn/inference-tracing';
 import pRetry from 'p-retry';
+import { filter, lastValueFrom } from 'rxjs';
 import type { EvalConnector, Evaluator } from '@kbn/evals';
 import { buildModelFromConnector } from '@kbn/evals';
 import type { InvestigationExample, InvestigationTaskOutput } from '../types';
@@ -41,6 +43,9 @@ export const getModelFactory = (evaluationConnector: EvalConnector) => () => {
  * this evaluator's trace (and exported to the tracing cluster). This mirrors the built-in kbn-evals
  * LLM evaluators, which get the same span via `executeUntilValid` → `withActiveInferenceSpan`.
  * Without this wrap the judge model call emits no queryable `gen_ai` span.
+ *
+ * The prompt is streamed: the streaming route's keep-alives let a slow model outlast Kibana's
+ * 120 second idle-socket timeout on the non-streaming one.
  */
 export const invokeJudge = async <TArgs>(
   { inferenceClient, log }: Pick<JudgeDeps, 'inferenceClient' | 'log'>,
@@ -55,11 +60,11 @@ export const invokeJudge = async <TArgs>(
     () =>
       pRetry(
         async () => {
-          const response = await inferenceClient.prompt({
-            prompt,
-            input,
-            toolChoice: { function: tool } as ToolChoice,
-          });
+          const response = await lastValueFrom(
+            inferenceClient
+              .prompt({ prompt, input, toolChoice: { function: tool } as ToolChoice, stream: true })
+              .pipe(filter(isChatCompletionMessageEvent))
+          );
           const toolCall = response.toolCalls[0];
           if (!toolCall) throw new Error(`No tool call returned by the ${name} judge`);
           const args = toolCall.function.arguments as TArgs;
@@ -74,21 +79,3 @@ export const invokeJudge = async <TArgs>(
         }
       )
   );
-
-/**
- * Runs `run` once per investigation. Two evaluators fed by one judge call share its verdict, so
- * the judge isn't paid for twice; a run without an investigation id can't be keyed and isn't shared.
- */
-export const createRunMemo = <T>() => {
-  const cache = new Map<string, Promise<T>>();
-  return (output: InvestigationTaskOutput, run: () => Promise<T>): Promise<T> => {
-    const key = output.investigation_id;
-    if (!key) return run();
-    const cached = cache.get(key);
-    if (cached) return cached;
-    const pending = run();
-    cache.set(key, pending);
-    pending.catch(() => cache.delete(key));
-    return pending;
-  };
-};

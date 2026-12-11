@@ -23,7 +23,7 @@ exports[`Expanded mode should render the side navigation 1`] = `
       <nav
         aria-label="Main"
         class="css-52o7j-getPrimaryMenuStyles"
-        data-overflow-measured="false"
+        data-overflow-measured="true"
         data-test-subj="kbnChromeNav-primaryNavigation"
         id="kbnChromeNav-primaryNavigation"
       >
@@ -36,8 +36,6 @@ exports[`Expanded mode should render the side navigation 1`] = `
             <a
               aria-describedby="main-navigation-instructions_generated-id"
               aria-haspopup="false"
-              aria-posinset="1"
-              aria-setsize="3"
               class="css-2yc9mn-buttonStyles"
               data-highlighted="false"
               data-menu-item="true"
@@ -72,8 +70,6 @@ exports[`Expanded mode should render the side navigation 1`] = `
           >
             <a
               aria-haspopup="false"
-              aria-posinset="2"
-              aria-setsize="3"
               class="css-2yc9mn-buttonStyles"
               data-highlighted="false"
               data-menu-item="true"
@@ -116,8 +112,6 @@ exports[`Expanded mode should render the side navigation 1`] = `
               aria-describedby="popover-enter-exit-instructions_generated-id"
               aria-expanded="false"
               aria-haspopup="true"
-              aria-posinset="3"
-              aria-setsize="3"
               class="css-2yc9mn-buttonStyles"
               data-highlighted="false"
               data-menu-item="true"

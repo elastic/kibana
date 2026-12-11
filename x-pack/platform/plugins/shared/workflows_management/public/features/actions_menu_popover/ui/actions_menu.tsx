@@ -24,6 +24,7 @@ import { componentStyles } from './actions_menu.styles';
 import { getOptionActionId, renderActionOption } from './actions_menu_option';
 import { ActionsMenuPreviewPanel } from './actions_menu_preview_panel';
 import { useKibana } from '../../../hooks/use_kibana';
+import { triggerSchemas } from '../../../trigger_schemas';
 import { flattenOptions, getActionOptions } from '../lib/get_action_options';
 import {
   getActionMatchRank,
@@ -113,9 +114,11 @@ export function ActionsMenu({
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const pendingListFocusRef = useRef<PendingListFocus | null>(null);
   const keyboardIndexRef = useRef<number | null>(null);
+  // Like Manual, Page stays listed when the workflow already has one: inserting it again does nothing.
+  const includePageTrigger = triggerSchemas.getTriggerSchemaOptions().includePageTrigger === true;
   const defaultOptions = useMemo(
-    () => getActionOptions(euiTheme, workflowsExtensions),
-    [euiTheme, workflowsExtensions]
+    () => getActionOptions(euiTheme, workflowsExtensions, { includePageTrigger }),
+    [euiTheme, workflowsExtensions, includePageTrigger]
   );
   const flatOptions = useMemo(() => flattenOptions(defaultOptions), [defaultOptions]);
 

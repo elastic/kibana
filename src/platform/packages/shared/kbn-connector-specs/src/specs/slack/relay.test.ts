@@ -22,7 +22,7 @@ import {
 } from './relay';
 
 const createLogger = () =>
-  ({ debug: jest.fn(), error: jest.fn() } as unknown as jest.Mocked<Logger>);
+  ({ debug: jest.fn(), error: jest.fn() }) as unknown as jest.Mocked<Logger>;
 
 const createContext = (
   secrets: Record<string, unknown>,
@@ -32,14 +32,14 @@ const createContext = (
     log: createLogger(),
     secrets,
     ...(relay ? { relay } : {}),
-  } as unknown as ActionContext);
+  }) as unknown as ActionContext;
 
 const relaySecrets = { authType: 'relay', tenantKey: 'team-A' };
 
 /** What a `RelayRequestError` looks like to this package, which cannot import it. */
 const relayError = (
   statusCode: number,
-  details: { reason?: string; retryAfterSeconds?: number } = {}
+  details: { reason?: string; relayMessage?: string; retryAfterSeconds?: number } = {}
 ) =>
   Object.assign(new Error(`Relay request failed with status ${statusCode}`), {
     statusCode,
@@ -206,16 +206,16 @@ describe('relaySendMessage', () => {
     });
   });
 
-  it('restates a 403 as an unconnected channel', async () => {
-    const trigger = jest.fn().mockRejectedValue(relayError(403));
+  it.each([CHANNEL_ID, '#alerts'])(
+    'restates a 403 without including the requested channel (%s)',
+    async (channel) => {
+      const trigger = jest.fn().mockRejectedValue(relayError(403));
 
-    await expect(send({ channel: CHANNEL_ID, text: 'hello' }, { trigger })).rejects.toThrow(
-      `Channel ${CHANNEL_ID} is not connected. Connect it in the Elastic Slack app settings.`
-    );
-    await expect(send({ channel: '#alerts', text: 'hello' }, { trigger })).rejects.toThrow(
-      'Channel #alerts is not connected. Connect it in the Elastic Slack app settings.'
-    );
-  });
+      await expect(send({ channel, text: 'hello' }, { trigger })).rejects.toThrow(
+        new Error('This channel is not connected. Connect it in the Elastic Slack app settings.')
+      );
+    }
+  );
 
   it('restates a 409 as an uninstalled app', async () => {
     const trigger = jest.fn().mockRejectedValue(relayError(409));
@@ -297,7 +297,9 @@ describe('relayUpdateMessage', () => {
 
     await expect(
       update({ channel: CHANNEL_ID, messageTs: '1700.0002', text: 'edited' }, trigger)
-    ).rejects.toThrow(`Channel ${CHANNEL_ID} is not connected.`);
+    ).rejects.toThrow(
+      new Error('This channel is not connected. Connect it in the Elastic Slack app settings.')
+    );
   });
 });
 
@@ -392,11 +394,11 @@ describe('relayListChannels', () => {
     });
   });
 
-  it('restates a 403 without naming a channel', async () => {
+  it('recommends reconnecting the app when the bindings lookup returns 403', async () => {
     const listBindings = jest.fn().mockRejectedValue(relayError(403));
 
     await expect(list({}, listBindings)).rejects.toThrow(
-      'Not allowed to read the connected channels. Reconnect the Elastic Slack app.'
+      new Error('Not allowed to read the connected channels. Reconnect the Elastic Slack app.')
     );
   });
 
@@ -606,6 +608,18 @@ describe('relayGetConversationHistory', () => {
   });
 
   it.each([
+    {
+      error: relayError(403, {
+        reason: 'not_readable',
+        relayMessage: 'private channels cannot be read',
+      }),
+      expected: {
+        ok: false,
+        reason: 'not_readable',
+        channel: 'C123',
+        message: 'private channels cannot be read',
+      },
+    },
     {
       error: relayError(403, { reason: 'not_readable' }),
       expected: { ok: false, reason: 'not_readable', channel: 'C123' },

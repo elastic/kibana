@@ -79,6 +79,7 @@ export interface ConnectorMetadata {
     | 'agentBuilder'
     | 'contextEngine'
   >;
+  specVersion?: string;
 }
 
 // ============================================================================
@@ -121,6 +122,23 @@ export interface OAuthPasswordGetTokenOpts {
   tokenType?: string;
 }
 
+/**
+ * A username and password exchanged for a token that the server returns in a response header
+ * (`basic_login_header_token`). The framework keeps the token in the connector token store, so
+ * every execution of the connector shares one session.
+ */
+export interface BasicLoginHeaderTokenGetTokenOpts {
+  authType: 'basic_login_header_token';
+  /** Absolute sign-in URL on the origin of the connector's requests. */
+  loginUrl: string;
+  username: string;
+  password: string;
+  /** Response header that carries the token. */
+  tokenHeader: string;
+  /** TLS settings for the sign-in, from the auth type's optional CA certificate and verification mode. */
+  sslOverrides?: SSLSettings;
+}
+
 export interface EarsGetTokenOpts {
   authType: 'ears';
   provider: string;
@@ -131,6 +149,7 @@ export type GetTokenOpts =
   | OAuthGetTokenOpts
   | OAuthPasswordGetTokenOpts
   | OAuthClientCredsPrivateKeyJWTGetTokenOpts
+  | BasicLoginHeaderTokenGetTokenOpts
   | EarsGetTokenOpts;
 
 export interface AuthContext {
@@ -166,6 +185,11 @@ export interface AuthTypeSpec<T extends Record<string, unknown>> extends AuthTyp
   usesRelayTransport?: boolean;
   /** Kibana manages these credentials: the UI hides the auth type and create/update rejects it, but connectors Kibana already provisioned keep executing. */
   isKibanaManaged?: boolean;
+  /**
+   * When true, declarative (YAML) connectors may not use this auth type.
+   * Per-request signing or other programmatic hooks are required for it to work.
+   */
+  programmaticOnly?: boolean;
 }
 
 export type NormalizedAuthType = AuthTypeSpec<Record<string, unknown>>;
@@ -274,6 +298,25 @@ export interface ActionDefinition<TInput = unknown, TOutput = unknown, TError = 
   scope: ActionScope;
 }
 
+export interface SessionCache {
+  /**
+   * Returns the cached session token for this connector if one exists and has not expired,
+   * otherwise `null`.
+   */
+  get(): Promise<string | null>;
+  /**
+   * Stores a short-lived session token for this connector, encrypted at rest and shared
+   * across executions and Kibana nodes.
+   */
+  set(token: string, opts: { expiresInSec: number }): Promise<void>;
+  /**
+   * Deletes the cached session token for this connector.
+   * When `expectedToken` is provided, only deletes if the currently cached token matches it
+   * so a stale error does not drop a fresher session stored by another execution.
+   */
+  delete(expectedToken?: string): Promise<void>;
+}
+
 export interface ActionContext {
   client: AxiosInstance;
   /**
@@ -302,6 +345,13 @@ export interface ActionContext {
    * configured.
    */
   relay?: RelayActionClient;
+  /**
+   * Per-connector encrypted cache for short-lived session tokens (such as vendor login session IDs)
+   * shared across action executions and Kibana nodes, for code-defined connector action handlers.
+   * Undefined for per-user connectors or when no connector token store is available (for example,
+   * unsaved connector tests).
+   */
+  sessionCache?: SessionCache;
   /**
    * Test-only `fetch` for requests a handler sends itself rather than through `client`, such as
    * token exchanges. Unset in Kibana, which uses the global `fetch`. Never use it for vendor
@@ -396,6 +446,9 @@ export interface ConnectorSpec {
   auth?: {
     types: Array<string | AuthTypeDef>;
     headers?: Record<string, AxiosHeaderValue>;
+    // Optional guide the create connector flyout opens next to the form on how to get the
+    // credentials. UI only; it is not part of the connector spec API response.
+    setupGuide?: ConnectorSetupGuide;
   };
 
   // Single unified schema for all connector fields (config + secrets)
@@ -439,6 +492,15 @@ export interface ConnectorSpec {
   // Skills registered as built-in Agent Builder skills. An agent is granted a skill at run time
   // when it has a connector of this type, so the content must work for any instance of the type.
   skillFiles?: ConnectorSkillSpec[];
+}
+
+export interface ConnectorSetupGuide {
+  /** Label of the button that opens the guide. */
+  buttonLabel: string;
+  /** Title of the guide. */
+  title: string;
+  /** Guide body (markdown). Fenced code blocks get a copy button. */
+  content: string;
 }
 
 export interface ConnectorSkillSpec {

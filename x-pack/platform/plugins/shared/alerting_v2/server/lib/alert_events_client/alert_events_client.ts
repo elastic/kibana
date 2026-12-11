@@ -166,6 +166,9 @@ export class AlertEventsClient {
       },
       space_id: this.spaceId,
       ...(event.severity != null ? { severity: event.severity } : {}),
+      ...(event.routing != null && event.routing.tags.length > 0
+        ? { routing: { tags: event.routing.tags } }
+        : {}),
     };
 
     // The doc may omit `@timestamp`, so the ingest pipeline must be in place before writing.
@@ -196,7 +199,7 @@ export class AlertEventsClient {
         status: episodeStatus,
         previousStatus,
         // An inactive alert reports no severity, even when the writer sent one.
-        severity: episodeStatus === alertEpisodeStatus.inactive ? null : event.severity ?? null,
+        severity: episodeStatus === alertEpisodeStatus.inactive ? null : (event.severity ?? null),
       });
     }
 

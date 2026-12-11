@@ -57,6 +57,20 @@ describe('fetchConnector', () => {
     `);
   });
 
+  it('maps the pinned spec_version to specVersion', async () => {
+    http.get.mockResolvedValueOnce({
+      id: 'test-connector',
+      name: 'Test',
+      connector_type_id: 'test',
+      config: {},
+      spec_version: '1.3',
+    });
+
+    const result = await fetchConnector('test-connector', { http });
+
+    expect(result).toMatchObject({ specVersion: '1.3' });
+  });
+
   it('should map auth_mode from the API response to authMode', async () => {
     const apiResponseValue = {
       id: 'test-connector',
@@ -99,5 +113,13 @@ describe('fetchConnector', () => {
     const result = await fetchConnector('test-connector', { http });
 
     expect(result).toMatchObject({ isInboundEventsEnabled: true });
+  });
+
+  it('should encode the connector id in the request path', async () => {
+    http.get.mockResolvedValueOnce({});
+
+    await fetchConnector('test/../connector', { http });
+
+    expect(http.get).toHaveBeenCalledWith('/api/actions/connector/test%2F..%2Fconnector');
   });
 });

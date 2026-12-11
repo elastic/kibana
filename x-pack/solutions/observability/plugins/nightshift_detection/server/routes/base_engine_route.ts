@@ -11,6 +11,7 @@ import type { HttpResponsePayload } from '@kbn/core-http-server';
 import type { RouteHandler } from '@kbn/core-di-server';
 import { EngineHttpError } from '../lib/errors/engine_http_error';
 import { getStatusCode } from '../lib/errors/get_status_code';
+import { getDetectionUnavailableMessage } from '../lib/error_messages';
 import type { DetectionAccountService } from '../lib/service_account/detection_account';
 import type { EngineRouteContext } from './engine_route_context';
 
@@ -34,7 +35,7 @@ export abstract class BaseEngineRoute<TBody = unknown> implements RouteHandler {
   public async handle(): Promise<IKibanaResponse> {
     try {
       if (!(await this.ctx.availability.isAvailable())) {
-        throw new EngineHttpError('Nightshift detection is not available.', 404);
+        throw new EngineHttpError(getDetectionUnavailableMessage(), 404);
       }
 
       return await this.execute();

@@ -92,8 +92,9 @@ export const buildWorkflowExecutionDocument = (
   const dispatchEventId =
     typeof metadata?.eventId === 'string' ? metadata.eventId.trim() || undefined : undefined;
   const missingIdentity = authenticatedUser == null;
+  const id = generateUuid();
   const workflowExecution: WorkflowExecutionForInputRendering = {
-    id: generateUuid(),
+    id,
     spaceId,
     workflowId: workflow.id,
     ...(workflow.workflowUid ? { workflowUid: workflow.workflowUid } : {}),
@@ -111,13 +112,13 @@ export const buildWorkflowExecutionDocument = (
     ...(inheritedIdentity
       ? { effectiveIdentity: inheritedIdentity }
       : workflow.definition?.settings?.run_as
-      ? {
-          effectiveIdentity: {
-            type: 'service_account' as const,
-            id: workflow.definition.settings.run_as,
-          },
-        }
-      : {}),
+        ? {
+            effectiveIdentity: {
+              type: 'service_account' as const,
+              id: workflow.definition.settings.run_as,
+            },
+          }
+        : {}),
     triggeredBy,
     ...(missingIdentity
       ? {

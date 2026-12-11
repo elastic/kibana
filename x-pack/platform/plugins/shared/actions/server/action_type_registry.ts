@@ -25,7 +25,38 @@ import type {
   ActionTypeSecrets,
   InMemoryConnector,
 } from './types';
+import {
+  DEFAULT_CONNECTOR_SPEC_VERSION,
+  findSpecVersion,
+  isExactSpecVersion,
+  parseSpecVersion,
+} from './lib/resolve_connector_spec_version';
+import { SpecVersionUnavailableError } from './lib/errors';
+import { serializeSpecSummary } from './specs_client/lib/serialize_spec_summary';
 import { isSandboxCapableConnectorType } from './application/connector/lib/is_sandbox_capable_connector';
+
+const findDefaultSpecVersion = (specs: Map<string, ConnectorSpec>): string | undefined => {
+  const latestV1 = findSpecVersion(specs, DEFAULT_CONNECTOR_SPEC_VERSION);
+  if (latestV1) {
+    return latestV1;
+  }
+
+  let highest: { version: string; major: number; minor: number } | undefined;
+  for (const version of specs.keys()) {
+    const parsed = parseSpecVersion(version);
+    if (parsed?.minor === undefined) {
+      continue;
+    }
+    if (
+      !highest ||
+      parsed.major > highest.major ||
+      (parsed.major === highest.major && parsed.minor > highest.minor)
+    ) {
+      highest = { version, major: parsed.major, minor: parsed.minor };
+    }
+  }
+  return highest?.version;
+};
 
 export interface ActionTypeRegistryOpts {
   licensing: LicensingPluginSetup;
@@ -45,6 +76,8 @@ interface ListOpts {
 export class ActionTypeRegistry {
   private readonly taskManager: TaskManagerSetupContract;
   private readonly actionTypes: Map<string, ActionType> = new Map();
+  private readonly actionTypeVersions: Map<string, Map<string, ActionType>> = new Map();
+  private readonly unbuildableSpecVersions: Map<string, Set<string>> = new Map();
   private readonly taskRunnerFactory: TaskRunnerFactory;
   private readonly actionsConfigUtils: ActionsConfigurationUtilities;
   private readonly licenseState: ILicenseState;
@@ -159,7 +192,7 @@ export class ActionTypeRegistry {
     Config extends ActionTypeConfig = ActionTypeConfig,
     Secrets extends ActionTypeSecrets = ActionTypeSecrets,
     Params extends ActionTypeParams = ActionTypeParams,
-    ExecutorResultData = void
+    ExecutorResultData = void,
   >(actionType: ActionType<Config, Secrets, Params, ExecutorResultData>) {
     const registeredActionType = this.actionTypes.get(actionType.id);
     const hasVersionedSpecs =
@@ -167,7 +200,11 @@ export class ActionTypeRegistry {
 
     const { specs } = actionType;
 
-    if (registeredActionType && (!hasVersionedSpecs || !specs?.size)) {
+    // A versioned type owns its versions via `registerNewVersion` and is never overwritten by `register`.
+    if (
+      registeredActionType &&
+      (this.actionTypeVersions.has(actionType.id) || !hasVersionedSpecs || !specs?.size)
+    ) {
       throw new Error(
         i18n.translate(
           'xpack.actions.actionTypeRegistry.register.duplicateActionTypeErrorMessage',
@@ -198,6 +235,225 @@ export class ActionTypeRegistry {
       }
     }
 
+    const typedActionType = actionType as unknown as ActionType;
+    this.validateActionType(typedActionType);
+
+    const maxAttempts = this.actionsConfigUtils.getMaxAttempts({
+      actionTypeId: actionType.id,
+      actionTypeMaxAttempts: actionType.maxAttempts,
+    });
+
+    // Runs before any state change, so a throw here leaves the type unregistered.
+    this.registerLicenseUsage(typedActionType);
+
+    this.actionTypes.set(actionType.id, {
+      ...actionType,
+      ...(specs && { specs: new Map([...(registeredActionType?.specs ?? []), ...specs]) }),
+    } as unknown as ActionType);
+
+    // Skip task type registration for new connectors without execute/params or for already registered connectors
+    if (!registeredActionType) {
+      this.registerTaskDefinition(typedActionType, maxAttempts);
+    }
+  }
+
+  /**
+   * Registers an exact `major.minor` spec version for a connector type.
+   * Adding an already registered version is a no-op.
+   */
+  public registerNewVersion<
+    Config extends ActionTypeConfig = ActionTypeConfig,
+    Secrets extends ActionTypeSecrets = ActionTypeSecrets,
+    Params extends ActionTypeParams = ActionTypeParams,
+    ExecutorResultData = void,
+  >(actionType: ActionType<Config, Secrets, Params, ExecutorResultData>, version: string): void {
+    const { id } = actionType;
+    if (!actionType.spec) {
+      throw new Error(`Spec version "${version}" of connector type "${id}" has no spec.`);
+    }
+    if (!isExactSpecVersion(version)) {
+      throw new Error(`Spec version "${version}" of connector type "${id}" is not "major.minor".`);
+    }
+
+    const existingVersions = this.actionTypeVersions.get(id);
+    if (this.actionTypes.has(id) && !existingVersions) {
+      throw new Error(
+        i18n.translate(
+          'xpack.actions.actionTypeRegistry.register.duplicateActionTypeErrorMessage',
+          {
+            defaultMessage: 'Action type "{id}" is already registered.',
+            values: { id },
+          }
+        )
+      );
+    }
+
+    if (existingVersions?.has(version)) {
+      return;
+    }
+
+    if (existingVersions) {
+      for (const existing of existingVersions.values()) {
+        if (
+          Boolean(existing.executor) !== Boolean(actionType.executor) ||
+          Boolean(existing.validate.params) !== Boolean(actionType.validate.params)
+        ) {
+          throw new Error(
+            `Spec version "${version}" of connector type "${id}" must match the other versions: all have an executor and params validator, or none do.`
+          );
+        }
+      }
+    }
+
+    const typedActionType = actionType as unknown as ActionType;
+    this.validateActionType(typedActionType);
+
+    if (!existingVersions) {
+      const maxAttempts = this.actionsConfigUtils.getMaxAttempts({
+        actionTypeId: id,
+        actionTypeMaxAttempts: actionType.maxAttempts,
+      });
+
+      // Runs before any state change, so a throw here leaves the type unregistered.
+      this.registerLicenseUsage(typedActionType);
+
+      const specs = new Map<string, ConnectorSpec>([[version, actionType.spec]]);
+      const versionEntry = { ...typedActionType, specs };
+      this.actionTypeVersions.set(id, new Map([[version, versionEntry]]));
+      this.actionTypes.set(id, versionEntry);
+      this.registerTaskDefinition(typedActionType, maxAttempts);
+      return;
+    }
+
+    const existingSummary = this.actionTypes.get(id)!;
+    const specs = existingSummary.specs!;
+    specs.set(version, actionType.spec);
+    existingVersions.set(version, { ...typedActionType, specs });
+
+    const defaultVersion = findDefaultSpecVersion(specs) ?? version;
+    const defaultType = existingVersions.get(defaultVersion)!;
+    this.actionTypes.set(id, {
+      ...defaultType,
+      name: existingSummary.name,
+      description: existingSummary.description,
+      minimumLicenseRequired: existingSummary.minimumLicenseRequired,
+      supportedFeatureIds: existingSummary.supportedFeatureIds,
+      isExperimental: existingSummary.isExperimental,
+      source: existingSummary.source,
+      specs,
+    });
+  }
+
+  /**
+   * Records a stored spec version that this node could not build.
+   * A built version registered via `registerNewVersion` always wins over a mark.
+   */
+  public markUnbuildableVersion(id: string, version: string): void {
+    let marked = this.unbuildableSpecVersions.get(id);
+    if (!marked) {
+      marked = new Set();
+      this.unbuildableSpecVersions.set(id, marked);
+    }
+    marked.add(version);
+  }
+
+  /**
+   * Returns an action type (or the requested spec version for a versioned type), throws if unavailable.
+   * When `version` is omitted, returns the registered entry (newest 1.y if loaded), unless
+   * `requireMajorOne` is set, which throws `not_loaded` when no 1.y version is loaded.
+   */
+  public get<
+    Config extends ActionTypeConfig = ActionTypeConfig,
+    Secrets extends ActionTypeSecrets = ActionTypeSecrets,
+    Params extends ActionTypeParams = ActionTypeParams,
+    ExecutorResultData = void,
+  >(
+    id: string,
+    version?: string,
+    options?: { requireMajorOne?: boolean }
+  ): ActionType<Config, Secrets, Params, ExecutorResultData> {
+    if (!this.has(id)) {
+      if (version !== undefined && this.unbuildableSpecVersions.get(id)?.has(version)) {
+        throw new SpecVersionUnavailableError({
+          reason: 'cannot_build',
+          actionTypeId: id,
+          specVersion: version,
+        });
+      }
+      throw Boom.badRequest(
+        i18n.translate('xpack.actions.actionTypeRegistry.get.missingActionTypeErrorMessage', {
+          defaultMessage: 'Action type "{id}" is not registered.',
+          values: { id },
+        })
+      );
+    }
+
+    const registered = this.actionTypes.get(id)!;
+    const versions = this.actionTypeVersions.get(id);
+    if (!versions) {
+      return registered as ActionType<Config, Secrets, Params, ExecutorResultData>;
+    }
+
+    if (version !== undefined) {
+      if (!isExactSpecVersion(version)) {
+        throw new SpecVersionUnavailableError({
+          reason: 'invalid_version',
+          actionTypeId: id,
+          specVersion: version,
+        });
+      }
+      const matched = versions.get(version);
+      if (matched) {
+        return matched as ActionType<Config, Secrets, Params, ExecutorResultData>;
+      }
+      const isUnbuildable = this.unbuildableSpecVersions.get(id)?.has(version) ?? false;
+      throw new SpecVersionUnavailableError({
+        reason: isUnbuildable ? 'cannot_build' : 'not_loaded',
+        actionTypeId: id,
+        specVersion: version,
+      });
+    }
+
+    if (options?.requireMajorOne) {
+      const latestV1 = findSpecVersion(registered.specs, DEFAULT_CONNECTOR_SPEC_VERSION);
+      if (!latestV1) {
+        throw new SpecVersionUnavailableError({
+          reason: 'not_loaded',
+          actionTypeId: id,
+          specVersion: DEFAULT_CONNECTOR_SPEC_VERSION,
+        });
+      }
+      return versions.get(latestV1)! as ActionType<Config, Secrets, Params, ExecutorResultData>;
+    }
+
+    return registered as ActionType<Config, Secrets, Params, ExecutorResultData>;
+  }
+
+  private registerLicenseUsage(actionType: ActionType): void {
+    // No need to notify usage on basic action types
+    if (actionType.minimumLicenseRequired !== 'basic') {
+      this.licensing.featureUsage.register(
+        getActionTypeFeatureUsageName(actionType),
+        actionType.minimumLicenseRequired
+      );
+    }
+  }
+
+  private registerTaskDefinition(actionType: ActionType, maxAttempts: number): void {
+    if (actionType.executor && actionType.validate.params) {
+      this.taskManager.registerTaskDefinitions({
+        [`actions:${actionType.id}`]: {
+          title: actionType.name,
+          maxAttempts,
+          cost: TaskCost.Tiny,
+          taskTypeGroup: TaskTypeGroup.Actions,
+          createTaskRunner: (context: RunContext) => this.taskRunnerFactory.create(context),
+        },
+      });
+    }
+  }
+
+  private validateActionType(actionType: ActionType): void {
     if (!actionType.supportedFeatureIds || actionType.supportedFeatureIds.length === 0) {
       throw new Error(
         i18n.translate('xpack.actions.actionTypeRegistry.register.missingSupportedFeatureIds', {
@@ -247,60 +503,6 @@ export class ActionTypeRegistry {
         })
       );
     }
-
-    const maxAttempts = this.actionsConfigUtils.getMaxAttempts({
-      actionTypeId: actionType.id,
-      actionTypeMaxAttempts: actionType.maxAttempts,
-    });
-
-    // Runs before any state change, so a throw here leaves the type unregistered.
-    // No need to notify usage on basic action types
-    if (actionType.minimumLicenseRequired !== 'basic') {
-      this.licensing.featureUsage.register(
-        getActionTypeFeatureUsageName(actionType as unknown as ActionType),
-        actionType.minimumLicenseRequired
-      );
-    }
-
-    this.actionTypes.set(actionType.id, {
-      ...actionType,
-      ...(specs && { specs: new Map([...(registeredActionType?.specs ?? []), ...specs]) }),
-    } as unknown as ActionType);
-
-    // Skip task type registration for new connectors without execute/params or for already registered connectors
-    if (!registeredActionType && actionType.executor && actionType.validate.params) {
-      this.taskManager.registerTaskDefinitions({
-        [`actions:${actionType.id}`]: {
-          title: actionType.name,
-          maxAttempts,
-          cost: TaskCost.Tiny,
-          taskTypeGroup: TaskTypeGroup.Actions,
-          createTaskRunner: (context: RunContext) => this.taskRunnerFactory.create(context),
-        },
-      });
-    }
-  }
-
-  /**
-   * Returns an action type, throws if not registered
-   */
-  public get<
-    Config extends ActionTypeConfig = ActionTypeConfig,
-    Secrets extends ActionTypeSecrets = ActionTypeSecrets,
-    Params extends ActionTypeParams = ActionTypeParams,
-    ExecutorResultData = void
-  >(id: string): ActionType<Config, Secrets, Params, ExecutorResultData> {
-    if (!this.has(id)) {
-      throw Boom.badRequest(
-        i18n.translate('xpack.actions.actionTypeRegistry.get.missingActionTypeErrorMessage', {
-          defaultMessage: 'Action type "{id}" is not registered.',
-          values: {
-            id,
-          },
-        })
-      );
-    }
-    return this.actionTypes.get(id)! as ActionType<Config, Secrets, Params, ExecutorResultData>;
   }
 
   /**
@@ -339,7 +541,11 @@ export class ActionTypeRegistry {
         description: actionType.description,
         isExperimental: actionType.isExperimental,
         isTestable: Boolean(actionType.isTestable),
-      }));
+      }))
+      .map((type) => {
+        const spec = this.getDefaultSpec(type.id);
+        return spec ? { ...type, specSummary: serializeSpecSummary({ spec, type }) } : type;
+      });
   }
 
   /**
@@ -367,5 +573,17 @@ export class ActionTypeRegistry {
     }
 
     return actionType?.spec;
+  }
+
+  /**
+   * The spec served when no version is requested: the default version's spec when the catalog is
+   * enabled and the type has versioned specs, otherwise the legacy spec. Matches `getConnectorSpec`.
+   */
+  private getDefaultSpec(id: string): ConnectorSpec | undefined {
+    const actionType = this.actionTypes.get(id);
+    const version = this.actionsConfigUtils.isCatalogEnabled()
+      ? findSpecVersion(actionType?.specs, DEFAULT_CONNECTOR_SPEC_VERSION)
+      : undefined;
+    return version ? actionType?.specs?.get(version) : actionType?.spec;
   }
 }

@@ -62,6 +62,7 @@ const getRow = async (name: string) => (await screen.findByRole('link', { name }
 describe('RulesTab', () => {
   afterEach(() => {
     contentListQueryClient.clear();
+    localStorage.removeItem('contentList:sort:search-boost-rules');
   });
 
   it('lists the rules sorted by name, with a badge on the default rules', async () => {
@@ -301,7 +302,7 @@ describe('RulesTab', () => {
       expect(onDuplicate).toHaveBeenCalledWith(mockRules.find(({ name }) => name === 'catalog'));
     });
 
-    it('offers duplicate and delete on custom rules only', async () => {
+    it('offers edit, duplicate and delete on custom rules only', async () => {
       const user = userEvent.setup();
       const onDelete = jest.fn();
       renderRulesTab({
@@ -313,7 +314,7 @@ describe('RulesTab', () => {
       });
 
       const defaultRow = await getRow('default_indices');
-      expect(within(defaultRow).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+      expect(within(defaultRow).queryByRole('button', { name: 'Edit' })).toBeNull();
       expect(within(defaultRow).queryByRole('button', { name: /^All actions/ })).toBeNull();
 
       await user.click(

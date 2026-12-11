@@ -9,7 +9,14 @@ import React, { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { omit } from 'lodash';
 import { css } from '@emotion/react';
-import { EuiFlexGroup, EuiFlexItem, EuiHighlight, EuiInMemoryTable, EuiLink } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiHighlight,
+  EuiInMemoryTable,
+  EuiLink,
+} from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
@@ -29,6 +36,7 @@ import { useFormatters } from '../../../hooks/use_formatters';
 import type { Formatters } from '../../../hooks/use_formatters';
 import {
   LAST_SEEN_LABEL,
+  MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION,
   MOBILE_ERROR_RATE_DESCRIPTION,
   MOBILE_USERS_DESCRIPTION,
   NOT_ENOUGH_DATA_LABEL,
@@ -42,6 +50,8 @@ import {
   timeColumnPreset,
 } from '../../../utils/column_presets';
 import { renderLastSeen } from '../components/render_last_seen';
+import type { IngestColumnState } from '../components/ingest_column';
+import { SORT_BY_INGEST, ingestColumn } from '../components/ingest_column';
 
 const columnNames = {
   application: i18n.translate('xpack.digitalExperience.applications.mobile.applicationColumn', {
@@ -65,14 +75,12 @@ const getRowId = ({ serviceName }: MobileApplicationSummary) => serviceName;
 
 const nameCss = css({ minWidth: 0 });
 
-const SORT_BY_SESSIONS = { sort: { field: 'sessions.count', direction: 'desc' } } as const;
-
 const renderCrashFree = (formatters: Formatters) => (compared: ComparedValue) => {
   const { value } = compared;
   if (value === null) {
     return <span data-test-subj="digitalExperienceMobileCrashFree">{NOT_ENOUGH_DATA_LABEL}</span>;
   }
-  const formatted = formatters.formatPercent(value);
+  const formatted = formatters.formatPrecisePercent(value);
   const change = formatChange(compared, 'percentagePoints', formatters);
   return (
     <span data-test-subj="digitalExperienceMobileCrashFree">
@@ -81,18 +89,24 @@ const renderCrashFree = (formatters: Formatters) => (compared: ComparedValue) =>
   );
 };
 
-/** The mobile applications, with the columns that suit them; sorted by sessions. */
+/** The mobile applications, with the columns that suit them; sorted by ingest. */
 export function MobileApplicationsTable({
   items,
   searchTerm,
   isLoading,
   noItemsMessage,
+  ingest,
+  activeAlertCounts,
 }: {
   items: MobileApplicationSummary[];
   searchTerm: string;
   isLoading: boolean;
   /** Shown instead of rows: loading, an error, no match or no mobile data. */
   noItemsMessage: ReactNode;
+  /** The rows' ingest, which loads apart from them. */
+  ingest: IngestColumnState;
+  /** Active Universal Alerting episode counts keyed by application `serviceName`. */
+  activeAlertCounts?: Readonly<Record<string, number>>;
 }) {
   const { application } = useKibanaServices();
   const router = useDigitalExperienceRouter();
@@ -140,6 +154,30 @@ export function MobileApplicationsTable({
                 platforms={platforms}
               />
             </EuiFlexItem>
+            {(activeAlertCounts?.[serviceName] ?? 0) > 0 && (
+              <EuiFlexItem grow={false}>
+                <EuiBadge
+                  data-test-subj="digitalExperienceApplicationActiveAlerts"
+                  color="danger"
+                  iconType="bell"
+                  href={application.getUrlForApp(DIGITAL_EXPERIENCE_FEATURE_ID, {
+                    path: router.link('/{serviceName}/alerts', {
+                      path: { serviceName },
+                      query: {
+                        ...listQuery,
+                        source: APPLICATION_SOURCE.otel,
+                        applicationType: APPLICATION_TYPE.mobile,
+                      },
+                    }),
+                  })}
+                >
+                  {i18n.translate('xpack.digitalExperience.applications.mobile.activeAlertsBadge', {
+                    defaultMessage: '{count, plural, one {# alert} other {# alerts}}',
+                    values: { count: activeAlertCounts?.[serviceName] ?? 0 },
+                  })}
+                </EuiBadge>
+              </EuiFlexItem>
+            )}
           </EuiFlexGroup>
         ),
       },
@@ -154,6 +192,7 @@ export function MobileApplicationsTable({
             <span data-test-subj="digitalExperienceMobileLatestRelease">{release}</span>
           ),
       },
+      ingestColumn<MobileApplicationSummary>(ingest),
       {
         field: 'sessions.count',
         name: SESSIONS_LABEL,
@@ -176,6 +215,9 @@ export function MobileApplicationsTable({
       {
         field: 'crashFreeSessions',
         name: columnNames.crashFree,
+        nameTooltip: { content: MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION },
+        // `null` sorts last in both directions, so the worst-crashing apps lead an ascending sort.
+        sortable: ({ crashFreeSessions }: MobileApplicationSummary) => crashFreeSessions.value,
         ...metricColumnPreset<MobileApplicationSummary>(),
         render: renderCrashFree(formatters),
       },
@@ -201,7 +243,16 @@ export function MobileApplicationsTable({
         render: renderLastSeen(formatters),
       },
     ],
-    [application, router, listQuery, searchTerm, formatters, formatNumber]
+    [
+      application,
+      router,
+      listQuery,
+      searchTerm,
+      formatters,
+      formatNumber,
+      ingest,
+      activeAlertCounts,
+    ]
   );
 
   return (
@@ -214,7 +265,7 @@ export function MobileApplicationsTable({
       tableLayout="auto"
       scrollableInline
       pagination={true}
-      sorting={SORT_BY_SESSIONS}
+      sorting={SORT_BY_INGEST}
       loading={isLoading}
       noItemsMessage={noItemsMessage}
     />

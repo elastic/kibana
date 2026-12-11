@@ -1,9 +1,48 @@
 {
-  "sha1": "78bc2dca3aff7832995bfe80207d423e5bb29ad8",
+  "sha1": "81b88b44fdaa33039ff5107919448d270aeef6d1",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "96a1948be9f34db-a7ea3b4ab9f6431",
+      "title": "Search boost delete deletes a rule after showing what its index falls back to",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_delete.spec.ts",
+        "line": 21,
+        "column": 5
+      }
+    },
+    {
+      "id": "96a1948be9f34db-81e64d4dd62f959",
+      "title": "Search boost delete deletes a profile along with the rule that uses it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_delete.spec.ts",
+        "line": 46,
+        "column": 41
+      }
+    },
+    {
+      "id": "96a1948be9f34db-c92194d4797745c",
+      "title": "Search boost delete deletes a rule from its details page and goes back to the rules",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_delete.spec.ts",
+        "line": 77,
+        "column": 22
+      }
+    },
     {
       "id": "984a8589f1e743a-63dd150bca4631c",
       "title": "Search boost details pages opens a rule from its table and shows what it applies to",
@@ -13,8 +52,60 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_details.spec.ts",
-        "line": 22,
+        "line": 28,
+        "column": 46
+      }
+    },
+    {
+      "id": "984a8589f1e743a-3987c401b7ad60b",
+      "title": "Search boost details pages opens an index in Index Management for users who can open it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_details.spec.ts",
+        "line": 66,
+        "column": 11
+      }
+    },
+    {
+      "id": "984a8589f1e743a-db6ccfa7307b9b8",
+      "title": "Search boost details pages opens a data stream in a flyout over the rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_details.spec.ts",
+        "line": 73,
+        "column": 7
+      }
+    },
+    {
+      "id": "984a8589f1e743a-538b504488aa169",
+      "title": "Search boost details pages loads again once the data stream is deleted from the flyout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_details.spec.ts",
+        "line": 83,
         "column": 23
+      }
+    },
+    {
+      "id": "984a8589f1e743a-e46eef5c205295a",
+      "title": "Search boost details pages shows the data in each period of a data streams rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_details.spec.ts",
+        "line": 107,
+        "column": 11
       }
     },
     {
@@ -26,8 +117,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_details.spec.ts",
-        "line": 52,
-        "column": 55
+        "line": 123,
+        "column": 11
       }
     },
     {
@@ -54,6 +145,19 @@
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_lists.spec.ts",
         "line": 37,
         "column": 13
+      }
+    },
+    {
+      "id": "628d89c65ecb75a-eae88038e2538c5",
+      "title": "Search boost project defaults shows what each default applies to",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/project_defaults.spec.ts",
+        "line": 88,
+        "column": 8
       }
     },
     {

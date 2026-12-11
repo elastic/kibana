@@ -184,7 +184,7 @@ UI metadata extension system that enables:
 - Field-level UI hints (sensitive fields, widgets, sections, ordering)
 - Conditional field visibility
 - Dynamic option loading from actions
-- Pre-configured schema helpers (`UISchemas.secret()`, `UISchemas.textarea()`, etc.)
+- Pre-configured schema helpers (`UISchemas.secret()`, `UISchemas.url()`, etc.)
 
 #### `specs/`
 Directory containing actual connector implementations
@@ -459,6 +459,12 @@ The connector doc page (`docs/reference/connectors-kibana/{type}-action-type.md`
 
 ## Authentication Patterns
 
+When adding an auth type, put its implementation and tests in `src/auth_types` and add a CODEOWNERS rule for the implementing team. Export the definition from `src/all_auth_types.ts`. If it needs Node-only code, export the server implementation from `server.ts` under the same name and reuse the shared schema.
+
+The auth type contract suite in `server.test.ts` checks every registered type. Add tests for the auth type's own behavior, including how it uses credentials and handles errors, with external requests mocked.
+
+Use the client supplied by Actions for connector requests and `AuthContext.getToken` for token exchanges supported by the platform. The auth network contract in `src/auth_type_network_contract.test.ts` checks for direct network calls in auth modules and exercises each registered type with external requests blocked. If a type needs a new token exchange, use a platform-provided request function and declare the expected calls in that test.
+
 ### Header-Based Authentication
 
 ```typescript
@@ -506,11 +512,8 @@ import { withUIMeta, UISchemas } from '../connector_spec_ui';
 // Sensitive field (password/token)
 apiKey: UISchemas.secret('sk-...').describe('API Key')
 
-// Multi-line text
-message: UISchemas.textarea({ rows: 5 }).describe('Message')
-
-// JSON editor
-config: UISchemas.json().describe('Configuration')
+// URL field
+serverUrl: UISchemas.url('https://example.com').describe('Server URL')
 
 // With custom metadata
 field: withUIMeta(z.string(), {
@@ -787,7 +790,7 @@ Other handler errors, auth types that can't be used against the contract mock, a
 
 ### Contract test
 
-`src/connector_spec_vendor_api_contract.test.ts` runs in the package's Jest config, offline. It fails when:
+`src/test/vendor_api/connector_spec_vendor_api_contract.test.ts` runs in the package's Jest config, offline. It fails when:
 
 - a connector has both a `vendor_api/manifest.json` and an exemption, or an exemption names no connector;
 - coverage shrinks since the merge base (`GITHUB_PR_MERGE_BASE` in CI, otherwise the merge base with `upstream/main` or `origin/main`): a connector that had a `vendor_api/manifest.json` there no longer has one, or a new connector has neither a `vendor_api/manifest.json` nor an exemption. Without a merge base, this check is skipped;
@@ -918,6 +921,12 @@ node scripts/connector_vendor_api --surface --report target/drift.json --github-
 Each connector whose outcome is `issue` gets one issue labelled `connector-validation`, found again on later runs by a marker in its body. The issue reports the two-mock result, the classified changes, the problems and the stale overlay actions, and mentions the CODEOWNERS of the connector's folder. A later run updates it when the findings change, reopens it when the connector drifts again, and closes it once the connector no longer needs an issue or no longer has vendor API artifacts. The issue points to the `/update-connector` skill, which fixes the connector. The summary (`--summary`, default `target/connector_vendor_api/drift_summary.json`) lists the connectors to refresh, with the body of the refresh PR. `--dry-run` reads the issues but only logs what it would write.
 
 The `kibana / connector vendor API drift` Buildkite pipeline (`.buildkite/pipelines/connector_vendor_api_drift.yml`) runs both weekly, creates the `connector-validation` label if it's missing, and refreshes the artifacts of the `refresh` connectors in a single bot PR, which it closes once there is nothing left to refresh. Start a build by hand to check now; set `CONNECTOR_VENDOR_API_CONNECTOR` on the build to check one connector, which leaves the refresh PR alone. `CONNECTOR_VENDOR_API_GITHUB_REPO` in its resource definition switches it from a dry run (empty) to a sandbox repository or to `elastic/kibana`.
+
+`--coverage` writes one JSON document per connector as NDJSON (default `target/connector_vendor_api/coverage.ndjson`, or `--report`; `--json` writes one JSON array to `coverage.json` instead), from the committed artifacts and without network access: its direction (actions, events or both), API types (the format of each source, plus `mcp` when actions call an MCP server no source describes; for an exempt connector, one type read from the exemption's free-text reason) with `api_type_actions`, how many actions call each (monday.com: 11 MCP, 7 GraphQL; an action that calls two kinds counts under both), `total_actions`, every action it declares (`api_type_actions` counts an action under each kind of API it calls, and an action whose requests the manifest only lists as unmatched falls into a bucket just when those requests are MCP, so its values both double-count and omit: urlscan.io declares 7 actions and buckets 3. It gives each type's share of the declared actions, not a unique count of the actions a vendor spec covers, so `total_actions` is the denominator to measure coverage against), auth types, whether the emulator can serve it and what stops it, where its mock responses come from, whether it has a vendor spec to check for drift, and where it is available (Workflows, Agent Builder). A coverage dashboard reads it.
+
+```bash
+node scripts/connector_vendor_api --coverage
+```
 
 ### Running a connector in Kibana against its contract mock
 

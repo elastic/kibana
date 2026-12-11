@@ -69,6 +69,14 @@ export const streamsConfigurationSavedObjectAttributesV1 = schema.object({
   key_only: schema.maybe(schema.boolean()),
 });
 
+// Not searched, so it has no mapping. It is neither encrypted nor in AAD, so it can be written
+// with the rest of the document without changing how `secrets` decrypts.
+export const streamsConfigurationSavedObjectAttributesV2 =
+  streamsConfigurationSavedObjectAttributesV1.extends({
+    // When the distributor first accepted the unit. Set once, and kept by every later write.
+    first_published_at: schema.maybe(schema.string({ maxLength: 64 })),
+  });
+
 export const streamsConfigurationEncryptedType: EncryptedSavedObjectTypeRegistration = {
   type: STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
   attributesToEncrypt: new Set(STREAMS_CONFIGURATION_ATTRIBUTES_TO_ENCRYPT),
@@ -83,6 +91,7 @@ export type StreamsConfigurationSavedObjectAttributes =
     sealed_credentials?: StoredUnitCredential[];
     api_keys?: UnitApiKey[];
     key_only?: boolean;
+    first_published_at?: string;
   };
 
 export const streamsUiMetadataSavedObjectAttributesV1 = schema.object({
@@ -115,6 +124,16 @@ export const streamsConfigurationSavedObjectType: SavedObjectsType<StreamsConfig
             { unknowns: 'ignore' }
           ),
           create: streamsConfigurationSavedObjectAttributesV1,
+        },
+      },
+      '2': {
+        changes: [],
+        schemas: {
+          forwardCompatibility: streamsConfigurationSavedObjectAttributesV2.extends(
+            {},
+            { unknowns: 'ignore' }
+          ),
+          create: streamsConfigurationSavedObjectAttributesV2,
         },
       },
     },

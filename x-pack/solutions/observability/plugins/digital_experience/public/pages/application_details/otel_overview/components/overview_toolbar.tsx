@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ReactNode } from 'react';
 import React from 'react';
 import { EuiFlexItem } from '@elastic/eui';
 import type { FilterValue } from '../../../../../common/filter_values';
@@ -36,6 +37,7 @@ export function OverviewToolbar({
   isLoading,
   onRefresh,
   formatters,
+  actions,
 }: {
   /** `undefined` until the Overview has loaded once. */
   environments: string[] | undefined;
@@ -46,9 +48,14 @@ export function OverviewToolbar({
   isLoading: boolean;
   onRefresh: () => void;
   formatters: Pick<Formatters, 'formatNumber'>;
+  actions?: ReactNode;
 }) {
   const pinnedFilters = visibleFilters(filterOptions, filters);
-  const { count: fittingCount, containerRef } = useFittingCount({
+  const {
+    count: fittingCount,
+    isWrapped,
+    containerRef,
+  } = useFittingCount({
     total: pinnedFilters.length,
     resetKey: `${pinnedFilters.join()}|${pinnedFilters
       .filter((name) => (filters[name] ?? []).length > 0)
@@ -59,9 +66,11 @@ export function OverviewToolbar({
   return (
     <ApplicationTabToolbar
       containerRef={containerRef}
+      isFiltersOnOwnRow={isWrapped}
       environments={environments}
       isLoading={isLoading}
       onRefresh={onRefresh}
+      actions={actions}
       leading={
         // The bar is never narrower than 300px, which the row has to leave room for.
         <EuiFlexItem grow css={{ minInlineSize: 300 }}>

@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import type { TypeOf } from '@kbn/config-schema';
-import { schema } from '@kbn/config-schema';
 import { parseNextURL } from '@kbn/std';
+import { z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import {
@@ -50,7 +49,7 @@ export function defineCommonRoutes({
       },
       // Allow unknown query parameters as this endpoint can be hit by the 3rd-party with any
       // set of query string parameters (e.g. SAML/OIDC logout request/response parameters).
-      validate: { query: schema.object({}, { unknowns: 'allow' }) },
+      validate: { query: z.object({}).passthrough().default({}) },
       options: {
         access: 'public',
         excludeFromOAS: true,
@@ -110,15 +109,49 @@ export function defineCommonRoutes({
     })
   );
 
-  const basicParamsSchema = schema.object({
-    username: schema.string({ minLength: 1, maxLength: 1024 }),
-    password: schema.string({ minLength: 1, maxLength: 1024 }),
-  });
+  const basicParamsSchema = z
+    .object({
+      username: z.string().min(1).max(1024),
+      password: z.string().min(1).max(1024),
+    })
+    .strict();
+
+  const loginBodySchema = z
+    .object({
+      providerType: z.string().max(1024),
+      providerName: z.string().max(1024),
+      currentURL: z.string().max(8192),
+      params: basicParamsSchema.optional(),
+    })
+    .strict()
+    .superRefine(({ providerType, params }, context) => {
+      if (
+        (providerType === BasicAuthenticationProvider.type ||
+          providerType === TokenAuthenticationProvider.type) &&
+        params === undefined
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['params'],
+          message: 'Required for basic and token authentication',
+        });
+      } else if (
+        providerType !== BasicAuthenticationProvider.type &&
+        providerType !== TokenAuthenticationProvider.type &&
+        params !== undefined
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['params'],
+          message: 'Not expected for this authentication provider',
+        });
+      }
+    });
 
   function getLoginAttemptForProviderType<T extends string>(
     providerType: T,
     redirectURL: string,
-    params: T extends 'basic' | 'token' ? TypeOf<typeof basicParamsSchema> : {}
+    params: z.infer<typeof basicParamsSchema> | undefined
   ) {
     if (providerType === SAMLAuthenticationProvider.type) {
       return { type: SAMLLogin.LoginInitiatedByUser, redirectURL };
@@ -155,20 +188,7 @@ export function defineCommonRoutes({
         },
       },
       validate: {
-        body: schema.object({
-          providerType: schema.string({ maxLength: 1024 }),
-          providerName: schema.string({ maxLength: 1024 }),
-          currentURL: schema.string({ maxLength: 8192 }),
-          params: schema.conditional(
-            schema.siblingRef('providerType'),
-            schema.oneOf([
-              schema.literal(BasicAuthenticationProvider.type),
-              schema.literal(TokenAuthenticationProvider.type),
-            ]),
-            basicParamsSchema,
-            schema.never()
-          ),
-        }),
+        body: loginBodySchema,
       },
     },
     createLicensedRouteHandler(async (context, request, response) => {

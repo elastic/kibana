@@ -407,7 +407,11 @@ describe('listAttributeValues', () => {
 
       expect(response.values).toEqual(['eu']);
       expect(response.errors).toEqual([
-        expect.objectContaining({ indexPattern: STATE, reason: expect.stringContaining('shard') }),
+        expect.objectContaining({
+          indexPattern: STATE,
+          kind: 'failed',
+          reason: expect.stringContaining('shard'),
+        }),
       ]);
     });
 
@@ -423,6 +427,7 @@ describe('listAttributeValues', () => {
       expect(response.errors).toEqual([
         expect.objectContaining({
           indexPattern: KUBELET,
+          kind: 'failed',
           reason: expect.stringContaining('probe failure'),
         }),
       ]);
@@ -443,10 +448,27 @@ describe('listAttributeValues', () => {
       expect(response.errors).toEqual([
         {
           indexPattern: KUBELET,
+          kind: 'noReadableIndex',
           status: null,
           reason: `no readable index behind "${KUBELET}" maps @timestamp`,
         },
       ]);
+    });
+
+    it('still reports a partial answer when the source has no readable index', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(esClient, {
+        [KUBELET]: { values: [], isUnreadable: true, isPartial: true },
+      });
+
+      const response = await listAttributeValues(dependencies, request());
+
+      expect(response.errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ indexPattern: KUBELET, kind: 'partial' }),
+          expect.objectContaining({ indexPattern: KUBELET, kind: 'noReadableIndex' }),
+        ])
+      );
     });
 
     it('reports a partial answer and keeps its values', async () => {
@@ -459,6 +481,7 @@ describe('listAttributeValues', () => {
       expect(response.errors).toEqual([
         expect.objectContaining({
           indexPattern: KUBELET,
+          kind: 'partial',
           reason: expect.stringContaining('partial'),
         }),
       ]);

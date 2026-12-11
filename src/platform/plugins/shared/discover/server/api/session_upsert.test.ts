@@ -19,6 +19,14 @@ import { transformDiscoverSessionIn } from './transforms';
 import { upsertDiscoverSession } from './session_upsert';
 import { assignStoredInlineDataViewIds } from './transforms/assign_stored_inline_data_view_ids';
 
+jest.mock('../change_history/change_history_service', () => ({
+  getChangeHistoryClient: jest.fn(async () => ({
+    getHistory: jest.fn().mockResolvedValue({ total: 0, items: [] }),
+    log: jest.fn().mockResolvedValue(undefined),
+  })),
+  getChangeHistoryLogger: jest.fn(),
+}));
+
 jest.mock('uuid', () => ({ v4: jest.fn(() => 'generated-inline-id') }));
 
 const { attributes: apiAttributes, references } =
@@ -70,6 +78,7 @@ describe('upsertDiscoverSession', () => {
       {
         references,
         mergeAttributes: false,
+        version: 'WzEsMV0=',
       }
     );
     expect(coreContext.savedObjects.client.get).toHaveBeenNthCalledWith(
@@ -118,6 +127,7 @@ describe('upsertDiscoverSession', () => {
       {
         references,
         mergeAttributes: false,
+        version: 'WzIsMV0=',
       }
     );
     expect(coreContext.savedObjects.client.get).toHaveBeenCalledWith(SavedSearchType, legacyId);
@@ -150,7 +160,7 @@ describe('upsertDiscoverSession', () => {
     expect(result.body.id).toBe(requestId);
     expect(coreContext.savedObjects.client.create).toHaveBeenCalledWith(
       SavedSearchType,
-      attributes,
+      { ...attributes, historySequence: 1 },
       { id: requestId, references }
     );
     expect(coreContext.savedObjects.client.update).not.toHaveBeenCalled();

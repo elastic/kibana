@@ -38,6 +38,10 @@ An empty panel renders `CustomContentEmptyPrompt` ("Create your custom panel") w
 
 See [Agent builder integration](#agent-builder-integration) below.
 
+### Explore in Discover
+
+The panel implements `PublishesDiscoverParams` from `@kbn/discover-utils`, so Discover's own **Explore in Discover** action (`ACTION_OPEN_IN_DISCOVER`, the one Lens charts use) shows in its menu and as a quick action on the panel. It opens a new Discover tab named after the panel. `canOpenInDiscover$` is true when the panel has exactly one query: Discover opens one query, so a panel with several is left out, as Lens does for charts with several data layers. `getDiscoverParams` hands Discover the query with what the panel fetched with (its time range, including the time slider, its section's filters, the KQL bar and fast mode) and the dashboard's controls. The KQL bar and filters become a `WHERE` after the source command (`getEsqlDiscoverParams` in `@kbn/esql-controls-utils`; filters ES|QL cannot express are dropped).
+
 ## Rendering paths
 
 `use_custom_content_html.ts` picks one of these on every render cycle:
@@ -63,7 +67,7 @@ The resulting HTML is rendered in an `<iframe sandbox="" srcDoc={...}>`. "Run Pr
 The embeddable subscribes to `fetch$` and republishes `timeRange`, `query`, `filters`, `isApproximate`, and `projectRouting` so ES|QL results respect the dashboard's time picker, KQL bar, filter pills, and approximation setting. It also publishes:
 
 - `usesEsql$` — whether the panel currently has a query.
-- `dataSources$` — an ad-hoc data view derived from the ES|QL query (`getESQLAdHocDataview`), which is what gives the KQL bar and filter builder field suggestions for this panel.
+- `dataSources$` — the source of the dataset each ES|QL query reads, one per distinct dataset. It gives the KQL bar and filter builder field suggestions for this panel and tells the dashboard whether to offer its time picker. It is a plain source, not a data view.
 
 ### Theming
 

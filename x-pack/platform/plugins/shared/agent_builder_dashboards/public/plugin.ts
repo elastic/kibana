@@ -11,6 +11,8 @@ import {
   OPEN_DASHBOARD_CHAT_ACTION_ID,
   ENHANCE_DASHBOARD_ACTION_ID,
 } from '@kbn/dashboard-plugin/public';
+import { ADD_TO_CHAT_ACTION_ID } from '@kbn/embeddable-plugin/public';
+import { ON_OPEN_PANEL_MENU } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import type {
   AgentBuilderDashboardsPluginPublicSetup,
   AgentBuilderDashboardsPluginPublicStart,
@@ -19,15 +21,12 @@ import type {
 } from './types';
 import { createIdGenerator, registerDashboardAttachmentUiDefinition } from './attachment_types';
 
-export class AgentBuilderDashboardsPlugin
-  implements
-    Plugin<
-      AgentBuilderDashboardsPluginPublicSetup,
-      AgentBuilderDashboardsPluginPublicStart,
-      AgentBuilderDashboardsPluginPublicSetupDependencies,
-      AgentBuilderDashboardsPluginPublicStartDependencies
-    >
-{
+export class AgentBuilderDashboardsPlugin implements Plugin<
+  AgentBuilderDashboardsPluginPublicSetup,
+  AgentBuilderDashboardsPluginPublicStart,
+  AgentBuilderDashboardsPluginPublicSetupDependencies,
+  AgentBuilderDashboardsPluginPublicStartDependencies
+> {
   private cleanupAttachmentUi?: () => void;
 
   constructor(_initContext: PluginInitializerContext) {}
@@ -64,11 +63,20 @@ export class AgentBuilderDashboardsPlugin
 
     if (core.application.capabilities.agentBuilder?.show === true) {
       plugins.uiActions.registerActionAsync(OPEN_DASHBOARD_CHAT_ACTION_ID, async () => {
-        const { createOpenDashboardChatAction } = await import(
-          './dashboard_empty_screen/open_dashboard_chat_action'
-        );
+        const { createOpenDashboardChatAction } =
+          await import('./dashboard_empty_screen/open_dashboard_chat_action');
         return createOpenDashboardChatAction(plugins.agentBuilder.openChat);
       });
+
+      plugins.uiActions.registerActionAsync(ADD_TO_CHAT_ACTION_ID, async () => {
+        const { createAddToChatAction } = await import('./add_to_chat/add_to_chat_action');
+        return createAddToChatAction({
+          agentBuilder: plugins.agentBuilder,
+          analytics: core.analytics,
+          dashboardAppApi$: plugins.dashboard.dashboardAppClientApi$,
+        });
+      });
+      plugins.uiActions.attachAction(ON_OPEN_PANEL_MENU, ADD_TO_CHAT_ACTION_ID);
 
       plugins.uiActions.registerActionAsync(ENHANCE_DASHBOARD_ACTION_ID, async () => {
         const { createEnhanceDashboardAction } = await import('./enhance/enhance_dashboard_action');

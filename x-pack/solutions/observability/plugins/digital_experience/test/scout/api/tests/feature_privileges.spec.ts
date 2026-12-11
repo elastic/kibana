@@ -19,19 +19,22 @@ interface CapabilitiesResponse {
     show: boolean;
     save: boolean;
     manageSessions: boolean;
+    manageRemoteClusters: boolean;
     createShortUrl: boolean;
   };
 }
 
 const CAPABILITY_CASES = [
   {
-    title: 'resolves show, save, managing sessions and short URLs for the all privilege',
+    title:
+      'resolves show, save, managing sessions and remote clusters, and short URLs for the all privilege',
     role: createRole({ digital_experience: ['all'] }),
     expected: {
       navLink: true,
       show: true,
       save: true,
       manageSessions: true,
+      manageRemoteClusters: true,
       createShortUrl: true,
     },
   },
@@ -43,6 +46,7 @@ const CAPABILITY_CASES = [
       show: true,
       save: true,
       manageSessions: false,
+      manageRemoteClusters: false,
       createShortUrl: false,
     },
   },
@@ -54,6 +58,7 @@ const CAPABILITY_CASES = [
       show: true,
       save: true,
       manageSessions: false,
+      manageRemoteClusters: false,
       createShortUrl: true,
     },
   },
@@ -65,6 +70,7 @@ const CAPABILITY_CASES = [
       show: true,
       save: false,
       manageSessions: false,
+      manageRemoteClusters: false,
       createShortUrl: false,
     },
   },
@@ -76,6 +82,20 @@ const CAPABILITY_CASES = [
       show: true,
       save: false,
       manageSessions: true,
+      manageRemoteClusters: false,
+      createShortUrl: false,
+    },
+  },
+  {
+    title:
+      'resolves choosing the remote clusters with the manage_remote_clusters sub-feature privilege',
+    role: createRole({ digital_experience: ['read', 'manage_remote_clusters'] }),
+    expected: {
+      navLink: true,
+      show: true,
+      save: false,
+      manageSessions: false,
+      manageRemoteClusters: true,
       createShortUrl: false,
     },
   },
@@ -87,6 +107,7 @@ const CAPABILITY_CASES = [
       show: false,
       save: false,
       manageSessions: false,
+      manageRemoteClusters: false,
       createShortUrl: false,
     },
   },
@@ -144,6 +165,7 @@ apiTest.describe('Digital Experience feature privileges', { tag: DIGITAL_EXPERIE
                   includeIn: 'all',
                   api: ['manage_digital_experience_sessions'],
                   ui: ['manageSessions'],
+                  savedObject: { all: ['digital-experience-sessions-settings'], read: [] },
                 },
               ],
             },
@@ -159,6 +181,22 @@ apiTest.describe('Digital Experience feature privileges', { tag: DIGITAL_EXPERIE
                   includeIn: 'all',
                   ui: ['createShortUrl'],
                   savedObject: { all: ['url'], read: [] },
+                },
+              ],
+            },
+          ],
+        },
+        {
+          privilegeGroups: [
+            {
+              groupType: 'independent',
+              privileges: [
+                {
+                  id: 'manage_remote_clusters',
+                  includeIn: 'all',
+                  api: ['manage_digital_experience_remote_clusters'],
+                  ui: ['manageRemoteClusters'],
+                  savedObject: { all: ['digital-experience-settings'], read: [] },
                 },
               ],
             },
@@ -185,6 +223,7 @@ apiTest.describe('Digital Experience feature privileges', { tag: DIGITAL_EXPERIE
         show: expected.show,
         save: expected.save,
         manageSessions: expected.manageSessions,
+        manageRemoteClusters: expected.manageRemoteClusters,
         createShortUrl: expected.createShortUrl,
       });
     });
