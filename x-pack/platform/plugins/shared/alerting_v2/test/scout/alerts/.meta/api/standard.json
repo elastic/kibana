@@ -1,5 +1,5 @@
 {
-  "sha1": "73af72f3d973a3be82e28580d945e8c27fc27b41",
+  "sha1": "1316e4d5e713df9da11fb611ffef8f4cde225779",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -466,6 +466,134 @@
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_episode_actions.spec.ts",
         "line": 1108,
         "column": 27
+      }
+    },
+    {
+      "id": "b4a28f85306c726-33d2ab5605070d2",
+      "title": "Bulk get user profiles API authorization: returns the profile for a user with rules all privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_get_user_profiles.spec.ts",
+        "line": 93,
+        "column": 57
+      }
+    },
+    {
+      "id": "b4a28f85306c726-bfe0839928d2258",
+      "title": "Bulk get user profiles API authorization: returns the profile for a user with rules read privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_get_user_profiles.spec.ts",
+        "line": 93,
+        "column": 57
+      }
+    },
+    {
+      "id": "b4a28f85306c726-cb98497879b7d1d",
+      "title": "Bulk get user profiles API authorization: returns the profile for a user with alerts all privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_get_user_profiles.spec.ts",
+        "line": 93,
+        "column": 57
+      }
+    },
+    {
+      "id": "b4a28f85306c726-a3bc4131baf4beb",
+      "title": "Bulk get user profiles API authorization: returns the profile for a user with alerts read privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_get_user_profiles.spec.ts",
+        "line": 93,
+        "column": 57
+      }
+    },
+    {
+      "id": "b4a28f85306c726-cc8775122947fc7",
+      "title": "Bulk get user profiles API authorization: returns the profile for a user with action policies all privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_get_user_profiles.spec.ts",
+        "line": 93,
+        "column": 57
+      }
+    },
+    {
+      "id": "b4a28f85306c726-1d0865d85ac6a7a",
+      "title": "Bulk get user profiles API authorization: returns the profile for a user with action policies read privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_get_user_profiles.spec.ts",
+        "line": 93,
+        "column": 57
+      }
+    },
+    {
+      "id": "b4a28f85306c726-dd5c858d6b894da",
+      "title": "Bulk get user profiles API authorization: returns 403 for a user with only execution history privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_get_user_profiles.spec.ts",
+        "line": 103,
+        "column": 14
+      }
+    },
+    {
+      "id": "b4a28f85306c726-5a760619756f16f",
+      "title": "Bulk get user profiles API authorization: returns 403 for a user without alerting_v2 privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_get_user_profiles.spec.ts",
+        "line": 107,
+        "column": 25
       }
     },
     {
