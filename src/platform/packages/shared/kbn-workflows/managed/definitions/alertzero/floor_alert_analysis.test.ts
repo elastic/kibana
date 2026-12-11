@@ -1406,6 +1406,36 @@ describe('ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW render-level tests', () => {
       expect(output).not.toContain('Esql.col_39');
     });
 
+    it('says how many columns it left out, so the model knows the list is partial', () => {
+      const columns = Object.fromEntries(
+        Array.from({ length: 40 }, (_, index) => [`col_${String(index).padStart(2, '0')}`, 'v'])
+      );
+      const output = render(columns);
+
+      expect(output).toContain('- Esql: 15 more columns not shown');
+    });
+
+    it('does not claim hidden columns when every column fits', () => {
+      expect(render({ a: 'v', b: 'w' })).not.toContain('more columns not shown');
+    });
+
+    it('stops at a total budget per alert, so wide columns cannot swell a batch', () => {
+      const wide = Object.fromEntries(
+        Array.from({ length: 25 }, (_, index) => [`wide_${index}`, 'W'.repeat(500)])
+      );
+      const bare = engine.parseAndRenderSync(
+        getMessageTemplate(),
+        makeRenderContext(Array.from({ length: 50 }, () => esqlAlert({})))
+      );
+      const loaded = engine.parseAndRenderSync(
+        getMessageTemplate(),
+        makeRenderContext(Array.from({ length: 50 }, () => esqlAlert(wide)))
+      );
+
+      expect((loaded.length - bare.length) / 50).toBeLessThan(4500);
+      expect(loaded).toContain('more columns not shown');
+    });
+
     it('renders nothing for an alert without ES|QL columns', () => {
       const output = engine.parseAndRenderSync(
         getMessageTemplate(),

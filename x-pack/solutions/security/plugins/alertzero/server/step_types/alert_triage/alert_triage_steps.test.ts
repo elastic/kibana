@@ -237,6 +237,38 @@ describe('triage load alerts step', () => {
     });
   });
 
+  it('retries a batch over the byte cap without the ES|QL columns instead of failing it', async () => {
+    const loadAlertDocuments = jest
+      .fn()
+      .mockRejectedValueOnce(new AlertDocumentsTooLargeError(10, 20))
+      .mockResolvedValueOnce({ alerts: [{ _id: 'a-1', _index: 'idx' }], missingIds: [] });
+
+    const { output } = await loadWith(loadAlertDocuments);
+
+    expect(loadAlertDocuments).toHaveBeenCalledTimes(2);
+    expect(loadAlertDocuments.mock.calls[0][0].sourceIncludes).toContain('Esql.*');
+    const { sourceIncludes } = loadAlertDocuments.mock.calls[1][0];
+    expect(sourceIncludes).not.toContain('Esql.*');
+    expect(sourceIncludes).toEqual(LOADED_ALERT_FIELDS.filter((field) => field !== 'Esql.*'));
+    expect(output).toEqual({ alerts: [{ _id: 'a-1', _index: 'idx' }], missing_alert_ids: [] });
+  });
+
+  it('fails the batch when it is over the byte cap even without the ES|QL columns', async () => {
+    const loadAlertDocuments = jest.fn().mockRejectedValue(new AlertDocumentsTooLargeError(10, 20));
+
+    await expect(loadWith(loadAlertDocuments)).rejects.toMatchObject({
+      type: 'StepSizeLimitExceeded',
+    });
+    expect(loadAlertDocuments).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry a failure that is not about size', async () => {
+    const loadAlertDocuments = jest.fn().mockRejectedValue(new Error('failed'));
+
+    await expect(loadWith(loadAlertDocuments)).rejects.toMatchObject({ type: 'ApiError' });
+    expect(loadAlertDocuments).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     [
       'documents over the byte cap',

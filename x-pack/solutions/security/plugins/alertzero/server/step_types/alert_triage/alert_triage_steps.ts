@@ -17,7 +17,10 @@ import {
   triageRetagProposalAlertsStepCommonDefinition,
   triageTagPatternKeysStepCommonDefinition,
 } from '../../../common/step_types/alert_triage';
-import { LOADED_ALERT_FIELDS } from '../../alert_triage/loaded_alert_fields';
+import {
+  LOADED_ALERT_FIELDS,
+  LOADED_ALERT_FIELDS_WITHOUT_ESQL,
+} from '../../alert_triage/loaded_alert_fields';
 import { TAG_CHUNK_SIZE } from '../../alert_triage/constants';
 import { readHeadroom } from '../../alert_triage/headroom';
 import { planKeyTags } from '../../alert_triage/key_tags';
@@ -174,11 +177,18 @@ export const getTriageLoadAlertsStepDefinition = ({
         // The loader reads the index as the user and checks no space access, so the space is the
         // execution's own and never comes from the input.
         const { spaceId } = contextManager.getContext().workflow;
-        const { alerts, missingIds } = await getWorkflowsManagement().loadAlertDocuments({
-          request: contextManager.getFakeRequest(),
-          alerts: { ids: input.alert_ids, index: `.alerts-security.alerts-${spaceId}` },
-          sourceIncludes: LOADED_ALERT_FIELDS,
-          maxBytes: MAX_LOADED_ALERT_BYTES,
+        const load = (sourceIncludes: readonly string[]) =>
+          getWorkflowsManagement().loadAlertDocuments({
+            request: contextManager.getFakeRequest(),
+            alerts: { ids: input.alert_ids, index: `.alerts-security.alerts-${spaceId}` },
+            sourceIncludes,
+            maxBytes: MAX_LOADED_ALERT_BYTES,
+          });
+        // The ES|QL columns are the only unbounded part of the load, so a batch over the budget
+        // is retried without them rather than failed and tagged for good.
+        const { alerts, missingIds } = await load(LOADED_ALERT_FIELDS).catch((error) => {
+          if (!(error instanceof AlertDocumentsTooLargeError)) throw error;
+          return load(LOADED_ALERT_FIELDS_WITHOUT_ESQL);
         });
         return { output: { alerts, missing_alert_ids: missingIds } };
       } catch (error) {

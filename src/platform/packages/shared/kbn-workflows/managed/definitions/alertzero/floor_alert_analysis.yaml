@@ -1493,7 +1493,10 @@ steps:
                 {% if gcp_user != blank -%}
                 - gcp principal: {{ gcp_user | escape }}
                 {% endif -%}
-                {% comment %}── ES|QL columns (named by the rule's query, capped) ─{% endcomment %}
+                {% comment %}── ES|QL columns (named by the rule's query, capped per column, in count and in total) ─{% endcomment %}
+                {% if a.Esql -%}
+                {% assign esql_budget = 4000 -%}
+                {% assign esql_shown = 0 -%}
                 {% for column in a.Esql limit: 25 -%}
                 {% assign shown = column[1] | join: ', ' -%}
                 {% assign encoded = column[1] | json -%}
@@ -1501,8 +1504,19 @@ steps:
                 {% if head == '{' -%}
                 {% assign shown = encoded -%}
                 {% endif -%}
-                - Esql.{{ column[0] | escape }}: {{ shown | truncate: 500 | escape }}
+                {% assign cell = shown | truncate: 500 | escape -%}
+                {% assign esql_budget = esql_budget | minus: cell.size -%}
+                {% if esql_budget < 0 -%}
+                {% break -%}
+                {% endif -%}
+                - Esql.{{ column[0] | escape }}: {{ cell }}
+                {% assign esql_shown = esql_shown | plus: 1 -%}
                 {% endfor -%}
+                {% assign esql_hidden = a.Esql.size | minus: esql_shown -%}
+                {% if esql_hidden > 0 -%}
+                - Esql: {{ esql_hidden }} more columns not shown
+                {% endif -%}
+                {% endif -%}
                 {% comment %}── Related alerts (per alert, from the entity graph) ─{% endcomment %}
                 {% assign related = variables.related_summaries | where: 'id', a._id | first -%}
                 {% if related.count > 0 -%}

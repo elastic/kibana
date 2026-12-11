@@ -23,3 +23,7 @@ export const LOADED_ALERT_FIELDS: readonly string[] = [
     'process.executable',
   ]),
 ];
+
+export const LOADED_ALERT_FIELDS_WITHOUT_ESQL: readonly string[] = LOADED_ALERT_FIELDS.filter(
+  (field) => field !== 'Esql.*'
+);
