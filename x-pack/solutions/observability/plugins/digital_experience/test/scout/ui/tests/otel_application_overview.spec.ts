@@ -8,6 +8,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, ScoutPage } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
+import { JS_ERROR_APP, JS_ERROR_TIME_RANGE } from '../../common/fixtures/js_error_data';
 import { test, testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -122,6 +123,35 @@ test.describe(
       await expect(digitalExperience.errorsPanel).toContainText('x is undefined');
       await digitalExperience.errorsPanel.getByRole('button', { name: 'TypeError' }).click();
       await expect(digitalExperience.errorFlyout).toContainText('at checkout (app.js:10:5)');
+    });
+
+    test('groups one bug from other builds and browsers on the Errors tab, with its latest stack trace', async ({
+      page,
+      pageObjects: { digitalExperience },
+    }) => {
+      await digitalExperience.gotoApplication(JS_ERROR_APP, {
+        ...JS_ERROR_TIME_RANGE,
+        source: 'otel',
+      });
+      await digitalExperience.errorsTab.click();
+
+      // Eight errors: four of one bug thrown from two builds in Chrome and Firefox, two without a
+      // stack trace and a varying number in their message, and two of other bugs.
+      await expect(digitalExperience.errorsPanel.getByTestId('digitalExperienceError')).toHaveCount(
+        4
+      );
+
+      // The most frequent group has four errors
+      await digitalExperience.errorsPanel
+        .getByRole('row')
+        .filter({ has: page.getByText('4', { exact: true }) })
+        .getByTestId('digitalExperienceError')
+        .click();
+      await expect(digitalExperience.errorFlyout).toContainText('Latest stack trace');
+      // The latest error is Firefox's, whose frames are `fn@url`.
+      await expect(digitalExperience.errorFlyout).toContainText(
+        'submitTransfer@https://shop.example.com/assets/index-Zq81xKpL.js'
+      );
     });
 
     test('shows the requests and the render-blocking resources on the Network tab', async ({

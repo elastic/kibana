@@ -5,32 +5,26 @@
  * 2.0.
  */
 
-import { EXCEPTION_MESSAGE } from '@kbn/apm-types';
 import type { JsErrorGroup } from '../../../../common/types/errors';
+import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import { toLastSeen } from '../../../lib/helpers/aggregations';
-import { NO_STACKTRACE, NO_TYPE } from './search_request';
-import type { ErrorsAggregations, MessageAggregation } from './search_response';
+import type { JsErrorGroupRow } from './errors_query';
 
-const toMessage = ({ hits }: MessageAggregation): string | null => {
-  const message = hits.hits[0]?.fields?.[EXCEPTION_MESSAGE]?.[0];
-  return typeof message === 'string' ? message : null;
-};
+/** `value`, or `null` when missing or empty. */
+const nonEmptyOrNull = (value: string | null | undefined): string | null =>
+  value === undefined || value === null || value === '' ? null : value;
 
-/** Whether the search left out less frequent groups. */
-export const toHasMoreErrors = (aggregations?: ErrorsAggregations): boolean => {
-  return (aggregations?.inEnvironment.exceptions.groups.sum_other_doc_count ?? 0) > 0;
-};
+/** Whether the query left out less frequent groups: it reads one more than the tab lists. */
+export const toHasMoreErrors = (rows: readonly JsErrorGroupRow[]): boolean =>
+  rows.length > ERROR_GROUPS_ROWS;
 
-/** Maps the error groups, most frequent first; missing aggregations map to no groups. */
-export const toJsErrors = (aggregations?: ErrorsAggregations): JsErrorGroup[] => {
-  const buckets = aggregations?.inEnvironment.exceptions.groups.buckets ?? [];
-  return buckets.map(({ key: [type, stacktrace], doc_count: count, message, lastSeen }) => {
-    return {
-      type: type === NO_TYPE ? null : type,
-      stacktrace: stacktrace === NO_STACKTRACE ? null : stacktrace,
-      message: toMessage(message),
-      count,
-      lastSeen: toLastSeen(lastSeen.value),
-    };
-  });
-};
+/** Maps the error groups, most frequent first, as many as the tab lists. */
+export const toJsErrors = (rows: readonly JsErrorGroupRow[]): JsErrorGroup[] =>
+  rows.slice(0, ERROR_GROUPS_ROWS).map((row) => ({
+    fingerprint: row.fingerprint,
+    type: nonEmptyOrNull(row.type),
+    stacktrace: nonEmptyOrNull(row.stacktrace),
+    message: nonEmptyOrNull(row.message),
+    count: row.events,
+    lastSeen: toLastSeen(Date.parse(row.last_seen)),
+  }));

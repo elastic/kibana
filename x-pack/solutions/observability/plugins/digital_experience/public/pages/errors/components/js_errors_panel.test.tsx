@@ -18,6 +18,7 @@ jest.mock('../../../hooks/use_kibana_services');
 
 const ERRORS: JsErrorGroup[] = [
   {
+    fingerprint: 'fingerprint-type-error',
     type: 'TypeError',
     stacktrace: 'TypeError: x is undefined\n    at app.js:1:1',
     message: 'x is undefined',
@@ -25,6 +26,7 @@ const ERRORS: JsErrorGroup[] = [
     lastSeen: '2021-01-18T12:30:00.000Z',
   },
   {
+    fingerprint: 'fingerprint-range-error',
     type: 'RangeError',
     stacktrace: null,
     message: 'too deep',
@@ -82,6 +84,24 @@ describe('JsErrorsPanel', () => {
     );
   });
 
+  it('opens the group that was clicked when two groups share a type', () => {
+    renderPanel([
+      ERRORS[0],
+      {
+        ...ERRORS[0],
+        fingerprint: 'fingerprint-other-frames',
+        stacktrace: 'TypeError: y is null\n    at other.js:2:2',
+        count: 1,
+      },
+    ]);
+
+    fireEvent.click(screen.getAllByTestId('digitalExperienceError')[1]);
+
+    expect(screen.getByTestId('digitalExperienceErrorStacktrace')).toHaveTextContent(
+      'at other.js:2:2'
+    );
+  });
+
   it('shows the current counts of the open group and closes when a new response lacks it', () => {
     const panel = (errors: JsErrorGroup[], isLoading = false) => {
       return <JsErrorsPanel errors={errors} isLoading={isLoading} />;
@@ -107,7 +127,12 @@ describe('JsErrorsPanel', () => {
 
   it('pages through the groups and says when less frequent ones were left out', () => {
     const groups = Array.from({ length: 12 }, (_, index) => {
-      return { ...ERRORS[0], type: `Error${index}`, count: 12 - index };
+      return {
+        ...ERRORS[0],
+        fingerprint: `fingerprint-${index}`,
+        type: `Error${index}`,
+        count: 12 - index,
+      };
     });
     render(<JsErrorsPanel errors={groups} hasMoreErrors isLoading={false} />, { wrapper: Wrapper });
 
@@ -120,7 +145,9 @@ describe('JsErrorsPanel', () => {
 
     openError('RangeError');
 
-    expect(screen.getByText('These errors have no stack trace')).toBeInTheDocument();
+    expect(
+      screen.getByText('These errors have no stack trace, so they are grouped by type and message')
+    ).toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceErrorStacktrace')).not.toBeInTheDocument();
   });
 

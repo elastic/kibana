@@ -121,6 +121,8 @@ export const OTEL_SHOP_USAGE = {
 /** The Errors tab of `OTEL_APPS.shop` inside `TIME_RANGE`. */
 export const OTEL_SHOP_ERRORS = [
   {
+    // SHA-256 of `TypeError|checkout@app.js`: the type and the frame, without its line and column.
+    fingerprint: 'c49bfe714b7d2a3fbe8b61e02d68b13836d19ad99a886e571c79e6088e63ba96',
     type: 'TypeError',
     stacktrace: 'TypeError: x is undefined\n    at checkout (app.js:10:5)',
     message: 'x is undefined',

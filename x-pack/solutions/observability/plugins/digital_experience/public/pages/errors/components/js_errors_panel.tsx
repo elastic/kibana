@@ -30,14 +30,15 @@ const TOP_TITLE = i18n.translate('xpack.digitalExperience.errors.table.topTitle'
 });
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.errors.table.subtitle', {
-  defaultMessage: 'Grouped by type and stack trace. Open an error to see its stack trace.',
+  defaultMessage:
+    'Grouped by type and stack trace, whichever build or browser threw them. Open an error to see its latest stack trace.',
 });
 
 const TRUNCATED_SUBTITLE = i18n.translate(
   'xpack.digitalExperience.errors.table.truncatedSubtitle',
   {
     defaultMessage:
-      'The {max} most frequent groups, by type and stack trace. Narrow the time range or environment to see the others.',
+      'The {max} most frequent groups, by type and stack trace, whichever build or browser threw them. Narrow the time range or environment to see the others.',
     values: { max: ERROR_GROUPS_ROWS },
   }
 );
@@ -52,15 +53,12 @@ const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.errors.table.empty
   defaultMessage: 'No JS errors in this time range.',
 });
 
-/** What identifies a group across responses: its type and stack trace. */
-type ErrorGroupKey = Pick<JsErrorGroup, 'type' | 'stacktrace'>;
-
 const VIEW_ALL_LABEL = i18n.translate('xpack.digitalExperience.errors.table.viewAll', {
   defaultMessage: 'View all errors',
 });
 
 /**
- * The errors grouped by type and stack trace, each row opening its stack trace in a flyout; with
+ * The errors grouped by type and stack trace, each row opening its latest stack trace in a flyout; with
  * `viewAllHref`, a compact list of the first `maxRows`.
  */
 export function JsErrorsPanel({
@@ -80,19 +78,19 @@ export function JsErrorsPanel({
   hasMoreErrors?: boolean;
 }) {
   const { formatNumber, formatDate } = useFormatters();
-  const [selectedKey, setSelectedKey] = useState<ErrorGroupKey>();
+  // The fingerprint identifies a group across responses, whose latest stack trace changes.
+  const [selectedFingerprint, setSelectedFingerprint] = useState<string>();
   // Looked up in the current errors, so the flyout never shows a stale group.
   const selected =
-    selectedKey &&
-    errors.find(({ type, stacktrace }) => {
-      return type === selectedKey.type && stacktrace === selectedKey.stacktrace;
-    });
+    selectedFingerprint === undefined
+      ? undefined
+      : errors.find(({ fingerprint }) => fingerprint === selectedFingerprint);
   // Cleared once a loaded response lacks the group, so the flyout never reopens.
   useEffect(() => {
-    if (selectedKey && !selected && !isLoading) {
-      setSelectedKey(undefined);
+    if (selectedFingerprint !== undefined && !selected && !isLoading) {
+      setSelectedFingerprint(undefined);
     }
-  }, [selectedKey, selected, isLoading]);
+  }, [selectedFingerprint, selected, isLoading]);
   const isCompact = maxRows !== undefined;
   const items = isCompact ? errors.slice(0, maxRows) : errors;
 
@@ -105,7 +103,7 @@ export function JsErrorsPanel({
           <div className="eui-textTruncate">
             <EuiLink
               onClick={() => {
-                return setSelectedKey({ type: error.type, stacktrace: error.stacktrace });
+                return setSelectedFingerprint(error.fingerprint);
               }}
               data-test-subj="digitalExperienceError"
               {...getEbtProps({
@@ -184,7 +182,7 @@ export function JsErrorsPanel({
         <JsErrorFlyout
           error={selected}
           onClose={() => {
-            return setSelectedKey(undefined);
+            return setSelectedFingerprint(undefined);
           }}
         />
       )}

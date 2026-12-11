@@ -120,6 +120,7 @@ const ERRORS_RESPONSE: ApplicationErrorsResponse = {
   serviceName: 'shop',
   errors: [
     {
+      fingerprint: 'fingerprint-type-error',
       type: 'TypeError',
       stacktrace: 'TypeError: x is undefined\n    at app.js:1:1',
       message: 'x is undefined',

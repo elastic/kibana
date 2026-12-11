@@ -21,6 +21,18 @@ export interface CrashFrameRule {
 }
 
 /**
+ * Drops the lines before a JavaScript stack's first frame, which is the error's `Name: message`: one
+ * bug can vary it and it can span lines, even ending in digits like a frame does. A Chrome or Hermes
+ * frame starts with `at`, a Firefox, Safari or JavaScriptCore one has no `: ` and ends in its line and
+ * column, or in `[native code]` for a native function.
+ */
+const JAVASCRIPT_STACK_HEADER_RULE = {
+  pattern:
+    '^(?:(?![ \\t]+at |(?:[^:\\n]|:(?! ))*(?::\\d+:\\d+\\)?|\\[native code\\])(?:\\n|$))[^\\n]*(?:\\n|$))*',
+  replacement: '',
+} as const satisfies CrashFrameRule;
+
+/**
  * How a crash's frames are read before they're hashed, by kind of crash. An ingest-time fingerprint
  * must apply the same rules, so that a group keeps its fingerprint when the stored one replaces it.
  */
@@ -31,17 +43,41 @@ export const CRASH_FRAME_RULES = {
     { pattern: '0x[0-9a-fA-F]+|\\d+', replacement: '#' },
   ],
   // EDOT React Native's own crash record has the JavaScript stack. Hermes starts it with
-  // `Name: message`, which one bug can vary and can span lines, even ending in digits like a frame
-  // does: every line before the first frame goes. A Hermes frame starts with `at`, a JavaScriptCore
-  // one has no `: ` and ends in its line and column, or in `[native code]` for a native function.
-  // A rebuild moves every frame's line and column
+  // `Name: message`: every line before the first frame goes. A rebuild moves every frame's line and
+  // column
   javascriptStack: [
+    JAVASCRIPT_STACK_HEADER_RULE,
+    { pattern: '(?::\\d+)+(\\)?)$', replacement: '$1', multiline: true },
+  ],
+  // A browser's JavaScript stack, which Chrome writes as `Name: message` and `at fn (url:l:c)` frames
+  // and Firefox and Safari as `fn@url:l:c` ones. Each frame is brought to Firefox's form and reduced to
+  // what a release doesn't change: the function and the file's name, without the folders of its URL
+  // (a CDN or a version in them), its query string or fragment, the hash of a bundler's output
+  // (`index-DiwrgTda.js`, `vendor.3f9a1c2e.chunk.js`), and the line and column, which a minifier or a
+  // rebuild moves. The hash has a digit or a capital in it, so that `-component` is a name. Few rules,
+  // each reading every frame once: ES|QL runs each over every error of the range.
+  browserStack: [
+    JAVASCRIPT_STACK_HEADER_RULE,
+    // Chrome's `at fn (url)`, `at async fn (url)` and anonymous `at url` are `fn@url` and `@url`
+    {
+      pattern: '^[ \\t]*at (?:async )?(?:([^\\n]*?) \\(([^\\n]*)\\)|([^\\n]*))$',
+      replacement: '$1@$2$3',
+      multiline: true,
+    },
+    // The query string, the fragment (which follows a URL, never a space or a dot, as a private
+    // method `Foo.#bar` has), the line and column, and Firefox's marker of an async frame
+    {
+      pattern: '\\?[^\\s)]*|(?<=[^\\s.(])#[^\\s)]*|(?::\\d+){1,2}(?=\\)?$)|^async\\*',
+      replacement: '',
+      multiline: true,
+    },
+    // The folders of a URL, then the hash of a bundle's name
     {
       pattern:
-        '^(?:(?![ \\t]+at |(?:[^:\\n]|:(?! ))*(?::\\d+:\\d+\\)?|\\[native code\\])(?:\\n|$))[^\\n]*(?:\\n|$))*',
+        '[a-zA-Z][a-zA-Z0-9+.-]*://[^\\s()]*/|[.-](?=[A-Za-z0-9_]*[0-9A-Z])[A-Za-z0-9_]{8,}(?=(?:\\.chunk)?\\.(?:[cm]?js|css)(?:\\)|$))',
       replacement: '',
+      multiline: true,
     },
-    { pattern: '(?::\\d+)+(\\)?)$', replacement: '$1', multiline: true },
   ],
   // EDOT iOS sends an unsymbolicated PLCrashReporter excerpt, whose load addresses change per
   // launch. A report without a crashed thread has no frames, as its header changes with each crash
@@ -141,14 +177,16 @@ export const isIosReport = (): ESQLAstExpression =>
 export const crashFrameRuleFlags = ({ dotAll, multiline }: CrashFrameRule): string =>
   `${dotAll ? 's' : ''}${multiline ? 'm' : ''}`;
 
-const withRule = (input: ESQLAstExpression, rule: CrashFrameRule): ESQLAstExpression => {
+/** `input` with every match of `rule` replaced, as ES|QL. */
+export const withRule = (input: ESQLAstExpression, rule: CrashFrameRule): ESQLAstExpression => {
   const flags = crashFrameRuleFlags(rule);
   return esql.exp`REPLACE(${input}, ${flags ? `(?${flags})${rule.pattern}` : rule.pattern}, ${
     rule.replacement
   })`;
 };
 
-const withRules = (input: ESQLAstExpression, kind: CrashKind): ESQLAstExpression =>
+/** `input` with the rules of `kind` applied in order, as ES|QL. */
+export const withRules = (input: ESQLAstExpression, kind: CrashKind): ESQLAstExpression =>
   CRASH_FRAME_RULES[kind].reduce<ESQLAstExpression>(withRule, input);
 
 const fromIosReport = (rule: CrashFrameRule): ESQLAstExpression =>

@@ -5,25 +5,79 @@
  * 2.0.
  */
 
-import { createTracedEsClientMock } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
+import {
+  createTracedEsClientMock,
+  esqlResponse,
+} from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getOtelErrors } from './get_otel_errors';
 
 const PARAMS = { serviceName: 'shop', start: 10, end: 20 };
 
 describe('getOtelErrors', () => {
-  it('searches the OTel logs of the application', async () => {
+  it('groups the errors in ES|QL, in the application and environment, and searches the environments', async () => {
     const { client, esClient } = createTracedEsClientMock();
+    client.esql.query.mockResolvedValue(esqlResponse([]));
     client.search.mockResolvedValue({} as never);
 
-    await getOtelErrors({ esClient, ...PARAMS });
+    await getOtelErrors({ esClient, ...PARAMS, environment: 'production' });
 
+    const [[query]] = client.esql.query.mock.calls;
+    expect(query?.query).toContain('FROM logs-*.otel-*');
+    expect(query?.filter?.bool?.filter).toContainEqual({ term: { 'service.name': 'shop' } });
+    expect(JSON.stringify(query?.filter)).toContain('production');
+    expect(query).toMatchObject({ allow_partial_results: false });
     const [[request]] = client.search.mock.calls;
     expect(request?.index).toBe('logs-*.otel-*');
     expect(request?.query?.bool?.filter).toContainEqual({ term: { 'service.name': 'shop' } });
+    // The picker lists every environment, whichever one the groups are in.
+    expect(JSON.stringify(request?.query)).not.toContain('production');
+  });
+
+  it('returns the groups of the query, most frequent first', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    client.esql.query.mockResolvedValue(
+      esqlResponse([
+        {
+          fingerprint: 'a',
+          events: 5,
+          last_seen: '2021-01-18T12:30:00.000Z',
+          type: 'TypeError',
+          message: 'x is undefined',
+          stacktrace: 'TypeError: x is undefined\n    at app.js:10:5',
+        },
+        { fingerprint: 'b', events: 2, last_seen: '2021-01-18T12:20:00.000Z' },
+      ])
+    );
+    client.search.mockResolvedValue({} as never);
+
+    await expect(getOtelErrors({ esClient, ...PARAMS })).resolves.toEqual({
+      serviceName: 'shop',
+      errors: [
+        {
+          fingerprint: 'a',
+          type: 'TypeError',
+          stacktrace: 'TypeError: x is undefined\n    at app.js:10:5',
+          message: 'x is undefined',
+          count: 5,
+          lastSeen: '2021-01-18T12:30:00.000Z',
+        },
+        {
+          fingerprint: 'b',
+          type: null,
+          stacktrace: null,
+          message: null,
+          count: 2,
+          lastSeen: '2021-01-18T12:20:00.000Z',
+        },
+      ],
+      hasMoreErrors: false,
+      environments: [],
+    });
   });
 
   it('returns no errors and no environments when the indices hold nothing', async () => {
     const { client, esClient } = createTracedEsClientMock();
+    client.esql.query.mockResolvedValue(esqlResponse([]));
     client.search.mockResolvedValue({} as never);
 
     await expect(getOtelErrors({ esClient, ...PARAMS })).resolves.toEqual({
@@ -36,12 +90,12 @@ describe('getOtelErrors', () => {
 
   it('lists the environments of the application, "Not defined" first', async () => {
     const { client, esClient } = createTracedEsClientMock();
+    client.esql.query.mockResolvedValue(esqlResponse([]));
     client.search.mockResolvedValue({
       aggregations: {
         environments: { buckets: [{ key: 'production' }] },
         environmentNames: { buckets: [{ key: 'staging' }] },
         environmentNotDefined: { doc_count: 1 },
-        inEnvironment: { exceptions: { groups: { buckets: [] } } },
       },
     } as never);
 
@@ -50,11 +104,18 @@ describe('getOtelErrors', () => {
     expect(environments).toEqual(['ENVIRONMENT_NOT_DEFINED', 'production', 'staging']);
   });
 
-  it('fails when the search fails, instead of reporting no errors', async () => {
-    const { client, esClient } = createTracedEsClientMock();
-    client.search.mockRejectedValue(new Error('search_phase_execution_exception'));
+  it('fails when a query fails, instead of reporting no errors', async () => {
+    const groupsFailure = createTracedEsClientMock();
+    groupsFailure.client.esql.query.mockRejectedValue(new Error('esql_exception'));
+    groupsFailure.client.search.mockResolvedValue({} as never);
+    await expect(getOtelErrors({ esClient: groupsFailure.esClient, ...PARAMS })).rejects.toThrow(
+      'esql_exception'
+    );
 
-    await expect(getOtelErrors({ esClient, ...PARAMS })).rejects.toThrow(
+    const searchFailure = createTracedEsClientMock();
+    searchFailure.client.esql.query.mockResolvedValue(esqlResponse([]));
+    searchFailure.client.search.mockRejectedValue(new Error('search_phase_execution_exception'));
+    await expect(getOtelErrors({ esClient: searchFailure.esClient, ...PARAMS })).rejects.toThrow(
       'search_phase_execution_exception'
     );
   });
