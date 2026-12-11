@@ -768,6 +768,7 @@ export default function (providerContext: FtrProviderContext) {
         'metrics-tata-default',
       ]);
 
+      await es.indices.refresh({ index: '.fleet-policies' });
       const policyDocRes = await es.search({
         index: '.fleet-policies',
         sort: [{ '@timestamp': 'desc' }],
@@ -1319,6 +1320,7 @@ export default function (providerContext: FtrProviderContext) {
           'metrics-test-default',
         ]);
 
+        await es.indices.refresh({ index: '.fleet-policies' });
         const policyDocRes = await es.search({
           index: '.fleet-policies',
           sort: [{ '@timestamp': 'desc' }],

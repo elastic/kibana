@@ -119,6 +119,7 @@ export async function assertPolicyRevisions(
 
   return pRetry(
     async () => {
+      await es.indices.refresh({ index: AGENT_POLICY_INDEX });
       const result = await es.search({
         index: AGENT_POLICY_INDEX,
         query: {
@@ -155,6 +156,7 @@ export async function cleanupPolicyRevisions(providerContext: FtrProviderContext
   const { getService } = providerContext;
   const es = getService('es');
 
+  await es.indices.refresh({ index: AGENT_POLICY_INDEX });
   await es.deleteByQuery({
     index: AGENT_POLICY_INDEX,
     ignore_unavailable: true,

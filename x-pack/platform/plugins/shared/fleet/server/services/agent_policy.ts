@@ -224,6 +224,44 @@ export async function getAgentPolicySavedObjectType() {
 // used to log the warning about the limit of agent policies with an inactivity timeout only once
 let inactivityTimeoutsLimitWarningLogged = false;
 
+/**
+ * Agent policy fields that Fleet finds agent policies by with a search, for example the unique
+ * name check and the checks that run before deleting an output or a Fleet Server host.
+ */
+const SEARCHED_AGENT_POLICY_FIELDS = [
+  'name',
+  'status',
+  'space_ids',
+  'is_default',
+  'is_default_fleet_server',
+  'is_managed',
+  'is_preconfigured',
+  'is_protected',
+  'is_verifier',
+  'supports_agentless',
+  'data_output_id',
+  'monitoring_output_id',
+  'fleet_server_host_id',
+  'download_source_id',
+  'download_source_ids',
+  'has_agent_version_conditions',
+  'required_versions',
+  'unenroll_timeout',
+  'inactivity_timeout',
+  'schema_version',
+] as const;
+
+function changesSearchedAgentPolicyField(
+  existing: AgentPolicy,
+  updated: Partial<AgentPolicySOAttributes>
+) {
+  return SEARCHED_AGENT_POLICY_FIELDS.some((field) => {
+    const value = updated[field as keyof AgentPolicySOAttributes];
+    // Undefined values are not written
+    return value !== undefined && !isEqual(value, existing[field as keyof AgentPolicy] ?? null);
+  });
+}
+
 class AgentPolicyService {
   protected getLogger(...childContextPaths: string[]): Logger {
     return appContextService.getLogger().get('AgentPolicyService', ...childContextPaths);
@@ -257,6 +295,8 @@ class AgentPolicyService {
        */
       agentVersionConditions?: 'recompute' | 'keep';
       updatedPackageNames?: string[];
+      /** Don't wait for the saved object write to be searchable. See `skipRefreshWait` on `update`. */
+      skipRefreshWait?: boolean;
     } = {
       bumpRevision: true,
       removeProtection: false,
@@ -331,17 +371,29 @@ class AgentPolicyService {
 
     // Defense in depth: internal callers may pass full policy objects, never persist `id`
     agentPolicy = omit(this.normalizeDownloadSourceFields(agentPolicy), 'id');
+    const updatedAttributes: Partial<AgentPolicySOAttributes> = {
+      ...agentPolicy,
+      ...(options.bumpRevision ? { revision: existingAgentPolicy.revision + 1 } : {}),
+      ...(options.removeProtection
+        ? { is_protected: false }
+        : { is_protected: agentPolicy.is_protected }),
+      updated_at: new Date().toISOString(),
+      updated_by: user ? user.username : 'system',
+      ...agentVersionData,
+    };
     await soClient
-      .update<AgentPolicySOAttributes>(savedObjectType, id, {
-        ...agentPolicy,
-        ...(options.bumpRevision ? { revision: existingAgentPolicy.revision + 1 } : {}),
-        ...(options.removeProtection
-          ? { is_protected: false }
-          : { is_protected: agentPolicy.is_protected }),
-        updated_at: new Date().toISOString(),
-        updated_by: user ? user.username : 'system',
-        ...agentVersionData,
-      })
+      .update<AgentPolicySOAttributes>(
+        savedObjectType,
+        id,
+        updatedAttributes,
+        // Every read that follows (here, in the deploy, and in other saves) gets the agent policy
+        // by ID, which is realtime, so callers that opt in don't need to wait for a refresh. Still
+        // wait when a field that Fleet finds agent policies by changes, so those searches see it.
+        options.skipRefreshWait &&
+          !changesSearchedAgentPolicyField(existingAgentPolicy, updatedAttributes)
+          ? { refresh: false }
+          : {}
+      )
       .catch(catchAndSetErrorStackTrace.withMessage(`SO update to agent policy [${id}] failed`));
 
     const newAgentPolicy = await this.get(soClient, id, false);
@@ -1099,6 +1151,13 @@ class AgentPolicyService {
       bumpRevision?: boolean;
       requestSpaceId?: string;
       isRequiredVersionsAuthorized?: boolean;
+      /**
+       * Return without waiting for the update to be searchable. For Fleet's own save routes,
+       * whose follow-up reads get the policy by ID. Callers that search agent policies right
+       * after updating them should leave this unset. Updates that change a field Fleet searches
+       * on always wait.
+       */
+      skipRefreshWait?: boolean;
     }
   ): Promise<AgentPolicy> {
     const logger = this.getLogger('update');
@@ -1183,6 +1242,7 @@ class AgentPolicyService {
       removeProtection: false,
       skipValidation: options?.skipValidation ?? false,
       agentVersionConditions: 'recompute',
+      skipRefreshWait: options?.skipRefreshWait,
     })
       .then((updatedAgentPolicy) => {
         return this.runExternalCallbacks(
@@ -1376,6 +1436,8 @@ class AgentPolicyService {
       agentVersionConditionsUnchanged?: boolean;
       /** Packages of the updated package policies; stored conditions listing one are recomputed. */
       updatedPackageNames?: string[];
+      /** See `skipRefreshWait` on `update`. */
+      skipRefreshWait?: boolean;
     }
   ): Promise<void> {
     return withSpan('bump_agent_policy_revision', async () => {
@@ -1387,6 +1449,7 @@ class AgentPolicyService {
         asyncDeploy: options?.asyncDeploy,
         agentVersionConditions: options?.agentVersionConditionsUnchanged ? 'keep' : 'recompute',
         updatedPackageNames: options?.updatedPackageNames,
+        skipRefreshWait: options?.skipRefreshWait,
       });
     });
   }
@@ -2140,7 +2203,10 @@ class AgentPolicyService {
             .bulk({
               index: AGENT_POLICY_INDEX,
               operations: fleetServerPoliciesBulkBody,
-              refresh: 'wait_for',
+              // fleet-server finds new revisions by global checkpoint (_fleet/_fleet_search with
+              // wait_for_checkpoints), so it doesn't need this write to be searchable when the
+              // save returns.
+              refresh: false,
             })
             .catch(catchAndSetErrorStackTrace.withMessage('ES bulk operation failed'));
 
@@ -2200,21 +2266,26 @@ class AgentPolicyService {
             fleetServerPolicies.map((fsp) => fsp.policy_id).filter((id) => !hasVersionSuffix(id))
           ),
         ];
-        const latestRevisionByPolicyId = await this.getLatestFleetPolicyRevisions(
-          esClient,
-          deployedPolicyIds
-        );
-        for (const policyId of deployedPolicyIds) {
-          const latestRevisionIdx = latestRevisionByPolicyId.get(policyId);
-          const soRevision = policiesMap[policyId]?.revision;
-          if (latestRevisionIdx !== undefined && soRevision && latestRevisionIdx !== soRevision) {
-            logger.warn(
-              `Policy [${policyId}] has mismatched revisions after deploy: ` +
-                `.kibana_ingest revision [${soRevision}], ` +
-                `.fleet-policies revision_idx [${latestRevisionIdx}]`
-            );
-          }
-        }
+        // The write above doesn't wait for a refresh, so this search can still see the previous
+        // revision. Only a newer revision than the saved object is a real mismatch. Failed writes
+        // are reported from the bulk response. Runs without blocking the save.
+        this.getLatestFleetPolicyRevisions(esClient, deployedPolicyIds)
+          .then((latestRevisionByPolicyId) => {
+            for (const policyId of deployedPolicyIds) {
+              const latestRevisionIdx = latestRevisionByPolicyId.get(policyId);
+              const soRevision = policiesMap[policyId]?.revision;
+              if (latestRevisionIdx !== undefined && soRevision && latestRevisionIdx > soRevision) {
+                logger.warn(
+                  `Policy [${policyId}] has mismatched revisions after deploy: ` +
+                    `.kibana_ingest revision [${soRevision}], ` +
+                    `.fleet-policies revision_idx [${latestRevisionIdx}]`
+                );
+              }
+            }
+          })
+          .catch((error) =>
+            logger.debug(`Could not check deployed revisions: ${error?.message ?? error}`)
+          );
 
         for (const agentPolicy of policies) {
           if (!agentPolicy.supports_agentless) {
@@ -2300,6 +2371,10 @@ class AgentPolicyService {
       message: `User deleting policy [id=${agentPolicyId}]`,
     });
 
+    // .fleet-policies writes don't wait for a refresh. Without one, the delete can see an older
+    // version of a document and fail with a version conflict.
+    await esClient.indices.refresh({ index: AGENT_POLICY_INDEX, ignore_unavailable: true });
+
     let hasMore = true;
     while (hasMore) {
       const res = await esClient.deleteByQuery({
@@ -2353,6 +2428,21 @@ class AgentPolicyService {
   }
 
   public async getFleetServerPolicy(
+    esClient: ElasticsearchClient,
+    agentPolicyId: string,
+    revision: number
+  ) {
+    const policy = await this.findFleetServerPolicy(esClient, agentPolicyId, revision);
+    if (policy) {
+      return policy;
+    }
+    // .fleet-policies writes don't wait for a refresh, so a revision deployed in the last second
+    // may not be searchable yet. Refresh and look again before reporting it missing.
+    await esClient.indices.refresh({ index: AGENT_POLICY_INDEX, ignore_unavailable: true });
+    return this.findFleetServerPolicy(esClient, agentPolicyId, revision);
+  }
+
+  private async findFleetServerPolicy(
     esClient: ElasticsearchClient,
     agentPolicyId: string,
     revision: number

@@ -114,6 +114,7 @@ export default function (providerContext: FtrProviderContext) {
   };
 
   const getLatestDeployedPolicy = async (policyId: string) => {
+    await es.indices.refresh({ index: '.fleet-policies' });
     const res = await es.search<{
       revision_idx: number;
       data: { agent: { protection: { uninstall_token_hash: string } } };

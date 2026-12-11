@@ -30,6 +30,7 @@ export default function (providerContext: FtrProviderContextWithServices) {
   }
 
   async function getFleetPolicies(baseId: string) {
+    await es.indices.refresh({ index: '.fleet-policies' });
     const res = await es.search({
       index: '.fleet-policies',
       query: { term: { policy_base_id: baseId } },
@@ -113,6 +114,7 @@ export default function (providerContext: FtrProviderContextWithServices) {
       if (!parentId) {
         return;
       }
+      await es.indices.refresh({ index: '.fleet-policies' });
       await es.deleteByQuery({
         index: '.fleet-policies',
         refresh: true,

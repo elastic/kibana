@@ -347,6 +347,8 @@ export const createPackagePolicyHandler: FleetRequestHandler<
         spaceId,
         createDatasetTemplates: create_dataset_templates,
         acknowledgeAgentVersionIncompatibility,
+        // The UI reads the policies back by ID after a save
+        skipRefreshWait: true,
       },
       context,
       request
@@ -590,7 +592,8 @@ export const updatePackagePolicyHandler: FleetRequestHandler<
       esClient,
       request.params.packagePolicyId,
       newData,
-      { user, force, acknowledgeAgentVersionIncompatibility },
+      // The UI reads the policies back by ID after a save
+      { user, force, acknowledgeAgentVersionIncompatibility, skipRefreshWait: true },
       context
     );
     return response.ok({

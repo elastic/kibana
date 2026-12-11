@@ -756,6 +756,8 @@ export const updateAgentPolicyHandler: FleetRequestHandler<
         spaceId,
         requestSpaceId,
         isRequiredVersionsAuthorized: authzFleetAgentsAll,
+        // The UI reads the policy back by ID after a save
+        skipRefreshWait: true,
       }
     );
 

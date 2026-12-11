@@ -1558,7 +1558,8 @@ describe('Agent policy', () => {
             { name: 'apache', title: 'Apache', version_condition: '>=9.3.0' },
             { name: 'nginx', title: 'Nginx', version_condition: '>=8.0.0' },
           ],
-        })
+        }),
+        {}
       );
     });
 
@@ -1618,7 +1619,8 @@ describe('Agent policy', () => {
               { name: 'apache', title: 'Apache', version_condition: '>=8.12.0' },
               { name: 'apache', title: 'Apache', version_condition: '>=8.12.0' },
             ],
-          })
+          }),
+          {}
         );
       } finally {
         jest.mocked(getPackageInfo).mockReset();
@@ -1641,7 +1643,8 @@ describe('Agent policy', () => {
           has_agent_version_conditions: false,
           min_agent_version: null,
           package_agent_version_conditions: null,
-        })
+        }),
+        {}
       );
     });
 
@@ -1660,7 +1663,8 @@ describe('Agent policy', () => {
           has_agent_version_conditions: true,
           min_agent_version: null,
           package_agent_version_conditions: null,
-        })
+        }),
+        {}
       );
     });
 
@@ -1764,7 +1768,8 @@ describe('Agent policy', () => {
           has_agent_version_conditions: false,
           min_agent_version: null,
           package_agent_version_conditions: null,
-        })
+        }),
+        {}
       );
       expect(reassignAgentsFromVersionSpecificPolicies).toHaveBeenCalledWith(
         soClient,
@@ -1808,7 +1813,8 @@ describe('Agent policy', () => {
           expect.objectContaining({
             has_agent_version_conditions: true,
             min_agent_version: '9.3.0',
-          })
+          }),
+          {}
         );
       }
     );
@@ -2553,6 +2559,72 @@ describe('Agent policy', () => {
       expect(soClient.update.mock.calls[0][2]).not.toHaveProperty('id');
     });
 
+    describe('refresh', () => {
+      const setup = () => {
+        jest.spyOn(agentPolicyService, 'requireUniqueName').mockResolvedValue(undefined);
+        const soClient = createSavedObjectClientMock();
+        const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+        soClient.bulkGet.mockResolvedValue({
+          saved_objects: [
+            {
+              attributes: {
+                name: 'mocked',
+                namespace: 'default',
+                description: 'before',
+                revision: 1,
+                has_agent_version_conditions: false,
+                min_agent_version: null,
+              },
+              id: 'mocked',
+              type: 'mocked',
+              references: [],
+            },
+          ],
+        });
+        return { soClient, esClient };
+      };
+
+      it('should wait for a refresh by default', async () => {
+        const { soClient, esClient } = setup();
+
+        await agentPolicyService.update(soClient, esClient, 'mocked', {
+          name: 'mocked',
+          namespace: 'default',
+          description: 'after',
+        });
+
+        expect(soClient.update.mock.calls[0][3]).toEqual({});
+      });
+
+      it('should not wait for a refresh with skipRefreshWait when no searched field changes', async () => {
+        const { soClient, esClient } = setup();
+
+        await agentPolicyService.update(
+          soClient,
+          esClient,
+          'mocked',
+          { name: 'mocked', namespace: 'default', description: 'after' },
+          { skipRefreshWait: true }
+        );
+
+        expect(soClient.update.mock.calls[0][3]).toEqual({ refresh: false });
+      });
+
+      it('should wait for a refresh with skipRefreshWait when a searched field changes', async () => {
+        const { soClient, esClient } = setup();
+
+        await agentPolicyService.update(
+          soClient,
+          esClient,
+          'mocked',
+          { name: 'mocked', namespace: 'default', fleet_server_host_id: 'fleet-server-host-1' },
+          { skipRefreshWait: true }
+        );
+
+        expect(soClient.update.mock.calls[0][3]).toEqual({});
+      });
+    });
+
     it('should throw a HostedAgentRestrictionRelated error if user enables "is_protected" for a managed policy', async () => {
       jest.spyOn(licenseService, 'hasAtLeast').mockReturnValue(true);
       const soClient = createSavedObjectClientMock();
@@ -2894,7 +2966,8 @@ describe('Agent policy', () => {
       expect(soClient.update).toHaveBeenCalledWith(
         expect.anything(),
         'agent-policy',
-        expect.objectContaining({ has_agent_version_conditions: true })
+        expect.objectContaining({ has_agent_version_conditions: true }),
+        {}
       );
     });
 
@@ -2916,7 +2989,8 @@ describe('Agent policy', () => {
       expect(soClient.update).toHaveBeenCalledWith(
         expect.anything(),
         'agent-policy',
-        expect.objectContaining({ has_agent_version_conditions: false })
+        expect.objectContaining({ has_agent_version_conditions: false }),
+        {}
       );
     });
 
@@ -3598,7 +3672,7 @@ describe('Agent policy', () => {
               namespaces: ['mySpace'],
             }),
           ],
-          refresh: 'wait_for',
+          refresh: false,
         })
       );
 
@@ -3776,7 +3850,56 @@ describe('Agent policy', () => {
       ).rejects.toThrow('createAgentlessAgent error');
     });
 
-    it('should log a warning when .fleet-policies revision does not match .kibana_ingest revision after deploy', async () => {
+    it('should log a warning when .fleet-policies has a newer revision than .kibana_ingest after deploy', async () => {
+      const soClient = createSavedObjectClientMock();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      mockedAppContextService.getInternalUserESClient.mockReturnValue(esClient);
+      mockedOutputService.getDefaultDataOutputId.mockResolvedValue('default-output');
+      mockedGetFullAgentPolicy.mockResolvedValue({
+        id: 'policy123',
+        revision: 2,
+        namespaces: ['default'],
+        inputs: [{ id: 'input-1' }],
+      } as FullAgentPolicy);
+
+      soClient.bulkGet.mockResolvedValue({
+        saved_objects: [
+          { attributes: { revision: 2 }, id: 'policy123', type: 'mocked', references: [] },
+        ],
+      });
+      soClient.find.mockResolvedValue({
+        saved_objects: [],
+        page: 0,
+        per_page: 0,
+        total: 0,
+      });
+
+      esClient.search.mockResolvedValue({
+        hits: {
+          total: 1,
+          hits: [{ _source: { policy_id: 'policy123', revision_idx: 3 } }],
+        },
+        aggregations: {
+          policies: { buckets: [{ key: 'policy123', latest_revision: { value: 3 } }] },
+        },
+      } as any);
+
+      await agentPolicyService.deployPolicy(soClient, 'policy123');
+      // The check runs without blocking the deploy
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(mockedLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Policy [policy123] has mismatched revisions after deploy')
+      );
+      expect(mockedLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('.kibana_ingest revision [2]')
+      );
+      expect(mockedLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('.fleet-policies revision_idx [3]')
+      );
+    });
+
+    it('should not log a warning when .fleet-policies search still sees the previous revision after deploy', async () => {
       const soClient = createSavedObjectClientMock();
       const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
       mockedAppContextService.getInternalUserESClient.mockReturnValue(esClient);
@@ -3811,15 +3934,10 @@ describe('Agent policy', () => {
       } as any);
 
       await agentPolicyService.deployPolicy(soClient, 'policy123');
+      await new Promise((resolve) => setImmediate(resolve));
 
-      expect(mockedLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('Policy [policy123] has mismatched revisions after deploy')
-      );
-      expect(mockedLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('.kibana_ingest revision [2]')
-      );
-      expect(mockedLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('.fleet-policies revision_idx [1]')
+      expect(mockedLogger.warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('has mismatched revisions after deploy')
       );
     });
 
@@ -4651,6 +4769,23 @@ describe('Agent policy', () => {
 
       expect(esClient.deleteByQuery).toHaveBeenCalledTimes(2);
     });
+
+    it('should refresh .fleet-policies before deleting', async () => {
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      const callOrder: string[] = [];
+      esClient.indices.refresh.mockImplementationOnce(async () => {
+        callOrder.push('refresh');
+        return {} as any;
+      });
+      esClient.deleteByQuery.mockImplementationOnce(async () => {
+        callOrder.push('deleteByQuery');
+        return {} as any;
+      });
+
+      await agentPolicyService.deleteFleetServerPoliciesForPolicyId(esClient, 'test-agent-policy');
+
+      expect(callOrder).toEqual(['refresh', 'deleteByQuery']);
+    });
   });
 
   describe('requireUniqueName', () => {
@@ -5428,11 +5563,13 @@ describe('Agent policy', () => {
 
     it('returns null for a specific variant id that does not exist (no fallback)', async () => {
       const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
-      esClient.search.mockResolvedValueOnce(makeSearchResponse([]) as any);
+      esClient.search.mockResolvedValue(makeSearchResponse([]) as any);
 
       const result = await agentPolicyService.getFleetServerPolicy(esClient, 'base-policy#9.2', 5);
       expect(result).toBeNull();
-      expect(esClient.search).toHaveBeenCalledTimes(1);
+      // One search, then one more after a refresh
+      expect(esClient.search).toHaveBeenCalledTimes(2);
+      expect(esClient.indices.refresh).toHaveBeenCalledTimes(1);
     });
 
     it('falls back to highest-semver variant when base id has no base doc at the revision', async () => {
@@ -5467,12 +5604,34 @@ describe('Agent policy', () => {
 
     it('returns null when base id has no docs at all at the revision', async () => {
       const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
-      esClient.search
-        .mockResolvedValueOnce(makeSearchResponse([], 0) as any)
-        .mockResolvedValueOnce(makeSearchResponse([], 0) as any);
+      esClient.search.mockResolvedValue(makeSearchResponse([], 0) as any);
 
       const result = await agentPolicyService.getFleetServerPolicy(esClient, 'base-policy', 5);
       expect(result).toBeNull();
+      expect(esClient.indices.refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('refreshes .fleet-policies and searches again when the revision is not found yet', async () => {
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      esClient.search
+        .mockResolvedValueOnce(makeSearchResponse([], 0) as any)
+        .mockResolvedValueOnce(makeSearchResponse([], 0) as any)
+        .mockResolvedValueOnce(makeSearchResponse([makeEsHit('base-policy')]) as any);
+
+      const result = await agentPolicyService.getFleetServerPolicy(esClient, 'base-policy', 5);
+      expect(result).toEqual({ policy_id: 'base-policy', revision_idx: 5 });
+      expect(esClient.indices.refresh).toHaveBeenCalledWith(
+        expect.objectContaining({ index: AGENT_POLICY_INDEX })
+      );
+      expect(esClient.search).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not refresh when the revision is found', async () => {
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      esClient.search.mockResolvedValueOnce(makeSearchResponse([makeEsHit('base-policy')]) as any);
+
+      await agentPolicyService.getFleetServerPolicy(esClient, 'base-policy', 5);
+      expect(esClient.indices.refresh).not.toHaveBeenCalled();
     });
   });
 });
