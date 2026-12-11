@@ -3389,6 +3389,29 @@ describe('execute() - spec version dispatch', () => {
       expect(result).toEqual({ actionId: CONNECTOR_ID, status: 'ok', specVersion: '1.0' });
     });
 
+    test('returns specVersion on a validation failure after the version was resolved', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.0')
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce({
+        ...specTypeAt('1.0'),
+        validate: {
+          config: { schema: z.object({}).passthrough() },
+          secrets: { schema: z.object({}).passthrough() },
+          params: { schema: z.object({ foo: z.boolean() }) },
+        },
+      });
+
+      const result = await actionExecutor.execute({
+        ...executeParams,
+        params: { foo: 'not-a-boolean' },
+      });
+
+      expect(result.status).toBe('error');
+      expect(result.message).toMatch(/error validating action params/);
+      expect(result.specVersion).toBe('1.0');
+    });
+
     test('omits specVersion for non-versioned connectors', async () => {
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
         savedObjectWithPin()

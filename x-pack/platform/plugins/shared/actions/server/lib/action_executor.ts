@@ -651,7 +651,10 @@ export class ActionExecutor {
             errorType: err.reason === ActionExecutionErrorReason.SpecVersion ? 'other' : 'invalid',
             errorSource: err.result?.errorSource === TaskErrorSource.USER ? 'user' : 'framework',
           });
-          return err.result;
+          return {
+            ...err.result,
+            ...(executedSpecVersion !== undefined ? { specVersion: executedSpecVersion } : {}),
+          };
         }
 
         // secrets (and config) can be undefined for connectors without them, so read via the null-safe helper
