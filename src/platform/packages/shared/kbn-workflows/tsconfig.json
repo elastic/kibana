@@ -11,6 +11,9 @@
     "@kbn/es-query",
     "@kbn/utility-types",
     "@kbn/core",
-    "@kbn/repo-info"  ],
+    "@kbn/repo-info",
+    "@kbn/crypto",
+    "@kbn/std"
+  ],
   "exclude": ["target/**/*"]
 }
