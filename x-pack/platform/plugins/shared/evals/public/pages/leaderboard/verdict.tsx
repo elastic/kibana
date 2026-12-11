@@ -15,10 +15,11 @@ const list = (items: string[]) => joinList(items, i18n.LIST_SEPARATOR, i18n.LIST
 
 export const LeaderboardVerdict: React.FC<{
   suites: string[];
+  unrankedSuites: string[];
   models: LeaderboardModel[];
   methodologyHref: string;
   onShowMethodology: () => void;
-}> = ({ suites, models, methodologyHref, onShowMethodology }) => {
+}> = ({ suites, unrankedSuites, models, methodologyHref, onShowMethodology }) => {
   const [topTier = [], nextTier] = groupByTier(models);
   const notRanked = models
     .filter(({ status }) => status === 'provisional')
@@ -46,6 +47,13 @@ export const LeaderboardVerdict: React.FC<{
           <p>
             <EuiText size="s" color="subdued" component="span">
               {i18n.getNotEnoughData(notRanked.length, list(notRanked))}
+            </EuiText>
+          </p>
+        )}
+        {unrankedSuites.length > 0 && (
+          <p>
+            <EuiText size="s" color="subdued" component="span">
+              {i18n.getUnrankedSuites(unrankedSuites.length, list(unrankedSuites))}
             </EuiText>
           </p>
         )}

@@ -81,8 +81,14 @@ export const LeaderboardPage: React.FC = () => {
   });
 
   const models = useMemo(() => data?.models ?? [], [data?.models]);
+  const evaluators = useMemo(() => data?.evaluators ?? [], [data?.evaluators]);
   const rankedCount = models.filter(({ status }) => status === 'ranked').length;
-  const breakdown = resolveBreakdown(selectedSuites, breakdownChoice);
+  const rankedSuites = useMemo(
+    () => selectedSuites.filter((suiteId) => evaluators.some((e) => e.suiteId === suiteId)),
+    [evaluators, selectedSuites]
+  );
+  const unrankedSuites = selectedSuites.filter((suiteId) => !rankedSuites.includes(suiteId));
+  const breakdown = resolveBreakdown(rankedSuites, breakdownChoice);
 
   const renderRankings = () => {
     if (error) {
@@ -128,7 +134,8 @@ export const LeaderboardPage: React.FC = () => {
           />
         ) : (
           <LeaderboardVerdict
-            suites={selectedSuites}
+            suites={rankedSuites}
+            unrankedSuites={unrankedSuites}
             models={models}
             methodologyHref={methodologyHref}
             onShowMethodology={() => setMethodology(true)}
@@ -137,8 +144,8 @@ export const LeaderboardPage: React.FC = () => {
         <EuiSpacer size="m" />
         <LeaderboardScorecard
           models={models}
-          evaluators={data?.evaluators ?? []}
-          suites={selectedSuites}
+          evaluators={evaluators}
+          suites={rankedSuites}
           breakdown={breakdown}
           onBreakdownChange={setBreakdownChoice}
           isLoading={isFetching}
