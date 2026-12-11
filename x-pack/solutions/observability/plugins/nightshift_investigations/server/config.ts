@@ -66,8 +66,8 @@ const intentRouterConfigSchema = schema.object({
   vector: schema.object({
     inference_id: schema.string({ defaultValue: '.jina-embeddings-v5-text-small' }),
     k: schema.number({ defaultValue: 10, min: 1, max: 50 }),
-    min_score: schema.number({ defaultValue: 0.75, min: 0, max: 1 }),
-    min_margin: schema.number({ defaultValue: 0.2, min: 0, max: 1 }),
+    min_score: schema.number({ defaultValue: 0.78, min: 0, max: 1 }),
+    min_margin: schema.number({ defaultValue: 0.6, min: 0, max: 1 }),
   }),
   // The model comes from the `intentRouting` Nightshift model step. Its threshold only applies
   // when another decider follows it.

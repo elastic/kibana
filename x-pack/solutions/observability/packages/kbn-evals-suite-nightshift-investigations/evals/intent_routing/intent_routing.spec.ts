@@ -11,14 +11,14 @@ import { evaluate } from '../../src/evaluate';
 import { readIntentRoutingDataset, readStrategyVariants } from './datasets';
 import type { VariantSummary } from './evaluators';
 import { intentRoutingEvaluators, summarizeVariant } from './evaluators';
-import { runIntentRouting } from './task';
+import { runIntentRouting, waitForVectorExamples } from './task';
 import type { IntentRoutingExample, IntentRoutingTaskOutput } from './types';
 
 const suiteTags = [...tags.stateful.classic, ...tags.serverless.observability.complete];
 
 /**
  * Classifies labeled Slack mentions through the intent router's classify route once per strategy
- * variant (each decider alone, each pair, all three), and scores accuracy, investigation precision
+ * variant (each decider alone, and vector then llm), and scores accuracy, investigation precision
  * and recall, which stage decided, latency and chat-model cost. The comparison sets the default
  * strategy order and thresholds.
  *
@@ -37,8 +37,12 @@ evaluate.describe('Nightshift Slack intent router', { tag: suiteTags }, () => {
       );
       const summaries: VariantSummary[] = [];
       const failures: Array<{ strategies: string; caseId: string; error: string }> = [];
+      const variants = readStrategyVariants();
+      if (variants.some((strategies) => strategies.includes('vector'))) {
+        await waitForVectorExamples({ fetch });
+      }
 
-      for (const strategies of readStrategyVariants()) {
+      for (const strategies of variants) {
         const [experiment] = await executorClient.runExperiment(
           {
             name: `Nightshift intent routing (${strategies.join('+')})`,

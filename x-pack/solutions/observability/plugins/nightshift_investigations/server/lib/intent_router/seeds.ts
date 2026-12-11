@@ -31,7 +31,7 @@ const ASK_SEEDS = [
   'what does the "degraded" health status mean on a data stream?',
   'how do I filter logs by trace id in Discover?',
   'what version of the agent is the frontend service using?',
-  'can you summarize what this rule checks for?',
+  'can you walk me through the conditions of this alert rule?',
   'how do I create an SLO based on a custom KQL query?',
   'what are knowledge indicators in Nightshift?',
   'show me how to group errors by message in ES|QL',
@@ -50,7 +50,7 @@ const ASK_SEEDS = [
   'how do I convert this KQL filter to ES|QL?',
   'what does the anomaly score in ML jobs represent?',
   'is the billing service healthy right now?',
-  'how many errors did the notification service log in the last 24 hours?',
+  'how many warnings has the notification service logged since Monday?',
   'what is the current CPU usage on the ingest nodes?',
   'did the webhook delivery alert fire this week?',
   'what is the memory usage of the catalog service today?',
@@ -59,7 +59,7 @@ const ASK_SEEDS = [
   'is the session store replicating normally?',
   'how long do queries to the geo-lookup service usually take?',
   'were any deploys rolled out to the profile service today?',
-  'what is the cache hit ratio on the CDN this week?',
+  'how much bandwidth did the CDN serve this week?',
   'why do we keep traces for only 7 days?',
 ] as const;
 
@@ -109,7 +109,7 @@ const INVESTIGATE_SEEDS = [
   'session store replication is lagging behind, figure out why',
   'geo-lookup queries got much slower today, why?',
   'the profile service broke right after the deploy this morning, investigate',
-  'the CDN cache hit ratio collapsed this morning, look into what happened',
+  'CDN bandwidth tripled overnight, find out what is driving it',
   'why are traces older than an hour missing from the feature flag service?',
 ] as const;
 
