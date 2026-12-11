@@ -1346,7 +1346,7 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
       summary: `Install a package by upload`,
       description: `Install a package by uploading a .zip or .tar.gz archive (max 100MB).
 
-Fleet writes the assets of an uploaded package with its own internal user, so the caller needs the privileges to write the assets the archive contains. They are checked in a preflight authorization before the package is installed. Kibana privileges are checked in every space the package will be installed into, and the check also covers the assets of a previous installation that an upgrade replaces.
+Fleet installs the assets of an uploaded package on the caller's behalf, so the caller needs the privileges to write every asset the archive contains. Fleet checks these privileges before it installs anything. Kibana privileges are checked in every space the package will be installed into, and the check also covers the assets of a previous installation that an upgrade replaces.
 
 The following asset types require the corresponding privilege:
 
@@ -1354,9 +1354,9 @@ The following asset types require the corresponding privilege:
 - \`security_rule\` with type \`machine_learning\`: \`rules-all\` and \`ml:canCreateJob\`
 - \`security_ai_prompt\`: the \`elasticAssistant\` Kibana API privilege
 - \`ml_module\`: the \`ml:canCreateJob\` Kibana API privilege
-- Any other Kibana asset, such as dashboards, visualizations, data views, tags and osquery objects: write access to its saved object type
 - \`ilm_policy\`: the \`manage_ilm\` cluster privilege
 - \`ml_model\`: the \`manage_ml\` cluster privilege
+- Any other Kibana asset, such as dashboards, visualizations, data views, tags, and osquery objects: write access to its saved object type, which the feature's All privilege grants (for example, Dashboard: All)
 
 If any required privilege is missing, the request returns 403, the response lists the missing privileges, and no assets are written. To learn more, refer to [Upload an integration to Kibana](https://www.elastic.co/docs/extend/integrations/upload-new-integration).`,
     })
