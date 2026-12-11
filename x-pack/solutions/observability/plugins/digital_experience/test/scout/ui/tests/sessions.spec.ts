@@ -69,14 +69,22 @@ test.describe('Digital Experience sessions', { tag: DIGITAL_EXPERIENCE_TAGS }, (
       await digitalExperience.sessionsKpi('jsErrors').click();
 
       await expect(digitalExperience.sessionsTable.rows).toHaveCount(SESSIONS_WITH_JS_ERRORS);
-      await expect(digitalExperience.sessionsKpi('jsErrors')).toHaveAttribute(
-        'aria-pressed',
-        'true'
-      );
-      // The tiles keep counting all the sessions, so another one can be picked.
+      await expect(digitalExperience.sessionsKpi('jsErrors').getByRole('checkbox')).toBeChecked();
       await expect(digitalExperience.sessionsKpi('total')).toContainText(String(SESSION_COUNT));
       await expect(page).toHaveURL(/withJsErrors=true/);
       await expect(page).not.toHaveURL(/page=/);
+    });
+
+    await test.step('combines issues and restores both selections on reload', async () => {
+      await digitalExperience.sessionsKpi('failedRequests').click();
+      await expect(digitalExperience.sessionsTable.rows).toHaveCount(1);
+      await expect(digitalExperience.sessionRow(DETAILED_SESSION.id)).toBeVisible();
+      await page.reload();
+      await expect(digitalExperience.sessionsKpi('jsErrors').getByRole('checkbox')).toBeChecked();
+      await expect(
+        digitalExperience.sessionsKpi('failedRequests').getByRole('checkbox')
+      ).toBeChecked();
+      await expect(digitalExperience.sessionsTable.rows).toHaveCount(1);
     });
 
     await test.step('narrows to a browser', async () => {
@@ -99,38 +107,43 @@ test.describe('Digital Experience sessions', { tag: DIGITAL_EXPERIENCE_TAGS }, (
     });
   });
 
-  test('counts the frustrated sessions, and keeps only them with the Frustrated tile', async ({
+  test('filters sessions by frustration signals', async ({
     page,
     pageObjects: { digitalExperience },
   }) => {
     await digitalExperience.gotoSessions(SESSIONS_APP, { perPage: '10' }, SESSIONS_TIME_RANGE);
 
-    // The count and its share of the sessions run together in the text, so the count is not exact.
-    await expect(digitalExperience.sessionsKpi('frustration')).toContainText(/Frustrated\s*[1-9]/);
+    const tile = digitalExperience.sessionsKpi('frustration');
+    await expect(tile.getByTestId('digitalExperienceSessionsKpiValue-frustration')).toHaveText('1');
     await expect(digitalExperience.sessionsKpi('total')).toContainText(String(SESSION_COUNT));
 
-    await digitalExperience.sessionsKpi('frustration').click();
+    await tile.getByTestId('digitalExperienceSessionsFrustrationHint').click();
+    await expect(tile.getByRole('checkbox')).not.toBeChecked();
+    await tile.click();
 
     await expect(digitalExperience.sessionsTable.rows).toHaveCount(1);
     await expect(digitalExperience.sessionRow(FRUSTRATED_SESSION.id)).toBeVisible();
     await expect(page).toHaveURL(/withFrustration=true/);
 
-    // The tile again goes back to all the sessions.
-    await digitalExperience.sessionsKpi('frustration').click();
+    await tile.click();
     await expect(digitalExperience.sessionsTable.rows).toHaveCount(10);
     await expect(page).not.toHaveURL(/withFrustration=/);
   });
 
-  test('draws the sessions over time, following the selected tile', async ({
+  test('draws a non-empty chart and highlights the selected issues', async ({
     pageObjects: { digitalExperience },
   }) => {
     await digitalExperience.gotoSessions(SESSIONS_APP, {}, SESSIONS_TIME_RANGE);
 
-    await expect(digitalExperience.sessionsChart).toContainText('With issues');
+    const chart = digitalExperience.sessionsChart;
+    await expect(chart).toContainText('With JS errors or failed requests');
+    await expect(chart.getByRole('figure')).toBeAttached();
 
     await digitalExperience.sessionsKpi('jsErrors').click();
 
-    await expect(digitalExperience.sessionsChart).toContainText('With JS errors');
+    await expect(chart).not.toContainText('or failed requests');
+    await expect(chart).toContainText('With JS errors');
+    await expect(chart.getByRole('figure')).toBeAttached();
   });
 
   test('marks the journey step where a JS error happened', async ({

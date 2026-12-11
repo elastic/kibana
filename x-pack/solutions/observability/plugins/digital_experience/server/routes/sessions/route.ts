@@ -55,6 +55,7 @@ import {
   type SessionsPlatform,
 } from '../../services/sessions/sessions_platforms';
 import { getSessionsStatusResponse } from '../../services/sessions/sessions_status';
+import { comparisonFrom } from '../../services/sessions/summaries_reach';
 import { MAX_ENVIRONMENT_LENGTH } from '../../lib/constants';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
 import { describeError } from '../../lib/helpers/errors';
@@ -69,6 +70,7 @@ import {
   searchesCluster,
 } from '../../../common/indices';
 import { getIndices } from '../../lib/helpers/get_indices';
+import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 import { getSession, getSessionVisitMatches, getSessionVisits } from './get_session';
 import { getSessionsHistogram, listSessions } from './list_sessions';
 import { InvalidReplayCursorError, getSessionReplayEvents } from './session_replay';
@@ -564,14 +566,26 @@ const listRoute = createDigitalExperienceServerRoute({
       ),
     })
   ),
-  handler: async ({ context, params, logger }): Promise<SessionListResponse> => {
+  handler: async ({
+    context,
+    params,
+    logger,
+    getSessionsServices,
+  }): Promise<SessionListResponse> => {
     const { elasticsearch } = await context.core;
     const indices = await getIndices(context.core, logger);
     const { sortField, sortDirection, page, perPage, ...filterQuery } = params.query;
     try {
+      const reach = await getSummariesReachFor({ indices, getSessionsServices, logger });
+      // For short ranges even normal lag can leave part of the previous period unsummarized.
+      const summariesFrom =
+        reach && Date.parse(filterQuery.start) <= reach.until
+          ? comparisonFrom(reach, Date.parse(filterQuery.end))
+          : null;
       return await listSessions(elasticsearch.client.asCurrentUser, {
         ...filterParamsOf(filterQuery),
         indices,
+        summariesFrom,
         serviceName: params.path.serviceName,
         sortField,
         sortDirection,

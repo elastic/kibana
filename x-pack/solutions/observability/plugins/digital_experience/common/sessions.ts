@@ -231,10 +231,7 @@ export const SESSIONS_JOURNEY_SIZE = 10;
  * URLs that differ only in their query or hash collapse into one page.
  */
 export const SESSIONS_JOURNEY_URL_CANDIDATES = 3 * SESSIONS_JOURNEY_SIZE;
-/**
- * Latest times of a session's JS errors and of its failed requests, and first-view times of its
- * pages, kept to mark the journey steps where problems happened.
- */
+/** Latest timestamps per issue type retained for attribution to page visits. */
 export const SESSIONS_ISSUE_TIMES = 20;
 /** Frustrated element selectors and page paths kept per session, the ones with the most signals. */
 export const SESSIONS_FRUSTRATION_VALUES = 20;
@@ -534,7 +531,7 @@ export interface SessionsHistogramBucket {
   /** Start of the bucket, in milliseconds since the epoch. */
   timestamp: number;
   sessions: number;
-  /** The sessions that have the issue the chart follows. */
+  /** Sessions matching all selected issues, or JS errors or failed requests by default. */
   withIssues: number;
 }
 

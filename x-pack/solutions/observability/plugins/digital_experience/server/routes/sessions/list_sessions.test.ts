@@ -347,16 +347,20 @@ describe('buildListSessionsRequest', () => {
 
 describe('buildPreviousKpisRequest', () => {
   it('counts the same sessions over the period before the range, as long as it', () => {
-    expect(previousPeriodOf(baseParams)).toEqual({
+    const period = previousPeriodOf(baseParams);
+    expect(period).toEqual({
       start: '2026-10-19T00:00:00.000Z',
       end: '2026-10-20T00:00:00.000Z',
     });
-    const request = buildPreviousKpisRequest({
-      ...baseParams,
-      query: 'cart',
-      facets: { browsers: 'Chrome' },
-      filters: { withJsErrors: true, withReplay: true },
-    });
+    const request = buildPreviousKpisRequest(
+      {
+        ...baseParams,
+        query: 'cart',
+        facets: { browsers: 'Chrome' },
+        filters: { withJsErrors: true, withReplay: true },
+      },
+      period
+    );
     expect(request.size).toBe(0);
     expect(request.query).toEqual({
       bool: {
@@ -389,7 +393,7 @@ describe('buildPreviousKpisRequest', () => {
 describe('buildSessionsHistogramRequest', () => {
   const { sortField, sortDirection, page, perPage, ...histogramParams } = baseParams;
 
-  it('buckets the sessions by start time and counts those with any issue', () => {
+  it('highlights errors and failed requests, but not frustration alone, by default', () => {
     const request = buildSessionsHistogramRequest(histogramParams);
     expect(request.size).toBe(0);
     expect(request.aggs?.sessions_over_time).toEqual({
@@ -398,8 +402,6 @@ describe('buildSessionsHistogramRequest', () => {
         fixed_interval: `${30 * 60_000}ms`,
         min_doc_count: 0,
         extended_bounds: { min: Date.parse(baseParams.start), max: Date.parse(baseParams.end) },
-        // A session that started before the range has no bucket before it, and the bucket that
-        // holds the end of the range stays.
         hard_bounds: {
           min: Date.parse(baseParams.start),
           max: Date.parse(baseParams.end) + 30 * 60_000,
@@ -412,7 +414,6 @@ describe('buildSessionsHistogramRequest', () => {
               should: [
                 { range: { js_error_count: { gte: 1 } } },
                 { range: { http_failed_request_count: { gte: 1 } } },
-                { range: { frustration_count: { gte: 1 } } },
               ],
               minimum_should_match: 1,
             },
@@ -422,10 +423,24 @@ describe('buildSessionsHistogramRequest', () => {
     });
   });
 
-  it('keeps every session in the chart, and counts as issues the ones of the selected tile', () => {
+  it('counts earlier starts only up to the first bucket boundary', () => {
     const request = buildSessionsHistogramRequest({
       ...histogramParams,
-      filters: { withFrustration: true, withReplay: true },
+      start: '2026-10-20T10:00:21.000Z',
+      end: '2026-10-20T10:15:21.000Z',
+    });
+    const first = Date.parse('2026-10-20T10:00:00.000Z');
+    expect(request.aggs?.sessions_over_time.date_histogram?.hard_bounds?.min).toBe(first);
+    expect(request.aggs?.already_active).toEqual({
+      filter: { range: { start_time: { lt: first } } },
+      aggs: request.aggs?.sessions_over_time.aggs,
+    });
+  });
+
+  it('keeps every session in the chart and highlights the intersection of selected issues', () => {
+    const request = buildSessionsHistogramRequest({
+      ...histogramParams,
+      filters: { withJsErrors: true, withFrustration: true, withReplay: true },
     });
     expect(request.query).toEqual({
       bool: {
@@ -437,7 +452,14 @@ describe('buildSessionsHistogramRequest', () => {
       },
     });
     expect(request.aggs?.sessions_over_time.aggs?.with_issues).toEqual({
-      filter: { bool: { filter: [{ range: { frustration_count: { gte: 1 } } }] } },
+      filter: {
+        bool: {
+          filter: [
+            { range: { js_error_count: { gte: 1 } } },
+            { range: { frustration_count: { gte: 1 } } },
+          ],
+        },
+      },
     });
   });
 
@@ -453,10 +475,11 @@ describe('buildSessionsHistogramRequest', () => {
     expect(histogramIntervalOf(range(5 * 365 * 24 * 60))).toBe(24 * 3_600_000);
   });
 
-  it('returns the buckets with their sessions and those with issues', async () => {
+  it('adds sessions already active to the first bucket only, including their issue count', async () => {
     const client = elasticsearchServiceMock.createElasticsearchClient();
     client.search.mockResolvedValue({
       aggregations: {
+        already_active: { doc_count: 3, with_issues: { doc_count: 2 } },
         sessions_over_time: {
           buckets: [
             { key: 1_000, doc_count: 4, with_issues: { doc_count: 1 } },
@@ -469,7 +492,7 @@ describe('buildSessionsHistogramRequest', () => {
     expect(await getSessionsHistogram(client, histogramParams)).toEqual({
       intervalMs: 30 * 60_000,
       buckets: [
-        { timestamp: 1_000, sessions: 4, withIssues: 1 },
+        { timestamp: 1_000, sessions: 7, withIssues: 3 },
         { timestamp: 2_000, sessions: 0, withIssues: 0 },
       ],
     });
@@ -720,27 +743,45 @@ describe('parseListSessionsResponse', () => {
 });
 
 describe('listSessions', () => {
-  it('searches the sessions as the given client', async () => {
+  const period = previousPeriodOf(baseParams);
+  const summariesFrom = Date.parse(period.start);
+
+  it('compares when summaries reach the exact start of the previous period', async () => {
     const client = elasticsearchServiceMock.createElasticsearchClient();
     client.search.mockResolvedValue(
       searchResponse({ hits: { total: { value: 1, relation: 'eq' }, hits: [] } })
     );
 
-    const response = await listSessions(client, baseParams);
+    const response = await listSessions(client, { ...baseParams, summariesFrom });
 
     expect(client.search).toHaveBeenCalledWith(buildListSessionsRequest(baseParams));
-    expect(client.search).toHaveBeenCalledWith(buildPreviousKpisRequest(baseParams));
+    expect(client.search).toHaveBeenCalledWith(buildPreviousKpisRequest(baseParams, period));
     expect(response.total).toBe(1);
   });
+
+  it.each([null, summariesFrom + 1])(
+    'skips the previous search when its coverage is unknown or partial (summaries from %s)',
+    async (from) => {
+      const client = elasticsearchServiceMock.createElasticsearchClient();
+      client.search.mockResolvedValue(searchResponse({ hits: { total: 2, hits: [] } }));
+
+      const response = await listSessions(client, { ...baseParams, summariesFrom: from });
+
+      expect(client.search).toHaveBeenCalledTimes(1);
+      expect(client.search).toHaveBeenCalledWith(buildListSessionsRequest(baseParams));
+      expect(response.total).toBe(2);
+      expect(response.kpis.previous).toBeNull();
+    }
+  );
 
   it('compares to the previous period on every page, as paging does not change the tiles', async () => {
     const client = elasticsearchServiceMock.createElasticsearchClient();
     client.search.mockResolvedValue(searchResponse({ hits: { total: 0, hits: [] } }));
 
-    const response = await listSessions(client, { ...baseParams, page: 1 });
+    const response = await listSessions(client, { ...baseParams, page: 1, summariesFrom });
 
     expect(client.search).toHaveBeenCalledWith(
-      buildPreviousKpisRequest({ ...baseParams, page: 1 })
+      buildPreviousKpisRequest({ ...baseParams, page: 1 }, period)
     );
     expect(response.kpis.previous).toEqual(expect.objectContaining({ totalSessions: 0 }));
   });

@@ -191,10 +191,7 @@ const listedFilter = (
   bool: { filter: [...sessionFilters(filters, options), ...facetFilters(facets, exclude)] },
 });
 
-/**
- * The sessions the KPI tiles count: those the list's search and filters keep, but for the issue
- * filters, so that a tile keeps showing what selecting each of the others would list.
- */
+/** Keep the same denominator as issue filters are combined. */
 const unselectedFilter = (params: Pick<ListSessionsParams, 'facets' | 'filters'>) =>
   listedFilter(params, undefined, { withIssues: false });
 
@@ -262,7 +259,10 @@ export const previousPeriodOf = ({
   };
 };
 
-export const buildPreviousKpisRequest = (params: ListSessionsParams): SearchRequest => ({
+export const buildPreviousKpisRequest = (
+  params: ListSessionsParams,
+  period: Pick<ListSessionsParams, 'start' | 'end'>
+): SearchRequest => ({
   index: params.indices.browserSessions,
   ignore_unavailable: true,
   allow_no_indices: true,
@@ -271,7 +271,7 @@ export const buildPreviousKpisRequest = (params: ListSessionsParams): SearchRequ
   query: {
     bool: {
       filter: [
-        ...sessionScopeFilters({ ...params, ...previousPeriodOf(params) }),
+        ...sessionScopeFilters({ ...params, ...period }),
         ...searchFilter(params.query),
         unselectedFilter(params),
       ],
@@ -392,11 +392,15 @@ export const parseListSessionsResponse = (
 
 export const listSessions = async (
   client: ElasticsearchClient,
-  params: ListSessionsParams
+  params: ListSessionsParams & { summariesFrom: number | null }
 ): Promise<SessionListResponse> => {
+  const period = previousPeriodOf(params);
+  const compare = params.summariesFrom !== null && Date.parse(period.start) >= params.summariesFrom;
   const [response, previous] = await Promise.all([
     client.search<StoredSessionDocument, ListSessionsAggs>(buildListSessionsRequest(params)),
-    client.search<StoredSessionDocument, KpiAggs>(buildPreviousKpisRequest(params)),
+    compare
+      ? client.search<StoredSessionDocument, KpiAggs>(buildPreviousKpisRequest(params, period))
+      : undefined,
   ]);
   return parseListSessionsResponse(response, params, previous);
 };
@@ -435,14 +439,21 @@ export type SessionsHistogramParams = Omit<
   'sortField' | 'sortDirection' | 'page' | 'perPage'
 >;
 
-/**
- * The chart's sessions by start time. It counts the sessions the list's search and filters keep,
- * but for the issue filters: those mark the bars' share with issues instead (any of the three
- * signals when none is selected), so the bars still show the sessions around them.
- */
+/** Highlight the selected intersection, or technical failures when no issue is selected. */
 export const buildSessionsHistogramRequest = (params: SessionsHistogramParams): SearchRequest => {
-  const { filters } = params;
-  const selected = issueFilters(filters);
+  const selected = issueFilters(params.filters);
+  const interval = histogramIntervalOf(params);
+  const firstBucket = Math.floor(Date.parse(params.start) / interval) * interval;
+  const end = Date.parse(params.end);
+  const aggs = {
+    with_issues: {
+      filter: {
+        bool: selected.length
+          ? { filter: selected }
+          : { should: [WITH_JS_ERRORS, WITH_FAILED_REQUESTS], minimum_should_match: 1 },
+      },
+    },
+  };
   return {
     index: params.indices.browserSessions,
     ignore_unavailable: true,
@@ -459,40 +470,33 @@ export const buildSessionsHistogramRequest = (params: SessionsHistogramParams): 
       },
     },
     aggs: {
+      // Count sessions already active before the first bucket without generating earlier buckets.
+      already_active: {
+        filter: { range: { start_time: { lt: firstBucket } } },
+        aggs,
+      },
       sessions_over_time: {
         date_histogram: {
           field: 'start_time',
-          fixed_interval: `${histogramIntervalOf(params)}ms`,
+          fixed_interval: `${interval}ms`,
           min_doc_count: 0,
-          extended_bounds: { min: Date.parse(params.start), max: Date.parse(params.end) },
-          // A session that started before the range is in it, but its bucket is not. The upper
-          // bound is a bucket's start, so the one that holds the end of the range stays.
-          hard_bounds: {
-            min: Date.parse(params.start),
-            max: Date.parse(params.end) + histogramIntervalOf(params),
-          },
+          extended_bounds: { min: firstBucket, max: end },
+          hard_bounds: { min: firstBucket, max: end + interval },
         },
-        aggs: {
-          with_issues: {
-            filter:
-              selected.length > 0
-                ? { bool: { filter: selected } }
-                : {
-                    bool: {
-                      should: [WITH_JS_ERRORS, WITH_FAILED_REQUESTS, WITH_FRUSTRATION],
-                      minimum_should_match: 1,
-                    },
-                  },
-          },
-        },
+        aggs,
       },
     },
   };
 };
 
+interface HistogramCounts extends DocCount {
+  with_issues: DocCount;
+}
+
 interface HistogramAggs {
+  already_active: HistogramCounts;
   sessions_over_time: {
-    buckets: Array<{ key: number; doc_count: number; with_issues: DocCount }>;
+    buckets: Array<HistogramCounts & { key: number }>;
   };
 }
 
@@ -503,12 +507,14 @@ export const getSessionsHistogram = async (
   const response = await client.search<StoredSessionDocument, HistogramAggs>(
     buildSessionsHistogramRequest(params)
   );
+  const active = response.aggregations?.already_active;
   return {
     intervalMs: histogramIntervalOf(params),
-    buckets: (response.aggregations?.sessions_over_time.buckets ?? []).map((bucket) => ({
+    buckets: (response.aggregations?.sessions_over_time.buckets ?? []).map((bucket, index) => ({
       timestamp: bucket.key,
-      sessions: bucket.doc_count,
-      withIssues: bucket.with_issues.doc_count,
+      sessions: bucket.doc_count + (index === 0 && active ? active.doc_count : 0),
+      withIssues:
+        bucket.with_issues.doc_count + (index === 0 && active ? active.with_issues.doc_count : 0),
     })),
   };
 };

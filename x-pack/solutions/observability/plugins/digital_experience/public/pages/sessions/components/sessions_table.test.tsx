@@ -80,7 +80,7 @@ const renderTable = (
       isLoading={false}
       noItemsMessage="No sessions"
       formatters={formatters}
-      sessionHref={(sessionId) => `/sessions/${sessionId}`}
+      sessionHref={(sessionId, focus) => `/sessions/${sessionId}${focus ? `?focus=${focus}` : ''}`}
       visibleColumns={visibleColumns}
       onOpenSession={onOpenSession}
       onVisibleColumnsChange={jest.fn()}
@@ -234,13 +234,27 @@ describe('SessionsTable rows', () => {
     expect(screen.getByTestId('digitalExperienceSessionFailedRequests')).toBeInTheDocument();
   });
 
-  it('offers the replay as an icon of a session that has one', () => {
+  it('puts the play link in the Replay column by default', () => {
     renderTable({}, { sessions: [{ ...SESSION, hasReplay: true }] });
 
-    expect(screen.getByTestId('digitalExperienceSessionPlayReplay')).toHaveAttribute(
-      'href',
-      '/sessions/session-1'
+    const replayIndex = screen
+      .getAllByRole('columnheader')
+      .indexOf(screen.getByRole('columnheader', { name: 'Replay' }));
+    const link = screen.getByTestId('digitalExperienceSessionPlayReplay');
+    expect(screen.getAllByRole('cell')[replayIndex]).toContainElement(link);
+    expect(link).toHaveAttribute('href', '/sessions/session-1?focus=replay');
+    fireEvent.click(link);
+    expect(onOpenSession).not.toHaveBeenCalled();
+  });
+
+  it('respects a hidden Replay column even when Issues is visible', () => {
+    renderTable(
+      {},
+      { visibleColumns: new Set(['issues']), sessions: [{ ...SESSION, hasReplay: true }] }
     );
+
+    expect(screen.queryByRole('columnheader', { name: 'Replay' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceSessionPlayReplay')).not.toBeInTheDocument();
   });
 
   it('keeps the column selector in the last header cell, and says how many columns show', () => {
@@ -257,52 +271,34 @@ describe('SessionsTable rows', () => {
     );
   });
 
-  it('shows the time and the issues by default, and the rest on request', () => {
-    expect([...DEFAULT_COLUMNS]).toEqual(['duration', 'issues']);
+  it('shows time, issues and replay by default, and the rest on request', () => {
+    expect([...DEFAULT_COLUMNS]).toEqual(['duration', 'issues', 'replay']);
   });
 });
 
-describe('SessionsTable Has replay column', () => {
-  const replayCell = (user: string): HTMLElement => {
-    const row = screen.getByText(user).closest('tr');
-    if (!row) {
-      throw new Error(`No row for ${user}`);
-    }
-    const cells = within(row).getAllByRole('cell');
-    // The last cell is the column selector's.
-    return cells[cells.length - 2];
-  };
-
-  it('tells a session with a recording from one without, and leaves a summary that predates the field empty', () => {
-    render(
-      <SessionsTable
-        sessions={[
-          { ...SESSION, user: 'with-replay', hasReplay: true },
-          { ...SESSION, user: 'without-replay', hasReplay: false },
-          { ...SESSION, user: 'unknown-replay', hasReplay: null },
-        ]}
-        total={3}
-        state={sessionsListStateOf({})}
-        isLoading={false}
-        noItemsMessage="No sessions"
-        formatters={formatters}
-        sessionHref={(sessionId) => `/sessions/${sessionId}`}
-        visibleColumns={new Set(['replay'] as const)}
-        onOpenSession={onOpenSession}
-        onVisibleColumnsChange={jest.fn()}
-        onChange={onChange}
-      />,
+describe('SessionsTable Replay column', () => {
+  it('distinguishes recorded, unrecorded and unknown sessions even when Issues is hidden', () => {
+    renderTable(
+      {},
       {
-        wrapper: ({ children }) => (
-          <I18nProvider>
-            <EuiProvider>{children}</EuiProvider>
-          </I18nProvider>
-        ),
+        visibleColumns: new Set(['replay']),
+        sessions: [
+          { ...SESSION, sessionId: 'with-replay', hasReplay: true },
+          { ...SESSION, sessionId: 'without-replay', hasReplay: false },
+          { ...SESSION, sessionId: 'unknown-replay', hasReplay: null },
+        ],
       }
     );
 
-    expect(replayCell('with-replay')).toHaveTextContent('Yes');
-    expect(replayCell('without-replay')).toHaveTextContent('No');
-    expect(replayCell('unknown-replay')).not.toHaveTextContent(/Yes|No/);
+    expect(screen.getByTestId('digitalExperienceSessionPlayReplay')).toHaveAttribute(
+      'href',
+      '/sessions/with-replay?focus=replay'
+    );
+    expect(screen.getByTestId('digitalExperienceSessionRow-without-replay')).toHaveTextContent(
+      'No'
+    );
+    expect(screen.getByTestId('digitalExperienceSessionRow-unknown-replay')).not.toHaveTextContent(
+      /Yes|No/
+    );
   });
 });

@@ -9,6 +9,7 @@ import { SESSION_ATTRIBUTE_FIELDS } from '../../../common/session_attribute_fiel
 import {
   SESSIONS_FRUSTRATION_URL_CANDIDATES,
   SESSIONS_FRUSTRATION_VALUES,
+  SESSIONS_JOURNEY_URL_CANDIDATES,
 } from '../../../common/sessions';
 import { FULL_HASH_RANGE, HASH_SPACE } from './hash_ranges';
 import {
@@ -162,6 +163,23 @@ describe('sessionSummaryQuery', () => {
     expect(query).toMatch(
       /BY service, session\n\| EVAL [^|]+\n\| EVAL [^|]+\n\| DROP raw_\*\n\| LIMIT 10000$/
     );
+  });
+
+  it('keeps the latest visits, including repeats, in timestamp order apart from the distinct journey', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+
+    expect(query).toContain(
+      '(WHERE event_name IN ("browser.navigation") AND attributes.url.full IS NOT NULL'
+    );
+    expect(query).toContain(
+      `visit_urls = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc", attributes.url.full)`
+    );
+    expect(query).toContain(
+      `visit_starts = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc")`
+    );
+    expect(query).toContain('visit_urls = LAST(visit_urls, visit_count)');
+    expect(query).toContain('visit_starts = LAST(visit_starts, visit_count)');
+    expect(query).toContain('visit_count = MAX(visit_count)');
   });
 
   it('counts a page load once, from its navigation log rather than also its documentLoad span', () => {

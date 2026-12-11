@@ -879,10 +879,9 @@ describe('SessionsTab', () => {
     ).toEqual(['/', '/products', '/cart']);
 
     expect(screen.getByTestId('digitalExperienceSessionsKpiValue-total')).toHaveTextContent('10');
-    // The tile of the sessions shown is the selected one.
-    expect(screen.getByTestId('digitalExperienceSessionsKpi-total')).toHaveAttribute(
-      'aria-pressed',
-      'true'
+    expect(screen.getByRole('checkbox', { name: 'With JS errors' })).not.toBeChecked();
+    expect(screen.getByTestId('digitalExperienceSessionsChartLegend')).toHaveTextContent(
+      'With JS errors or failed requests'
     );
     expect(screen.getByTestId('digitalExperienceSessionsKpi-jsErrors')).toHaveTextContent('440%');
     expect(screen.getByTestId('digitalExperienceSessionsKpi-failedRequests')).toHaveTextContent(
@@ -917,16 +916,16 @@ describe('SessionsTab', () => {
 
     expect(
       await screen.findByTestId('digitalExperienceSessionsTileChange-total')
-    ).toHaveTextContent('25% vs prev');
+    ).toHaveTextContent('+25% vs prev');
     // Shares are 20% against 10%, 5% against 7.5%, 30% against 37.5%.
     expect(screen.getByTestId('digitalExperienceSessionsTileChange-jsErrors')).toHaveTextContent(
-      '10 pts'
+      '+10 pts'
     );
     expect(
       screen.getByTestId('digitalExperienceSessionsTileChange-failedRequests')
-    ).toHaveTextContent('2.5 pts');
+    ).toHaveTextContent('-2.5 pts');
     expect(screen.getByTestId('digitalExperienceSessionsTileChange-frustration')).toHaveTextContent(
-      '7.5 pts'
+      '-7.5 pts'
     );
   });
 
@@ -999,6 +998,12 @@ describe('SessionsTab', () => {
     });
 
     await screen.findByTestId('digitalExperienceSessionRow-session-1');
+    expect(screen.getByRole('checkbox', { name: 'With JS errors' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'With failed requests' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'With frustration signals' })).toBeChecked();
+    expect(screen.getByTestId('digitalExperienceSessionsChartLegend')).toHaveTextContent(
+      'With JS errors, failed requests, and frustration signals'
+    );
     expect(listRequests()[0]).toEqual({
       signal: expect.any(AbortSignal),
       params: {
@@ -1049,38 +1054,33 @@ describe('SessionsTab', () => {
     respondWith();
     const history = renderTab({ search: '&page=3' });
 
-    // A tile lists the sessions it counts, and is the only one that does.
-    fireEvent.click(await screen.findByTestId('digitalExperienceSessionsKpi-jsErrors'));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'With JS errors' }));
     expect(searchParams(history)).toEqual(
       expect.objectContaining({ withJsErrors: 'true', source: 'otel', rangeFrom: 'now-15m' })
     );
     expect(searchParams(history).page).toBeUndefined();
-    expect(screen.getByTestId('digitalExperienceSessionsKpi-jsErrors')).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
-
-    fireEvent.click(screen.getByTestId('digitalExperienceSessionsKpi-failedRequests'));
-    expect(searchParams(history).withJsErrors).toBeUndefined();
+    expect(screen.getByRole('checkbox', { name: 'With JS errors' })).toBeChecked();
+    fireEvent.click(screen.getByText('With failed requests'));
+    expect(searchParams(history).withJsErrors).toBe('true');
     expect(searchParams(history).withFailedRequests).toBe('true');
-
-    fireEvent.click(screen.getByTestId('digitalExperienceSessionsKpi-frustration'));
-    expect(searchParams(history).withFailedRequests).toBeUndefined();
-    expect(searchParams(history).withFrustration).toBe('true');
-
-    // The selected tile again goes back to all sessions.
-    fireEvent.click(screen.getByTestId('digitalExperienceSessionsKpi-frustration'));
-    expect(searchParams(history).withFrustration).toBeUndefined();
-    expect(screen.getByTestId('digitalExperienceSessionsKpi-total')).toHaveAttribute(
-      'aria-pressed',
-      'true'
+    expect(screen.getByTestId('digitalExperienceSessionsChartLegend')).toHaveTextContent(
+      'With JS errors and failed requests'
     );
+    await waitFor(() =>
+      expect(listRequests().at(-1)?.params.query).toMatchObject({
+        withJsErrors: 'true',
+        withFailedRequests: 'true',
+      })
+    );
+    expect(await screen.findByText('1 of 10 sessions')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('digitalExperienceSessionsKpi-jsErrors'));
-    fireEvent.click(screen.getByTestId('digitalExperienceSessionsKpi-total'));
-    expect(searchParams(history).withJsErrors).toBeUndefined();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'With failed requests' }));
+    expect(searchParams(history).withFailedRequests).toBeUndefined();
+    expect(searchParams(history).withJsErrors).toBe('true');
 
     fireEvent.click(screen.getByTestId('digitalExperienceSessionsReplayFilter'));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear issue filters' }));
+    expect(searchParams(history).withJsErrors).toBeUndefined();
     expect(searchParams(history).withReplay).toBe('true');
 
     fireEvent.click(screen.getByTestId('digitalExperienceSessionsFacet-browser'));
@@ -1139,15 +1139,35 @@ describe('SessionsTab', () => {
     expect(searchParams(history).withFrustration).toBe('true');
   });
 
-  it('drops the element and page filters with the Frustrated toggle', async () => {
+  it('lets users inspect the frustration hint without selecting its filter', async () => {
+    respondWith();
+    const history = renderTab();
+    fireEvent.click(await screen.findByTestId('digitalExperienceSessionsFrustrationHint'));
+    expect(screen.getByRole('checkbox', { name: 'With frustration signals' })).not.toBeChecked();
+    expect(searchParams(history).withFrustration).toBeUndefined();
+  });
+
+  it('keeps the drill-down until the frustration filter is removed', async () => {
     respondWith();
     const history = renderTab({
       search: '&withFrustration=true&frustrationTarget=%23pay&frustrationPage=%2Fcheckout',
     });
 
-    fireEvent.click(await screen.findByTestId('digitalExperienceSessionsKpi-frustration'));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'With JS errors' }));
+    expect(searchParams(history)).toMatchObject({
+      withJsErrors: 'true',
+      withFrustration: 'true',
+      frustrationTarget: '#pay',
+      frustrationPage: '/checkout',
+    });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'With frustration signals' }));
 
-    expect(searchParams(history)).toEqual({ rangeFrom: 'now-15m', rangeTo: 'now', source: 'otel' });
+    expect(searchParams(history)).toEqual({
+      rangeFrom: 'now-15m',
+      rangeTo: 'now',
+      source: 'otel',
+      withJsErrors: 'true',
+    });
     expect(
       screen.queryByTestId('digitalExperienceSessionsFrustrationTarget')
     ).not.toBeInTheDocument();
@@ -1290,10 +1310,11 @@ describe('SessionsTab', () => {
         .getAllByRole('columnheader')
         .map(({ textContent }) => textContent);
     // The last header is the column selector's.
-    expect(headers()).toEqual(['Started', 'Who', 'Journey', 'Time', 'Issues', '']);
+    expect(headers()).toEqual(['Started', 'Who', 'Journey', 'Time', 'Issues', 'Replay', '']);
+    expect(within(table).getByTestId('digitalExperienceSessionPlayReplay')).toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceColumnSelector')).toHaveAttribute(
       'aria-label',
-      'Columns, 5 of 24 shown'
+      'Columns, 6 of 24 shown'
     );
 
     fireEvent.click(screen.getByTestId('digitalExperienceColumnSelector'));
@@ -1314,7 +1335,6 @@ describe('SessionsTab', () => {
       'Failed requests',
       'Environment',
       'Country',
-      'Has replay',
       'LCP',
       '',
     ]);
@@ -1323,7 +1343,7 @@ describe('SessionsTab', () => {
     expect(within(row).getAllByTestId('digitalExperienceSessionFailedRequests')).toHaveLength(1);
     expect(row).toHaveTextContent('production');
     expect(row).toHaveTextContent('Amsterdam, NL');
-    expect(row).toHaveTextContent('Yes');
+    expect(within(row).queryByTestId('digitalExperienceSessionPlayReplay')).not.toBeInTheDocument();
     expect(within(row).getByTestId('digitalExperienceWebVital-lcp')).toHaveAttribute(
       'data-rating',
       'poor'

@@ -12,6 +12,8 @@ import { coreMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import {
   SESSIONS_LOOKBACK_DAYS,
+  SESSIONS_MAX_SESSION_MS,
+  SESSIONS_VERSION,
   type SessionRequest,
   type SessionsStatus,
   type SessionsStatusResponse,
@@ -31,7 +33,10 @@ import {
   MOBILE_SESSIONS_PLATFORM,
   SESSIONS_PLATFORMS,
 } from '../../services/sessions/sessions_platforms';
-import { getSessionsStatusResponse } from '../../services/sessions/sessions_status';
+import {
+  getSessionsStatusResponse,
+  getSessionsTask,
+} from '../../services/sessions/sessions_status';
 import {
   hasPlatformsSourceData,
   hasSessionsSourceData,
@@ -901,8 +906,19 @@ describe('sessions routes', () => {
   });
 
   it('lists sessions as the current user with the environment, facets and filters', async () => {
+    const oldestWeek = '2026-10-19T00:00:00.000Z';
+    jest.mocked(getSessionsTask).mockResolvedValue(
+      taskManagerMock.createTask({
+        state: {
+          version: SESSIONS_VERSION,
+          checkpoint: END,
+          summariesFrom: oldestWeek,
+          summarizedFrom: '2026-10-01T00:00:00.000Z',
+        },
+      })
+    );
     jest.mocked(listSessions).mockResolvedValue({ sessions: [] } as never);
-    const { result, coreContext } = runHandler(SESSIONS_LIST_ENDPOINT, {
+    const { result, coreContext, services } = runHandler(SESSIONS_LIST_ENDPOINT, {
       params: {
         path: { serviceName: 'web' },
         query: {
@@ -926,8 +942,10 @@ describe('sessions routes', () => {
     });
 
     expect(await result).toEqual({ sessions: [] });
+    expect(getSessionsTask).toHaveBeenCalledWith(services.taskManager, BROWSER_SESSIONS_PLATFORM);
     expect(listSessions).toHaveBeenCalledWith(coreContext.elasticsearch.client.asCurrentUser, {
       indices: LOCAL_INDICES,
+      summariesFrom: Date.parse(oldestWeek) + SESSIONS_MAX_SESSION_MS,
       serviceName: 'web',
       start: START,
       end: END,
@@ -948,6 +966,34 @@ describe('sessions routes', () => {
         maxDurationMs: undefined,
       },
     });
+  });
+
+  it.each([
+    ['the task is lagging', START, END],
+    [
+      'normal lag leaves the previous period incomplete',
+      '2026-10-27T10:01:00.000Z',
+      '2026-10-27T10:02:00.000Z',
+    ],
+  ])('omits the comparison when %s', async (_reason, start, end) => {
+    jest.mocked(getSessionsTask).mockResolvedValue(
+      taskManagerMock.createTask({
+        state: {
+          version: SESSIONS_VERSION,
+          checkpoint: START,
+          summariesFrom: '2026-10-19T00:00:00.000Z',
+        },
+      })
+    );
+    const { result } = runHandler(SESSIONS_LIST_ENDPOINT, {
+      params: { path: { serviceName: 'web' }, query: { start, end } },
+    });
+
+    await result;
+    expect(listSessions).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ summariesFrom: null })
+    );
   });
 
   it('answers 404 for an unknown session', async () => {

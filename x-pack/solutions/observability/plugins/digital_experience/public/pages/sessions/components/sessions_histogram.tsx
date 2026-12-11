@@ -24,25 +24,23 @@ import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../
 import { useFormatters } from '../../../hooks/use_formatters';
 import type { TimeRangeSelect } from '../../../utils/brush_time_range';
 import { onBrushTimeRange } from '../../../utils/brush_time_range';
-import type { SessionsTileId } from '../../../utils/sessions_kpi_changes';
+import type { IssueTile } from '../../../utils/sessions_kpi_changes';
 
 const CHART_HEIGHT = 96;
 
-/** What the chart's red bars count, by the tile that is selected. */
-const ISSUE_LABELS: Record<SessionsTileId, string> = {
-  total: i18n.translate('xpack.digitalExperience.sessions.chart.withIssuesLabel', {
-    defaultMessage: 'With issues',
+const ISSUE_LABELS: Record<IssueTile, string> = {
+  jsErrors: i18n.translate('xpack.digitalExperience.sessions.chart.jsErrors', {
+    defaultMessage: 'JS errors',
   }),
-  jsErrors: i18n.translate('xpack.digitalExperience.sessions.chart.withJsErrorsLabel', {
-    defaultMessage: 'With JS errors',
+  failedRequests: i18n.translate('xpack.digitalExperience.sessions.chart.failedRequests', {
+    defaultMessage: 'failed requests',
   }),
-  failedRequests: i18n.translate('xpack.digitalExperience.sessions.chart.withFailedRequestsLabel', {
-    defaultMessage: 'With failed requests',
-  }),
-  frustration: i18n.translate('xpack.digitalExperience.sessions.chart.frustratedLabel', {
-    defaultMessage: 'Frustrated',
+  frustration: i18n.translate('xpack.digitalExperience.sessions.chart.frustrationSignals', {
+    defaultMessage: 'frustration signals',
   }),
 };
+
+const issueList = new Intl.ListFormat(i18n.getLocale(), { type: 'conjunction' });
 
 const OTHER_LABEL = i18n.translate('xpack.digitalExperience.sessions.chart.otherSessionsLabel', {
   defaultMessage: 'Other sessions',
@@ -84,7 +82,7 @@ const intervalLabel = (intervalMs: number): string => {
 
 export function SessionsHistogram({
   histogram,
-  tile,
+  selected,
   isLoading,
   error,
   onRetry,
@@ -93,8 +91,7 @@ export function SessionsHistogram({
   onTimeRangeSelect,
 }: {
   histogram: SessionsHistogramResponse | undefined;
-  /** The tile the chart follows: its sessions are the red bars. */
-  tile: SessionsTileId;
+  selected: readonly IssueTile[];
   isLoading: boolean;
   /** Why the chart could not be read: it shows that, and not an empty chart. */
   error?: Error;
@@ -106,7 +103,14 @@ export function SessionsHistogram({
   const baseTheme = useElasticChartsTheme();
   const { euiTheme } = useEuiTheme();
   const { formatDate, timeZone } = useFormatters();
-  const issueLabel = ISSUE_LABELS[tile];
+  const issueLabel = selected.length
+    ? i18n.translate('xpack.digitalExperience.sessions.chart.matchingIssues', {
+        defaultMessage: 'With {issues}',
+        values: { issues: issueList.format(selected.map((tile) => ISSUE_LABELS[tile])) },
+      })
+    : i18n.translate('xpack.digitalExperience.sessions.chart.defaultIssues', {
+        defaultMessage: 'With JS errors or failed requests',
+      });
 
   const data = useMemo(
     () =>
@@ -143,7 +147,7 @@ export function SessionsHistogram({
 
   return (
     <EuiPanel hasBorder paddingSize="s" data-test-subj="digitalExperienceSessionsChart">
-      <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+      <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
         <EuiFlexItem grow={false}>
           <EuiButtonEmpty
             size="xs"
@@ -197,6 +201,10 @@ export function SessionsHistogram({
               iconType="refresh"
               onClick={onRetry}
               data-test-subj="digitalExperienceSessionsChartRetry"
+              {...getEbtProps({
+                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.RETRY_LOAD,
+                element: SESSIONS_EBT_ELEMENTS.CHART_RETRY,
+              })}
             >
               {i18n.translate('xpack.digitalExperience.sessions.chart.retry', {
                 defaultMessage: 'Try again',
@@ -209,7 +217,7 @@ export function SessionsHistogram({
         <>
           <ChartArea
             height={CHART_HEIGHT}
-            isLoading={isLoading && !histogram}
+            isLoading={isLoading}
             hasData={hasSessions}
             emptyMessage={i18n.translate('xpack.digitalExperience.sessions.chart.empty', {
               defaultMessage: 'No sessions in this time range',

@@ -805,19 +805,21 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   back to them, and checks the status again after saving, as a new frequency moves when sessions
   count as behind (see [Session summaries settings](#session-summaries-settings)). Below them, it
   turns sessions off, which reaches as far: every application in every space.
-- **KPI tiles:** four, which are also the quick filters: **Sessions**, **With JS errors**, **With
-  failed requests** and **Frustrated**, each with its count, its share of the sessions (the
-  issues) and how it changed against the previous period, as long as the range and right before it:
-  the number of sessions in percent, an issue's share in points, red when an issue grew, green when
-  it fell, gray when it is flat. A tile lists the sessions it counts (`withJsErrors`,
-  `withFailedRequests`, `withFrustration`, one at a time) and the selected tile again goes back to
-  all of them. The tiles count the sessions the search and the other filters keep, but not the
-  issue filters, so each keeps showing what selecting it would list. The list route returns the
-  previous period's counts as `kpis.previous` on every page (paging doesn't change them).
+- **KPI tiles:** **All sessions** and three checkboxes: **With JS errors**, **With failed requests**
+  and **With frustration signals** (rage, dead or error clicks). Sessions must match every selected
+  issue (`withJsErrors`, `withFailedRequests`, `withFrustration`). The result count reflects this
+  intersection. The tiles keep counting each issue independently within the same search and other
+  filters. **Clear issue filters** keeps the search, facets, duration and Replay filter. Removing
+  the frustration filter also clears its element and page drill-downs.
+  Signed changes compare session counts in percent and issue shares in percentage points against
+  the preceding range of equal length. The list skips the comparison search when summary coverage
+  can't be established, including across clusters, or the previous range is incomplete. A previous
+  period with no sessions also shows no change labels.
 - **Chart:** **Sessions over time**, a stacked bar chart of the sessions by start time, in about 60
   buckets, between the tiles and the filters: the sessions with issues on the bottom, the others
-  above. "Issues" are the selected tile's (any of the three signals when it is **Sessions**), and
-  the chart still shows all the sessions of the search and filters. Dragging across the bars zooms
+  above. The chart highlights JS errors or failed requests by default, and sessions matching all
+  checked issues when any are selected. The first bucket includes sessions already active at the
+  start of the range, so the bars count the same sessions as the tiles. Dragging across the bars zooms
   the time range in (**Clear zoom** goes back to the range before), and the chart collapses, which
   is kept in local storage. `GET .../sessions_histogram` takes the list's filters and returns the
   buckets (`intervalMs`, and per bucket `timestamp`, `sessions` and `withIssues`), from a
@@ -831,26 +833,26 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
 - **Table:** **Started** (the time, or the day and time for a session of another day, with the full
   date on hover, and under it the first 8 characters of the session ID with a button that copies
   it), **Who** (the user, or a muted "Anonymous", and under it "Chrome 141 · Android · US"),
-  **Journey**, **Time** and **Issues**; sortable and paged on the server. The row opens the session
+  **Journey**, **Time**, **Issues** and **Replay**; sortable and paged on the server. The row opens the session
   (the time is its link too, for keyboard and middle clicks); the copy and replay buttons keep their
   own clicks. The journey takes the width the other columns leave: every page as a chip, which
   collapses to **+N** only when the row is too narrow, and then keeps the first and last pages and
   the pages where something went wrong. Those pages are red: a JS error, a failed request or a
   frustration signal happened there (`js_error_pages`, `failed_request_pages` and
   `frustration_pages` of the summary, see [Summary query](#summary-query); a summary built before
-  them has no JS error or failed request marks). **Issues** shows an icon with a count for JS
-  errors, failed requests and frustration (the split by type on hover) and a play button for a
+  them has no JS error or failed request marks until new events cause it to be rebuilt).
+  **Issues** shows an icon with a count for JS errors, failed requests and frustration (the split
+  by type on hover). **Replay** shows a play button for a
   session with a replay: hovering it previews the recording's first frame, and it opens the session
   with the player in view (`?focus=replay`, which the session page scrolls to and focuses, and a
-  shared link keeps). A column selector, an icon button in the last header cell with "Columns, 5 of
+  shared link keeps). A column selector, an icon button in the last header cell with "Columns, 6 of
   24 shown" on hover, adds page views (loads and in-app navigations, unlike the applications list's
   page loads, and says so on hover), clicks, JS errors, failed requests and frustration as columns
   of their own (the icon then leaves **Issues**), environment, release, country, entry and exit
-  page, device, session ID, last activity, events, bounced, has replay (empty for a summary that
-  predates the field) and LCP / INP / CLS colored by rating. **Started**, **Who** and **Journey**
-  always show, **Time** and **Issues** are on by default, and the choice is kept in local storage
-  per application. The columns have fixed widths, so more of them narrow the journey and the table
-  doesn't scroll sideways. The search, filters, sort and page are kept in the URL, and links to a
+  page, device, session ID, last activity, events, bounced and LCP / INP / CLS colored by rating.
+  **Started**, **Who** and **Journey** always show. **Time**, **Issues** and **Replay** are on by
+  default, and the choice is kept in local storage per application. When columns no longer fit,
+  only the table scrolls sideways. The search, filters, sort and page are kept in the URL, and links to a
   session carry them so its **Sessions** breadcrumb leads back to the same list.
 - **Frustration links:** a link from the Overview's Frustration panel also narrows the list to an
   element (`frustrationTarget`, a CSS selector) or a page (`frustrationPage`, a path), shown as a
@@ -1101,9 +1103,9 @@ and the template, so rebuilding as this one would overwrite them and restart the
 The journey lists distinct pages in first-view order (revisits are not repeated), from the first 30
 page-view URLs, and the exit page is the one viewed last. The pages where a JS error or a failed
 request happened (`js_error_pages`, `failed_request_pages`) come from the times of the latest 20 of
-each (`js_error_times`, `failed_request_times`) and the first-view times of the pages
-(`page_starts`): an issue is on the page viewed last before it, as the session detail places a
-request in a visit, so a return to an earlier page counts as the later page. They are read from
+each (`js_error_times`, `failed_request_times`) and the latest 30 page visits (`visit_urls`,
+`visit_starts`), including revisits. Each issue belongs to the most recent visit at or before
+its timestamp. Issues older than a truncated visit history are omitted. The markers are read from
 `_source` only: not mapped (`dynamic: false`), no `SESSIONS_VERSION` bump, and a summary built
 before them has none. Each attribute group (environment, user,
 user agent, geo) comes from its own latest event that carries any of its fields, and each attribute

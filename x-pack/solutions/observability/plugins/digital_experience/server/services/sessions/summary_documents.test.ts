@@ -74,14 +74,14 @@ const JOURNEY: EsqlRow = {
 
 describe('toIssuePages', () => {
   const urls = [
-    'https://shop.example/',
-    'https://shop.example/cart?a=1',
     'https://shop.example/pay',
+    'https://shop.example/cart?a=1',
+    'https://shop.example/',
   ];
   const starts = [
-    '2026-11-10T10:00:00.000Z',
-    '2026-11-10T10:01:00.000Z',
     '2026-11-10T10:03:00.000Z',
+    '2026-11-10T10:01:00.000Z',
+    '2026-11-10T10:00:00.000Z',
   ];
 
   it('puts each issue on the page viewed last before it', () => {
@@ -92,6 +92,12 @@ describe('toIssuePages', () => {
 
   it('puts an issue before the first page view on the first page', () => {
     expect(toIssuePages('2026-11-10T09:59:00.000Z', urls, starts)).toEqual(['/']);
+  });
+
+  it('does not guess the page of an issue older than the retained visits', () => {
+    expect(
+      toIssuePages('2026-11-10T10:00:30.000Z', urls.slice(0, 2), starts.slice(0, 2), 3)
+    ).toEqual([]);
   });
 
   it('lists a page once, however many issues it had', () => {
@@ -185,22 +191,28 @@ describe('toSessionDocuments', () => {
     });
   });
 
-  it('marks the journey pages where JS errors and failed requests happened', () => {
+  it('places JS errors and failed requests on a revisited URL without repeating it in the journey', () => {
+    const home = 'https://shop.example.com/home';
+    const cart = 'https://shop.example.com/cart';
     const [document] = toSessionDocuments([
       summaryRow({
-        ...JOURNEY,
-        page_starts: [
-          '2026-11-10T10:00:00.000Z',
-          '2026-11-10T10:01:00.000Z',
+        pages: [home, cart],
+        exit: home,
+        visit_count: 3,
+        visit_urls: [home, cart, home],
+        visit_starts: [
           '2026-11-10T10:02:00.000Z',
+          '2026-11-10T10:01:00.000Z',
+          '2026-11-10T10:00:00.000Z',
         ],
-        js_error_times: ['2026-11-10T10:01:30.000Z'],
-        failed_request_times: ['2026-11-10T10:00:10.000Z', '2026-11-10T10:04:00.000Z'],
+        js_error_times: ['2026-11-10T10:01:30.000Z', '2026-11-10T10:02:00.000Z'],
+        failed_request_times: '2026-11-10T10:04:00.000Z',
       }),
     ]);
 
-    expect(document.js_error_pages).toEqual(['/cart']);
-    expect(document.failed_request_pages).toEqual(['/', '/cart']);
+    expect(document.journey).toEqual(['/home', '/cart']);
+    expect(document.js_error_pages).toEqual(['/cart', '/home']);
+    expect(document.failed_request_pages).toEqual(['/home']);
   });
 
   it('counts a visit that never left its landing page as a bounce', () => {

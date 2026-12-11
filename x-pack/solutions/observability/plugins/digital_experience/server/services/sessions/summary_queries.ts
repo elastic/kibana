@@ -425,10 +425,9 @@ export type CompanionQueryOf = (
 
 /**
  * One row per session of `sessionIds`, rebuilt from its events since `?rebuild_from`: its counts,
- * times, latest attributes, web vitals and load time, and its journey. One branch aggregates per
- * session, one the first and last view of each page, one the web vitals and one the load time,
- * which the last stage merges per session. Counts what the applications list counts, with the same event names and request
- * outcomes. Design: "Summary query" in the plugin README; measurements: `query_performance.md`.
+ * times, latest attributes, web vitals and load time, and its journey. Distinct URLs keep revisits
+ * from crowding out the journey; a separate branch keeps recent visits for issue attribution.
+ * LAST takes both ordered lists intact from the only row with a visit count.
  */
 export const sessionSummaryQuery: SummaryQueryOf = (
   { changedTo, rebuildFrom },
@@ -459,6 +458,11 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
        (WHERE ${PAGE_VIEW_FILTER}
         | STATS first_view = MIN(@timestamp), last_view = MAX(@timestamp)
             BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}, page_url = ${SOURCE_URL_FIELD})
+       (WHERE ${PAGE_VIEW_FILTER} AND ${SOURCE_URL_FIELD} IS NOT NULL AND ${SOURCE_URL_FIELD} != ""
+        | STATS visit_count = COUNT(*),
+                visit_urls = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc", ${SOURCE_URL_FIELD}),
+                visit_starts = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc")
+            BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD})
        (WHERE ${WEB_VITAL_FILTER}
         | EVAL vital = TO_LOWER(TO_STRING(${SOURCE_WEB_VITAL_NAME_FIELD})), vital_value = TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD})
         | WHERE vital_value IS NOT NULL
@@ -474,7 +478,9 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
         frustration_targets = TOP(target_signals, ${SESSIONS_FRUSTRATION_VALUES}, "desc", target) WHERE target IS NOT NULL,
         frustration_urls = TOP(url_signals, ${SESSIONS_FRUSTRATION_URL_CANDIDATES}, "desc", frustration_url) WHERE frustration_url IS NOT NULL,
         pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_url) WHERE page_url IS NOT NULL,
-        page_starts = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc") WHERE page_url IS NOT NULL,
+        visit_urls = LAST(visit_urls, visit_count),
+        visit_starts = LAST(visit_starts, visit_count),
+        visit_count = MAX(visit_count),
         exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL
   BY service, session
 | EVAL ${ATTRIBUTE_EVALS.join(',\n       ')}

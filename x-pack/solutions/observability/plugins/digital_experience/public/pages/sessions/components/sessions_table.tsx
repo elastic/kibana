@@ -8,6 +8,7 @@
 import React, { useMemo, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import {
+  CENTER_ALIGNMENT,
   EuiBadge,
   EuiBasicTable,
   EuiButtonIcon,
@@ -147,7 +148,7 @@ const COLUMN_LABELS: Record<SessionsOptionalColumnId, string> = {
     defaultMessage: 'Bounced',
   }),
   replay: i18n.translate('xpack.digitalExperience.sessions.table.replayColumn', {
-    defaultMessage: 'Has replay',
+    defaultMessage: 'Replay',
   }),
   lcp: VITAL_LABELS.lcp,
   inp: VITAL_LABELS.inp,
@@ -165,6 +166,7 @@ export const SESSIONS_OPTIONAL_COLUMNS: ReadonlyArray<{
   [
     'duration',
     'issues',
+    'replay',
     'pages',
     'clicks',
     'jsErrors',
@@ -180,17 +182,12 @@ export const SESSIONS_OPTIONAL_COLUMNS: ReadonlyArray<{
     'endTime',
     'events',
     'bounced',
-    'replay',
     ...VITAL_COLUMNS,
   ] as const
 ).map((id) => ({ id, label: COLUMN_LABELS[id] }));
 
 export const SESSIONS_OPTIONAL_COLUMN_IDS = SESSIONS_OPTIONAL_COLUMNS.map(({ id }) => id);
 
-/**
- * Shown until the user picks columns: the time and the issues, which sum the signals up. The
- * counts apart, and the details, are for those who ask for them.
- */
 export const SESSIONS_HIDDEN_BY_DEFAULT: readonly SessionsOptionalColumnId[] = [
   'pages',
   'clicks',
@@ -207,7 +204,6 @@ export const SESSIONS_HIDDEN_BY_DEFAULT: readonly SessionsOptionalColumnId[] = [
   'endTime',
   'events',
   'bounced',
-  'replay',
   ...VITAL_COLUMNS,
 ];
 
@@ -428,10 +424,11 @@ export function SessionsTable({
           defaultMessage: 'Who',
         }),
         width: '14em',
+        minWidth: '14em',
         render: (user: string | null, session: SessionSummary) => {
           const client = clientSummaryOf(session);
           return (
-            <div css={{ minWidth: 0 }}>
+            <div css={{ width: '100%', contain: 'inline-size' }}>
               <EuiText
                 size="s"
                 className="eui-textTruncate"
@@ -450,11 +447,14 @@ export function SessionsTable({
         },
       },
       {
-        // No width: the journey takes what the other columns leave.
         field: 'journey',
         name: JOURNEY_LABEL,
+        minWidth: '16em',
         render: (_journey: string[], session: SessionSummary) => (
-          <JourneyTrail steps={journeyStepsOf(session)} />
+          // Fit the trail to the space left by the other columns, not the full list of pages.
+          <div css={{ width: '100%', contain: 'inline-size' }}>
+            <JourneyTrail steps={journeyStepsOf(session)} />
+          </div>
         ),
       },
     ];
@@ -484,12 +484,12 @@ export function SessionsTable({
       },
       issues: {
         name: COLUMN_LABELS.issues,
-        width: '11em',
+        width: '8em',
         className: 'eui-textNoWrap',
         render: (session: SessionSummary) => {
-          const { jsErrorCount, failedRequestCount, frustration, hasReplay } = session;
+          const { jsErrorCount, failedRequestCount, frustration } = session;
           return (
-            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
+            <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
               {jsErrorCount > 0 && !hasOwnColumn.jsErrors && (
                 <EuiFlexItem grow={false}>
                   <IssueCount
@@ -533,18 +533,6 @@ export function SessionsTable({
                     )}
                     testSubj="digitalExperienceSessionFrustration"
                     formatNumber={formatNumber}
-                  />
-                </EuiFlexItem>
-              )}
-              {hasReplay === true && (
-                <EuiFlexItem grow={false}>
-                  <ReplayDurationButton
-                    serviceName={session.serviceName}
-                    sessionId={session.sessionId}
-                    cluster={session.cluster}
-                    duration={formatSessionDuration(session.durationMs)}
-                    href={sessionHref(session.sessionId, 'replay')}
-                    iconOnly
                   />
                 </EuiFlexItem>
               )}
@@ -659,10 +647,27 @@ export function SessionsTable({
       replay: {
         field: 'hasReplay',
         name: COLUMN_LABELS.replay,
-        width: '8em',
-        // A summary that predates the field says nothing, which is not a "No".
-        render: (hasReplay: boolean | null) =>
-          hasReplay === null ? <EmptyCellValue /> : hasReplay ? YES : NO,
+        width: '4.5em',
+        align: CENTER_ALIGNMENT,
+        render: (hasReplay: boolean | null, session: SessionSummary) => {
+          if (!hasReplay) {
+            return hasReplay === null ? (
+              <EmptyCellValue />
+            ) : (
+              <EuiTextColor color="subdued">{NO}</EuiTextColor>
+            );
+          }
+          return (
+            <ReplayDurationButton
+              serviceName={session.serviceName}
+              sessionId={session.sessionId}
+              cluster={session.cluster}
+              duration={formatSessionDuration(session.durationMs)}
+              href={sessionHref(session.sessionId, 'replay')}
+              iconOnly
+            />
+          );
+        },
       },
       lcp: vitalColumn('lcp'),
       inp: vitalColumn('inp'),
@@ -742,9 +747,9 @@ export function SessionsTable({
       itemId="sessionId"
       columns={columns}
       compressed
-      // Fixed widths and a journey that takes the rest: more columns narrow the journey, and the
-      // table never scrolls sideways.
-      tableLayout="fixed"
+      tableLayout="auto"
+      scrollableInline
+      stickyScrollbar
       loading={isLoading}
       noItemsMessage={noItemsMessage}
       sorting={{

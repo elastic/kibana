@@ -7,19 +7,14 @@
 
 import type { SessionListKpiCounts, SessionListKpis } from '../../common/sessions';
 
-export type SessionsTileId = 'total' | 'jsErrors' | 'failedRequests' | 'frustration';
-
-export const SESSIONS_TILE_IDS: readonly SessionsTileId[] = [
-  'total',
-  'jsErrors',
-  'failedRequests',
-  'frustration',
-];
+export const ISSUE_TILES = ['jsErrors', 'failedRequests', 'frustration'] as const;
+export type IssueTile = (typeof ISSUE_TILES)[number];
+export type SessionsTileId = 'total' | IssueTile;
 
 /** A change below this many points of share is flat: the share is shown to one decimal. */
 const FLAT_POINTS = 0.05;
 /** A change below this share of the previous count is flat. */
-const FLAT_RELATIVE = 0.005;
+const FLAT_RELATIVE = FLAT_POINTS / 100;
 
 export const countOfTile = (
   counts: Pick<SessionListKpis, keyof SessionListKpiCounts>,

@@ -61,7 +61,7 @@ import { useEmptyListCheck } from './hooks/use_empty_list_check';
 import { useSessionsList } from './hooks/sessions_list_request';
 import { useSessionsHistogram } from './hooks/use_sessions_histogram';
 import { useSessionsListQuery } from './hooks/use_sessions_list_query';
-import type { SessionsTileId } from '../../utils/sessions_kpi_changes';
+import { ISSUE_TILES, type IssueTile } from '../../utils/sessions_kpi_changes';
 import { useSessionsStatus } from '../../application/sessions_status_provider';
 import type { SessionDetailFocus } from '../../utils/session_detail_focus';
 import { pickSessionsListQuery } from '../../utils/sessions_list_query';
@@ -75,23 +75,17 @@ const hiddenColumnsStorageKey = (serviceName: string) =>
 
 const CHART_COLLAPSED_STORAGE_KEY = 'xpack.digitalExperience.sessions.chartCollapsed';
 
-/** The tile the list's filters select: the first issue filter, else the one for all sessions. */
-export const selectedTileOf = ({
-  withJsErrors,
-  withFailedRequests,
-  withFrustration,
-}: {
-  withJsErrors: boolean;
-  withFailedRequests: boolean;
-  withFrustration: boolean;
-}): SessionsTileId =>
-  withJsErrors
-    ? 'jsErrors'
-    : withFailedRequests
-      ? 'failedRequests'
-      : withFrustration
-        ? 'frustration'
-        : 'total';
+const ISSUE_PARAMS = {
+  jsErrors: 'withJsErrors',
+  failedRequests: 'withFailedRequests',
+  frustration: 'withFrustration',
+} as const;
+
+const CLEAR_FRUSTRATION = {
+  withFrustration: undefined,
+  frustrationTarget: undefined,
+  frustrationPage: undefined,
+};
 
 const LOADING_MESSAGE = i18n.translate('xpack.digitalExperience.sessions.loadingMessage', {
   defaultMessage: 'Loading sessions',
@@ -249,7 +243,7 @@ function SessionsList({
   }, [timeRange, environment, state.page, update, history]);
 
   const { value: response, loading, error, refresh } = useSessionsList({ serviceName, state });
-  const selectedTile = selectedTileOf(state);
+  const selectedIssues = ISSUE_TILES.filter((tile) => state[ISSUE_PARAMS[tile]]);
   const [isChartCollapsed = false, setChartCollapsed] = useLocalStorage<boolean>(
     CHART_COLLAPSED_STORAGE_KEY,
     false
@@ -292,19 +286,14 @@ function SessionsList({
     },
     [timeRange, setTimeRange]
   );
-  const selectTile = useCallback(
-    (tile: SessionsTileId) =>
-      // A tile again goes back to all sessions; the frustration drill-down goes with its tile.
-      update({
-        withJsErrors: tile === 'jsErrors' && selectedTile !== tile ? 'true' : undefined,
-        withFailedRequests: tile === 'failedRequests' && selectedTile !== tile ? 'true' : undefined,
-        withFrustration: tile === 'frustration' && selectedTile !== tile ? 'true' : undefined,
-        ...(tile === 'frustration' && selectedTile !== tile
-          ? {}
-          : { frustrationTarget: undefined, frustrationPage: undefined }),
-      }),
-    [selectedTile, update]
-  );
+  const toggleIssue = (tile: IssueTile) => {
+    const key = ISSUE_PARAMS[tile];
+    update(
+      tile === 'frustration' && state.withFrustration
+        ? CLEAR_FRUSTRATION
+        : { [key]: state[key] ? undefined : 'true' }
+    );
+  };
   // Every run that wrote sessions, and the end of a rebuild, has sessions the list was fetched
   // without: show them as they are built rather than once it is done. A run that wrote none, which
   // is most of them while an application has no data, does not fetch the list.
@@ -427,15 +416,19 @@ function SessionsList({
       />
       <SessionsKpis
         kpis={response?.kpis}
-        selected={selectedTile}
+        selected={selectedIssues}
+        matching={response?.total}
         isLoading={isLoading}
         formatters={formatters}
-        onSelect={selectTile}
+        onSelect={toggleIssue}
+        onClear={() =>
+          update({ withJsErrors: undefined, withFailedRequests: undefined, ...CLEAR_FRUSTRATION })
+        }
       />
       <EuiSpacer size="s" />
       <SessionsHistogram
         histogram={histogram}
-        tile={selectedTile}
+        selected={selectedIssues}
         isLoading={histogramLoading}
         error={histogramError}
         onRetry={refreshHistogram}

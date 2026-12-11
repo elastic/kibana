@@ -54,13 +54,14 @@ describe('tileChange', () => {
     expect(change).toEqual({ unit: 'points', amount: -8, direction: -1 });
   });
 
-  it('calls a change that rounds to nothing flat', () => {
-    expect(
-      tileChange(
-        kpis({ totalSessions: 800, previous: { ...kpis().previous!, totalSessions: 799 } }),
-        'total'
-      )?.direction
-    ).toBe(0);
+  it.each([
+    [10_040, 1],
+    [9_960, -1],
+    [10_004, 0],
+    [9_996, 0],
+  ])('matches the displayed tenth of a percent for %i vs 10,000', (totalSessions, direction) => {
+    const previous = kpis({ totalSessions: 10_000 });
+    expect(tileChange(kpis({ totalSessions, previous }), 'total')?.direction).toBe(direction);
   });
 
   it('has no change without a previous period, or sessions to compare to', () => {
