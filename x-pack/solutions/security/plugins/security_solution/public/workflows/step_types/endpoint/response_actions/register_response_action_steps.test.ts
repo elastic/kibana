@@ -27,13 +27,11 @@ describe('register_response_action_steps (public)', () => {
       },
     });
 
-    const resolveAll = async (extensions: ReturnType<typeof setup>['extensions']) =>
-      Promise.all(
-        extensions.registerStepDefinition.mock.calls.map(([loader]) => {
-          if (typeof loader !== 'function') throw new Error('Expected an async loader');
-          return loader();
-        })
-      );
+    const resolveAll = async (extensions: ReturnType<typeof setup>['extensions']) => {
+      expect(extensions.registerStepDefinitions).toHaveBeenCalledTimes(1);
+      const [loader] = extensions.registerStepDefinitions.mock.calls[0];
+      return loader();
+    };
 
     it('should register nothing when the flag is off even with the product feature enabled', () => {
       const { extensions, deps } = setup();
@@ -42,7 +40,7 @@ describe('register_response_action_steps (public)', () => {
 
       registerResponseActionWorkflowSteps(extensions, deps);
 
-      expect(extensions.registerStepDefinition).not.toHaveBeenCalled();
+      expect(extensions.registerStepDefinitions).not.toHaveBeenCalled();
       expect(deps.getStartServices).not.toHaveBeenCalled();
     });
 
@@ -66,21 +64,20 @@ describe('register_response_action_steps (public)', () => {
 
         registerResponseActionWorkflowSteps(extensions, deps);
 
-        expect(extensions.registerStepDefinition).toHaveBeenCalledTimes(2);
+        expect(extensions.registerStepDefinitions).toHaveBeenCalledTimes(1);
+        expect(extensions.registerStepDefinition).not.toHaveBeenCalled();
         expect(deps.getStartServices).not.toHaveBeenCalled();
         const definitions = await resolveAll(extensions);
 
-        expect(definitions.flatMap((definition) => (definition ? [definition.id] : []))).toEqual(
-          expectedIds
-        );
+        expect(definitions.map((definition) => definition.id)).toEqual(expectedIds);
         for (const definition of definitions) {
-          if (definition) expect(definition.icon).toBeDefined();
+          expect(definition.icon).toBeDefined();
         }
-        expect(deps.getStartServices).toHaveBeenCalledTimes(2);
+        expect(deps.getStartServices).toHaveBeenCalledTimes(1);
       }
     );
 
-    it('should check only the response actions key for each step', async () => {
+    it('should check only the response actions key once for both steps', async () => {
       const { extensions, deps } = setup();
       const keys = new Set([ProductFeatureSecurityKey.endpointResponseActions]);
       const has = jest.spyOn(keys, 'has');
@@ -89,9 +86,8 @@ describe('register_response_action_steps (public)', () => {
       registerResponseActionWorkflowSteps(extensions, deps);
       await resolveAll(extensions);
 
-      expect(has).toHaveBeenCalledTimes(2);
-      expect(has).toHaveBeenNthCalledWith(1, ProductFeatureSecurityKey.endpointResponseActions);
-      expect(has).toHaveBeenNthCalledWith(2, ProductFeatureSecurityKey.endpointResponseActions);
+      expect(has).toHaveBeenCalledTimes(1);
+      expect(has).toHaveBeenCalledWith(ProductFeatureSecurityKey.endpointResponseActions);
     });
 
     it('should not offer any step when the product feature keys were never set', async () => {
@@ -99,7 +95,7 @@ describe('register_response_action_steps (public)', () => {
 
       registerResponseActionWorkflowSteps(extensions, deps);
 
-      expect(await resolveAll(extensions)).toEqual([undefined, undefined]);
+      expect(await resolveAll(extensions)).toEqual([]);
     });
 
     it('should read the current product feature keys only after start services resolve', async () => {
@@ -113,11 +109,11 @@ describe('register_response_action_steps (public)', () => {
       registerResponseActionWorkflowSteps(extensions, deps);
       const loading = resolveAll(extensions);
 
-      expect(deps.getStartServices).toHaveBeenCalledTimes(2);
+      expect(deps.getStartServices).toHaveBeenCalledTimes(1);
       deps.productFeatureKeys$.next(new Set([ProductFeatureSecurityKey.endpointResponseActions]));
       resolveStart();
 
-      expect((await loading).map((definition) => definition?.id)).toEqual([ISOLATE, RELEASE]);
+      expect((await loading).map((definition) => definition.id)).toEqual([ISOLATE, RELEASE]);
     });
   });
 });

@@ -12,17 +12,6 @@ import type { ProductFeatureKeyType } from '@kbn/security-solution-features';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 import type { ExperimentalFeatures } from '../../../../../common/experimental_features';
 
-const RESPONSE_ACTION_STEPS = [
-  {
-    productFeature: ProductFeatureSecurityKey.endpointResponseActions,
-    load: () => import('./isolate_host_step').then((m) => m.isolateHostStepDefinition),
-  },
-  {
-    productFeature: ProductFeatureSecurityKey.endpointResponseActions,
-    load: () => import('./release_host_step').then((m) => m.releaseHostStepDefinition),
-  },
-] as const;
-
 export interface RegisterResponseActionWorkflowStepsDeps {
   experimentalFeatures: Pick<ExperimentalFeatures, 'responseActionsWorkflowStepsEnabled'>;
   productFeatureKeys$: Observable<Set<ProductFeatureKeyType> | null>;
@@ -37,17 +26,20 @@ export const registerResponseActionWorkflowSteps = (
     return;
   }
 
-  for (const entry of RESPONSE_ACTION_STEPS) {
-    workflowsExtensions.registerStepDefinition(async () => {
-      await deps.getStartServices();
-      // The ESS and serverless plugins set the keys during setup, so they are known once start services resolve.
-      // `null` (never set) fails closed: the step is not offered.
-      const keys = await firstValueFrom(deps.productFeatureKeys$);
-      if (!keys?.has(entry.productFeature)) {
-        return undefined;
-      }
+  // One loader for both steps: each `import()` adds chunk-loading code to the page load bundle, and both
+  // steps are gated on the same product feature.
+  workflowsExtensions.registerStepDefinitions(async () => {
+    await deps.getStartServices();
+    // The ESS and serverless plugins set the keys during setup, so they are known once start services resolve.
+    // `null` (never set) fails closed: no step is offered.
+    const keys = await firstValueFrom(deps.productFeatureKeys$);
+    if (!keys?.has(ProductFeatureSecurityKey.endpointResponseActions)) {
+      return [];
+    }
 
-      return entry.load();
-    });
-  }
+    return import('./steps').then((m) => [
+      m.isolateHostStepDefinition,
+      m.releaseHostStepDefinition,
+    ]);
+  });
 };

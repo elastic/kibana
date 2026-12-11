@@ -59,13 +59,12 @@ describe('release_host_step_common', () => {
       expect(details).toContain('STATUS_UNREADABLE_FORBIDDEN');
       expect(details).toContain('creates no action');
       expect(details).toContain(
-        'Security (Read) and Host Isolation (All). The response actions API checks both when the request is sent'
+        "Security (Read), Host Isolation (All) and Response Actions History (Read). The response actions API checks them as the run's user before and when the request is sent"
       );
-      expect(details).not.toMatch(/Host Isolation \(All\) and Response Actions History/);
       expect(details).toContain('adds no license check of its own');
       expect(details).toContain('Workflows requires Enterprise');
       expect(details).not.toContain('any license');
-      expect(details).toContain('release is still sent');
+      expect(details).toContain('If that access is lost after the release is sent');
       expect(details).toContain('MISSING_PRIVILEGE');
       expect(details).toContain('AGENTS_NOT_IN_SPACE');
       expect(details).toContain('dropped_endpoint_ids');

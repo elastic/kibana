@@ -34,6 +34,12 @@ describe('isolate host step', () => {
     let definition: ReturnType<typeof createIsolateHostStepDefinition>;
     let context: StepHandlerContext<typeof isolateHostInputSchema>;
     const callKibanaApi = jest.fn();
+    // The pre-dispatch history-read probe (GET /api/endpoint/action) is kept apart from the POST and poll calls.
+    const historyProbe = jest.fn();
+    const routeApiCall = (request: { method: string; path: string }) =>
+      request.method === 'GET' && request.path === '/api/endpoint/action'
+        ? historyProbe(request)
+        : callKibanaApi(request);
     const initialInput = { endpoint_ids: ['a', 'b'] };
     const start = async (input: IsolateHostInput = initialInput) => {
       if (!definition.start) throw new Error('Missing start');
@@ -65,6 +71,7 @@ describe('isolate host step', () => {
       jest.useFakeTimers();
       jest.setSystemTime(new Date(state.started_at));
       callKibanaApi.mockReset();
+      historyProbe.mockReset().mockResolvedValue(reply({}));
       definition = createIsolateHostStepDefinition();
       context = {
         input: initialInput,
@@ -75,7 +82,7 @@ describe('isolate host step', () => {
         abortSignal: new AbortController().signal,
         logger: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },
         contextManager: {
-          callKibanaApi,
+          callKibanaApi: routeApiCall,
           getFakeRequest: jest.fn(() => httpServerMock.createKibanaRequest()),
           getContext: jest.fn(),
           renderInputTemplate: (value) => value,
@@ -103,6 +110,31 @@ describe('isolate host step', () => {
         error: { type: 'ValidationError', retryable: false, details: { code } },
       });
       expect(callKibanaApi).not.toHaveBeenCalled();
+    });
+
+    it('should probe history read access first and send nothing when it is refused', async () => {
+      historyProbe.mockRejectedValue(apiError(403, 'denied'));
+      expect(await start()).toMatchObject({
+        error: {
+          type: 'PermissionError',
+          retryable: false,
+          details: { code: 'MISSING_PRIVILEGE', privilege: 'canReadActionsLogManagement' },
+        },
+      });
+      expect(historyProbe).toHaveBeenCalledWith({
+        method: 'GET',
+        path: '/api/endpoint/action',
+        headers: { 'elastic-api-version': '2023-10-31' },
+        query: { page: 1, pageSize: 1 },
+      });
+      expect(callKibanaApi).not.toHaveBeenCalled();
+    });
+
+    it('should still dispatch when the history probe fails for a reason other than authorization', async () => {
+      historyProbe.mockRejectedValue(apiError(500, 'boom'));
+      callKibanaApi.mockResolvedValue(reply({ id: 'action-1', agents: ['a'] }));
+      expect(await start()).toEqual({ state });
+      expect(callKibanaApi).toHaveBeenCalledTimes(1);
     });
 
     it('should not check privileges or the license itself before dispatch', async () => {

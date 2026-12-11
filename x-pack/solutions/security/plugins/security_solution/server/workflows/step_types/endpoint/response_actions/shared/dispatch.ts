@@ -7,6 +7,7 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ExecutionError } from '@kbn/workflows/server';
+import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 import {
   RESPONSE_ACTION_ID_MAX_LENGTH,
@@ -18,9 +19,10 @@ import {
 } from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 import { responseActionStepEndpointResultSchema } from '../../../../../../common/workflows/step_types/endpoint/response_actions/schemas';
 import type { ResponseActionStepOutput } from '../../../../../../common/workflows/step_types/endpoint/response_actions/schemas';
+import { BASE_ENDPOINT_ACTION_ROUTE } from '../../../../../../common/endpoint/constants';
 import type { ActionDetails } from '../../../../../../common/endpoint/types/actions';
 import type { ValidatedResponseActionInput } from './validate_input';
-import { mapDispatchError } from './errors';
+import { mapDispatchError, toResponseActionExecutionError } from './errors';
 import { buildUnconfirmedOutput } from './outputs';
 
 /**
@@ -58,6 +60,35 @@ export type DispatchOutcome =
   | { kind: 'unconfirmed'; output: ResponseActionStepOutput }
   | { kind: 'rejected'; error: ExecutionError };
 
+/**
+ * Asks the action list route whether the run's user can read the response actions history, which the poll
+ * needs to read the outcome. Without it the action would be sent and the step would end `failed` /
+ * `STATUS_UNREADABLE_FORBIDDEN` for a host that is most likely already acted on. The route stays the only
+ * authority. Only a 401/403 refuses: any other probe failure falls through, and the dispatch decides.
+ */
+const probeHistoryReadAccess = async (
+  { contextManager }: Pick<StepHandlerContext, 'contextManager'>,
+  stepId: string
+): Promise<ExecutionError | undefined> => {
+  try {
+    await contextManager.callKibanaApi({
+      method: 'GET',
+      path: BASE_ENDPOINT_ACTION_ROUTE,
+      headers: { ...RESPONSE_ACTION_API_HEADERS },
+      query: { page: 1, pageSize: 1 },
+    });
+  } catch (error) {
+    if (error instanceof KibanaApiCallError && (error.status === 401 || error.status === 403)) {
+      return toResponseActionExecutionError(
+        'MISSING_PRIVILEGE',
+        `${stepId} needs Response Actions History (Read) to report the outcome (HTTP ${error.status}). No action was created.`,
+        { privilege: 'canReadActionsLogManagement', status: error.status }
+      );
+    }
+  }
+  return undefined;
+};
+
 export const dispatchResponseAction = async (
   { contextManager, logger }: Pick<StepHandlerContext, 'contextManager' | 'logger'>,
   {
@@ -67,6 +98,9 @@ export const dispatchResponseAction = async (
     input,
   }: { path: string; stepId: string; privilege: string; input: ValidatedResponseActionInput }
 ): Promise<DispatchOutcome> => {
+  const historyError = await probeHistoryReadAccess({ contextManager }, stepId);
+  if (historyError) return { kind: 'rejected', error: historyError };
+
   const startedAt = new Date().toISOString();
   try {
     const { body } = await contextManager.callKibanaApi<{ data?: Partial<ActionDetails> }>({
