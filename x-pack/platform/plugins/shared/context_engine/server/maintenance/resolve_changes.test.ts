@@ -16,6 +16,7 @@ import type { DreamedKi } from '../dreaming/dreamed_ki';
 import { relationshipId, relationshipKey } from '../dreaming/ids';
 import { toMaintenanceItem } from './gather';
 import {
+  decidedGroup,
   resolveMaintenanceChanges,
   splitByPlanned,
   withoutRepeats,
@@ -307,6 +308,9 @@ describe('resolveMaintenanceChanges', () => {
 
       expect(withText.groups).toEqual([]);
       expect(withText.needsReview.map(({ id }) => id)).toEqual(['e-2', 'e-1']);
+      expect(withText.held).toEqual([
+        { review: withText.reviewItems[0], text: { title: 'Bob Smith' } },
+      ]);
       expect(withoutText.groups).toEqual([]);
       expect(withoutText.needsReview.map(({ id }) => id)).toEqual(['e-1', 'e-2']);
     });
@@ -575,6 +579,46 @@ describe('resolveMaintenanceChanges', () => {
           },
         },
       ]);
+      expect(resolved.held).toEqual([
+        {
+          review: resolved.reviewItems[0],
+          text: { content: 'Plan is Pro as of May 2026, up from Basic in February 2026.' },
+        },
+      ]);
+    });
+
+    it('holds no text for a change that would keep the winner as written', () => {
+      const editedOlder = {
+        ...older,
+        attributes: {
+          ...older.attributes,
+          ...personEdited,
+          'memory.edited_at': '2026-06-01T00:00:00.000Z',
+        },
+      };
+      const contradiction = { ids: ['f-old', 'f-new'] as [string, string], reason: 'Differs' };
+
+      const conflict = resolve(
+        [older, newer],
+        { contradictions: [{ ...contradiction, label: 'conflict', confidence: 'high' }] },
+        { conflictOverrides: { conflict_resolution: 'review_all' } }
+      );
+      const editedWins = resolve(
+        [editedOlder, newer],
+        {
+          contradictions: [
+            { ...contradiction, label: 'changed', confidence: 'high', content: 'Plan is Pro.' },
+          ],
+        },
+        { conflictOverrides: { conflict_resolution: 'review_all' } }
+      );
+
+      expect(conflict.held.map(({ text }) => text)).toEqual([{}]);
+      expect(editedWins.reviewItems[0].proposed).toEqual({
+        winner_id: 'f-old',
+        loser_ids: ['f-new'],
+      });
+      expect(editedWins.held.map(({ text }) => text)).toEqual([{}]);
     });
 
     it('settles high-confidence changed pairs by recency and holds conflicts and lower-confidence changes at conservative', () => {
@@ -1228,5 +1272,88 @@ describe('splitByPlanned', () => {
         relationships: [changes.relationships[0]],
       },
     });
+  });
+});
+
+describe('decidedGroup', () => {
+  const older = fact('f-old', { content: 'Plan is Basic.' });
+  const newer = fact('f-new', { content: 'Plan is Pro.' });
+  const kis = new Map([older, newer].map((ki) => [ki.id, ki]));
+
+  it('only supersedes the replaced items without text', () => {
+    const group = decidedGroup({
+      item: 'review item r-1',
+      kept: older,
+      replaced: [newer],
+      reason: 'Decided',
+      kis,
+      links: new Map(),
+      spaceId: 'default',
+    });
+
+    expect(group.tombstones).toEqual(['f-new']);
+    expect(group.moves).toEqual([]);
+    expect(group.changes).toEqual([{ id: 'f-new', change: 'superseded', reason: 'Decided' }]);
+    expect(group.writes[0].build(older)).toEqual(
+      expect.objectContaining({
+        content: 'Plan is Basic.',
+        references: [...derivedFrom('m-f-old'), { uri: 'ki://f-new', relation: 'supersedes' }],
+      })
+    );
+  });
+
+  it('supersedes every replaced item without text', () => {
+    const other = fact('f-other', { content: 'Plan is Free.' });
+
+    const group = decidedGroup({
+      item: 'review item r-1',
+      kept: older,
+      replaced: [newer, other],
+      reason: 'Decided',
+      kis: new Map([...kis, [other.id, other]]),
+      links: new Map(),
+      spaceId: 'default',
+    });
+
+    expect(group.tombstones).toEqual(['f-new', 'f-other']);
+    expect(group.changes.map(({ id, change }) => [id, change])).toEqual([
+      ['f-new', 'superseded'],
+      ['f-other', 'superseded'],
+    ]);
+    expect(group.writes[0].build(older)?.references).toEqual([
+      ...derivedFrom('m-f-old'),
+      { uri: 'ki://f-new', relation: 'supersedes' },
+      { uri: 'ki://f-other', relation: 'supersedes' },
+    ]);
+  });
+
+  it('absorbs the replaced items and moves their relationships with text', () => {
+    const about = link('f-old', 'about', 'e-1');
+
+    const group = decidedGroup({
+      item: 'review item r-1',
+      kept: newer,
+      replaced: [older],
+      text: { content: 'Plan is Pro, up from Basic.' },
+      reason: 'Decided',
+      kis: new Map([...kis, ['e-1', entity('e-1')]]),
+      links: new Map([['f-old', [about]]]),
+      spaceId: 'default',
+    });
+
+    expect(group.tombstones).toEqual(['f-old']);
+    expect(group.moves.map(({ id }) => id)).toEqual([
+      relationshipId(relationshipKey('f-new', 'about', 'e-1')),
+    ]);
+    expect(group.writes[0].build(newer)).toEqual(
+      expect.objectContaining({
+        content: 'Plan is Pro, up from Basic.',
+        attributes: { 'memory.number_of_occurrences': 2 },
+        references: [
+          ...derivedFrom('m-f-new', 'm-f-old'),
+          { uri: 'ki://f-old', relation: 'supersedes' },
+        ],
+      })
+    );
   });
 });

@@ -13,12 +13,12 @@ import {
   type ApplyMaintenanceChangesOutput,
   type MaintenanceChangeSet,
 } from '../../common/step_types/apply_maintenance_changes';
-import { kiUri } from '../../common/ki_uri';
 import { isKiDeleted } from '../ai_indices/ki_revision';
 import type { ApplyContext, PlannedWrite } from '../dreaming/apply';
 import type { DreamedKi } from '../dreaming/dreamed_ki';
 import { applyMaintenanceGroups, emptyApplyResult } from '../maintenance/apply_maintenance';
-import { audienceOf, parseRelationship } from '../maintenance/gather';
+import { audienceOf } from '../maintenance/gather';
+import { readLinks } from '../maintenance/links';
 import { parseMaintenanceChanges } from '../maintenance/parse_changes';
 import { createMaintenanceReader } from '../maintenance/reader';
 import {
@@ -27,6 +27,8 @@ import {
   withoutRepeats,
   type MaintenanceGroup,
 } from '../maintenance/resolve_changes';
+import { proposeReviewItems } from '../maintenance/review_proposals';
+import type { ProposalsProvider } from '../proposals/provider';
 import { resolveDreamingAiIndex } from './gather_maintenance';
 import type { DreamingKiStepDependencies, DreamingStepDependencies } from './helpers';
 import {
@@ -62,8 +64,13 @@ export const getApplyMaintenanceChangesStepDefinition = ({
   isDreamingAvailable,
   checkWritePrivilege,
   getSessionMemoryService,
+  getProposalsProvider,
   logger,
-}: DreamingKiStepDependencies & Pick<DreamingStepDependencies, 'getSessionMemoryService'>) =>
+}: DreamingKiStepDependencies &
+  Pick<DreamingStepDependencies, 'getSessionMemoryService'> & {
+    /** With one, changes left for a person are put up as proposals. */
+    getProposalsProvider: () => ProposalsProvider | undefined;
+  }) =>
   createServerStepDefinition({
     ...applyMaintenanceChangesStepCommonDefinition,
     handler: async (context) => {
@@ -122,25 +129,7 @@ export const getApplyMaintenanceChangesStepDefinition = ({
           ...fixes.map(({ id }) => id),
         ])
       );
-      const mergedIds = mergedIdsOf(changeSet);
-      const linking = mergedIds.length
-        ? (await reader.citing(mergedIds.map(kiUri), 'relationships')).filter(
-            (ki) => !isKiDeleted(ki)
-          )
-        : [];
-      const links = new Map<string, DreamedKi[]>();
-      const endIds: string[] = [];
-      for (const link of linking) {
-        const parsedLink = parseRelationship(link);
-        for (const endId of parsedLink ? [parsedLink.from, parsedLink.to] : []) {
-          links.set(endId, [...(links.get(endId) ?? []), link]);
-          endIds.push(endId);
-        }
-      }
-      const ends = await reader.latestByIds(endIds.filter((endId) => !kis.has(endId)));
-      for (const [endId, ki] of ends) {
-        kis.set(endId, ki);
-      }
+      const links = await readLinks(reader, mergedIdsOf(changeSet), kis);
 
       const conflictSettings = conflictSettingsOf(
         aiIndex.dreaming.maintenance?.conflict_resolution,
@@ -167,7 +156,7 @@ export const getApplyMaintenanceChangesStepDefinition = ({
       };
       const resolved = resolveContext
         ? resolveMaintenanceChanges(unplanned, resolveContext)
-        : { groups: [], needsReview: [], reviewItems: [], rejected: [] };
+        : { groups: [], needsReview: [], reviewItems: [], held: [], rejected: [] };
       const unreplayed = [
         ...(batch ? parsed.rejected : []),
         ...(resolveContext ? resolveMaintenanceChanges(overlapping, resolveContext).rejected : []),
@@ -210,6 +199,15 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         resolved.groups,
         result
       );
+      const proposalsProvider = getProposalsProvider();
+      if (!planOnly && proposalsProvider) {
+        await proposeReviewItems(
+          proposalsProvider,
+          { aiIndexId, spaceId, request, logger },
+          resolved.held,
+          kis
+        );
+      }
 
       const rejected = [...unreplayed, ...resolved.rejected, ...result.rejected];
       logger.debug(
