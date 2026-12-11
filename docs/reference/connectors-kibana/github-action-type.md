@@ -368,5 +368,5 @@ To use the GitHub connector with OAuth:
 
 ::::{note}
 :applies_to: {"serverless": "ga", "stack": "ga 9.7+"}
-{{kib}} requests the `repo` and `read:project` scopes. A connector authorized before `read:project` was added cannot use the project actions until you authorize it again.
+{{kib}} requests the `repo` and `read:project` scopes. A connector created before `read:project` was added keeps its saved `repo` scope, even when you authorize it again. To use the project actions with such a connector, edit it, enter the **Client ID** and **Client secret** again, save it, and then authorize it again.
 ::::
