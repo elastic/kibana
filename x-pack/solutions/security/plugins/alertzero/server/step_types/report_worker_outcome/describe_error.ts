@@ -6,7 +6,7 @@
  */
 
 const IDENTIFIER = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
-const ELASTICSEARCH_TYPE = /^[a-z][a-z0-9_]{0,63}$/;
+const ELASTICSEARCH_TYPE = /^[a-z][a-z0-9_]{0,50}_exception$/;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
@@ -77,13 +77,7 @@ const causeNamesOf = (error: Error): string[] => {
   return names;
 };
 
-/**
- * An error's class, HTTP status, Elasticsearch error types (the type, root causes, shard
- * failures and nested causes), error code and the class names of the errors it wraps, each
- * checked against a closed vocabulary. Safe for results and warn logs: it never carries the
- * message, which may name indices, users or ids.
- */
-export const describeErrorKind = (error: unknown): string => {
+const describeKind = (error: unknown): string => {
   if (!(error instanceof Error)) {
     return `non-error ${typeof error}`;
   }
@@ -98,4 +92,21 @@ export const describeErrorKind = (error: unknown): string => {
   ].filter((detail): detail is string => detail !== undefined);
   const name = nameOf(error);
   return details.length === 0 ? name : `${name} (${details.join(', ')})`;
+};
+
+/**
+ * An error's class, HTTP status, Elasticsearch error types (the type, root causes, shard
+ * failures and nested causes), error code and the class names of the errors it wraps. Safe for
+ * results and warn logs: it never reads the message, which may name indices, users or ids.
+ *
+ * Each value is a shape check, not an allowlist: names and codes must look like identifiers, and
+ * Elasticsearch types must end in `_exception`, so free text and most data-derived strings are
+ * dropped. It never throws, because it runs inside failure handlers.
+ */
+export const describeErrorKind = (error: unknown): string => {
+  try {
+    return describeKind(error);
+  } catch {
+    return 'Error';
+  }
 };

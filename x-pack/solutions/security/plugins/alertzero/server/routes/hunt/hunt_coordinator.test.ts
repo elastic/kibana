@@ -561,6 +561,28 @@ describe('registerHuntCoordinatorRoute', () => {
       );
     });
 
+    it('still writes a failed envelope when the coordinator throws something that is not an error', async () => {
+      let now = 1_000;
+      jest.spyOn(Date, 'now').mockImplementation(() => now);
+      huntCoordinatorMock.mockImplementation(() => {
+        now += 2_000;
+        return Promise.reject(undefined);
+      });
+      const { handler, context, logger, attachmentsClient } = makeDeps();
+      const response = httpServerMock.createResponseFactory();
+
+      await handler(context, requestFor({ run_id: 'run-1' }), response);
+      await flushJob();
+
+      expect(envelopeOf(attachmentsClient)).toEqual({
+        run_id: 'run-1',
+        report_id: 'report-1',
+        state: 'failed',
+        error: { message: 'Hunt coordinator failed after 2s: non-error undefined' },
+      });
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('non-error undefined'));
+    });
+
     // The window check runs inside Tier 1, so it can no longer be a 400 on the start call.
     it('writes a failed envelope carrying the hunt window message', async () => {
       huntCoordinatorMock.mockRejectedValue(

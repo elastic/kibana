@@ -32,7 +32,10 @@ import { huntCoordinator } from '../../services/watches/hunt/hunt_coordinator';
 import type { HuntModels } from '../../services/watches/hunt/types';
 import { buildSseData } from '../../services/watches/hunt/common/sse_mapper';
 import { buildImpactEntities } from '../../services/watches/hunt/common/build_impact_entities';
-import { describeErrorKind } from '../../step_types/report_worker_outcome/describe_error';
+import {
+  describeError,
+  describeErrorKind,
+} from '../../step_types/report_worker_outcome/describe_error';
 import { resolveHuntModels } from './lib/hunt_models';
 import { envelopeBase, writeRunning, writeTerminal } from './lib/hunt_coordinator_result_store';
 import { huntEsClient } from './hunt_es_client';
@@ -45,10 +48,14 @@ export const HUNT_COORDINATOR_URL = `${HUNT_INTERNAL_ROUTE_BASE}/hunt_coordinato
 /** Prefix of failed envelopes; the kind of error follows, and the message is logged only. */
 const FAILED_MESSAGE = 'Hunt coordinator failed';
 
+/** The full message for the server log, which is the one place it may go; a non-error is named by type. */
+const messageOf = (err: unknown): string =>
+  err instanceof Error ? err.message : describeError(err);
+
 const failedPrefix = (elapsedMs?: number): string =>
   elapsedMs === undefined
     ? FAILED_MESSAGE
-    : `${FAILED_MESSAGE} after ${Number((elapsedMs / 1000).toFixed(1))}s`;
+    : `${FAILED_MESSAGE} after ${Number((Math.max(0, elapsedMs) / 1000).toFixed(1))}s`;
 
 const failedMessage = (err: unknown, elapsedMs?: number): string =>
   `${failedPrefix(elapsedMs)}: ${describeErrorKind(err)}`;
@@ -98,9 +105,7 @@ const runHuntCoordinatorJob = async ({
       err instanceof InvalidHuntWindowError
         ? err.message
         : failedMessage(err, Date.now() - startedAt);
-    logger.error(
-      `hunt_coordinator: pipeline failed (${logMeta('failed')}): ${(err as Error).message}`
-    );
+    logger.error(`hunt_coordinator: pipeline failed (${logMeta('failed')}): ${messageOf(err)}`);
     envelope = { ...envelopeBase(runId, reportId), state: 'failed', error: { message } };
   }
 
@@ -126,7 +131,7 @@ const runHuntCoordinatorJob = async ({
       logger.error(
         `hunt_coordinator: could not write the failed envelope to ${attachmentId} (${logMeta(
           'failed'
-        )}): ${(err as Error).message}`
+        )}): ${messageOf(err)}`
       );
       return;
     }
@@ -135,7 +140,7 @@ const runHuntCoordinatorJob = async ({
     logger.error(
       `hunt_coordinator: could not write the completed result to ${attachmentId} (${logMeta(
         'completed'
-      )}), likely a HuntCoordinatorResult validation failure: ${(err as Error).message}`
+      )}), likely a HuntCoordinatorResult validation failure: ${messageOf(err)}`
     );
     // Best effort: a failed envelope lets the child stop on its next read instead of polling out
     // its window for a result that will never arrive.
@@ -156,7 +161,7 @@ const runHuntCoordinatorJob = async ({
       logger.error(
         `hunt_coordinator: could not write the failed envelope to ${attachmentId} either (${logMeta(
           'failed'
-        )}): ${(fallbackErr as Error).message}`
+        )}): ${messageOf(fallbackErr)}`
       );
     }
   }
@@ -166,7 +171,7 @@ const runHuntCoordinatorJob = async ({
  * Starts Tier 1 + optional Tier 2 and returns immediately with
  * `{ run_id, state: 'running', result_attachment_id }`. The pipeline updates that
  * hidden attachment; the hunt child polls it. Pre-detach failures are 500 with a
- * generic message. Feedback stays with the child (`completed_successfully`).
+ * message that names only the kind of error. Feedback stays with the child (`completed_successfully`).
  * Blocked scope is a completed envelope with `status: 'blocked'`, not a 409.
  */
 export const registerHuntCoordinatorRoute = ({
@@ -312,7 +317,7 @@ export const registerHuntCoordinatorRoute = ({
           };
           return response.ok({ body });
         } catch (err) {
-          logger.error(`hunt_coordinator route failed: ${(err as Error).message}`);
+          logger.error(`hunt_coordinator route failed: ${messageOf(err)}`);
           return response.customError({
             statusCode: 500,
             body: { message: failedMessage(err) },

@@ -121,13 +121,13 @@ describe('describeErrorKind', () => {
 
     it('keeps at most five Elasticsearch types', () => {
       const error = responseError(400, {
-        type: 'a_type',
-        root_cause: [{ type: 'b_type' }, { type: 'c_type' }, { type: 'd_type' }],
-        failed_shards: [{ reason: { type: 'e_type' } }, { reason: { type: 'f_type' } }],
+        type: 'a_exception',
+        root_cause: [{ type: 'b_exception' }, { type: 'c_exception' }, { type: 'd_exception' }],
+        failed_shards: [{ reason: { type: 'e_exception' } }, { reason: { type: 'f_exception' } }],
       });
 
       expect(describeErrorKind(error)).toBe(
-        'ResponseError (status 400, a_type, b_type, c_type, d_type, e_type)'
+        'ResponseError (status 400, a_exception, b_exception, c_exception, d_exception, e_exception)'
       );
     });
 
@@ -147,6 +147,7 @@ describe('describeErrorKind', () => {
       ['has spaces', 'index [logs-app] missing'],
       ['is over 64 characters', 'a'.repeat(65)],
       ['is not lower snake case', 'SecurityException'],
+      ['does not end in _exception', 'user_alice_pw123'],
       ['is not a string', 42],
     ])('drops a type or root cause that %s', (_label, value) => {
       const error = responseError(400, { type: value, root_cause: [{ type: value }] });
@@ -205,7 +206,7 @@ describe('describeErrorKind', () => {
     });
   });
 
-  it('stays well inside the 1024 characters a failed result allows, whatever the error carries', () => {
+  it('keeps the kind under 700 characters, whatever the error carries', () => {
     const long = (prefix: string) => `${prefix}${'a'.repeat(63 - prefix.length)}`;
     const wrapped = Object.assign(new Error('x'), { code: long('C') });
     wrapped.name = long('N');
@@ -219,6 +220,19 @@ describe('describeErrorKind', () => {
     );
 
     expect(describeErrorKind(error).length).toBeLessThan(700);
+  });
+
+  describe('an error that cannot be read', () => {
+    it('falls back to Error when a getter throws, since it runs inside failure handlers', () => {
+      const error = new Error('x');
+      Object.defineProperty(error, 'meta', {
+        get: () => {
+          throw new Error('boom');
+        },
+      });
+
+      expect(describeErrorKind(error)).toBe('Error');
+    });
   });
 
   describe('values that are not a closed vocabulary', () => {
