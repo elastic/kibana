@@ -298,6 +298,7 @@ const MockClient = Client as unknown as {
   holdReady: boolean;
   holdExec: boolean;
   holdWrite: boolean;
+  failWrite: boolean;
   reset: () => void;
 };
 
@@ -493,17 +494,19 @@ describe('SshHostConnector', () => {
       expect(logger.info).not.toHaveBeenCalledWith(expect.stringContaining(pinnedHostKey));
     });
 
-    it('uses ssh2 defaults when legacy algorithms are enabled', async () => {
+    it('keeps only the pinned host-key type when legacy algorithms are enabled', async () => {
       await createConnector({ allowLegacyAlgorithms: true }).exec({ script: 'true' });
 
-      expect(connectConfig()?.algorithms).toBeUndefined();
+      expect(connectConfig()?.algorithms).toEqual({ serverHostKey: ['ssh-ed25519'] });
     });
 
     it('opens a new session when the pinned host key changes', async () => {
+      const otherHostKey =
+        'AAAAC3NzaC1lZDI1NTE5AAAAIAkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkK';
       await createConnector({ id: 'conn-a' }).exec({ script: 'true' });
       await createConnector({
         id: 'conn-a',
-        hostKey: Buffer.from('host-key-b').toString('base64'),
+        hostKey: otherHostKey,
       }).exec({ script: 'true' });
 
       expect(MockClient.instances).toHaveLength(2);

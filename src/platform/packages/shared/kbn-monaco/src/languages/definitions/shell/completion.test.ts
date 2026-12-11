@@ -23,7 +23,7 @@ const suggestionsFor = (word: { startColumn: number; endColumn: number }) => {
     {} as monaco.languages.CompletionContext,
     {} as monaco.CancellationToken
   );
-  if (!result || result instanceof Promise) {
+  if (!result || !('suggestions' in result)) {
     throw new Error('shell suggestions are returned synchronously');
   }
   return result.suggestions;

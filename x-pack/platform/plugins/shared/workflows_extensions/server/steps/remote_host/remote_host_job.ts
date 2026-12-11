@@ -123,6 +123,8 @@ export const parseJobStatus = (stdout: string): RemoteHostJobStatus => {
     throw new Error(`Remote job status script returned invalid JSON: ${jsonLine}`);
   }
 
+  const isUtf8Continuation = (byte: number): boolean => byte >= 0x80 && byte < 0xc0;
+
   const decode = (value: string): string =>
     value ? Buffer.from(value, 'base64').toString('utf-8') : '';
 
@@ -134,7 +136,7 @@ export const parseJobStatus = (stdout: string): RemoteHostJobStatus => {
     const buf = Buffer.from(value, 'base64');
     let index = buf.length;
     let continuations = 0;
-    while (index > 0 && continuations < 3 && (buf[index - 1] & 0xc0) === 0x80) {
+    while (index > 0 && continuations < 3 && isUtf8Continuation(buf[index - 1])) {
       index--;
       continuations++;
     }

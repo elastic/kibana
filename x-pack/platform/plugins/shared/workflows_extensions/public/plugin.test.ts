@@ -142,7 +142,7 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
         Promise.resolve([{ id: 'first.step' }, { id: 'second.step' }] as PublicStepDefinition[])
       );
 
-      const start = plugin.start(coreMock.createStart(), {});
+      const start = plugin.start(coreMock.createStart(), { actions: {} });
       await start.isReady();
 
       expect(start.hasStepDefinition('first.step')).toBe(true);

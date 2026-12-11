@@ -326,7 +326,9 @@ const openClient = (target: SshTarget, key: string, signal?: AbortSignal): Promi
       detachAbort();
       reject(error instanceof Error ? error : new Error(String(error)));
     };
+    let closedByAbort = false;
     const onAbort = () => {
+      closedByAbort = true;
       try {
         client.end();
       } catch {
@@ -345,7 +347,7 @@ const openClient = (target: SshTarget, key: string, signal?: AbortSignal): Promi
         markDead(session);
         return;
       }
-      fail(new Error('SSH connection closed'));
+      fail(closedByAbort ? abortError() : new Error('SSH connection closed'));
     };
     client.on('error', (error: Error) => {
       if (session) {
