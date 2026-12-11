@@ -56,7 +56,6 @@ const EXECUTION_QUERY_PARAM_AVAILABILITY = { stability: 'stable', since: '9.5.0'
 export function registerGetWorkflowExecutionsRoute({
   router,
   api,
-  spaces,
   workflowsService,
   logger,
 }: RouteDependencies) {
@@ -253,7 +252,7 @@ export function registerGetWorkflowExecutionsRoute({
       },
       withAvailabilityCheck(async (context, request, response) => {
         try {
-          const spaceId = spaces.getSpaceId(request);
+          const spaceId = request.spaceId;
           const { workflowId } = request.params;
           const workflow = await api.getWorkflow(workflowId, spaceId, request);
           assertCanReadManagedWorkflowExecution(request, workflow);

@@ -44,11 +44,7 @@ const handlePageError = (response: KibanaResponseFactory, error: Error) => {
  * offline, and rotate its secret.
  * The pages client checks the page privileges and the workflow ACL, and audits each call.
  */
-export function registerPageManagementRoutes({
-  router,
-  workflowsService,
-  spaces,
-}: RouteDependencies) {
+export function registerPageManagementRoutes({ router, workflowsService }: RouteDependencies) {
   router.versioned
     .get({
       path: PAGE_API_PATH,
@@ -69,7 +65,7 @@ export function registerPageManagementRoutes({
               if (error instanceof WorkflowPagesUnavailableError) return null;
               throw error;
             }),
-            workflowsService.getWorkflowPageStatus(page, spaces.getSpaceId(request)),
+            workflowsService.getWorkflowPageStatus(page, request.spaceId),
           ]);
           const url = secret && buildPageUrl(request.basePath, workflowId, pageId, secret);
           return response.ok({ body: { ...page, url, status }, headers: NO_STORE });

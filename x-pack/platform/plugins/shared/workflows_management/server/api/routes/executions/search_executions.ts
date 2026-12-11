@@ -149,7 +149,7 @@ const querySchema = schema.object(
   { validate: validatePaginationWindow(MAX_PAGE_SIZE) }
 );
 
-export function registerSearchExecutionsRoute({ router, api, spaces }: RouteDependencies) {
+export function registerSearchExecutionsRoute({ router, api }: RouteDependencies) {
   router.versioned
     .get({
       path: '/api/workflows/workflow/executions',
@@ -176,7 +176,7 @@ export function registerSearchExecutionsRoute({ router, api, spaces }: RouteDepe
       },
       withAvailabilityCheck(async (_context, request, response) => {
         try {
-          const spaceId = spaces.getSpaceId(request);
+          const spaceId = request.spaceId;
           const {
             kql,
             statuses,

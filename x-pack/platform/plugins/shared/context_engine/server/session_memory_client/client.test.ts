@@ -107,7 +107,6 @@ describe('session memory client', () => {
         checkPrivilegesDynamicallyWithRequest: jest.fn(() => checkPrivileges),
         actions: { api: { get: actionOf } },
       },
-      spaces: { spacesService: { getSpaceId: () => 'marketing' } },
       aiIndexService,
       sessionEvents,
       sessionMemory,
@@ -115,7 +114,10 @@ describe('session memory client', () => {
       analyticsService,
       logger,
     } as unknown as SessionMemoryClientDeps;
-    return createSessionMemoryClient(deps, httpServerMock.createKibanaRequest());
+    return createSessionMemoryClient(
+      deps,
+      httpServerMock.createKibanaRequest({ spaceId: 'marketing' })
+    );
   };
 
   const auditedEvents = () => auditLog.mock.calls.map(([event]) => event);
