@@ -224,6 +224,7 @@ export function WebApplicationsTable({
   visibleColumns,
   onShowClassicData,
   ingest,
+  activeAlertCounts,
 }: {
   items: ApplicationRow[];
   searchTerm: string;
@@ -235,6 +236,8 @@ export function WebApplicationsTable({
   visibleColumns: ReadonlySet<OptionalColumnId>;
   /** Shows the Classic RUM rows, from the badge of an application that has them too. */
   onShowClassicData: () => void;
+  /** Active Universal Alerting episode counts keyed by application `serviceName`. */
+  activeAlertCounts?: Readonly<Record<string, number>>;
 }) {
   const { application } = useKibanaServices();
   const router = useDigitalExperienceRouter();
@@ -292,6 +295,26 @@ export function WebApplicationsTable({
                   {CLASSIC_DATA_BADGE}
                 </EuiBadge>
               </EuiToolTip>
+            </EuiFlexItem>
+          )}
+          {source === 'otel' && (activeAlertCounts?.[serviceName] ?? 0) > 0 && (
+            <EuiFlexItem grow={false}>
+              <EuiBadge
+                data-test-subj="digitalExperienceApplicationActiveAlerts"
+                color="danger"
+                iconType="bell"
+                href={application.getUrlForApp(DIGITAL_EXPERIENCE_FEATURE_ID, {
+                  path: router.link('/{serviceName}/alerts', {
+                    path: { serviceName },
+                    query: { ...listQuery, source },
+                  }),
+                })}
+              >
+                {i18n.translate('xpack.digitalExperience.applications.activeAlertsBadge', {
+                  defaultMessage: '{count, plural, one {# alert} other {# alerts}}',
+                  values: { count: activeAlertCounts?.[serviceName] ?? 0 },
+                })}
+              </EuiBadge>
             </EuiFlexItem>
           )}
         </EuiFlexGroup>
@@ -392,6 +415,7 @@ export function WebApplicationsTable({
     searchTerm,
     formatters,
     ingest,
+    activeAlertCounts,
   ]);
 
   return (

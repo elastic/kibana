@@ -14,9 +14,14 @@ import type {
 } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import { createAuditedSecretsClient } from './audit/audited_secrets_client';
+import { createAuditedSecretsResolver } from './audit/audited_secrets_resolver';
+import type { SecretAuditWorkload } from './audit/secret_audit_log';
 import { createSecretsClient } from './client/secrets_client';
 import type { SecretsClient } from './client/types';
 import { createUnavailableSecretsClient } from './client/unavailable_secrets_client';
+import { createSecretsResolver } from './resolver/secrets_resolver';
+import type { SecretsResolver } from './resolver/types';
+import { createUnavailableSecretsResolver } from './resolver/unavailable_secrets_resolver';
 import { registerSecretType } from './saved_objects/secret_saved_object';
 import { createSecretsStorageFactory } from './storage/saved_objects_secrets_storage';
 import type {
@@ -58,31 +63,60 @@ export class SecretsPlugin implements Plugin<
     { savedObjects, security }: CoreStart,
     { encryptedSavedObjects }: SecretsPluginStartDependencies
   ): SecretsPluginStart {
-    const audited = (request: KibanaRequest, client: SecretsClient): SecretsClient =>
+    const auditedClient = (request: KibanaRequest, client: SecretsClient): SecretsClient =>
       createAuditedSecretsClient({
         client,
         auditLogger: security.audit.asScoped(request),
         spaceId: request.spaceId,
       });
 
+    const auditedResolver = ({
+      request,
+      workload,
+      resolver,
+    }: {
+      request: KibanaRequest;
+      workload: SecretAuditWorkload;
+      resolver: SecretsResolver;
+    }): SecretsResolver =>
+      createAuditedSecretsResolver({
+        resolver,
+        auditLogger: security.audit.asScoped(request),
+        spaceId: request.spaceId,
+        workload,
+      });
+
     if (!this.canEncrypt) {
       const unavailableClient = createUnavailableSecretsClient({
         reason: NO_ENCRYPTION_KEY_REASON,
       });
-      return { getClient: ({ request }) => audited(request, unavailableClient) };
+      const unavailableResolver = createUnavailableSecretsResolver({
+        reason: NO_ENCRYPTION_KEY_REASON,
+      });
+      return {
+        getClient: ({ request }) => auditedClient(request, unavailableClient),
+        getResolver: ({ request, workload }) =>
+          auditedResolver({ request, workload, resolver: unavailableResolver }),
+      };
     }
 
     const getStorage = createSecretsStorageFactory({ savedObjects, encryptedSavedObjects });
 
     return {
       getClient: ({ request }) =>
-        audited(
+        auditedClient(
           request,
           createSecretsClient({
             storage: getStorage({ spaceId: request.spaceId }),
             profileId: security.authc.getCurrentUser(request)?.profile_uid ?? null,
           })
         ),
+      getResolver: ({ request, workload }) =>
+        auditedResolver({
+          request,
+          workload,
+          resolver: createSecretsResolver({ storage: getStorage({ spaceId: request.spaceId }) }),
+        }),
     };
   }
 

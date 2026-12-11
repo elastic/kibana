@@ -22,6 +22,8 @@ const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const USER_AGENT = `scout-workflow-pages-${Date.now()}`;
 // Creating, running, and waiting for a service-account run takes longer than the default.
 const RUN_TEST_TIMEOUT_MS = 120_000;
+// How long to keep submitting to a page until its submit budget answers 429.
+const BUDGET_POLL_TIMEOUT_MS = 30_000;
 
 const DEFAULT_PAGE_STEPS = `${authenticationStep}  - name: echo
     type: console
@@ -557,5 +559,53 @@ steps:
         reasons: ['no_access_level', 'service_account_missing'],
       });
     });
+
+    // The default: 60 submits per page each minute. Every test publishes its own page, so the
+    // budgets of other tests do not count.
+    apiTest(
+      'a page over its submit budget answers 429 with Retry-After and still serves the form',
+      async ({ apiClient }) => {
+        apiTest.setTimeout(RUN_TEST_TIMEOUT_MS);
+        const { id, path } = await createPublishedPage(apiClient);
+        // An invalid form spends the budget like a valid one, answers 400, and starts no run.
+        const invalidSubmit = () =>
+          apiClient.post(path, { headers: FORM, body: 'summary=x', responseType: 'text' });
+
+        // One at a time: submits in parallel would also meet the in-flight cap.
+        for (let request = 1; request <= 60; request++) {
+          expect(await invalidSubmit()).toHaveStatusCode(400);
+        }
+        // The window slides, so a minute boundary in the loop can let a few more through.
+        // Keep the response that answered 429 and check that one.
+        let limited = await invalidSubmit();
+        const exhaustBudget = () =>
+          expect
+            .poll(
+              async () => {
+                limited = await invalidSubmit();
+                return limited.statusCode;
+              },
+              { intervals: [0], timeout: BUDGET_POLL_TIMEOUT_MS }
+            )
+            .toBe(429);
+
+        await exhaustBudget();
+        expect(Number(limited.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+        expect(Number(limited.headers['retry-after'])).toBeLessThanOrEqual(60);
+        expect(limited.headers['cache-control']).toContain('no-store');
+        expect(limited.body).toContain('Too many requests');
+
+        // Opening the form and the confirmation do not count.
+        expect(await apiClient.get(path, { responseType: 'text' })).toHaveStatusCode(200);
+        expect(
+          await apiClient.get(`${path}?submitted=1`, { responseType: 'text' })
+        ).toHaveStatusCode(200);
+
+        // Spend the budget again right before the valid submit, so a boundary does not admit it.
+        await exhaustBudget();
+        expect(await submit(apiClient, path, 'summary=Login+fails')).toHaveStatusCode(429);
+        expect(await listExecutions(apiClient, id)).toStrictEqual([]);
+      }
+    );
   }
 );

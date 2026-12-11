@@ -26,7 +26,13 @@ import { useDigitalExperienceRouter } from '../../hooks/use_digital_experience_r
 import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../../route_definitions';
 import { createUiSettingsMock } from '../../test_utils/ui_settings_mock';
 import { SessionsStatusProvider } from '../../application/sessions_status_provider';
+import { STATUS_REFRESH_MS } from './hooks/use_sessions_status';
 import { SessionsTab } from './sessions_tab';
+import { RUN_FOLLOW_UP_MS } from './hooks/use_check_for_sessions';
+import {
+  EMPTY_LIST_CHECK_BUDGET_MS,
+  EMPTY_LIST_CHECK_STEPS_MS,
+} from './hooks/use_empty_list_check';
 
 jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_time_range');
@@ -40,7 +46,10 @@ jest.mock('@kbn/server-route-repository-client', () => ({
 
 const STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
 const ENABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/enable';
+const RUN_ENDPOINT = 'POST /internal/digital_experience/sessions/run';
 const LIST_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/sessions';
+const CLUSTERS_ENDPOINT = 'GET /internal/digital_experience/settings/clusters';
+const SETTINGS_ENDPOINT = 'GET /internal/digital_experience/settings';
 
 const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   installed: true,
@@ -54,9 +63,11 @@ const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   summarizedUntil: '2026-10-20T10:05:00.000Z',
   lastRunAt: '2026-10-20T10:06:00.000Z',
   lastSuccessAt: '2026-10-20T10:06:00.000Z',
+  lastWriteAt: null,
   lastError: null,
   enabledBy: 'elastic',
   retentionDays: 30,
+  retentionError: null,
   canEnable: false,
   autoEnable: false,
   canManage: true,
@@ -73,6 +84,7 @@ const notSetUp = (): SessionsStatus =>
     summarizedUntil: null,
     lastRunAt: null,
     lastSuccessAt: null,
+    lastWriteAt: null,
     enabledBy: null,
   });
 
@@ -92,6 +104,8 @@ const session = (overrides: Partial<SessionSummary> = {}): SessionSummary => ({
   frustration: emptyFrustration(),
   bounced: false,
   hasReplay: null,
+  cluster: null,
+  kibanaUrl: null,
   entryPage: '/',
   exitPage: '/cart',
   journey: ['/', '/products', '/cart'],
@@ -108,7 +122,6 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
   total: 1,
   page: 0,
   perPage: 25,
-  retentionDays: 30,
   facets: {
     browsers: [{ key: 'Chrome', count: 8 }],
     os: [{ key: 'macOS', count: 5 }],
@@ -124,6 +137,7 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
     sessionsWithFailedRequests: 2,
     sessionsWithFrustration: 3,
     sessionsWithReplay: 5,
+    sessionsWithoutUser: 6,
     webVitals: emptyWebVitals(),
   },
   ...overrides,
@@ -132,13 +146,38 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
 const respondWith = ({
   sessionsStatus = status(),
   list = listResponse(),
-}: { sessionsStatus?: SessionsStatus; list?: SessionListResponse | Error } = {}) =>
+  clusters = [],
+  clustersPending = false,
+}: {
+  sessionsStatus?: SessionsStatus;
+  list?: SessionListResponse | Error;
+  /** The remote clusters the views search, with whether each is up and has session summaries. */
+  clusters?: Array<{ name: string; isConnected: boolean; hasSessionSummaries: boolean | null }>;
+  /** The remote clusters' status never answers. */
+  clustersPending?: boolean;
+} = {}) =>
   mockFetch.mockImplementation(async (endpoint: string) => {
     if (endpoint === STATUS_ENDPOINT) {
       return sessionsStatus;
     }
+    if (endpoint === SETTINGS_ENDPOINT) {
+      return {
+        settings: {
+          useAllRemoteClusters: false,
+          selectedRemoteClusters: clusters.map(({ name }) => name),
+        },
+        remoteClusters: clusters.map(({ name }) => ({ name, isConnected: true })),
+        isCrossProjectSearch: false,
+      };
+    }
+    if (endpoint === CLUSTERS_ENDPOINT) {
+      return clustersPending ? new Promise(() => {}) : { clusters };
+    }
     if (endpoint === ENABLE_ENDPOINT) {
       return status();
+    }
+    if (endpoint === RUN_ENDPOINT) {
+      return { started: true };
     }
     if (list instanceof Error) {
       throw list;
@@ -195,9 +234,9 @@ const renderTab = ({
 const searchParams = (history: MemoryHistory) =>
   Object.fromEntries(new URLSearchParams(history.location.search));
 
-const mockTimeRange = (rangeFrom: string) =>
+const mockTimeRange = (rangeFrom: string, rangeTo = 'now') =>
   jest.mocked(useTimeRange).mockReturnValue({
-    timeRange: { rangeFrom, rangeTo: 'now' },
+    timeRange: { rangeFrom, rangeTo },
     isTimeRangeInUrl: true,
     setTimeRange: jest.fn(),
   });
@@ -220,12 +259,9 @@ beforeEach(() => {
 describe('SessionsTab', () => {
   describe('when sessions are not set up', () => {
     it('sets sessions up by itself for a user who can, once, then lists the sessions', async () => {
-      respondWith({ sessionsStatus: notSetUp() });
-      mockFetch.mockImplementationOnce(async () => ({
-        ...notSetUp(),
-        canEnable: true,
-        autoEnable: true,
-      }));
+      respondWith({
+        sessionsStatus: { ...notSetUp(), canEnable: true, autoEnable: true },
+      });
       renderTab();
 
       expect(
@@ -233,6 +269,125 @@ describe('SessionsTab', () => {
       ).toBeInTheDocument();
       expect(fetchesOf(ENABLE_ENDPOINT)).toEqual([[ENABLE_ENDPOINT, {}]]);
       expect(screen.queryByTestId('digitalExperienceSessionsNotEnabled')).not.toBeInTheDocument();
+    });
+
+    it('lists the sessions of a remote cluster that builds them, with this cluster building none', async () => {
+      respondWith({
+        sessionsStatus: notSetUp(),
+        clusters: [
+          { name: 'eu-west', isConnected: true, hasSessionSummaries: true },
+          { name: 'us-east', isConnected: false, hasSessionSummaries: false },
+        ],
+      });
+      renderTab();
+
+      expect(
+        await screen.findByTestId('digitalExperienceSessionRow-session-1')
+      ).toBeInTheDocument();
+      const callout = screen.getByTestId('digitalExperienceSessionsRemoteOnly');
+      expect(callout).toHaveTextContent('eu-west');
+      expect(callout).not.toHaveTextContent('us-east');
+      expect(screen.queryByTestId('digitalExperienceSessionsNotEnabled')).not.toBeInTheDocument();
+      expect(fetchesOf(ENABLE_ENDPOINT)).toEqual([]);
+    });
+
+    it('offers turning sessions on here next to the remote ones, to a user who can', async () => {
+      respondWith({
+        sessionsStatus: { ...notSetUp(), canEnable: true, autoEnable: false },
+        clusters: [{ name: 'eu-west', isConnected: true, hasSessionSummaries: true }],
+      });
+      renderTab();
+
+      fireEvent.click(await screen.findByTestId('digitalExperienceSessionsRemoteOnlyEnable'));
+
+      await waitFor(() => expect(fetchesOf(ENABLE_ENDPOINT)).toHaveLength(1));
+    });
+
+    it('waits for the remote clusters, not showing the set up prompt in the meantime', async () => {
+      respondWith({
+        sessionsStatus: notSetUp(),
+        clusters: [{ name: 'eu-west', isConnected: true, hasSessionSummaries: true }],
+        clustersPending: true,
+      });
+      renderTab();
+
+      expect(
+        await screen.findByTestId('digitalExperienceSessionsStatusLoading')
+      ).toBeInTheDocument();
+      await waitFor(() => expect(fetchesOf(CLUSTERS_ENDPOINT).length).toBeGreaterThan(0));
+      expect(screen.queryByTestId('digitalExperienceSessionsNotEnabled')).not.toBeInTheDocument();
+    });
+
+    it('shows why turning sessions on failed next to the remote ones', async () => {
+      respondWith({
+        sessionsStatus: { ...notSetUp(), canEnable: true, autoEnable: false },
+        clusters: [{ name: 'eu-west', isConnected: true, hasSessionSummaries: true }],
+      });
+      mockFetch.mockImplementation(async (endpoint: string) => {
+        if (endpoint === ENABLE_ENDPOINT) {
+          throw forbidden('Missing privileges: index:traces-*:read');
+        }
+        if (endpoint === STATUS_ENDPOINT) {
+          return { ...notSetUp(), canEnable: true, autoEnable: false };
+        }
+        if (endpoint === SETTINGS_ENDPOINT) {
+          return {
+            settings: { useAllRemoteClusters: false, selectedRemoteClusters: ['eu-west'] },
+            remoteClusters: [{ name: 'eu-west', isConnected: true }],
+            isCrossProjectSearch: false,
+          };
+        }
+        if (endpoint === CLUSTERS_ENDPOINT) {
+          return {
+            clusters: [{ name: 'eu-west', isConnected: true, hasSessionSummaries: true }],
+          };
+        }
+        return listResponse();
+      });
+      renderTab();
+
+      fireEvent.click(await screen.findByTestId('digitalExperienceSessionsRemoteOnlyEnable'));
+
+      expect(await screen.findByTestId('digitalExperienceSessionsEnableError')).toHaveTextContent(
+        'Missing privileges: index:traces-*:read'
+      );
+      expect(screen.getByTestId('digitalExperienceSessionsRemoteOnly')).toBeInTheDocument();
+    });
+
+    it('lists the sessions of the linked projects under cross-project search, with none built here', async () => {
+      respondWith({ sessionsStatus: { ...notSetUp(), canEnable: true, autoEnable: false } });
+      const respond = mockFetch.getMockImplementation();
+      mockFetch.mockImplementation(async (endpoint: string, ...rest: unknown[]) => {
+        if (endpoint === SETTINGS_ENDPOINT) {
+          return {
+            settings: { useAllRemoteClusters: false, selectedRemoteClusters: [] },
+            remoteClusters: [],
+            isCrossProjectSearch: true,
+          };
+        }
+        return respond?.(endpoint, ...rest);
+      });
+      renderTab();
+
+      expect(await screen.findByTestId('digitalExperienceSessionsRemoteOnly')).toHaveTextContent(
+        'linked projects'
+      );
+      expect(screen.queryByTestId('digitalExperienceSessionsNotEnabled')).not.toBeInTheDocument();
+    });
+
+    it('asks for sessions to be set up when no remote cluster is known to have them', async () => {
+      respondWith({
+        sessionsStatus: notSetUp(),
+        clusters: [
+          { name: 'eu-west', isConnected: true, hasSessionSummaries: false },
+          { name: 'us-east', isConnected: true, hasSessionSummaries: null },
+          { name: 'ap-south', isConnected: false, hasSessionSummaries: true },
+        ],
+      });
+      renderTab();
+
+      expect(await screen.findByTestId('digitalExperienceSessionsNotEnabled')).toBeInTheDocument();
+      expect(screen.queryByTestId('digitalExperienceSessionsRemoteOnly')).not.toBeInTheDocument();
     });
 
     it('shows why setting them up failed, with a button to try again', async () => {
@@ -457,7 +612,7 @@ describe('SessionsTab', () => {
       expect(screen.queryByTestId(callout)).not.toBeInTheDocument();
     }
     // Nothing is rebuilding, so the status isn't checked again.
-    expect(setIntervalSpy.mock.calls.some(([, delay]) => delay === 30_000)).toBe(false);
+    expect(setIntervalSpy.mock.calls.some(([, delay]) => delay === STATUS_REFRESH_MS)).toBe(false);
     expect(fetchesOf(STATUS_ENDPOINT)).toHaveLength(1);
     setIntervalSpy.mockRestore();
   });
@@ -477,7 +632,7 @@ describe('SessionsTab', () => {
     expect(await screen.findByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
     // Older sessions are still missing while they rebuild.
     expect(screen.queryByTestId('digitalExperienceSessionsFreshness')).not.toBeInTheDocument();
-    const [poll] = setIntervalSpy.mock.calls.find(([, delay]) => delay === 30_000) ?? [];
+    const [poll] = setIntervalSpy.mock.calls.find(([, delay]) => delay === STATUS_REFRESH_MS) ?? [];
     expect(poll).toBeDefined();
 
     respondWith({ sessionsStatus: status({ rebuilding: false }) });
@@ -495,7 +650,7 @@ describe('SessionsTab', () => {
     renderTab();
     expect(await screen.findByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
     const fetchedBefore = listRequests().length;
-    const [poll] = setIntervalSpy.mock.calls.find(([, delay]) => delay === 30_000) ?? [];
+    const [poll] = setIntervalSpy.mock.calls.find(([, delay]) => delay === STATUS_REFRESH_MS) ?? [];
     expect(poll).toBeDefined();
 
     respondWith({ sessionsStatus: status() });
@@ -505,8 +660,192 @@ describe('SessionsTab', () => {
     setIntervalSpy.mockRestore();
   });
 
+  it('lists the sessions again each time a run writes some while sessions rebuild', async () => {
+    const setIntervalSpy = jest.spyOn(window, 'setInterval');
+    respondWith({ sessionsStatus: status({ rebuilding: true }) });
+    renderTab();
+    expect(await screen.findByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
+    const fetchedBefore = listRequests().length;
+    const [poll] = setIntervalSpy.mock.calls.find(([, delay]) => delay === STATUS_REFRESH_MS) ?? [];
+
+    // Still rebuilding, but a run wrote sessions since.
+    respondWith({
+      sessionsStatus: status({ rebuilding: true, lastWriteAt: '2026-10-20T10:06:00.000Z' }),
+    });
+    await act(async () => (poll as () => void)());
+
+    await waitFor(() => expect(listRequests()).toHaveLength(fetchedBefore + 1));
+    setIntervalSpy.mockRestore();
+  });
+
+  it('does not list the sessions again for a run that wrote none, though the summaries moved', async () => {
+    const setIntervalSpy = jest.spyOn(window, 'setInterval');
+    respondWith({ sessionsStatus: status({ rebuilding: true }) });
+    renderTab();
+    expect(await screen.findByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
+    const fetchedBefore = listRequests().length;
+    const [poll] = setIntervalSpy.mock.calls.find(([, delay]) => delay === STATUS_REFRESH_MS) ?? [];
+
+    // The summaries moved, and nothing was written.
+    respondWith({
+      sessionsStatus: status({ rebuilding: true, summarizedUntil: '2026-10-20T10:06:00.000Z' }),
+    });
+    await act(async () => (poll as () => void)());
+
+    await waitFor(() => expect(fetchesOf(STATUS_ENDPOINT)).toHaveLength(2));
+    expect(listRequests()).toHaveLength(fetchedBefore);
+    setIntervalSpy.mockRestore();
+  });
+
+  describe('with no sessions yet', () => {
+    const emptyList = listResponse({ sessions: [], total: 0 });
+
+    /** The check the tab has waiting for an empty list, the first one by default. */
+    const waitingCheck = (
+      setTimeoutSpy: jest.SpyInstance,
+      wait: number = EMPTY_LIST_CHECK_STEPS_MS[0]
+    ) => setTimeoutSpy.mock.calls.filter(([, delay]) => delay === wait).at(-1)?.[0] as () => void;
+
+    it('asks the summaries to run and checks the status, and lists again only once they moved', async () => {
+      const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+      respondWith({ list: emptyList });
+      renderTab();
+      expect(await screen.findByTestId('digitalExperienceSessionsEmpty')).toBeInTheDocument();
+      const listed = listRequests().length;
+      const check = waitingCheck(setTimeoutSpy);
+      expect(check).toBeDefined();
+
+      // The run answered, and the first sessions are there.
+      respondWith({
+        sessionsStatus: status({ lastWriteAt: '2026-10-20T10:06:00.000Z' }),
+        list: listResponse(),
+      });
+      await act(async () => check());
+      expect(fetchesOf(RUN_ENDPOINT)).toHaveLength(1);
+
+      expect(
+        await screen.findByTestId('digitalExperienceSessionRow-session-1')
+      ).toBeInTheDocument();
+      // The check itself fetched no list: it came once, with the status that said they were built.
+      expect(listRequests()).toHaveLength(listed + 1);
+      setTimeoutSpy.mockRestore();
+    });
+
+    it('looks at the status once more shortly after a run started, not at the next check', async () => {
+      const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+      respondWith({ list: emptyList });
+      renderTab();
+      await screen.findByTestId('digitalExperienceSessionsEmpty');
+      const statusChecks = fetchesOf(STATUS_ENDPOINT).length;
+
+      await act(async () => waitingCheck(setTimeoutSpy)());
+      await waitFor(() =>
+        expect(setTimeoutSpy.mock.calls.some(([, delay]) => delay === RUN_FOLLOW_UP_MS)).toBe(true)
+      );
+      const followUp = setTimeoutSpy.mock.calls.find(([, delay]) => delay === RUN_FOLLOW_UP_MS);
+      await waitFor(() => expect(fetchesOf(STATUS_ENDPOINT)).toHaveLength(statusChecks + 1));
+
+      await act(async () => (followUp?.[0] as () => void)());
+      await waitFor(() => expect(fetchesOf(STATUS_ENDPOINT)).toHaveLength(statusChecks + 2));
+      setTimeoutSpy.mockRestore();
+    });
+
+    it('does not fetch the list again for a check that moved nothing', async () => {
+      const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+      respondWith({ list: emptyList });
+      renderTab();
+      await screen.findByTestId('digitalExperienceSessionsEmpty');
+      const listed = listRequests().length;
+      const statusChecks = fetchesOf(STATUS_ENDPOINT).length;
+
+      await act(async () => waitingCheck(setTimeoutSpy)());
+
+      await waitFor(() => expect(fetchesOf(STATUS_ENDPOINT)).toHaveLength(statusChecks + 1));
+      expect(fetchesOf(RUN_ENDPOINT)).toHaveLength(1);
+      expect(listRequests()).toHaveLength(listed);
+      setTimeoutSpy.mockRestore();
+    });
+
+    it('waits longer for each check, and stops after a while', async () => {
+      const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+      const now = jest.spyOn(Date, 'now');
+      respondWith({ list: emptyList });
+      renderTab();
+      await screen.findByTestId('digitalExperienceSessionsEmpty');
+
+      for (const wait of EMPTY_LIST_CHECK_STEPS_MS.slice(0, 3)) {
+        await act(async () => waitingCheck(setTimeoutSpy, wait)());
+      }
+      // The next wait is a longer one.
+      await waitFor(() =>
+        expect(waitingCheck(setTimeoutSpy, EMPTY_LIST_CHECK_STEPS_MS[3])).toBeDefined()
+      );
+
+      // Past the budget the checks do not go on.
+      const real = Date.now();
+      now.mockReturnValue(real + EMPTY_LIST_CHECK_BUDGET_MS + 1);
+      const scheduled = setTimeoutSpy.mock.calls.length;
+      await act(async () => waitingCheck(setTimeoutSpy, EMPTY_LIST_CHECK_STEPS_MS[3])());
+      await waitFor(() => expect(fetchesOf(RUN_ENDPOINT)).toHaveLength(4));
+      expect(
+        setTimeoutSpy.mock.calls
+          .slice(scheduled)
+          .some(([, delay]) => EMPTY_LIST_CHECK_STEPS_MS.some((wait) => wait === delay))
+      ).toBe(false);
+      now.mockRestore();
+      setTimeoutSpy.mockRestore();
+    });
+
+    it.each([
+      [
+        'another application already had sessions written',
+        status({ lastWriteAt: '2026-10-20T10:06:00.000Z' }),
+      ],
+      ['the summaries are degraded', status({ health: 'degraded' })],
+    ])('does not check while %s', async (_, sessionsStatus) => {
+      const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+      respondWith({ sessionsStatus, list: emptyList });
+      renderTab();
+      await screen.findByTestId('digitalExperienceSessionsEmpty');
+
+      expect(waitingCheck(setTimeoutSpy)).toBeUndefined();
+      expect(fetchesOf(RUN_ENDPOINT)).toHaveLength(0);
+      setTimeoutSpy.mockRestore();
+    });
+
+    it('does not check for a range that ended in the past, which no new session can reach', async () => {
+      const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+      respondWith({ list: emptyList });
+      mockTimeRange('now-2d', 'now-1d');
+      renderTab();
+      await screen.findByTestId('digitalExperienceSessionsEmpty');
+
+      expect(waitingCheck(setTimeoutSpy)).toBeUndefined();
+      expect(fetchesOf(RUN_ENDPOINT)).toHaveLength(0);
+      setTimeoutSpy.mockRestore();
+    });
+
+    it('leaves a filtered list alone, as the filters may be what matches nothing', async () => {
+      const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+      respondWith({ list: emptyList });
+      renderTab({ search: '&browser=Chrome' });
+      await screen.findByTestId('digitalExperienceSessionsNoMatches');
+
+      expect(waitingCheck(setTimeoutSpy)).toBeUndefined();
+      expect(fetchesOf(RUN_ENDPOINT)).toHaveLength(0);
+      setTimeoutSpy.mockRestore();
+    });
+  });
+
   it('retries a failed status check', async () => {
-    mockFetch.mockRejectedValueOnce(new Error('Gateway timeout'));
+    // Only the sessions status fails: the other requests of the tab answer as usual.
+    respondWith();
+    mockFetch.mockImplementation(async (endpoint: string) => {
+      if (endpoint === STATUS_ENDPOINT) {
+        throw new Error('Gateway timeout');
+      }
+      return { clusters: [] };
+    });
     renderTab();
 
     expect(await screen.findByTestId('digitalExperienceSessionsStatusError')).toHaveTextContent(
@@ -668,6 +1007,26 @@ describe('SessionsTab', () => {
 
     fireEvent.click(screen.getByTestId('digitalExperienceSessionsClearFilters'));
     expect(searchParams(history)).toEqual({ rangeFrom: 'now-15m', rangeTo: 'now', source: 'otel' });
+  });
+
+  it('filters to the sessions without a user and clears it with the other filters', async () => {
+    respondWith();
+    const history = renderTab({ search: '&page=3' });
+
+    fireEvent.click(await screen.findByTestId('digitalExperienceSessionsWithoutUserFilter'));
+    expect(searchParams(history).withoutUser).toBe('true');
+    expect(screen.getByTestId('digitalExperienceSessionsWithoutUserFilter')).toHaveTextContent(
+      'Anonymous6'
+    );
+    expect(searchParams(history).page).toBeUndefined();
+    await waitFor(() =>
+      expect(listRequests()[listRequests().length - 1].params.query).toEqual(
+        expect.objectContaining({ withoutUser: 'true' })
+      )
+    );
+
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsClearFilters'));
+    expect(searchParams(history).withoutUser).toBeUndefined();
   });
 
   it('shows the element and page a link filters by, and removes each from the URL', async () => {
@@ -951,13 +1310,25 @@ describe('SessionsTab', () => {
     expect(searchParams(history).page).toBe('2');
   });
 
+  // The run itself is healthy, so no other callout says it, and a deployment that turned
+  // retention on to meet a policy is not meeting it.
+  it('says old sessions are not being deleted when the last deletion failed', async () => {
+    respondWith({
+      sessionsStatus: status({
+        retentionError: { message: 'security_exception', at: '2026-10-20T10:05:00.000Z' },
+      }),
+    });
+    renderTab();
+
+    expect(await screen.findByTestId('digitalExperienceSessionsRetentionError')).toHaveTextContent(
+      'Deleting them failed: security_exception'
+    );
+  });
+
   it('says sessions are not kept that far back when the range starts before then', async () => {
     mockTimeRange('now-10d');
-    // The list's retention wins over the status's.
-    respondWith({
-      sessionsStatus: status({ retentionDays: 30 }),
-      list: listResponse({ retentionDays: 7 }),
-    });
+    // The status answers for how far back the summaries go, from the weeks the task found.
+    respondWith({ sessionsStatus: status({ retentionDays: 7 }) });
     renderTab();
 
     expect(await screen.findByTestId('digitalExperienceSessionsRetention')).toHaveTextContent(
@@ -971,7 +1342,7 @@ describe('SessionsTab', () => {
     renderTab();
 
     expect(await screen.findByTestId('digitalExperienceSessionsError')).toBeInTheDocument();
-    // The status's retention, as the list didn't answer.
+    // The callout stands on the status, so a list that failed does not take it with it.
     expect(screen.getByTestId('digitalExperienceSessionsRetention')).toHaveTextContent(
       'Sessions are built from the last 30 days of data'
     );
