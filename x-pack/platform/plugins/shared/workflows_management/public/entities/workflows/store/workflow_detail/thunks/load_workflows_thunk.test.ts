@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { WORKFLOWS_MANAGEMENT_FEATURE_ID } from '@kbn/workflows';
+import { WorkflowsManagementUiActions } from '@kbn/workflows/common/privileges';
 import { loadWorkflowsThunk } from './load_workflows_thunk';
 import { createMockStore, getMockServices } from '../../__mocks__/store.mock';
 import type { MockServices, MockStore } from '../../__mocks__/store.mock';
@@ -14,6 +16,7 @@ const mockGetWorkflows = jest.fn();
 
 // Mock WorkflowApi class used by the thunk
 jest.mock('@kbn/workflows-ui', () => ({
+  getWorkflowsCapabilities: jest.requireActual('@kbn/workflows-ui').getWorkflowsCapabilities,
   WorkflowApi: jest.fn().mockImplementation(() => ({
     getWorkflows: mockGetWorkflows,
   })),
@@ -163,6 +166,23 @@ describe('loadWorkflowsThunk', () => {
       size: 1000,
       page: 1,
       managed: 'all',
+    });
+  });
+
+  it('should also request the managed workflows that opt in to unmanaged callers when the user can read them', async () => {
+    (mockServices.application as any).capabilities = {
+      ...mockServices.application.capabilities,
+      [WORKFLOWS_MANAGEMENT_FEATURE_ID]: { [WorkflowsManagementUiActions.readManaged]: true },
+    };
+    mockGetWorkflows.mockResolvedValue({ results: [], total: 0 });
+
+    await store.dispatch(loadWorkflowsThunk());
+
+    expect(mockGetWorkflows).toHaveBeenCalledWith({
+      size: 1000,
+      page: 1,
+      managed: 'all',
+      visibilityContext: ['selector:workflow_execute'],
     });
   });
 

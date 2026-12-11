@@ -16,7 +16,10 @@ import CREATE_PROPOSAL_YAML from '../proposals/create_proposal.yaml';
 interface WorkflowStep {
   name?: string;
   type?: string;
+  condition?: string;
   with?: Record<string, unknown>;
+  steps?: WorkflowStep[];
+  else?: WorkflowStep[];
 }
 
 interface ParsedWorkflow {
@@ -39,10 +42,27 @@ const gate = parse(CREATE_PROPOSAL_YAML) as ParsedWorkflow;
 const inputsOf = (workflow: ParsedWorkflow) => workflow.triggers[0].inputs ?? {};
 const propertiesOf = (workflow: ParsedWorkflow) => inputsOf(workflow).properties ?? {};
 
+const evaluate = (expression: unknown, context: Record<string, unknown>): unknown =>
+  createWorkflowLiquidEngine().evalValueSync(
+    String(expression)
+      .replace(/^\$\{\{/, '')
+      .replace(/\}\}$/, '')
+      .trim(),
+    context
+  );
+
 const reopenStep = () => bridge.steps.find((step) => step.name === 'reopen_investigation')!;
 const resolveAutoApproveStep = () =>
   bridge.steps.find((step) => step.name === 'resolve_auto_approve')!;
-const forward = () => bridge.steps.find((step) => step.name === 'create_proposal')!;
+const identityBranch = () => bridge.steps.find((step) => step.name === 'forward_by_identity')!;
+const workerSteps = () => identityBranch().steps ?? [];
+const callerSteps = () => identityBranch().else ?? [];
+const forwardIn = (steps: WorkflowStep[]) =>
+  steps.find((step) => step.type === 'workflow.execute')!;
+const workerForward = () => forwardIn(workerSteps());
+const callerForward = () => forwardIn(callerSteps());
+// Checking one forward covers both: `forwards the same call from both identities` pins them equal.
+const forward = () => workerForward();
 const forwardedInputs = () => (forward().with?.inputs ?? {}) as Record<string, string>;
 
 describe('AlertZero create proposal bridge', () => {
@@ -63,13 +83,10 @@ describe('AlertZero create proposal bridge', () => {
     });
 
     const evaluateAutoApprove = (autoApprove: boolean | undefined, reopened: boolean): unknown =>
-      createWorkflowLiquidEngine().evalValueSync(
-        String(resolveAutoApproveStep().with?.value)
-          .replace(/^\$\{\{/, '')
-          .replace(/\}\}$/, '')
-          .trim(),
-        { inputs: { autoApprove }, steps: { reopen_investigation: { output: { reopened } } } }
-      );
+      evaluate(resolveAutoApproveStep().with?.value, {
+        inputs: { autoApprove },
+        steps: { reopen_investigation: { output: { reopened } } },
+      });
 
     it.each([true, false, undefined])(
       'never auto-approves on a reopened investigation (caller autoApprove: %s)',
@@ -105,6 +122,43 @@ describe('AlertZero create proposal bridge', () => {
 
     it('does not accept an origin a caller could pass through', () => {
       expect(propertiesOf(bridge)).not.toHaveProperty('origin');
+    });
+  });
+
+  // A Worker calls the bridge with its service account inherited. A user's
+  // workflow cannot delegate one, so the bridge runs as that workflow's caller,
+  // and the engine refuses `run-as-mode: inherit` from a run with no identity.
+  describe('identity', () => {
+    const takesWorkerForward = (execution: Record<string, unknown>): unknown =>
+      evaluate(identityBranch().condition, { execution });
+
+    it('forwards as the Worker when this run inherited a service account', () => {
+      expect(
+        takesWorkerForward({
+          executedBy: 'elastic',
+          effectiveIdentity: {
+            type: 'service_account',
+            id: 'elastic/workflow-worker',
+            inheritedFrom: { workloadId: 'system-worker' },
+          },
+        })
+      ).toBe(true);
+    });
+
+    it('forwards as the caller when this run has no service account to pass on', () => {
+      expect(takesWorkerForward({ executedBy: 'elastic' })).toBe(false);
+    });
+
+    it('passes the inherited service account on to the gate', () => {
+      expect(workerForward().with?.['run-as-mode']).toBe('inherit');
+    });
+
+    it('runs the gate as the caller otherwise', () => {
+      expect(callerForward().with).not.toHaveProperty('run-as-mode');
+    });
+
+    it('forwards the same call from both identities', () => {
+      expect(callerForward().with).toEqual({ ...workerForward().with, 'run-as-mode': undefined });
     });
   });
 
@@ -187,10 +241,15 @@ describe('AlertZero create proposal bridge', () => {
       expect(bridge.outputs).toEqual(gate.outputs);
     });
 
-    it('emits each one from the forwarded step', () => {
-      const emitted = bridge.steps.find((step) => step.type === 'workflow.output')!;
+    it.each([
+      ['worker', workerSteps],
+      ['caller', callerSteps],
+    ])('emits each one from the %s forward', (_identity, branchSteps) => {
+      const steps = branchSteps();
+      const emitted = steps.find((step) => step.type === 'workflow.output')!;
+      const { name: forwardName } = forwardIn(steps);
       for (const { name } of gate.outputs ?? []) {
-        expect(emitted.with?.[name]).toBe(`{{ steps.create_proposal.output.${name} }}`);
+        expect(emitted.with?.[name]).toBe(`{{ steps.${forwardName}.output.${name} }}`);
       }
     });
   });

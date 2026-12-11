@@ -82,7 +82,7 @@ The one thing the enum cannot catch is a valid member used by the wrong producer
 
 #### Producers may front the gate with a bridge
 
-AlertZero's Workers do not call `system-create-proposal`. They call `system-create-alertzero-proposal`, a managed workflow that forwards every input and supplies `origin: alertzero` as a literal. The bridge declares no `origin` input at all, so there is nothing for a call site to get wrong.
+AlertZero's Workers do not call `system-create-proposal`. They call `system-create-alertzero-proposal`, a managed workflow that forwards every input and supplies `origin: alertzero` as a literal. The bridge declares no `origin` input at all, so there is nothing for a call site to get wrong. It forwards with `run-as-mode: inherit` when it runs as a Worker's service account, and as its caller otherwise, which is how a user's workflow reaches it.
 
 Two properties make this safe to copy for another producer:
 
@@ -454,7 +454,7 @@ An action declaring `always-gate` therefore overrides any autonomy the caller re
 
 **An auto-approved action runs as the caller's service account.** With no approver to run as, the gate resolves the approval with `run-as-mode: inherit`, and the child runs the action the same way (`execute_as_worker`, restricted to workflows tagged `action`). `autoApprove: true` therefore needs a caller that is itself running as a service account: otherwise the resolution fails before deciding anything, and the proposal waits for a human.
 
-**The calling workflow must itself be managed.** An unmanaged parent can neither execute a managed child nor see globally-installed definitions, so a Worker registered outside `@kbn/workflows/managed` cannot reach the gate.
+**The calling workflow must itself be managed, unless it goes through a bridge that opts in.** An unmanaged parent can only execute a managed workflow whose definition sets `callableFromUnmanaged`, and the gate does not, so a caller cannot choose its own `origin`. `system-create-alertzero-proposal` does: a user's workflow can raise an AlertZero proposal through it. That run executes as the user who ran the workflow, so they need the privilege to manage proposals, and `autoApprove: true` always waits for a human, since there is no service account to inherit. Call it with `workflow.executeAsync`: a synchronous `workflow.execute` keeps the caller waiting until the analyst decides, and the caller's default 6h timeout cancels the gate.
 
 Omitting an optional input is safe. A Liquid template for an absent input still renders — as `''` — so every optional step input is declared with `optionalStepInput`, which treats `''` and `null` as absent. Without it, `actionInput: '${{ inputs.actionInput }}'` on a non-action proposal would fail schema validation before the handler ran.
 

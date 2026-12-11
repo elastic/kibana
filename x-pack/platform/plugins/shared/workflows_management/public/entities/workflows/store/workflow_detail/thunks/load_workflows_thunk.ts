@@ -6,8 +6,10 @@
  */
 
 import { createAsyncThunk } from 'redux-toolkit-v1';
+import type { WorkflowsSearchParams } from '@kbn/workflows';
+import { getManagedWorkflowSelectorVisibilityContext } from '@kbn/workflows';
 import { getInputsFromDefinition } from '@kbn/workflows/spec/lib/field_conversion';
-import { WorkflowApi } from '@kbn/workflows-ui';
+import { getWorkflowsCapabilities, WorkflowApi } from '@kbn/workflows-ui';
 import { getReturnedOutputNames } from '../../../../../../common/lib/get_returned_output_names';
 import type { WorkflowsServices } from '../../../../../types';
 import type { WorkflowsResponse } from '../../../model/types';
@@ -20,6 +22,26 @@ import { initialWorkflowsState, setWorkflows } from '../slice';
  */
 const MAX_WORKFLOWS_LOOKUP_SIZE = 1000;
 
+/**
+ * The workflows the current one can call: a managed workflow can call any of them, any other
+ * only unmanaged ones and the managed ones that opt in, when its user can read managed ones.
+ */
+const getCallableWorkflowsFilter = (
+  isCurrentWorkflowManaged: boolean,
+  canReadManagedWorkflow: boolean
+): Pick<WorkflowsSearchParams, 'managed' | 'visibilityContext'> => {
+  if (isCurrentWorkflowManaged) {
+    return { managed: 'all' };
+  }
+  if (!canReadManagedWorkflow) {
+    return { managed: 'unmanaged' };
+  }
+  return {
+    managed: 'all',
+    visibilityContext: [getManagedWorkflowSelectorVisibilityContext('workflow_execute')],
+  };
+};
+
 export type LoadWorkflowsParams = void;
 export type LoadWorkflowsResponse = WorkflowsResponse;
 
@@ -30,14 +52,15 @@ export const loadWorkflowsThunk = createAsyncThunk<
 >(
   'detail/loadWorkflowsThunk',
   async (_, { dispatch, getState, rejectWithValue, extra: { services } }) => {
-    const { http, notifications } = services;
+    const { http, notifications, application } = services;
     try {
       const isCurrentWorkflowManaged = getState().detail.workflow?.managed === true;
+      const { canReadManagedWorkflow } = getWorkflowsCapabilities(application.capabilities);
       const api = new WorkflowApi(http);
       const response = await api.getWorkflows({
         size: MAX_WORKFLOWS_LOOKUP_SIZE,
         page: 1,
-        managed: isCurrentWorkflowManaged ? 'all' : 'unmanaged',
+        ...getCallableWorkflowsFilter(isCurrentWorkflowManaged, canReadManagedWorkflow),
       });
 
       const workflowsMap: WorkflowsResponse['workflows'] = {};

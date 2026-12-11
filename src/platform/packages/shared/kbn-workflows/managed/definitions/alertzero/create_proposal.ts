@@ -18,14 +18,16 @@ export const ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID = 'system-create-alertzero-pr
 
 /**
  * Child-only bridge to `system-create-proposal` that stamps `origin: alertzero`.
- * Every AlertZero workflow raises proposals through this rather than the gate.
+ * Every AlertZero workflow raises proposals through this rather than the gate,
+ * and so can a user's workflow: the gate itself stays closed to them.
  */
 export const ALERTZERO_CREATE_PROPOSAL_WORKFLOW = {
   billable: false,
+  callableFromUnmanaged: true,
   id: ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
   management: ALERTZERO_INTERNAL_WORKFLOW_MANAGEMENT,
   pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
-  version: 3,
+  version: 4,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'create_proposal.yaml');
   },

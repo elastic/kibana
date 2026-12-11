@@ -8,7 +8,7 @@
  */
 
 import { parse } from 'yaml';
-import { ALERTZERO_ACTION_WORKFLOW_IDS } from '.';
+import { ALERTZERO_ACTION_WORKFLOW_IDS, ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID } from '.';
 import { ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID } from './constants';
 import { managedWorkflowDefinitions } from '../..';
 import { WorkflowExecuteStepInputSchema } from '../../../spec/schema';
@@ -57,16 +57,32 @@ const childCalls = managedWorkflowDefinitions
       .map((step) => ({ owner: definition.id, step }));
   });
 
+// The bridge also serves users' workflows, which have no service account to pass
+// on, so it forwards as its caller on that path. A Worker's call always arrives
+// with an inherited identity and takes the inheriting forward instead, which
+// `create_proposal.test.ts` pins.
+const isBridgeCallerForward = ({ owner, step }: (typeof childCalls)[number]): boolean =>
+  owner === ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID && step.name === 'create_proposal_as_caller';
+
 // Workers run as their service account, and every child they start, directly or
 // transitively, runs as that same account. The engine allows that only when the
 // calling step names the child and `run-as-mode` literally.
 describe('AlertZero service account inheritance', () => {
-  const workerChainCalls = childCalls.filter(({ owner }) => !actionIds.includes(owner));
+  const workerChainCalls = childCalls.filter(
+    (call) => !actionIds.includes(call.owner) && !isBridgeCallerForward(call)
+  );
   const actionCalls = childCalls.filter(({ owner }) => actionIds.includes(owner));
 
   it('finds child calls in both worker chains and actions', () => {
     expect(workerChainCalls.length).toBeGreaterThan(0);
     expect(actionCalls.length).toBeGreaterThan(0);
+  });
+
+  it('exempts only the bridge forward that runs as its caller', () => {
+    const exempt = childCalls.filter(isBridgeCallerForward);
+
+    expect(exempt).toHaveLength(1);
+    expect(exempt[0].step.with?.['run-as-mode']).toBeUndefined();
   });
 
   // The step input schema is not strict, so a misspelled identity key is silently

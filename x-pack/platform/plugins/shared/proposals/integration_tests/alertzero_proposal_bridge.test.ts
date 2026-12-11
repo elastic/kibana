@@ -51,7 +51,9 @@ const reopenStep = (reopened: boolean) =>
     handler: async () => ({ output: { reopened, title: 'Investigation' } }),
   });
 
-const runBridge = async (inputs: Record<string, unknown>, { reopened = false } = {}) => {
+// The harness runs with no inherited identity, as a user's workflow calls the
+// bridge, so it reaches the forward that runs the gate as the caller.
+const runForward = async (inputs: Record<string, unknown>, { reopened = false } = {}) => {
   const engine = new WorkflowRunFixture();
   const { getStepDefinition, hasStepDefinition } = engine.dependencies.workflowsExtensions;
   (getStepDefinition as jest.Mock).mockImplementation((id: string) =>
@@ -61,11 +63,16 @@ const runBridge = async (inputs: Record<string, unknown>, { reopened = false } =
   await engine.runWorkflow({ workflowYaml: bridgeYaml(), inputs });
 
   const [execution] = [...engine.stepExecutionRepositoryMock.stepExecutions.values()].filter(
-    (step) => step.stepId === 'create_proposal' && step.stepType === 'workflow.execute'
+    (step) => step.stepType === 'workflow.execute'
   );
   if (!execution) {
     throw new Error('The bridge never reached its forwarding step');
   }
+  return execution;
+};
+
+const runBridge = async (inputs: Record<string, unknown>, options?: { reopened?: boolean }) => {
+  const execution = await runForward(inputs, options);
   return (execution.input as { inputs?: Record<string, unknown> }).inputs ?? {};
 };
 
@@ -74,6 +81,15 @@ const MINIMAL_INPUTS = { conversationId: 'conv-1', comment: 'Tune the noisy rule
 describe('system-create-alertzero-proposal forwarding', () => {
   it('supplies the origin the caller cannot set', async () => {
     await expect(runBridge(MINIMAL_INPUTS)).resolves.toMatchObject({ origin: 'alertzero' });
+  });
+
+  // `run-as-mode: inherit` from a run with no service account is refused by
+  // the engine, so this is what lets a user's workflow raise a proposal.
+  it('runs the gate as the caller when the bridge has no service account to pass on', async () => {
+    const execution = await runForward(MINIMAL_INPUTS);
+
+    expect(execution.stepId).toBe('create_proposal_as_caller');
+    expect(execution.input).not.toHaveProperty('run-as-mode');
   });
 
   it('passes the caller values it was given straight through', async () => {
