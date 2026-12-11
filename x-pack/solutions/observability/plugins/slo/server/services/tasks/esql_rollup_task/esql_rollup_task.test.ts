@@ -290,7 +290,7 @@ describe('EsqlRollupTask', () => {
       ]);
       expect(loggingSystemMock.collect(loggingSystem).warn).toEqual([
         ['ES|QL rollup of SLO [slo-aaaa] failed: conflict'],
-        ['Failed to record the ES|QL rollup error of SLO [slo-aaaa]: conflict'],
+        ['Failed to record the ES|QL rollup attempt of SLO [slo-aaaa]: conflict'],
       ]);
     });
 
@@ -307,12 +307,28 @@ describe('EsqlRollupTask', () => {
       expect(progressOf('slo-aaaa')).toEqual([]);
     });
 
-    it('stops quietly when the run is cancelled', async () => {
+    it('records the attempt of a cancelled SLO without an error, so it is not picked first again', async () => {
       givenSLOs(['slo-aaaa']);
       mockRunEsqlRollup.mockRejectedValue(new errors.RequestAbortedError('Request aborted'));
       const { task } = await startTask();
 
       await expect(task.runTask(createTaskInstance(), signal)).resolves.toEqual({ state: {} });
+
+      expect(progressOf('slo-aaaa')).toEqual([{ lastAttemptAt: expect.any(String) }]);
+      expect(loggingSystemMock.collect(loggingSystem).warn).toEqual([]);
+    });
+
+    it('does not start the SLOs still queued when the run is cancelled', async () => {
+      givenSLOs(['slo-aaaa']);
+      const controller = new AbortController();
+      controller.abort();
+      const { task } = await startTask();
+
+      await expect(task.runTask(createTaskInstance(), controller.signal)).resolves.toEqual({
+        state: {},
+      });
+
+      expect(mockRunEsqlRollup).not.toHaveBeenCalled();
       expect(executionRepository.updateProgress).not.toHaveBeenCalled();
     });
 

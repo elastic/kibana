@@ -222,19 +222,19 @@ export class EsqlRollupTask {
             });
             succeeded++;
           } catch (err) {
-            if (isAbortError(err)) {
-              return;
+            const isAborted = isAbortError(err);
+            if (!isAborted) {
+              failed++;
+              this.logger.warn(`ES|QL rollup of SLO [${slo.id}] failed: ${err.message}`);
             }
-            failed++;
-            this.logger.warn(`ES|QL rollup of SLO [${slo.id}] failed: ${err.message}`);
             await executionRepository
               .updateProgress(slo.id, slo.revision, {
                 lastAttemptAt: now.toISOString(),
-                lastError: err.message,
+                ...(!isAborted && { lastError: err.message }),
               })
               .catch((progressErr) =>
                 this.logger.warn(
-                  `Failed to record the ES|QL rollup error of SLO [${slo.id}]: ${progressErr.message}`
+                  `Failed to record the ES|QL rollup attempt of SLO [${slo.id}]: ${progressErr.message}`
                 )
               );
           }
