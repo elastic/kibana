@@ -19,9 +19,7 @@ import {
 
 const kbnServerArgs = [...defaultConfig.kbnTestServer.serverArgs];
 
-// There is deliberately no `basic` provider: with `basic` listed in `http.schemes`, the `__http__`
-// provider serves `Authorization: Basic` requests, and the specs assert exactly that. Scout only
-// needs the SAML provider for its startup login.
+// There is deliberately no `basic` provider. Scout only needs the SAML provider for its startup login.
 addOrReplaceArg(
   kbnServerArgs,
   'xpack.security.authc.providers',
@@ -29,11 +27,6 @@ addOrReplaceArg(
     token: { token: { order: 0 } },
     saml: { ...preCreateSamlProvider(1) },
   })
-);
-addOrReplaceArg(
-  kbnServerArgs,
-  'xpack.security.authc.http.schemes',
-  JSON.stringify(['apikey', 'bearer', 'basic'])
 );
 // The plugin registers the `/authentication/*` routes that the token specs call.
 kbnServerArgs.push(`--plugin-path=${TEST_ENDPOINTS_PLUGIN_PATH}`);

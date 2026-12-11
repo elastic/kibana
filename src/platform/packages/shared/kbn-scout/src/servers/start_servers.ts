@@ -70,8 +70,9 @@ export async function startServers(log: ToolingLog, options: StartServerOptions)
 
     // Pre-create Elasticsearch Security indexes after server startup. Skipped for `prebootOnly`
     // config sets: Kibana is deliberately held in the `preboot` stage, so it serves no SAML
-    // endpoints to authenticate against.
-    if (!config.get('prebootOnly')) {
+    // endpoints to authenticate against. Also skipped for `skipSecurityIndexPreCreation` config
+    // sets, which have no SAML provider to authenticate with.
+    if (!config.get('prebootOnly') && !config.get('skipSecurityIndexPreCreation')) {
       await preCreateSecurityIndexesViaSamlAuth(config, log);
     }
 

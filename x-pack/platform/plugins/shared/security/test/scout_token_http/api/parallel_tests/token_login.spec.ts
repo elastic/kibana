@@ -58,6 +58,34 @@ apiTest.describe('Token authentication: login', { tag: ['@local-stateful-classic
     expect(findSessionCookie(response.headers['set-cookie'])).toBeUndefined();
   });
 
+  apiTest('rejects without password as 400 status', async ({ apiClient, config }) => {
+    const response = await postTokenLogin(apiClient, {
+      body: {
+        providerType: 'token',
+        providerName: 'token',
+        currentURL: '/',
+        params: { username: config.auth.username },
+      },
+    });
+
+    expect(response).toHaveStatusCode(400);
+    expect(findSessionCookie(response.headers['set-cookie'])).toBeUndefined();
+  });
+
+  apiTest('rejects without username as 400 status', async ({ apiClient, config }) => {
+    const response = await postTokenLogin(apiClient, {
+      body: {
+        providerType: 'token',
+        providerName: 'token',
+        currentURL: '/',
+        params: { password: config.auth.password },
+      },
+    });
+
+    expect(response).toHaveStatusCode(400);
+    expect(findSessionCookie(response.headers['set-cookie'])).toBeUndefined();
+  });
+
   apiTest('rejects invalid credentials as 401 status', async ({ apiClient, config }) => {
     const response = await postTokenLogin(apiClient, {
       body: tokenLoginBody(config.auth.username, 'notvalidpassword'),

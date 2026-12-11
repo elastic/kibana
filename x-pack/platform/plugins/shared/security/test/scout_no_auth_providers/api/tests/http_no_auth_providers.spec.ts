@@ -8,10 +8,14 @@
 import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
-import { INTERNAL_API_HEADERS } from '../fixtures/token_helpers';
+const INTERNAL_API_HEADERS = {
+  'kbn-xsrf': 'scout',
+  'x-elastic-internal-origin': 'kibana',
+} as const;
 
-// The server config set has no `basic` provider and lists `basic` in `xpack.security.authc.http.schemes`,
-// so the `__http__` provider is what serves `Authorization: Basic` requests.
+// The server config set has no enabled authentication provider and lists `basic` in
+// `xpack.security.authc.http.schemes`, so the `__http__` provider is what serves `Authorization: Basic`
+// requests.
 apiTest.describe(
   'HTTP authentication without providers',
   { tag: ['@local-stateful-classic'] },
