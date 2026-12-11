@@ -8,10 +8,10 @@
 import React from 'react';
 import {
   EuiBadge,
+  EuiButton,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIconTip,
-  EuiLink,
   EuiPanel,
   EuiSpacer,
   EuiText,
@@ -64,21 +64,23 @@ export const LeaderboardStats: React.FC<{
           tip={i18n.getUnrankedSuitesTip(list(unrankedSuites))}
         />
       )}
-      <EuiFlexItem grow={false}>
-        <EuiText size="s">
-          <EuiLink
-            href={methodologyHref}
-            onClick={(event: React.MouseEvent) => {
-              if (event.metaKey || event.ctrlKey) {
-                return;
-              }
-              event.preventDefault();
-              onShowMethodology();
-            }}
-          >
-            {i18n.LEARN_HOW}
-          </EuiLink>
-        </EuiText>
+      <EuiFlexItem grow={false} css={{ marginLeft: 'auto' }}>
+        <EuiButton
+          size="s"
+          color="text"
+          iconType="question"
+          href={methodologyHref}
+          onClick={(event: React.MouseEvent) => {
+            if (event.metaKey || event.ctrlKey) {
+              return;
+            }
+            event.preventDefault();
+            onShowMethodology();
+          }}
+          data-test-subj="evalsLeaderboardHowItWorks"
+        >
+          {i18n.LEARN_HOW}
+        </EuiButton>
       </EuiFlexItem>
     </EuiFlexGroup>
   );
@@ -90,7 +92,7 @@ const TIER_LABEL_WIDTH = 88;
 const TierRow: React.FC<{
   label: string;
   models: string[];
-  color: 'success' | 'hollow';
+  color: 'success' | 'primary';
   note?: string;
 }> = ({ label, models, color, note }) => (
   <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
@@ -143,7 +145,7 @@ export const LeaderboardVerdict: React.FC<{
       {nextTier && (
         <>
           <EuiSpacer size="s" />
-          <TierRow label={i18n.NEXT_TIER_LABEL} models={nextTier} color="hollow" />
+          <TierRow label={i18n.NEXT_TIER_LABEL} models={nextTier} color="primary" />
         </>
       )}
       <EuiSpacer size="m" />

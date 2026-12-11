@@ -298,7 +298,7 @@ export const SCORECARD_LEGEND_EFFICIENCY = i18n.translate(
   'xpack.evals.leaderboard.scorecardLegendEfficiency',
   {
     defaultMessage:
-      'Each row is a model. The columns after Overall are its average measurement per investigation, such as tokens, latency or tool calls. They do not count towards the ranking.',
+      'Each row is a model. The columns after Efficiency are its average measurement per example, such as tokens, latency or tool calls. Efficiency orders the rows but does not change the quality tiers.',
   }
 );
 
@@ -398,6 +398,37 @@ export const getCompletionValue = (completed: number, total: number, rate: strin
   i18n.translate('xpack.evals.leaderboard.completionValue', {
     defaultMessage: '{completed}/{total} · {rate}',
     values: { completed, total, rate },
+  });
+
+export const getFailedRunsLabel = (failed: number) =>
+  i18n.translate('xpack.evals.leaderboard.failedRunsLabel', {
+    defaultMessage: '{failed, plural, one {# run failed} other {# runs failed}}',
+    values: { failed },
+  });
+
+export const LEGEND_ALL_EXAMPLES = i18n.translate('xpack.evals.leaderboard.legendAllExamples', {
+  defaultMessage: 'Scored on every example',
+});
+
+export const LEGEND_MISSING_EXAMPLES = i18n.translate(
+  'xpack.evals.leaderboard.legendMissingExamples',
+  {
+    defaultMessage: 'Some examples failed in every run and are left out',
+  }
+);
+
+export const getPartialCellTooltip = (examples: number, sharedExamples: number) =>
+  i18n.translate('xpack.evals.leaderboard.partialCellTooltip', {
+    defaultMessage:
+      'Average over {examples} of {sharedExamples} {sharedExamples, plural, one {example} other {examples}}. The others failed in every run of this model, so they are left out.',
+    values: { examples, sharedExamples },
+  });
+
+export const getFailedRunsTooltip = (failed: number, total: number) =>
+  i18n.translate('xpack.evals.leaderboard.failedRunsTooltip', {
+    defaultMessage:
+      '{failed} of {total} {total, plural, one {run} other {runs}} failed. They are left out of the quality columns and lower the completion score in Overall.',
+    values: { failed, total },
   });
 
 export const getLowCompletionTooltip = (completed: number) =>

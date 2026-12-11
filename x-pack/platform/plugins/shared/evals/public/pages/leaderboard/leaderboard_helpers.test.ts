@@ -13,6 +13,7 @@ import {
   getCellIntensity,
   getColumnWinRates,
   groupByTier,
+  hasMissingExamples,
   joinList,
   type ScorecardView,
 } from './leaderboard_helpers';
@@ -198,6 +199,42 @@ describe('getColumnWinRates', () => {
     expect(rates.get('middle')).toBe(0.5);
     expect(rates.get('slow')).toBe(0);
     expect(rates.get('unranked')).toBeNull();
+  });
+});
+
+describe('hasMissingExamples', () => {
+  const model = (goldenExamples: number, status: LeaderboardModel['status'] = 'ranked') =>
+    makeModel({
+      status,
+      sliceMeans: [
+        { sliceId: 'suite-a|golden|goal_pass', mean: 0.8, examples: goldenExamples },
+        { sliceId: 'suite-a|orca|goal_pass', mean: 0.6, examples: 5 },
+      ],
+      evaluatorScores: [
+        { suiteId: 'suite-a', evaluatorName: 'goal_pass', mean: 0.7, examples: goldenExamples + 5 },
+      ],
+    });
+  const [golden, orca] = sections('suite-a', { groupByDataset: true });
+  const [goalPass] = sections('suite-a')[0].columns;
+
+  it('flags only the dataset with examples that failed in every run', () => {
+    expect(hasMissingExamples(model(2), golden.columns[0])).toBe(true);
+    expect(hasMissingExamples(model(2), orca.columns[0])).toBe(false);
+  });
+
+  it('flags an evaluator column when it covers fewer examples than its datasets share', () => {
+    expect(goalPass.sharedExamples).toBe(10);
+    expect(hasMissingExamples(model(2), goalPass)).toBe(true);
+  });
+
+  it('does not flag a model whose failed runs still left a score for every example', () => {
+    expect(hasMissingExamples(model(5), golden.columns[0])).toBe(false);
+    expect(hasMissingExamples(model(5), goalPass)).toBe(false);
+  });
+
+  it('does not flag provisional models or suite columns', () => {
+    expect(hasMissingExamples(model(2, 'provisional'), golden.columns[0])).toBe(false);
+    expect(hasMissingExamples(model(2), sections(BY_SUITE)[0].columns[0])).toBe(false);
   });
 });
 

@@ -49,7 +49,10 @@ export interface ScorecardColumn {
   direction?: Direction;
   /** Datasets an evaluator column averages over. */
   datasets?: number;
+  datasetId?: string;
   datasetName?: string;
+  /** Examples every ranked model attempted, which a model with no failures has a score for. */
+  sharedExamples?: number;
   format: 'percent' | 'number';
   value: (model: LeaderboardModel) => { value: number | null; examples?: number };
 }
@@ -77,6 +80,27 @@ export const getCompletion = (
   const entry = model.datasetCompletion.find((dataset) => dataset.datasetId === datasetId);
   return entry ? { completed: entry.completed, total: entry.total } : null;
 };
+
+/**
+ * Whether a ranked model's cell leaves out examples because every run of them failed, so it
+ * averages fewer examples than the column's shared set.
+ */
+export const hasMissingExamples = (model: LeaderboardModel, column: ScorecardColumn): boolean => {
+  if (model.status !== 'ranked' || column.sharedExamples === undefined) {
+    return false;
+  }
+  const { examples } = column.value(model);
+  return examples !== undefined && examples < column.sharedExamples;
+};
+
+/** Whether any cell in `sections` leaves out examples, so the scorecard needs its legend. */
+export const anyMissingExamples = (
+  sections: ScorecardSection[],
+  models: LeaderboardModel[]
+): boolean =>
+  sections.some(({ columns }) =>
+    columns.some((column) => models.some((model) => hasMissingExamples(model, column)))
+  );
 
 /** The synthetic completion evaluator has its own column, so it is not repeated. */
 const isShownAsEvaluator = (evaluatorName: string) =>
@@ -117,7 +141,9 @@ const sliceColumn = (slice: LeaderboardSlice, view: ScorecardView): ScorecardCol
   label: slice.evaluatorName,
   suiteId: slice.suiteId,
   direction: slice.direction,
+  datasetId: slice.datasetId,
   datasetName: slice.datasetName,
+  sharedExamples: slice.sharedExamples,
   format: view === 'quality' ? 'percent' : 'number',
   value: ({ sliceMeans }) => {
     const sliceMean = sliceMeans.find(({ sliceId }) => sliceId === slice.sliceId);
@@ -169,6 +195,7 @@ const suiteColumns = (evaluators: LeaderboardEvaluator[]): ScorecardColumn[] =>
 const evaluatorColumns = (
   suiteId: string,
   evaluators: LeaderboardEvaluator[],
+  slices: LeaderboardSlice[],
   view: ScorecardView
 ): ScorecardColumn[] =>
   evaluators
@@ -185,6 +212,14 @@ const evaluatorColumns = (
       suiteId: evaluator.suiteId,
       direction: evaluator.direction,
       datasets: evaluator.datasets,
+      sharedExamples: slices
+        .filter(
+          (slice) =>
+            slice.suiteId === evaluator.suiteId &&
+            slice.evaluatorName === evaluator.evaluatorName &&
+            slice.ranked === evaluator.ranked
+        )
+        .reduce((total, { sharedExamples }) => total + sharedExamples, 0),
       format: view === 'quality' ? 'percent' : 'number',
       value: ({ evaluatorScores }) => {
         const score = evaluatorScores.find(
@@ -221,7 +256,7 @@ export const buildScorecardSections = ({
   if (groupByDataset) {
     return buildDatasetSections(breakdown, slices, view, datasetOrder);
   }
-  const columns = evaluatorColumns(breakdown, evaluators, view);
+  const columns = evaluatorColumns(breakdown, evaluators, slices, view);
   return columns.length > 0 ? [{ key: 'evaluators', columns }] : [];
 };
 

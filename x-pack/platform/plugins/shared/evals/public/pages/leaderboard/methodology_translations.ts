@@ -80,7 +80,7 @@ export const EXAMPLE_EXPLANATION = i18n.translate(
   'xpack.evals.leaderboard.methodology.exampleExplanation',
   {
     defaultMessage:
-      'On goal_pass, A beats both others (100%), B beats one (50%) and C none (0%). On rca_anti_leakage, B beats both (100%), while A and C tie with each other (25% each). Averaging the two evaluators gives A 63%, B 75% and C 13%, so B ranks first even though A had the best goal_pass.',
+      'On evaluator_1, A beats both others (100%), B beats one (50%) and C none (0%). On evaluator_2, B beats both (100%), while A and C tie with each other (25% each). Averaging the two evaluators gives A 63%, B 75% and C 13%, so B ranks first even though A had the best evaluator_1 score.',
   }
 );
 

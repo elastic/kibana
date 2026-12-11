@@ -24,8 +24,8 @@ interface ExampleRow {
 }
 
 const EXAMPLE_ROWS: ExampleRow[] = [
-  { evaluator: 'goal_pass', modelA: '0.80', modelB: '0.70', modelC: '0.60' },
-  { evaluator: 'rca_anti_leakage', modelA: '0.90', modelB: '0.95', modelC: '0.90' },
+  { evaluator: 'evaluator_1', modelA: '0.80', modelB: '0.70', modelC: '0.60' },
+  { evaluator: 'evaluator_2', modelA: '0.90', modelB: '0.95', modelC: '0.90' },
   {
     evaluator: i18n.EXAMPLE_OVERALL_ROW,
     modelA: '63%',

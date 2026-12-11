@@ -39,7 +39,9 @@ import {
   formatScorecardValue,
   getCellIntensity,
   getColumnWinRates,
+  anyMissingExamples,
   getCompletion,
+  hasMissingExamples,
   LOW_COMPLETION_RATE,
   type ScorecardColumn,
   type ScorecardSection,
@@ -110,6 +112,11 @@ const getColumnTooltip = (column: ScorecardColumn): string => {
   }
 };
 
+const TIER_BADGE_COLORS: Readonly<Record<number, 'success' | 'primary'>> = {
+  1: 'success',
+  2: 'primary',
+};
+
 const TierBadge: React.FC<{ model: LeaderboardModel }> = ({ model }) => {
   if (model.status === 'provisional') {
     return (
@@ -124,7 +131,7 @@ const TierBadge: React.FC<{ model: LeaderboardModel }> = ({ model }) => {
     return null;
   }
   return (
-    <EuiBadge color={model.tier === 1 ? 'success' : 'hollow'}>
+    <EuiBadge color={TIER_BADGE_COLORS[model.tier] ?? 'hollow'}>
       {i18n.getTierBadge(model.tier)}
     </EuiBadge>
   );
@@ -133,32 +140,69 @@ const TierBadge: React.FC<{ model: LeaderboardModel }> = ({ model }) => {
 const CompletionCell: React.FC<{ completion: { completed: number; total: number } | null }> = ({
   completion,
 }) => {
+  const { euiTheme } = useEuiTheme();
   if (!completion || completion.total === 0) {
     return <span>—</span>;
   }
   const { completed, total } = completion;
   const rate = completed / total;
+  const failed = total - completed;
+  const value = (
+    <EuiFlexItem grow={false} css={{ whiteSpace: 'nowrap' }}>
+      {i18n.getCompletionValue(completed, total, formatPercent(rate))}
+    </EuiFlexItem>
+  );
+  if (failed === 0) {
+    return (
+      <EuiFlexGroup
+        gutterSize="xs"
+        alignItems="center"
+        justifyContent="flexEnd"
+        responsive={false}
+        wrap={false}
+        css={{ fontVariantNumeric: 'tabular-nums' }}
+      >
+        {value}
+      </EuiFlexGroup>
+    );
+  }
   return (
     <EuiFlexGroup
-      gutterSize="xs"
-      alignItems="center"
-      justifyContent="flexEnd"
+      direction="column"
+      gutterSize="none"
+      alignItems="flexEnd"
       responsive={false}
-      wrap={false}
       css={{ fontVariantNumeric: 'tabular-nums' }}
     >
-      {rate < LOW_COMPLETION_RATE && (
-        <EuiFlexItem grow={false}>
-          <EuiIconTip
-            type="warning"
-            color="warning"
-            size="s"
-            content={i18n.getLowCompletionTooltip(completed)}
-          />
-        </EuiFlexItem>
-      )}
-      <EuiFlexItem grow={false} css={{ whiteSpace: 'nowrap' }}>
-        {i18n.getCompletionValue(completed, total, formatPercent(rate))}
+      <EuiFlexItem grow={false}>
+        <EuiFlexGroup
+          gutterSize="xs"
+          alignItems="center"
+          responsive={false}
+          wrap={false}
+          css={{ color: euiTheme.colors.textDanger }}
+        >
+          <EuiFlexItem grow={false}>
+            <EuiIconTip
+              type="error"
+              color="danger"
+              size="s"
+              content={
+                rate < LOW_COMPLETION_RATE
+                  ? `${i18n.getFailedRunsTooltip(failed, total)} ${i18n.getLowCompletionTooltip(
+                      completed
+                    )}`
+                  : i18n.getFailedRunsTooltip(failed, total)
+              }
+            />
+          </EuiFlexItem>
+          {value}
+        </EuiFlexGroup>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiText size="xs" color="danger" css={{ whiteSpace: 'nowrap' }}>
+          {i18n.getFailedRunsLabel(failed)}
+        </EuiText>
       </EuiFlexItem>
     </EuiFlexGroup>
   );
@@ -173,6 +217,7 @@ const ScoreCell: React.FC<{
   const { value, examples } = column.value(model);
   const intensity = getCellIntensity(column, models, model);
   const formatted = formatScorecardValue(column, value);
+  const partial = hasMissingExamples(model, column);
   const text = (
     <span tabIndex={examples === undefined ? undefined : 0}>
       {model.status === 'provisional' ? (
@@ -197,7 +242,7 @@ const ScoreCell: React.FC<{
           intensity === undefined
             ? undefined
             : transparentize(
-                euiTheme.colors.success,
+                partial ? euiTheme.colors.warning : euiTheme.colors.success,
                 MIN_CELL_ALPHA + intensity * (MAX_CELL_ALPHA - MIN_CELL_ALPHA)
               ),
       }}
@@ -205,7 +250,15 @@ const ScoreCell: React.FC<{
       {examples === undefined ? (
         text
       ) : (
-        <EuiToolTip content={i18n.getCellTooltip(examples)}>{text}</EuiToolTip>
+        <EuiToolTip
+          content={
+            partial && column.sharedExamples !== undefined
+              ? i18n.getPartialCellTooltip(examples, column.sharedExamples)
+              : i18n.getCellTooltip(examples)
+          }
+        >
+          {text}
+        </EuiToolTip>
       )}
     </div>
   );
@@ -433,6 +486,45 @@ const VIEW_OPTIONS: Array<{ id: ScorecardView; label: string }> = [
   { id: 'efficiency', label: i18n.VIEW_EFFICIENCY },
 ];
 
+const LegendSwatch: React.FC<{ color: string; label: string }> = ({ color, label }) => (
+  <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+    <EuiFlexItem grow={false}>
+      <span
+        aria-hidden
+        css={{
+          display: 'inline-block',
+          width: 32,
+          height: 12,
+          borderRadius: 2,
+          background: `linear-gradient(to right, ${transparentize(
+            color,
+            MIN_CELL_ALPHA
+          )}, ${transparentize(color, MAX_CELL_ALPHA)})`,
+        }}
+      />
+    </EuiFlexItem>
+    <EuiFlexItem grow={false}>
+      <EuiText size="xs" color="subdued" css={{ whiteSpace: 'nowrap' }}>
+        {label}
+      </EuiText>
+    </EuiFlexItem>
+  </EuiFlexGroup>
+);
+
+const CellLegend: React.FC = () => {
+  const { euiTheme } = useEuiTheme();
+  return (
+    <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false} wrap>
+      <EuiFlexItem grow={false}>
+        <LegendSwatch color={euiTheme.colors.success} label={i18n.LEGEND_ALL_EXAMPLES} />
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <LegendSwatch color={euiTheme.colors.warning} label={i18n.LEGEND_MISSING_EXAMPLES} />
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+};
+
 const getLegend = (breakdown: string, view: ScorecardView): string => {
   if (breakdown === BY_SUITE) {
     return i18n.SCORECARD_LEGEND_SUITES;
@@ -542,6 +634,11 @@ export const LeaderboardScorecard: React.FC<{
                 setPinnedBySuite({ ...pinnedBySuite, [breakdown]: datasetIds })
               }
             />
+          </EuiFlexItem>
+        )}
+        {isSuiteBreakdown && anyMissingExamples(sections, models) && (
+          <EuiFlexItem grow={false} css={{ marginLeft: 'auto' }}>
+            <CellLegend />
           </EuiFlexItem>
         )}
       </EuiFlexGroup>
