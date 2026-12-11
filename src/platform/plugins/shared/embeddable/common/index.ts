@@ -9,6 +9,7 @@
 
 export type { DrilldownTransforms } from './drilldowns/types';
 export { drilldownsComparators } from './drilldowns/drilldowns_comparators';
+export { transformControlType } from './bwc/transform_type';
 
 export type { EmbeddableTransforms } from '../server';
 

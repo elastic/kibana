@@ -20,22 +20,6 @@ export function transformType(type: string) {
     return 'markdown';
   }
 
-  if (type === 'timeSlider') {
-    return 'time_slider_control';
-  }
-
-  if (type === 'rangeSliderControl') {
-    return 'range_slider_control';
-  }
-
-  if (type === 'optionsListControl') {
-    return 'options_list_control';
-  }
-
-  if (type === 'esqlControl') {
-    return 'esql_control';
-  }
-
   if (type === 'search') {
     return 'discover_session';
   }
@@ -90,6 +74,26 @@ export function transformType(type: string) {
 
   if (type === 'SYNTHETICS_MONITORS_EMBEDDABLE') {
     return 'synthetics_monitors';
+  }
+
+  return transformControlType(type);
+}
+
+export function transformControlType(type: string): string {
+  if (type === 'timeSlider') {
+    return 'time_slider_control';
+  }
+
+  if (type === 'rangeSliderControl') {
+    return 'range_slider_control';
+  }
+
+  if (type === 'optionsListControl') {
+    return 'options_list_control';
+  }
+
+  if (type === 'esqlControl') {
+    return 'esql_control';
   }
 
   return type;
