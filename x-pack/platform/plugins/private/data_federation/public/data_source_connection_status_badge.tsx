@@ -10,14 +10,15 @@ import React, { useState } from 'react';
 import {
   EuiButton,
   EuiButtonEmpty,
+  EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
   EuiHealth,
-  EuiLink,
   EuiPopover,
   EuiPopoverFooter,
   EuiPopoverTitle,
   EuiText,
+  EuiToolTip,
 } from '@elastic/eui';
 
 import {
@@ -67,68 +68,80 @@ export const DataSourceConnectionStatusHealth: FunctionComponent<
   const closePopover = () => setIsPopoverOpen(false);
 
   return (
-    <EuiPopover
-      aria-label={connectionFailure.title}
-      isOpen={isPopoverOpen}
-      closePopover={closePopover}
-      anchorPosition="downLeft"
-      panelPaddingSize="m"
-      button={
+    <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+      <EuiFlexItem grow={false}>
         <EuiHealth color={getDataSourceConnectionStatusColor(status)} data-test-subj={dataTestSubj}>
-          <EuiLink
-            color="text"
-            onClick={() => setIsPopoverOpen((isOpen) => !isOpen)}
-            data-test-subj={`${dataTestSubj}Button`}
-          >
-            {connectionStatusBroken}
-          </EuiLink>
+          {connectionStatusBroken}
         </EuiHealth>
-      }
-    >
-      <div css={{ inlineSize: POPOVER_WIDTH_PX }} data-test-subj={`${dataTestSubj}Popover`}>
-        <EuiPopoverTitle>{connectionFailure.issueTitles[failureReason]}</EuiPopoverTitle>
-        <EuiText size="s">
-          <p data-test-subj={`${dataTestSubj}Solution`}>
-            {connectionFailure.solutions[failureReason]}
-          </p>
-        </EuiText>
-        <EuiPopoverFooter>
-          <EuiFlexGroup gutterSize="s" justifyContent="flexEnd" responsive={false}>
-            {onRetry && (
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty
-                  color="text"
-                  size="s"
-                  iconType="refresh"
-                  onClick={() => {
-                    closePopover();
-                    onRetry();
-                  }}
-                  data-test-subj={`${dataTestSubj}RetryButton`}
-                >
-                  {connectionFailure.retryButton}
-                </EuiButtonEmpty>
-              </EuiFlexItem>
-            )}
-            {onEdit && (
-              <EuiFlexItem grow={false}>
-                <EuiButton
-                  color="text"
-                  size="s"
-                  iconType="pencil"
-                  onClick={() => {
-                    closePopover();
-                    onEdit();
-                  }}
-                  data-test-subj={`${dataTestSubj}EditButton`}
-                >
-                  {connectionFailure.editButton}
-                </EuiButton>
-              </EuiFlexItem>
-            )}
-          </EuiFlexGroup>
-        </EuiPopoverFooter>
-      </div>
-    </EuiPopover>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiPopover
+          aria-label={connectionFailure.title}
+          isOpen={isPopoverOpen}
+          closePopover={closePopover}
+          anchorPosition="downLeft"
+          panelPaddingSize="m"
+          button={
+            <EuiToolTip content={connectionFailure.title} disableScreenReaderOutput>
+              <EuiButtonIcon
+                iconType="warning"
+                color="text"
+                size="xs"
+                aria-label={connectionFailure.title}
+                aria-expanded={isPopoverOpen}
+                aria-haspopup="dialog"
+                onClick={() => setIsPopoverOpen((isOpen) => !isOpen)}
+                data-test-subj={`${dataTestSubj}Button`}
+              />
+            </EuiToolTip>
+          }
+        >
+          <div css={{ inlineSize: POPOVER_WIDTH_PX }} data-test-subj={`${dataTestSubj}Popover`}>
+            <EuiPopoverTitle>{connectionFailure.issueTitles[failureReason]}</EuiPopoverTitle>
+            <EuiText size="s">
+              <p data-test-subj={`${dataTestSubj}Solution`}>
+                {connectionFailure.solutions[failureReason]}
+              </p>
+            </EuiText>
+            <EuiPopoverFooter>
+              <EuiFlexGroup gutterSize="s" justifyContent="flexEnd" responsive={false}>
+                {onRetry && (
+                  <EuiFlexItem grow={false}>
+                    <EuiButtonEmpty
+                      color="text"
+                      size="s"
+                      iconType="refresh"
+                      onClick={() => {
+                        closePopover();
+                        onRetry();
+                      }}
+                      data-test-subj={`${dataTestSubj}RetryButton`}
+                    >
+                      {connectionFailure.retryButton}
+                    </EuiButtonEmpty>
+                  </EuiFlexItem>
+                )}
+                {onEdit && (
+                  <EuiFlexItem grow={false}>
+                    <EuiButton
+                      color="text"
+                      size="s"
+                      iconType="pencil"
+                      onClick={() => {
+                        closePopover();
+                        onEdit();
+                      }}
+                      data-test-subj={`${dataTestSubj}EditButton`}
+                    >
+                      {connectionFailure.editButton}
+                    </EuiButton>
+                  </EuiFlexItem>
+                )}
+              </EuiFlexGroup>
+            </EuiPopoverFooter>
+          </div>
+        </EuiPopover>
+      </EuiFlexItem>
+    </EuiFlexGroup>
   );
 };
