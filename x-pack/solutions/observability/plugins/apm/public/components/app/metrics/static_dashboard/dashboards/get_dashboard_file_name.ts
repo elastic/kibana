@@ -7,7 +7,7 @@
 
 import { getSdkNameAndLanguage, getIngestionPath } from '@kbn/elastic-agent-utils';
 import type { DashboardFileName } from './dashboard_catalog';
-import { resolveDashboard } from './dashboard_catalog';
+import { isUnsupportedRuntimeVersion, resolveDashboard } from './dashboard_catalog';
 
 interface DashboardFileNamePartsProps {
   agentName: string;
@@ -36,12 +36,11 @@ export const parseMajorVersion = (version?: string): number | undefined => {
   return parsed;
 };
 
-export const getDashboardFileName = ({
+const getDashboardBaseKey = ({
   agentName,
   telemetrySdkName,
   telemetrySdkLanguage,
-  runtimeVersion,
-}: DashboardFileNamePartsProps): DashboardFileName | undefined => {
+}: DashboardFileNamePartsProps): string | undefined => {
   const dataFormat = getIngestionPath(!!(telemetrySdkName ?? telemetrySdkLanguage));
   const { sdkName, language } = getSdkNameAndLanguage(agentName);
   const sdkLanguage = standardizeLanguageName(language);
@@ -49,8 +48,26 @@ export const getDashboardFileName = ({
     return undefined;
   }
 
-  const baseKey = `${dataFormat}-${sdkName}-${sdkLanguage}`;
-  const majorVersion = parseMajorVersion(runtimeVersion);
+  return `${dataFormat}-${sdkName}-${sdkLanguage}`;
+};
 
-  return resolveDashboard(baseKey, majorVersion);
+export const getDashboardFileName = (
+  props: DashboardFileNamePartsProps
+): DashboardFileName | undefined => {
+  const baseKey = getDashboardBaseKey(props);
+  if (!baseKey) {
+    return undefined;
+  }
+
+  return resolveDashboard(baseKey, parseMajorVersion(props.runtimeVersion));
+};
+
+/** Whether the service's runtime version is out of support for its dashboard family. */
+export const isUnsupportedRuntime = (props: DashboardFileNamePartsProps): boolean => {
+  const baseKey = getDashboardBaseKey(props);
+
+  return (
+    baseKey !== undefined &&
+    isUnsupportedRuntimeVersion(baseKey, parseMajorVersion(props.runtimeVersion))
+  );
 };
