@@ -210,5 +210,54 @@ describe('TemplateClone', () => {
         expect(pushSpy).toHaveBeenCalledWith(getTemplateDetailsLink(savedTemplate.name, false));
       });
     });
+
+    it('SHOULD strip managed and managed_by from _meta but keep other keys', async () => {
+      const template = makeTemplate({
+        _meta: {
+          package: { name: '1password' },
+          managed_by: 'fleet',
+          managed: true,
+        },
+        _kbnMeta: { type: 'managed', hasDatastream: false, isLegacy: false },
+      });
+      jest
+        .mocked(useLoadIndexTemplate)
+        .mockReturnValue(getUseRequestMock({ isLoading: false, error: null, data: template }));
+
+      const { history, location, match } = createRouterProps({ name: template.name });
+      renderWithProviders(<TemplateClone match={match} location={location} history={history} />);
+
+      fireEvent.click(await screen.findByTestId('mockTemplateFormSave'));
+
+      await waitFor(() => {
+        expect(saveTemplate).toHaveBeenCalledTimes(1);
+      });
+
+      const [savedTemplate] = jest.mocked(saveTemplate).mock.calls[0];
+      expect(savedTemplate._meta).toEqual({ package: { name: '1password' } });
+      expect(savedTemplate._kbnMeta.type).toBe('default');
+    });
+
+    it('SHOULD omit _meta when it only contained managed markers', async () => {
+      const template = makeTemplate({
+        _meta: { managed_by: 'fleet', managed: true },
+        _kbnMeta: { type: 'managed', hasDatastream: false, isLegacy: false },
+      });
+      jest
+        .mocked(useLoadIndexTemplate)
+        .mockReturnValue(getUseRequestMock({ isLoading: false, error: null, data: template }));
+
+      const { history, location, match } = createRouterProps({ name: template.name });
+      renderWithProviders(<TemplateClone match={match} location={location} history={history} />);
+
+      fireEvent.click(await screen.findByTestId('mockTemplateFormSave'));
+
+      await waitFor(() => {
+        expect(saveTemplate).toHaveBeenCalledTimes(1);
+      });
+
+      const [savedTemplate] = jest.mocked(saveTemplate).mock.calls[0];
+      expect(savedTemplate).not.toHaveProperty('_meta');
+    });
   });
 });

@@ -18,7 +18,7 @@ import { TemplateForm } from '../../components';
 import { breadcrumbService, IndexManagementBreadcrumb } from '../../services/breadcrumbs';
 import { getTemplateDetailsLink } from '../../services/routing';
 import { saveTemplate, useLoadIndexTemplate } from '../../services/api';
-import { getIsLegacyFromQueryParams } from '../../lib/index_templates';
+import { getClonedTemplate, getIsLegacyFromQueryParams } from '../../lib/index_templates';
 import { useAppContext } from '../../app_context';
 
 interface MatchParams {
@@ -97,10 +97,10 @@ export const TemplateClone: React.FunctionComponent<RouteComponentProps<MatchPar
     );
   }
 
-  const templateData = {
-    ...templateToClone,
-    name: `${decodedTemplateName}-copy`,
-  } as TemplateDeserialized;
+  const templateData = getClonedTemplate(
+    templateToClone as TemplateDeserialized,
+    `${decodedTemplateName}-copy`
+  );
 
   return (
     <TemplateForm
