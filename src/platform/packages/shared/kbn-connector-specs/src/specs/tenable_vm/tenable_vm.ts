@@ -13,8 +13,8 @@
  * Assets, vulnerabilities, scans, scan reports, plugins and asset tags of a Tenable
  * Vulnerability Management container, through the Tenable API at cloud.tenable.com.
  *
- * Auth: the access key and secret key of one Tenable user, sent together in the
- * `X-ApiKeys` header (auth type `tenable_api_keys`).
+ * Auth: the access key and secret key of one Tenable user, pasted as one value
+ * (`accessKey=...;secretKey=...`) and sent in the `X-ApiKeys` header (auth type `api_key_header`).
  */
 
 import { i18n } from '@kbn/i18n';
@@ -43,7 +43,26 @@ export const TenableVm: ConnectorSpec = {
   },
 
   auth: {
-    types: ['tenable_api_keys'],
+    types: [
+      {
+        type: 'api_key_header',
+        defaults: { headerField: 'X-ApiKeys' },
+        overrides: {
+          meta: {
+            'X-ApiKeys': {
+              label: i18n.translate('connectorSpecs.tenableVm.auth.apiKeys.label', {
+                defaultMessage: 'API keys',
+              }),
+              helpText: i18n.translate('connectorSpecs.tenableVm.auth.apiKeys.helpText', {
+                defaultMessage:
+                  'Enter the access key and secret key of the Tenable user the connector acts as, in the format: accessKey=YOUR_ACCESS_KEY;secretKey=YOUR_SECRET_KEY. Every action runs with that user role and permissions. Tenable shows the secret key only once, and generating a new pair invalidates the old one.',
+              }),
+              placeholder: 'accessKey={{YOUR_ACCESS_KEY}};secretKey={{YOUR_SECRET_KEY}}',
+            },
+          },
+        },
+      },
+    ],
   },
 
   schema: lazySchema(() => z.object({})),

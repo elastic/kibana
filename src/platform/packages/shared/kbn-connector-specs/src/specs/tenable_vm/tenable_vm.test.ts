@@ -32,7 +32,19 @@ describe('TenableVm', () => {
       isTechnicalPreview: true,
       supportedFeatureIds: ['agentBuilder', 'workflows'],
     });
-    expect(TenableVm.auth?.types).toEqual(['tenable_api_keys']);
+    expect(TenableVm.auth?.types).toEqual([
+      expect.objectContaining({
+        type: 'api_key_header',
+        defaults: { headerField: 'X-ApiKeys' },
+        overrides: {
+          meta: {
+            'X-ApiKeys': expect.objectContaining({
+              placeholder: 'accessKey={{YOUR_ACCESS_KEY}};secretKey={{YOUR_SECRET_KEY}}',
+            }),
+          },
+        },
+      }),
+    ]);
   });
 
   it('exposes the 20 actions, with only the read actions as agent tools', () => {

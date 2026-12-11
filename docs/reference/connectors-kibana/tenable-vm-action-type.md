@@ -14,7 +14,7 @@ Use the Tenable Vulnerability Management connector to find the assets and vulner
 You can use this connector in **Agent Builder** and **Workflows**. Agents in Agent Builder can use these actions, which read data: `searchAssets`, `searchVulnerabilities`, `getPlugin`, `listScans`, `getScan`, `getScanResults`, `getScanHistory`, `listScanners`, `listTagValues`, and `listAssetTags`. The other actions aren't available to agents. Run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ::::{note}
-This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change data, if the Tenable user has the role for them. A workflow can also run them, including a workflow that an agent starts. To keep these actions from running, enable only the read actions on the connector, and for a connector that only agents should use, generate the API keys for a Tenable user with the Basic role.
+This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change data, if the Tenable user has the role for them. A workflow can also run them, including a workflow that an agent starts. To keep these actions from running, enable only the read actions on the connector (see **Actions** in [Connector configuration](#tenable-vm-connector-configuration)), and for a connector that only agents should use, generate the API keys for a Tenable user with the Basic role.
 ::::
 
 ## Prerequisites [tenable-vm-prerequisites]
@@ -22,7 +22,8 @@ This limit applies to agents only. A {{kib}} user with the **Actions and Connect
 Before you create the connector, make sure that:
 
 * You have a Tenable Vulnerability Management subscription.
-* You have a Tenable user for the connector, and you can sign in as that user to generate API keys. Every action runs with that user's role and permissions, and the connector adds no checks of its own: the user's role is the control over what the connector can do. The roles each action needs are listed in [Required roles](#tenable-vm-roles).
+* You have a Tenable user for the connector, and you can sign in as that user to generate API keys.
+* The Tenable user has the role for the actions you plan to use. Every action runs with that user's role and permissions, and the connector adds no checks of its own. See [Required roles](#tenable-vm-roles).
 
 ## Create connectors in {{kib}} [define-tenable-vm-ui]
 
@@ -33,32 +34,30 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 The connector authenticates with the API keys of one Tenable user: an access key and a secret key.
 
 1. Sign in to Tenable Vulnerability Management as the user the connector acts as.
-2. Go to **Settings** → **My Account** → **API Keys**.
-3. Click **Generate**. Generating keys replaces the user's existing API keys: integrations that use the old keys stop working.
-4. Copy the **Access Key** and the **Secret Key** into the connector. Tenable shows the keys only once.
+2. Go to the **My Account** page and select the **API Keys** tab.
+3. Select **Generate**. Generating keys replaces the user's existing API keys, so integrations that use the old keys stop working.
+4. Copy the access key and the secret key. Tenable shows them only once. In the connector, enter them as one value in **API keys**, in the format `accessKey=<access key>;secretKey=<secret key>`.
 
 ### Connector configuration [tenable-vm-connector-configuration]
 
 Tenable Vulnerability Management connectors have the following configuration properties:
 
-Access Key
-:   The access key of the Tenable user.
+API keys
+:   The access key and the secret key of the Tenable user, in the format `accessKey=<access key>;secretKey=<secret key>`.
 
-Secret Key
-:   The secret key generated with the access key.
-
-The connector uses both keys to authenticate every request to `https://cloud.tenable.com`.
+Actions
+:   The actions that the connector allows. **All** (the default) allows every action. To allow only the actions that read data, select **Custom** and select the actions with the `read` scope. The `read` scope includes the six export actions, which agents can't use.
 
 ### Connector networking configuration [tenable-vm-connector-networking-configuration]
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
 
 * **Self-managed {{kib}}**: if you use the `xpack.actions.allowedHosts` setting, add `cloud.tenable.com` to it. If Tenable restricts API access by IP address for your Tenable account, allow the address that {{kib}} connects from.
-* **{{ecloud}}**: on {{ech}}, {{kib}} connects from the [egress static IPs](https://www.elastic.co/docs/deploy-manage/security/elastic-cloud-static-ips) of the deployment's region, so you can allow them in Tenable. On {{serverless-full}}, you can't allow {{kib}} in a Tenable IP allowlist.
+* **{{ecloud}}**: on {{ech}} deployments on AWS or Azure, you can allow the [egress static IPs](https://www.elastic.co/docs/deploy-manage/security/elastic-cloud-static-ips) in Tenable. {{ech}} deployments on GCP and {{serverless-full}} projects have no fixed address to allow.
 
 ### Test connectors [tenable-vm-connector-test]
 
-You can test connectors when you create or edit the connector in {{kib}}. The test lists the scans the user can see. It confirms the access key, the secret key, and that the user can call the API. A user who sees no scans passes. A 401 error means the keys are wrong or were replaced by newer keys.
+You can test connectors when you create or edit the connector in {{kib}}. The test lists the scans the user can see. It confirms the access key, the secret key, and that the user can call the API. A user who sees no scans passes. A 401 error means the keys are wrong, aren't in the `accessKey=<access key>;secretKey=<secret key>` format, or were replaced by newer keys.
 
 ## Connector actions [tenable-vm-connector-actions]
 
@@ -70,7 +69,7 @@ The Tenable Vulnerability Management connector exposes the following actions.
 :   Finds assets by workbench filters, for example `{filter: "host.hostname", quality: "match", value: "web01"}`. Each filter has a name, an operator (`quality`), and a value. Tenable lists the valid filter names and operators in its [workbench filters](https://developer.tenable.com/docs/workbench-filters). `filterSearchType` combines the filters with `and` (default) or `or`, and `dateRange` limits the data to the last 1–90 days. Returns `assets` with each asset's `id`, IPv4 addresses, FQDNs, NetBIOS name, operating system, and last-seen time, and `total`. Set `allFields` to `true` to get every attribute of each asset. Requires at least one filter, because Tenable returns up to 5,000 assets in one response and has no paging.
 
 `searchVulnerabilities`
-:   With `assetId`, lists the vulnerabilities on that asset: plugin ID and name, severity, state, count, and Vulnerability Priority Rating (VPR) and Common Vulnerability Scoring System (CVSS) scores. Without `assetId`, lists the assets that have vulnerabilities matching the filters, for example `{filter: "plugin.attributes.cve.raw", quality: "eq", value: "CVE-2024-3400"}`, with each asset's ID, addresses, and counts by severity. Takes the same `filters`, `filterSearchType`, and `dateRange` inputs as `searchAssets`. Without `assetId`, at least one filter is required. For fixed findings or large result sets, use `requestVulnerabilityExport` in a workflow.
+:   With `assetId`, lists the vulnerabilities on that asset: plugin ID and name, severity, state, count, and Vulnerability Priority Rating (VPR) and Common Vulnerability Scoring System (CVSS) scores. Without `assetId`, lists the assets that have vulnerabilities matching the filters, for example `{filter: "plugin.attributes.cve.raw", quality: "eq", value: "CVE-2024-3400"}`, with each asset's ID, addresses, and counts by severity. Takes the same `filters`, `filterSearchType`, and `dateRange` inputs as `searchAssets`. Without `assetId`, at least one filter is required. Returns everything in one response, with no paging. For fixed findings or large result sets, use `requestVulnerabilityExport` in a workflow.
 
 `getPlugin`
 :   Gets a plugin, the check behind a finding, by `pluginId`: `id`, `name`, `family_name`, and `attributes`, which hold the description, solution, risk factor, CVE and other references, and CVSS and VPR values.
@@ -87,7 +86,7 @@ The Tenable Vulnerability Management connector exposes the following actions.
 :   Gets the results of a scan run: `info` (status, targets, start and end time), `hosts` with their finding counts, `vulnerabilities` by plugin, and `history`. By default it reads the latest run. `historyId` selects an earlier run from `getScanHistory`. Tenable archives results after 35 days: an archived run has `info.archived` set to `true` and no hosts or vulnerabilities.
 
 `getScanHistory`
-:   Lists the earlier runs of a scan (`id`, `scan_uuid`, `status`, start and end time). `limit` (default 50) and `offset` page through the runs, and `pagination.total` is the number of runs. `sort` takes `field:asc` or `field:desc`, for example `start_date:desc`. Set `excludeRollover` to `true` to leave rollover runs out.
+:   Lists the earlier runs of a scan (`id`, `scan_uuid`, `status`, start and end time). `limit` (default 50, at most 200) and `offset` page through the runs, and `pagination.total` is the number of runs. `sort` takes `field:asc` or `field:desc`, for example `start_date:desc`. Set `excludeRollover` to `true` to leave rollover runs out.
 
 `listScanners`
 :   Lists the scanners and scanner groups of the account: `id`, `uuid`, `name`, `type`, `status`, network, and linked state. The scanner linking key and license details aren't returned. Needs the Scan Manager role.
@@ -101,7 +100,7 @@ The Tenable Vulnerability Management connector exposes the following actions.
 ### Asset tags [tenable-vm-tag-actions]
 
 `listTagValues`
-:   Lists tag values with their `uuid`, `category_name`, and `value`. `filter` takes `field:operator:value`, for example `category_name:eq:Location` or `value:match:prod`. `limit` (default 50) and `offset` page through the values, and `sort` takes `field:asc` or `field:desc`.
+:   Lists tag values with their `uuid`, `category_name`, and `value`. `filter` takes `field:operator:value`, for example `category_name:eq:Location` or `value:match:prod`. `limit` (default 50, at most 200) and `offset` page through the values, and `sort` takes `field:asc` or `field:desc`.
 
 `listAssetTags`
 :   Lists the tags assigned to an asset by `assetUuid`: `value_uuid`, `category_name`, `value`, and `source`.
@@ -115,7 +114,7 @@ The Tenable Vulnerability Management connector exposes the following actions.
 ### Vulnerability exports [tenable-vm-export-actions]
 
 `requestVulnerabilityExport`
-:   Not available to agents. Starts an export of vulnerability findings and returns `export_uuid`. Filter by `cveIds` (up to 200), `severity`, `state` (`OPEN`, `REOPENED`, or `FIXED`), `pluginIds`, `tags` (category and value pairs), and `since` (Unix seconds). `numAssets` sets the assets per chunk, 50 to 5,000 (default 50). Set `includePluginOutput` to `false` to keep the chunks small, and use `properties` to return only some fields of each finding. On large tenants, lower `numAssets`, set `includePluginOutput` to `false`, or use `properties`, because a very large chunk can exceed the download size limit. Tenable runs at most 10 exports at a time per account.
+:   Not available to agents. Starts an export of vulnerability findings and returns `export_uuid`. Filter by `cveIds` (up to 200), `severity`, `state` (`OPEN`, `REOPENED`, or `FIXED`), `pluginIds`, `tags` (category and value pairs), and `since` (Unix seconds). `numAssets` sets the assets per chunk, 50 to 5,000 (default 50). Use `properties` to return only some fields of each finding, and set `includePluginOutput` to `false` to keep the chunks small. On large tenants, also lower `numAssets`, because a very large chunk can exceed the download size limit. Tenable runs at most 10 exports at a time per account.
 
 `getVulnerabilityExportStatus`
 :   Not available to agents. Gets the status of an export by `exportUuid`: `status` (`QUEUED`, `PROCESSING`, `FINISHED`, `CANCELLED`, or `ERROR`), `chunks_available` (the chunk IDs that are ready), and the chunk counts.
@@ -137,8 +136,6 @@ The Tenable Vulnerability Management connector exposes the following actions.
 ### Behavior of the actions [tenable-vm-action-behavior]
 
 * **Exports.** Exports and scan reports are built in the background. A workflow runs `getVulnerabilityExportStatus` or `getScanExportStatus` again until the export is `FINISHED` or the report is `ready`, then downloads it.
-* **Tags.** Tag changes take a few seconds to show on the assets.
-* **Pagination.** `getScanHistory` and `listTagValues` return one page per call: pass `offset` and `limit` (at most 200) to read more. `listScans`, `searchAssets`, and `searchVulnerabilities` return everything in one response, and the other actions return one response. Vulnerability exports are read chunk by chunk.
 * **Errors.** A failed request fails the action with the HTTP status that Tenable returned. In the response of [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute), check `status` and `message`: `status` is `error` when the action fails.
 * **Rate limits.** Tenable limits the requests per API key and the concurrent exports and scans. When Tenable refuses a request with a 429 error, wait before you run the action again.
 
