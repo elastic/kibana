@@ -966,6 +966,19 @@ describe('runSessionsTask', () => {
       );
     });
 
+    it('leaves the wait for the end of the run out while runs are slow', async () => {
+      await run({ ...caughtUpState, slowRuns: true });
+      expect(summarizeSessions).toHaveBeenCalledWith(
+        expect.objectContaining({ waitForRefreshAtEnd: false })
+      );
+
+      jest.mocked(summarizeSessions).mockClear();
+      await run({ ...caughtUpState, slowRuns: false });
+      expect(summarizeSessions).toHaveBeenCalledWith(
+        expect.not.objectContaining({ waitForRefreshAtEnd: expect.anything() })
+      );
+    });
+
     it('waits for Elasticsearch to show what it writes only in a run that may probe', async () => {
       const tracked = {
         ...caughtUpState,

@@ -930,6 +930,14 @@ describe('summarizeSessions', () => {
       expect(refreshesOf(esClient)).toEqual(['wait_for']);
     });
 
+    it('leaves the wait for the end of the run out when asked, as a slow run does', async () => {
+      const esClient = setUp();
+
+      await run(esClient, { waitForRefreshAtEnd: false });
+
+      expect(refreshesOf(esClient)).toEqual([undefined]);
+    });
+
     it('waits only for the last window of a backfill, not for each of its batches', async () => {
       // Hour-long windows that double: only the last one ends at the end of the run.
       const esClient = setUp();

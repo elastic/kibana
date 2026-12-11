@@ -367,6 +367,8 @@ export const runSessionsTask = async ({
         ? { bucketTracking: { bucketMs: bucketConfig.bucketMs, horizonMs: bucketConfig.horizonMs } }
         : {}),
       ...(until !== undefined ? { until } : {}),
+      // Not while runs are slow either: the wait adds to what makes them slow.
+      ...(slowRuns ? { waitForRefreshAtEnd: false } : {}),
       // A probe later in the run diffs against what the pass writes inside its horizon, which
       // Elasticsearch shows only once it refreshes. Only in a run that may probe: the wait costs
       // about half a second a write. Not while runs are slow, which a wait on every write slows

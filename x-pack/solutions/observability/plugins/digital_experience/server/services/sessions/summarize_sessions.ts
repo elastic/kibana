@@ -124,6 +124,13 @@ export interface SummarizeSessionsParams {
    * run diffs against them, and Elasticsearch shows a write to searches only once it refreshes.
    */
   waitForRefreshAfter?: number;
+  /**
+   * Whether the window that ends the run writes with `refresh=wait_for`, so a caught up run saves
+   * a state that readers can trust. A run that is already slow leaves it out: the wait is up to a
+   * refresh interval for each round of the window, which for a window that spans the whole run
+   * adds to what makes it slow. Defaults to true.
+   */
+  waitForRefreshAtEnd?: boolean;
 }
 
 export interface SummarizeSessionsResult {
@@ -644,6 +651,7 @@ export const summarizeSessions = async ({
   reachNow = false,
   bucketTracking,
   waitForRefreshAfter = Infinity,
+  waitForRefreshAtEnd = true,
 }: SummarizeSessionsParams): Promise<SummarizeSessionsResult> => {
   const settledAt = now - SESSIONS_SYNC_DELAY_SECONDS * 1000;
   const until = Math.min(untilParam, reachNow ? now : settledAt);
@@ -706,7 +714,7 @@ export const summarizeSessions = async ({
             // every write before it, and waiting on every window would slow a backfill by up to the
             // refresh interval for each batch. The ones inside the probes' horizon wait too, as a
             // probe later in the run diffs against them.
-            waitForRefresh: to >= until || to > waitForRefreshAfter,
+            waitForRefresh: (waitForRefreshAtEnd && to >= until) || to > waitForRefreshAfter,
           }
         );
         sessions += written;
