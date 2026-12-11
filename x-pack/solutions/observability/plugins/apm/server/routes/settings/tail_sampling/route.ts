@@ -14,7 +14,11 @@ import {
 import { APM_MANAGED_TAIL_SAMPLING_ENABLED_FEATURE_FLAG_KEY } from '../../../../common/apm_feature_flags';
 import { createApmServerRoute } from '../../apm_routes/create_apm_server_route';
 import type { APMRouteHandlerResources } from '../../apm_routes/register_apm_server_routes';
-import { getTailSamplingControlApi } from './control_api';
+import {
+  getTailSamplingControlApi,
+  LocalTailSamplingControlApi,
+  type LocalControlApiMode,
+} from './control_api';
 import {
   getTailSamplingStore,
   TailSamplingVersionConflictError,
@@ -206,9 +210,48 @@ const disableTailSamplingRoute = createApmServerRoute({
   },
 });
 
+/**
+ * Development only: switches how the LOCAL control API answers (see LocalControlApiMode), so the
+ * failed and pending states can be tried without a real control API. They answer 404 as soon as a
+ * real control API is configured, because only the local one can be switched.
+ */
+async function simulateLocalControlApi(
+  resources: APMRouteHandlerResources,
+  mode: LocalControlApiMode
+) {
+  await throwNotFoundIfUnavailable(resources);
+  const controlApi = getTailSamplingControlApi(resources.logger);
+  if (!(controlApi instanceof LocalTailSamplingControlApi)) {
+    throw Boom.notFound();
+  }
+  controlApi.simulate(mode);
+  return { mode };
+}
+
+const simulateOkRoute = createApmServerRoute({
+  endpoint: 'POST /internal/tail_sampling/_local_control_api/ok',
+  security: { authz: { requiredPrivileges: ['apm', 'apm_settings_write'] } },
+  handler: (resources) => simulateLocalControlApi(resources, 'ok'),
+});
+
+const simulateFailRoute = createApmServerRoute({
+  endpoint: 'POST /internal/tail_sampling/_local_control_api/fail',
+  security: { authz: { requiredPrivileges: ['apm', 'apm_settings_write'] } },
+  handler: (resources) => simulateLocalControlApi(resources, 'fail'),
+});
+
+const simulateSlowRoute = createApmServerRoute({
+  endpoint: 'POST /internal/tail_sampling/_local_control_api/slow',
+  security: { authz: { requiredPrivileges: ['apm', 'apm_settings_write'] } },
+  handler: (resources) => simulateLocalControlApi(resources, 'slow'),
+});
+
 export const tailSamplingRouteRepository = {
   ...getTailSamplingRoute,
   ...validateTailSamplingRoute,
   ...saveTailSamplingRoute,
   ...disableTailSamplingRoute,
+  ...simulateOkRoute,
+  ...simulateFailRoute,
+  ...simulateSlowRoute,
 };

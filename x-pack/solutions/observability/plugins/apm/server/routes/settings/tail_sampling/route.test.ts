@@ -368,4 +368,44 @@ describe('tail sampling routes', () => {
       expect(resources.logger.warn).toHaveBeenCalledWith(expect.stringContaining('unreachable'));
     });
   });
+
+  describe('POST /internal/tail_sampling/_local_control_api/<mode> (development only)', () => {
+    const fail = tailSamplingRouteRepository['POST /internal/tail_sampling/_local_control_api/fail'];
+    const ok = tailSamplingRouteRepository['POST /internal/tail_sampling/_local_control_api/ok'];
+    const save = tailSamplingRouteRepository['PUT /internal/tail_sampling'];
+
+    it('returns 404 when the feature flag is off', async () => {
+      await expect(fail.handler(getResources({ flag: false }))).rejects.toMatchObject({
+        output: { statusCode: 404 },
+      });
+    });
+
+    it('returns 404 when a real control API is configured, because only the local one can be switched', async () => {
+      (getTailSamplingControlApi as jest.Mock).mockReturnValue({
+        validate: jest.fn(),
+        apply: jest.fn(),
+        deactivate: jest.fn(),
+        getStatus: jest.fn(),
+      });
+      await expect(fail.handler(getResources())).rejects.toMatchObject({
+        output: { statusCode: 404 },
+      });
+    });
+
+    it('makes the next save end with policyState "failed", and "ok" brings it back', async () => {
+      expect(await fail.handler(getResources())).toEqual({ mode: 'fail' });
+      const failed = await save.handler(
+        getResources({ body: { processor: 'tail_sampling', config: { policies } } })
+      );
+      expect(failed).toMatchObject({ enabled: true, policyState: 'failed' });
+
+      expect(await ok.handler(getResources())).toEqual({ mode: 'ok' });
+      const fixed = await save.handler(
+        getResources({
+          body: { processor: 'tail_sampling', config: { policies }, version: failed.version },
+        })
+      );
+      expect(fixed).toMatchObject({ policyState: 'synced' });
+    });
+  });
 });

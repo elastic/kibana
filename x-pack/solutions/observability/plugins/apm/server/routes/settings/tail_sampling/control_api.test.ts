@@ -5,7 +5,7 @@
  * 2.0.
  */
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { LocalTailSamplingControlApi } from './control_api';
+import { LocalTailSamplingControlApi, SLOW_CONTROL_API_MS } from './control_api';
 import { getPoliciesHash } from './get_policies_hash';
 
 const validPolicies = [
@@ -64,6 +64,53 @@ describe('LocalTailSamplingControlApi', () => {
       await api.apply({ policies: validPolicies }, 'abc');
       await api.deactivate();
       expect(await api.getStatus()).toEqual({ desiredHash: undefined, activeHash: undefined });
+    });
+  });
+
+  describe('simulate', () => {
+    it('answers at once by default', async () => {
+      await expect(api.apply({ policies: validPolicies }, 'abc')).resolves.toBeUndefined();
+    });
+
+    it('fails apply and deactivate in "fail" mode and leaves the status alone', async () => {
+      await api.apply({ policies: validPolicies }, 'abc');
+      api.simulate('fail');
+      await expect(api.apply({ policies: validPolicies }, 'def')).rejects.toThrow(
+        'simulated apply failure'
+      );
+      await expect(api.deactivate()).rejects.toThrow('simulated deactivate failure');
+      expect(await api.getStatus()).toEqual({ desiredHash: 'abc', activeHash: 'abc' });
+    });
+
+    it('does not make validate fail in "fail" mode', async () => {
+      api.simulate('fail');
+      const result = await api.validate({ policies: validPolicies });
+      expect(result.valid).toBe(true);
+    });
+
+    it('waits before answering in "slow" mode', async () => {
+      jest.useFakeTimers();
+      try {
+        api.simulate('slow');
+        let done = false;
+        const pending = api.apply({ policies: validPolicies }, 'abc').then(() => {
+          done = true;
+        });
+        await jest.advanceTimersByTimeAsync(SLOW_CONTROL_API_MS - 1);
+        expect(done).toBe(false);
+        await jest.advanceTimersByTimeAsync(1);
+        await pending;
+        expect(done).toBe(true);
+        expect(await api.getStatus()).toEqual({ desiredHash: 'abc', activeHash: 'abc' });
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('goes back to answering at once with "ok"', async () => {
+      api.simulate('fail');
+      api.simulate('ok');
+      await expect(api.apply({ policies: validPolicies }, 'abc')).resolves.toBeUndefined();
     });
   });
 
