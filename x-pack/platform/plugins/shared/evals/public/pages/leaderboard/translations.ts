@@ -192,6 +192,14 @@ export const NO_SUITES_BODY = i18n.translate('xpack.evals.leaderboard.noSuitesBo
     'Pick one suite for its own leaderboard, or several to rank models across all of them.',
 });
 
+export const LOADING_TITLE = i18n.translate('xpack.evals.leaderboard.loadingTitle', {
+  defaultMessage: 'Ranking models…',
+});
+
+export const LOADING_BODY = i18n.translate('xpack.evals.leaderboard.loadingBody', {
+  defaultMessage: 'Reading every run in the time range and comparing the models.',
+});
+
 export const NO_MODELS_TITLE = i18n.translate('xpack.evals.leaderboard.noModelsTitle', {
   defaultMessage: 'No scores match these filters',
 });
