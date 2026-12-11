@@ -70,7 +70,7 @@ const nlToEsqlServices = {
   ...services,
   esql: {
     isInferenceAvailable: true,
-    getLicense: jest.fn().mockResolvedValue({ status: 'active', hasAtLeast: () => true }),
+    hasEnterpriseLicense: jest.fn().mockResolvedValue(true),
   },
 };
 
