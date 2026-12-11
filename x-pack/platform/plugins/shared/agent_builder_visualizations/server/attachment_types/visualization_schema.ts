@@ -20,9 +20,50 @@ import {
 
 export { MAX_VEGA_SPEC_LENGTH };
 
+/** The same budget Cases applies to copied Lens attributes. */
+const MAX_EMBEDDABLE_CONFIG_LENGTH = 200_000;
+
 const timeRangeSchema = z.object({
   from: z.string().max(256),
   to: z.string().max(256),
+});
+
+const getSharedFields = () => ({
+  time_range: timeRangeSchema.optional(),
+  context: z
+    .object({
+      query: z
+        .object({
+          expression: z.union([z.string().max(10_000), z.record(z.string().max(256), z.unknown())]),
+          language: z.string().max(64),
+        })
+        .optional(),
+      filters: z
+        .array(z.record(z.string().max(256), z.unknown()))
+        .max(100)
+        .optional(),
+      dashboard_attachment_id: z.string().max(512).optional(),
+      panel_id: z.string().max(256).optional(),
+      controls: z
+        .array(z.record(z.string().max(256), z.unknown()))
+        .max(100)
+        .optional(),
+      esql_variables: z
+        .array(
+          z.object({
+            key: z.string().max(256),
+            value: z.union([
+              z.string().max(1024),
+              z.number(),
+              z.array(z.union([z.string().max(1024), z.number()])).max(1000),
+            ]),
+          })
+        )
+        .max(100)
+        .optional(),
+    })
+    .optional(),
+  request_id: z.string().max(256).optional(),
 });
 
 /**
@@ -39,8 +80,7 @@ const chartVisualizationSchema = lazySchema(() =>
       visualization: z.record(z.string().max(1024), z.unknown()),
       chart_type: z.string().max(256).optional(),
       esql: z.string().max(4096).optional(),
-      time_range: timeRangeSchema.optional(),
-      request_id: z.string().max(256).optional(),
+      ...getSharedFields(),
     })
     .check((ctx) => {
       if (ctx.value.renderer !== 'vega') {
@@ -106,7 +146,25 @@ const customContentVisualizationSchema = lazySchema(() =>
       ])
       .transform(toQueryList)
       .optional(),
-    time_range: timeRangeSchema.optional(),
+    ...getSharedFields(),
+  })
+);
+
+/** Any other Kibana panel, copied as its embeddable type and serialized state. */
+const embeddableVisualizationSchema = lazySchema(() =>
+  z.object({
+    renderer: z.literal('embeddable'),
+    query: z.string().max(2048),
+    title: z.string().max(512).optional(),
+    visualization: z.object({
+      type: z.string().max(256),
+      config: z
+        .record(z.string().max(1024), z.unknown())
+        .refine((config) => JSON.stringify(config).length <= MAX_EMBEDDABLE_CONFIG_LENGTH, {
+          message: `The panel config must be at most ${MAX_EMBEDDABLE_CONFIG_LENGTH} characters long`,
+        }),
+    }),
+    ...getSharedFields(),
   })
 );
 
@@ -116,5 +174,9 @@ const customContentVisualizationSchema = lazySchema(() =>
  * enforces the same per-renderer guarantees the type expresses.
  */
 export const visualizationAttachmentDataSchema = lazySchema(() =>
-  z.union([customContentVisualizationSchema, chartVisualizationSchema])
+  z.union([
+    customContentVisualizationSchema,
+    embeddableVisualizationSchema,
+    chartVisualizationSchema,
+  ])
 );

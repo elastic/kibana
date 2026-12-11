@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { BehaviorSubject } from 'rxjs';
 import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/public';
 import { DASHBOARD_APP_LOCATOR } from '@kbn/deeplinks-analytics';
 import {
@@ -20,6 +21,7 @@ import type {
   AgentBuilderDashboardsPluginPublicStartDependencies,
 } from './types';
 import { createIdGenerator, registerDashboardAttachmentUiDefinition } from './attachment_types';
+import type { LinkedDashboard } from './attachment_types/dashboard_integration/dashboard_app_integration';
 
 export class AgentBuilderDashboardsPlugin implements Plugin<
   AgentBuilderDashboardsPluginPublicSetup,
@@ -46,6 +48,7 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
     plugins: AgentBuilderDashboardsPluginPublicStartDependencies
   ): AgentBuilderDashboardsPluginPublicStart {
     const draftAttachmentId = createIdGenerator();
+    const linkedDashboard$ = new BehaviorSubject<LinkedDashboard | undefined>(undefined);
     const canWriteDashboards =
       core.application.capabilities.dashboard_v2?.showWriteControls === true;
 
@@ -58,6 +61,7 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
       data: plugins.data,
       dashboardPlugin: plugins.dashboard,
       draftAttachmentId,
+      linkedDashboard$,
       toasts: core.notifications.toasts,
     });
 
@@ -74,6 +78,7 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
           agentBuilder: plugins.agentBuilder,
           analytics: core.analytics,
           dashboardAppApi$: plugins.dashboard.dashboardAppClientApi$,
+          linkedDashboard$,
         });
       });
       plugins.uiActions.attachAction(ON_OPEN_PANEL_MENU, ADD_TO_CHAT_ACTION_ID);

@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BehaviorSubject } from 'rxjs';
+import React, { useCallback, useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { TimeRange } from '@kbn/es-query';
 import { EmbeddableRenderer } from '@kbn/embeddable-plugin/public';
+import { useSearchApi } from '@kbn/presentation-publishing';
 import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
 import {
   ActionButtonType,
@@ -26,6 +26,7 @@ import {
   type VegaConfig,
 } from '@kbn/agent-builder-visualizations-common';
 import type { VisualizationServices } from '../services';
+import type { SearchContext } from '../shared/get_search_context';
 import { useVisPreviewUnifiedSearch } from '../shared/use_vis_preview_unified_search';
 import { VisualizationPreviewShell } from '../shared/visualization_preview_shell';
 
@@ -59,11 +60,13 @@ export function VisualizeVega({
   services,
   visualization,
   timeRange,
+  searchContext,
   registerActionButtons,
 }: {
   services: VisualizationServices;
   visualization: Record<string, unknown>;
   timeRange?: TimeRange;
+  searchContext?: SearchContext;
   registerActionButtons?: InlineRenderCallbacks['registerActionButtons'];
 }) {
   const vegaConfig = useMemo<VegaConfig>(
@@ -75,25 +78,14 @@ export function VisualizeVega({
 
   const { searchBarProps, effectiveTimeRange } = useVisPreviewUnifiedSearch({ timeRange });
 
-  const timeRange$ = useMemo(
-    () => new BehaviorSubject<TimeRange | undefined>(effectiveTimeRange),
-    // Created once; subsequent picker changes are pushed via the effect below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  );
-  useEffect(() => {
-    timeRange$.next(effectiveTimeRange);
-  }, [effectiveTimeRange, timeRange$]);
-
-  // Complete the subject on unmount so it does not retain subscribers.
-  useEffect(() => () => timeRange$.complete(), [timeRange$]);
+  const searchApi = useSearchApi({ ...searchContext, timeRange: effectiveTimeRange });
 
   const getParentApi = useCallback(
     () => ({
-      timeRange$,
+      ...searchApi,
       getSerializedStateForChild: () => ({ savedVis: buildVegaSavedVis(vegaConfig) }),
     }),
-    [vegaConfig, timeRange$]
+    [vegaConfig, searchApi]
   );
 
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);

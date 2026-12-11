@@ -24,7 +24,12 @@ export type {
   PendingDashboardAttachment,
 } from './types';
 
-export { dashboardStateToAttachmentData, attachmentDataToDashboardState } from './converters';
+export {
+  dashboardStateToAttachmentData,
+  attachmentDataToDashboardState,
+  panelToVisualizationData,
+  toLegacyVegaPanelId,
+} from './converters';
 
 export {
   getComparableAttachmentState,
