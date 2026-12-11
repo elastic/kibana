@@ -727,6 +727,32 @@ describe('checkUploadPackageAssetPrivileges', () => {
       );
     });
 
+    it('does not require Security write access for a benign upload in a new space when only the primary space holds rules', async () => {
+      const security = makeSecurity(true);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      // The package has security rules in its primary space only; a dashboard-only upload from a
+      // brand-new space neither deletes nor writes any security rule, in any space.
+      const result = await checkUploadPackageAssetPrivileges({
+        request: mockRequest,
+        archiveSignals: { gatedTypesFound: new Set(), hasMlSecurityRules: false },
+        spaceId: 'new-space',
+        pkgName: 'mypackage',
+        installation: {
+          attributes: {
+            installed_kibana_space_id: 'primary-space',
+            installed_kibana: [{ id: 'rule-1', type: 'security-rule' }],
+            additional_spaces_installed_kibana: {},
+          },
+        } as any,
+        savedObjectsClient: mockSavedObjectsClient,
+      });
+
+      // Nothing gated is touched in any destination space, so no privilege check is needed.
+      expect(security.authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
+      expect(result).toEqual([]);
+    });
+
     it('rejects a caller with write access only in the request space when another additional space is written', async () => {
       const security = makeSecurity(true);
       security.authz.checkPrivilegesWithRequest = jest.fn().mockReturnValue({

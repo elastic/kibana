@@ -253,20 +253,18 @@ export async function checkUploadPackageAssetPrivileges({
   const spaceData = new Map<string, { types: Set<KibanaAssetType>; hasMlRules: boolean }>();
   for (const space of destinationSpaces) {
     const types = new Set(signals.gatedTypesFound);
-    // The request Space is written (and cleaned up) through the user-scoped client, any other
-    // destination Space through an internal client scoped to that Space.
+    // The request Space is read through the user-scoped client, any other destination Space
+    // through an internal client scoped to that Space.
     const isRequestSpace = isStreamingPackage || space === spaceId;
-    // Refs of existing assets that this upload could overwrite or delete in this Space.
-    // installed_kibana (primary refs) are what cleanup removes from the request Space, whichever
-    // Space was the original install's primary one; additional Spaces track their own refs.
-    const usePrimaryRefs = isRequestSpace || space === effectivePrimarySpace;
+    // Refs of existing assets that this upload could overwrite or delete in this Space. Mirrors
+    // the cleanup that precedes a regular install (deleteKibanaSavedObjectsAssets): the primary
+    // Space uses installed_kibana, any other Space only its own additional-Space refs. Streaming
+    // installs always clean up from installed_kibana.
+    const usePrimaryRefs = isStreamingPackage || space === effectivePrimarySpace;
     const refs = installation
-      ? [
-          ...(usePrimaryRefs ? (installation.attributes.installed_kibana ?? []) : []),
-          ...(!isStreamingPackage
-            ? (installation.attributes.additional_spaces_installed_kibana?.[space] ?? [])
-            : []),
-        ]
+      ? usePrimaryRefs
+        ? installation.attributes.installed_kibana
+        : installation.attributes.additional_spaces_installed_kibana?.[space]
       : undefined;
     for (const ref of refs ?? []) {
       const assetType = SO_TYPE_TO_ASSET_TYPE.get(ref.type);
