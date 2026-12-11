@@ -13,6 +13,7 @@ import {
   elasticsearchServiceMock,
   httpServerMock,
   savedObjectsClientMock,
+  securityServiceMock,
 } from '@kbn/core/server/mocks';
 import {
   createNewPackagePolicyMock,
@@ -52,7 +53,7 @@ import { LicenseService } from '../../common/license';
 import { Subject } from 'rxjs';
 import type { ILicense } from '@kbn/licensing-types';
 import { EndpointDocGenerator } from '../../common/endpoint/generate_data';
-import type { PolicyConfig, PolicyData } from '../../common/endpoint/types';
+import type { ExportProvider, PolicyConfig, PolicyData } from '../../common/endpoint/types';
 import {
   AntivirusRegistrationModes,
   DeviceControlAccessLevel,
@@ -104,7 +105,8 @@ import { createTelemetryConfigProviderMock } from '../../common/telemetry_config
 import { FleetPackagePolicyGenerator } from '../../common/endpoint/data_generators/fleet_package_policy_generator';
 import { RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES } from '../../common/endpoint/service/response_actions/constants';
 import { merge, pick } from 'lodash';
-import { ENDPOINT_ACTIONS_INDEX } from '../../common/endpoint/constants';
+import { ENDPOINT_ACTIONS_INDEX, EXPORT_PROVIDER_KEY_ROUTE } from '../../common/endpoint/constants';
+import type { ExportProviderKeyMetadata } from '../endpoint/lib/export_provider_keys';
 import type { ExperimentalFeatures } from '../../common';
 import type { IRequestContextFactory } from '../request_context_factory';
 import { installEndpointSecurityPrebuiltRule as _installEndpointSecurityPrebuiltRule } from '../lib/detection_engine/prebuilt_rules/logic/integrations/install_endpoint_security_prebuilt_rule';
@@ -238,6 +240,173 @@ describe('Fleet integrations', () => {
       );
       (reqContextMock.getEndpointService as jest.Mock).mockReturnValue(endpointServicesMock);
       securitySolutionRequestContextFactory.create.mockReturnValue(Promise.resolve(reqContextMock));
+    });
+
+    describe('export provider and overrides pre-checks', () => {
+      const provider = {
+        id: 'azure-1',
+        type: 'azure_blob',
+        account_name: 'acct',
+        container: 'dumps',
+      } as const;
+
+      const buildCallback = () =>
+        getPackagePolicyCreateCallback(
+          logger,
+          buildManifestManagerMock(),
+          securitySolutionRequestContextFactory,
+          endpointAppContextStartContract.alerting,
+          licenseService,
+          cloudService,
+          productFeaturesService,
+          telemetryConfigProviderMock,
+          experimentalFeatures
+        );
+
+      const createPackagePolicyWithCredentials = (): NewPackagePolicy => ({
+        ...createNewPackagePolicyMock(),
+        inputs: [
+          {
+            type: 'endpoint',
+            enabled: true,
+            streams: [],
+            config: {
+              policy: {
+                value: setExportProviders(policyFactory(), [
+                  { ...provider, credentials: { type: 'account_key', key_id: 'key-1' } },
+                ]),
+              },
+            },
+          },
+        ],
+      });
+
+      beforeEach(() => {
+        experimentalFeatures = { ...experimentalFeatures, responseActionsEndpointFileExport: true };
+      });
+
+      it.each<[string, boolean, Record<string, unknown>]>([
+        [
+          'the nested form, with a request',
+          true,
+          { policy: { windows: { response_actions: {} } } },
+        ],
+        [
+          'the nested form, without a request',
+          false,
+          { policy: { windows: { response_actions: {} } } },
+        ],
+        [
+          'a literal dotted key for the whole "policy.windows.response_actions" path, with a request',
+          true,
+          { 'policy.windows.response_actions': { export_providers: [provider] } },
+        ],
+        [
+          'a literal dotted key for the whole "policy.windows.response_actions" path, without a request',
+          false,
+          { 'policy.windows.response_actions': { export_providers: [provider] } },
+        ],
+        [
+          'a literal dotted key for "windows.response_actions", with a request',
+          true,
+          { policy: { 'windows.response_actions': { export_providers: [provider] } } },
+        ],
+        [
+          'a literal dotted key for "windows.response_actions", without a request',
+          false,
+          { policy: { 'windows.response_actions': { export_providers: [provider] } } },
+        ],
+      ])(
+        'rejects response_actions in overrides, %s',
+        async (_, withRequest, endpointInputOverride) => {
+          const newPackagePolicy = {
+            ...createNewPackagePolicyMock(),
+            overrides: { inputs: { endpoint: endpointInputOverride } },
+          };
+
+          await expect(
+            buildCallback()(
+              newPackagePolicy,
+              soClient,
+              esClient,
+              withRequest ? requestContextMock.convertContext(ctx) : undefined,
+              withRequest ? req : undefined
+            )
+          ).rejects.toMatchObject({
+            statusCode: 400,
+            apiPassThrough: true,
+            message: `Package policy overrides can't set response_actions`,
+          });
+        }
+      );
+
+      it('rejects credentials on a provider without a request', async () => {
+        await expect(
+          buildCallback()(createPackagePolicyWithCredentials(), soClient, esClient)
+        ).rejects.toMatchObject({
+          statusCode: 400,
+          apiPassThrough: true,
+          message:
+            `export_providers[0] "azure-1": credentials can't be set when the policy is created; ` +
+            `set the key with PUT ${EXPORT_PROVIDER_KEY_ROUTE}`,
+        });
+      });
+
+      it('replaces a provider with credentials by the default policy with a request', async () => {
+        const packagePolicy = await buildCallback()(
+          createPackagePolicyWithCredentials(),
+          soClient,
+          esClient,
+          requestContextMock.convertContext(ctx),
+          req
+        );
+        const policy: PolicyConfig = packagePolicy.inputs[0].config!.policy.value;
+
+        for (const os of ['windows', 'mac', 'linux'] as const) {
+          expect(policy[os]).not.toHaveProperty('response_actions');
+        }
+      });
+
+      describe('when the feature flag is off', () => {
+        beforeEach(() => {
+          experimentalFeatures = {
+            ...experimentalFeatures,
+            responseActionsEndpointFileExport: false,
+          };
+        });
+
+        it.each<[string, boolean]>([
+          ['with a request', true],
+          ['without a request', false],
+        ])('leaves response_actions in overrides alone, %s', async (_, withRequest) => {
+          const overrides = {
+            inputs: { endpoint: { policy: { windows: { response_actions: {} } } } },
+          };
+
+          const packagePolicy = await buildCallback()(
+            { ...createNewPackagePolicyMock(), overrides },
+            soClient,
+            esClient,
+            withRequest ? requestContextMock.convertContext(ctx) : undefined,
+            withRequest ? req : undefined
+          );
+
+          expect(packagePolicy.overrides).toEqual(overrides);
+        });
+
+        it('strips a provider with credentials without a request', async () => {
+          const packagePolicy = await buildCallback()(
+            createPackagePolicyWithCredentials(),
+            soClient,
+            esClient
+          );
+          const policy: PolicyConfig = packagePolicy.inputs[0].config!.policy.value;
+
+          for (const os of ['windows', 'mac', 'linux'] as const) {
+            expect(policy[os]).not.toHaveProperty('response_actions');
+          }
+        });
+      });
     });
 
     describe('SIEM rule install', () => {
@@ -2177,8 +2346,12 @@ describe('Fleet integrations', () => {
         account_name: 'acct',
         container: 'dumps',
       } as const;
-      // Not literals at the call sites, so the extra `credentials` key needs no cast
-      const providerWithCredentials = { ...provider, credentials: { account_key: 'key' } };
+      // A plaintext key, not a `{ type: 'account_key', key_id }` reference; cast since the shape
+      // is deliberately wrong for the "credentials must be a key reference" tests below
+      const providerWithCredentials: ExportProvider = {
+        ...provider,
+        credentials: { account_key: 'key' } as unknown as ExportProvider['credentials'],
+      };
       // `set()` with an array path writes a literal (dotted) key instead of expanding it
       const dottedKeyCases: Array<[string, string[], unknown]> = [
         [
@@ -2305,13 +2478,333 @@ describe('Fleet integrations', () => {
         }
       });
 
-      it('should reject export providers with credentials', async () => {
+      it('should reject a plaintext key in credentials', async () => {
         const policy = setExportProviders(policyFactory(), [providerWithCredentials]);
 
         await expect(runUpdate(policy)).rejects.toMatchObject({
           statusCode: 400,
           apiPassThrough: true,
-          message: 'export_providers[0] "azure-1": credentials are not supported yet',
+          message:
+            `export_providers[0] "azure-1": credentials must be a key reference; set the key ` +
+            `with PUT ${EXPORT_PROVIDER_KEY_ROUTE}`,
+        });
+      });
+
+      it.each<[string, Record<string, unknown>]>([
+        ['the nested form', { policy: { mac: { response_actions: {} } } }],
+        [
+          'a literal dotted key for the whole "policy.windows.response_actions" path',
+          { 'policy.windows.response_actions': { export_providers: [provider] } },
+        ],
+        [
+          'a literal dotted key for "windows.response_actions"',
+          { policy: { 'windows.response_actions': { export_providers: [provider] } } },
+        ],
+      ])('should reject response_actions in overrides, %s', async (_, endpointInputOverride) => {
+        const callback = getPackagePolicyUpdateCallback(
+          endpointAppContextServiceMock,
+          cloudService,
+          productFeaturesService,
+          experimentalFeatures
+        );
+        const policyConfig = generator.generatePolicyPackagePolicy();
+        policyConfig.inputs[0]!.config!.policy.value = policyFactory();
+        policyConfig.overrides = {
+          inputs: { endpoint: endpointInputOverride },
+        };
+
+        await expect(
+          callback(policyConfig, soClient, esClient, requestContextMock.convertContext(ctx), req)
+        ).rejects.toMatchObject({
+          statusCode: 400,
+          apiPassThrough: true,
+          message: `Package policy overrides can't set response_actions`,
+        });
+      });
+
+      it('should leave response_actions in overrides alone when the feature flag is off', async () => {
+        experimentalFeatures = {
+          ...experimentalFeatures,
+          responseActionsEndpointFileExport: false,
+        };
+        const callback = getPackagePolicyUpdateCallback(
+          endpointAppContextServiceMock,
+          cloudService,
+          productFeaturesService,
+          experimentalFeatures
+        );
+        const policyConfig = generator.generatePolicyPackagePolicy();
+        policyConfig.inputs[0]!.config!.policy.value = policyFactory();
+        const overrides = {
+          inputs: { endpoint: { policy: { windows: { response_actions: {} } } } },
+        };
+        policyConfig.overrides = overrides;
+
+        const updatedPolicyConfig = await callback(
+          policyConfig,
+          soClient,
+          esClient,
+          requestContextMock.convertContext(ctx),
+          req
+        );
+
+        expect(updatedPolicyConfig.overrides).toEqual(overrides);
+      });
+
+      describe('credentials key references', () => {
+        const PACKAGE_POLICY_ID = 'export-provider-owner-policy';
+        const NOW = Date.parse('2025-06-01T00:00:00.000Z');
+        const providerWithKey = {
+          ...provider,
+          credentials: { type: 'account_key' as const, key_id: 'key-1' },
+        };
+
+        const buildMetadata = (
+          overrides: Partial<ExportProviderKeyMetadata> = {}
+        ): ExportProviderKeyMetadata => ({
+          id: 'key-1',
+          package_policy_id: PACKAGE_POLICY_ID,
+          account_name: 'acct',
+          container: 'dumps',
+          created_at: new Date(NOW).toISOString(),
+          ...overrides,
+        });
+
+        /**
+         * Runs the update callback with `context`: a new request context by default, none when
+         * `null` (an update Fleet makes on its own, e.g. a package upgrade)
+         */
+        const runUpdateWithId = async (
+          policy: PolicyConfig,
+          context: ReturnType<
+            typeof requestContextMock.convertContext
+          > | null = requestContextMock.convertContext(ctx)
+        ): Promise<PolicyConfig> => {
+          const callback = getPackagePolicyUpdateCallback(
+            endpointAppContextServiceMock,
+            cloudService,
+            productFeaturesService,
+            experimentalFeatures
+          );
+          const policyConfig = generator.generatePolicyPackagePolicy();
+          policyConfig.id = PACKAGE_POLICY_ID;
+          policyConfig.inputs[0]!.config!.policy.value = policy;
+
+          const updated = await callback(
+            policyConfig,
+            soClient,
+            esClient,
+            context ?? undefined,
+            context ? req : undefined
+          );
+
+          return updated.inputs[0]!.config!.policy.value;
+        };
+
+        /** The stored policy holds the providers without any key reference */
+        const mockStoredPolicyWithoutReference = () => {
+          (
+            endpointAppContextServiceMock.getInternalFleetServices().packagePolicy.get as jest.Mock
+          ).mockResolvedValue(createMockPolicyData());
+        };
+
+        it('rejects two providers that reference the same key_id', async () => {
+          const policy = setExportProviders(policyFactory(), [
+            { ...provider, credentials: { type: 'account_key' as const, key_id: 'shared-key' } },
+            {
+              ...provider,
+              id: 'azure-2',
+              credentials: { type: 'account_key' as const, key_id: 'shared-key' },
+            },
+          ]);
+
+          await expect(runUpdateWithId(policy)).rejects.toMatchObject({
+            statusCode: 400,
+            apiPassThrough: true,
+            message:
+              'export_providers[0] "azure-1": credentials.key_id must be unique within the policy; ' +
+              'export_providers[1] "azure-2": credentials.key_id must be unique within the policy',
+          });
+        });
+
+        it.each([
+          ['with a request context', true],
+          ['without a request context', false],
+        ])(
+          'keeps a reference that is owned and already referenced by the stored policy, %s',
+          async (_, withContext) => {
+            const policy = setExportProviders(policyFactory(), [providerWithKey]);
+            const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
+
+            (keyClient.getKeyMetadata as jest.Mock).mockResolvedValue(
+              new Map([['key-1', buildMetadata()]])
+            );
+            (
+              endpointAppContextServiceMock.getInternalFleetServices().packagePolicy
+                .get as jest.Mock
+            ).mockResolvedValue({ inputs: [{ config: { policy: { value: policy } } }] });
+
+            const result = await runUpdateWithId(
+              policy,
+              withContext ? requestContextMock.convertContext(ctx) : null
+            );
+
+            for (const os of ['windows', 'mac', 'linux'] as const) {
+              expect(result[os].response_actions?.export_providers?.[0]).toEqual(providerWithKey);
+            }
+          }
+        );
+
+        it('keeps an owned reference not yet in the stored policy when the key route marked it on the same request context', async () => {
+          const policy = setExportProviders(policyFactory(), [providerWithKey]);
+          const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
+          const context = requestContextMock.convertContext(ctx);
+
+          (keyClient.getKeyMetadata as jest.Mock).mockResolvedValue(
+            new Map([['key-1', buildMetadata()]])
+          );
+          mockStoredPolicyWithoutReference();
+          keyClient.markKeyBeingSaved(context, 'key-1');
+
+          const result = await runUpdateWithId(policy, context);
+
+          for (const os of ['windows', 'mac', 'linux'] as const) {
+            expect(result[os].response_actions?.export_providers?.[0]).toEqual(providerWithKey);
+          }
+          expect(keyClient.isKeyBeingSaved).toHaveBeenCalledWith(context, 'key-1');
+        });
+
+        it('drops an owned reference not yet in the stored policy when the key route marked it on another request context', async () => {
+          const policy = setExportProviders(policyFactory(), [providerWithKey]);
+          const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
+
+          (keyClient.getKeyMetadata as jest.Mock).mockResolvedValue(
+            new Map([['key-1', buildMetadata()]])
+          );
+          mockStoredPolicyWithoutReference();
+          keyClient.markKeyBeingSaved(requestContextMock.convertContext(ctx), 'key-1');
+
+          const result = await runUpdateWithId(policy, requestContextMock.convertContext(ctx));
+
+          for (const os of ['windows', 'mac', 'linux'] as const) {
+            expect(result[os].response_actions!.export_providers![0]).toEqual(provider);
+          }
+        });
+
+        it('drops an owned reference not yet in the stored policy when there is no request context', async () => {
+          const policy = setExportProviders(policyFactory(), [providerWithKey]);
+          const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
+
+          (keyClient.getKeyMetadata as jest.Mock).mockResolvedValue(
+            new Map([['key-1', buildMetadata()]])
+          );
+          mockStoredPolicyWithoutReference();
+
+          const result = await runUpdateWithId(policy, null);
+
+          for (const os of ['windows', 'mac', 'linux'] as const) {
+            expect(result[os].response_actions!.export_providers![0]).toEqual(provider);
+          }
+          expect(keyClient.isKeyBeingSaved).not.toHaveBeenCalled();
+        });
+
+        it('drops a reference owned by another package policy, on every OS', async () => {
+          const policy = setExportProviders(policyFactory(), [providerWithKey]);
+          const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
+
+          (keyClient.getKeyMetadata as jest.Mock).mockResolvedValue(
+            new Map([['key-1', buildMetadata({ package_policy_id: 'another-package-policy' })]])
+          );
+          (
+            endpointAppContextServiceMock.getInternalFleetServices().packagePolicy.get as jest.Mock
+          ).mockResolvedValue({ inputs: [{ config: { policy: { value: policy } } }] });
+
+          const result = await runUpdateWithId(policy);
+
+          for (const os of ['windows', 'mac', 'linux'] as const) {
+            const [resultProvider] = result[os].response_actions!.export_providers!;
+            expect(resultProvider).not.toHaveProperty('credentials');
+            expect(resultProvider).toEqual(provider);
+          }
+        });
+
+        it('drops a reference whose key object was saved for another storage account, on every OS', async () => {
+          const policy = setExportProviders(policyFactory(), [providerWithKey]);
+          const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
+
+          (keyClient.getKeyMetadata as jest.Mock).mockResolvedValue(
+            new Map([['key-1', buildMetadata({ account_name: 'previous-account' })]])
+          );
+          (
+            endpointAppContextServiceMock.getInternalFleetServices().packagePolicy.get as jest.Mock
+          ).mockResolvedValue({ inputs: [{ config: { policy: { value: policy } } }] });
+
+          const result = await runUpdateWithId(policy);
+
+          for (const os of ['windows', 'mac', 'linux'] as const) {
+            expect(result[os].response_actions!.export_providers![0]).toEqual(provider);
+          }
+        });
+
+        it('drops a reference whose key object no longer exists', async () => {
+          const policy = setExportProviders(policyFactory(), [providerWithKey]);
+          const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
+
+          (keyClient.getKeyMetadata as jest.Mock).mockResolvedValue(new Map());
+
+          const result = await runUpdateWithId(policy);
+
+          expect(result.windows.response_actions!.export_providers![0]).not.toHaveProperty(
+            'credentials'
+          );
+        });
+
+        it('drops a just-created, owned reference not yet in the stored policy that the key route did not mark', async () => {
+          const policy = setExportProviders(policyFactory(), [providerWithKey]);
+          const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
+
+          (keyClient.getKeyMetadata as jest.Mock).mockResolvedValue(
+            new Map([['key-1', buildMetadata({ created_at: new Date(NOW - 1000).toISOString() })]])
+          );
+          mockStoredPolicyWithoutReference();
+
+          const result = await runUpdateWithId(policy);
+
+          for (const os of ['windows', 'mac', 'linux'] as const) {
+            expect(result[os].response_actions!.export_providers![0]).not.toHaveProperty(
+              'credentials'
+            );
+          }
+        });
+
+        it('does not read key metadata when no provider references a key', async () => {
+          const policy = setExportProviders(policyFactory(), [provider]);
+          const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
+          const packagePolicyGet = endpointAppContextServiceMock.getInternalFleetServices()
+            .packagePolicy.get as jest.Mock;
+          packagePolicyGet.mockClear();
+
+          await runUpdateWithId(policy);
+
+          expect(keyClient.getKeyMetadata).not.toHaveBeenCalled();
+          // Only the existing `notifyProtectionFeatureUsage` read happens; the key-reference
+          // check itself never reads anything when there is nothing to check.
+          expect(packagePolicyGet).toHaveBeenCalledTimes(1);
+        });
+
+        it('wraps a metadata read failure in a 500 EndpointIntegrationFleetError', async () => {
+          const policy = setExportProviders(policyFactory(), [providerWithKey]);
+          const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
+
+          (keyClient.getKeyMetadata as jest.Mock).mockRejectedValue(
+            new Error('saved objects are unavailable')
+          );
+
+          await expect(runUpdateWithId(policy)).rejects.toMatchObject({
+            statusCode: 500,
+            apiPassThrough: true,
+            message: 'Unable to check the export provider key references; try again',
+          });
         });
       });
 
@@ -2624,12 +3117,14 @@ describe('Fleet integrations', () => {
     let policyId: string;
     let fakeArtifact: ExceptionListSchema;
 
-    const invokeDeleteCallback = async (): Promise<void> => {
+    const invokeDeleteCallback = async (request?: KibanaRequest): Promise<void> => {
       const callback = getPackagePolicyDeleteCallback(endpointServicesMock);
       await callback(
         removedPolicies,
         endpointServicesMock.savedObjects.createInternalScopedSoClient(),
-        endpointServicesMock.getInternalEsClient()
+        endpointServicesMock.getInternalEsClient(),
+        undefined,
+        request
       );
     };
 
@@ -2866,6 +3361,66 @@ if (ctx._source.containsKey('tags')) {
 `,
           },
         });
+      });
+    });
+
+    describe('export provider key cleanup', () => {
+      const endpointPackage = { name: 'endpoint', title: '', version: '1' };
+
+      it('deletes export provider keys only for successfully deleted Endpoint policies', async () => {
+        removedPolicies = [
+          { id: 'endpoint-policy-1', success: true, package: endpointPackage },
+          { id: 'endpoint-policy-2', success: false, package: endpointPackage },
+          {
+            id: 'other-policy-1',
+            success: true,
+            package: { name: 'other', title: '', version: '1' },
+          },
+        ];
+
+        await invokeDeleteCallback();
+
+        expect(
+          endpointServicesMock.getExportProviderKeyClient().deleteKeysForPackagePolicies
+        ).toHaveBeenCalledWith(['endpoint-policy-1'], { auditLogger: undefined });
+      });
+
+      it("audits the key deletes for the request's user", async () => {
+        const security = securityServiceMock.createStart();
+        endpointServicesMock.security = security;
+        removedPolicies = [{ id: 'endpoint-policy-1', success: true, package: endpointPackage }];
+
+        await invokeDeleteCallback(req);
+
+        expect(security.audit.asScoped).toHaveBeenCalledWith(req);
+        expect(
+          endpointServicesMock.getExportProviderKeyClient().deleteKeysForPackagePolicies
+        ).toHaveBeenCalledWith(['endpoint-policy-1'], {
+          auditLogger: security.audit.asScoped(req),
+        });
+      });
+
+      it('does not call deleteKeysForPackagePolicies when no Endpoint policy was deleted successfully', async () => {
+        removedPolicies = [{ id: 'endpoint-policy-1', success: false, package: endpointPackage }];
+
+        await invokeDeleteCallback();
+
+        expect(
+          endpointServicesMock.getExportProviderKeyClient().deleteKeysForPackagePolicies
+        ).not.toHaveBeenCalled();
+      });
+
+      it('does not fail the callback when deleteKeysForPackagePolicies rejects', async () => {
+        (
+          endpointServicesMock.getExportProviderKeyClient()
+            .deleteKeysForPackagePolicies as jest.Mock
+        ).mockRejectedValue(new Error('saved objects are unavailable'));
+
+        await expect(invokeDeleteCallback()).resolves.toBeUndefined();
+
+        expect(
+          endpointServicesMock.createLogger('endpointPolicyDeleteCallback').warn
+        ).toHaveBeenCalled();
       });
     });
   });
