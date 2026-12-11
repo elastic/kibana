@@ -6,13 +6,11 @@
  */
 
 import { expect } from '@kbn/scout-security/ui';
-import { spaceTest, ENDPOINT_MANAGEMENT_AREAS } from '../fixtures';
+import { spaceTest, getEndpointManagementAreas } from '../fixtures';
 
 const GRANTED_PREFIXES: readonly string[] = ['endpoint_list_', 'policy_management_'];
 
-const grantedAreas = ENDPOINT_MANAGEMENT_AREAS.filter(({ privilegePrefix }) =>
-  GRANTED_PREFIXES.includes(privilegePrefix)
-);
+const grantedAreas = getEndpointManagementAreas(GRANTED_PREFIXES);
 const WRITABLE_ARTIFACT_PREFIXES: readonly string[] = [
   'trusted_applications_',
   'trusted_devices_',
@@ -20,12 +18,8 @@ const WRITABLE_ARTIFACT_PREFIXES: readonly string[] = [
   'blocklist_',
   'host_isolation_exceptions_',
 ];
-const writableArtifactAreas = ENDPOINT_MANAGEMENT_AREAS.filter(({ privilegePrefix }) =>
-  WRITABLE_ARTIFACT_PREFIXES.includes(privilegePrefix)
-);
-const deniedAreas = ENDPOINT_MANAGEMENT_AREAS.filter(
-  ({ privilegePrefix }) => privilegePrefix === 'actions_log_management_'
-);
+const writableArtifactAreas = getEndpointManagementAreas(WRITABLE_ARTIFACT_PREFIXES);
+const deniedAreas = getEndpointManagementAreas(['actions_log_management_']);
 
 spaceTest.describe(
   'Endpoint management page access on Security Complete with Endpoint Complete as endpoint_policy_manager',
