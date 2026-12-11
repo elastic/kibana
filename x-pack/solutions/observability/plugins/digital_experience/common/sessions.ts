@@ -32,13 +32,30 @@ export const SESSIONS_INDEX_TEMPLATE_NAME = BROWSER_SESSIONS_BASE_NAME;
 export const SESSIONS_TASK_TYPE = 'digital_experience:sessions-summaries';
 export const SESSIONS_TASK_ID = 'digital_experience:sessions-summaries';
 
-/** Bump when the mobile summary document or its mappings change, as `SESSIONS_VERSION`. */
+/**
+ * Bump when the mobile summary document or its mappings change, as `SESSIONS_VERSION`. Kept at 1
+ * while mobile is behind the feature flag, bump only after release.
+ */
 export const MOBILE_SESSIONS_VERSION = 1;
 const MOBILE_SESSIONS_BASE_NAME = `${SESSIONS_INDEX_PREFIX}mobile`;
 /** The EDOT Android and EDOT iOS session summaries, React Native apps' included. */
 export const MOBILE_SESSIONS_INDEX_BASE = `${MOBILE_SESSIONS_BASE_NAME}-${MOBILE_SESSIONS_VERSION}`;
 export const MOBILE_SESSIONS_INDEX_PATTERN = `${MOBILE_SESSIONS_BASE_NAME}-*`;
+/** The mobile session summaries of this version only, so a rebuild never shows a session twice. */
+export const MOBILE_SESSIONS_READ_PATTERN = `${MOBILE_SESSIONS_INDEX_BASE}-*`;
 export const MOBILE_SESSIONS_INDEX_TEMPLATE_NAME = MOBILE_SESSIONS_BASE_NAME;
+
+const MOBILE_CRASH_GROUPS_BASE_NAME = `${SESSIONS_INDEX_PREFIX}crashes-mobile`;
+/**
+ * The crash and freeze groups of each mobile session, one index per week as the sessions'. They
+ * match `ALL_SESSIONS_INDEX_PATTERN` but not `MOBILE_SESSIONS_INDEX_PATTERN`, so session readers
+ * never read them.
+ */
+export const MOBILE_CRASH_GROUPS_INDEX_BASE = `${MOBILE_CRASH_GROUPS_BASE_NAME}-${MOBILE_SESSIONS_VERSION}`;
+export const MOBILE_CRASH_GROUPS_INDEX_PATTERN = `${MOBILE_CRASH_GROUPS_BASE_NAME}-*`;
+/** The crash groups of this version only, as `MOBILE_SESSIONS_READ_PATTERN`. */
+export const MOBILE_CRASH_GROUPS_READ_PATTERN = `${MOBILE_CRASH_GROUPS_INDEX_BASE}-*`;
+export const MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME = MOBILE_CRASH_GROUPS_BASE_NAME;
 
 export const MOBILE_SESSIONS_TASK_TYPE = 'digital_experience:mobile-sessions-summaries';
 export const MOBILE_SESSIONS_TASK_ID = 'digital_experience:mobile-sessions-summaries';
@@ -81,6 +98,13 @@ export const SESSIONS_MAX_CONCURRENCY = 4;
 /** Events this recent are left for the next run, as they may still be arriving. */
 export const SESSIONS_SYNC_DELAY_SECONDS = 60;
 /** Sessions are built from, and kept for, this many days of events. */
+/**
+ * Searching for exactly this term also lists the sessions without a user, which the table labels
+ * "Anonymous". The label is translated; the term is not, so the search behaves the same in every
+ * locale.
+ */
+export const ANONYMOUS_SEARCH_TERM = 'anonymous';
+
 export const SESSIONS_LOOKBACK_DAYS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -146,6 +170,16 @@ export const sessionsSummariesFrom = (oldestWeekStart: number, now: number = Dat
     oldestWeekStart + SESSIONS_MAX_SESSION_MS,
     now - SESSIONS_LOOKBACK_DAYS * DAY_MS - RETENTION_SLACK_MS
   );
+
+/**
+ * The earliest a time range may start for the summaries to hold all of it, from where the task
+ * started summarizing and the oldest week still kept. The oldest week's start alone overstates the
+ * reach: a task first run, or rebuilt, later than that week's start has summarized nothing before
+ * it, however far back the week begins. Unlike `sessionsSummariesFrom` it has no floor at the
+ * lookback, since a task that has run for longer holds the older summaries too.
+ */
+export const sessionsSummarizedFrom = (oldestWeekStart: number, summarizedFrom: number): number =>
+  Math.max(oldestWeekStart + SESSIONS_MAX_SESSION_MS, summarizedFrom);
 
 /**
  * How many days of sessions are kept, for readers to compare a range against. Taken from the
@@ -356,6 +390,11 @@ export type SessionsSetUpBlocker = 'taskManager' | 'encryptionKey';
 /** The browser sessions status, and that of the mobile sessions, which their own task builds. */
 export interface SessionsStatusResponse extends SessionsStatus {
   mobile: SessionsStatus;
+  /**
+   * Whether the user can read mobile events to build summaries from, only while the mobile
+   * summaries aren't ready: the applications list then opens on Mobile for an app without web data.
+   */
+  mobileHasEvents?: boolean;
 }
 
 const TIME_VALUE = /^([1-9][0-9]*)(s|m|h)$/;
@@ -390,11 +429,14 @@ export const validateSessionsConcurrency = (value: number): string | undefined =
     : `must be a whole number between 1 and ${SESSIONS_MAX_CONCURRENCY}`;
 
 /**
- * Lag after which the summaries count as lagging: three missed runs plus the sync delay, and never
- * less than five minutes.
+ * Lag after which the summaries count as lagging: three missed runs plus how far behind the task
+ * may wait for events (the sync delay, or longer for a lagging ingest pipeline), and never less
+ * than five minutes.
  */
-export const sessionsLagThresholdSeconds = (frequency: string | null | undefined): number =>
-  Math.max(300, 3 * (timeValueSeconds(frequency) ?? 60) + SESSIONS_SYNC_DELAY_SECONDS);
+export const sessionsLagThresholdSeconds = (
+  frequency: string | null | undefined,
+  waitSeconds: number = SESSIONS_SYNC_DELAY_SECONDS
+): number => Math.max(300, 3 * (timeValueSeconds(frequency) ?? 60) + waitSeconds);
 
 export interface SessionUserAgent {
   browser: string | null;
@@ -458,6 +500,7 @@ export interface SessionListKpis {
   sessionsWithFailedRequests: number;
   sessionsWithFrustration: number;
   sessionsWithReplay: number;
+  sessionsWithoutUser: number;
   webVitals: SessionWebVitals;
 }
 
@@ -555,6 +598,23 @@ export interface SessionRequest {
   protocol: string | null;
   traceId: string | null;
   spanId: string | null;
+  /**
+   * The spans of other services in the request's trace, counted for the requests of the visits
+   * loaded: `0` when no backend service reported one, for example because it is not instrumented,
+   * did not get the trace context, or its spans were sampled out or have expired. Unset when they
+   * were not counted: the request has no trace, or the count could not be made.
+   */
+  backendSpanCount?: number;
+  /**
+   * Whether APM can open the trace: a backend service reported a transaction for it. `false` for the
+   * spans of an OpenTelemetry SDK alone, which APM has no trace for. Unset with the count.
+   */
+  openableInApm?: boolean;
+  /**
+   * The indices the spans of the trace were counted in, which APM's settings name, to read them in
+   * Discover when APM can't open the trace. `null` when it can, or when no service wrote a span.
+   */
+  traceIndices?: string | null;
   /** The index of the page visit the request belongs to, in `pageVisits`. */
   visitIndex: number;
 }

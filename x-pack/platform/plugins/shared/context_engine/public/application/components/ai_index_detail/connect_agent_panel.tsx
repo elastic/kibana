@@ -27,10 +27,14 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnSuccessCallout } from '@kbn/ui-callout';
 import React, { useState } from 'react';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../common/telemetry';
+import type { ChatAgents } from '../../hooks/use_chat_agents';
+import { ChatAgentsField } from './chat_agents_field';
 
-export type ConnectAgentTabId = 'ownAgent' | 'codingAgent';
+type PromptTabId = 'ownAgent' | 'codingAgent';
 
-export type ConnectAgentPrompts = Readonly<Record<ConnectAgentTabId, string>>;
+type ConnectAgentTabId = 'chat' | PromptTabId;
+
+export type ConnectAgentPrompts = Readonly<Record<PromptTabId, string>>;
 
 interface ConnectAgentTab {
   id: ConnectAgentTabId;
@@ -38,7 +42,18 @@ interface ConnectAgentTab {
   description: string;
 }
 
-const tabs: readonly ConnectAgentTab[] = [
+const chatTab: ConnectAgentTab = {
+  id: 'chat',
+  label: i18n.translate('xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.chatTab', {
+    defaultMessage: 'Chat',
+  }),
+  description: i18n.translate(
+    'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.chatTabDescription',
+    { defaultMessage: 'Let Chat agents use this index.' }
+  ),
+};
+
+const promptTabs: readonly ConnectAgentTab[] = [
   {
     id: 'ownAgent',
     label: i18n.translate('xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.ownAgentTab', {
@@ -106,6 +121,8 @@ interface ConnectAgentPanelProps {
   variant?: 'standalone' | 'embedded';
   /** EBT element of the place that shows the panel. */
   ebtElement?: string;
+  /** Agent Builder agents for the Chat tab. Left out or not available: no Chat tab. */
+  chatAgents?: ChatAgents;
 }
 
 /** Ways to connect an agent to an AI index, one tab per kind of agent. */
@@ -114,15 +131,29 @@ export const ConnectAgentPanel = ({
   hasMemory,
   variant = 'standalone',
   ebtElement = CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageOnboardingPanel,
+  chatAgents,
 }: ConnectAgentPanelProps) => {
+  const hasChatTab = chatAgents?.isAvailable === true;
+  const tabs = hasChatTab ? [chatTab, ...promptTabs] : promptTabs;
   const [selectedTabId, setSelectedTabId] = useState<ConnectAgentTabId>(tabs[0].id);
   const selectedTab = tabs.find(({ id }) => id === selectedTabId) ?? tabs[0];
-  const prompt = prompts[selectedTab.id];
+  const isChatSelected = selectedTab.id === 'chat';
+  // Not shown when the Chat tab is selected.
+  const prompt = selectedTab.id === 'chat' ? '' : prompts[selectedTab.id];
   const tabPanelId = useGeneratedHtmlId({ prefix: 'contextOnboardingAgentTabPanel' });
   // Announce only a memory that arrives while the panel is open.
   const [hasSeenNoMemory, setHasSeenNoMemory] = useState(hasMemory === false);
   if (!hasSeenNoMemory && hasMemory === false) {
     setHasSeenNoMemory(true);
+  }
+  // Connected: an agent saved a memory, or a chat agent has this AI index.
+  const hasConnectedAgent = chatAgents?.hasConnectedAgent === true;
+  const isConnected = hasMemory === true || hasConnectedAgent;
+  const isNotConnected = hasMemory === false && !hasConnectedAgent && !chatAgents?.isLoading;
+  // Announce only a connection that happens while the panel is open.
+  const [hasSeenNotConnected, setHasSeenNotConnected] = useState(isNotConnected);
+  if (!hasSeenNotConnected && isNotConnected) {
+    setHasSeenNotConnected(true);
   }
 
   const tabsBar = (
@@ -208,6 +239,14 @@ export const ConnectAgentPanel = ({
     </>
   );
 
+  const chatField = chatAgents && (
+    <ChatAgentsField
+      chatAgents={chatAgents}
+      showSaveButton={variant === 'standalone'}
+      ebtElement={ebtElement}
+    />
+  );
+
   const tabPanelProps = {
     role: 'tabpanel',
     id: tabPanelId,
@@ -222,16 +261,22 @@ export const ConnectAgentPanel = ({
         <div {...tabPanelProps}>
           {tabDescription}
           <EuiSpacer size="s" />
-          {promptBlock}
-          <EuiSpacer size="m" />
-          {copyButton}
+          {isChatSelected ? (
+            chatField
+          ) : (
+            <>
+              {promptBlock}
+              <EuiSpacer size="m" />
+              {copyButton}
+            </>
+          )}
         </div>
         {memoryReceived}
       </div>
     );
   }
 
-  const isConnectedNow = hasSeenNoMemory && hasMemory === true;
+  const isConnectedNow = hasSeenNotConnected && isConnected;
 
   return (
     <EuiPanel hasBorder paddingSize="l" data-test-subj="contextOnboardingConnectAgentPanel">
@@ -246,7 +291,7 @@ export const ConnectAgentPanel = ({
             </h2>
           </EuiTitle>
         </EuiFlexItem>
-        {hasMemory && (
+        {isConnected && (
           <EuiFlexItem grow={false}>
             <EuiBadge
               color="success"
@@ -262,14 +307,22 @@ export const ConnectAgentPanel = ({
       <EuiSpacer size="s" />
       {tabsBar}
       <EuiSpacer size="m" />
-      <EuiFlexGroup {...tabPanelProps} gutterSize="xl" responsive wrap alignItems="flexStart">
-        <EuiFlexItem grow={3}>
+      {isChatSelected ? (
+        <div {...tabPanelProps}>
           {tabDescription}
-          <EuiSpacer size="m" />
-          {copyButton}
-        </EuiFlexItem>
-        <EuiFlexItem grow={5}>{promptBlock}</EuiFlexItem>
-      </EuiFlexGroup>
+          <EuiSpacer size="s" />
+          {chatField}
+        </div>
+      ) : (
+        <EuiFlexGroup {...tabPanelProps} gutterSize="xl" responsive wrap alignItems="flexStart">
+          <EuiFlexItem grow={3}>
+            {tabDescription}
+            <EuiSpacer size="m" />
+            {copyButton}
+          </EuiFlexItem>
+          <EuiFlexItem grow={5}>{promptBlock}</EuiFlexItem>
+        </EuiFlexGroup>
+      )}
     </EuiPanel>
   );
 };

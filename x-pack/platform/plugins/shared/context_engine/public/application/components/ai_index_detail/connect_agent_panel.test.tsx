@@ -9,6 +9,7 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
+import { createChatAgents } from './chat_agents_test_utils';
 import { ConnectAgentPanel } from './connect_agent_panel';
 
 const OWN_AGENT_PROMPT = '# Add memory to your agent\n\nUse these APIs...';
@@ -253,5 +254,70 @@ describe('ConnectAgentPanel', () => {
     expect(screen.getByTestId('contextOnboardingAgentTabs')).toBeInTheDocument();
     expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).toBeInTheDocument();
     expect(screen.getByTestId('contextOnboardingCopyPromptButton')).toBeInTheDocument();
+  });
+
+  describe('Chat tab', () => {
+    it('comes first and shows the agents field with Save', () => {
+      renderWithProviders(
+        <ConnectAgentPanel prompts={PROMPTS} hasMemory={false} chatAgents={createChatAgents()} />
+      );
+
+      const chatTab = screen.getByTestId('contextOnboardingAgentTab-chat');
+      expect(chatTab).toHaveTextContent('Chat');
+      expect(chatTab).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByText('Let Chat agents use this index.')).toBeInTheDocument();
+      expect(screen.getByTestId('contextChatAgentsField')).toBeInTheDocument();
+      expect(screen.getByTestId('contextChatAgentsSave')).toBeInTheDocument();
+      expect(screen.queryByTestId('contextOnboardingPromptCodeBlock')).not.toBeInTheDocument();
+    });
+
+    it('is missing when Agent Builder is not available', () => {
+      renderWithProviders(
+        <ConnectAgentPanel
+          prompts={PROMPTS}
+          hasMemory={false}
+          chatAgents={createChatAgents({ isAvailable: false })}
+        />
+      );
+
+      expect(screen.queryByTestId('contextOnboardingAgentTab-chat')).not.toBeInTheDocument();
+      expect(screen.getByTestId('contextOnboardingAgentTab-ownAgent')).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+    });
+
+    it('shows Connected once a chat agent has this AI index, before any memory', () => {
+      renderWithProviders(
+        <ConnectAgentPanel
+          prompts={PROMPTS}
+          hasMemory={false}
+          chatAgents={createChatAgents({ hasConnectedAgent: true, selectedIds: ['support'] })}
+        />
+      );
+
+      expect(screen.getByTestId('contextOnboardingAgentConnectedBadge')).toBeInTheDocument();
+    });
+
+    it('reads out the connection when an agent is saved while the panel is open', async () => {
+      const { rerender } = renderWithProviders(
+        <ConnectAgentPanel prompts={PROMPTS} hasMemory={false} chatAgents={createChatAgents()} />
+      );
+
+      rerender(
+        withProviders(
+          <ConnectAgentPanel
+            prompts={PROMPTS}
+            hasMemory={false}
+            chatAgents={createChatAgents({ hasConnectedAgent: true })}
+          />
+        )
+      );
+
+      // The live announcer fills in its text after a short delay.
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('Your agent is connected')
+      );
+    });
   });
 });

@@ -391,7 +391,7 @@
     },
     {
       "groupName": "markdown-it",
-      "matchDepNames": ["markdown-it", "@types/markdown-it"],
+      "matchDepNames": ["markdown-it"],
       "reviewers": ["team:appex-sharedux"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:SharedUX"],
@@ -1266,6 +1266,7 @@
         "@types/d3-array",
         "@types/d3-brush",
         "@types/d3-color",
+        "@types/d3-hierarchy",
         "@types/d3-interpolate",
         "@types/d3-scale",
         "@types/d3-selection",
@@ -1273,6 +1274,7 @@
         "d3",
         "d3-array",
         "d3-brush",
+        "d3-hierarchy",
         "d3-interpolate",
         "d3-scale",
         "d3-selection",
@@ -2568,6 +2570,15 @@
       "enabled": true
     },
     {
+      "groupName": "ldapts",
+      "matchDepNames": ["ldapts"],
+      "reviewers": ["team:response-ops"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:ResponseOps"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
       "groupName": "mssql",
       "matchDepNames": ["mssql", "@types/mssql"],
       "reviewers": ["team:response-ops"],
@@ -2579,6 +2590,15 @@
     {
       "groupName": "oracledb",
       "matchDepNames": ["oracledb", "@types/oracledb"],
+      "reviewers": ["team:response-ops"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:ResponseOps"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "pg",
+      "matchDepNames": ["pg", "@types/pg"],
       "reviewers": ["team:response-ops"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:ResponseOps"],
