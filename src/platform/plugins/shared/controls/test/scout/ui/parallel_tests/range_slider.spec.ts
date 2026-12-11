@@ -66,7 +66,7 @@ spaceTest.describe('Controls - range slider', { tag: tags.stateful.classic }, ()
   });
 
   spaceTest('creates range sliders that filter each other', async ({ pageObjects }) => {
-    const { controls, dashboard } = pageObjects;
+    const { controls, dashboard, filterBar } = pageObjects;
     const { editor, rangeSlider } = controls;
 
     const fillEditor = async (dataView: string, field: string) => {
@@ -108,6 +108,12 @@ spaceTest.describe('Controls - range slider', { tag: tags.stateful.classic }, ()
 
       await expect(lowerBound).toHaveValue('200');
       await expect(upperBound).toHaveValue('1000');
+
+      // the data views of the controls propagate to the dashboard filter bar
+      expect(await filterBar.getFilterEditorDataViews()).toStrictEqual([
+        LOGSTASH_DATA_VIEW_TITLE,
+        FLIGHTS_DATA_VIEW_TITLE,
+      ]);
     });
 
     await spaceTest.step('the range of one control narrows the range of the other', async () => {
@@ -129,6 +135,40 @@ spaceTest.describe('Controls - range slider', { tag: tags.stateful.classic }, ()
         'placeholder',
         '1000'
       );
+    });
+  });
+
+  spaceTest('selects a range on the step interval using arrow keys', async ({ pageObjects }) => {
+    const { controls, dashboard } = pageObjects;
+    const { rangeSlider } = controls;
+
+    await dashboard.openDashboardWithId(ticketPriceDashboardId);
+    await expect(controls.frames).toHaveCount(1);
+    const ticketPriceId = await controls.getOnlyControlId();
+    const lowerBound = rangeSlider.getLowerBoundInput(ticketPriceId);
+    const upperBound = rangeSlider.getUpperBoundInput(ticketPriceId);
+
+    await spaceTest.step('the lower bound moves up and down by the step', async () => {
+      await lowerBound.click();
+      await lowerBound.press('ArrowUp');
+      await lowerBound.press('ArrowUp');
+      await expect(lowerBound).toHaveValue('200');
+
+      await lowerBound.press('ArrowDown');
+      await expect(lowerBound).toHaveValue('100');
+    });
+
+    await spaceTest.step('the upper bound moves up and down by the step', async () => {
+      await upperBound.fill('800');
+      await upperBound.press('Enter');
+      await expect(upperBound).toHaveValue('800');
+
+      await upperBound.press('ArrowUp');
+      await expect(upperBound).toHaveValue('900');
+
+      await upperBound.press('ArrowDown');
+      await expect(upperBound).toHaveValue('800');
+      await expect(lowerBound).toHaveValue('100');
     });
   });
 
