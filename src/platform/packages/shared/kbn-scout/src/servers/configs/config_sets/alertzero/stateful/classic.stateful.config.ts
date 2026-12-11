@@ -33,6 +33,9 @@ export const servers: ScoutServerConfig = {
       // that hunt/TI internal routes reject requests that omit x-elastic-internal-origin.
       // Applies to every suite on this config set, including agentic_investigations.
       '--server.restrictInternalApis=true',
+      // The Detection Watch coverage review marks a gap processed through Context Engine, which is
+      // off by default. Hunt Watch only writes gaps when it is on.
+      '--uiSettings.overrides.contextEngine:enabled=true',
     ],
   },
 };
