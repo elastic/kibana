@@ -72,6 +72,9 @@ Object {
         "data_stream.dataset": Object {
           "type": "keyword",
         },
+        "entity.EngineMetadata.ExtractionContentHash": Object {
+          "type": "keyword",
+        },
         "entity.EngineMetadata.Type": Object {
           "type": "keyword",
         },
@@ -904,6 +907,9 @@ Object {
           "type": "keyword",
         },
         "endpoint.id": Object {
+          "type": "keyword",
+        },
+        "entity.EngineMetadata.ExtractionContentHash": Object {
           "type": "keyword",
         },
         "entity.EngineMetadata.Type": Object {
@@ -1843,6 +1849,9 @@ Object {
         "data_stream.dataset": Object {
           "type": "keyword",
         },
+        "entity.EngineMetadata.ExtractionContentHash": Object {
+          "type": "keyword",
+        },
         "entity.EngineMetadata.Type": Object {
           "type": "keyword",
         },
@@ -2539,6 +2548,9 @@ Object {
           "type": "keyword",
         },
         "data_stream.dataset": Object {
+          "type": "keyword",
+        },
+        "entity.EngineMetadata.ExtractionContentHash": Object {
           "type": "keyword",
         },
         "entity.EngineMetadata.Type": Object {
