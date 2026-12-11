@@ -219,6 +219,129 @@ describe('bulkCreateAlertNotesRoute', () => {
     expect(response.status).toEqual(500);
   });
 
+  describe('query option', () => {
+    const query = { bool: { filter: [{ term: { 'host.name': 'h1' } }] } };
+    const mockSearchHits = (count: number) =>
+      context.core.elasticsearch.client.asCurrentUser.search.mockResponse({
+        took: 1,
+        timed_out: false,
+        _shards: { total: 1, successful: 1, failed: 0, skipped: 0 },
+        hits: { hits: Array.from({ length: count }, (_, i) => ({ _index: 'a', _id: `q-${i}` })) },
+      });
+
+    beforeEach(() => {
+      bulkCreateAlertNotesMock.mockResolvedValue({ created: [], errors: [] });
+    });
+
+    it('creates notes on the alerts the query matches', async () => {
+      mockSearchHits(2);
+
+      const response = await post({ query, note: 'text' });
+
+      expect(response.status).toEqual(200);
+      expect(context.core.elasticsearch.client.asCurrentUser.search).toHaveBeenCalledWith(
+        expect.objectContaining({ query, size: BULK_CREATE_ALERT_NOTES_LIMIT + 1 })
+      );
+      expect(bulkCreateAlertNotesMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          noteByAlertId: new Map([
+            ['q-0', 'text'],
+            ['q-1', 'text'],
+          ]),
+        })
+      );
+    });
+
+    it('passes runtime fields to the search', async () => {
+      mockSearchHits(1);
+
+      await post({
+        query,
+        note: 'text',
+        runtime_fields: { 'custom.field': 'keyword' },
+        runtime_mappings: { 'dv.field': { type: 'keyword', script: { source: 'emit("x")' } } },
+      });
+
+      const { runtime_mappings: runtimeMappings } =
+        context.core.elasticsearch.client.asCurrentUser.search.mock.calls[0][0] ?? {};
+      expect(Object.keys(runtimeMappings ?? {}).sort()).toEqual(['custom.field', 'dv.field']);
+    });
+
+    it('rejects a query over the limit without creating notes', async () => {
+      mockSearchHits(BULK_CREATE_ALERT_NOTES_LIMIT + 1);
+
+      const response = await post({ query, note: 'text' });
+
+      expect(response.status).toEqual(400);
+      expect(bulkCreateAlertNotesMock).not.toHaveBeenCalled();
+    });
+
+    it('rejects a request without exactly one of notes, or query with note', () => {
+      const notes = [{ alert_ids: ['a'], note: 'text' }];
+      for (const body of [
+        { notes, query, note: 'text' },
+        { notes, query },
+        { notes, note: 'text' },
+        { query },
+        { note: 'text' },
+        {},
+      ]) {
+        const { badRequest } = server.validate(
+          requestMock.create({ method: 'post', path: BULK_CREATE_ALERT_NOTES_URL, body })
+        );
+        expect(badRequest).toHaveBeenCalledWith(
+          'Either notes, or query with note, must be provided and not both in the same request.'
+        );
+      }
+    });
+
+    describe('runtime field cap across runtime_fields and runtime_mappings', () => {
+      const fieldNames = (from: number, to: number) =>
+        Array.from({ length: to - from }, (_, i) => `field-${from + i}`);
+      const runtimeFields = (names: string[]) =>
+        Object.fromEntries(names.map((name) => [name, 'keyword']));
+      const runtimeMappings = (names: string[]) =>
+        Object.fromEntries(
+          names.map((name) => [name, { type: 'keyword', script: { source: 'emit("x")' } }])
+        );
+
+      it('rejects more unique names than the cap', async () => {
+        const response = await post({
+          query,
+          note: 'text',
+          runtime_fields: runtimeFields(fieldNames(0, 60)),
+          runtime_mappings: runtimeMappings(fieldNames(60, 101)),
+        });
+
+        expect(response.status).toEqual(400);
+        expect(bulkCreateAlertNotesMock).not.toHaveBeenCalled();
+      });
+
+      it('counts a name present in both maps once', async () => {
+        mockSearchHits(1);
+
+        const response = await post({
+          query,
+          note: 'text',
+          runtime_fields: runtimeFields(fieldNames(0, 60)),
+          runtime_mappings: runtimeMappings(fieldNames(20, 100)),
+        });
+
+        expect(response.status).toEqual(200);
+      });
+    });
+
+    it('rejects more than the allowed number of runtime fields', async () => {
+      const runtimeFields = Object.fromEntries(
+        Array.from({ length: 101 }, (_, i) => [`field-${i}`, 'keyword'])
+      );
+
+      const response = await post({ query, note: 'text', runtime_fields: runtimeFields });
+
+      expect(response.status).toEqual(400);
+    });
+  });
+
   describe('request validation', () => {
     const validate = (body: object) =>
       server.validate(

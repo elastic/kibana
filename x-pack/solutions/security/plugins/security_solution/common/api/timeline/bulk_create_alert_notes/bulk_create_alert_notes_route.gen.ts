@@ -17,6 +17,11 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { isNonEmptyString } from '@kbn/zod-helpers/v4';
 
+import {
+  RuntimeFieldType,
+  RuntimeFieldMapping,
+} from '../../detection_engine/signals/set_signal_status/set_signals_status_route.gen';
+
 export const BulkCreateAlertNotesEntry = lazySchema(() =>
   z.object({
     /**
@@ -77,7 +82,46 @@ export const BulkCreateAlertNotesRequestBody = lazySchema(() =>
       .array(BulkCreateAlertNotesEntry)
       .min(1)
       .max(2000)
+      .optional()
       .describe('The notes to create, each with the alerts it goes on.'),
+    /**
+     * Elasticsearch query that selects the alerts to add `note` to.
+     */
+    query: z
+      .object({})
+      .catchall(z.unknown())
+      .optional()
+      .describe('Elasticsearch query that selects the alerts to add `note` to.'),
+    /**
+     * Map of field name to runtime field type, read from `_source`, for fields that `query` references.
+     */
+    runtime_fields: z
+      .object({})
+      .catchall(RuntimeFieldType)
+      .optional()
+      .describe(
+        'Map of field name to runtime field type, read from `_source`, for fields that `query` references.'
+      ),
+    /**
+     * Runtime field mappings with scripts, for data view runtime fields that `query` references.
+     */
+    runtime_mappings: z
+      .object({})
+      .catchall(RuntimeFieldMapping)
+      .optional()
+      .describe(
+        'Runtime field mappings with scripts, for data view runtime fields that `query` references.'
+      ),
+    /**
+     * The text of the note to add to every alert that `query` matches.
+     */
+    note: z
+      .string()
+      .min(1)
+      .max(60000)
+      .superRefine(isNonEmptyString)
+      .optional()
+      .describe('The text of the note to add to every alert that `query` matches.'),
   })
 );
 export type BulkCreateAlertNotesRequestBody = z.infer<typeof BulkCreateAlertNotesRequestBody>;

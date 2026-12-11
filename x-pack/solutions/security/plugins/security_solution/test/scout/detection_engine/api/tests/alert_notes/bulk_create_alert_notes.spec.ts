@@ -91,18 +91,25 @@ apiTest.describe(
       alias: `.alerts-security.alerts-other-${runId}`,
       index: `.internal.alerts-security.alerts-other-${runId}-000001`,
     };
+    const queryAlertIds = [`query-a-${runId}`, `query-b-${runId}`];
+    const overLimitAlertIds = Array.from(
+      { length: BULK_CREATE_ALERT_NOTES_LIMIT + 1 },
+      (_, i) => `over-${runId}-${i}`
+    );
     const idsQuery = (ids: string[]) => ({ ids: { values: ids } });
     let createdSeedIndex = false;
 
     apiTest.beforeAll(async ({ esClient }) => {
       createdSeedIndex = await seedAlerts(esClient, alertIds);
+      await seedAlerts(esClient, queryAlertIds);
+      await seedAlerts(esClient, overLimitAlertIds);
       await seedAlerts(esClient, [otherSpaceAlertId], otherSpaceSeed);
     });
 
     apiTest.afterAll(async ({ esClient, kbnClient }) => {
       await esClient.deleteByQuery({
         index: ALERTS_ALIAS,
-        query: idsQuery(alertIds),
+        query: idsQuery([...alertIds, ...queryAlertIds, ...overLimitAlertIds]),
         refresh: true,
         conflicts: 'proceed',
       });
@@ -110,7 +117,12 @@ apiTest.describe(
       if (createdSeedIndex) {
         await esClient.indices.delete({ index: SEED_INDEX, ignore_unavailable: true });
       }
-      const noteDocumentIds = [...alertIds, otherSpaceAlertId, `missing-${runId}`];
+      const noteDocumentIds = [
+        ...alertIds,
+        ...queryAlertIds,
+        otherSpaceAlertId,
+        `missing-${runId}`,
+      ];
       const { data } = await kbnClient.request<{ notes: Array<{ noteId: string }> }>({
         method: 'GET',
         path: `${NOTE_URL}?perPage=100&documentIds=${noteDocumentIds.join('&documentIds=')}`,
@@ -261,6 +273,101 @@ apiTest.describe(
         const { created, errors } = response.body as BulkCreateResponse;
         expect(created).toHaveLength(0);
         expect(errors.map(({ status_code: code }) => code)).toStrictEqual([404, 404]);
+      }
+    );
+
+    apiTest('creates one note per alert the query matches', async ({ apiClient, samlAuth }) => {
+      const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
+        headers: await headersFor(samlAuth, notesRole('all')),
+        responseType: 'json',
+        body: { query: idsQuery(queryAlertIds), note: `Query note ${runId}` },
+      });
+
+      expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
+      const { created, errors } = response.body as BulkCreateResponse;
+      expect(errors).toHaveLength(0);
+      expect(created.map(({ alert_id: id }) => id).sort()).toStrictEqual([...queryAlertIds].sort());
+    });
+
+    apiTest('resolves a query on a runtime field', async ({ apiClient, samlAuth }) => {
+      const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
+        headers: await headersFor(samlAuth, notesRole('all')),
+        responseType: 'json',
+        body: {
+          query: {
+            bool: {
+              filter: [idsQuery(queryAlertIds), { term: { 'custom.marker': 'first' } }],
+            },
+          },
+          runtime_fields: { 'custom.marker': 'keyword' },
+          note: `Runtime field note ${runId}`,
+        },
+      });
+
+      expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
+      const { created } = response.body as BulkCreateResponse;
+      expect(created.map(({ alert_id: id }) => id)).toStrictEqual([queryAlertIds[0]]);
+    });
+
+    apiTest(
+      'rejects a query over the limit and creates no notes',
+      async ({ apiClient, kbnClient, samlAuth }) => {
+        const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
+          headers: await headersFor(samlAuth, notesRole('all')),
+          responseType: 'json',
+          body: { query: idsQuery(overLimitAlertIds), note: 'over the limit' },
+        });
+        expect(response.statusCode).toBe(400);
+
+        const { data } = await kbnClient.request<{ totalCount: number }>({
+          method: 'GET',
+          path: `${NOTE_URL}?documentIds=${overLimitAlertIds.slice(0, 5).join('&documentIds=')}`,
+          headers: PUBLIC_HEADERS,
+        });
+        expect(data.totalCount).toBe(0);
+      }
+    );
+
+    apiTest('rejects a request with both notes and query', async ({ apiClient, samlAuth }) => {
+      const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
+        headers: await headersFor(samlAuth, notesRole('all')),
+        responseType: 'json',
+        body: {
+          notes: [{ alert_ids: alertIds, note: 'invalid' }],
+          query: idsQuery(queryAlertIds),
+        },
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect((response.body as { message: string }).message).toContain(
+        'Either notes, or query with note, must be provided and not both in the same request.'
+      );
+    });
+
+    apiTest(
+      'returns no notes and no errors for a query that matches no alerts',
+      async ({ apiClient, samlAuth }) => {
+        const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
+          headers: await headersFor(samlAuth, notesRole('all')),
+          responseType: 'json',
+          body: { query: idsQuery([`no-match-${runId}`]), note: 'no match' },
+        });
+
+        expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
+        expect(response.body).toStrictEqual({ created: [], errors: [] });
+      }
+    );
+
+    apiTest(
+      'rejects a query from a user without the notes write privilege',
+      async ({ apiClient, samlAuth }) => {
+        const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
+          headers: await headersFor(samlAuth, notesRole('read')),
+          responseType: 'json',
+          body: { query: idsQuery(queryAlertIds), note: 'no privilege' },
+        });
+
+        expect(response.statusCode).toBe(403);
       }
     );
   }
