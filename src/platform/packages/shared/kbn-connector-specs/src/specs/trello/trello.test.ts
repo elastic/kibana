@@ -9,7 +9,15 @@
 
 import type { ActionContext } from '../../connector_spec';
 import { Trello } from './trello';
-import { SearchInputSchema, CreateCardInputSchema, UpdateCardInputSchema } from './types';
+import {
+  AddCommentInputSchema,
+  BoardIdInputSchema,
+  CardIdInputSchema,
+  CreateCardInputSchema,
+  ListListCardsInputSchema,
+  SearchInputSchema,
+  UpdateCardInputSchema,
+} from './types';
 
 const BASE_URL = 'https://api.trello.com/1';
 
@@ -362,6 +370,34 @@ describe('Trello', () => {
     it('throws on failure so the framework can surface the error', async () => {
       mockClient.get.mockRejectedValue(new Error('Invalid key'));
       await expect(testHandler(mockContext)).rejects.toThrow('Invalid key');
+    });
+  });
+
+  describe('board and card IDs', () => {
+    const id = '5f8a1b2c3d4e5f6a7b8c9d0e';
+    const shortLink = 'AbCd1234';
+
+    it.each([id, shortLink])('accepts board ID %s', (boardId) => {
+      expect(BoardIdInputSchema.safeParse({ boardId }).success).toBe(true);
+    });
+
+    it.each([id, shortLink])('accepts card ID %s', (cardId) => {
+      expect(CardIdInputSchema.safeParse({ cardId }).success).toBe(true);
+      expect(UpdateCardInputSchema.safeParse({ cardId, name: 'x' }).success).toBe(true);
+      expect(AddCommentInputSchema.safeParse({ cardId, text: 'x' }).success).toBe(true);
+    });
+
+    it.each(['AbCd123', 'AbCd12345', 'AbCd-123', '5f8a1b2c3d4e5f6a7b8c9d0'])(
+      'rejects malformed ID %s',
+      (value) => {
+        expect(BoardIdInputSchema.safeParse({ boardId: value }).success).toBe(false);
+        expect(CardIdInputSchema.safeParse({ cardId: value }).success).toBe(false);
+      }
+    );
+
+    it('keeps list IDs to the 24-character hex form', () => {
+      expect(ListListCardsInputSchema.safeParse({ listId: id }).success).toBe(true);
+      expect(ListListCardsInputSchema.safeParse({ listId: shortLink }).success).toBe(false);
     });
   });
 });

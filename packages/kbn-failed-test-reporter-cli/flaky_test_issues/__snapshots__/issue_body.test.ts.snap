@@ -13,6 +13,9 @@ Latest run on \`main\` was skipped (2026-09-09).
 
 **Owners** \`elastic/obs-signals-logs-team\`, \`elastic/kibana-data-discovery\`, \`elastic/other-team\` · **Config** [\`playwright.config.ts\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/playwright.config.ts)
 
+> [!IMPORTANT]
+> Adding the \`impact:high\` label because, in the past 7 days, a test failed 49 builds on \`main\` (threshold: 40).
+
 ### Failures
 
 #### Failures by Error Message
@@ -68,7 +71,7 @@ Hit by *reverts breakdown, interval, and visibility on a saved session* · seen 
 
 Possibly related: #7, #8.
 
-<!-- kibanaCiData = {\\"flaky-test-suite\\":{\\"suite.filePath\\":\\"x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts\\",\\"suite.title\\":\\"Default status alert\\",\\"suite.framework\\":\\"playwright\\",\\"suite.testIds\\":[\\"a\\",\\"b\\",\\"c\\"],\\"suite.branches\\":[\\"main\\",\\"9.2\\"],\\"suite.pipelines\\":[],\\"report.generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"report.count\\":1,\\"report.history\\":[{\\"generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"builds\\":264,\\"failedBuilds\\":23}],\\"report.shownTestIds\\":[\\"a\\",\\"b\\",\\"c\\"]}} -->"
+<!-- kibanaCiData = {\\"flaky-test-suite\\":{\\"suite.filePath\\":\\"x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts\\",\\"suite.title\\":\\"Default status alert\\",\\"suite.framework\\":\\"playwright\\",\\"suite.testIds\\":[\\"a\\",\\"b\\",\\"c\\"],\\"suite.branches\\":[\\"main\\",\\"9.2\\"],\\"suite.pipelines\\":[],\\"report.generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"report.count\\":1,\\"report.history\\":[{\\"generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"builds\\":264,\\"failedBuilds\\":23}],\\"report.shownTestIds\\":[\\"a\\",\\"b\\",\\"c\\"],\\"report.highImpactAt\\":\\"2026-09-09T09:04:41.000Z\\"}} -->"
 `;
 
 exports[`renderFlakySuiteIssueBody renders a single-test suite 1`] = `
@@ -79,6 +82,9 @@ exports[`renderFlakySuiteIssueBody renders a single-test suite 1`] = `
 | [![Dashboard](https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white)](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22playwright%3Adefault_status_alert%3Acreates%20default%20alert%22'))) | creates default alert, triggers on down status, and recovers | **\`main\` 10%&nbsp;(49&nbsp;/&nbsp;509)** | 🟥⁠🟩⁠🟥⁠🟥⁠🟩⁠🟥⁠🟥 |
 
 **Owners** \`elastic/obs-signals-logs-team\` · **Config** [\`playwright.config.ts\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/playwright.config.ts)
+
+> [!IMPORTANT]
+> Adding the \`impact:high\` label because, in the past 7 days, a test failed 49 builds on \`main\` (threshold: 40).
 
 ### Failures
 
@@ -123,5 +129,5 @@ Where it failed 2–9 Sep 2026, across all pipelines and branches:
 > [!TIP]
 > Review the failures. If you'd like to skip the test, ask the #kibana-operations team to \`/skip\` it, or skip the test case manually.
 
-<!-- kibanaCiData = {\\"flaky-test-suite\\":{\\"suite.filePath\\":\\"x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts\\",\\"suite.title\\":\\"Default status alert\\",\\"suite.framework\\":\\"playwright\\",\\"suite.testIds\\":[\\"playwright:default_status_alert:creates default alert\\"],\\"suite.branches\\":[\\"main\\"],\\"suite.pipelines\\":[\\"kibana-on-merge\\"],\\"report.generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"report.count\\":1,\\"report.history\\":[{\\"generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"builds\\":509,\\"failedBuilds\\":49}],\\"report.shownTestIds\\":[\\"playwright:default_status_alert:creates default alert\\"]}} -->"
+<!-- kibanaCiData = {\\"flaky-test-suite\\":{\\"suite.filePath\\":\\"x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts\\",\\"suite.title\\":\\"Default status alert\\",\\"suite.framework\\":\\"playwright\\",\\"suite.testIds\\":[\\"playwright:default_status_alert:creates default alert\\"],\\"suite.branches\\":[\\"main\\"],\\"suite.pipelines\\":[\\"kibana-on-merge\\"],\\"report.generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"report.count\\":1,\\"report.history\\":[{\\"generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"builds\\":509,\\"failedBuilds\\":49}],\\"report.shownTestIds\\":[\\"playwright:default_status_alert:creates default alert\\"],\\"report.highImpactAt\\":\\"2026-09-09T09:04:41.000Z\\"}} -->"
 `;
