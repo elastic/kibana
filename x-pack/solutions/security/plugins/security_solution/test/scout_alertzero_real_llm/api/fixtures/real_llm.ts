@@ -8,8 +8,7 @@
 import type { EsClient } from '@kbn/scout-security';
 import type { JsonObject } from '@kbn/utility-types';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
-import { pollFor } from '../../../scout_alertzero/api/fixtures';
-import { findStepOutputObject } from '../../../scout_alertzero/api/fixtures/rule_tuning/common';
+import { findStepOutputObject, pollFor } from '../../../scout_alertzero/api/fixtures';
 
 /** The EIS endpoint to test: `ALERTZERO_REAL_LLM_ENDPOINT`, or Claude Sonnet 5.5. */
 export const REAL_LLM_INFERENCE_ID =

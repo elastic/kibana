@@ -6,7 +6,7 @@
  */
 
 import { QueryClient } from '@kbn/react-query';
-import type { Conversation } from '@kbn/agent-builder-common';
+import { ConversationParentRelation, type Conversation } from '@kbn/agent-builder-common';
 import type { ConversationsService } from '../../../services/conversations';
 import { queryKeys } from '../../query_keys';
 import { createConversationActions } from './use_conversation_actions';
@@ -41,6 +41,7 @@ describe('createConversationActions execution lifecycle', () => {
 
     expect(get).not.toHaveBeenCalled();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.list });
+    expect(invalidate).toHaveBeenCalledTimes(1);
   });
 
   it('onExecutionTerminated refreshes the list only', () => {
@@ -51,6 +52,39 @@ describe('createConversationActions execution lifecycle', () => {
 
     expect(get).not.toHaveBeenCalled();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.list });
+    expect(invalidate).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes the parent thread summaries when a thread starts or finishes a turn', () => {
+    const { queryClient, actions } = buildActions();
+    queryClient.setQueryData<Conversation>(queryKey, {
+      ...cachedConversation,
+      parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+    });
+    const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
+
+    actions.onExecutionStarted();
+    actions.onExecutionTerminated();
+
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: queryKeys.conversations.threads('parent-1'),
+    });
+  });
+
+  it('does not refresh parent thread summaries for a sub-agent conversation', () => {
+    const { queryClient, actions } = buildActions();
+    queryClient.setQueryData<Conversation>(queryKey, {
+      ...cachedConversation,
+      parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.subagent },
+    });
+    const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
+
+    actions.onExecutionStarted();
+    actions.onExecutionTerminated();
+
+    expect(invalidate).not.toHaveBeenCalledWith({
+      queryKey: queryKeys.conversations.threads('parent-1'),
+    });
   });
 
   it('refetchConversation cancels an older in-flight fetch and returns a fresh response', async () => {
