@@ -206,6 +206,7 @@ const renderTab = ({
       getUrlForApp: (appId: string, { path }: { path: string }) => `/app/${appId}${path}`,
     },
     http: {},
+    notifications: { toasts: { addWarning: jest.fn() } },
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
   const history = createMemoryHistory({

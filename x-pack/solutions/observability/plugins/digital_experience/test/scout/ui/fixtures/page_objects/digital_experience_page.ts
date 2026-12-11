@@ -13,6 +13,12 @@ import type {
   Locator,
   ScoutPage,
 } from '@kbn/scout-oblt';
+import {
+  MOBILE_FILTERS_URL_PARAM,
+  mobileFiltersParam,
+  type MobileFilterName,
+  type MobileFilters,
+} from '../../../../../common/mobile/mobile_filters';
 import { TIME_RANGE } from '../../../common/fixtures/constants';
 
 const APP_PATH = '/app/digital_experience';
@@ -27,6 +33,9 @@ type OverviewFilterName =
   | 'appVersion'
   | 'pageUrl'
   | 'pageContains';
+
+/** A mobile filter's name in its test subjects, e.g. `OsVersion`. */
+type MobileFilterSubject = 'Os' | 'OsVersion' | 'Release' | 'Device' | 'Network' | 'Country';
 
 /** The KPIs of the mobile page's row. */
 type MobileKpi =
@@ -135,6 +144,9 @@ export class DigitalExperiencePage {
   public readonly mobileWarmStartChart: Locator;
   public readonly mobilePagePlatforms: Locator;
   public readonly mobileOsFilter: Locator;
+  public readonly mobileReleaseFilterPicker: Locator;
+  /** The button below the mobile pills that clears every filter and the environment. */
+  public readonly mobileClearFilters: Locator;
   public readonly mobileCompareToggle: Locator;
   public readonly mobileOpenInDiscover: Locator;
   public readonly mobileOverviewTab: Locator;
@@ -273,6 +285,8 @@ export class DigitalExperiencePage {
     // The header's badges, one per platform the application reported on.
     this.mobilePagePlatforms = page.getByTestId(/^digitalExperienceMobilePlatformBadge-/);
     this.mobileOsFilter = page.getByTestId('digitalExperienceMobileOsFilter');
+    this.mobileReleaseFilterPicker = page.getByTestId('digitalExperienceMobileReleaseFilter');
+    this.mobileClearFilters = page.getByTestId('digitalExperienceMobileToolbarClearFilters');
     this.mobileCompareToggle = page.getByTestId('digitalExperienceMobileCompareToggle');
     this.mobileOpenInDiscover = page.getByTestId('digitalExperienceMobileOpenInDiscover');
     this.mobileOverviewTab = page.getByTestId('digitalExperienceTab-overview');
@@ -310,7 +324,40 @@ export class DigitalExperiencePage {
     return chart.locator(`[data-ech-series-name="${name}"]`);
   }
 
-  /** The control in the Release health table that filters the page by `release`. */
+  /**
+   * The pill of the values a mobile filter includes, or with `exclude` the values it excludes, e.g.
+   * `('release')`; its cross removes those values.
+   */
+  mobilePill(name: MobileFilterName, { exclude = false }: { exclude?: boolean } = {}): Locator {
+    return this.page.getByTestId(
+      `digitalExperienceMobileToolbarPill-${name}${exclude ? '-excluded' : ''}`
+    );
+  }
+
+  /** A mobile filter's button, e.g. `OsVersion`, which opens its popover. */
+  mobileFilter(filter: MobileFilterSubject): Locator {
+    return this.page.getByTestId(`digitalExperienceMobile${filter}Filter`);
+  }
+
+  /** The checkbox of a value in a mobile filter's popover, e.g. `('Release', '2.0.0')`; open it first. */
+  mobileFilterOption(filter: MobileFilterSubject, value: string): Locator {
+    return this.page.getByTestId(`digitalExperienceMobile${filter}FilterOption-${value}`);
+  }
+
+  /** Includes `value` in a mobile filter from its popover, and closes it. */
+  async selectMobileFilterValue(filter: MobileFilterSubject, value: string): Promise<void> {
+    await this.mobileFilter(filter).click();
+    await this.mobileFilterOption(filter, value).click();
+    await this.page.keyboard.press('Escape');
+  }
+
+  /** The mobile page's filters in the URL, read as the page reads them. */
+  mobileFiltersInUrl(): MobileFilters {
+    const param = new URL(this.page.url()).searchParams.get(MOBILE_FILTERS_URL_PARAM);
+    return mobileFiltersParam.read(param ?? undefined);
+  }
+
+  /** The control in the Release health table that adds `release` to the page's release filter. */
   mobileReleaseFilter(release: string): Locator {
     return this.mobileReleaseTable.getByRole('button', {
       name: `Filter by release ${release}`,
@@ -318,7 +365,7 @@ export class DigitalExperiencePage {
     });
   }
 
-  /** The selected release's pill in the Release health table, which takes the filter off. */
+  /** A selected release's pill in the Release health table, which takes it off the filter. */
   mobileReleaseFilterRemove(release: string): Locator {
     return this.mobileReleaseTable.getByRole('button', {
       name: `Stop filtering by release ${release}`,
@@ -343,11 +390,12 @@ export class DigitalExperiencePage {
 
   /**
    * Narrows the mobile page to one OS, e.g. `iPadOS`, by its value: its option's label also has its
-   * sessions, as the Sessions list's facets.
+   * sessions, as the Sessions list's facets. Closes the popover.
    */
   async selectMobileOs(osName: string): Promise<void> {
     await this.mobileOsFilter.click();
     await this.page.getByTestId(`digitalExperienceMobileOsFilterOption-${osName}`).click();
+    await this.page.keyboard.press('Escape');
   }
 
   /** Turns Compare on or off from the mobile page's Health summary. */
@@ -425,6 +473,13 @@ export class DigitalExperiencePage {
 
   classicDataHint(serviceName: string): Locator {
     return this.applicationRow(serviceName).getByTestId('digitalExperienceClassicDataHint');
+  }
+
+  /** The cell of a crash or freeze group's type, with its link and its New badge. */
+  mobileCrashGroupCell(type: string): Locator {
+    return this.page
+      .getByRole('cell')
+      .filter({ has: this.mobileCrashGroupLinks.filter({ hasText: type }) });
   }
 
   /** Picks an environment by its label, e.g. `staging` or `Not defined`. */

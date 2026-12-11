@@ -102,7 +102,7 @@ describe('getCrashGroup', () => {
     getCrashGroup({
       esClient,
       indices: LOCAL_INDICES,
-      filters: { serviceName: 'ride-ios', osName: 'iOS' },
+      filters: { serviceName: 'ride-ios', filters: { os: [{ value: 'iOS', exclude: false }] } },
       fingerprint: FINGERPRINT,
       start: START,
       end: END,
@@ -129,7 +129,7 @@ describe('getCrashGroup', () => {
       await getCrashGroup({
         esClient,
         indices: REMOTE,
-        filters: { serviceName: 'ride-ios', osName: 'iOS' },
+        filters: { serviceName: 'ride-ios', filters: { os: [{ value: 'iOS', exclude: false }] } },
         fingerprint: FINGERPRINT,
         start: START,
         end: END,
@@ -163,7 +163,7 @@ describe('getCrashGroup', () => {
       await getCrashGroup({
         esClient,
         indices: REMOTE,
-        filters: { serviceName: 'ride-ios', osName: 'iOS' },
+        filters: { serviceName: 'ride-ios', filters: { os: [{ value: 'iOS', exclude: false }] } },
         fingerprint: FINGERPRINT,
         start: START,
         end: END,
@@ -395,7 +395,13 @@ describe('getCrashGroup', () => {
     await getCrashGroup({
       esClient,
       indices: LOCAL_INDICES,
-      filters: { serviceName: 'ride-ios', osName: 'iOS', release: '8.5.0' },
+      filters: {
+        serviceName: 'ride-ios',
+        filters: {
+          os: [{ value: 'iOS', exclude: false }],
+          release: [{ value: '8.5.0', exclude: false }],
+        },
+      },
       fingerprint: FINGERPRINT,
       start: START,
       end: END,
@@ -405,7 +411,7 @@ describe('getCrashGroup', () => {
     const [summaryRequest] = requests().filter(({ query }) => isLatestSummary(query));
     const filters = JSON.stringify(summaryRequest.filter);
     expect(filters).toContain('{"term":{"service.name":"ride-ios"}}');
-    expect(filters).toContain('{"term":{"os.name":"iOS"}}');
-    expect(filters).toContain('{"term":{"release":"8.5.0"}}');
+    expect(filters).toContain('{"terms":{"os.name":["iOS"]}}');
+    expect(filters).toContain('{"terms":{"release":["8.5.0"]}}');
   });
 });

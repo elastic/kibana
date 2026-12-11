@@ -34,15 +34,30 @@ import {
   type FreezeReportsRow,
 } from '../../../common/mobile/freezes';
 import { getPreviousPeriod } from '../../../common/mobile/kpis';
+import {
+  MOBILE_FILTER_NAMES,
+  omitMobileFilters,
+  parseOsMajorVersion,
+  type MobileFilterName,
+  type MobileFilters,
+} from '../../../common/mobile/mobile_filters';
 import { OTHER_RELEASE_KEY } from '../../../common/mobile/releases';
 import { MAX_SERIES_ROWS, toEsqlDuration } from '../../../common/mobile/series';
-import { ERROR_GROUPS_ROWS, OS_NAME_ROWS } from '../../../common/top_rows';
+import {
+  COUNTRY_ROWS,
+  DEVICE_MODEL_ROWS,
+  ERROR_GROUPS_ROWS,
+  NETWORK_TYPE_ROWS,
+  OS_NAME_ROWS,
+  OS_VERSION_ROWS,
+} from '../../../common/top_rows';
 import type { HistogramInterval } from '../../../common/types/applications';
 import { sessionOverlapFilters } from '../helpers/session_overlap';
 import { MAX_ENVIRONMENTS } from '../constants';
 import { withLatestReleases } from './queries';
 import { runEsql } from '../esql';
 import { environmentFilter } from '../helpers/environment';
+import { includeExcludeClauses, termsFilterClauses } from '../helpers/filter_clauses';
 
 const ENVIRONMENT_FIELD = 'environment';
 /** The metadata field that names the index of a summary, and so its cluster. */
@@ -52,10 +67,82 @@ const rangeMs = (field: string, range: estypes.QueryDslRangeQuery) => ({
   range: { [field]: range },
 });
 
+/** The summary field each mobile filter reads. */
+export type MobileFilterFields = Readonly<Record<MobileFilterName, string>>;
+
+/** The session summary fields of the mobile filters: the session's release, OS, device and more. */
+export const SESSION_FILTER_FIELDS: MobileFilterFields = {
+  release: 'app.version',
+  os: 'os.name',
+  osVersion: 'os.version',
+  device: 'device.model',
+  network: 'network.connection_type',
+  country: 'geo.country_iso',
+};
+
+/**
+ * The crash group summary fields of the mobile filters: the release and OS are those that crashed,
+ * the network and country the session's.
+ */
+export const CRASH_GROUP_FILTER_FIELDS: MobileFilterFields = {
+  ...SESSION_FILTER_FIELDS,
+  release: 'release',
+};
+
+/**
+ * The summaries on an OS version filter's value, e.g. `iOS 18`: that OS name, and a version of that
+ * major, as `osMajorVersion` groups them. A value without a numeric major matches none.
+ */
+const osMajorVersionQuery = (
+  value: string,
+  fields: MobileFilterFields
+): estypes.QueryDslQueryContainer => {
+  const version = parseOsMajorVersion(value);
+  if (!version) {
+    return { match_none: {} };
+  }
+  return {
+    bool: {
+      filter: [
+        { term: { [fields.os]: version.osName } },
+        {
+          bool: {
+            should: [
+              { term: { [fields.osVersion]: version.major } },
+              { prefix: { [fields.osVersion]: `${version.major}.` } },
+            ],
+            minimum_should_match: 1,
+          },
+        },
+      ],
+    },
+  };
+};
+
+/**
+ * The clauses of the mobile filters on the summaries' `fields`: the summaries with any included
+ * value of each filter and none of its excluded ones.
+ */
+export const mobileFilterClauses = (
+  filters: MobileFilters = {},
+  fields: MobileFilterFields = SESSION_FILTER_FIELDS
+): estypes.QueryDslQueryContainer[] =>
+  MOBILE_FILTER_NAMES.flatMap((name) => {
+    const values = filters[name] ?? [];
+    return name === 'osVersion'
+      ? includeExcludeClauses(values, (versions) => ({
+          bool: {
+            should: versions.map((value) => osMajorVersionQuery(value, fields)),
+            minimum_should_match: 1,
+          },
+        }))
+      : termsFilterClauses(fields[name], values);
+  });
+
 export interface MobileSummariesScope {
   serviceName?: string;
-  osName?: string;
-  release?: string;
+  /** The page's filters, on the session's own values. */
+  filters?: MobileFilters;
   environment?: string;
   start: number;
   end: number;
@@ -69,8 +156,7 @@ export interface MobileSummariesScope {
  */
 export const mobileSummariesScopeQuery = ({
   serviceName,
-  osName,
-  release,
+  filters,
   environment,
   start,
   end,
@@ -79,8 +165,7 @@ export const mobileSummariesScopeQuery = ({
   bool: {
     filter: [
       ...(serviceName ? [{ term: { 'service.name': serviceName } }] : []),
-      ...(osName ? [{ term: { 'os.name': osName } }] : []),
-      ...(release ? [{ term: { 'app.version': release } }] : []),
+      ...mobileFilterClauses(filters),
       environmentFilter([ENVIRONMENT_FIELD], environment),
       ...(overlap
         ? sessionOverlapFilters({
@@ -95,16 +180,16 @@ export const mobileSummariesScopeQuery = ({
 /** The app's sessions of every time, for the release history: filtered as the views, but not by release. */
 export const mobileReleaseHistoryScopeQuery = ({
   serviceName,
-  osName,
+  filters = {},
   environment,
 }: { serviceName: string } & Pick<
   MobileSummariesScope,
-  'osName' | 'environment'
+  'filters' | 'environment'
 >): estypes.QueryDslQueryContainer => ({
   bool: {
     filter: [
       { term: { 'service.name': serviceName } },
-      ...(osName ? [{ term: { 'os.name': osName } }] : []),
+      ...mobileFilterClauses(omitMobileFilters(filters, ['release'])),
       environmentFilter([ENVIRONMENT_FIELD], environment),
     ],
   },
@@ -118,9 +203,8 @@ const SUMMARY_KINDS: Readonly<Record<CrashGroupKind, readonly string[]>> = {
 
 export interface MobileCrashGroupsScope {
   serviceName: string;
-  /** The crash's own OS and release, not the session's. */
-  osName?: string;
-  release?: string;
+  /** The page's filters: the release and OS on the crash's own, the others on its session's. */
+  filters?: MobileFilters;
   environment?: string;
   start: number;
   end: number;
@@ -130,8 +214,7 @@ export interface MobileCrashGroupsScope {
 /** The crash group summaries of `kind` with a crash in `[start, end)`. */
 export const mobileCrashGroupsScopeQuery = ({
   serviceName,
-  osName,
-  release,
+  filters,
   environment,
   start,
   end,
@@ -141,8 +224,7 @@ export const mobileCrashGroupsScopeQuery = ({
     filter: [
       { term: { 'service.name': serviceName } },
       { terms: { kind: [...SUMMARY_KINDS[kind]] } },
-      ...(osName ? [{ term: { 'os.name': osName } }] : []),
-      ...(release ? [{ term: { release } }] : []),
+      ...mobileFilterClauses(filters, CRASH_GROUP_FILTER_FIELDS),
       environmentFilter([ENVIRONMENT_FIELD], environment),
       rangeMs('times', { gte: start, lt: end, format: 'epoch_millis' }),
     ],
@@ -216,20 +298,42 @@ export const mobileSessionSummaries = ({ mobileSessions }: MobileSummaryIndices)
 export const mobileKpiQuery = (indices: MobileSummaryIndices): ComposerQuery =>
   mobileSessionSummaries(indices).pipe(`STATS ${mobileSummaryKpiStats().join(', ')}`);
 
-/** The sessions per release, most first (then the higher release), up to `MAX_RELEASE_ROWS`. */
-export const mobileReleasesQuery = (indices: MobileSummaryIndices): ComposerQuery =>
-  mobileSessionSummaries(indices)
-    .pipe(`STATS ${col('sessions')} = COUNT(*) BY ${col('release')} = app.version`)
-    .pipe(`SORT ${col('sessions')} DESC, ${col('release')} DESC`)
-    .pipe(`LIMIT ${MAX_RELEASE_ROWS}`);
+/** The options each mobile filter lists, at most. */
+const FILTER_OPTION_ROWS: Readonly<Record<MobileFilterName, number>> = {
+  release: MAX_RELEASE_ROWS,
+  os: OS_NAME_ROWS,
+  osVersion: OS_VERSION_ROWS,
+  device: DEVICE_MODEL_ROWS,
+  network: NETWORK_TYPE_ROWS,
+  country: COUNTRY_ROWS,
+};
 
-/** The sessions per OS name and platform, most first. */
-export const mobileOsNamesQuery = (indices: MobileSummaryIndices): ComposerQuery =>
-  mobileSessionSummaries(indices)
-    // Not `platform = platform`: aliasing a field to its own name fails while it's unmapped.
-    .pipe(`STATS ${col('sessions')} = COUNT(*) BY ${col('osName')} = os.name, platform`)
-    .pipe(`SORT ${col('sessions')} DESC`)
-    .pipe(`LIMIT ${OS_NAME_ROWS}`);
+/** The value of a mobile filter a summary has: its OS name and major for the OS version, e.g. `iOS 18`. */
+const filterOptionValue = (name: MobileFilterName, fields: MobileFilterFields): string =>
+  name === 'osVersion'
+    ? `CONCAT(\`${fields.os}\`, " ", MV_FIRST(SPLIT(\`${fields.osVersion}\`, ".")))`
+    : `\`${fields[name]}\``;
+
+/**
+ * The values of filter `name` in the summaries of `source`, each with its `count` (an aggregation,
+ * e.g. `COUNT(*)`), most counted first.
+ */
+export const mobileFilterOptionsQuery = (
+  source: ComposerQuery,
+  name: MobileFilterName,
+  { fields, count }: { fields: MobileFilterFields; count: string }
+): ComposerQuery =>
+  source
+    .pipe(`EVAL ${col('value')} = ${filterOptionValue(name, fields)}`)
+    .pipe(`WHERE ${col('value')} IS NOT NULL AND ${col('value')} != ""`)
+    .pipe(`STATS ${col('count')} = ${count} BY ${col('value')}`)
+    .pipe(`SORT ${col('count')} DESC, ${col('value')} DESC`)
+    .pipe(`LIMIT ${FILTER_OPTION_ROWS[name]}`);
+
+/** The platforms of the session summaries, as one `VALUES` column. */
+export const mobilePlatformsQuery = (indices: MobileSummaryIndices): ComposerQuery =>
+  // Not `platform = VALUES(platform)`: aliasing a field to its own name fails while it's unmapped.
+  mobileSessionSummaries(indices).pipe(`STATS ${col('platforms')} = VALUES(platform)`);
 
 /** The summaries of `source` per environment, aliased as the column `toEnvironments` reads. */
 export const mobileEnvironmentsQuery = (source: ComposerQuery): ComposerQuery =>
@@ -273,6 +377,8 @@ const CARRIED_FIELDS = [
   '`os.version`',
   '`device.model`',
   '`os.name`',
+  '`network.connection_type`',
+  '`geo.country_iso`',
   'environment',
 ] as const;
 
@@ -420,25 +526,9 @@ export const mobileLatestCrashGroupSummaryQuery = (
     .pipe(`EVAL ${col('sessionId')} = \`session.id\`, ${col('lastSeen')} = last_time`)
     .pipe(`KEEP ${col('sessionId')}, ${col('lastSeen')}, ${SUMMARY_INDEX_FIELD}`);
 
-/** The crashes per release that crashed, most first (then the higher release). */
-export const mobileCrashReleasesQuery = (
-  indices: MobileSummaryIndices,
-  range: CrashRange
-): ComposerQuery =>
-  withCrashesIn(mobileCrashGroupSummaries(indices), range)
-    .pipe(`STATS ${col('events')} = SUM(count) BY ${col('release')} = release`)
-    .pipe(`SORT ${col('events')} DESC, ${col('release')} DESC`)
-    .pipe(`LIMIT ${MAX_RELEASE_ROWS}`);
-
-/** The crashes per OS name that crashed, most first. */
-export const mobileCrashOsNamesQuery = (
-  indices: MobileSummaryIndices,
-  range: CrashRange
-): ComposerQuery =>
-  withCrashesIn(mobileCrashGroupSummaries(indices), range)
-    .pipe(`STATS ${col('events')} = SUM(count) BY ${col('osName')} = os.name`)
-    .pipe(`SORT ${col('events')} DESC, ${col('osName')}`)
-    .pipe(`LIMIT ${OS_NAME_ROWS}`);
+/** The crash group summaries with their crashes in `range` only, as `count`, to pipe a query onto. */
+export const mobileCrashesIn = (indices: MobileSummaryIndices, range: CrashRange): ComposerQuery =>
+  withCrashesIn(mobileCrashGroupSummaries(indices), range);
 
 /** The `BY` field of a series: each session's bucket of `interval`, in the request's time zone. */
 const bucketOf = (interval: HistogramInterval): string =>

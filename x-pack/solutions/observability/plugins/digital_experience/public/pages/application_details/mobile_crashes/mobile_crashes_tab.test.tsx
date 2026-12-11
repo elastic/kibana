@@ -9,10 +9,14 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { MobileCrashGroup } from '../../../../common/types/mobile';
+import type {
+  MobileCrashGroup,
+  MobileCrashGroupsResponse,
+  MobileFilterOptions,
+} from '../../../../common/types/mobile';
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { useMobileSummariesReady } from '../mobile_overview/use_mobile_summaries_ready';
-import { MobileToolbar, useMobileFilters } from '../mobile_overview/mobile_toolbar';
+import { MobileToolbar, useMobileFilterState } from '../mobile_overview/mobile_toolbar';
 import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
 import { MobileCrashFlyout } from './mobile_crash_flyout';
 import { MobileCrashGroupsTable } from './mobile_crash_groups_table';
@@ -42,7 +46,7 @@ jest.mock('../mobile_overview/mobile_toolbar', () => ({
       Refresh
     </button>
   )),
-  useMobileFilters: jest.fn(),
+  useMobileFilterState: jest.fn(),
 }));
 jest.mock('./mobile_crash_flyout', () => ({
   MobileCrashFlyout: jest.fn(({ onClose }: { onClose: () => void }) => (
@@ -72,9 +76,37 @@ const GROUP: MobileCrashGroup = {
   newInRelease: null,
 };
 
-const RELEASES = [{ key: '4.2.0', count: 3 }];
-const OS_NAMES = [{ key: 'Android', count: 3 }];
+const FILTER_OPTIONS: MobileFilterOptions = {
+  release: [{ key: '4.2.0', count: 3 }],
+  os: [{ key: 'Android', count: 3 }],
+  osVersion: [{ key: 'Android 14', count: 3 }],
+  device: [{ key: 'Pixel 8', count: 3 }],
+  network: [{ key: 'cell', count: 2 }],
+  country: [{ key: 'ES', count: 1 }],
+};
+const NO_FILTER_OPTIONS: MobileFilterOptions = {
+  release: [],
+  os: [],
+  osVersion: [],
+  device: [],
+  network: [],
+  country: [],
+};
 const ENVIRONMENTS = ['production'];
+
+const RESPONSE: MobileCrashGroupsResponse = {
+  crashGroups: [GROUP],
+  filterOptions: FILTER_OPTIONS,
+  environments: ENVIRONMENTS,
+  isPartial: false,
+};
+
+const NO_CRASHES: MobileCrashGroupsResponse = {
+  crashGroups: [],
+  filterOptions: NO_FILTER_OPTIONS,
+  environments: [],
+  isPartial: false,
+};
 
 const KPIS_STATE: MobileKpisState = {
   kpis: undefined,
@@ -89,20 +121,8 @@ const setKind = jest.fn();
 
 const mockCrashGroups = (state: Partial<MobileCrashGroupsState>) =>
   jest.mocked(useMobileCrashGroups).mockReturnValue({
-    response: {
-      crashGroups: [GROUP],
-      releases: RELEASES,
-      osNames: OS_NAMES,
-      environments: ENVIRONMENTS,
-      isPartial: false,
-    },
-    lastResponse: {
-      crashGroups: [GROUP],
-      releases: RELEASES,
-      osNames: OS_NAMES,
-      environments: ENVIRONMENTS,
-      isPartial: false,
-    },
+    response: RESPONSE,
+    lastResponse: RESPONSE,
     isLoading: false,
     error: undefined,
     refresh: jest.fn(),
@@ -124,7 +144,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useQueryParam).mockReturnValue({ value: undefined, setValue: setCrashGroup });
   jest.mocked(useCrashGroupKind).mockReturnValue({ kind: 'crashes', setKind });
-  jest.mocked(useMobileFilters).mockReturnValue({ isFiltered: false });
+  jest.mocked(useMobileFilterState).mockReturnValue({ isFiltered: false });
   mockCrashGroups({});
   jest.mocked(useMobileSummariesReady).mockReturnValue({
     status: { installed: true, rebuilding: false } as never,
@@ -161,32 +181,24 @@ describe('MobileCrashesTab', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(KPIS_STATE.refresh).toHaveBeenCalledTimes(1);
     expect(refreshStatus).toHaveBeenCalledTimes(1);
-    expect(jest.mocked(MobileToolbar).mock.calls.at(-1)?.[0]).toEqual(
-      expect.objectContaining({ kpis: undefined })
-    );
   });
 
-  it('picks among the releases, OS names and environments that crashed, sent late ones included', () => {
+  it('picks among the values and environments that crashed, sent late ones included', () => {
     renderTab();
 
     expect(jest.mocked(MobileToolbar).mock.calls.at(-1)?.[0]).toEqual(
-      expect.objectContaining({
-        releaseOptions: { buckets: RELEASES },
-        osOptions: { buckets: OS_NAMES },
-        environmentOptions: { environments: ENVIRONMENTS },
-      })
+      expect.objectContaining({ filterOptions: FILTER_OPTIONS, environments: ENVIRONMENTS })
     );
   });
 
-  it("has no options of its own until the crashes load, rather than the KPIs'", () => {
+  it("has no options of its own until the crashes load, rather than the sessions'", () => {
     mockCrashGroups({ response: undefined, lastResponse: undefined, isLoading: true });
     renderTab();
 
     expect(jest.mocked(MobileToolbar).mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({
-        releaseOptions: { buckets: undefined },
-        osOptions: { buckets: undefined },
-        environmentOptions: { environments: undefined },
+        filterOptions: undefined,
+        environments: undefined,
         isLoading: true,
       })
     );
@@ -223,24 +235,14 @@ describe('MobileCrashesTab', () => {
   });
 
   it("says when the user can't read every logs index", () => {
-    mockCrashGroups({
-      response: {
-        crashGroups: [GROUP],
-        releases: RELEASES,
-        osNames: OS_NAMES,
-        environments: ENVIRONMENTS,
-        isPartial: true,
-      },
-    });
+    mockCrashGroups({ response: { ...RESPONSE, isPartial: true } });
     renderTab();
 
     expect(screen.getByTestId('digitalExperienceMobileCrashesPartialAccess')).toBeInTheDocument();
   });
 
   it('says there are no crashes, rather than showing an empty table', () => {
-    mockCrashGroups({
-      response: { crashGroups: [], releases: [], osNames: [], environments: [], isPartial: false },
-    });
+    mockCrashGroups({ response: NO_CRASHES });
     renderTab();
 
     const empty = screen.getByTestId('digitalExperienceMobileCrashesEmpty');
@@ -257,7 +259,7 @@ describe('MobileCrashesTab', () => {
       refresh: refreshStatus,
     });
     mockCrashGroups({
-      response: { crashGroups: [], releases: [], osNames: [], environments: [], isPartial: false },
+      response: NO_CRASHES,
     });
     renderTab();
 
@@ -266,17 +268,15 @@ describe('MobileCrashesTab', () => {
   });
 
   it('offers to clear the filters when none of the crashes match them', () => {
-    jest.mocked(useMobileFilters).mockReturnValue({
+    jest.mocked(useMobileFilterState).mockReturnValue({
       isFiltered: true,
       clearFiltersButton: <button type="button">Clear filters</button>,
     });
-    mockCrashGroups({
-      response: { crashGroups: [], releases: [], osNames: [], environments: [], isPartial: false },
-    });
+    mockCrashGroups({ response: NO_CRASHES });
     renderTab();
 
     expect(screen.getByTestId('digitalExperienceMobileCrashesEmpty')).toHaveTextContent(
-      'matches the selected environment, OS and release'
+      'matches the selected environment and filters'
     );
     expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
   });
@@ -336,8 +336,7 @@ describe('MobileCrashesTab', () => {
     mockCrashGroups({
       response: {
         crashGroups: [GROUP],
-        releases: RELEASES,
-        osNames: OS_NAMES,
+        filterOptions: FILTER_OPTIONS,
         environments: ENVIRONMENTS,
         isPartial: true,
       },
@@ -370,7 +369,7 @@ describe('MobileCrashesTab', () => {
   it('says there are no ANRs or hangs, rather than no crashes', () => {
     jest.mocked(useCrashGroupKind).mockReturnValue({ kind: 'freezes', setKind });
     mockCrashGroups({
-      response: { crashGroups: [], releases: [], osNames: [], environments: [], isPartial: false },
+      response: NO_CRASHES,
     });
     renderTab();
 

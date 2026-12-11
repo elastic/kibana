@@ -8,7 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import { lazySchema, type z } from '@kbn/zod/v4';
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
-import type { MobileKpisResponse } from '../../../common/types/mobile';
+import type { MobileFilterOptionsResponse, MobileKpisResponse } from '../../../common/types/mobile';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
   APPLICATION_TAB_ROUTE_SECURITY,
@@ -20,16 +20,25 @@ import {
 } from '../create_digital_experience_server_route';
 import { getMobileAppStarts } from './get_mobile_app_starts';
 import { getMobileCrashRate } from './get_mobile_crash_rate';
+import { getMobileSessionFilterOptions } from './get_mobile_filter_options';
 import { getMobileFreezeRates } from './get_mobile_freeze_rates';
 import { getMobileFreezes } from './get_mobile_freezes';
 import { getMobileKpis } from './get_mobile_kpis';
 import { getMobileReleases } from './get_mobile_releases';
-import { mobileFiltersParams, mobileSeriesParams, type MobileSeriesSearch } from './mobile_params';
+import {
+  mobileFiltersParams,
+  mobileSeriesParams,
+  toMobilePanelFilters,
+  type MobileSeriesSearch,
+} from './mobile_params';
 import { isMobilePartialRead } from './partial_read';
 import { getMobileComparisonFrom } from '../../services/sessions/summaries_reach';
 
 export const MOBILE_KPIS_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/kpis';
+
+export const MOBILE_FILTER_OPTIONS_ENDPOINT =
+  'GET /internal/digital_experience/mobile_applications/{serviceName}/filter_options';
 
 export const MOBILE_RELEASES_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/releases';
@@ -62,7 +71,7 @@ const mobileSeriesRoute = <TResponse>(
     request,
     logger,
   }: MobileSeriesHandlerResources): Promise<TResponse> => {
-    const { osName, release, timeZone } = params.query;
+    const { filters, timeZone } = params.query;
     const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
       params,
       context,
@@ -72,7 +81,7 @@ const mobileSeriesRoute = <TResponse>(
     return fetchSeries({
       esClient,
       indices,
-      filters: { serviceName, osName, release },
+      filters: toMobilePanelFilters(serviceName, filters),
       start,
       end,
       environment,
@@ -120,7 +129,6 @@ const kpisRoute = createDigitalExperienceServerRoute({
     logger,
     getSessionsServices,
   }): Promise<MobileKpisResponse> => {
-    const { osName, release } = params.query;
     const [{ esClient, indices, serviceName, start, end, environment }, { taskManager }] =
       await Promise.all([
         toApplicationSearch({ params, context, request, logger }),
@@ -131,7 +139,7 @@ const kpisRoute = createDigitalExperienceServerRoute({
       getMobileKpis({
         esClient,
         indices,
-        filters: { serviceName, osName, release },
+        filters: toMobilePanelFilters(serviceName, params.query.filters),
         start,
         end,
         environment,
@@ -149,8 +157,34 @@ const kpisRoute = createDigitalExperienceServerRoute({
   },
 });
 
+/** The options of the mobile application page's filters, with their sessions. */
+const filterOptionsRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_FILTER_OPTIONS_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: lazySchema(mobileFiltersParams),
+  handler: async ({ params, context, request, logger }): Promise<MobileFilterOptionsResponse> => {
+    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
+      params,
+      context,
+      request,
+      logger,
+    });
+    const options = await getMobileSessionFilterOptions({
+      esClient,
+      indices,
+      filters: toMobilePanelFilters(serviceName, params.query.filters),
+      start,
+      end,
+      environment,
+    });
+    return { options };
+  },
+});
+
 export const mobileRouteRepository = {
   ...kpisRoute,
+  ...filterOptionsRoute,
   ...releasesRoute,
   ...crashRateRoute,
   ...appStartsRoute,

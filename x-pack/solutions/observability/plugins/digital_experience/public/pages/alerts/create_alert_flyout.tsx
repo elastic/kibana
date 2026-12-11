@@ -667,14 +667,25 @@ export function CreateAlertFlyout({
                   defaultMessage: 'Some filters of this view are not applied to this alert',
                 }
               )}
-              text={i18n.translate(
-                'xpack.digitalExperience.alerts.createFlyout.filtersIgnoredBody',
-                {
-                  defaultMessage:
-                    'Alert rules can only apply the browser, OS and country of this view, so the rule monitors {serviceName} with only the filters shown above.',
-                  values: { serviceName: prefill.serviceName },
-                }
-              )}
+              text={
+                prefill.isMobile
+                  ? i18n.translate(
+                      'xpack.digitalExperience.alerts.createFlyout.mobileFiltersIgnoredBody',
+                      {
+                        defaultMessage:
+                          'Alert rules can only apply a single OS and release of this view, so the rule monitors {serviceName} with only the filters shown above.',
+                        values: { serviceName: prefill.serviceName },
+                      }
+                    )
+                  : i18n.translate(
+                      'xpack.digitalExperience.alerts.createFlyout.filtersIgnoredBody',
+                      {
+                        defaultMessage:
+                          'Alert rules can only apply the browser, OS and country of this view, so the rule monitors {serviceName} with only the filters shown above.',
+                        values: { serviceName: prefill.serviceName },
+                      }
+                    )
+              }
               data-test-subj="digitalExperienceAlertFiltersIgnored"
             />
             <EuiSpacer size="m" />

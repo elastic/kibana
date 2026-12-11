@@ -13,6 +13,7 @@ import {
   SUMMARIES_NPE_SESSION_EVENTS,
   SUMMARIES_TIME_RANGE,
 } from '../../common/fixtures/mobile_data';
+import { mobileFilters } from '../../common/fixtures/mobile_filters';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 
@@ -130,7 +131,7 @@ test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAG
   }) => {
     await digitalExperience.gotoMobileCrashes(
       SUMMARIES_APP,
-      { release: '1.0.0' },
+      { mobileFilters: mobileFilters({ release: ['1.0.0'] }) },
       SUMMARIES_TIME_RANGE
     );
     await expect(digitalExperience.mobileCrashGroupLinks).toHaveText(['SIGSEGV']);
@@ -139,7 +140,12 @@ test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAG
     await expect(digitalExperience.mobileKpis).toBeVisible();
     await digitalExperience.mobileCrashesTab.click();
 
-    await expect(page).toHaveURL(/\/crashes\?.*release=1\.0\.0/);
+    await expect(page).toHaveURL(/\/crashes\?/);
+    await expect
+      .poll(() => digitalExperience.mobileFiltersInUrl())
+      .toStrictEqual({
+        release: [{ value: '1.0.0', exclude: false }],
+      });
     await expect(digitalExperience.mobileCrashGroupLinks).toHaveText(['SIGSEGV']);
   });
 });

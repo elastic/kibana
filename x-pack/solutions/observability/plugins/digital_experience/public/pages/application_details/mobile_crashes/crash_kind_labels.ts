@@ -66,7 +66,7 @@ const CRASH_LABELS: CrashKindLabels = {
   }),
   noMatches: i18n.translate('xpack.digitalExperience.mobile.crashes.noMatches.body', {
     defaultMessage:
-      'No crash of this application matches the selected environment, OS and release. Clear the filters, or try a wider time range.',
+      'No crash of this application matches the selected environment and filters. Clear the filters, or try a wider time range.',
   }),
   partialAccess: i18n.translate('xpack.digitalExperience.mobile.crashes.partialAccess', {
     defaultMessage:
@@ -192,7 +192,7 @@ const FREEZE_LABELS: CrashKindLabels = {
   }),
   noMatches: i18n.translate('xpack.digitalExperience.mobile.freezes.noMatches.body', {
     defaultMessage:
-      'No ANR or hang of this application matches the selected environment, OS and release. Clear the filters, or try a wider time range.',
+      'No ANR or hang of this application matches the selected environment and filters. Clear the filters, or try a wider time range.',
   }),
   partialAccess: i18n.translate('xpack.digitalExperience.mobile.freezes.partialAccess', {
     defaultMessage:

@@ -41,6 +41,9 @@ export interface MobileCrashGroupDocument {
   release: string | null;
   os: { name: string | null; version: string | null };
   device: { model: string | null };
+  /** The session's, as its summary has them, so the network and country filters apply alike. */
+  network: { connection_type: string | null };
+  geo: { country_iso: string | null };
   /** A random id per install, so it counts installs, a proxy for users. */
   app: { installation_id: string | null };
   environment: string | null;
@@ -64,6 +67,8 @@ export const mobileCrashGroupsIndexMappings = {
     release: keyword,
     os: { properties: { name: keyword, version: keyword } },
     device: { properties: { model: keyword } },
+    network: { properties: { connection_type: keyword } },
+    geo: { properties: { country_iso: keyword } },
     app: { properties: { installation_id: keyword } },
     environment: keyword,
     platform: keyword,

@@ -110,11 +110,11 @@ on serverless and stateful.
   none shows another's badges, options or KPIs while loading. Any other tab's URL is replaced by
   the Overview's.
 - **Mobile Overview:** the toolbar of every application tab (`ApplicationTabToolbar`), with the
-  environment, OS (`osName`, the `os.name` values in the time range, e.g. `iPadOS`) and release
-  filters as `FacetFilter`s, each option with its sessions as the Sessions list's facets, and the
-  date picker pinned to the right. A picked value fits its capped button (`12em`), so picking one
-  never moves the page. The filters are in the URL, so a reload or a shared link keeps them; the
-  router drops a value longer than the KPI route accepts (`common/filter_lengths.ts`). Below, the
+  environment and the mobile filters (see **Filters** under the mobile summaries) as
+  `FacetFilter`s, each option with its sessions as the Sessions list's facets, and the date picker
+  pinned to the right. A picked value fits its capped button (`12em`), so picking one never moves
+  the page. The filters are in the URL, so a reload or a shared link keeps them; the router drops
+  a `mobileFilters` param the mobile routes reject (`common/filter_lengths.ts`). Below, the
   **Health summary**: its title, a **Compare to the previous period** toggle (`compare=true` in the
   URL, so a reload or Share keeps it) and the KPI tiles in two rows of four (sessions, users, crash
   rate, crash-free sessions, crash-free users, error rate, average cold start, average warm start;
@@ -132,14 +132,13 @@ on serverless and stateful.
   can't read every OTel index, as the counts may then miss data. Without mobile data it links to
   the EDOT Android and iOS setup docs, unless the user can't read every OTel index: then it says
   nothing matched in the indices they can read and asks them to check their access, on this page
-  and on the list's Mobile tab. With a filter set (environment, OS or release) and full access, it
-  says no data matches the filters instead of linking to the setup docs. Both prompts then offer
-  **Clear filters**, which removes the three filters in one history entry, and the list keeps its
+  and on the list's Mobile tab. With a filter set (the environment or a mobile filter) and full
+  access, it says no data matches the filters instead of linking to the setup docs. Both prompts
+  then offer **Clear filters**, which removes them all in one history entry, and the list keeps its
   "Show all environments" action.
-- **Route:** `GET /internal/digital_experience/mobile_applications/{serviceName}/kpis`, with an
-  optional `osName` and `release`. It also lists, for the pickers, the OS names (whatever the OS
-  and release filters) and releases (on the selected OS), each with its sessions, and the
-  platforms and environments.
+- **Route:** `GET /internal/digital_experience/mobile_applications/{serviceName}/kpis`, with the
+  optional `filters`. It also lists the application's platforms and environments; the pickers'
+  options come from the `filter_options` route.
 - **Release health** (`mobile_overview/release_health/`), below the KPI tiles and only when it
   shows: a table of sessions, users, crash rate, error rate (exceptions per session, as the KPI
   tile) and freeze rate (see **Stability**) per release, the crash and error rates by release over time side by side, the release
@@ -1369,7 +1368,10 @@ them.
   `first_time` and `last_time` (when the crashes happened, as `CRASH_TIME` dates them), `times`
   (each crash's, one per millisecond, so a range counts only its own), `release`
   (`crash_release`), `os.name`, `os.version` (`crash_os_version`), `device.model` (`deviceModelOf()`),
-  `app.installation_id`, `environment` and `platform`.
+  `network.connection_type` and `geo.country_iso` (the session's, not the crash's: the last value
+  on its non-crash records, as the session summary takes them, by an `INLINE STATS` over the
+  session's records before the crashes are kept, so the network and country filters keep a session
+  and its crashes alike), `app.installation_id`, `environment` and `platform`.
 - **Fingerprint rules:** the fingerprint is stored in the documents, so a change to the rules in
   `common/mobile/crash_fingerprint.ts` leaves the old groups under the old fingerprints until
   `MOBILE_SESSIONS_VERSION` is bumped, which rebuilds both.
@@ -1387,9 +1389,9 @@ never count a session twice. They never fall
 back to raw events; the two exceptions are a group's latest crash record and its session's events
 before the crash, each read for one session located through the summaries.
 
-- **Scope:** `mobileSummariesScopeQuery` filters `service.name`, `os.name` (the session's OS),
-  `app.version` (the session's latest non-crash release) and the environment.
-  `mobileCrashGroupsScopeQuery` filters the crash's own `release` and `os.name`, `kind` (`crashes`
+- **Scope:** `mobileSummariesScopeQuery` filters `service.name`, the page's filters (see
+  **Filters**) and the environment. `mobileCrashGroupsScopeQuery` filters the same, on the crash's
+  own `release`, OS and device, and the session's network and country, `kind` (`crashes`
   are `crash`, `freezes` are `anr` and `hang`) and groups with a crash in range (`times` in
   `[start, end)`). The queries then keep each group's crashes in the range only (`withCrashesIn`:
   `FORK`: the summaries inside the range keep their stored `count` and dates, and only those the
@@ -1412,9 +1414,33 @@ before the crash, each read for one session located through the summaries.
   in the lookback, never one of EDOT iOS reports nor one with an unversioned crash, and never when
   the mobile summaries don't reach back over the whole lookback (`SummariesReach.from`) or a
   summaries index is unreadable: a missing older release could be one retention or an unreadable
-  index left out. Unreadable logs only drop the messages and frames, so they keep "New in". The release,
-  OS and environment pickers read the crash group summaries too; the list is partial when either
-  summaries index is unreadable.
+  index left out. Unreadable logs only drop the messages and frames, so they keep "New in". Every
+  filter's options (`filterOptions`) and the environment picker read the crash group summaries too,
+  counting crashes (`SUM(count)`); the list is partial when either summaries index is unreadable.
+- **Filters:** Release, OS, OS version, Device, Network and Country, kept in the URL as Kibana
+  filters in rison (`mobileFilters` on the page, `filters` on every mobile route, bounded and
+  validated by `mobileFiltersParam` in `common/mobile/mobile_filters.ts`). Each takes up to
+  `FILTER_VALUE_CAP` (10) values, each included or excluded; a filter's included values are OR'ed,
+  its excluded ones are left out, and filters are AND'ed. `mobileFilterClauses` turns them into
+  Query DSL on the session summaries (`SESSION_FILTER_FIELDS`: `app.version`, `os.name`,
+  `os.version`, `device.model`, `network.connection_type`, `geo.country_iso`) or the crash group
+  summaries (`CRASH_GROUP_FILTER_FIELDS`: the same, with the crash's `release`). An OS version is
+  the OS and its major, e.g. `iOS 18`: a term on `os.name` and the major or a `major.` prefix on
+  `os.version`. A session's network and country are its last ones, so a session that changed
+  connection counts on its last one. Alert rules apply a single included OS and release
+  (`toMobileAlertScope`); the Create alert flyout says when the view has other filters. Their view
+  links carry them back as `mobileFilters`, and a rule grouped by release adds the group's release
+  there from its ES|QL, as a quoted rison string.
+- **Filter options:** `GET .../mobile_applications/{serviceName}/filter_options` lists each
+  filter's values with their sessions over the session summaries, one query per filter
+  (`getMobileFilterOptions`), each narrowed by the other filters and the environment but not by its
+  own, so its other values stay selectable. Releases are listed newest first; OS versions without a
+  numeric major and values longer than their filter takes are dropped. Country only shows once some
+  session has one, as it needs GeoIP at ingest. The KPI route no longer lists options; it keeps the
+  application's platforms and environments.
+- **Release split:** with releases included, the release health lists those releases only (up to
+  10, no "Other"); without, it lists the top 5 by sessions and "Other", and excluded releases are
+  left out of both.
 - **Totals and series:** totals count the sessions that overlap the range (`sessionOverlapFilters`);
   series bucket a session at its `start_time`, in `[start, end)`.
 - **How they count:** a session is a document, so `sessions` is `COUNT(*)` and `users` counts

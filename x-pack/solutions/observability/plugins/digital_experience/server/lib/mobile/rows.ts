@@ -10,13 +10,7 @@ import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { isMobilePlatform } from '../../../common/application_source';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../common/mobile/fields';
 import type { MobilePlatform } from '../../../common/types/applications';
-import type { FacetBucket } from '../../../common/sessions';
-import {
-  MAX_ENVIRONMENTS,
-  MAX_ENVIRONMENT_LENGTH,
-  MAX_OS_NAME_LENGTH,
-  MAX_RELEASE_LENGTH,
-} from '../constants';
+import { MAX_ENVIRONMENTS, MAX_ENVIRONMENT_LENGTH, MAX_RELEASE_LENGTH } from '../constants';
 import { withNotDefined } from '../helpers/environment';
 
 /**
@@ -28,51 +22,19 @@ export interface EnvironmentRow {
   [MOBILE_FIELDS.environment]: string | null;
   [MOBILE_FIELDS.environmentName]: string | null;
 }
-export interface ReleaseRow {
-  [RESULT_COLUMNS.release]: string | null;
-  [RESULT_COLUMNS.sessions]: number;
-}
-export interface OsRow {
-  [RESULT_COLUMNS.osName]: string | null;
-  [RESULT_COLUMNS.platform]: string | null;
-  [RESULT_COLUMNS.sessions]: number;
+export interface PlatformsRow {
+  [RESULT_COLUMNS.platforms]: string | string[] | null;
 }
 
 /** The platforms of `values`, sorted: a `VALUES` column is a single value when there is one. */
 export const toPlatforms = (values: string | string[] | null | undefined): MobilePlatform[] =>
   sortBy(uniq(castArray(values ?? []).filter(isMobilePlatform)));
 
-/** Values the KPI route accepts as a filter: an option longer than its limit would fail it. */
+/** Values the routes accept as a filter: an option longer than its limit would fail them. */
 const accepted = (values: Array<string | null>, maxLength: number): string[] =>
   compact(values).filter((value) => value.length <= maxLength);
 
-/**
- * The OS names of rows with their sessions, in their order, for the OS picker; an OS name on two
- * platforms is one option with the sessions of both.
- */
-export const toOsNames = (rows: OsRow[]): FacetBucket[] => {
-  const sessionsByName = new Map<string, number>();
-  rows.forEach(({ [RESULT_COLUMNS.osName]: osName, [RESULT_COLUMNS.sessions]: sessions }) => {
-    if (osName && accepted([osName], MAX_OS_NAME_LENGTH).length > 0) {
-      sessionsByName.set(osName, (sessionsByName.get(osName) ?? 0) + (sessions ?? 0));
-    }
-  });
-  return [...sessionsByName].map(([key, count]) => ({ key, count }));
-};
-
-/** The releases of rows with their sessions, in their order, for the release picker. */
-export const toReleases = (rows: ReleaseRow[]): FacetBucket[] =>
-  rows.flatMap(({ [RESULT_COLUMNS.release]: release, [RESULT_COLUMNS.sessions]: sessions }) =>
-    release && accepted([release], MAX_RELEASE_LENGTH).length > 0
-      ? [{ key: release, count: sessions ?? 0 }]
-      : []
-  );
-
-/** An OS name the KPI route accepts as a filter, or `null`. */
-export const toOsName = (osName: string | null | undefined): string | null =>
-  accepted([osName ?? null], MAX_OS_NAME_LENGTH)[0] ?? null;
-
-/** A release the KPI route accepts as a filter, or `null`. */
+/** A release the routes accept as a filter, or `null`. */
 export const toRelease = (release: string | null | undefined): string | null =>
   accepted([release ?? null], MAX_RELEASE_LENGTH)[0] ?? null;
 

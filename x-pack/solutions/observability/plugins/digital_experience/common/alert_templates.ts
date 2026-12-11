@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { omit } from 'lodash';
 import qs from 'query-string';
 import {
   MAX_DESCRIPTION_LENGTH,
@@ -18,12 +19,18 @@ import { ENVIRONMENT_ALL_VALUE, TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import { Sha256 } from '@kbn/crypto-browser';
 import { escapeStringValue } from '@kbn/esql-utils';
+import { encode } from '@kbn/rison';
 import { applicationConditions } from './application_esql';
 import { CORE_WEB_VITAL_THRESHOLDS } from './core_web_vitals';
 import { cleanedValue, esqlEnvironmentCondition } from './esql_values';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from './feature';
 import { buildDigitalExperienceAppPath } from './locator';
 import { ANR_RATE_THRESHOLD, MIN_RANGE_USERS } from './mobile/freezes';
+import {
+  MOBILE_FILTERS_URL_PARAM,
+  mobileFiltersParam,
+  type MobileFilters,
+} from './mobile/mobile_filters';
 import {
   FREEZE_KINDS,
   MOBILE_FIELDS,
@@ -282,6 +289,11 @@ export interface AlertViewUrlOptions {
   publicBaseUrl?: string;
 }
 
+/** The mobile page's filters of a release, a single included value. */
+const releaseFilter = (release: string): MobileFilters['release'] => [
+  { value: release, exclude: false },
+];
+
 /** Builds the space-aware link to the Digital Experience view for an alert's context. */
 export const buildAlertViewUrl = (
   input: CreateAlertRuleInput,
@@ -290,6 +302,10 @@ export const buildAlertViewUrl = (
   const isMobile = isMobileAlertTemplate(input.templateId);
   const encodedFilters =
     'filters' in input && input.filters ? encodeOverviewFilters(input.filters) : undefined;
+  const mobileFilters = mobileFiltersParam.encode({
+    ...('osName' in input && input.osName ? { os: [{ value: input.osName, exclude: false }] } : {}),
+    ...('release' in input && input.release ? { release: releaseFilter(input.release) } : {}),
+  });
   const appPath = buildDigitalExperienceAppPath({
     serviceName: input.serviceName,
     source: 'otel',
@@ -298,8 +314,7 @@ export const buildAlertViewUrl = (
     ...(input.environment && input.environment !== ENVIRONMENT_ALL_VALUE
       ? { environment: input.environment }
       : {}),
-    ...('osName' in input && input.osName ? { osName: input.osName } : {}),
-    ...('release' in input && input.release ? { release: input.release } : {}),
+    ...(mobileFilters ? { [MOBILE_FILTERS_URL_PARAM]: mobileFilters } : {}),
     ...(encodedFilters ? { filters: encodedFilters } : {}),
   });
   return addSpaceIdToPath(options?.publicBaseUrl ?? '', options?.spaceId, appPath);
@@ -345,10 +360,19 @@ export const buildAlertGroupViewUrl = ({
   const environment =
     groupValues?.environment ||
     (typeof parsedQuery.environment === 'string' ? parsedQuery.environment : undefined);
-  const osName = typeof parsedQuery.osName === 'string' ? parsedQuery.osName : undefined;
-  const release =
-    (isMobile ? groupValues?.version : undefined) ||
-    (typeof parsedQuery.release === 'string' ? parsedQuery.release : undefined);
+  const baseMobileFilters = mobileFiltersParam.read(
+    typeof parsedQuery[MOBILE_FILTERS_URL_PARAM] === 'string'
+      ? parsedQuery[MOBILE_FILTERS_URL_PARAM]
+      : undefined
+  );
+  const groupRelease = isMobile ? groupValues?.version : undefined;
+  const mobileFilters = isMobile
+    ? mobileFiltersParam.encode(
+        groupRelease
+          ? { ...baseMobileFilters, release: releaseFilter(groupRelease) }
+          : baseMobileFilters
+      )
+    : undefined;
 
   const appPath = buildDigitalExperienceAppPath({
     serviceName,
@@ -356,8 +380,7 @@ export const buildAlertGroupViewUrl = ({
     tab: templateId === 'error_group_spike' ? 'errors' : 'overview',
     ...(isMobile ? { applicationType: 'mobile' } : {}),
     ...(environment && environment !== ENVIRONMENT_ALL_VALUE ? { environment } : {}),
-    ...(osName ? { osName } : {}),
-    ...(release ? { release } : {}),
+    ...(mobileFilters ? { [MOBILE_FILTERS_URL_PARAM]: mobileFilters } : {}),
     ...(encodedFilters ? { filters: encodedFilters } : {}),
     ...(rangeFrom ? { rangeFrom } : {}),
     ...(rangeTo ? { rangeTo } : {}),
@@ -396,23 +419,29 @@ export const buildAlertSessionUrl = ({
   return addSpaceIdToPath('', spaceId, appPath);
 };
 
-// ES|QL has no URL encoding, so escape what would break a query param value; `%` goes first.
-const URL_ESCAPES: ReadonlyArray<[pattern: string, replacement: string]> = [
-  ['%', '%25'],
-  ['&', '%26'],
-  ['#', '%23'],
-  ['\\+', '%2B'],
-  ['\\?', '%3F'],
-  ['=', '%3D'],
-  [' ', '%20'],
-];
+const esqlUrlEncode = (expr: string): string => `URL_ENCODE_COMPONENT(${expr})`;
 
-const esqlUrlEncode = (expr: string): string =>
-  URL_ESCAPES.reduce(
-    (encoded, [pattern, replacement]) =>
-      `REPLACE(${encoded}, ${escapeStringValue(pattern)}, ${escapeStringValue(replacement)})`,
-    expr
-  );
+// A valid rison id, so it is written unquoted and found again in the encoded filters.
+const GROUP_RELEASE_PLACEHOLDER = 'group_release';
+
+/**
+ * The mobile filters param of `filters` and the group's release, as the parts of an ES|QL
+ * `CONCAT`. The release is a rison string, quoted, with `!` and `'` escaped by `!`.
+ */
+const mobileFiltersWithGroupReleaseParts = (filters: MobileFilters): string[] => {
+  const [before, after] = qs
+    .stringify({
+      [MOBILE_FILTERS_URL_PARAM]: encode(
+        mobileFiltersParam.toKibanaFilters({
+          ...filters,
+          release: releaseFilter(GROUP_RELEASE_PLACEHOLDER),
+        })
+      ),
+    })
+    .split(GROUP_RELEASE_PLACEHOLDER);
+  const risonRelease = `CONCAT("'", REPLACE(REPLACE(version, "!", "!!"), "'", "!'"), "'")`;
+  return [escapeStringValue(`&${before}`), esqlUrlEncode(risonRelease), escapeStringValue(after)];
+};
 
 const buildViewUrlEsqlExpr = (
   baseViewUrl: string,
@@ -421,18 +450,29 @@ const buildViewUrlEsqlExpr = (
 ): string => {
   const queryIndex = baseViewUrl.indexOf('?');
   const baseQuery = queryIndex === -1 ? {} : qs.parse(baseViewUrl.slice(queryIndex + 1));
+  const rawMobileFilters = baseQuery[MOBILE_FILTERS_URL_PARAM];
+  const mobileFilters = mobileFiltersParam.read(
+    typeof rawMobileFilters === 'string' ? rawMobileFilters : undefined
+  );
+  // A rule scoped to an environment or release only produces that group value, already in the URL.
+  const withGroupRelease = isMobile && groupBy.includes('version') && !mobileFilters.release;
+  // The group's release joins the rule's other filters in the one param.
+  const viewUrl = withGroupRelease
+    ? `${baseViewUrl.slice(0, queryIndex === -1 ? undefined : queryIndex)}?${qs.stringify(
+        omit(baseQuery, MOBILE_FILTERS_URL_PARAM)
+      )}`
+    : baseViewUrl;
   const parts: string[] = [
-    escapeStringValue(`${baseViewUrl}${queryIndex === -1 ? '?' : '&'}rangeFrom=`),
+    escapeStringValue(`${viewUrl}${viewUrl.includes('?') ? '&' : '?'}rangeFrom=`),
     'TO_STRING(?_tstart)',
     escapeStringValue('&rangeTo='),
     'TO_STRING(?_tend)',
   ];
-  // A rule scoped to an environment or release only produces that group value, already in the URL.
   if (groupBy.includes('environment') && !baseQuery.environment) {
     parts.push(escapeStringValue('&environment='), esqlUrlEncode('environment'));
   }
-  if (isMobile && groupBy.includes('version') && !baseQuery.release) {
-    parts.push(escapeStringValue('&release='), esqlUrlEncode('version'));
+  if (withGroupRelease) {
+    parts.push(...mobileFiltersWithGroupReleaseParts(mobileFilters));
   }
   return `CONCAT(${parts.join(', ')})`;
 };

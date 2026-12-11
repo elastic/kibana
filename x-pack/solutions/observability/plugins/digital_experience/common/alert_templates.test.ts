@@ -12,7 +12,10 @@ import {
   getRecoverEsqlQuery,
   validateEsqlQuery,
 } from '@kbn/alerting-v2-schemas';
+import { escapeStringValue } from '@kbn/esql-utils';
+import qs from 'query-string';
 import { parseAlertRuleQuery } from './alert_rule_query';
+import { mobileFiltersParam, type MobileFilters } from './mobile/mobile_filters';
 import {
   buildAlertGroupViewUrl,
   buildAlertRuleData,
@@ -34,6 +37,11 @@ import {
   type AlertGroupByField,
   type CreateAlertRuleInput,
 } from './types/alerts';
+
+const include = (value: string): MobileFilters['release'] => [{ value, exclude: false }];
+const searchParamsOf = (url: string) => new URLSearchParams(url.split('?')[1]);
+const releaseInViewUrl = (release: string) =>
+  `${qs.stringify({ mobileFilters: mobileFiltersParam.encode({ release: include(release) }) })}&`;
 
 const GROUPING_COMBINATIONS: ReadonlyArray<readonly [readonly AlertGroupByField[]]> = [
   [[]],
@@ -356,7 +364,7 @@ describe('template-specific ES|QL queries', () => {
       release: '8.4.0',
     });
     expect(rule.query.base).toContain('service.version == "8.4.0"');
-    expect(rule.query.base).toContain('release=8.4.0');
+    expect(rule.query.base).toContain(releaseInViewUrl('8.4.0'));
     expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
   });
 
@@ -379,9 +387,10 @@ describe('template-specific ES|QL queries', () => {
       environment: 'production',
       groupBy: ['version', 'environment'],
     });
-    expect(rule.query.base).toContain('release=8.4.0');
+    expect(rule.query.base).toContain(releaseInViewUrl('8.4.0'));
     expect(rule.query.base).toContain('environment=production');
-    expect(rule.query.base).not.toContain('"&release="');
+    expect(rule.query.base).not.toContain('REPLACE(REPLACE(version');
+    expect(rule.query.base.match(/mobileFilters=/g)).toHaveLength(1);
     expect(rule.query.base).not.toContain('"&environment="');
 
     const unscoped = buildAlertRuleData({
@@ -389,8 +398,8 @@ describe('template-specific ES|QL queries', () => {
       serviceName: 'shop-mobile',
       groupBy: ['version', 'environment'],
     });
-    expect(unscoped.query.base).toContain('"&release=", REPLACE(');
-    expect(unscoped.query.base).toContain('"&environment=", REPLACE(');
+    expect(unscoped.query.base).toContain('"&mobileFilters=');
+    expect(unscoped.query.base).toContain('"&environment=", URL_ENCODE_COMPONENT(environment)');
   });
 
   it('builds mobile_freeze_rate for Android ANRs and iOS hangs per #67', () => {
@@ -453,13 +462,65 @@ describe('grouping cap, view links, tags, and escaping', () => {
       '/app/digital_experience/otel-shop/errors?source=otel'
     );
 
-    expect(
-      buildAlertViewUrl({
-        templateId: 'mobile_crash_free_sessions',
-        serviceName: 'shop-mobile',
-        osName: 'Android',
+    const mobileUrl = buildAlertViewUrl({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      osName: 'Android',
+      release: '2.0.0',
+    });
+    expect(mobileUrl.split('?')[0]).toBe('/app/digital_experience/shop-mobile');
+    expect(Object.fromEntries(searchParamsOf(mobileUrl))).toEqual({
+      applicationType: 'mobile',
+      mobileFilters: mobileFiltersParam.encode({
+        os: include('Android'),
+        release: include('2.0.0'),
+      }),
+      source: 'otel',
+    });
+  });
+
+  it("puts a mobile group's release in the view link's filters, with the rule's OS", () => {
+    const rule = buildAlertRuleData({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      osName: 'Android',
+      groupBy: ['version'],
+    });
+    // The ES|QL writes the release as a quoted rison string, as rison writes `2.0.0`.
+    const [before, after] = qs
+      .stringify({
+        mobileFilters: mobileFiltersParam.encode({
+          os: include('Android'),
+          release: include('2.0.0'),
+        }),
       })
-    ).toBe('/app/digital_experience/shop-mobile?applicationType=mobile&osName=Android&source=otel');
+      .split('%272.0.0%27');
+
+    expect(rule.query.base).toContain(escapeStringValue(`&${before}`));
+    expect(rule.query.base).toContain(escapeStringValue(after));
+    expect(rule.query.base).toContain(`REPLACE(REPLACE(version, "!", "!!"), "'", "!'")`);
+    expect(rule.query.base.match(/mobileFilters=/g)).toHaveLength(1);
+    expect(validateEsqlQuery(getBreachEsqlQuery(rule.query))).toBeUndefined();
+  });
+  it("links a mobile group to its release, in the base link's filters", () => {
+    const baseViewUrl = buildAlertViewUrl({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      osName: 'iOS',
+      release: '1.0.0',
+    });
+
+    const groupUrl = buildAlertGroupViewUrl({
+      serviceName: 'shop-mobile',
+      templateId: 'mobile_crash_free_sessions',
+      baseViewUrl,
+      groupValues: { version: '2.0.0' },
+    });
+
+    expect(
+      mobileFiltersParam.read(searchParamsOf(groupUrl).get('mobileFilters') ?? undefined)
+    ).toEqual({ os: include('iOS'), release: include('2.0.0') });
+    expect(searchParamsOf(groupUrl).has('release')).toBe(false);
   });
 
   it('keeps service names longer than a tag', () => {
@@ -483,8 +544,7 @@ describe('grouping cap, view links, tags, and escaping', () => {
   });
 
   it('URL-encodes the environment and release group values it adds to the view link', () => {
-    const encoded = (column: string) =>
-      `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(${column}, "%", "%25"), "&", "%26"), "#", "%23"), "\\\\+", "%2B"), "\\\\?", "%3F"), "=", "%3D"), " ", "%20")`;
+    const encoded = (column: string) => `URL_ENCODE_COMPONENT(${column})`;
     const rule = buildAlertRuleData({
       templateId: 'mobile_crash_free_sessions',
       serviceName: 'shop-mobile',
@@ -492,7 +552,9 @@ describe('grouping cap, view links, tags, and escaping', () => {
     });
 
     expect(rule.query.base).toContain(`"&environment=", ${encoded('environment')}`);
-    expect(rule.query.base).toContain(`"&release=", ${encoded('version')}`);
+    expect(rule.query.base).toContain(
+      encoded(`CONCAT("'", REPLACE(REPLACE(version, "!", "!!"), "'", "!'"), "'")`)
+    );
     expect(validateEsqlQuery(getBreachEsqlQuery(rule.query))).toBeUndefined();
   });
 

@@ -6,6 +6,7 @@
  */
 
 import { esql } from '@elastic/esql';
+import { pick } from 'lodash';
 import { TELEMETRY_SDK_NAME } from '@kbn/apm-types';
 import { CRASH_EVENTS, resourceAttributeField } from '../../../common/otel_data';
 import { withCrashFingerprint } from '../../../common/mobile/crash_groups';
@@ -34,14 +35,38 @@ import {
   mobileSessionLogEvents,
   sessionIdVariants,
 } from './mobile_summary_queries';
-import { ESQL_MAX_ROWS, PAGE_KEY_COLUMN, texts, type CompanionQueryOf } from './summary_queries';
+import {
+  ESQL_MAX_ROWS,
+  PAGE_KEY_COLUMN,
+  attributeColumn,
+  attributeQueryParts,
+  renderStats,
+  texts,
+  type CompanionQueryOf,
+} from './summary_queries';
 
 const PAGE_KEY_SEPARATOR = '\n';
+const SESSION_KEY = 'session_key';
+
+/**
+ * The session's network and country, as its summary reads them: from its latest log record that
+ * has them, a crash ranked below every other one, as it's sent with the next launch's.
+ */
+const {
+  seenEvals: SESSION_SEEN_EVALS,
+  stats: SESSION_STATS,
+  evals: SESSION_EVALS,
+} = attributeQueryParts(
+  pick(MOBILE_SESSION_ATTRIBUTE_FIELDS, ['networkConnectionType', 'countryIso']),
+  { network: ['networkConnectionType'], geo: ['countryIso'] },
+  'attribute_rank'
+);
 
 /**
  * One row per crash or freeze group of each session of `sessionIds`, from the on-time crash and
  * freeze records since `?rebuild_from`, as the session query reads them. A crash counts at the time
- * it happened, a freeze at its `@timestamp`; the release and OS are the ones that crashed. The rows
+ * it happened, a freeze at its `@timestamp`; the release and OS are the ones that crashed, the
+ * network and country the session's. The rows
  * are sorted on a key per group, so a session with more groups than a response holds is read in
  * pages, each from `after` the last.
  */
@@ -58,7 +83,21 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
   const records = esql(
     `${mobileSessionLogEvents('rebuild_from', 'changed_to')}
   AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIdVariants(sessionIds))})`
-  ).pipe`WHERE ${inValues('eventName', CRASH_EVENTS)} OR ${isFreeze()}`
+  ).pipe`EVAL attribute_rank = CASE(COALESCE(${inValues(
+    'eventName',
+    CRASH_EVENTS
+  )}, false), @timestamp - 100 years, @timestamp)`
+    .pipe(
+      `EVAL ${SESSION_KEY} = TO_LOWER(${SOURCE_SESSION_ID_FIELD}), ${SESSION_SEEN_EVALS.join(', ')}`
+    )
+    .pipe(
+      `INLINE STATS ${renderStats(
+        SESSION_STATS,
+        ' '
+      )} BY ${SOURCE_SERVICE_NAME_FIELD}, ${SESSION_KEY}`
+    )
+    .pipe(`EVAL ${SESSION_EVALS.join(', ')}`)
+    .pipe`WHERE ${inValues('eventName', CRASH_EVENTS)} OR ${isFreeze()}`
     .pipe`EVAL ${crashTime} = CASE(${inValues('eventName', CRASH_EVENTS)}, ${esql.exp(
     CRASH_TIME
   )}, @timestamp),
@@ -93,6 +132,8 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
       sdk_name = LAST(${esql.col(resourceAttributeField(TELEMETRY_SDK_NAME))}, ${crashTime}),
       os_version = LAST(${crashOsVersion}, ${crashTime}),
       device_model = LAST(${deviceModelOf()}, ${crashTime}),
+      network_type = LAST(${esql.col(attributeColumn('networkConnectionType'))}, ${crashTime}),
+      country_iso = LAST(${esql.col(attributeColumn('countryIso'))}, ${crashTime}),
       installation_id = LAST(${nonEmpty(mobileColumn('installationId'))}, ${crashTime}),
       environment = LAST(${environment}, ${crashTime}),
       ios_reports = COUNT(*) WHERE ${isIosReport()},

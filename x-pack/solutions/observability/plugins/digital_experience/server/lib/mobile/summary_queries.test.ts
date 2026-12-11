@@ -16,21 +16,23 @@ import {
   MOBILE_SESSIONS_READ_PATTERN,
 } from '../../../common/sessions';
 import {
+  CRASH_GROUP_FILTER_FIELDS,
   MAX_RELEASE_ROWS,
+  SESSION_FILTER_FIELDS,
   getMobileFreezeReports,
   mobileCrashGroupBreakdownQuery,
   mobileCrashGroupHistoryQuery,
   mobileCrashGroupsQuery,
   mobileCrashGroupsScopeQuery,
-  mobileCrashOsNamesQuery,
   mobileCrashRateSeriesQuery,
-  mobileCrashReleasesQuery,
+  mobileCrashesIn,
   mobileEnvironmentsQuery,
+  mobileFilterClauses,
+  mobileFilterOptionsQuery,
   mobileKpiQuery,
   mobileLatestCrashGroupSummaryQuery,
-  mobileOsNamesQuery,
+  mobilePlatformsQuery,
   mobileReleaseFirstSeenQuery,
-  mobileReleasesQuery,
   mobileSessionSummaries,
   mobileSummariesScopeQuery,
   mobileSummaryFreezeStats,
@@ -99,14 +101,87 @@ describe('mobileSummaryFreezeStats', () => {
   });
 });
 
+describe('mobileFilterClauses', () => {
+  it('has no clause without filters', () => {
+    expect(mobileFilterClauses()).toEqual([]);
+    expect(mobileFilterClauses({})).toEqual([]);
+  });
+
+  it('keeps any included value of a filter and none of its excluded ones', () => {
+    expect(
+      mobileFilterClauses({
+        device: [
+          { value: 'iPhone15,2', exclude: false },
+          { value: 'Pixel 8', exclude: false },
+          { value: 'SM-G991B', exclude: true },
+        ],
+      })
+    ).toEqual([
+      { terms: { 'device.model': ['iPhone15,2', 'Pixel 8'] } },
+      { bool: { must_not: [{ terms: { 'device.model': ['SM-G991B'] } }] } },
+    ]);
+  });
+
+  it('reads the release that crashed on the crash group summaries', () => {
+    expect(
+      mobileFilterClauses(
+        { release: [{ value: '2.0', exclude: false }] },
+        CRASH_GROUP_FILTER_FIELDS
+      )
+    ).toEqual([{ terms: { release: ['2.0'] } }]);
+  });
+
+  it('matches an OS version on its OS name and any version of its major', () => {
+    expect(mobileFilterClauses({ osVersion: [{ value: 'iOS 18', exclude: false }] })).toEqual([
+      {
+        bool: {
+          should: [
+            {
+              bool: {
+                filter: [
+                  { term: { 'os.name': 'iOS' } },
+                  {
+                    bool: {
+                      should: [
+                        { term: { 'os.version': '18' } },
+                        { prefix: { 'os.version': '18.' } },
+                      ],
+                      minimum_should_match: 1,
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+          minimum_should_match: 1,
+        },
+      },
+    ]);
+  });
+
+  it('matches nothing for an OS version without a numeric major, and excludes nothing for it', () => {
+    const [included] = mobileFilterClauses({ osVersion: [{ value: 'iOS', exclude: false }] });
+    const [excluded] = mobileFilterClauses({ osVersion: [{ value: 'iOS', exclude: true }] });
+
+    expect(JSON.stringify(included)).toContain('match_none');
+    expect(excluded).toEqual({
+      bool: {
+        must_not: [{ bool: { should: [{ match_none: {} }], minimum_should_match: 1 } }],
+      },
+    });
+  });
+});
+
 describe('mobileSummariesScopeQuery', () => {
   it('applies the terms only when set', () => {
     const bare = filtersOf(mobileSummariesScopeQuery({ start, end, overlap: false }));
     const full = filtersOf(
       mobileSummariesScopeQuery({
         serviceName: 'shop',
-        osName: 'Android',
-        release: '1.2.0',
+        filters: {
+          os: [{ value: 'Android', exclude: false }],
+          release: [{ value: '1.2.0', exclude: false }],
+        },
         start,
         end,
         overlap: false,
@@ -117,8 +192,8 @@ describe('mobileSummariesScopeQuery', () => {
     expect(full).toEqual(
       expect.arrayContaining([
         { term: { 'service.name': 'shop' } },
-        { term: { 'os.name': 'Android' } },
-        { term: { 'app.version': '1.2.0' } },
+        { terms: { 'os.name': ['Android'] } },
+        { terms: { 'app.version': ['1.2.0'] } },
       ])
     );
   });
@@ -157,15 +232,27 @@ describe('mobileSummariesScopeQuery', () => {
 describe('mobileCrashGroupsScopeQuery', () => {
   const base = { serviceName: 'shop', start, end };
 
-  it('applies the release and OS only when set', () => {
+  it('applies the filters only when set, the release on the one that crashed', () => {
     const bare = JSON.stringify(mobileCrashGroupsScopeQuery({ ...base, kind: 'crashes' }));
     const full = filtersOf(
-      mobileCrashGroupsScopeQuery({ ...base, osName: 'iOS', release: '2.0', kind: 'crashes' })
+      mobileCrashGroupsScopeQuery({
+        ...base,
+        filters: {
+          os: [{ value: 'iOS', exclude: false }],
+          release: [{ value: '2.0', exclude: false }],
+          country: [{ value: 'FR', exclude: true }],
+        },
+        kind: 'crashes',
+      })
     );
 
-    expect(bare).not.toMatch(/os\.name|"release"/);
+    expect(bare).not.toMatch(/os\.name|"release"|geo\.country_iso/);
     expect(full).toEqual(
-      expect.arrayContaining([{ term: { 'os.name': 'iOS' } }, { term: { release: '2.0' } }])
+      expect.arrayContaining([
+        { terms: { 'os.name': ['iOS'] } },
+        { terms: { release: ['2.0'] } },
+        { bool: { must_not: [{ terms: { 'geo.country_iso': ['FR'] } }] } },
+      ])
     );
   });
 
@@ -190,8 +277,14 @@ describe('mobileCrashGroupsScopeQuery', () => {
 describe('mobile summaries queries', () => {
   it.each([
     ['KPIs', mobileKpiQuery(LOCAL_INDICES)],
-    ['releases', mobileReleasesQuery(LOCAL_INDICES)],
-    ['OS names', mobileOsNamesQuery(LOCAL_INDICES)],
+    [
+      'filter options',
+      mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'release', {
+        fields: SESSION_FILTER_FIELDS,
+        count: 'COUNT(*)',
+      }),
+    ],
+    ['platforms', mobilePlatformsQuery(LOCAL_INDICES)],
     ['environments', mobileEnvironmentsQuery(mobileSessionSummaries(LOCAL_INDICES))],
     ['crash rate series', mobileCrashRateSeriesQuery(LOCAL_INDICES, { value: 300, unit: 's' })],
   ])('reads the %s from the session summaries, their unmapped fields as null', (_name, query) => {
@@ -230,11 +323,44 @@ describe('mobile summaries queries', () => {
   });
 
   it('counts the sessions per release, most first, up to MAX_RELEASE_ROWS', () => {
-    const { query } = mobileReleasesQuery(LOCAL_INDICES).toRequest();
+    const { query } = mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'release', {
+      fields: SESSION_FILTER_FIELDS,
+      count: 'COUNT(*)',
+    }).toRequest();
 
-    expect(query).toContain('STATS sessions = COUNT(*) BY release = app.version');
-    expect(query).toContain('SORT sessions DESC, release DESC');
+    expect(query).toContain('EVAL value = `app.version`');
+    expect(query).toContain('WHERE value IS NOT NULL AND value != ""');
+    expect(query).toContain('STATS count = COUNT(*) BY value');
+    expect(query).toContain('SORT count DESC, value DESC');
     expect(query).toContain(`LIMIT ${MAX_RELEASE_ROWS}`);
+  });
+
+  it('groups the OS versions by OS name and major, as the OS version filter reads them', () => {
+    const { query } = mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'osVersion', {
+      fields: SESSION_FILTER_FIELDS,
+      count: 'COUNT(*)',
+    }).toRequest();
+
+    expect(query).toContain(
+      'EVAL value = CONCAT(`os.name`, " ", MV_FIRST(SPLIT(`os.version`, ".")))'
+    );
+  });
+
+  it('counts the crashes per value of the crash group summaries, the release the one that crashed', () => {
+    const { query } = mobileFilterOptionsQuery(
+      mobileCrashesIn(LOCAL_INDICES, { start, end }),
+      'release',
+      { fields: CRASH_GROUP_FILTER_FIELDS, count: 'SUM(count)' }
+    ).toRequest();
+
+    expect(query).toContain('EVAL value = release |');
+    expect(query).toContain('STATS count = SUM(count) BY value');
+  });
+
+  it('reads the platforms as one VALUES column', () => {
+    expect(mobilePlatformsQuery(LOCAL_INDICES).toRequest().query).toContain(
+      'STATS platforms = VALUES(platform)'
+    );
   });
 
   it('buckets the sessions and crashed sessions by their start time', () => {
@@ -285,8 +411,13 @@ describe('withCrashesIn', () => {
       mobileCrashGroupBreakdownQuery(LOCAL_INDICES, 'abc', 'releases', range),
     ],
     ["crash group's latest crash", mobileLatestCrashGroupSummaryQuery(LOCAL_INDICES, 'abc', range)],
-    ['crash releases', mobileCrashReleasesQuery(LOCAL_INDICES, range)],
-    ['crash OS names', mobileCrashOsNamesQuery(LOCAL_INDICES, range)],
+    [
+      'crash filter options',
+      mobileFilterOptionsQuery(mobileCrashesIn(LOCAL_INDICES, range), 'network', {
+        fields: CRASH_GROUP_FILTER_FIELDS,
+        count: 'SUM(count)',
+      }),
+    ],
   ])(
     'splits the summaries of the %s query in one FORK, then drops its branch column',
     (_name, query) => {
@@ -355,6 +486,8 @@ describe('withCrashesIn', () => {
       '`os.version`',
       '`device.model`',
       '`os.name`',
+      '`network.connection_type`',
+      '`geo.country_iso`',
       'environment',
     ]);
     expect(keptOf(cutThrough)).toEqual(keptOf(whole));

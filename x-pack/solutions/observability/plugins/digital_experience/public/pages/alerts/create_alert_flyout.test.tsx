@@ -407,6 +407,20 @@ describe('CreateAlertFlyout', () => {
     expect(screen.queryByTestId('digitalExperienceAlertKueryIgnored')).not.toBeInTheDocument();
   });
 
+  it('says a mobile rule applies a single OS and release only, when the view has more filters', async () => {
+    await renderFlyout({
+      serviceName: 'shop-mobile',
+      isMobile: true,
+      templateId: 'mobile_crash_free_sessions',
+      osName: 'iOS',
+      hasUnsupportedFilters: true,
+    });
+
+    expect(screen.getByTestId('digitalExperienceAlertFiltersIgnored')).toHaveTextContent(
+      'Alert rules can only apply a single OS and release of this view'
+    );
+  });
+
   it('scopes mobile alerts to the selected release', async () => {
     await renderFlyout({
       serviceName: 'shop-mobile',
