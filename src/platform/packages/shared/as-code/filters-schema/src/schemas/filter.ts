@@ -235,7 +235,7 @@ const esqlOneOfConditionSchema = lazySchema(() =>
           z.array(z.boolean()).min(1).max(10000),
         ])
         .meta({
-          description: 'Homogeneous array, with at least one value, to match against the column.',
+          description: 'Homogeneous array of values to match against the column.',
         }),
     })
     .meta({
@@ -272,8 +272,9 @@ export const asCodeEsqlConditionFilterSchema = lazySchema(() =>
       condition: esqlConditionSchema,
     })
     .meta({
+      openapi: { availability: { stability: 'stable', since: '9.7.0' } },
       description:
-        'A filter on a column created by an ES|QL query, which cannot be expressed as a DSL query. It is applied as a `WHERE` clause to the ES|QL queries that have the column, and it is ignored by the other queries.',
+        'A filter on a column that an ES|QL query creates, such as the result of an `EVAL` command. Use it instead of `condition`, because a DSL query cannot filter that column. Set `field` to the column name. Kibana applies the filter as a `WHERE` clause to the ES|QL queries that output the column and ignores it in the other queries. The `value` of an `is` condition must match the type of the column; a string also works for date, ip and version columns.',
       title: ASCODE_FILTER_TYPE.ESQL_CONDITION,
       id: 'kbn-as-code-filters-schema_asCodeEsqlConditionFilterSchema',
     })
