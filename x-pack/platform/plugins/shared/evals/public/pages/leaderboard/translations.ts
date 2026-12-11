@@ -188,6 +188,35 @@ export const BREAKDOWN_LABEL = i18n.translate('xpack.evals.leaderboard.breakdown
   defaultMessage: 'Columns',
 });
 
+export const SCORECARD_LEGEND = i18n.translate('xpack.evals.leaderboard.scorecardLegend', {
+  defaultMessage:
+    'Each row is a model. The columns after Overall are that model’s average score on each evaluator; the darker the cell, the better among ranked models.',
+});
+
+export const SCORECARD_LEGEND_SUITES = i18n.translate(
+  'xpack.evals.leaderboard.scorecardLegendSuites',
+  {
+    defaultMessage:
+      'Each row is a model. The columns after Overall are its Overall score on each suite. Pick a suite under Columns to see that model’s average score on each evaluator.',
+  }
+);
+
+export const GROUP_BY_DATASET_LABEL = i18n.translate(
+  'xpack.evals.leaderboard.groupByDatasetLabel',
+  { defaultMessage: 'Group by dataset' }
+);
+
+export const getDatasetEvaluatorTooltip = (
+  evaluator: string,
+  dataset: string,
+  lowerIsBetter: boolean
+) =>
+  i18n.translate('xpack.evals.leaderboard.columns.datasetEvaluatorTooltip', {
+    defaultMessage:
+      '{evaluator} on {dataset}: average score. {lowerIsBetter, select, true {Lower is better.} other {Higher is better.}} The darkest cell is the best ranked model.',
+    values: { evaluator, dataset, lowerIsBetter: String(lowerIsBetter) },
+  });
+
 export const BREAKDOWN_BY_SUITE = i18n.translate('xpack.evals.leaderboard.breakdownBySuite', {
   defaultMessage: 'One column per suite',
 });

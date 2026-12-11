@@ -5,22 +5,23 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiBasicTable,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiFormRow,
   EuiIconTip,
   EuiSelect,
+  EuiSpacer,
+  EuiSwitch,
   EuiText,
   EuiToolTip,
   transparentize,
   useEuiTheme,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
-import type { LeaderboardEvaluator, LeaderboardModel } from '@kbn/evals-common';
+import type { LeaderboardEvaluator, LeaderboardModel, LeaderboardSlice } from '@kbn/evals-common';
 import {
   BY_SUITE,
   buildScorecardColumns,
@@ -48,6 +49,33 @@ const HeaderWithTip: React.FC<{ label: string; tip: string }> = ({ label, tip })
       <EuiIconTip type="info" color="subdued" size="s" content={tip} />
     </EuiFlexItem>
   </EuiFlexGroup>
+);
+
+const getColumnTooltip = (column: ScorecardColumn): string => {
+  const lowerIsBetter = column.direction === 'minimize';
+  switch (column.kind) {
+    case 'suite':
+      return i18n.getSuiteColumnTooltip(column.suiteId);
+    case 'dataset_evaluator':
+      return i18n.getDatasetEvaluatorTooltip(column.label, column.datasetName ?? '', lowerIsBetter);
+    case 'evaluator':
+      return i18n.getEvaluatorTooltip(column.label, column.datasets ?? 1, lowerIsBetter);
+  }
+};
+
+/** With dataset grouping, a heading row names the dataset on the first column of each group. */
+const BreakdownHeader: React.FC<{ column: ScorecardColumn; showGroupRow: boolean }> = ({
+  column,
+  showGroupRow,
+}) => (
+  <div>
+    {showGroupRow && (
+      <EuiText size="xs" color="subdued" css={{ whiteSpace: 'nowrap', minHeight: '1.5em' }}>
+        {column.group ?? '\u00a0'}
+      </EuiText>
+    )}
+    <HeaderWithTip label={column.label} tip={getColumnTooltip(column)} />
+  </div>
 );
 
 const TierBadge: React.FC<{ model: LeaderboardModel }> = ({ model }) => {
@@ -118,14 +146,17 @@ const ScoreCell: React.FC<{
 export const LeaderboardScorecard: React.FC<{
   models: LeaderboardModel[];
   evaluators: LeaderboardEvaluator[];
+  slices: LeaderboardSlice[];
   suites: string[];
   breakdown: string;
   onBreakdownChange: (breakdown: string) => void;
   isLoading: boolean;
-}> = ({ models, evaluators, suites, breakdown, onBreakdownChange, isLoading }) => {
+}> = ({ models, evaluators, slices, suites, breakdown, onBreakdownChange, isLoading }) => {
+  const [groupByDataset, setGroupByDataset] = useState(false);
+  const canGroupByDataset = breakdown !== BY_SUITE;
   const breakdownColumns = useMemo(
-    () => buildScorecardColumns(breakdown, evaluators),
-    [breakdown, evaluators]
+    () => buildScorecardColumns(breakdown, evaluators, slices, canGroupByDataset && groupByDataset),
+    [breakdown, evaluators, slices, canGroupByDataset, groupByDataset]
   );
 
   const columns = useMemo(
@@ -158,18 +189,7 @@ export const LeaderboardScorecard: React.FC<{
       },
       ...breakdownColumns.map((column): EuiBasicTableColumn<LeaderboardModel> => ({
         name: (
-          <HeaderWithTip
-            label={column.label}
-            tip={
-              column.evaluator
-                ? i18n.getEvaluatorTooltip(
-                    column.label,
-                    column.evaluator.datasets,
-                    column.evaluator.direction === 'minimize'
-                  )
-                : i18n.getSuiteColumnTooltip(column.suiteId)
-            }
-          />
+          <BreakdownHeader column={column} showGroupRow={canGroupByDataset && groupByDataset} />
         ),
         align: 'right',
         width: '140px',
@@ -178,28 +198,49 @@ export const LeaderboardScorecard: React.FC<{
         ),
       })),
     ],
-    [breakdownColumns, models]
+    [breakdownColumns, canGroupByDataset, groupByDataset, models]
   );
 
   return (
     <>
-      {suites.length > 1 && (
-        <EuiFormRow label={i18n.BREAKDOWN_LABEL} display="columnCompressed">
-          <EuiSelect
-            compressed
-            options={[
-              { value: BY_SUITE, text: i18n.BREAKDOWN_BY_SUITE },
-              ...suites.map((suiteId) => ({
-                value: suiteId,
-                text: i18n.getBreakdownBySuiteEvaluators(suiteId),
-              })),
-            ]}
-            value={breakdown}
-            onChange={(event) => onBreakdownChange(event.target.value)}
-            data-test-subj="evalsLeaderboardBreakdown"
-          />
-        </EuiFormRow>
-      )}
+      <EuiFlexGroup gutterSize="l" alignItems="center" responsive={false} wrap>
+        <EuiFlexItem grow>
+          <EuiText size="s" color="subdued">
+            {breakdown === BY_SUITE ? i18n.SCORECARD_LEGEND_SUITES : i18n.SCORECARD_LEGEND}
+          </EuiText>
+        </EuiFlexItem>
+        {suites.length > 1 && (
+          <EuiFlexItem grow={false}>
+            <EuiSelect
+              compressed
+              prepend={i18n.BREAKDOWN_LABEL}
+              aria-label={i18n.BREAKDOWN_LABEL}
+              options={[
+                { value: BY_SUITE, text: i18n.BREAKDOWN_BY_SUITE },
+                ...suites.map((suiteId) => ({
+                  value: suiteId,
+                  text: i18n.getBreakdownBySuiteEvaluators(suiteId),
+                })),
+              ]}
+              value={breakdown}
+              onChange={(event) => onBreakdownChange(event.target.value)}
+              data-test-subj="evalsLeaderboardBreakdown"
+            />
+          </EuiFlexItem>
+        )}
+        {canGroupByDataset && (
+          <EuiFlexItem grow={false}>
+            <EuiSwitch
+              compressed
+              label={i18n.GROUP_BY_DATASET_LABEL}
+              checked={groupByDataset}
+              onChange={(event) => setGroupByDataset(event.target.checked)}
+              data-test-subj="evalsLeaderboardGroupByDataset"
+            />
+          </EuiFlexItem>
+        )}
+      </EuiFlexGroup>
+      <EuiSpacer size="s" />
       <div css={{ overflowX: 'auto' }}>
         <EuiBasicTable
           tableCaption={i18n.SCORECARD_CAPTION}

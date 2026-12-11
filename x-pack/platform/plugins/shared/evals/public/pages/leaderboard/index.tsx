@@ -144,6 +144,7 @@ export const LeaderboardPage: React.FC = () => {
         <LeaderboardScorecard
           models={models}
           evaluators={evaluators}
+          slices={data?.slices ?? []}
           suites={rankedSuites}
           breakdown={breakdown}
           onBreakdownChange={setBreakdownChoice}
