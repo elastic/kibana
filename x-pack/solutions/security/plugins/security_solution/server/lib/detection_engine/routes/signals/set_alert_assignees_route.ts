@@ -14,6 +14,10 @@ import {
 } from '@kbn/security-solution-features/constants';
 import { ALERT_WORKFLOW_ASSIGNEE_IDS } from '@kbn/rule-data-utils';
 import { SetAlertAssigneesRequestBody } from '../../../../../common/api/detection_engine/alert_assignees';
+import {
+  SetAlertAssigneesByIds,
+  SetAlertAssigneesByQuery,
+} from '../../../../../common/api/detection_engine/model';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
 import {
   DEFAULT_ALERTS_INDEX,
@@ -39,13 +43,18 @@ import {
   prefetchChangedListFieldIdsByQuery,
 } from '../common/operations/prefetch_changed_list_fields';
 
-const validateWithZod = buildRouteValidationWithZod(SetAlertAssigneesRequestBody);
+const validateByIds = buildRouteValidationWithZod(SetAlertAssigneesByIds);
+const validateByQuery = buildRouteValidationWithZod(SetAlertAssigneesByQuery);
 
-// The generated union would accept a body with both keys and silently drop one of them.
-const validateBody: RouteValidationFunction<SetAlertAssigneesRequestBody> = (body, validation) =>
-  typeof body === 'object' && body !== null && !hasExactlyOneAlertSelector(body)
-    ? validation.badRequest(ALERT_SELECTOR_VALIDATION_ERROR)
-    : validateWithZod(body, validation);
+// The generated union would accept a body with both keys and silently drop one of them. It also
+// reports the errors of both branches, so a caller who sends a `query` reads that `ids` is
+// missing. The selector check picks the branch, and the message names only the keys they sent.
+const validateBody: RouteValidationFunction<SetAlertAssigneesRequestBody> = (body, validation) => {
+  if (typeof body !== 'object' || body === null || !hasExactlyOneAlertSelector(body)) {
+    return validation.badRequest(ALERT_SELECTOR_VALIDATION_ERROR);
+  }
+  return 'ids' in body ? validateByIds(body, validation) : validateByQuery(body, validation);
+};
 
 // The OpenAPI generator recovers the Zod schema from `_sourceSchema` on the validator.
 // The wrapper must carry the property, or the route documents an empty request body.

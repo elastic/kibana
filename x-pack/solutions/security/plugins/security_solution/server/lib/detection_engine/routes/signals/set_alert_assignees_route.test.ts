@@ -227,7 +227,28 @@ describe('setAlertAssigneesRoute', () => {
     test('rejects an unknown conflicts value', () => {
       const result = server.validate(postQuery(getQueryRequestBody({ conflicts: 'ignore' })));
 
-      expect(result.badRequest).toHaveBeenCalled();
+      expect(result.badRequest).toHaveBeenCalledWith(
+        'conflicts: Invalid option: expected one of "abort"|"proceed"'
+      );
+    });
+
+    test('names only the query when the query is not an object', () => {
+      // The union reported the missing `ids` of the other branch too, which asked a caller who
+      // sent a query to correct a key they never used.
+      const result = server.validate(postQuery(getQueryRequestBody({ query: 123 })));
+
+      expect(result.badRequest).toHaveBeenCalledWith(
+        'query: Invalid input: expected object, received number'
+      );
+    });
+
+    test('names the missing assignees once', () => {
+      // Both branches hold `assignees`, so the union reported the same error twice.
+      const result = server.validate(postQuery({ query: openAlertsQuery }));
+
+      expect(result.badRequest).toHaveBeenCalledWith(
+        'assignees: Invalid input: expected object, received undefined'
+      );
     });
 
     test('returns 400 when the same assignee is in both the add and remove arrays', async () => {
