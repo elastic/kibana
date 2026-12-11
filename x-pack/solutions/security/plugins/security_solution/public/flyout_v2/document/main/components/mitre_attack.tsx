@@ -42,7 +42,7 @@ export interface MitreAttackProps {
 }
 
 /**
- * Displays threat mappings (MITRE ATT&CK, MITRE ATLAS) extracted from the alert rule parameters.
+ * Displays threat mappings (MITRE ATT&CK, MITRE ATT&CK for ICS, MITRE ATLAS) extracted from the alert rule parameters.
  * Returns null when no threat data is available.
  */
 export const MitreAttack: FC<MitreAttackProps> = ({ hit }) => {

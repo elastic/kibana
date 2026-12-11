@@ -12,7 +12,7 @@ import type { Threat } from '../../../../common/api/detection_engine/model/rule_
 import { UNKNOWN_FRAMEWORK_LABEL } from '../../../detection_engine/rule_creation_ui/components/description_step/translations';
 
 /**
- * Renders a rule's threat mappings grouped by framework (MITRE ATT&CK, MITRE ATLAS, or an unrecognized framework string).
+ * Renders a rule's threat mappings grouped by framework (MITRE ATT&CK, MITRE ATT&CK for ICS, MITRE ATLAS, or an unrecognized framework string).
  *
  * This intentionally duplicates a subset of `ThreatEuiFlexGroup`
  * (`detection_engine/rule_creation_ui/components/description_step/threat_description.tsx`)
