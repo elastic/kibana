@@ -22,6 +22,7 @@ import {
 import { mockAuthenticatedUser } from '../../../common/model/authenticated_user.mock';
 import { InvalidGrantError } from '../../errors';
 import { securityMock } from '../../mocks';
+import type { SessionValue } from '../../session_management';
 import { sessionMock } from '../../session_management/session.mock';
 import { mockSamlResponses } from '../__fixtures__/mock_saml_responses';
 import { AuthenticationResult } from '../authentication_result';
@@ -1984,7 +1985,11 @@ describe('SAMLAuthenticationProvider', () => {
   });
 
   describe('UIAM mode', () => {
+    const now = new Date('2026-01-01T00:00:00.000Z').getTime();
+
     beforeEach(() => {
+      jest.spyOn(Date, 'now').mockReturnValue(now);
+
       mockUser = mockAuthenticatedUser({
         authentication_provider: { type: 'saml', name: ELASTIC_CLOUD_SSO_REALM_NAME },
       });
@@ -2009,6 +2014,10 @@ describe('SAMLAuthenticationProvider', () => {
       provider = new SAMLAuthenticationProvider(mockOptions, {
         realm: ELASTIC_CLOUD_SSO_REALM_NAME,
       });
+    });
+
+    afterEach(() => {
+      jest.mocked(Date.now).mockRestore();
     });
 
     describe('`login` method', () => {
@@ -2040,6 +2049,7 @@ describe('SAMLAuthenticationProvider', () => {
               accessToken: 'essu_dev_some-token',
               refreshToken: 'essu_dev_some-refresh-token',
               realm: ELASTIC_CLOUD_SSO_REALM_NAME,
+              userProfileActivation: { userDataHash: expect.any(String), activatedAt: now },
             },
             user: mockUser,
           })
@@ -2188,6 +2198,7 @@ describe('SAMLAuthenticationProvider', () => {
               accessToken: 'essu_dev_new-access-token',
               refreshToken: 'essu_dev_new-refresh-token',
               realm: 'cloud-saml-kibana',
+              userProfileActivation: { userDataHash: expect.any(String), activatedAt: now },
             },
           })
         );
@@ -2199,6 +2210,147 @@ describe('SAMLAuthenticationProvider', () => {
 
         expect(request.headers).not.toHaveProperty('authorization');
         expect(request.headers).not.toHaveProperty(ES_CLIENT_AUTHENTICATION_HEADER);
+      });
+
+      describe('user profile activation', () => {
+        const hour = 60 * 60 * 1000;
+        let userProfileActivation: { userDataHash: string; activatedAt: number };
+
+        const refresh = (
+          sessionValue: Pick<Partial<SessionValue>, 'userProfileId'> = {},
+          user = mockUser
+        ) => {
+          mockScopedClusterClient.asCurrentUser.security.authenticate.mockRejectedValueOnce(
+            new errors.ResponseError(securityMock.createApiResponse({ statusCode: 401, body: {} }))
+          );
+          mockScopedClusterClient.asCurrentUser.security.authenticate.mockResponseOnce(user);
+
+          return provider.authenticate(
+            httpServerMock.createKibanaRequest(),
+            sessionMock.createValue({
+              state: {
+                accessToken: 'essu_dev_expired-token',
+                refreshToken: 'essu_dev_valid-refresh-token',
+                realm: ELASTIC_CLOUD_SSO_REALM_NAME,
+                userProfileActivation,
+              },
+              ...sessionValue,
+            })
+          );
+        };
+
+        beforeEach(async () => {
+          mockUser = mockAuthenticatedUser({
+            authentication_provider: { type: 'saml', name: ELASTIC_CLOUD_SSO_REALM_NAME },
+            roles: ['role-a', 'role-b'],
+          });
+          mockOptions.client.asInternalUser.transport.request.mockResolvedValue({
+            access_token: 'essu_dev_some-token',
+            refresh_token: 'essu_dev_some-refresh-token',
+            realm: ELASTIC_CLOUD_SSO_REALM_NAME,
+            authentication: mockUser,
+            in_response_to: mockSAMLSet1.requestId,
+          });
+
+          const loginResult = await provider.login(
+            httpServerMock.createKibanaRequest(),
+            { type: SAMLLogin.LoginWithSAMLResponse, samlResponse: mockSAMLSet1.samlResponse },
+            sessionMock.createValue({
+              state: {
+                requestIdMap: {
+                  [mockSAMLSet1.requestId]: { redirectURL: '/mock-server-basepath/' },
+                },
+                realm: ELASTIC_CLOUD_SSO_REALM_NAME,
+              },
+            })
+          );
+          ({ userProfileActivation } = loginResult.state as {
+            userProfileActivation: typeof userProfileActivation;
+          });
+
+          mockOptions.uiam?.refreshSessionTokens.mockResolvedValue({
+            accessToken: 'essu_dev_new-access-token',
+            refreshToken: 'essu_dev_new-refresh-token',
+          });
+        });
+
+        it('does not return user profile grant if the user data has not changed since login.', async () => {
+          jest.mocked(Date.now).mockReturnValue(now + hour);
+
+          const result = await refresh();
+
+          expect(result.succeeded()).toBe(true);
+          expect(result.userProfileGrant).toBeUndefined();
+          expect(result.state).toEqual({
+            accessToken: 'essu_dev_new-access-token',
+            refreshToken: 'essu_dev_new-refresh-token',
+            realm: ELASTIC_CLOUD_SSO_REALM_NAME,
+            userProfileActivation,
+          });
+        });
+
+        it('does not return user profile grant if only the order of the roles has changed.', async () => {
+          jest.mocked(Date.now).mockReturnValue(now + hour);
+
+          const result = await refresh({}, { ...mockUser, roles: ['role-b', 'role-a'] });
+
+          expect(result.userProfileGrant).toBeUndefined();
+          expect(result.state).toHaveProperty('userProfileActivation', userProfileActivation);
+        });
+
+        it.each([
+          ['username', { username: 'other-user' }],
+          ['roles', { roles: ['other-role'] }],
+          ['email', { email: 'other@elastic.co' }],
+          ['full name', { full_name: 'Other User' }],
+        ])(
+          'returns user profile grant if the %s changed since the last activation.',
+          async (_, userData) => {
+            jest.mocked(Date.now).mockReturnValue(now + hour);
+
+            const result = await refresh({}, { ...mockUser, ...userData });
+
+            expect(result.userProfileGrant).toEqual({
+              type: 'uiamAccessToken',
+              accessToken: 'essu_dev_new-access-token',
+              clientAuthentication: { scheme: 'SharedSecret', value: 'some-secret' },
+            });
+            expect(result.state).toHaveProperty('userProfileActivation', {
+              userDataHash: expect.any(String),
+              activatedAt: now + hour,
+            });
+            expect(
+              (result.state as { userProfileActivation: typeof userProfileActivation })
+                .userProfileActivation.userDataHash
+            ).not.toBe(userProfileActivation.userDataHash);
+          }
+        );
+
+        it('returns user profile grant if the session has no user profile ID.', async () => {
+          jest.mocked(Date.now).mockReturnValue(now + hour);
+
+          const result = await refresh({ userProfileId: undefined });
+
+          expect(result.userProfileGrant).toBeDefined();
+          expect(result.state).toHaveProperty('userProfileActivation', {
+            userDataHash: userProfileActivation.userDataHash,
+            activatedAt: now + hour,
+          });
+        });
+
+        it('returns user profile grant if the last activation is 24 hours old.', async () => {
+          jest.mocked(Date.now).mockReturnValue(now + 24 * hour - 1);
+          expect((await refresh()).userProfileGrant).toBeUndefined();
+
+          jest.mocked(Date.now).mockReturnValue(now + 24 * hour);
+          const result = await refresh();
+
+          expect(result.userProfileGrant).toBeDefined();
+          expect(result.state).toHaveProperty('userProfileActivation', {
+            userDataHash: userProfileActivation.userDataHash,
+            activatedAt: now + 24 * hour,
+          });
+        });
       });
 
       it('fails if token from the state is expired, refresh attempt failed, and displays error from UIAM', async () => {
