@@ -18,7 +18,7 @@ import { useDestinationStats } from '../../../../unit_stats/state_management/use
 import { ACTIVITY_LINE_VARIANT, ActivityStatusLine } from '../activity/activity_status_line';
 import { COMPONENT_WITH_ACTIVITY_KIND } from '../activity/component_with_activity_kind';
 import { NoDataRate } from '../activity/no_data_rate';
-import { NODE_ACTIVITY_NONE, readEntryActivity } from '../activity/node_activity_state';
+import { NODE_ACTIVITY_NONE, getNodeActivityState } from '../activity/node_activity_state';
 import { useNodeActivity } from '../activity/use_node_activity';
 import { DestinationFailureIcon } from './destination_failure_icon';
 import { getStatNumberStyles } from './node_card_styles';
@@ -51,7 +51,7 @@ export function DestinationNodeStats({ destinationId, hasSavedSource }: Destinat
     componentKind: COMPONENT_WITH_ACTIVITY_KIND.destination,
     id: destinationId,
     activity: hasSavedSource
-      ? readEntryActivity(entry, ({ eventsRate }) => ({ rate: eventsRate }))
+      ? getNodeActivityState(entry, ({ eventsRate }) => ({ rate: eventsRate }))
       : NODE_ACTIVITY_NONE,
   });
   const failed = entry?.stats?.failed;
