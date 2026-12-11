@@ -7,7 +7,6 @@
 
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import type { FreezeSeriesRow } from '../../../common/mobile/freezes';
-import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type { MobileFreezesPoint, MobileFreezesResponse } from '../../../common/types/mobile';
 import { runEsql } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
@@ -21,12 +20,14 @@ import {
   mobileSummariesScopeQuery,
 } from '../../lib/mobile/summary_queries';
 import type { MobileSeriesSearch } from './mobile_params';
+import { toSources } from '../../../common/indices';
 
 const emptyPoint = (timestamp: number): MobileFreezesPoint => ({ timestamp, anr: 0, hang: 0 });
 
 /** The ANRs and hangs per bucket of the range from the session summaries, every bucket included, and their totals. */
 export const getMobileFreezes = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -43,13 +44,13 @@ export const getMobileFreezes = async ({
     end,
     interval: histogram.interval,
     timeZone,
-    indices: [MOBILE_SESSIONS_READ_PATTERN],
+    indices: toSources(indices.mobileSessions),
   });
   bucketTimestamps.catch(() => {});
   const rows = await runEsql<FreezeSeriesRow>(
     esClient,
     'get_mobile_freezes',
-    mobileFreezeSeriesQuery(histogram.interval),
+    mobileFreezeSeriesQuery(indices, histogram.interval),
     mobileSummariesScopeQuery({ ...filters, environment, start, end, overlap: false }),
     timeZone
   );

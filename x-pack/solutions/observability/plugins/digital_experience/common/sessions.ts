@@ -32,8 +32,11 @@ export const SESSIONS_INDEX_TEMPLATE_NAME = BROWSER_SESSIONS_BASE_NAME;
 export const SESSIONS_TASK_TYPE = 'digital_experience:sessions-summaries';
 export const SESSIONS_TASK_ID = 'digital_experience:sessions-summaries';
 
-/** Bump when the mobile summary document or its mappings change, as `SESSIONS_VERSION`. */
-export const MOBILE_SESSIONS_VERSION = 2;
+/**
+ * Bump when the mobile summary document or its mappings change, as `SESSIONS_VERSION`. Kept at 1
+ * while mobile is behind the feature flag, bump only after release.
+ */
+export const MOBILE_SESSIONS_VERSION = 1;
 const MOBILE_SESSIONS_BASE_NAME = `${SESSIONS_INDEX_PREFIX}mobile`;
 /** The EDOT Android and EDOT iOS session summaries, React Native apps' included. */
 export const MOBILE_SESSIONS_INDEX_BASE = `${MOBILE_SESSIONS_BASE_NAME}-${MOBILE_SESSIONS_VERSION}`;
@@ -167,6 +170,16 @@ export const sessionsSummariesFrom = (oldestWeekStart: number, now: number = Dat
     oldestWeekStart + SESSIONS_MAX_SESSION_MS,
     now - SESSIONS_LOOKBACK_DAYS * DAY_MS - RETENTION_SLACK_MS
   );
+
+/**
+ * The earliest a time range may start for the summaries to hold all of it, from where the task
+ * started summarizing and the oldest week still kept. The oldest week's start alone overstates the
+ * reach: a task first run, or rebuilt, later than that week's start has summarized nothing before
+ * it, however far back the week begins. Unlike `sessionsSummariesFrom` it has no floor at the
+ * lookback, since a task that has run for longer holds the older summaries too.
+ */
+export const sessionsSummarizedFrom = (oldestWeekStart: number, summarizedFrom: number): number =>
+  Math.max(oldestWeekStart + SESSIONS_MAX_SESSION_MS, summarizedFrom);
 
 /**
  * How many days of sessions are kept, for readers to compare a range against. Taken from the
@@ -416,11 +429,14 @@ export const validateSessionsConcurrency = (value: number): string | undefined =
     : `must be a whole number between 1 and ${SESSIONS_MAX_CONCURRENCY}`;
 
 /**
- * Lag after which the summaries count as lagging: three missed runs plus the sync delay, and never
- * less than five minutes.
+ * Lag after which the summaries count as lagging: three missed runs plus how far behind the task
+ * may wait for events (the sync delay, or longer for a lagging ingest pipeline), and never less
+ * than five minutes.
  */
-export const sessionsLagThresholdSeconds = (frequency: string | null | undefined): number =>
-  Math.max(300, 3 * (timeValueSeconds(frequency) ?? 60) + SESSIONS_SYNC_DELAY_SECONDS);
+export const sessionsLagThresholdSeconds = (
+  frequency: string | null | undefined,
+  waitSeconds: number = SESSIONS_SYNC_DELAY_SECONDS
+): number => Math.max(300, 3 * (timeValueSeconds(frequency) ?? 60) + waitSeconds);
 
 export interface SessionUserAgent {
   browser: string | null;
@@ -457,6 +473,13 @@ export interface SessionSummary {
   exitPage: string | null;
   journey: string[];
   environment: string | null;
+  /**
+   * The alias of the remote cluster the session lives on, or null for this cluster's own. Its
+   * events and replay are read from there.
+   */
+  cluster: string | null;
+  /** The public base URL of the Kibana that built the summary, when it has one. */
+  kibanaUrl: string | null;
   user: string | null;
   userAgent: SessionUserAgent;
   geo: SessionGeo;

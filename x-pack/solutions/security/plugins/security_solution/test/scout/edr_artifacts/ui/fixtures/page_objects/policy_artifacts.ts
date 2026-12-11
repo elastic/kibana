@@ -413,7 +413,7 @@ export class PolicyArtifactsPage {
       name,
       'This is the host isolation exception description'
     );
-    await this.page.testSubj.locator('hostIsolationExceptions-form-ip-input').fill('1.1.1.1');
+    await this.hostIsolationExceptionsIpInput.fill('1.1.1.1');
   }
 
   /** Replaces the IP of the host isolation exception in the open flyout. */

@@ -7,7 +7,6 @@
 
 import { toAppStart, type AppStartSeriesRow } from '../../../common/mobile/app_starts';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
-import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type { MobileAppStartPoint, MobileAppStartsResponse } from '../../../common/types/mobile';
 import { runEsql } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
@@ -21,10 +20,12 @@ import {
   mobileSummariesScopeQuery,
 } from '../../lib/mobile/summary_queries';
 import type { MobileSeriesSearch } from './mobile_params';
+import { toSources } from '../../../common/indices';
 
 /** The average cold and warm start per bucket of the range from the session summaries, every bucket included. */
 export const getMobileAppStarts = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -41,13 +42,13 @@ export const getMobileAppStarts = async ({
     end,
     interval: histogram.interval,
     timeZone,
-    indices: [MOBILE_SESSIONS_READ_PATTERN],
+    indices: toSources(indices.mobileSessions),
   });
   bucketTimestamps.catch(() => {});
   const rows = await runEsql<AppStartSeriesRow>(
     esClient,
     'get_mobile_app_starts',
-    mobileAppStartSeriesQuery(histogram.interval),
+    mobileAppStartSeriesQuery(indices, histogram.interval),
     mobileSummariesScopeQuery({ ...filters, environment, start, end, overlap: false }),
     timeZone
   );
