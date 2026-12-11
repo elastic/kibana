@@ -2192,7 +2192,7 @@
     "@types/normalize-path": "3.0.2",
     "@types/object-hash": "3.0.6",
     "@types/oracledb": "26.0.1",
-    "@types/papaparse": "5.3.16",
+    "@types/papaparse": "5.5.2",
     "@types/pbf": "3.0.2",
     "@types/pdfmake": "0.3.3",
     "@types/pg": "8.23.1",
