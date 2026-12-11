@@ -40,6 +40,7 @@ export interface AlertZeroHuntReportCompletedPayload extends AlertZeroEnvelope {
   proposals_dispatch_failed: number;
   proposals_prepared: number;
   tier2_invoked?: boolean;
+  unlinked_matches: number;
 }
 
 export interface ContinuousThreatHuntTelemetryEventPayloads {
@@ -52,13 +53,15 @@ export const ALERTZERO_HUNT_REPORT_COMPLETED_EVENT: EventTypeOpts<AlertZeroHuntR
     schema: {
       ...ENVELOPE_SCHEMA,
       closed_clean: flagField(
-        'Whether a run with no confirmed hit closed the Investigation: as benign, or as `other` for a `retired_incomplete` run, which is true too although part of the report was never searched'
+        'Whether a run with no confirmed hit closed the Investigation: as benign, or as `other` for a `retired_incomplete` run. That run is true too, although part of the report was never searched or it left matches that nothing ties to the report (`unlinked_matches`)'
       ),
       coverage_kis_skipped: countField('Coverage knowledge items packaging did not write'),
       coverage_kis_written: countField(
         'Coverage knowledge items packaging wrote for Detection Watch'
       ),
-      has_confirmed_hit: flagField('Whether the hunt cleared the confirmed-hit bar'),
+      has_confirmed_hit: flagField(
+        'Whether the hunt cleared the confirmed-hit bar. A Behavior Hunt match that nothing ties to the report does not clear it and is counted in `unlinked_matches`'
+      ),
       hunt_status: vocabularyField(
         "The hunt child's result status (`unknown` is any other value)",
         HUNT_REPORT_HUNT_STATUSES
@@ -81,6 +84,9 @@ export const ALERTZERO_HUNT_REPORT_COMPLETED_EVENT: EventTypeOpts<AlertZeroHuntR
           optional: true,
         },
       },
+      unlinked_matches: countField(
+        'Behavior Hunt queries that matched rows nothing ties to the report, one per technique, read from the first 100 coverage gaps'
+      ),
     },
   };
 

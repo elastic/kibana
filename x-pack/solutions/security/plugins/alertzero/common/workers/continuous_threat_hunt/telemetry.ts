@@ -46,13 +46,15 @@ const huntReportCompletedInputSchema = lazySchema(() =>
   z.strictObject({
     event: z.literal('hunt_report_completed'),
     closed_clean: flagInput(
-      'Whether a run with no confirmed hit closed the Investigation: as benign, or as `other` for a `retired_incomplete` run, which is true too although part of the report was never searched'
+      'Whether a run with no confirmed hit closed the Investigation: as benign, or as `other` for a `retired_incomplete` run. That run is true too, although part of the report was never searched or it left matches that nothing ties to the report (`unlinked_matches`)'
     ),
     coverage_kis_skipped: countInput('Coverage knowledge items packaging did not write'),
     coverage_kis_written: countInput(
       'Coverage knowledge items packaging wrote for Detection Watch'
     ),
-    has_confirmed_hit: flagInput('Whether the hunt cleared the confirmed-hit bar'),
+    has_confirmed_hit: flagInput(
+      'Whether the hunt cleared the confirmed-hit bar. A Behavior Hunt match that nothing ties to the report does not clear it and is counted in `unlinked_matches`'
+    ),
     hunt_status: oneOfInput(HUNT_REPORT_HUNT_STATUSES, "The hunt child's result status"),
     investigation_id: optionalInvestigationIdInput(
       "The report's Investigation; absent only when package_status is run_incomplete"
@@ -66,6 +68,9 @@ const huntReportCompletedInputSchema = lazySchema(() =>
     proposals_dispatch_failed: countInput('Proposal gates that failed to launch'),
     proposals_prepared: countInput('Proposals packaging prepared and launched a gate for'),
     tier2_invoked: optionalFlagInput('Whether the hunt ran Behavior Hunt'),
+    unlinked_matches: countInput(
+      'Behavior Hunt queries that matched rows nothing ties to the report, one per technique, read from the first 100 coverage gaps'
+    ),
   })
 );
 

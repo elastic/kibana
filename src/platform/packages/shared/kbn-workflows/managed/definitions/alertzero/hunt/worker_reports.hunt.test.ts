@@ -354,6 +354,7 @@ describe('Continuous Threat Hunt outcome reports', () => {
         proposals_dispatch_failed: 0,
         proposals_prepared: 0,
         tier2_invoked: true,
+        unlinked_matches: 0,
       });
     });
 
@@ -430,6 +431,7 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_dispatch_failed: 0,
           proposals_prepared: 3,
           tier2_invoked: true,
+          unlinked_matches: 0,
         },
       ],
       [
@@ -457,6 +459,7 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_dispatch_failed: 0,
           proposals_prepared: 0,
           tier2_invoked: false,
+          unlinked_matches: 0,
         },
       ],
       [
@@ -485,6 +488,7 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_dispatch_failed: 0,
           proposals_prepared: 0,
           tier2_invoked: undefined,
+          unlinked_matches: 0,
         },
       ],
       [
@@ -512,6 +516,7 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_dispatch_failed: 0,
           proposals_prepared: 0,
           tier2_invoked: undefined,
+          unlinked_matches: 0,
         },
       ],
       [
@@ -538,6 +543,7 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_dispatch_failed: 0,
           proposals_prepared: 0,
           tier2_invoked: undefined,
+          unlinked_matches: 0,
         },
       ],
       [
@@ -555,6 +561,7 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_dispatch_failed: 0,
           proposals_prepared: 0,
           tier2_invoked: undefined,
+          unlinked_matches: 0,
         },
       ],
     ])('renders %s', (_scenario, scenario, expected) => {

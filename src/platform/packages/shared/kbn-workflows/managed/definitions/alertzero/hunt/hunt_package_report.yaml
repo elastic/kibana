@@ -178,6 +178,7 @@ steps:
             mint_suppression: none
             coverage_kis_written: 0
             coverage_kis_skipped: 0
+            unlinked_matches: "${{ inputs.coverageGaps | where: 'reason', 'unlinked_to_report' | size }}"
             investigation_id: "{{ inputs.investigationConversationId }}"
         - name: emit_package_failed
           type: workflow.output
@@ -425,6 +426,9 @@ steps:
         {%- endif -%}
       coverage_kis_written: "${{ steps.decide_and_package.output.coverage.written | size }}"
       coverage_kis_skipped: "${{ steps.decide_and_package.output.coverage.skipped | size }}"
+      # The hunt's matches that nothing ties to the report: they are no hit, and a run that left
+      # only these still closes the Investigation.
+      unlinked_matches: "${{ inputs.coverageGaps | where: 'reason', 'unlinked_to_report' | size }}"
       investigation_id: "{{ inputs.investigationConversationId }}"
 
   - name: emit_result
