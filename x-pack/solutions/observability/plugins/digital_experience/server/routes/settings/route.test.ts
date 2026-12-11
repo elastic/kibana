@@ -30,6 +30,7 @@ const runHandler = (
     canManage = true,
     hasSecurity = true,
     remoteInfoFails = false,
+    searchFails = false,
     isCrossProjectSearch = false,
   }: {
     params?: Record<string, unknown>;
@@ -40,6 +41,8 @@ const runHandler = (
     hasSecurity?: boolean;
     /** `_remote/info` can't be read. */
     remoteInfoFails?: boolean;
+    /** The probe of the clusters, as the user, throws. */
+    searchFails?: boolean;
     isCrossProjectSearch?: boolean;
   }
 ) => {
@@ -68,6 +71,9 @@ const runHandler = (
       },
     },
   } as never);
+  if (searchFails) {
+    coreContext.elasticsearch.client.asCurrentUser.search.mockRejectedValue(new Error('boom'));
+  }
   const handler = settingsRouteRepository[endpoint].handler as unknown as (
     resources: unknown
   ) => Promise<{
@@ -169,6 +175,19 @@ describe('GET /internal/digital_experience/settings/clusters', () => {
     expect(await statusOf({ canManage: false, saved: all })).toEqual([
       'eu-west:true',
       'ap-south:true',
+    ]);
+  });
+
+  it('names none to who only reads when the own search fails, since no cluster was reached, but every one to who can change the settings', async () => {
+    const run = (canManage: boolean) =>
+      runHandler(SETTINGS_CLUSTERS_STATUS_ENDPOINT, { canManage, saved: all, searchFails: true })
+        .result;
+
+    expect((await run(false)).clusters).toEqual([]);
+    expect((await run(true)).clusters.map(({ name }) => name)).toEqual([
+      'eu-west',
+      'us-east',
+      'ap-south',
     ]);
   });
 

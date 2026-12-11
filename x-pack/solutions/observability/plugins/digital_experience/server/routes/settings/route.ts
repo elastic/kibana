@@ -151,14 +151,18 @@ const clustersStatusRoute = createDigitalExperienceServerRoute({
     });
     // With every remote cluster searched, the names come from `_remote/info`, which the internal
     // user reads without the `monitor` privilege: users who only read are told the clusters their
-    // own search reached, not those they can't search or that are down.
+    // own search reached, not those they can't search or that are down. A cluster with no answer
+    // from the search (`hasSessionSummaries` is `null`) was not reached, even when a failed probe
+    // leaves it shown as up, so its name stays hidden.
     const canManage =
       request.authzResult?.[DIGITAL_EXPERIENCE_API_PRIVILEGES.manageRemoteClusters] !== false;
     return {
       clusters:
         canManage || !settings.useAllRemoteClusters
           ? clusters
-          : clusters.filter(({ isConnected }) => isConnected),
+          : clusters.filter(
+              ({ isConnected, hasSessionSummaries }) => isConnected && hasSessionSummaries !== null
+            ),
     };
   },
 });
