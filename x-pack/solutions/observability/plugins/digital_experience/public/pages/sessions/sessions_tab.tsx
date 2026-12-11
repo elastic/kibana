@@ -19,6 +19,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { KbnInfoCallout } from '@kbn/ui-callout';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import { getDateISORange } from '@kbn/timerange';
 import { SESSIONS_LOOKBACK_DAYS, type SessionsStatus } from '../../../common/sessions';
@@ -32,11 +33,15 @@ import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_p
 import { useEnvironment } from '../../hooks/use_environment';
 import { useFormatters } from '../../hooks/use_formatters';
 import { useTimeRange } from '../../hooks/use_time_range';
+import { useClustersWithSummaries } from '../../hooks/use_clusters_with_summaries';
+import { useIndices } from '../../hooks/use_indices';
+import { useRemoteClustersStatusState } from '../../hooks/use_remote_clusters_status';
 import { useVisibleColumns } from '../../hooks/use_visible_columns';
 import { EDOT_BROWSER_DOCS_URL } from '../../utils/doc_links';
 import { SessionsFilters } from './components/sessions_filters';
 import { SessionsKpis } from './components/sessions_kpis';
 import {
+  EnableError,
   EnableSessionsPrompt,
   SessionsFreshness,
   SessionsRetentionCallout,
@@ -49,6 +54,8 @@ import {
   SESSIONS_OPTIONAL_COLUMN_IDS,
   SessionsTable,
 } from './components/sessions_table';
+import { useCheckForSessions } from './hooks/use_check_for_sessions';
+import { useEmptyListCheck } from './hooks/use_empty_list_check';
 import { useSessionsList } from './hooks/sessions_list_request';
 import { useSessionsListQuery } from './hooks/use_sessions_list_query';
 import { useSessionsStatus } from '../../application/sessions_status_provider';
@@ -168,6 +175,9 @@ const NoMatchingSessionsPrompt = ({ onClear }: { onClear: () => void }) => (
   />
 );
 
+/** How far before the present a range may end and still count as reaching it, as `now` is read per render. */
+const RANGE_ENDS_NOW_TOLERANCE_MS = 60_000;
+
 function SessionsList({
   serviceName,
   source,
@@ -179,7 +189,7 @@ function SessionsList({
   status: SessionsStatus;
   onRefreshStatus: () => void;
 }) {
-  const { rebuilding } = status;
+  const { rebuilding, lastWriteAt } = status;
   const formatters = useFormatters();
   const { timeRange } = useTimeRange();
   const { environment } = useEnvironment();
@@ -212,24 +222,58 @@ function SessionsList({
   }, [timeRange, environment, state.page, update, history]);
 
   const { value: response, loading, error, refresh } = useSessionsList({ serviceName, state });
-  // Refresh checks the status too, so a finished rebuild shows without reloading.
+  // Every run that wrote sessions, and the end of a rebuild, has sessions the list was fetched
+  // without: show them as they are built rather than once it is done. A run that wrote none, which
+  // is most of them while an application has no data, does not fetch the list.
+  const listed = useRef({ rebuilding, lastWriteAt });
+  useEffect(() => {
+    const previous = listed.current;
+    listed.current = { rebuilding, lastWriteAt };
+    if (previous.lastWriteAt !== lastWriteAt || (previous.rebuilding && !rebuilding)) {
+      refresh();
+    }
+  }, [rebuilding, lastWriteAt, refresh]);
+  const { startDate, endDate } = getDateISORange({
+    from: timeRange.rangeFrom,
+    to: timeRange.rangeTo,
+  });
+  const rangeStart = Date.parse(startDate);
+  const rangeEnd = Date.parse(endDate);
+  // Nothing has been fetched before the first request starts.
+  const isLoading = loading || (!response && !error);
+
+  // The first sessions of a cluster show up when the summaries reach the first events, which is
+  // the wait the user is looking at after setting up: while the list is empty, check for them now
+  // and then. The list is fetched again by the effect above once a run wrote sessions, so a check
+  // costs one cheap request, and the list is never fetched twice for one run. Only until the first
+  // session is written, as `lastWriteAt` is of every application and says nothing of this one
+  // after that, and only while sessions can still be built and the range reaches the present.
+  // A list with sessions is left as it is, so rows never move under the reader.
+  const canGainSessions =
+    status.installed &&
+    !status.disabled &&
+    status.health === 'healthy' &&
+    lastWriteAt === null &&
+    rangeEnd >= Date.now() - RANGE_ENDS_NOW_TOLERANCE_MS;
+  const checkForSessions = useCheckForSessions(onRefreshStatus);
+  const { restart: restartEmptyCheck } = useEmptyListCheck({
+    isEmpty:
+      canGainSessions &&
+      !isLoading &&
+      !error &&
+      response?.total === 0 &&
+      !hasActiveFilters &&
+      !rebuilding,
+    hasRows: (response?.total ?? 0) > 0,
+    onCheck: checkForSessions,
+  });
+  // A refresh the user asks for checks the status too, so a finished rebuild shows without
+  // reloading, and starts the checks of an empty list over.
   const refreshAll = useCallback(() => {
     refresh();
     onRefreshStatus();
-  }, [refresh, onRefreshStatus]);
-  // A finished rebuild has sessions the list was fetched without.
-  const wasRebuilding = useRef(rebuilding);
-  useEffect(() => {
-    if (wasRebuilding.current && !rebuilding) {
-      refresh();
-    }
-    wasRebuilding.current = rebuilding;
-  }, [rebuilding, refresh]);
-  const rangeStart = Date.parse(
-    getDateISORange({ from: timeRange.rangeFrom, to: timeRange.rangeTo }).startDate
-  );
-  // Nothing has been fetched before the first request starts.
-  const isLoading = loading || (!response && !error);
+    restartEmptyCheck();
+  }, [refresh, onRefreshStatus, restartEmptyCheck]);
 
   const getNoItemsMessage = () => {
     if (isLoading) {
@@ -331,7 +375,16 @@ export function SessionsTab({
   /** Opens the session summaries settings, for users who manage sessions in every space. */
   onOpenSettings?: () => void;
 }) {
-  const { status, error, refresh, enable, enabling, enableError } = useSessionsStatus();
+  const { status, error, refresh, refreshIfIdle, enable, enabling, enableError } =
+    useSessionsStatus();
+  // Sessions this cluster doesn't build can still be read from the remote clusters that do.
+  const { clusters: remoteStatus, isLoading: isRemoteStatusLoading } =
+    useRemoteClustersStatusState();
+  const clustersWithSummaries = useClustersWithSummaries(remoteStatus);
+  // Under cross-project search the linked projects' summaries are read by routing, and there is no
+  // list of clusters to ask which have them: the list can't be told empty before it is read.
+  const { isCrossProjectSearch, isLoading: isIndicesLoading } = useIndices();
+  const readsOtherSummaries = clustersWithSummaries.length > 0 || isCrossProjectSearch;
   const canManage = status?.canManage === true;
   const enableProps = {
     canEnable: status?.canEnable === true,
@@ -359,19 +412,72 @@ export function SessionsTab({
   if (!status) {
     return statusLoadingPrompt;
   }
-  if (!status.installed) {
+  // Not the prompt for a moment while the remote clusters' status is on its way.
+  if (!status.installed && !readsOtherSummaries && (isRemoteStatusLoading || isIndicesLoading)) {
+    return statusLoadingPrompt;
+  }
+  if (!status.installed && !readsOtherSummaries) {
     return <EnableSessionsPrompt {...enableProps} setUpBlocker={status.setUpBlocker} />;
   }
   return (
     <>
       {/* Clears the page header's tabs. */}
       <EuiSpacer size="m" />
-      <SessionsStatusCallout status={status} {...enableProps} onOpenSettings={onOpenSettings} />
+      {status.installed ? (
+        <SessionsStatusCallout status={status} {...enableProps} onOpenSettings={onOpenSettings} />
+      ) : (
+        <KbnInfoCallout
+          data-test-subj="digitalExperienceSessionsRemoteOnly"
+          size="s"
+          title={
+            isCrossProjectSearch
+              ? i18n.translate('xpack.digitalExperience.sessions.linkedProjectsOnlyTitle', {
+                  defaultMessage: 'This project builds no sessions of its own',
+                })
+              : i18n.translate('xpack.digitalExperience.sessions.remoteOnlyTitle', {
+                  defaultMessage: 'This cluster builds no sessions of its own',
+                })
+          }
+          text={
+            isCrossProjectSearch
+              ? i18n.translate('xpack.digitalExperience.sessions.linkedProjectsOnlyText', {
+                  defaultMessage: 'Showing the sessions of the linked projects.',
+                })
+              : i18n.translate('xpack.digitalExperience.sessions.remoteOnlyText', {
+                  defaultMessage:
+                    'Showing the sessions of {count, plural, one {the remote cluster} other {the remote clusters}} {clusters}.',
+                  values: {
+                    count: clustersWithSummaries.length,
+                    clusters: clustersWithSummaries.join(', '),
+                  },
+                })
+          }
+          actionProps={
+            enableProps.canEnable
+              ? {
+                  primary: {
+                    children: i18n.translate('xpack.digitalExperience.sessions.remoteOnlyEnable', {
+                      defaultMessage: 'Turn on sessions here',
+                    }),
+                    isLoading: enabling,
+                    onClick: enable,
+                    'data-test-subj': 'digitalExperienceSessionsRemoteOnlyEnable',
+                    ...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.ENABLE_SESSIONS,
+                      element: SESSIONS_EBT_ELEMENTS.ENABLE,
+                    }),
+                  },
+                }
+              : undefined
+          }
+        />
+      )}
+      {!status.installed && enableError && <EnableError error={enableError} />}
       <SessionsList
         serviceName={serviceName}
         source={source}
         status={status}
-        onRefreshStatus={refresh}
+        onRefreshStatus={refreshIfIdle}
       />
     </>
   );

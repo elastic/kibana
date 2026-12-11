@@ -116,6 +116,7 @@ export interface FleetConfigType {
     onlyAllowAgentUpgradeToKnownVersions: boolean;
     activeAgentsSoftLimit?: number;
     retrySetupOnBoot: boolean;
+    allowOtlpManagedEndpoint?: boolean;
     skipUploadPackageValidation?: boolean;
     assetVerification?: AssetVerificationMode;
     registry: {

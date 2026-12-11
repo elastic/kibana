@@ -9,9 +9,11 @@ import { errors, type DiagnosticResult } from '@elastic/elasticsearch';
 import { loggerMock } from '@kbn/logging-mocks';
 import { retryTransientEsErrors } from './retry';
 
-jest.mock('timers/promises', () => ({
-  setTimeout: jest.fn().mockResolvedValue(undefined),
-}));
+/** Settles the retries, running their backoff timers. */
+const run = async <T>(promise: Promise<T>): Promise<T> => {
+  const [result] = await Promise.all([promise, jest.runAllTimersAsync()]);
+  return result;
+};
 
 const createResponseError = (
   statusCode: number,
@@ -57,12 +59,18 @@ describe('retryTransientEsErrors', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
   });
 
   it('returns result when call succeeds on first attempt', async () => {
     const esCall = jest.fn().mockResolvedValue({ success: true });
 
-    const result = await retryTransientEsErrors(esCall, { logger });
+    const result = await run(retryTransientEsErrors(esCall, { logger }));
 
     expect(result).toEqual({ success: true });
     expect(esCall).toHaveBeenCalledTimes(1);
@@ -75,45 +83,47 @@ describe('retryTransientEsErrors', () => {
       .mockRejectedValueOnce(createEsRejectedExecutionError())
       .mockResolvedValue({ success: true });
 
-    const result = await retryTransientEsErrors(esCall, { logger });
+    const result = await run(retryTransientEsErrors(esCall, { logger }));
 
     expect(result).toEqual({ success: true });
     expect(esCall).toHaveBeenCalledTimes(2);
     expect(logger.warn).toHaveBeenCalledTimes(1);
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('Retrying Elasticsearch operation after [2s]')
-    );
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('retry 1 of 5'));
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('es_rejected_execution_exception')
     );
   });
 
-  it('retries multiple times with exponential backoff before succeeding', async () => {
-    const { setTimeout: setTimeoutMock } = jest.requireMock('timers/promises');
-
+  it('waits at least 2, 4 and 8 seconds before the first retries', async () => {
+    jest.spyOn(Math, 'random').mockReturnValue(0);
     const esCall = jest
       .fn()
       .mockRejectedValueOnce(createEsRejectedExecutionError())
       .mockRejectedValueOnce(createEsRejectedExecutionError())
       .mockRejectedValueOnce(createEsRejectedExecutionError())
       .mockResolvedValue({ success: true });
+    const callsAfter = async (ms: number) => {
+      await jest.advanceTimersByTimeAsync(ms);
+      return esCall.mock.calls.length;
+    };
 
-    const result = await retryTransientEsErrors(esCall, { logger });
+    const result = retryTransientEsErrors(esCall, { logger });
 
-    expect(result).toEqual({ success: true });
-    expect(esCall).toHaveBeenCalledTimes(4);
+    expect(await callsAfter(1_999)).toBe(1);
+    expect(await callsAfter(1)).toBe(2);
+    expect(await callsAfter(3_999)).toBe(2);
+    expect(await callsAfter(1)).toBe(3);
+    expect(await callsAfter(7_999)).toBe(3);
+    expect(await callsAfter(1)).toBe(4);
+    await expect(result).resolves.toEqual({ success: true });
     expect(logger.warn).toHaveBeenCalledTimes(3);
-
-    expect(setTimeoutMock).toHaveBeenNthCalledWith(1, 2000);
-    expect(setTimeoutMock).toHaveBeenNthCalledWith(2, 4000);
-    expect(setTimeoutMock).toHaveBeenNthCalledWith(3, 8000);
   });
 
   it('throws after exhausting max retry attempts', async () => {
     const error = createEsRejectedExecutionError();
     const esCall = jest.fn().mockRejectedValue(error);
 
-    await expect(retryTransientEsErrors(esCall, { logger })).rejects.toThrow(error);
+    await expect(run(retryTransientEsErrors(esCall, { logger }))).rejects.toThrow(error);
 
     expect(esCall).toHaveBeenCalledTimes(6);
     expect(logger.warn).toHaveBeenCalledTimes(5);
@@ -123,7 +133,7 @@ describe('retryTransientEsErrors', () => {
     const error = createNonRetryableError();
     const esCall = jest.fn().mockRejectedValue(error);
 
-    await expect(retryTransientEsErrors(esCall, { logger })).rejects.toThrow(error);
+    await expect(run(retryTransientEsErrors(esCall, { logger }))).rejects.toThrow(error);
 
     expect(esCall).toHaveBeenCalledTimes(1);
     expect(logger.warn).not.toHaveBeenCalled();
@@ -135,7 +145,7 @@ describe('retryTransientEsErrors', () => {
       .mockRejectedValueOnce(createEsRejectedExecutionError())
       .mockResolvedValue({ success: true });
 
-    const result = await retryTransientEsErrors(esCall);
+    const result = await run(retryTransientEsErrors(esCall));
 
     expect(result).toEqual({ success: true });
     expect(esCall).toHaveBeenCalledTimes(2);
