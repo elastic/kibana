@@ -347,6 +347,7 @@ export interface ObservableToSeed {
   id: string;
   typeKey: string;
   value: string;
+  description?: string;
   createdAt: string;
   /** The case the object references, when not the case of the call. */
   caseId?: string;
@@ -366,12 +367,13 @@ export const seedObservables = async ({
   owner?: string;
   space?: string;
 }): Promise<void> => {
-  const operations = observables.flatMap(({ id, typeKey, value, createdAt, caseId: ownCaseId }) => {
+  const operations = observables.flatMap((observable) => {
+    const { id, typeKey, value, description, createdAt, caseId: ownCaseId } = observable;
     const attributes: ObservablePersistedAttributes = {
       owner,
       type_key: typeKey,
       value,
-      description: null,
+      description: description ?? null,
       source_attachment_ids: [],
       created_at: createdAt,
       created_by: { username: 'elastic', full_name: null, email: null },
