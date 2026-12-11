@@ -40,6 +40,9 @@ import { useFormatters } from '../../../hooks/use_formatters';
 import { useOverviewFilters } from '../../../hooks/use_overview_filters';
 import { useOverviewPercentile, useOverviewSearchParams } from '../../../hooks/use_overview_search';
 import { useQueryParam } from '../../../hooks/use_query_param';
+import { AnnotationsControl } from '../../../annotations/annotations_control';
+import { useApplicationAnnotations } from '../../../annotations/use_application_annotations';
+import type { ApplicationAnnotations } from '../../../annotations/use_application_annotations';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import type { TimeRangeSelect } from '../../../utils/brush_time_range';
 import { SHARED_FILTER_NAMES } from '../../../utils/overview_filters_query';
@@ -59,6 +62,7 @@ import { OverviewKpis } from './components/overview_kpis';
 import { OverviewToolbar } from './components/overview_toolbar';
 import { SegmentsPanel } from './components/segments_panel';
 import { SessionsTrend } from './components/sessions_trend_chart';
+import { FrustrationTrend } from './components/frustration_trend_chart';
 import { OverviewTrends } from './components/overview_trends';
 import { TopClicksPanel } from './components/top_clicks_panel';
 import { TopPagesPanel } from './components/top_pages_panel';
@@ -163,6 +167,7 @@ function OverviewPanels({
   discoverHrefs,
   isLoading,
   onTimeRangeSelect,
+  annotations,
   sessionsTrend,
 }: {
   overview: Omit<ApplicationOverview, 'trendHistogram'>;
@@ -175,6 +180,7 @@ function OverviewPanels({
   discoverHrefs: OverviewDiscoverHrefs;
   isLoading: boolean;
   onTimeRangeSelect: TimeRangeSelect;
+  annotations: ApplicationAnnotations;
   /** A row under the trends, with a query of its own. */
   sessionsTrend: ReactNode;
 }) {
@@ -196,6 +202,8 @@ function OverviewPanels({
             discoverHrefs={discoverHrefs}
             isLoading={isLoading}
             onTimeRangeSelect={onTimeRangeSelect}
+            annotations={annotations.annotations}
+            headerActions={<AnnotationsControl annotations={annotations} />}
           >
             {sessionsTrend}
           </OverviewTrends>
@@ -380,6 +388,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
     () => usageRequestOf(searchParams, { withSegments: true }),
     [searchParams]
   );
+  const annotations = useApplicationAnnotations(serviceName);
   const overview = useApplicationData(serviceName, overviewRequest);
   const kpis = useApplicationData(serviceName, kpisRequest);
   const usage = useApplicationData(serviceName, usageRequest);
@@ -419,6 +428,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
     usage.refresh();
     entryPages.refresh();
     topErrors.refresh();
+    annotations.refresh();
   };
 
   return (
@@ -487,13 +497,20 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
           discoverHrefs={discoverHrefs}
           isLoading={overview.isLoading}
           onTimeRangeSelect={setTimeRange}
+          annotations={annotations}
           // A row of the Trends panel, so it goes with the panel when the Overview request fails; its own
           // Lens query loads and refreshes apart from that request.
           sessionsTrend={
-            <SessionsTrend
-              serviceName={serviceName}
-              lastReloadRequestTime={lastReloadRequestTime}
-            />
+            <>
+              <SessionsTrend
+                serviceName={serviceName}
+                lastReloadRequestTime={lastReloadRequestTime}
+              />
+              <FrustrationTrend
+                serviceName={serviceName}
+                lastReloadRequestTime={lastReloadRequestTime}
+              />
+            </>
           }
         />
       )}

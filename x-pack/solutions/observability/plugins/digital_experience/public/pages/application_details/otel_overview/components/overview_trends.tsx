@@ -41,6 +41,8 @@ import {
 import type { OverviewPercentile } from '../../../../../common/overview_filters';
 import type { HistogramBuckets } from '../../../../../common/types/applications';
 import type { OverviewTrendPoint } from '../../../../../common/types/overview';
+import type { ApplicationAnnotation } from '../../../../../common/annotations';
+import { AnnotationMarks } from '../../../../annotations/annotation_marks';
 import { ChartArea } from '../../../../components/chart_area';
 import { OpenInDiscoverButton } from '../../../../components/open_in_discover_button';
 import { PartialBucketsEndzones } from '../../../../components/partial_buckets_endzones';
@@ -58,6 +60,8 @@ import { formatDurationMs } from '../../../../utils/format_duration';
 import type { OverviewDiscoverHrefs } from '../hooks/use_overview_discover_hrefs';
 
 const CHART_HEIGHT = 128;
+
+const NO_ANNOTATIONS: readonly ApplicationAnnotation[] = [];
 
 const HIDDEN_AXIS_LINES = { tickLine: { visible: false }, axisLine: { visible: false } };
 
@@ -151,6 +155,7 @@ function TrendChart({
   chartType,
   xDomain,
   onTimeRangeSelect,
+  annotations,
 }: {
   points: OverviewTrendPoint[];
   metric: 'pageLoads' | 'loadTimePercentileMs';
@@ -160,6 +165,7 @@ function TrendChart({
   chartType: TrendChartType;
   xDomain: TimeChartXDomain | undefined;
   onTimeRangeSelect: TimeRangeSelect;
+  annotations: readonly ApplicationAnnotation[];
 }) {
   const baseTheme = useElasticChartsTheme();
   const { formatDate, timeZone } = useFormatters();
@@ -187,6 +193,7 @@ function TrendChart({
       />
       <Tooltip headerFormatter={({ value }) => formatDate(value)} />
       <PartialBucketsEndzones xDomain={xDomain} />
+      <AnnotationMarks annotations={annotations} />
       <Axis id="time" position={Position.Bottom} style={HIDDEN_AXIS_LINES} />
       <Axis
         id={`${metric}Axis`}
@@ -301,6 +308,8 @@ export function OverviewTrends({
   discoverHrefs,
   isLoading,
   onTimeRangeSelect,
+  annotations = NO_ANNOTATIONS,
+  headerActions,
   children,
 }: {
   points: OverviewTrendPoint[];
@@ -317,6 +326,10 @@ export function OverviewTrends({
   discoverHrefs: OverviewDiscoverHrefs;
   isLoading: boolean;
   onTimeRangeSelect: TimeRangeSelect;
+  /** Drawn as markers on both charts. */
+  annotations?: readonly ApplicationAnnotation[];
+  /** Controls in the header of the panel, e.g. the button of the annotations. */
+  headerActions?: ReactNode;
   /** More rows under the load time, e.g. a chart with a query of its own. */
   children?: ReactNode;
 }) {
@@ -340,7 +353,7 @@ export function OverviewTrends({
     hasBars: chartType === 'bar',
   });
 
-  const chartProps = { points, chartType, xDomain, onTimeRangeSelect };
+  const chartProps = { points, chartType, xDomain, onTimeRangeSelect, annotations };
 
   return (
     <EuiPanel
@@ -379,6 +392,7 @@ export function OverviewTrends({
             })}
           />
         </EuiFlexItem>
+        {headerActions && <EuiFlexItem grow={false}>{headerActions}</EuiFlexItem>}
         <EuiFlexItem grow={false}>
           <EuiButtonGroup
             data-test-subj="digitalExperienceOverviewTrendChartType"
