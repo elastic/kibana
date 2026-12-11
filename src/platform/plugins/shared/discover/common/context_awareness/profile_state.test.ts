@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { omit } from 'lodash';
 import { TEST_PROFILE_STATE_DEF } from '../../public/context_awareness/__mocks__/profile_state';
 import { DiscoverTabType } from '@kbn/discover-session-constants';
 import { METRICS_GRID_SETTINGS_DEFAULTS, METRICS_GRID_SORT_DEFAULTS } from '@kbn/discover-utils';
@@ -20,15 +19,22 @@ import {
 import { METRICS_STATE_DEF } from './profile_state_definitions/metrics_grid_profile_state';
 import { METRICS_GRID_SAVED_STATE_TRANSFORM } from './profile_state_transforms/metrics_grid_saved_state_transform';
 
-// `showExemplars` lives in the URL and tab state only, so it is neither saved nor restored.
 const createMetricsSettings = (dimensions: string[]) => ({
-  ...omit(METRICS_GRID_SETTINGS_DEFAULTS, 'showExemplars'),
+  counterAggregation: METRICS_GRID_SETTINGS_DEFAULTS.counterAggregation,
+  gaugeAggregation: METRICS_GRID_SETTINGS_DEFAULTS.gaugeAggregation,
+  histogramPercentile: METRICS_GRID_SETTINGS_DEFAULTS.histogramPercentile,
+  histogramVisualization: METRICS_GRID_SETTINGS_DEFAULTS.histogramVisualization,
+  searchTerm: METRICS_GRID_SETTINGS_DEFAULTS.searchTerm,
   ...METRICS_GRID_SORT_DEFAULTS,
   dimensions,
 });
 
 const createSavedMetricsSettings = (dimensions: string[]) => ({
-  ...omit(METRICS_GRID_SETTINGS_DEFAULTS, 'showExemplars'),
+  counterAggregation: METRICS_GRID_SETTINGS_DEFAULTS.counterAggregation,
+  gaugeAggregation: METRICS_GRID_SETTINGS_DEFAULTS.gaugeAggregation,
+  histogramPercentile: METRICS_GRID_SETTINGS_DEFAULTS.histogramPercentile,
+  histogramVisualization: METRICS_GRID_SETTINGS_DEFAULTS.histogramVisualization,
+  searchTerm: METRICS_GRID_SETTINGS_DEFAULTS.searchTerm,
   gridSortField: METRICS_GRID_SORT_DEFAULTS.sortField,
   gridSortDirection: METRICS_GRID_SORT_DEFAULTS.sortDirection,
   dimensions,
