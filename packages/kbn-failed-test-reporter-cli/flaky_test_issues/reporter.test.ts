@@ -75,6 +75,7 @@ const createGithubApi = (issues: GithubIssue[] = []) => {
       async (_number: number, _changes: { body: string; state?: GithubIssue['state'] }) => {}
     ),
     editIssueBodyAndEnsureOpen: jest.fn(async (_number: number, _body: string) => {}),
+    addIssueLabels: jest.fn(async (_number: number, _labels: string[]) => {}),
     closeAsDuplicate: jest.fn(async (_number: number, _duplicateOf: number) => {}),
   };
   return api as typeof api & GithubApi;
@@ -155,6 +156,7 @@ const expectNoWrites = (github: ReturnType<typeof createGithubApi>) => {
   expect(github.addIssueComment).not.toHaveBeenCalled();
   expect(github.editIssue).not.toHaveBeenCalled();
   expect(github.editIssueBodyAndEnsureOpen).not.toHaveBeenCalled();
+  expect(github.addIssueLabels).not.toHaveBeenCalled();
   expect(github.closeAsDuplicate).not.toHaveBeenCalled();
 };
 
@@ -201,7 +203,8 @@ describe('reportFlakySuiteIssues', () => {
       expect(title).toBe('Flaky Scout UI suite: Default status alert');
       expect(body).toContain('Possibly related: #7.');
       expect(readFlakySuiteIssueMetadata(body)?.['suite.filePath']).toBe(SUITE_PATH);
-      expect(labels).toEqual(['failed-test']);
+      // 49 failed builds on `main`
+      expect(labels).toEqual(['failed-test', 'impact:high']);
       expect(summary.counts.created).toBe(1);
       expect(summary.actions).toEqual([
         {
@@ -1034,7 +1037,8 @@ describe('reportFlakySuiteIssues', () => {
         new RegExp(
           '^2 tests now flaky on `main`:\\n\\n' +
             '- `Default status alert creates default alert, triggers on down status, and recovers`: 10% of builds \\(49 / 509\\), last failed \\[9 Sep\\]\\(.*\\)\\n' +
-            '- `another describe does b`: 10% of builds \\(49 / 509\\), last failed \\[9 Sep\\]\\(.*\\)$'
+            '- `another describe does b`: 10% of builds \\(49 / 509\\), last failed \\[9 Sep\\]\\(.*\\)\\n\\n' +
+            'Labelled `impact:high`: .*$'
         )
       );
       expect(
@@ -1077,6 +1081,82 @@ describe('reportFlakySuiteIssues', () => {
         error: '422 Validation Failed',
         issue: { number: 42 },
       });
+    });
+  });
+
+  describe('high impact suites', () => {
+    /** Fails too few builds of `main` to be high impact, unlike the fixture's 49. */
+    const calmTest = () =>
+      flakyTest({
+        byBranch: [{ ...flakyTest().byBranch[0], failedBuilds: 12, buildFailRate: 12 / 509 }],
+      });
+    // two days before the report: no comment is due yet
+    const filedAt = new Date('2026-09-07T10:00:00.000Z');
+    /** A suite issue filed while the suite was not high impact. */
+    const calmIssue = () => {
+      const report = flakyReport([calmTest()]);
+      const [suite] = groupIntoSuites(report.flaky);
+      return githubIssue({
+        number: 42,
+        title: 'Flaky Scout UI suite: Default status alert',
+        body: renderFlakySuiteIssueBody(suite, { report: { ...report, generatedAt: filedAt } }),
+      });
+    };
+
+    it('files the issue of a suite that is not high impact without the label', async () => {
+      const github = createGithubApi();
+
+      await run(github, { report: flakyReport([calmTest()]) });
+
+      const [, body, labels] = github.createIssue.mock.calls[0];
+      expect(labels).toEqual(['failed-test']);
+      expect(readFlakySuiteIssueMetadata(body)?.['report.highImpactAt']).toBeUndefined();
+    });
+
+    it('labels the issue of a suite that became high impact, and says why in a comment even when none is due', async () => {
+      const github = createGithubApi([calmIssue()]);
+
+      const summary = await run(github, { report: flakyReport([flakyTest()]) });
+
+      expect(github.addIssueLabels).toHaveBeenCalledWith(42, ['impact:high']);
+      expect(github.addIssueComment).toHaveBeenCalledWith(
+        42,
+        expect.stringMatching(/^Still flaky on `main`:\n\n- .*\n\nLabelled `impact:high`: /)
+      );
+      const [[, { body }]] = github.editIssue.mock.calls;
+      expect(readFlakySuiteIssueMetadata(body)).toMatchObject({
+        'report.highImpactAt': GENERATED_AT.toISOString(),
+        'report.commentedAt': GENERATED_AT.toISOString(),
+      });
+      // a failed edit leaves the label unrecorded, and the next run adds it again
+      expect(github.addIssueLabels.mock.invocationCallOrder[0]).toBeLessThan(
+        github.editIssue.mock.invocationCallOrder[0]
+      );
+      expect(summary.actions[0]).toMatchObject({ action: 'updated', commented: true });
+    });
+
+    it('adds the label once, so it stays off an issue it was removed from', async () => {
+      // filed as high impact: the report that labelled it is on record
+      const github = createGithubApi([suiteIssue(42, {}, filedAt)]);
+
+      await run(github, { report: flakyReport([flakyTest()]) });
+
+      expect(github.addIssueLabels).not.toHaveBeenCalled();
+      expect(github.addIssueComment).not.toHaveBeenCalled();
+      const [[, { body }]] = github.editIssue.mock.calls;
+      expect(readFlakySuiteIssueMetadata(body)?.['report.highImpactAt']).toBe(
+        filedAt.toISOString()
+      );
+    });
+
+    it('leaves the issue of a suite that is not high impact unlabelled', async () => {
+      const github = createGithubApi([calmIssue()]);
+
+      await run(github, { report: flakyReport([calmTest()]) });
+
+      expect(github.editIssue).toHaveBeenCalledTimes(1);
+      expect(github.addIssueLabels).not.toHaveBeenCalled();
+      expect(github.addIssueComment).not.toHaveBeenCalled();
     });
   });
 

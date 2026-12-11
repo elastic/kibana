@@ -44,6 +44,7 @@ import {
   listReplacedIssues,
   withPreviouslyTracked,
 } from './replace_per_test_issues';
+import { HIGH_IMPACT_LABEL, highImpactNote, isHighImpact } from './impact';
 import { isPullRequestRef } from './markdown';
 import { isSkippedTest, skippedBranches } from './skipped';
 import { groupIntoSuites, type FlakySuite } from './suites';
@@ -620,8 +621,12 @@ export const reportFlakySuiteIssues = async (
         .filter((number) => !previousNumbers.includes(number)),
       previousIssues,
     });
+    const labels = [
+      ...issueLabels(suite, githubRepo),
+      ...(isHighImpact(suite) ? [HIGH_IMPACT_LABEL] : []),
+    ];
     try {
-      const created = await github.createIssue(title, body, issueLabels(suite, githubRepo));
+      const created = await github.createIssue(title, body, labels);
       log.info(
         `created #${created.number} ${created.html_url}: ${describeSuite(suite)}` +
           (previousNumbers.length > 0
@@ -654,6 +659,10 @@ export const reportFlakySuiteIssues = async (
    * per-test issues of the suites refreshed join the body's "Previously tracked in" line, and the
    * comment names them, posted for them even when none is due. They are closed last, in favor of
    * the issue as now open: one left open by a comment that failed is named by the next run.
+   *
+   * A suite found high impact for the first time gets the label, and a comment saying why even
+   * when none is due, as a label alone notifies nobody. The label goes first: if the edit that
+   * records it then fails, the next run adds it again, which changes nothing.
    */
   const update = async (
     suite: FlakySuite,
@@ -665,26 +674,31 @@ export const reportFlakySuiteIssues = async (
       members.forEach((member) => record(action(suiteRef(member))));
     const replacing = members.map((member) => issuesOf(perTestIssuesOf(member)));
     const replaced = distinctIssues(replacing.flat()).map(({ number }) => number);
-    const comment = due || replaced.length > 0;
+    const label = isHighImpact(suite) && !previous['report.highImpactAt'];
+    const comment = due || replaced.length > 0 || label;
     const body = refreshFlakySuiteIssueMetadata(listReplacedIssues(issue.body, replaced), suite, {
       report,
       previous,
       comment,
     });
     try {
+      if (label) {
+        await github.addIssueLabels(issue.number, [HIGH_IMPACT_LABEL]);
+      }
       await github.editIssue(issue.number, { body, ...(reopen ? { state: 'open' } : {}) });
       if (comment) {
+        const text = withPreviouslyTracked(
+          renderFlakySuiteIssueComment(suite, { report, reopened: reopen, previous }),
+          replaced
+        );
         await github.addIssueComment(
           issue.number,
-          withPreviouslyTracked(
-            renderFlakySuiteIssueComment(suite, { report, reopened: reopen, previous }),
-            replaced
-          )
+          label ? `${text}\n\n${highImpactNote(report)}` : text
         );
       }
       log.info(
-        `${reopen ? 'reopened' : 'updated'} #${issue.number}${comment ? ' with a comment' : ''}: ` +
-          describeSuite(suite)
+        `${reopen ? 'reopened' : 'updated'} #${issue.number}${comment ? ' with a comment' : ''}` +
+          `${label ? `, labelled ${HIGH_IMPACT_LABEL}` : ''}: ${describeSuite(suite)}`
       );
       for (const [position, member] of members.entries()) {
         record({
