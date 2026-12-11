@@ -229,6 +229,19 @@ The `alerting_v2:alert_actions_cleanup` task runs daily and deletes the dispatch
 
 Deleted docs only free disk space once their segments merge.
 
+### Alert deletion
+
+The `alerting_v2:alert_deletion` task deletes whole alerts in one space: every `.rule-events` doc with the alert's `alert.id` and every `.alert-actions` doc with its `alert_id`. An alert is selected by its latest `alert.status` (`internal` source only):
+
+- `pending`, `active` or `recovering`, with its first event older than the active threshold
+- `inactive`, with its last event older than the inactive threshold
+
+The task pages through alerts in the space 500 at a time, then runs a delete-by-query throttled to 1,000 docs/s for each page: `.alert-actions` first, then `.rule-events`. It waits for each delete-by-query before moving on. Each run works for about a minute, then saves its place in task state and runs again, so a large cleanup spans several runs. Only one cleanup runs per space at a time.
+
+Each run sets `kibana.task.data.alert_deletion` (`space_id`, `mode`, `status`, `alerts_deleted`, `started_at`) on its event log doc. `status` is `in_progress`, `completed` or `failed`. A finished or failed cleanup writes one audit event (`alerting_v2_alert_delete`). Transient Elasticsearch errors don't fail a cleanup: it keeps its progress and resumes a minute later, and a delete-by-query task that disappears (for example after a node restart) is started again. A cleanup that hasn't finished after a day fails. On failure the delete-by-query is cancelled, alerts already deleted stay deleted, and `alerts_deleted` counts only completed pages.
+
+`.alert-actions` docs without an `alert_id` (series-level actions) are not deleted.
+
 ## Related server code
 
 | Area | Role |
