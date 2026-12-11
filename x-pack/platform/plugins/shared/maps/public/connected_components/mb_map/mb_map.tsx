@@ -52,6 +52,11 @@ import { MAKI_ICONS } from '../../classes/styles/vector/maki_icons';
 import { KeydownScrollZoom } from './keydown_scroll_zoom/keydown_scroll_zoom';
 import { transformRequest } from './transform_request';
 import { boundsToExtent } from '../../classes/util/maplibre_utils';
+import {
+  getMapInitErrorMessage,
+  getWebGlUnavailableMessage,
+  isWebGl2Available,
+} from './map_init_error';
 
 function getMapExtentState(mapApi: MapApi): MapExtentState {
   const zoom = mapApi.getZoom();
@@ -238,11 +243,17 @@ export class MbMap extends Component<Props> {
       return;
     }
 
+    // maplibre does not throw when WebGL is unavailable, the map would silently never load
+    if (!isWebGl2Available()) {
+      this.props.setMapInitError(getWebGlUnavailableMessage());
+      return;
+    }
+
     let mbMap: MapApi;
     try {
       mbMap = await this._createMbMapInstance(initialView);
     } catch (error) {
-      this.props.setMapInitError(error.message);
+      this.props.setMapInitError(getMapInitErrorMessage(error));
       return;
     }
 
