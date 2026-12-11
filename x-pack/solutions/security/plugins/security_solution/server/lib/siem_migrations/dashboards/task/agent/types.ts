@@ -19,6 +19,7 @@ import type { ChatModel } from '../../../common/task/util/actions_client_chat';
 import type { migrateDashboardConfigSchema, migrateDashboardState } from './state';
 import type { DashboardMigrationTelemetryClient } from '../dashboard_migrations_telemetry_client';
 import type { EnrichedMigrationResources } from '../../../common/task/util/enrich_lookup_resources';
+import type { MigrationDashboardPanel } from './sub_graphs/translate_panel/nodes/translation_result/panel_builders';
 
 export type MigrateDashboardState = typeof migrateDashboardState.State;
 export type MigrateDashboardConfigSchema = (typeof migrateDashboardConfigSchema)['State'];
@@ -62,8 +63,8 @@ export interface TranslatedPanel {
   index: number;
   /* The panel title */
   title: string;
-  /* The visualization json */
-  data: object;
+  /* The dashboard panel in the Lens / markdown API format */
+  data: MigrationDashboardPanel;
   /* The individual panel translation result */
   translation_result?: MigrationTranslationResult;
   /* Any comments generated during the panel translation */

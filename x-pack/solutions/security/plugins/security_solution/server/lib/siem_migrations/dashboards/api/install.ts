@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import type { IKibanaResponse, Logger } from '@kbn/core/server';
+import type { IKibanaResponse, Logger, StartServicesAccessor } from '@kbn/core/server';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { SIEM_DASHBOARD_MIGRATION_INSTALL_PATH } from '../../../../../common/siem_migrations/dashboards/constants';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
+import type { StartPlugins } from '../../../../plugin';
 import type { InstallMigrationDashboardsResponse } from '../../../../../common/siem_migrations/model/api/dashboards/dashboard_migration.gen';
 import {
   InstallMigrationDashboardsRequestBody,
@@ -22,7 +23,8 @@ import { installTranslated } from './util/installation';
 
 export const registerSiemDashboardMigrationsInstallRoute = (
   router: SecuritySolutionPluginRouter,
-  logger: Logger
+  logger: Logger,
+  getStartServices: StartServicesAccessor<StartPlugins>
 ) => {
   router.versioned
     .post({
@@ -59,7 +61,6 @@ export const registerSiemDashboardMigrationsInstallRoute = (
 
               const securitySolutionContext = ctx.securitySolution;
               const savedObjectsClient = ctx.core.savedObjects.client;
-              const spaceId = ctx.securitySolution.getSpaceId();
 
               await siemMigrationAuditLogger.logInstallDashboards({ ids, migrationId });
 
@@ -68,7 +69,8 @@ export const registerSiemDashboardMigrationsInstallRoute = (
                 ids,
                 securitySolutionContext,
                 savedObjectsClient,
-                spaceId,
+                request: req,
+                getStartServices,
               });
 
               return res.ok({ body: { installed } });

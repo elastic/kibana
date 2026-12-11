@@ -5,8 +5,10 @@
  * 2.0.
  */
 import type { Logger } from '@kbn/logging';
+import type { StartServicesAccessor } from '@kbn/core/server';
 import type { ConfigType } from '../../../../config';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
+import type { StartPlugins } from '../../../../plugin';
 import { registerSiemDashboardMigrationsCreateRoute } from './create';
 import { registerSiemDashboardMigrationsCreateDashboardsRoute } from './dashboards/create';
 import { registerSiemDashboardMigrationsStatsRoute } from './stats';
@@ -27,7 +29,8 @@ import { registerSiemDashboardMigrationsDeleteRoute } from './delete';
 export const registerSiemDashboardMigrationsRoutes = (
   router: SecuritySolutionPluginRouter,
   config: ConfigType,
-  logger: Logger
+  logger: Logger,
+  getStartServices: StartServicesAccessor<StartPlugins>
 ) => {
   // ===== Dashboard Migrations ======
   registerSiemDashboardMigrationsCreateRoute(router, logger);
@@ -45,7 +48,7 @@ export const registerSiemDashboardMigrationsRoutes = (
   registerSiemDashboardMigrationsResourceUpsertRoute(router, logger);
 
   // ===== Install ======
-  registerSiemDashboardMigrationsInstallRoute(router, logger);
+  registerSiemDashboardMigrationsInstallRoute(router, logger, getStartServices);
 
   // ===== Stats ========
   registerSiemDashboardMigrationsStatsRoute(router, logger);
