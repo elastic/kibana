@@ -173,6 +173,7 @@ const setup = () => {
     esClient: {
       indices: {
         resolveIndex: jest.fn().mockResolvedValue({ indices: [], aliases: [], data_streams: [] }),
+        refresh: jest.fn().mockResolvedValue({ _shards: { total: 1, successful: 1, failed: 0 } }),
       },
     } as unknown as ElasticsearchClient,
     dataViewsService: {
