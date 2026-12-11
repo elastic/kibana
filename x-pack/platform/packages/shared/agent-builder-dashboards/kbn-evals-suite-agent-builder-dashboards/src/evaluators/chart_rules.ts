@@ -112,7 +112,10 @@ const computesPercentAsHundreds = (queries: string[], column: string): boolean =
     /\b100(\.0*)?\s*\*|\*\s*100(\.0*)?\b/.test(getAssignedExpression(query, column) ?? '')
   );
 
-/** Result columns a `STATS … BY` groups by: the assigned name, else the expression text. */
+/**
+ * Columns any `STATS … BY` of the query groups by: the assigned name, else the expression text.
+ * It reads every `STATS`, not only the last one.
+ */
 const getGroupByColumns = (query: string): string[] =>
   Array.from(getQuerySummary(query).grouping ?? [], ({ field }) => field);
 
@@ -229,6 +232,8 @@ export const CHART_RULES: Record<ChartRuleId, DashboardRule<ChartRuleId>> = {
       if (decorated.length === 0) {
         return undefined;
       }
+      // Fields an earlier `STATS` groups by are harmless here: a later `STATS` drops them unless
+      // it groups by them again, so they name no column a decoration could sit on.
       const groupedBy = new Set(getPanelQueries(panel).flatMap(getGroupByColumns));
       const grouped = decorated.find(({ name }) => groupedBy.has(name));
       if (grouped) {
