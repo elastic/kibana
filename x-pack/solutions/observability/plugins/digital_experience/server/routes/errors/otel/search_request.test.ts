@@ -5,12 +5,18 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { NO_STACKTRACE, NO_TYPE, errorsSearch } from './search_request';
 
 /** The runtime field of the page filter, which reads the route of a page and then its URL. */
 const PAGE_FIELD = 'digital_experience_filter_pageUrl';
 
-const PARAMS = { serviceName: 'shop', start: 1000, end: 2000 };
+const PARAMS = {
+  indices: LOCAL_INDICES,
+  serviceName: 'shop',
+  start: 1000,
+  end: 2000,
+};
 
 describe('errorsSearch', () => {
   it('searches the exceptions of the application in the local OTel logs', () => {

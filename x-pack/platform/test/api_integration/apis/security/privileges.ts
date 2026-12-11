@@ -425,6 +425,7 @@ export default function ({ getService }: FtrProviderContext) {
         'minimal_read',
         'manage_sessions',
         'url_create',
+        'manage_remote_clusters',
       ],
       discover: [
         'all',

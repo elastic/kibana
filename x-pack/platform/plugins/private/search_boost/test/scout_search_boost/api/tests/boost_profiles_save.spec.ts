@@ -37,8 +37,9 @@ const indicesSettings = {
 
 const dataStreamsSettings = {
   type: 'data_streams',
-  recent: { min_boost: 1, max_boost: 2, max_age: '1d' },
-  standard: { min_boost: 1, max_boost: 1.5, max_age: '7d' },
+  // A VectorDB project limits data stream boosts to exactly 1.
+  recent: { min_boost: 1, max_boost: 1, max_age: '1d' },
+  standard: { min_boost: 1, max_boost: 1, max_age: '7d' },
   background: { min_boost: 1, max_boost: 1 },
 } as const;
 
@@ -171,7 +172,7 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
     expect(response).toHaveStatusCode(400);
     const causes =
       (response.body as { attributes?: { causes?: string[] } }).attributes?.causes ?? [];
-    expect(causes.join('\n')).toContain('is not within valid range');
+    expect(causes.join('\n')).toMatch(/must be <= the boost upper limit|is not within valid range/);
   });
 
   apiTest('rejects an edit of a profile that does not exist', async ({ apiClient }) => {

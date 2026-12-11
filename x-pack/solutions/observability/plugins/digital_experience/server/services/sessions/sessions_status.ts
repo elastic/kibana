@@ -24,6 +24,7 @@ import {
 import {
   BROWSER_SESSIONS_PLATFORM,
   MOBILE_SESSIONS_PLATFORM,
+  sessionsWaitSecondsOf,
   type SessionsPlatform,
 } from './sessions_platforms';
 import type { SessionsTaskState } from './sessions_task';
@@ -154,7 +155,7 @@ export const getSessionsStatus = async ({
   const lagging =
     !rebuilding &&
     lagSeconds !== null &&
-    lagSeconds > sessionsLagThresholdSeconds(settings.frequency);
+    lagSeconds > sessionsLagThresholdSeconds(settings.frequency, sessionsWaitSecondsOf(platform));
 
   return {
     ...shared,

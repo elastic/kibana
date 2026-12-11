@@ -7,12 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type {
-  DiscoverContextAppLocator,
-  DiscoverContextAppLocatorParams,
-} from '../services/locator';
+/** Feature flag that gates every part of the exemplars feature. */
+export const EXEMPLARS_FEATURE_FLAG = 'observability.metricsExemplarsEnabled';
 
-export const replaceContextLocation = (
-  contextLocator: DiscoverContextAppLocator,
-  params: DiscoverContextAppLocatorParams
-) => contextLocator.navigate(params, { replace: true });
+/** Id that exemplars overlay is registered and referenced under. */
+export const EXEMPLARS_OVERLAY_PROVIDER_ID = 'metricsExemplars.exemplars';

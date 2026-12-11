@@ -263,10 +263,14 @@ describe('getSessionsStatus', () => {
       expect((await statusOf({ ...healthyState, checkpoint: secondsAgo(-30) })).lagSeconds).toBe(0);
     });
 
-    it('lags past three missed runs and the sync delay, and at least five minutes', async () => {
-      // A 1m frequency lags past 300s.
-      expect((await statusOf({ ...healthyState, checkpoint: secondsAgo(300) })).health).toBe(
+    it('lags past three missed runs and the ingest watermark, and at least five minutes', async () => {
+      // A 1m frequency lags past 3 * 60 + 180 = 360s: the browser task waits up to 3 minutes for a
+      // lagging pipeline.
+      expect((await statusOf({ ...healthyState, checkpoint: secondsAgo(360) })).health).toBe(
         'healthy'
+      );
+      expect((await statusOf({ ...healthyState, checkpoint: secondsAgo(361) })).health).toBe(
+        'lagging'
       );
       const status = await statusOf({ ...healthyState, checkpoint: secondsAgo(15 * 60) });
       expect(status).toEqual(
@@ -278,13 +282,13 @@ describe('getSessionsStatus', () => {
     });
 
     it('allows more lag for a longer frequency', async () => {
-      // A 5m frequency lags past 3 * 300 + 60 = 960s.
+      // A 5m frequency lags past 3 * 300 + 180 = 1080s.
       expect(
-        (await statusOf({ ...healthyState, checkpoint: secondsAgo(900) }, { frequency: '5m' }))
+        (await statusOf({ ...healthyState, checkpoint: secondsAgo(1080) }, { frequency: '5m' }))
           .health
       ).toBe('healthy');
       expect(
-        (await statusOf({ ...healthyState, checkpoint: secondsAgo(961) }, { frequency: '5m' }))
+        (await statusOf({ ...healthyState, checkpoint: secondsAgo(1081) }, { frequency: '5m' }))
           .health
       ).toBe('lagging');
     });

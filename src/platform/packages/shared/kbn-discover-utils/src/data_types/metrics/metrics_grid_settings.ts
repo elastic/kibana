@@ -80,6 +80,7 @@ export interface MetricsGridSettings extends SerializableRecord {
   gaugeAggregation: SimpleAggregation;
   histogramPercentile: HistogramPercentile;
   histogramVisualization: HistogramVisualization;
+  showExemplars: boolean;
   dimensions: string[];
   searchTerm: string;
 }
@@ -89,6 +90,7 @@ export const METRICS_GRID_SETTINGS_DEFAULTS: MetricsGridSettings = {
   gaugeAggregation: FunctionNames.AVG,
   histogramPercentile: 'p95',
   histogramVisualization: 'lnsHeatmap',
+  showExemplars: false,
   dimensions: [],
   searchTerm: '',
 };

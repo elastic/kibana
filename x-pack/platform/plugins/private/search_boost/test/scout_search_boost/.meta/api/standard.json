@@ -1,5 +1,5 @@
 {
-  "sha1": "85abf35951d18b5cc7dfe386838525cf316f917b",
+  "sha1": "76c4f9acbf8e6cb40e2f7159eaea13606c77edc7",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -117,8 +117,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 64,
-        "column": 12
+        "line": 62,
+        "column": 7
       }
     },
     {
@@ -130,7 +130,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 109,
+        "line": 108,
         "column": 27
       }
     },
@@ -143,7 +143,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 131,
+        "line": 130,
         "column": 23
       }
     },
@@ -156,7 +156,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 170,
+        "line": 169,
         "column": 21
       }
     },
@@ -169,7 +169,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 188,
+        "line": 187,
         "column": 52
       }
     },
@@ -182,7 +182,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 201,
+        "line": 200,
         "column": 5
       }
     },
@@ -195,7 +195,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 222,
+        "line": 221,
         "column": 27
       }
     },
@@ -208,7 +208,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 222,
+        "line": 221,
         "column": 27
       }
     },
@@ -221,7 +221,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 63,
+        "line": 62,
         "column": 21
       }
     },
@@ -234,8 +234,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 87,
-        "column": 67
+        "line": 86,
+        "column": 47
       }
     },
     {
@@ -247,7 +247,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 109,
+        "line": 107,
         "column": 18
       }
     },
@@ -260,7 +260,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 124,
+        "line": 122,
         "column": 32
       }
     },
@@ -273,8 +273,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 144,
-        "column": 12
+        "line": 140,
+        "column": 27
       }
     },
     {
@@ -286,8 +286,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 160,
-        "column": 21
+        "line": 156,
+        "column": 16
       }
     },
     {
@@ -299,8 +299,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 170,
-        "column": 8
+        "line": 166,
+        "column": 27
       }
     },
     {
@@ -312,8 +312,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 188,
-        "column": 12
+        "line": 183,
+        "column": 7
       }
     },
     {

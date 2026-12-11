@@ -26,9 +26,11 @@ import {
 import { MobileOnboardingPrompt } from '../../../components/mobile_onboarding_prompt';
 import { MobileUnreadableDataPrompt } from '../../../components/mobile_unreadable_data_prompt';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
+import { useEnvironment } from '../../../hooks/use_environment';
+import { useDateRange } from '../../../hooks/use_date_range';
 import { useFormatters, type Formatters } from '../../../hooks/use_formatters';
 import { useQueryParam } from '../../../hooks/use_query_param';
-import { useDateRange } from '../../../hooks/use_date_range';
+import { CreateAlertIconButton } from '../../alerts/create_alert_icon_button';
 import {
   COMPARE_LABEL,
   MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION,
@@ -262,7 +264,9 @@ export function MobileOverview({
   };
   const formatters = useFormatters();
   const { formatNumber } = formatters;
+  const { environment } = useEnvironment();
   // In the URL, so a reload or a shared link keeps them; the toolbar sets the OS and release.
+  const { value: osName } = useQueryParam('osName');
   const { value: release, setValue: setRelease } = useQueryParam('release');
   const { value: compare, setValue: setCompare } = useQueryParam('compare');
   const isComparing = compare === 'true';
@@ -367,6 +371,21 @@ export function MobileOverview({
                     {...panel}
                     tooltip={
                       typeof tooltip === 'string' ? tooltip : tooltip(currentKpis, isComparing)
+                    }
+                    alertAction={
+                      kpi === 'crashFreeSessions' || kpi === 'crashRate' ? (
+                        <CreateAlertIconButton
+                          prefill={{
+                            serviceName,
+                            isMobile: true,
+                            templateId: 'mobile_crash_free_sessions',
+                            environment,
+                            osName,
+                            release,
+                          }}
+                          data-test-subj={`${panel['data-test-subj']}CreateAlert`}
+                        />
+                      ) : undefined
                     }
                     value={currentKpis?.[kpi]}
                     formatValue={formatValue?.(formatters) ?? formatNumber}

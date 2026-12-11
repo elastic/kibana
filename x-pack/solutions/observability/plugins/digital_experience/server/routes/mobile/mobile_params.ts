@@ -18,6 +18,7 @@ import {
   timeRangeShape,
   timeZoneShape,
 } from '../params';
+import type { MobileSummaryIndices } from '../../lib/mobile/summary_queries';
 
 /** The mobile application page's time range and filters. */
 export const mobileFiltersShape = () => ({
@@ -45,6 +46,8 @@ export const mobileSeriesParams = () =>
 /** Validated search inputs shared by mobile time-series handlers. */
 export interface MobileSeriesSearch {
   esClient: TracedElasticsearchClient;
+  /** The mobile summaries the series reads, remote clusters' included. */
+  indices: MobileSummaryIndices;
   filters: MobilePanelFilters;
   start: number;
   end: number;

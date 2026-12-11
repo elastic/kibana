@@ -1,5 +1,5 @@
 {
-  "sha1": "c9febb93bfcb515d4423475d8f7cdf5d1db92f9c",
+  "sha1": "33eddecf36ca65480a77c3f312472acd68e5a634",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -41,6 +41,58 @@
         "file": "src/platform/plugins/shared/dashboard/test/scout_search_sessions/ui/parallel_tests/dashboard_privilege_gating.spec.ts",
         "line": 107,
         "column": 42
+      }
+    },
+    {
+      "id": "79521174502ad00-a532b59a82f0096",
+      "title": "Dashboard replay cache replays panels and controls when coming back",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout_search_sessions/ui/parallel_tests/dashboard_replay_cache.spec.ts",
+        "line": 39,
+        "column": 27
+      }
+    },
+    {
+      "id": "79521174502ad00-71183805792e9de",
+      "title": "Dashboard replay cache replays the session started by Refresh",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout_search_sessions/ui/parallel_tests/dashboard_replay_cache.spec.ts",
+        "line": 47,
+        "column": 46
+      }
+    },
+    {
+      "id": "79521174502ad00-a3157cbb4bbd115",
+      "title": "Dashboard replay cache replays the session started by a time range change",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout_search_sessions/ui/parallel_tests/dashboard_replay_cache.spec.ts",
+        "line": 58,
+        "column": 18
+      }
+    },
+    {
+      "id": "79521174502ad00-9a84de173533402",
+      "title": "Dashboard replay cache fetches again after the pinned filters change, then replays",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout_search_sessions/ui/parallel_tests/dashboard_replay_cache.spec.ts",
+        "line": 59,
+        "column": 50
       }
     },
     {

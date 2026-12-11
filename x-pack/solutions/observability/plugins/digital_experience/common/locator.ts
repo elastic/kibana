@@ -119,6 +119,13 @@ const pathOf = ({ serviceName, tab, report }: DigitalExperienceLocatorParams): s
     : `${application}/${tab}`;
 };
 
+/** Relative `/app/...` path of a Digital Experience location, matching `DigitalExperienceLocatorDefinition`. */
+export const buildDigitalExperienceAppPath = (params: DigitalExperienceLocatorParams): string => {
+  const search = qs.stringify(pickLocatorQuery(params));
+  const path = search ? `${pathOf(params)}?${search}` : pathOf(params);
+  return `/app/${DIGITAL_EXPERIENCE_FEATURE_ID}${path}`;
+};
+
 export class DigitalExperienceLocatorDefinition implements LocatorDefinition<DigitalExperienceLocatorParams> {
   public readonly id = DIGITAL_EXPERIENCE_LOCATOR_ID;
 

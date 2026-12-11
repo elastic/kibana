@@ -5,13 +5,17 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  EuiButtonEmpty,
+  EuiContextMenuItem,
+  EuiContextMenuPanel,
   EuiFlexGroup,
   EuiFlexItem,
   EuiHorizontalRule,
   EuiIconTip,
   EuiPanel,
+  EuiPopover,
   EuiSpacer,
   EuiStat,
   EuiTitle,
@@ -19,8 +23,12 @@ import {
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { getCoreVitalsComponent } from '@kbn/observability-plugin/public';
+import type { OverviewFilters } from '../../../../../common/overview_filters';
+import { ALERT_WEB_VITALS, type AlertWebVital } from '../../../../../common/types/alerts';
 import type { DurationVital, WebVitals } from '../../../../../common/types/applications';
+import { CREATE_ALERT_LABEL } from '../../../../labels';
 import { formatDurationMs } from '../../../../utils/format_duration';
+import { useCreateAlert } from '../../../alerts/create_alert_context';
 import { toUxMetrics } from '../utils/to_ux_metrics';
 
 const OTHER_METRICS_TITLE = i18n.translate(
@@ -93,10 +101,15 @@ function VitalStat({
 export function CoreWebVitalsPanel({
   webVitals,
   isLoading,
+  alertContext,
 }: {
   webVitals: WebVitals;
   isLoading: boolean;
+  alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
 }) {
+  const { canManageRules, openCreateAlert } = useCreateAlert();
+  const [isAlertMenuOpen, setIsAlertMenuOpen] = useState(false);
+
   const coreVitals = useMemo(
     () =>
       getCoreVitalsComponent({
@@ -110,9 +123,59 @@ export function CoreWebVitalsPanel({
     [webVitals, isLoading]
   );
 
+  const openVitalAlert = (vital: AlertWebVital) => {
+    setIsAlertMenuOpen(false);
+    if (!alertContext) {
+      return;
+    }
+    openCreateAlert({
+      ...alertContext,
+      templateId: 'web_vital',
+      vital,
+    });
+  };
+
   return (
     <EuiPanel hasBorder data-test-subj="digitalExperienceOverviewVitals">
       {coreVitals}
+      {canManageRules && alertContext && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiPopover
+            aria-label={CREATE_ALERT_LABEL}
+            button={
+              <EuiButtonEmpty
+                size="xs"
+                iconType="bell"
+                iconSide="left"
+                onClick={() => setIsAlertMenuOpen((open) => !open)}
+                data-test-subj="digitalExperienceVitalsCreateAlert"
+              >
+                {CREATE_ALERT_LABEL}
+              </EuiButtonEmpty>
+            }
+            isOpen={isAlertMenuOpen}
+            closePopover={() => setIsAlertMenuOpen(false)}
+            panelPaddingSize="none"
+          >
+            <EuiContextMenuPanel
+              items={ALERT_WEB_VITALS.map((vital) => (
+                <EuiContextMenuItem
+                  key={vital}
+                  icon="bell"
+                  onClick={() => openVitalAlert(vital)}
+                  data-test-subj={`digitalExperienceVitalsCreateAlert-${vital}`}
+                >
+                  {i18n.translate('xpack.digitalExperience.overview.vitals.createAlertForVital', {
+                    defaultMessage: 'Alert on {vital} (p75)',
+                    values: { vital: vital.toUpperCase() },
+                  })}
+                </EuiContextMenuItem>
+              ))}
+            />
+          </EuiPopover>
+        </>
+      )}
       <EuiSpacer size="m" />
       <EuiHorizontalRule margin="none" />
       <EuiSpacer size="m" />
