@@ -20,6 +20,7 @@ import type {
   GetTokenOpts,
   NormalizedAuthType,
 } from '@kbn/connector-specs';
+import { isDeclaredTokenUrl } from '@kbn/connector-specs';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { ActionInfo } from './action_executor';
 import type { AuthTypeRegistry } from '../auth_types';
@@ -215,6 +216,11 @@ export interface GetAxiosInstanceWithAuthFnOpts {
   authMode?: AuthMode;
   profileUid?: string;
   maxContentLength?: number;
+  /**
+   * Token URLs the connector's auth type declares in its spec. Requests to them skip the
+   * `allowedHosts` check, as the auth type's own token requests do.
+   */
+  declaredTokenUrls?: readonly string[];
 }
 export type GetAxiosInstanceWithAuthFn = (
   opts: GetAxiosInstanceWithAuthFnOpts
@@ -291,6 +297,7 @@ export const getAxiosInstanceWithAuth = ({
     authMode,
     profileUid,
     maxContentLength: maxContentLengthOverride,
+    declaredTokenUrls = [],
   }: GetAxiosInstanceWithAuthFnOpts) => {
     let authTypeId: string | undefined;
     try {
@@ -373,9 +380,14 @@ export const getAxiosInstanceWithAuth = ({
       // Registered after authType.configure so it survives SSL/PFX interceptor clearing.
       // Validates every initial request target (including relative URLs resolved against baseURL)
       // against the Actions allowedHosts policy before any network dispatch.
+      // The spec's declared token URLs are exempt: handlers that exchange tokens themselves, such
+      // as GCP Cloud Functions minting ID tokens, then need no allowedHosts entry for them, just
+      // as an auth type's token requests in configure don't. Redirects from them are still checked.
       configuredAxiosInstance.interceptors.request.use((config: InternalAxiosRequestConfig) => {
         const resolvedUrl = configuredAxiosInstance.getUri(config);
-        configurationUtilities.ensureUriAllowed(resolvedUrl);
+        if (!isDeclaredTokenUrl(declaredTokenUrls, resolvedUrl)) {
+          configurationUtilities.ensureUriAllowed(resolvedUrl);
+        }
         return config;
       });
 
