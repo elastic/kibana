@@ -17,7 +17,9 @@ import type { OpenFlyoutLinkRenderer } from './highlighted_fields_cell';
 import type { CellActionRenderer } from '../../../shared/components/cell_actions';
 import { HIGHLIGHTED_FIELDS_DETAILS_TEST_ID, HIGHLIGHTED_FIELDS_TITLE_TEST_ID } from './test_ids';
 import { useHighlightedFields } from '../hooks/use_highlighted_fields';
+import { useSecurityDefaultDataView } from '../../../../data_view_manager/hooks/use_security_default_data_view';
 import { EditHighlightedFieldsButton } from './highlighted_fields_button';
+import { ValueFormatInfo } from '../../../shared/components/value_format_info';
 
 export interface HighlightedFieldsTableRow {
   /**
@@ -108,6 +110,7 @@ export const HighlightedFields = memo(
       hit,
       investigationFields,
     });
+    const formatDataView = useSecurityDefaultDataView();
 
     const items = useMemo(
       () =>
@@ -131,10 +134,17 @@ export const HighlightedFields = memo(
         {
           field: 'description',
           name: (
-            <FormattedMessage
-              id="xpack.securitySolution.flyout.document.investigation.highlightedFields.tableValueColumnLabel"
-              defaultMessage="Value"
-            />
+            <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+              <EuiFlexItem grow={false}>
+                <FormattedMessage
+                  id="xpack.securitySolution.flyout.document.investigation.highlightedFields.tableValueColumnLabel"
+                  defaultMessage="Value"
+                />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <ValueFormatInfo dataViewId={formatDataView?.id} />
+              </EuiFlexItem>
+            </EuiFlexGroup>
           ),
           'data-test-subj': 'valueCell',
           width: '70%',
@@ -156,12 +166,13 @@ export const HighlightedFields = memo(
                   originalField={description.originalField}
                   hit={hit}
                   renderFlyoutLink={renderFlyoutLink}
+                  formatDataView={formatDataView}
                 />
               ),
             }),
         },
       ],
-      [renderCellActions, hit, renderFlyoutLink]
+      [renderCellActions, hit, renderFlyoutLink, formatDataView]
     );
 
     return (
