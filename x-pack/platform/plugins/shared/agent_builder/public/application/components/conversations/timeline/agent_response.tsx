@@ -27,6 +27,8 @@ interface AgentResponseProps {
   steps: ConversationRoundStep[];
   response: AssistantResponse;
   isLoading: boolean;
+  /** The model reasoning of the LLM response in progress; only while streaming. */
+  modelReasoning?: string;
   /** The event that ended the execution; omitted while streaming, when the actions are hidden. */
   executionTerminatedEvent?: ExecutionTerminatedEvent;
   conversationAttachments?: VersionedAttachment[];
@@ -43,6 +45,7 @@ export const AgentResponse: React.FC<AgentResponseProps> = ({
   steps,
   response,
   isLoading,
+  modelReasoning,
   executionTerminatedEvent,
   conversationAttachments,
   attachmentRefs,
@@ -53,10 +56,11 @@ export const AgentResponse: React.FC<AgentResponseProps> = ({
 
   return (
     <EuiFlexGroup direction="column" gutterSize="m">
-      {groupSteps(steps).length > 0 && (
+      {(groupSteps(steps).length > 0 || modelReasoning) && (
         <EuiFlexItem grow={false}>
           <EventSteps
             steps={steps}
+            modelReasoning={modelReasoning}
             conversationAttachments={conversationAttachments}
             attachmentRefs={attachmentRefs}
             conversationId={conversationId}

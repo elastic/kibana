@@ -52,6 +52,9 @@ jest.mock('./response/response_message', () => ({
     );
   },
 }));
+jest.mock('./response/chat_message_text', () => ({
+  ChatMessageText: ({ content }: { content: string }) => <span>{content}</span>,
+}));
 jest.mock('./attachments/attachment_references', () => ({
   AttachmentReferences: ({
     attachmentRefs,
@@ -244,6 +247,23 @@ describe('AgentTurn', () => {
       </I18nProvider>
     );
     expect(screen.getAllByTestId('agentBuilderToolCallStep')).toHaveLength(2);
+  });
+
+  it('renders a running turn whose only content is the model reasoning streamed so far', () => {
+    renderTimeline({ ...running, steps: [], response: undefined, modelReasoning: 'Let me think.' });
+
+    expect(screen.getByRole('button', { name: 'Thinking…' })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
+    expect(screen.getByTestId('agentBuilderModelReasoning')).toHaveTextContent('Let me think.');
+  });
+
+  it('shows no "Thinking…" row once the turn is over', () => {
+    renderTimeline({ ...completedLive, modelReasoning: 'Let me think.' });
+
+    expect(screen.queryByRole('button', { name: 'Thinking…' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Let me think.')).not.toBeInTheDocument();
   });
 
   describe('rendering cost while a later turn streams', () => {
