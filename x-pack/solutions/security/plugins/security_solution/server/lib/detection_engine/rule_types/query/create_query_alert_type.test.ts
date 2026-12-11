@@ -447,7 +447,7 @@ describe('Custom Query Alerts', () => {
       await registerAndRun();
 
       expect(mockedStatusLogger.error).toHaveBeenCalledWith(
-        expect.stringContaining('Expected'),
+        expect.stringContaining("missing ')' at '<EOF>'"),
         expect.objectContaining({ userError: true })
       );
     });

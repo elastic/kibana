@@ -17,6 +17,8 @@ import {
 } from '../../../entities/workflows/store/workflow_detail/utils/build_workflow_lookup';
 
 const CONDITION_VALIDATION_OWNER = 'if-condition-validation' as const;
+const MAX_CACHED_CONDITIONS = 256;
+const conditionSyntaxErrors = new Map<string, string | null>();
 
 const KQL_EXAMPLES_HOVER = [
   '',
@@ -140,20 +142,31 @@ function validateCondition(
     );
   }
 
-  try {
-    fromKueryExpression(trimmed);
-    return null;
-  } catch (error) {
-    const errorMessage = (error as Error).message;
-    return makeResult(
-      stepId,
-      propInfo,
-      lineCounter,
-      'invalidIfConditionSyntax',
-      errorMessage,
-      errorMessage + KQL_EXAMPLES_HOVER
-    );
+  let errorMessage = conditionSyntaxErrors.get(trimmed);
+  if (errorMessage === undefined) {
+    try {
+      fromKueryExpression(trimmed);
+      errorMessage = null;
+    } catch (error) {
+      errorMessage = (error as Error).message;
+    }
+    if (conditionSyntaxErrors.size >= MAX_CACHED_CONDITIONS) {
+      const oldestCondition = conditionSyntaxErrors.keys().next().value;
+      if (oldestCondition !== undefined) conditionSyntaxErrors.delete(oldestCondition);
+    }
+    conditionSyntaxErrors.set(trimmed, errorMessage);
   }
+
+  if (errorMessage === null) return null;
+
+  return makeResult(
+    stepId,
+    propInfo,
+    lineCounter,
+    'invalidIfConditionSyntax',
+    errorMessage,
+    errorMessage + KQL_EXAMPLES_HOVER
+  );
 }
 
 /**

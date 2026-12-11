@@ -3621,9 +3621,7 @@ describe('xy_visualization', () => {
           expect(errors).toHaveLength(1);
           expect(errors![0]).toEqual(
             expect.objectContaining({
-              shortMessage: expect.stringContaining(
-                'Expected "(", "{", NOT, value, whitespace but """ found.'
-              ),
+              shortMessage: expect.stringContaining(`token recognition error at: '"'`),
             })
           );
         });

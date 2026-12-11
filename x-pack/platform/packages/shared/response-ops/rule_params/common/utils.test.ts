@@ -15,10 +15,7 @@ describe('validateKQLStringFilter', () => {
   ];
   const dataWithError = [
     // input, output
-    [
-      ':*',
-      'filterQuery must be a valid KQL filter (error: Expected "(", NOT, end of input, field name, value, whitespace but ":" found.',
-    ],
+    [':*', "filterQuery must be a valid KQL filter (error: extraneous input ':' expecting"],
   ];
 
   test.each(data)('validateKQLStringFilter(%s): %o', (input: any, output: any) => {

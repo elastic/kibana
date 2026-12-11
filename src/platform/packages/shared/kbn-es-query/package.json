@@ -3,5 +3,8 @@
   "version": "1.0.0",
   "license": "Elastic License 2.0 OR AGPL-3.0-only OR SSPL-1.0",
   "private": true,
-  "sideEffects": false
+  "sideEffects": false,
+  "scripts": {
+    "build:antlr": "node ./scripts/build_kql_antlr_parser.js"
+  }
 }

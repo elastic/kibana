@@ -1057,7 +1057,7 @@ describe('[Lens] formula', () => {
           operationDefinitionMap
         ).map((e) => e.message)
       ).toEqual([
-        `Expected "(", "{", NOT, value, whitespace but """ found.
+        `token recognition error at: '"'
 invalid: "
 ---------^`,
       ]);

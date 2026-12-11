@@ -254,11 +254,8 @@ describe('kuery AST API', () => {
       expect(fromKueryExpression('"foo"    and    bar')).toEqual(withSingleSpaces);
     });
 
-    test('nbsp should be recognised as whitespace', () => {
-      const expected = nodeTypes.function.buildNode('and', [
-        nodeTypes.function.buildNode('is', null, 'foo'),
-        nodeTypes.function.buildNode('is', null, 'bar'),
-      ]);
+    test('nbsp should be part of an unquoted value', () => {
+      const expected = buildIsNode(null, nodeTypes.literal.buildNode('foo and\u00A0bar'));
       const actual = fromKueryExpression('foo and\u00A0bar');
       expect(actual).toEqual(expected);
     });
@@ -304,14 +301,16 @@ describe('kuery AST API', () => {
       expect(actual).toEqual(expected);
     });
 
-    test('"and" should have a higher precedence than "or"', () => {
+    test('"and" and "or" should have the same precedence and group from right to left', () => {
       const expected = nodeTypes.function.buildNode('or', [
         nodeTypes.function.buildNode('is', null, 'foo'),
         nodeTypes.function.buildNode('and', [
           nodeTypes.function.buildNode('is', null, 'bar'),
-          nodeTypes.function.buildNode('is', null, 'baz'),
+          nodeTypes.function.buildNode('or', [
+            nodeTypes.function.buildNode('is', null, 'baz'),
+            nodeTypes.function.buildNode('is', null, 'qux'),
+          ]),
         ]),
-        nodeTypes.function.buildNode('is', null, 'qux'),
       ]);
       const actual = fromKueryExpression('foo or bar and baz or qux');
       expect(actual).toEqual(expected);

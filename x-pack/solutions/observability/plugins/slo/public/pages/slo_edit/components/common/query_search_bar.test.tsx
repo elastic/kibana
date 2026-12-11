@@ -126,7 +126,7 @@ describe('<QuerySearchBar />', () => {
     validate();
 
     await waitFor(() => expect(getErrorType()).toBe('validate'));
-    expect(screen.getByText(/Expected/)).toBeInTheDocument();
+    expect(screen.getByText(/mismatched input/)).toBeInTheDocument();
   });
 
   it('reports a KQL error that depends on the data view', async () => {
