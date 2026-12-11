@@ -19,7 +19,9 @@ import {
   type WorkerReviewDecision,
 } from '../../../common/telemetry/constants';
 import {
+  RULE_TUNING_APPLY_FAILURES,
   RULE_TUNING_CHANGE_TYPES,
+  type RuleTuningApplyFailure,
   type RuleTuningChangeType,
 } from '../../../common/workers/rule_tuning/telemetry';
 import {
@@ -38,6 +40,7 @@ export const RULE_TUNING_TELEMETRY_EVENTS = {
 
 export interface AlertZeroRuleTuningReviewCompletedPayload extends AlertZeroEnvelope {
   applied: boolean;
+  apply_failure?: RuleTuningApplyFailure;
   approved_not_applied: boolean;
   backtest_ran: boolean;
   backtest_reduced_alerts: boolean;
@@ -62,6 +65,10 @@ export const ALERTZERO_RULE_TUNING_REVIEW_COMPLETED_EVENT: EventTypeOpts<AlertZe
       ...ENVELOPE_SCHEMA,
       applied: flagField(
         'Whether an approved tuning change landed, confirmed by re-reading the rule (a changed revision, or the exception item the change added)'
+      ),
+      apply_failure: optionalVocabularyField(
+        'Why an approved tuning change failed: the rule was changed or deleted after the proposal was made, told apart by re-reading the rule (`unknown` when that re-read failed for another reason). Absent when the action did not fail',
+        RULE_TUNING_APPLY_FAILURES
       ),
       approved_not_applied: flagField(
         'Whether an approved tuning change with an action succeeded but could not be confirmed on the rule (the re-read failed or showed no new revision). The review still tags the alerts and closes the Investigation, so no later sweep retries it'

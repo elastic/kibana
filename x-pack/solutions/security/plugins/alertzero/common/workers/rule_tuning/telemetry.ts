@@ -39,10 +39,22 @@ export const RULE_TUNING_CHANGE_TYPES = [
 
 export type RuleTuningChangeType = (typeof RULE_TUNING_CHANGE_TYPES)[number];
 
+/**
+ * Why an approved tuning change failed: the rule was changed or deleted after the proposal was
+ * made, or `unknown` when the re-read of the rule could not tell which.
+ */
+export const RULE_TUNING_APPLY_FAILURES = ['rule_changed', 'rule_deleted', 'unknown'] as const;
+
+export type RuleTuningApplyFailure = (typeof RULE_TUNING_APPLY_FAILURES)[number];
+
 const ruleTuningReviewCompletedInputSchema = lazySchema(() =>
   z.strictObject({
     event: z.literal('rule_tuning_review_completed'),
     applied: flagInput('Whether an approved tuning change landed on the rule'),
+    apply_failure: optionalOneOfInput(
+      RULE_TUNING_APPLY_FAILURES,
+      'Why an approved tuning change failed; absent when its action did not fail'
+    ),
     approved_not_applied: flagInput('Whether an approved tuning change did not land'),
     backtest_ran: flagInput('Whether both backtest previews succeeded'),
     backtest_reduced_alerts: flagInput('Whether the proposed rule produced fewer preview alerts'),

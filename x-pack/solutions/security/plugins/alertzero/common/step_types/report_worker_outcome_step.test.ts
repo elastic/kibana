@@ -29,12 +29,14 @@ import {
 } from '../workers/attack_discovery/telemetry';
 import { ATTACK_DISCOVERY_INPUT_FIXTURES } from '../workers/attack_discovery/telemetry.fixture';
 import {
+  RULE_COVERAGE_APPLY_FAILURES,
   RULE_COVERAGE_PROPOSAL_KINDS,
   RULE_COVERAGE_VERDICTS,
   RULE_COVERAGE_REPORTABLE_EVENTS,
 } from '../workers/rule_coverage/telemetry';
 import { RULE_COVERAGE_INPUT_FIXTURES } from '../workers/rule_coverage/telemetry.fixture';
 import {
+  RULE_TUNING_APPLY_FAILURES,
   RULE_TUNING_CHANGE_TYPES,
   RULE_TUNING_REPORTABLE_EVENTS,
 } from '../workers/rule_tuning/telemetry';
@@ -264,10 +266,12 @@ describe('alertzero.reportWorkerOutcome input schema', () => {
     ['worker_run_completed', 'run_outcome', WORKER_RUN_OUTCOMES],
     ['worker_run_completed', 'degraded_reason', WORKER_DEGRADED_REASONS],
     ['alert_triage_closure_resolved', 'outcome', ALERT_TRIAGE_CLOSURE_OUTCOMES],
+    ['rule_tuning_review_completed', 'apply_failure', RULE_TUNING_APPLY_FAILURES],
     ['rule_tuning_review_completed', 'change_type', RULE_TUNING_CHANGE_TYPES],
     ['rule_tuning_review_completed', 'confidence', WORKER_RECOMMENDATION_CONFIDENCES],
     ['rule_tuning_review_completed', 'decision', WORKER_REVIEW_DECISIONS],
     ['rule_tuning_review_completed', 'entry_gate', RULE_REVIEW_ENTRY_GATES],
+    ['rule_coverage_review_completed', 'apply_failure', RULE_COVERAGE_APPLY_FAILURES],
     ['rule_coverage_review_completed', 'entry_gate', RULE_REVIEW_ENTRY_GATES],
     ['rule_coverage_review_completed', 'proposal_kind', RULE_COVERAGE_PROPOSAL_KINDS],
     ['rule_coverage_review_completed', 'verdict', RULE_COVERAGE_VERDICTS],
@@ -308,6 +312,17 @@ describe('alertzero.reportWorkerOutcome input schema', () => {
       const { rule_type: _ruleType, ...expected } = inputFor(event);
 
       expect(parse(inputFor(event, { rule_type: '' }))).toEqual({ data: expected, success: true });
+    });
+  });
+
+  // The review renders nothing when the approved action did not fail.
+  it.each<ReportWorkerOutcomeEvent>([
+    'rule_tuning_review_completed',
+    'rule_coverage_review_completed',
+  ])('%s leaves apply_failure out when Liquid renders nothing', (event) => {
+    expect(parse(inputFor(event, { apply_failure: '' }))).toEqual({
+      data: inputFor(event),
+      success: true,
     });
   });
 

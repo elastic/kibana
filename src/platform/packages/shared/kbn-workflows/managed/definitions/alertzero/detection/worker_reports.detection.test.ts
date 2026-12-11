@@ -537,6 +537,7 @@ describe('Rule Tuning outcome reports', () => {
         { decision: 'approved' as const },
         {
           applied: true,
+          apply_failure: '',
           approved_not_applied: false,
           backtest_ran: true,
           backtest_reduced_alerts: true,
@@ -563,6 +564,7 @@ describe('Rule Tuning outcome reports', () => {
         },
         {
           applied: false,
+          apply_failure: '',
           approved_not_applied: false,
           backtest_ran: false,
           backtest_reduced_alerts: false,
@@ -581,6 +583,7 @@ describe('Rule Tuning outcome reports', () => {
         { changeType: 'disable_rule', confidence: 'certain', decision: 'approved' as const },
         {
           applied: false,
+          apply_failure: '',
           approved_not_applied: false,
           backtest_ran: true,
           backtest_reduced_alerts: true,
@@ -605,6 +608,7 @@ describe('Rule Tuning outcome reports', () => {
         },
         {
           applied: false,
+          apply_failure: '',
           approved_not_applied: false,
           backtest_ran: true,
           backtest_reduced_alerts: false,
@@ -623,6 +627,7 @@ describe('Rule Tuning outcome reports', () => {
         { ruleAvailable: false },
         {
           applied: false,
+          apply_failure: '',
           approved_not_applied: false,
           backtest_ran: false,
           backtest_reduced_alerts: false,
@@ -641,6 +646,7 @@ describe('Rule Tuning outcome reports', () => {
         { decision: 'approved' as const, ruleChanged: false },
         {
           applied: false,
+          apply_failure: '',
           approved_not_applied: true,
           backtest_ran: true,
           backtest_reduced_alerts: true,
@@ -660,6 +666,7 @@ describe('Rule Tuning outcome reports', () => {
         { changeType: 'exception', decision: 'approved' as const, ruleChanged: false },
         {
           applied: true,
+          apply_failure: '',
           approved_not_applied: false,
           backtest_ran: true,
           backtest_reduced_alerts: true,
@@ -706,6 +713,54 @@ describe('Rule Tuning outcome reports', () => {
           reviewContext({ decision: 'approved', rule: { ...rule, type: 'query' } })
         )
       ).toEqual(expect.objectContaining({ rule_source: ruleSource }));
+    });
+
+    describe('apply_failure', () => {
+      const names = steps.map(({ name }) => name);
+
+      // An action failed on a stale rule, and the review read the rule again.
+      const failedActionContext = (recheckRule: Record<string, unknown>) => {
+        const context = {
+          steps: {
+            record_proposal_action_decision: { output: { action_failed: true, approved: true } },
+            recheck_rule: recheckRule,
+          },
+        };
+        return {
+          steps: {
+            ...context.steps,
+            resolve_stale_action: {
+              output: renderReport(stepNamed(steps, 'resolve_stale_action'), context),
+            },
+          },
+        };
+      };
+
+      it.each([
+        ['a rule that is still there', { output: { id: 'rule-so-id' } }, 'rule_changed'],
+        [
+          'a rule the re-read did not find',
+          { error: { message: 'HTTP 404: not found' } },
+          'rule_deleted',
+        ],
+        ['a re-read that failed for another reason', { error: { message: 'HTTP 503' } }, 'unknown'],
+      ])('reports a failed action on %s as %s', (_label, recheckRule, expected) => {
+        expect(renderReport(report, failedActionContext(recheckRule)).apply_failure).toBe(expected);
+      });
+
+      it('is absent when the action did not fail', () => {
+        expect(
+          renderReport(report, reviewContext({ decision: 'approved', ruleChanged: false }))
+            .apply_failure
+        ).toBe('');
+      });
+
+      it('reads the rule again before the report', () => {
+        expect(names.indexOf('recheck_rule')).toBeLessThan(names.indexOf('resolve_stale_action'));
+        expect(names.indexOf('resolve_stale_action')).toBeLessThan(
+          names.indexOf('report_review_completed')
+        );
+      });
     });
 
     it('sends no text the model wrote', () => {
@@ -998,6 +1053,7 @@ describe('Rule Coverage outcome reports', () => {
 
     const NOTHING_HAPPENED = {
       applied: false,
+      apply_failure: '',
       approved_not_applied: false,
       check_failed: false,
       creation_failed: false,
@@ -1198,6 +1254,79 @@ describe('Rule Coverage outcome reports', () => {
       ],
     ])('renders %s', (_scenario, context, expected) => {
       expect(renderReport(report, context)).toEqual(expected);
+    });
+
+    describe('apply_failure', () => {
+      const names = steps.map(({ name }) => name);
+
+      // An approved action failed on a stale target, and the review read the rule again.
+      const failedActionContext = (
+        proposer: 'propose_enable' | 'propose_install',
+        recheckRule: Record<string, unknown>
+      ) => {
+        const context = {
+          steps: {
+            [proposer]: { output: { decision: 'approved', status: 'failed' } },
+            recheck_rule: recheckRule,
+            record_decision: { output: { applied: false, approved: true, dismissed: false } },
+          },
+        };
+        return {
+          steps: {
+            ...context.steps,
+            resolve_outcome: {
+              output: renderReport(stepNamed(steps, 'resolve_outcome'), context),
+            },
+          },
+        };
+      };
+
+      const FOUND = { output: { enabled: true, id: 'rule-so-id' } };
+      const NOT_FOUND = { error: { message: 'HTTP 404: not found' } };
+      const READ_FAILED = { error: { message: 'HTTP 503' } };
+
+      it.each([
+        ['an enable whose rule is still there', 'propose_enable', FOUND, 'rule_changed'],
+        [
+          'an enable whose rule the re-read did not find',
+          'propose_enable',
+          NOT_FOUND,
+          'rule_deleted',
+        ],
+        ['an install whose rule is now there', 'propose_install', FOUND, 'rule_already_installed'],
+        [
+          'an install whose rule the re-read did not find',
+          'propose_install',
+          NOT_FOUND,
+          'rule_not_installable',
+        ],
+        [
+          'an enable whose re-read failed for another reason',
+          'propose_enable',
+          READ_FAILED,
+          'unknown',
+        ],
+        [
+          'an install whose re-read failed for another reason',
+          'propose_install',
+          READ_FAILED,
+          'unknown',
+        ],
+      ] as const)(
+        'reports a failed action on %s as %s',
+        (_label, proposer, recheckRule, expected) => {
+          expect(
+            renderReport(report, failedActionContext(proposer, recheckRule)).apply_failure
+          ).toBe(expected);
+        }
+      );
+
+      it('reads the rule again before the report', () => {
+        expect(names.indexOf('recheck_rule')).toBeLessThan(names.indexOf('resolve_outcome'));
+        expect(names.indexOf('resolve_outcome')).toBeLessThan(
+          names.indexOf('report_review_completed')
+        );
+      });
     });
 
     it('sends the free-text outputs only as flags', () => {

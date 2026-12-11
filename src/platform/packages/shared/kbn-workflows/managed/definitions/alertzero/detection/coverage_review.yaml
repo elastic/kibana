@@ -1453,6 +1453,25 @@ steps:
         {%- endif -%}
       applied: "${{ steps.record_decision.output.applied == true and steps.refetch_rule.error == null and steps.refetch_rule.output.enabled == true }}"
       approved_not_applied: "${{ steps.resolve_outcome.output.enable_approved_not_applied == true or steps.resolve_outcome.output.install_approved_not_applied == true }}"
+      # Sent only when the action failed. `recheck_rule` tells why, read by which proposal failed.
+      apply_failure: |-
+        {%- if steps.resolve_outcome.output.action_failed == true -%}
+        {%- if steps.recheck_rule.error == null and steps.recheck_rule.output.id != null -%}
+        {%- if steps.propose_install.output.status == 'failed' -%}
+        rule_already_installed
+        {%- else -%}
+        rule_changed
+        {%- endif -%}
+        {%- elsif steps.recheck_rule.error.message contains 'HTTP 404' -%}
+        {%- if steps.propose_install.output.status == 'failed' -%}
+        rule_not_installable
+        {%- else -%}
+        rule_deleted
+        {%- endif -%}
+        {%- else -%}
+        unknown
+        {%- endif -%}
+        {%- endif -%}
       rule_created: "${{ steps.run_rule_creation.output.created == true }}"
       creation_skipped: "${{ steps.run_rule_creation.output.skip_reason != blank }}"
       creation_failed: "${{ steps.run_rule_creation.error != null }}"

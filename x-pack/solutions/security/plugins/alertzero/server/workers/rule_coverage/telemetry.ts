@@ -17,8 +17,10 @@ import {
   type WorkerReviewDecision,
 } from '../../../common/telemetry/constants';
 import {
+  RULE_COVERAGE_APPLY_FAILURES,
   RULE_COVERAGE_PROPOSAL_KINDS,
   RULE_COVERAGE_VERDICTS,
+  type RuleCoverageApplyFailure,
   type RuleCoverageProposalKind,
   type RuleCoverageVerdict,
 } from '../../../common/workers/rule_coverage/telemetry';
@@ -38,6 +40,7 @@ export const RULE_COVERAGE_TELEMETRY_EVENTS = {
 
 export interface AlertZeroRuleCoverageReviewCompletedPayload extends AlertZeroEnvelope {
   applied: boolean;
+  apply_failure?: RuleCoverageApplyFailure;
   approved_not_applied: boolean;
   check_failed: boolean;
   creation_failed: boolean;
@@ -64,6 +67,10 @@ export const ALERTZERO_RULE_COVERAGE_REVIEW_COMPLETED_EVENT: EventTypeOpts<Alert
       ...ENVELOPE_SCHEMA,
       applied: flagField(
         'Whether an approved enable or install landed, confirmed by re-reading the rule'
+      ),
+      apply_failure: optionalVocabularyField(
+        'Why an approved enable or install failed, told apart by re-reading the rule: an enabled rule was changed (`rule_changed`) or deleted (`rule_deleted`), a rule to install was installed meanwhile (`rule_already_installed`) or is no longer in the package or has a newer version (`rule_not_installable`). `unknown` when that re-read failed for another reason. Absent when the action did not fail',
+        RULE_COVERAGE_APPLY_FAILURES
       ),
       approved_not_applied: flagField(
         'Whether an approved enable or install did not land; the indicator then stays pending'
