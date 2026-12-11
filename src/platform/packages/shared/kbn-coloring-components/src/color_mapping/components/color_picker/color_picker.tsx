@@ -16,6 +16,9 @@ import type { ColorMapping } from '@kbn/coloring';
 import { PaletteColors } from './palette_colors';
 import { RGBPicker } from './rgb_picker';
 
+const getPaletteSwatchesPerRow = (colorCount: number): number =>
+  colorCount <= 6 ? colorCount : Math.ceil(colorCount / 2);
+
 export function ColorPicker({
   color,
   palette,
@@ -38,8 +41,16 @@ export function ColorPicker({
       : 'custom'
   );
 
+  // EuiColorPicker's inline layout is fixed to 5 swatch columns
+  const columns = tab === 'palette' ? getPaletteSwatchesPerRow(palette.colorCount) : 5;
+
   return (
-    <div css={{ width: 168, position: 'relative' }}>
+    <div
+      css={({ euiTheme }) => ({
+        width: `calc(${euiTheme.size.l} * ${columns} + ${euiTheme.size.s} * ${columns + 1})`,
+        position: 'relative',
+      })}
+    >
       <EuiPopoverTitle
         paddingSize="none"
         css={{

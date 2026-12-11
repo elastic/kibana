@@ -74,7 +74,7 @@ export function PaletteColors({
             justifyContent="flexStart"
           >
             {colors.map((c, index) => (
-              <EuiFlexItem key={c} grow={0}>
+              <EuiFlexItem key={`${c}-${index}`} grow={0}>
                 <EuiColorPickerSwatch
                   data-test-subj={`lns-colorMapping-colorPicker-staticColor-${index}`}
                   css={isSameColor(c, originalColor) ? selectedColorSwatchStyle : undefined}

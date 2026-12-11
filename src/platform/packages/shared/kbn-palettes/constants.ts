@@ -30,14 +30,19 @@ const categorical = {
   Default: DEFAULT_FALLBACK_PALETTE,
   /**
    * Variant of Default palette optimized for line charts: dark tones first, red/yellow swapped.
+   * The original `elastic_line_optimized` id belongs to `ElasticLineOptimizedLegacy`.
    */
-  ElasticLineOptimized: 'elastic_line_optimized' as const,
+  ElasticLineOptimized: 'elastic_line_optimized_extended' as const,
   /**
    * Neutral palette
    */
   Neutral: 'neutral' as const,
 
   // ---- Legacy Palettes ----
+  /**
+   * Line optimized palette built from the first 10 vis colors, kept so saved charts render unchanged.
+   */
+  ElasticLineOptimizedLegacy: 'elastic_line_optimized' as const,
   /**
    * Kibana legacy theme v7 to v9
    */

@@ -193919,7 +193919,7 @@ components:
             - categorical
           type: string
         palette:
-          description: "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`."
+          description: "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'elastic_line_optimized_extended', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`."
           type: string
         unassigned:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visUnassignedColorSchema'
@@ -194109,7 +194109,7 @@ components:
           description: The index of the color in the palette.
           type: number
         palette:
-          description: "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`."
+          description: "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'elastic_line_optimized_extended', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`."
           type: string
         type:
           enum:
@@ -196096,7 +196096,7 @@ components:
             - gradient
           type: string
         palette:
-          description: "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`."
+          description: "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'elastic_line_optimized_extended', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`."
           type: string
         sort:
           anyOf:
@@ -196850,7 +196850,7 @@ components:
           type: boolean
         palette:
           default: compare_to
-          description: "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`."
+          description: "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'elastic_line_optimized_extended', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`."
           type: string
         to:
           enum:
@@ -196873,7 +196873,7 @@ components:
           type: boolean
         palette:
           default: compare_to
-          description: "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`."
+          description: "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'elastic_line_optimized_extended', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`."
           type: string
         to:
           enum:

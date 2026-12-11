@@ -1504,7 +1504,7 @@ describe('XY', () => {
       );
     });
 
-    it('should emit elastic_line_optimized palette on breakdown_by for line charts', () => {
+    it('should emit elastic_line_optimized_extended palette on breakdown_by for line charts', () => {
       const config = {
         type: 'xy',
         title: 'Line breakdown color default test',
@@ -1594,7 +1594,7 @@ describe('XY', () => {
       });
     });
 
-    it('should store the elastic_line_optimized color mapping on breakdown_by for line charts', () => {
+    it('should store the elastic_line_optimized_extended color mapping on breakdown_by for line charts', () => {
       const config = {
         type: 'xy',
         title: 'Line breakdown color default in state',
@@ -1617,7 +1617,7 @@ describe('XY', () => {
 
       expect(dataLayer.colorMapping).toEqual({
         colorMode: { type: 'categorical' },
-        paletteId: 'elastic_line_optimized',
+        paletteId: 'elastic_line_optimized_extended',
         assignments: [],
         specialAssignments: [{ rules: [{ type: 'other' }], color: { type: 'loop' } }],
       });
