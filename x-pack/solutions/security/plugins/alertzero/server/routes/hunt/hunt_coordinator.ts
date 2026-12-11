@@ -48,10 +48,21 @@ export const HUNT_COORDINATOR_URL = `${HUNT_INTERNAL_ROUTE_BASE}/hunt_coordinato
 /** Prefix of failed envelopes; the kind of error follows, and the message is logged only. */
 const FAILED_MESSAGE = 'Hunt coordinator failed';
 
-/** The full message for the server log, which is the one place it may go; a non-error is named by type. */
+const MAX_LOGGED_NON_ERROR = 500;
+
+/** A thrown non-error, named by type with what it carried, for the server log only. */
+const describeNonError = (err: unknown): string => {
+  if (err === undefined || err === null) {
+    return describeError(err);
+  }
+  const detail = typeof err === 'string' ? err : JSON.stringify(err);
+  return `${describeError(err)}: ${String(detail).slice(0, MAX_LOGGED_NON_ERROR)}`;
+};
+
+/** The full message for the server log, which is the one place it may go. */
 const messageOf = (err: unknown): string => {
   try {
-    return err instanceof Error ? err.message : describeError(err);
+    return err instanceof Error ? err.message : describeNonError(err);
   } catch {
     return 'unreadable error';
   }
@@ -115,10 +126,9 @@ const runHuntCoordinatorJob = async ({
     envelope = { ...envelopeBase(runId, reportId), state: 'completed', result: body };
   } catch (err) {
     // InvalidHuntWindowError is safe to surface; everything else names its kind only.
-    const message =
-      isInvalidHuntWindow(err)
-        ? (err as InvalidHuntWindowError).message
-        : failedMessage(err, Date.now() - startedAt);
+    const message = isInvalidHuntWindow(err)
+      ? (err as InvalidHuntWindowError).message
+      : failedMessage(err, Date.now() - startedAt);
     logger.error(`hunt_coordinator: pipeline failed (${logMeta('failed')}): ${messageOf(err)}`);
     envelope = { ...envelopeBase(runId, reportId), state: 'failed', error: { message } };
   }

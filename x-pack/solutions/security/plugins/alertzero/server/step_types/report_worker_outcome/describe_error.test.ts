@@ -169,13 +169,15 @@ describe('describeErrorKind', () => {
     it('adds the code and the status of a conversation that is not found', () => {
       const error = createConversationNotFoundError({ conversationId: 'conv-1' });
 
-      expect(describeErrorKind(error)).toBe('Error (status 404, conversationNotFound)');
+      expect(describeErrorKind(error)).toBe(
+        'ServerSentEventError (status 404, conversationNotFound)'
+      );
     });
 
     it('adds the code of an invalid attachment', () => {
       const error = createAttachmentInvalidError('too big');
 
-      expect(describeErrorKind(error)).toBe('Error (status 400, attachmentInvalid)');
+      expect(describeErrorKind(error)).toBe('ServerSentEventError (status 400, attachmentInvalid)');
     });
   });
 
@@ -235,7 +237,7 @@ describe('describeErrorKind', () => {
     });
   });
 
-  it('keeps the kind under 900 characters, whatever the error carries', () => {
+  it('keeps the kind within 800 characters, whatever the error carries', () => {
     const type = (prefix: string) => `${prefix}${'a'.repeat(50 - prefix.length)}_exception`;
     const word = (prefix: string) => `${prefix}${'a'.repeat(63 - prefix.length)}`;
     const resp = (prefix: string) =>
@@ -245,14 +247,18 @@ describe('describeErrorKind', () => {
           root_cause: ['2', '3', '4'].map((n) => ({ type: type(`${prefix}${n}`) })),
           failed_shards: ['5', '6'].map((n) => ({ reason: { type: type(`${prefix}${n}`) } })),
         }),
-        { code: word('C'), name: word('N') }
+        { code: word('c'), name: word('N') }
       );
-    const inner = Object.assign(resp('b'), { cause: resp('c') });
-    const error = Object.assign(resp('a'), { cause: inner });
+    const withErrCode = (error: Error) =>
+      Object.assign(error, {
+        meta: { ...(error as Error & { meta: object }).meta, errCode: word('e') },
+      });
+    const inner = Object.assign(withErrCode(resp('b')), { cause: withErrCode(resp('c')) });
+    const error = Object.assign(withErrCode(resp('a')), { cause: inner });
 
     const kind = describeErrorKind(error);
 
-    expect(kind.length).toBeLessThan(900);
+    expect(kind.length).toBeLessThanOrEqual(800);
     expect(kind).toContain(type('a1'));
   });
 
@@ -278,6 +284,41 @@ describe('describeErrorKind', () => {
       });
 
       expect(describeErrorKind(error)).toBe('Error');
+    });
+  });
+
+  describe('names and codes that look like data', () => {
+    it.each(['customer_pii_index', 'analyst_1', 'index-logs'])(
+      'reads the name %s as Error',
+      (name) => {
+        const error = new Error('x');
+        error.name = name;
+
+        expect(describeErrorKind(error)).toBe('Error');
+      }
+    );
+
+    it.each(['analyst_1', 'user_alice_pw123', 'Analyst'])('drops the code %s', (code) => {
+      expect(describeErrorKind(Object.assign(new Error('x'), { code }))).toBe('Error');
+    });
+
+    it.each(['ECONNRESET', 'ERR_INVALID_ARG_TYPE', 'attachmentInvalid'])(
+      'keeps the code %s',
+      (code) => {
+        expect(describeErrorKind(Object.assign(new Error('x'), { code }))).toBe(`Error (${code})`);
+      }
+    );
+  });
+
+  describe('a subclass that does not set its name', () => {
+    it('reads the class name', () => {
+      const error = new Error('index [logs-app]');
+      Object.setPrototypeOf(
+        error,
+        Object.create(Error.prototype, { constructor: { value: { name: 'UnnamedFailure' } } })
+      );
+
+      expect(describeErrorKind(error)).toBe('UnnamedFailure');
     });
   });
 

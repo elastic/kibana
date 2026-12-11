@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-const IDENTIFIER = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+// Class names are PascalCase. Codes are camelCase or SCREAMING_CASE. Anything with a lower case
+// underscore or a dash, the usual shape of an index, user or id, is dropped.
+const CLASS_NAME = /^[A-Z][A-Za-z0-9]{0,63}$/;
+const CODE = /^(?:[a-z][A-Za-z0-9]{0,63}|E[A-Z0-9_]{1,30})$/;
 const ELASTICSEARCH_TYPE = /^[a-z][a-z0-9_]{0,50}_exception$/;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -16,7 +19,7 @@ const matching = (value: unknown, pattern: RegExp): string | undefined =>
 
 /** Elasticsearch clients put the status in `statusCode`, server-sent errors in `status`. */
 const httpStatusOf = (meta: unknown): number | undefined => {
-  const statusCode = isRecord(meta) ? meta.statusCode ?? meta.status : undefined;
+  const statusCode = isRecord(meta) ? (meta.statusCode ?? meta.status) : undefined;
   return typeof statusCode === 'number' && statusCode >= 100 && statusCode <= 599
     ? statusCode
     : undefined;
@@ -36,6 +39,8 @@ const MAX_ELASTICSEARCH_TYPES = 5;
 const MAX_NESTED = 3;
 const MAX_CAUSES = 2;
 const MAX_CAUSE_TYPES = 1;
+// The failed result's message is capped at 1024 characters, with a prefix of up to ~80.
+const MAX_KIND_LENGTH = 800;
 
 const typeOf = (value: unknown): string | undefined =>
   isRecord(value) ? matching(value.type, ELASTICSEARCH_TYPE) : undefined;
@@ -64,7 +69,14 @@ const elasticsearchTypesOf = (error: Record<string, unknown> | undefined): strin
   return [...new Set(types)].slice(0, MAX_ELASTICSEARCH_TYPES);
 };
 
-const nameOf = (error: Error): string => matching(error.name, IDENTIFIER) ?? 'Error';
+/** The error name, or the class name when the class never set one. */
+const nameOf = (error: Error): string => {
+  const name = matching(error.name, CLASS_NAME);
+  if (name !== undefined && name !== 'Error') {
+    return name;
+  }
+  return matching(error.constructor?.name, CLASS_NAME) ?? name ?? 'Error';
+};
 
 type WithCause = Error & { cause?: unknown; meta?: unknown; code?: unknown };
 
@@ -72,11 +84,11 @@ type WithCause = Error & { cause?: unknown; meta?: unknown; code?: unknown };
 const detailsOf = (error: WithCause, maxTypes: number): string[] => {
   const { meta, code } = error;
   const status = httpStatusOf(meta);
-  const errCode = isRecord(meta) ? matching(meta.errCode, IDENTIFIER) : undefined;
+  const errCode = isRecord(meta) ? matching(meta.errCode, CODE) : undefined;
   const details = [
     status === undefined ? undefined : `status ${status}`,
     ...elasticsearchTypesOf(elasticsearchErrorOf(meta)).slice(0, maxTypes),
-    matching(code, IDENTIFIER),
+    matching(code, CODE),
     errCode,
   ].filter((detail): detail is string => detail !== undefined);
   return [...new Set(details)];
@@ -119,13 +131,15 @@ const describeKind = (error: unknown): string => {
  * failures and nested causes), error codes, and the same for the errors it wraps. Safe for
  * results and warn logs: it never reads the message, which may name indices, users or ids.
  *
- * Each value is a shape check, not an allowlist: names and codes must look like identifiers, and
+ * Each value is a shape check, not an allowlist: names must be PascalCase, codes camelCase or
+ * SCREAMING_CASE, and
  * Elasticsearch types must end in `_exception`, so free text and most data-derived strings are
- * dropped. It never throws, because it runs inside failure handlers.
+ * dropped. The result is capped at 800 characters. It never throws, because it runs inside failure handlers.
  */
 export const describeErrorKind = (error: unknown): string => {
   try {
-    return describeKind(error);
+    const kind = describeKind(error);
+    return kind.length <= MAX_KIND_LENGTH ? kind : `${kind.slice(0, MAX_KIND_LENGTH - 1)}…`;
   } catch {
     return 'Error';
   }

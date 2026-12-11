@@ -583,6 +583,20 @@ describe('registerHuntCoordinatorRoute', () => {
       expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('non-error undefined'));
     });
 
+    it('logs what a non-error carried, and keeps it out of the envelope', async () => {
+      huntCoordinatorMock.mockRejectedValue('index [logs-app] is missing');
+      const { handler, context, logger, attachmentsClient } = makeDeps();
+      const response = httpServerMock.createResponseFactory();
+
+      await handler(context, requestFor({ run_id: 'run-1' }), response);
+      await flushJob();
+
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining('non-error string: index [logs-app] is missing')
+      );
+      expect(JSON.stringify(envelopeOf(attachmentsClient))).not.toContain('logs-app');
+    });
+
     it('still writes a failed envelope when the error cannot be read', async () => {
       const unreadable = new Error('x');
       Object.defineProperty(unreadable, 'message', {
@@ -662,7 +676,7 @@ describe('registerHuntCoordinatorRoute', () => {
         state: 'failed',
         error: {
           message:
-            'Hunt coordinator failed after 31.4s: the result could not be stored (Error (status 400, attachmentInvalid))',
+            'Hunt coordinator failed after 31.4s: the result could not be stored (ServerSentEventError (status 400, attachmentInvalid))',
         },
       });
       expect(logger.error).toHaveBeenCalledTimes(1);
@@ -778,7 +792,7 @@ describe('registerHuntCoordinatorRoute', () => {
 
       expect(response.customError).toHaveBeenCalledWith({
         statusCode: 500,
-        body: { message: 'Hunt coordinator failed: Error (status 404, conversationNotFound)' },
+        body: { message: 'Hunt coordinator failed: ServerSentEventError (status 404, conversationNotFound)' },
       });
       expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("'conv-1' not found"));
       expect(response.ok).not.toHaveBeenCalled();
