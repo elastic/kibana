@@ -653,6 +653,158 @@ a batch.
 The workflow definitions set `max-step-size`, the Liquid limits and `max-iterations` themselves,
 so a change to the engine defaults does not change what a dreaming run can carry.
 
+## Transcript dreaming throughput
+
+`modelTraceDreamingThroughput` (`server/dreaming/throughput_model.ts`) estimates what one transcript
+dreaming run can process, and the measurements below were taken against a real model. The workflow
+settings come from the managed definitions (`dreaming_transcripts.yaml`,
+`dreaming_transcripts_batch.yaml`).
+
+### How a run spends its time
+
+A run reads pages in a `drain` loop. Each page is one `readSessionTranscripts` read, which returns
+turn references in batches, and the batches run in a `parallel` step `concurrency` at a time, each in
+a `dreaming_transcripts_batch` workflow with one model call.
+
+```
+batches / page = min(batches the read made, 100)       ceil(max_tokens / batch_tokens) when sessions pack fully
+in flight      = min(concurrency, 20, task manager capacity (10), batches)
+waves / page   = ceil(batches / in flight)
+page seconds   = waves x (batch latency + engine time per wave) + read and checkpoint time
+pages / run    = min(100, max(1, ceil(1440 / page seconds) - 1))   drain budget 1440s, loop cap 100
+tokens / run   = pages x page tokens                  0 when the run or a batch times out
+peak tokens / min = batch tokens x the batches that start in the first 60s of a run: the waves of the
+                    first page (at 0, 1 wave time, 2 wave times, ...) and the following pages, each
+                    starting one page time after the last
+```
+
+- The loop reads another page only while the time so far plus the slowest page stays under the
+  drain budget (`drain_budget_seconds`, 1440s, a constant of the definition that is not derived from
+  the 30m run timeout) and for at most 100 pages (`max-iterations`). The first page always runs, so
+  a page that alone exceeds the run timeout leaves the run timed out with its cursor where it was.
+- The 25m batch workflow timeout applies to each batch run on its own: its load, model call, retry
+  and writes. A batch that exceeds it fails, which fails the page and the run (`fail-fast`).
+- A run that stops at a cap queues the next run at once, so a backlog is drained by runs in a row,
+  not one run per schedule interval (24h by default).
+- Each running batch is a task of the node, and a node runs 10 tasks at once by default
+  (`xpack.task_manager.capacity`), so a `parallel` step does not run more than 10 batches at a time
+  there whatever its `concurrency` says. A larger capacity, as on a scaled deployment, lifts it.
+- A batch sends its whole input when it starts, so the tokens a connector sees in the first minute of
+  a page are those of every batch that starts in it: the batches in flight, and the next waves that
+  start within the minute, and the next pages when a page takes under a minute, because the drain loop
+  starts the next page at once and a connector's minute quota does not reset between pages. A 24s
+  model call and 6s of engine time make a 30s wave, so 2 waves start in a minute and a default page
+  of 12 batches (600k tokens) is all submitted in the first minute at concurrency 6 or more (8
+  batches, 400k, at 4); its 60s page makes the next page start after the minute. A quick page counts
+  several times: pages of 3 batches of 50k that take 10s put 6 pages, 900k tokens, in the first
+  minute. The figure is an upper bound: it counts every batch that starts as `batch_tokens` (an uneven
+  page has smaller ones), a page for at most its own tokens, and it spaces the waves by the batch
+  latency you give, so give a fast batch for the bound (batches that end sooner start the next ones
+  sooner). A connector that averages its limit over a longer window sees less, so this is the
+  conservative reading.
+- Batches are filled with whole sessions up to `batch_tokens`, so a page can hold more batches than
+  `max_tokens / batch_tokens`, up to the 100 a read may return.
+- Tokens are the workflow's estimate of transcript size. The prompt and the output are on top of
+  them and count against the connector's limits.
+
+### Settings the model reads
+
+| Setting | Value | Where |
+|---|---|---|
+| `concurrency` of the batches `parallel` step | 8, engine ceiling 20, node capacity 10 | `dreaming_transcripts.yaml` |
+| `size`, `max_tokens`, `batch_tokens` | 1000 events, 600k, 50k | `dreaming_transcripts.yaml` |
+| Run `timeout`, `drain_budget_seconds` | 30m, 1440s (a separate constant) | `dreaming_transcripts.yaml` |
+| `drain` loop `max-iterations` | 100 pages | `dreaming_transcripts.yaml` |
+| Batch workflow `timeout` | 25m | `dreaming_transcripts_batch.yaml` |
+| Model call retries | 2 attempts, 30s apart | `dreaming_transcripts_batch.yaml` |
+| Batches per read, `parallel` fan-out | 100 | `MAX_SESSION_TRANSCRIPTS_BATCHES` |
+| Schedule interval | 24h, at least 15m | `DEFAULT_DREAMING_INTERVAL` |
+
+The read passes batches by reference, so a page's transcripts are not carried in a step output and
+the 10mb `max-step-size` does not cap `max_tokens`.
+
+### Measurements
+
+Setup: Kibana and Elasticsearch on one machine, the model `anthropic-claude-5.5-opus` through the
+Elastic Inference Service (EIS) as a `.inference` connector, the default task manager capacity, and
+nothing else on the cluster. The data is synthetic agent sessions: 3 turns per session, each turn a
+question, 4 tool results of about 12k characters and an answer, about 12k estimated tokens per turn.
+One read gives 43 turns in 15 batches (one session per batch, about 37k tokens each) and 528k
+tokens. The same page was read at every level with `dry_run: true`, which calls the model for every
+batch and writes nothing, so the levels differ only in `concurrency`.
+
+| Concurrency | In flight | Page seconds | Batch p50 / p95 / max (s) | Input tokens / min over the page | 429s and retries |
+|---|---|---|---|---|---|
+| 4 (the previous default) | 4 | 120 | 24.6 / 33.5 / 37.2 | 264k | none |
+| 8 | 8 | 74 | 23.8 / 31.1 / 36.5 | 428k | none |
+| 12 | 10 | 65 | 23.6 / 36.5 / 38.8 | 487k | none |
+| 20, `max_tokens` 800k (19 batches, 700k tokens) | 10 | 60 | 25.7 / 32.0 / 34.3 | 700k | none |
+
+A real run at concurrency 8 (writes on, the cursor moving) read the whole data set, 57 turns and 20
+batches in 2 pages: 63.7s for the 15-batch page and 37.2s for the next, 102.5s in total, about 411k
+input tokens per minute. Each batch's write took 0.7 to 2.5s. All batches ended on the first model
+call.
+
+What this says:
+
+- The batch latency does not depend on the concurrency: about 24s p50 for 37k tokens from 4 to 10
+  batches at once, so the connector's rate limit was not reached. The most it took was 700k input
+  tokens in one minute: the 19-batch page of the 20 run was submitted within 32 seconds, and the
+  15-batch page of the 8 run within 41 seconds, with about 370k of them at the start of the first
+  wave.
+- Concurrency 8 makes a page 1.6 times faster than 4, and 12 makes it 1.85 times faster. In flight
+  stops at 10, the task manager capacity, so 12 and 20 behave as 10. Going from 8 to 12 makes a page
+  14% faster, with the same first-minute tokens when the page fits two waves.
+- Each wave costs about 6s more than the batch itself: the engine takes that long to start a batch
+  after a slot frees up (4 to 7s per wave in the runs). The model takes it as `waveOverheadSeconds`.
+- The model predicts the measured page seconds from the measured p50 (24s) and 6s per wave, with the
+  measured 15 batches: 120s at 4, 60s at 8 (74s measured with writes off, 64s with them on), and 60s
+  at 12 and 20 (65s and 60s). Without the batch count, the fully packed estimate says 12 batches
+  and underestimates this data.
+- Drain budget: at 64s a page, a run reads 22 pages in the 1440s budget, about 11M tokens at 528k a
+  page; at 120s, 11 pages and 5.8M.
+- No timeout was near: the slowest batch took 39s against 25m, and the longest run 2 minutes
+  against 30m.
+
+### Defaults
+
+| Setting | Was | Now | Why |
+|---|---|---|---|
+| `concurrency` of the transcript batches | 4 | 8 | 1.6 times the speed of a page and 1.7 to 2 times the tokens of a run, with no 429 and no change in batch latency up to 700k tokens a minute. It leaves 2 of the node's 10 tasks for the run itself and other work. It was chosen where EIS reached no limit: it does not lower the tokens a connector sees in the first minute of a run (see below). |
+| `max_tokens`, `batch_tokens` | 600k, 50k | unchanged | Not varied. A larger page would cut the time lost to the last, partly empty wave. |
+| Run `timeout`, drain budget, batch timeout | 30m, 1440s, 25m | unchanged | The measured runs used a fraction of them. |
+| Memory dreaming and relationships `concurrency` | 4 | unchanged | Not measured. |
+
+What a connector sees in the first minute of a run depends on the concurrency and the batch
+latency. With the measured 24s model call and 6s of engine time per wave, a fully packed page of 12
+batches of 50k tokens submits:
+
+| Concurrency | Batches in the first minute | Tokens in the first minute |
+|---|---|---|
+| 4 | 8 | 400k |
+| 6 | 12 | 600k |
+| 8 | 12 | 600k |
+| 12 (10 in flight) | 12 | 600k |
+
+The model's figure is an upper bound that counts every started batch as `batch_tokens`. The measured
+page of 15 batches had batches of about 35k tokens, so the first minute at concurrency 4 held about
+280k tokens against the 400k bound, and at 8 and above the whole 528k, which the bound also gives
+because a page counts for at most its own tokens.
+So 8 is not a gentler default than 12 for a connector with a low limit. A connector that accepts
+fewer input tokens per minute than the page needs a lower concurrency, or a smaller `max_tokens`:
+`maxConcurrencyWithinRate` solves it for a known rate. The default of 8 comes from EIS, where no limit
+was reached; a weaker connector, such as one with a tokens-per-minute quota of a few hundred
+thousand, may need it lowered. Where a run fails on rate limits, the model call retries twice, 30s
+apart, and then the page fails and is read again by the next run.
+
+### Not measured
+
+One model (Opus 5.5 on EIS) and one machine. Connectors with lower limits, other models and their
+latency by `batch_tokens`, a node with a larger task manager capacity, other tasks competing for the
+node's capacity, and pages of the default fully packed 12 batches were not run. The data is
+synthetic and its output is small, so the model call time of real transcripts that produce up to 200
+facts and entities per batch can be longer.
+
 ## Memory smoke tests
 
 Two runs of one scenario check the whole memory path: `_remember` stores a unique project fact under one session, dreaming promotes it into an AI index, and a fresh `_recall` that names no session returns it.

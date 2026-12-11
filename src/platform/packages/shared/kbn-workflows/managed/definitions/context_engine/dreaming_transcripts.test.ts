@@ -338,7 +338,7 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
     );
   });
 
-  it('reads up to a token budget, and runs the batches the read packed, 4 at a time', () => {
+  it('reads up to a token budget, and runs the batches the read packed, 8 at a time', () => {
     expect(findStep(pageSteps(render()), 'read_transcripts').with).toEqual(
       expect.objectContaining({
         size: 1000,
@@ -350,7 +350,7 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
       expect.objectContaining({
         type: 'parallel',
         foreach: '{{ steps.read_transcripts.output.batches | json }}',
-        concurrency: 4,
+        concurrency: 8,
       })
     );
     expect(batches().steps).toEqual([
