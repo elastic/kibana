@@ -545,7 +545,7 @@ Recorded on `agent_builder_mcp_tool_call` events.
 
 | **Field** | **Description** |
 | --- | --- |
-| `mcp.method.name` | MCP method of the request. Follows the [OpenTelemetry MCP semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/mcp/).<br>Example: `tools/call` |
+| `mcp.method.name` | MCP method of the request. Follows the [OpenTelemetry MCP semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/mcp.md).<br>Example: `tools/call` |
 | `gen_ai.tool.name` | ID of the Agent Builder tool that was called. Omitted when the MCP server does not expose a tool with the requested name.<br>Example: `platform.core.search` |
 | `user_agent.original` | `User-Agent` header that the MCP client sent, when it sent one. |
 
