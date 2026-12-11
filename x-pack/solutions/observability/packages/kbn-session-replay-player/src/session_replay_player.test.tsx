@@ -394,6 +394,86 @@ describe('SessionReplayPlayer', () => {
     });
   });
 
+  describe('clicking the recording', () => {
+    const stage = () => screen.getByTestId('sessionReplayStageClickLayer');
+    const feedback = () => screen.queryByTestId('sessionReplayPlaybackFeedback');
+
+    it('plays and pauses, showing what it did', async () => {
+      const { sessions } = setup();
+      await untilReady();
+      const session = () => sessions.filter((s) => !s.destroyed())[0];
+
+      fireEvent.click(stage());
+      expect(session().calls).toContain('play:0');
+      expect(feedback()).toHaveAttribute('data-kind', 'play');
+
+      act(() => session().advanceTo(2_500));
+      fireEvent.click(stage());
+      expect(session().calls).toContain('pause:2500');
+      expect(feedback()).toHaveAttribute('data-kind', 'pause');
+    });
+
+    it('removes the feedback after one second', async () => {
+      jest.useFakeTimers();
+      try {
+        setup();
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(50);
+        });
+
+        fireEvent.click(stage());
+        expect(feedback()).toBeInTheDocument();
+        act(() => {
+          jest.advanceTimersByTime(999);
+        });
+        expect(feedback()).toBeInTheDocument();
+        act(() => {
+          jest.advanceTimersByTime(1);
+        });
+
+        expect(feedback()).not.toBeInTheDocument();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('shows no feedback when the controls or the handle change playback', async () => {
+      const { ref } = setup();
+      await untilReady();
+
+      fireEvent.click(screen.getByTestId('sessionReplayPlay'));
+      fireEvent.click(screen.getByTestId('sessionReplayPause'));
+      act(() => ref.current?.play());
+      act(() => ref.current?.pause());
+
+      expect(feedback()).not.toBeInTheDocument();
+    });
+
+    it('plays again from the start once it has ended', async () => {
+      const { sessions } = setup();
+      await untilReady();
+      const session = () => sessions.filter((s) => !s.destroyed())[0];
+      fireEvent.click(screen.getByTestId('sessionReplayPlay'));
+      act(() => session().finish());
+
+      fireEvent.click(stage());
+
+      expect(
+        session()
+          .calls.filter((call) => call.startsWith('play:'))
+          .pop()
+      ).toBe('play:0');
+      expect(feedback()).toHaveAttribute('data-kind', 'play');
+    });
+
+    it('can be switched off, leaving the recording unclickable', async () => {
+      setup({ props: { togglePlaybackOnClick: false } });
+      await untilReady();
+
+      expect(screen.queryByTestId('sessionReplayStageClickLayer')).not.toBeInTheDocument();
+    });
+  });
+
   describe('time reports and the handle', () => {
     beforeEach(() => {
       jest.useFakeTimers();
@@ -548,13 +628,16 @@ describe('SessionReplayPlayer', () => {
     });
 
     it('shows that it is waiting while the target loads', async () => {
-      const { loader } = setup({ pageSize: 4, latencyMs: 200, withMeta: true });
+      const { sessions, loader } = setup({ pageSize: 4, holdRequests: [1], withMeta: true });
       await untilReady();
+      const session = () => sessions.filter((s) => !s.destroyed())[0];
 
       fireEvent.keyDown(slider(), { key: 'End' });
 
       expect(await screen.findByTestId('sessionReplayBuffering')).toBeInTheDocument();
-      await waitFor(() => expect(loader.requestedCursors).toHaveLength(2));
+      loader.release();
+      await waitFor(() => expect(session().calls).toContain('pause:9000'));
+      expect(screen.queryByTestId('sessionReplayBuffering')).not.toBeInTheDocument();
     });
   });
 

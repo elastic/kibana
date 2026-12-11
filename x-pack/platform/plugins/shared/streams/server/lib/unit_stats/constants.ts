@@ -66,6 +66,15 @@ export const DESTINATION_DURATION_FIELD = 'metrics.streams.destination.duration'
  */
 export const SOURCE_ID_FIELD = 'attributes.source.id';
 export const SOURCE_ITEMS_FIELD = 'metrics.streams.source.items';
+/** One per completed request. The collector maps gRPC statuses to HTTP (401, 403, 429). */
+export const SOURCE_REQUESTS_FIELD = 'metrics.streams.source.requests';
+export const SOURCE_STATUS_CODE_FIELD = 'attributes.status_code';
+export const SOURCE_FAILURE_OUTCOME = 'failure';
+export const SOURCE_FAILURE_CLASS_STATUS = {
+  authentication: 401,
+  authorization: 403,
+  throttled: 429,
+} as const;
 
 /** The telemetry calls a processor a step. */
 export const STEP_ID_FIELD = 'scope.attributes.streams.step.id';
@@ -74,6 +83,25 @@ export const STEP_PIPELINE_ID_FIELD = 'scope.attributes.streams.pipeline.id';
 export const STEP_ROUTE_INDEX_FIELD = 'scope.attributes.streams.route.index';
 export const STEP_ITEMS_FIELD = 'metrics.streams.step.items';
 export const STEP_DURATION_FIELD = 'metrics.streams.step.duration';
+
+/**
+ * The unit heartbeat: the collector reports its uptime every export interval, with or without
+ * traffic. The field is a counter, so a query can test it for presence but not aggregate it.
+ */
+export const UNIT_UPTIME_FIELD = 'metrics.streams.unit.uptime';
+
+/** A unit whose newest heartbeat is older than this is down. The export interval is 30 seconds. */
+export const UNIT_HEARTBEAT_DOWN_THRESHOLD_MS = 2 * 60 * 1000;
+
+/** How far back to look for a heartbeat. A unit that has been silent for longer has none. */
+export const UNIT_HEARTBEAT_LOOKBACK_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How long after it is first published a unit may still be starting, so a missing heartbeat is not down yet. It
+ * has to cover the publish, the rollout, the pod becoming ready, the first export interval and
+ * indexing.
+ */
+export const NEW_UNIT_COME_UP_PERIOD_MS = 10 * 60 * 1000;
 
 /** Columns the stats queries return and the mappers read into the response. */
 export const STATS_COLUMN = {
@@ -98,6 +126,16 @@ export const STATS_COLUMN = {
   authenticationItems: 'authentication_items',
   authorizationItems: 'authorization_items',
   avgDurationPerItem: 'avg_duration_per_item',
+  lastSeen: 'last_seen',
+  statusCode: 'status_code',
+  outcome: 'outcome',
+  requests: 'requests',
+  coveredFrom: 'covered_from',
+  totalRequests: 'total_requests',
+  failedRequests: 'failed_requests',
+  authenticationRequests: 'authentication_requests',
+  authorizationRequests: 'authorization_requests',
+  throttledRequests: 'throttled_requests',
 } as const;
 
 /**
