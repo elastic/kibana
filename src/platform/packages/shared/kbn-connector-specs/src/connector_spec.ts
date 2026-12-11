@@ -347,8 +347,9 @@ export interface ActionContext {
   relay?: RelayActionClient;
   /**
    * Per-connector encrypted cache for short-lived session tokens (such as vendor login session IDs)
-   * shared across action executions and Kibana nodes. Undefined for per-user connectors or when no
-   * connector token store is available (for example, unsaved connector tests).
+   * shared across action executions and Kibana nodes, for code-defined connector action handlers.
+   * Undefined for per-user connectors or when no connector token store is available (for example,
+   * unsaved connector tests).
    */
   sessionCache?: SessionCache;
   /**

@@ -253,6 +253,7 @@ export const generateExecutorFunction = ({
     // `authType` field, an auth type unknown at creation time, or an in-memory connector) and
     // would then fall back to `shared`.
     const authTypeId = (secrets as { authType?: string }).authType ?? 'none';
+    const derivedAuthMode = getAuthModeForAuthTypeId(authTypeId);
     const getClient = async (id: string): Promise<unknown> => {
       const clientType = clientTypes[id];
       if (!clientType) {
@@ -261,7 +262,6 @@ export const generateExecutorFunction = ({
       // The lease key uses this derived mode, not the persisted `authMode`: a per-user credential
       // leased under a `shared` identity would serve one user's warm client, and its captured
       // credential accessor, to every other user.
-      const derivedAuthMode = getAuthModeForAuthTypeId(authTypeId);
 
       if (derivedAuthMode === 'per-user' && authMode !== 'per-user') {
         throw createTaskRunError(
@@ -320,7 +320,10 @@ export const generateExecutorFunction = ({
     };
 
     const sessionCache =
-      connectorId && connectorTokenClient && authMode !== 'per-user'
+      connectorId &&
+      connectorTokenClient &&
+      authMode !== 'per-user' &&
+      derivedAuthMode !== 'per-user'
         ? createSessionCache({ connectorId, connectorTokenClient, logger })
         : undefined;
 

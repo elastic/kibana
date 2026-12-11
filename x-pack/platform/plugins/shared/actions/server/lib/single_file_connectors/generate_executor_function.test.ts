@@ -1898,8 +1898,14 @@ describe('generateExecutorFunction', () => {
         connectorTokenClient: {} as never,
         authMode: 'per-user',
       });
+      await executor({
+        ...makeExecOptions({ subAction: 'testAction', subActionParams: {} }),
+        connectorTokenClient: {} as never,
+        secrets: { authType: 'oauth_authorization_code' },
+        authMode: undefined,
+      });
 
-      expect(seenCaches).toEqual([undefined, undefined]);
+      expect(seenCaches).toEqual([undefined, undefined, undefined]);
     });
   });
 });
