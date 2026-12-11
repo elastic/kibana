@@ -537,12 +537,8 @@ describe('EpisodesTable', () => {
 
       act(() => mockColumnSelectorDragEnd?.({ source: { index: 0 }, destination: { index: 2 } }));
 
-      const reordered = [
-        'alerting_source',
-        'severity',
-        'episode.status',
-        ...DEFAULT_EPISODES_TABLE_VISIBLE_COLUMNS.slice(3),
-      ];
+      const columns = DEFAULT_EPISODES_TABLE_VISIBLE_COLUMNS;
+      const reordered = [columns[1], columns[2], columns[0], ...columns.slice(3)];
       expect(onVisibleColumnsChange).toHaveBeenLastCalledWith(reordered);
       expect(lastGridProps().columns).toEqual(['@timestamp', ...reordered]);
     });
