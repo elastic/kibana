@@ -79,6 +79,24 @@ describe('sortEntityRows', () => {
     ]);
   });
 
+  it('keeps input order for ties in a descending sort', () => {
+    const tied: InventoryRow[] = [
+      { id: '1', count: 2 },
+      { id: '2', count: 10 },
+      { id: '3', count: 2 },
+      { id: '4', count: 0 },
+      { id: '5', count: 2 },
+    ];
+
+    expect(ids(sortEntityRows(tied, [{ id: 'count', direction: 'desc' }]))).toEqual([
+      '2',
+      '1',
+      '3',
+      '5',
+      '4',
+    ]);
+  });
+
   it('breaks ties with the next sorting column and keeps input order for full ties', () => {
     const tied: InventoryRow[] = [
       { id: '1', group: 'x', name: 'b' },
