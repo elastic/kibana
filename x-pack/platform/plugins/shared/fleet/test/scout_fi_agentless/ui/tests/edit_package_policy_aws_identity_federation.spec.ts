@@ -991,7 +991,13 @@ test.describe(
         timeout: CALLBACK_POLL_TIMEOUT_MS,
       });
 
-      await page.getByRole('link', { name: 'Cancel' }).click();
+      // The bottom bar's Cancel; the header has a Cancel link of its own, back to the policies.
+      await page
+        .getByRole('region', { name: 'Page level controls' })
+        .getByRole('link', { name: 'Cancel' })
+        .click();
+      // The edited inputs are unsaved, so leaving asks to discard them.
+      await page.getByRole('button', { name: 'Confirm' }).click();
 
       await expect(page.getByTestId(saveButton)).toHaveCount(0);
       // The identity keeps what the stack reported: the page neither wrote nor reverted it.
