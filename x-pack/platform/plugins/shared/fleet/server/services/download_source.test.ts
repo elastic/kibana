@@ -9,6 +9,7 @@ import { savedObjectsClientMock, elasticsearchServiceMock } from '@kbn/core/serv
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { Logger } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-plugin/server';
 
 import type { DownloadSourceSOAttributes } from '../types';
@@ -95,7 +96,10 @@ function getMockedSoClient(options: { defaultDownloadSourceId?: string; sameName
         });
       }
       default:
-        throw new Error('not found: ' + id);
+        throw SavedObjectsErrorHelpers.createGenericNotFoundError(
+          DOWNLOAD_SOURCE_SAVED_OBJECT_TYPE,
+          id
+        );
     }
   });
   soClientMock.update.mockImplementation(async (type, id, data) => {
@@ -189,6 +193,13 @@ function getMockedEncryptedSoClient() {
           is_default: true,
           name: 'Default host',
           host: 'http://artifacts.co',
+        });
+      }
+      case 'new-download-source': {
+        return mockDownloadSourceSO('new-download-source', {
+          is_default: true,
+          name: 'New default host',
+          host: 'http://test.co',
         });
       }
       case 'generated-id': {
@@ -294,10 +305,59 @@ describe('Download Service', () => {
           name: 'Test',
           host: 'http://test.co',
         },
-        { id: 'download-source-test' }
+        { id: 'new-download-source' }
       );
 
       expect(soClientMock.update).not.toHaveBeenCalled();
+    });
+
+    it('should keep the existing default and throw a conflict when the id already exists', async () => {
+      const soClientMock = getMockedSoClient({
+        defaultDownloadSourceId: 'existing-default-download-source',
+      });
+
+      await expect(
+        downloadSourceService.create(
+          soClientMock,
+          esClient,
+          {
+            is_default: true,
+            name: 'Duplicate',
+            host: 'http://test.co',
+          },
+          { id: 'download-source-test' }
+        )
+      ).rejects.toMatchObject({
+        output: { statusCode: 409 },
+        message: expect.stringContaining('conflict'),
+      });
+
+      expect(soClientMock.update).not.toHaveBeenCalled();
+      expect(soClientMock.create).not.toHaveBeenCalled();
+    });
+
+    it('should still demote the existing default when a default is created with a new id', async () => {
+      const soClientMock = getMockedSoClient({
+        defaultDownloadSourceId: 'existing-default-download-source',
+      });
+
+      await downloadSourceService.create(
+        soClientMock,
+        esClient,
+        {
+          is_default: true,
+          name: 'New default',
+          host: 'http://test.co',
+        },
+        { id: 'new-download-source' }
+      );
+
+      expect(soClientMock.update).toHaveBeenCalledWith(
+        expect.anything(),
+        'existing-default-download-source',
+        { is_default: false }
+      );
+      expect(soClientMock.create).toHaveBeenCalledTimes(1);
     });
 
     it('should update existing default download source when creating a new default one', async () => {
@@ -349,7 +409,7 @@ describe('Download Service', () => {
           name: 'Test',
           host: 'http://test.co',
         },
-        { id: 'download-source-test' }
+        { id: 'new-download-source' }
       );
       expect(soClientMock.create).toHaveBeenCalled();
     });
