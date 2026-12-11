@@ -169,13 +169,6 @@ paths:
                       the dataset filter, for the dataset picker.
                     items:
                       $ref: '#/components/schemas/LeaderboardDataset'
-                  availableModels:
-                    type: array
-                    description: >-
-                      Task models with scores in the time window on any suite, so the UI
-                      can tell models evaluated elsewhere apart from models never evaluated.
-                    items:
-                      type: string
                   bootstrapSamples:
                     type: integer
                     description: Resamples behind the score and rank intervals.
@@ -190,7 +183,6 @@ paths:
                   - availableSuites
                   - availablePipelines
                   - availableDatasets
-                  - availableModels
                   - bootstrapSamples
                   - truncated
 

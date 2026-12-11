@@ -21,7 +21,6 @@ export const MAX_LEADERBOARD_BUCKETS = 500_000;
 export const MAX_LEADERBOARD_PIPELINES = 20;
 const MAX_AVAILABLE_SUITES = 500;
 const MAX_AVAILABLE_PIPELINES = 50;
-const MAX_AVAILABLE_MODELS = 200;
 const MAX_JUDGE_MODELS_PER_SLICE = 10;
 
 export interface LeaderboardFilterOptions {
@@ -172,14 +171,8 @@ export const buildLeaderboardSlicesAggregation = (
   },
 });
 
-/**
- * The suites and CI pipelines that have scores, for the leaderboard pickers, and the task
- * models evaluated on any suite by the selected pipelines.
- */
-export const buildFilterOptionsAggregation = ({
-  pipelines = [],
-  includeLocalRuns,
-}: Pick<LeaderboardFilterOptions, 'pipelines' | 'includeLocalRuns'>): Record<
+/** The suites and CI pipelines that have scores, for the leaderboard pickers. */
+export const buildFilterOptionsAggregation = (): Record<
   string,
   AggregationsAggregationContainer
 > => ({
@@ -191,14 +184,6 @@ export const buildFilterOptionsAggregation = ({
       field: 'metadata.ci.pipeline_slug',
       size: MAX_AVAILABLE_PIPELINES,
       order: { _key: 'asc' },
-    },
-  },
-  models: {
-    filter: buildRunSourceFilter(pipelines, includeLocalRuns) ?? { match_all: {} },
-    aggs: {
-      ids: {
-        terms: { field: 'task.model.id', size: MAX_AVAILABLE_MODELS, order: { _key: 'asc' } },
-      },
     },
   },
 });
@@ -278,12 +263,8 @@ export const parseLeaderboardSlices = (
 
 export const parseFilterOptions = (
   aggregations: Record<string, unknown> | undefined
-): { suites: string[]; pipelines: string[]; models: string[] } => {
-  const keys = (terms: TermsBuckets | undefined) => (terms?.buckets ?? []).map(({ key }) => key);
-  const models = aggregations?.models as { ids?: TermsBuckets } | undefined;
-  return {
-    suites: keys(aggregations?.suites as TermsBuckets | undefined),
-    pipelines: keys(aggregations?.pipelines as TermsBuckets | undefined),
-    models: keys(models?.ids),
-  };
+): { suites: string[]; pipelines: string[] } => {
+  const keys = (name: string) =>
+    ((aggregations?.[name] as TermsBuckets | undefined)?.buckets ?? []).map(({ key }) => key);
+  return { suites: keys('suites'), pipelines: keys('pipelines') };
 };
