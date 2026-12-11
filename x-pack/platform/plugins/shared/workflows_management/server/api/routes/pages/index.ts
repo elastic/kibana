@@ -80,7 +80,7 @@ const isAvailable = async (context: WorkflowsRequestHandlerContext): Promise<boo
 
 /** Registers the page routes. Only with `workflowsManagement.pages.enabled`. */
 export function registerPageRoutes(routeDeps: RouteDependencies) {
-  const { router, workflowsService, spaces, audit, logger, config } = routeDeps;
+  const { router, workflowsService, audit, logger, config } = routeDeps;
   registerPageManagementRoutes(routeDeps);
 
   const limits = createPageRateLimits(config.pages);
@@ -104,7 +104,7 @@ export function registerPageRoutes(routeDeps: RouteDependencies) {
     run: (pageRequest: PageRequest) => Promise<PageResponse>
   ) => {
     const { workflowId, pageId, secret } = request.params;
-    const spaceId = spaces.getSpaceId(request);
+    const spaceId = request.spaceId;
     const ref = { workflowId, pageId, spaceId };
     const result = await limitPageRequest({
       limits,

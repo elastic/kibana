@@ -57,7 +57,8 @@ export const useSubjectFlyout = (
     setIsOpen(false);
     // These flyouts open without taking focus from the page (`ownFocus={false}`), and closing one
     // leaves focus on the page body rather than on what opened it (checked in a browser), so hand
-    // it back. It covers a flyout a solution registered, too.
+    // it back. It covers a flyout a solution registered, too. Same EUI gap as the hypothesis tree's
+    // `useReturnFocusOnClose` (elastic/eui#10448): remove both workarounds once EUI fixes it.
     const element = opener.current;
     opener.current = null;
     window.requestAnimationFrame(() => element?.focus());

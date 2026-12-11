@@ -33,6 +33,15 @@ test('should render links with parentheses correctly', () => {
   );
 });
 
+test('should linkify bare domains and URLs with credentials', () => {
+  const component = shallow(
+    <Markdown markdown="Visit www.elastic.co or https://user:pass@example.com/path" />
+  );
+  const links = component.render().find('a');
+  expect(links.first().prop('href')).toBe('http://www.elastic.co');
+  expect(links.last().prop('href')).toBe('https://user:pass@example.com/path');
+});
+
 test('should add `noreferrer` and `nooopener` to all links in new tabs', () => {
   const component = shallow(
     <Markdown

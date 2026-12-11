@@ -1269,9 +1269,11 @@ steps:
   # The gate reports two independent axes: `decision` is what a human concluded
   # (`approved` / `dismissed`, absent until someone decides) and `status` is how far
   # the proposal got (`succeeded` once the action ran, `no_action` when a dismissal
-  # left nothing to run, `expired` when nobody answered). Read separately, because
-  # the pair is what distinguishes a decline from a lapse — a single field cannot,
-  # which is why this used to need `decidedBy` as a tiebreaker.
+  # left nothing to run, `expired` when nobody answered by the deadline, `aborted`
+  # when the gate stopped before it; both take the expired arm, and only the journal
+  # note and telemetry tell them apart). Read separately, because the pair is what
+  # distinguishes a decline from a lapse — a single field cannot, which is why this
+  # used to need `decidedBy` as a tiebreaker.
   #
   # `escalate` is not a conjunct: a run that never proposed has neither axis set, so
   # it matches none of the three arms.
@@ -1287,7 +1289,7 @@ steps:
         ${{ steps.escalation_gate.output.decision == 'approved'
           and steps.escalation_gate.output.status == 'succeeded' }}
       declined: "${{ steps.escalation_gate.output.decision == 'dismissed' }}"
-      expired: "${{ steps.escalation_gate.output.status == 'expired' }}"
+      expired: "${{ steps.escalation_gate.output.status == 'expired' or steps.escalation_gate.output.status == 'aborted' }}"
 
   # Only for an escalated review; the outcome follows the journal note's order.
   - name: report_handoff_resolved
@@ -1302,6 +1304,8 @@ steps:
         approved
         {%- elsif steps.record_decision.output.declined == true -%}
         dismissed
+        {%- elsif steps.escalation_gate.output.status == 'aborted' -%}
+        aborted
         {%- elsif steps.record_decision.output.expired == true -%}
         expired
         {%- elsif steps.escalation_gate.output.decision == 'approved' -%}
@@ -1320,7 +1324,7 @@ steps:
         author_name: "{{ consts.author_name }}"
         conversation_id: "{{ steps.resolve_investigation_id.output.investigation_id }}"
         message: |-
-          {% if steps.record_decision.output.approved == true %}Approved the forensics handoff.{% elsif steps.record_decision.output.declined == true %}Dismissed the forensics handoff as "{{ steps.read_proposal_decision.output.dismissReason | default: 'unspecified' }}". {{ steps.read_proposal_decision.output.rationale }}{% elsif steps.record_decision.output.expired == true %}The escalation proposal expired with no decision.{% endif %}
+          {% if steps.record_decision.output.approved == true %}Approved the forensics handoff.{% elsif steps.record_decision.output.declined == true %}Dismissed the forensics handoff as "{{ steps.read_proposal_decision.output.dismissReason | default: 'unspecified' }}". {{ steps.read_proposal_decision.output.rationale }}{% elsif steps.escalation_gate.output.status == 'aborted' %}The escalation proposal was aborted: its gate stopped before the deadline.{% elsif steps.record_decision.output.expired == true %}The escalation proposal expired with no decision.{% endif %}
     on-failure:
       continue: true
 

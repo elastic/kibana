@@ -2124,7 +2124,7 @@ describe('AiIndexDetailPage', () => {
       expect(screen.getByTestId('contextOverviewLearnMore')).toBeInTheDocument();
     });
 
-    it('templates the onboarding prompt with the AI index id and dest', async () => {
+    it('templates the onboarding prompts with the AI index id', async () => {
       withEmptyKi();
       const services = createServices();
       services.http.get.mockResolvedValue({
@@ -2139,10 +2139,11 @@ describe('AiIndexDetailPage', () => {
 
       const codeBlock = screen.getByTestId('contextOnboardingPromptCodeBlock');
       expect(codeBlock).toHaveTextContent(`"${aiIndex.id}" AI index`);
-      expect(codeBlock).toHaveTextContent(aiIndex.dest.value);
-      expect(codeBlock).toHaveTextContent(
-        `GET /api/context_engine/ai_index/${aiIndex.id}/_describe`
-      );
+
+      fireEvent.click(screen.getByTestId('contextOnboardingAgentTab-codingAgent'));
+
+      expect(codeBlock).toHaveTextContent(`connecting yourself to the "${aiIndex.id}" AI index`);
+      expect(codeBlock).toHaveTextContent(`GET /api/context_engine/ai_index/${aiIndex.id}`);
     });
 
     it('copies the prompt and shows EuiCopy feedback when the copy button is clicked', async () => {
@@ -2184,8 +2185,9 @@ describe('AiIndexDetailPage', () => {
         await waitForAiIndexDetailLoaded();
 
         expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('contextOnboardingAgentTab-codingAgent'));
         expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).toHaveTextContent(
-          'ask the user for one thing about this project'
+          'Ask the user for one thing about this project'
         );
         expect(
           screen.queryByTestId('contextOnboardingAgentConnectedBadge')
@@ -2221,7 +2223,7 @@ describe('AiIndexDetailPage', () => {
 
         expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
         expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).not.toHaveTextContent(
-          'ask the user for one thing about this project'
+          'Ask the user for one thing about this project'
         );
         expect(
           screen.queryByTestId('contextOnboardingAgentConnectedBadge')
