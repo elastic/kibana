@@ -5,9 +5,11 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { conflict, notFound } from '@hapi/boom';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
+import { getWikiNotEnabledMessage, getWikiPageNotFoundMessage } from './error_messages';
 import { MAX_KEYWORD_LENGTH } from '../../common';
 import { WIKI_ENTITY_TYPES, WIKI_PAGE_STATUSES } from '../../common/wiki';
 import { isVersionConflict, toWikiPageId } from '../wiki/page_store';
@@ -33,7 +35,12 @@ export const withVersionConflict = async <T>(id: string, write: () => Promise<T>
     return await write();
   } catch (error) {
     if (isVersionConflict(error)) {
-      throw conflict(`Wiki page ${id} changed since it was loaded. Reload it and try again.`);
+      throw conflict(
+        i18n.translate('xpack.nightshiftInvestigations.routes.wikiPageChanged', {
+          defaultMessage: 'Wiki page {id} changed since it was loaded. Reload it and try again.',
+          values: { id },
+        })
+      );
     }
     throw error;
   }
@@ -66,7 +73,7 @@ export const createWikiPageRoute = createNightshiftInvestigationsServerRoute({
   },
   params: lazySchema(() => z.object({ body: wikiPageBody })),
   handler: async ({ request, params, getWikiPageStore, isWikiEnabled }) => {
-    if (!isWikiEnabled()) throw notFound('Wiki is not enabled');
+    if (!isWikiEnabled()) throw notFound(getWikiNotEnabledMessage());
 
     const { entity_type: entityType, ...page } = params.body;
     const store = getWikiPageStore(request);
@@ -74,7 +81,12 @@ export const createWikiPageRoute = createNightshiftInvestigationsServerRoute({
     await store.pruneDuplicates();
     const created = await store.create({ entityType, ...page });
     if (!created) {
-      throw conflict(`Wiki page ${toWikiPageId(entityType, page.slug)} already exists`);
+      throw conflict(
+        i18n.translate('xpack.nightshiftInvestigations.routes.wikiPageExists', {
+          defaultMessage: 'Wiki page {id} already exists',
+          values: { id: toWikiPageId(entityType, page.slug) },
+        })
+      );
     }
     return { page: created };
   },
@@ -93,7 +105,7 @@ export const updateWikiPageRoute = createNightshiftInvestigationsServerRoute({
   },
   params: lazySchema(() => z.object({ body: wikiPageBody.extend({ version: wikiPageVersion }) })),
   handler: async ({ request, params, getWikiPageStore, isWikiEnabled }) => {
-    if (!isWikiEnabled()) throw notFound('Wiki is not enabled');
+    if (!isWikiEnabled()) throw notFound(getWikiNotEnabledMessage());
 
     const { entity_type: entityType, ...page } = params.body;
     const store = getWikiPageStore(request);
@@ -101,7 +113,7 @@ export const updateWikiPageRoute = createNightshiftInvestigationsServerRoute({
     await store.pruneDuplicates();
     const id = toWikiPageId(entityType, page.slug);
     if (!(await store.get(id))) {
-      throw notFound(`Wiki page ${id} was not found`);
+      throw notFound(getWikiPageNotFoundMessage(id));
     }
     return { page: await withVersionConflict(id, () => store.upsert({ entityType, ...page })) };
   },

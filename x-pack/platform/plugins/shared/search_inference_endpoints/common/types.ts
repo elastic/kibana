@@ -9,6 +9,7 @@ import type { InferenceAPIConfigResponse } from '@kbn/ml-trained-models-utils';
 import type {
   ChatCompletionReasoning,
   InferenceConnector,
+  InferenceTaskType,
   EisInferenceEndpointMetadata,
   CspRegion,
 } from '@kbn/inference-common';
@@ -24,6 +25,9 @@ export const APIRoutes = {
   GET_INFERENCE_SERVICES: 'internal/inference_endpoints/_inference/_services',
   GET_INFERENCE_SETTINGS: '/internal/search_inference_endpoints/settings',
   PUT_INFERENCE_SETTINGS: '/internal/search_inference_endpoints/settings',
+  GET_FEATURE_SETTINGS: '/api/model_management/feature_settings',
+  PUT_FEATURE_SETTINGS: '/api/model_management/feature_settings',
+  PUT_SINGLE_FEATURE_SETTING: '/api/model_management/feature_settings/{feature_id}',
   GET_INFERENCE_FEATURES: '/internal/search_inference_endpoints/features',
   GET_INFERENCE_CONNECTORS: INFERENCE_CONNECTORS_INTERNAL_API_PATH,
   // Single path shared by GET, PUT, and DELETE region policy operations
@@ -78,7 +82,12 @@ export interface InferenceSettingsResponse {
     updatedAt?: string;
   };
   data: InferenceSettingsAttributes;
-  invalidEndpoints?: string[];
+  invalidEndpoints?: InvalidEndpoint[];
+}
+
+export interface InvalidEndpoint {
+  id: string;
+  taskType: InferenceTaskType;
 }
 
 export interface InferenceFeaturesResponse {
@@ -90,7 +99,7 @@ export interface InferenceFeatureResponse {
   parentFeatureId?: string;
   featureName: string;
   featureDescription: string;
-  taskType: string;
+  taskType: InferenceTaskType;
   maxNumberOfEndpoints?: number;
   recommendedEndpoints: string[];
   recommendedEndpointParameters?: Record<string, InferenceEndpointParameters>;

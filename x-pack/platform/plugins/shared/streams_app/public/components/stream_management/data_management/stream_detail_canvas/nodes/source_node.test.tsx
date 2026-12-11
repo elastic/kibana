@@ -8,6 +8,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
+import { EMPTY_SOURCE_STATS } from '../../../../../services/unit_stats_client/map_stats_response';
 import type { SourceNodeData, SourceNode as SourceNodeType } from '../types';
 import { SourceNode } from './source_node';
 
@@ -41,7 +42,10 @@ beforeEach(() => {
 
 describe('SourceNode', () => {
   it('shows the stats footer of a source that reports metrics, with its stats', () => {
-    mockUseSourceStats.mockReturnValue({ status: 'ready', stats: { acceptedRate: 3700 } });
+    mockUseSourceStats.mockReturnValue({
+      status: 'ready',
+      stats: { ...EMPTY_SOURCE_STATS, acceptedRate: 3700 },
+    });
 
     renderNode(OTLP_NODE_DATA);
 
@@ -52,7 +56,10 @@ describe('SourceNode', () => {
   });
 
   it('shows Waiting for data... for a source with no data', () => {
-    mockUseSourceStats.mockReturnValue({ status: 'noData', stats: { acceptedRate: null } });
+    mockUseSourceStats.mockReturnValue({
+      status: 'noData',
+      stats: EMPTY_SOURCE_STATS,
+    });
 
     renderNode(OTLP_NODE_DATA);
 
@@ -61,12 +68,40 @@ describe('SourceNode', () => {
     );
   });
 
-  it('still shows the title, the signals and the subtitle', () => {
+  it('still shows the title and the signals', () => {
     renderNode(OTLP_NODE_DATA);
 
     expect(screen.getByText('otlp-input')).toBeTruthy();
-    expect(screen.getByText('OTLP')).toBeTruthy();
     expect(isShown('streamsCanvasSourceSignalBadge')).toBe(true);
+  });
+
+  it('shows the type under the name, above the signals', () => {
+    renderNode(OTLP_NODE_DATA);
+
+    const type = screen.getByTestId('streamsCanvasSourceType');
+    expect(type.textContent).toBe('OTLP');
+    const elementsInOrder = [
+      ...screen.getByTestId('streamsCanvasSourceNode').querySelectorAll('[data-test-subj]'),
+    ];
+    expect(elementsInOrder.indexOf(type)).toBe(
+      elementsInOrder.indexOf(screen.getByTestId('streamsCanvasNodeTitle')) + 1
+    );
+  });
+
+  it('lists the signals as text, in a fixed order, under the name', () => {
+    renderNode({ ...OTLP_NODE_DATA, signals: ['traces', 'logs', 'metrics'] });
+
+    const badges = screen.getAllByTestId('streamsCanvasSourceSignalBadge');
+    expect(badges.map((badge) => badge.textContent)).toEqual(['Logs', 'Metrics', 'Traces']);
+    const signalsRow = screen.getByTestId('streamsCanvasNodeSignals');
+    expect(badges.every((badge) => signalsRow.contains(badge))).toBe(true);
+    expect(signalsRow.contains(screen.getByTestId('streamsCanvasNodeTitle'))).toBe(false);
+  });
+
+  it('shows the icon of the source type', () => {
+    renderNode({ ...OTLP_NODE_DATA, iconType: 'logoObservability' });
+
+    expect(isShown('streamsCanvasNodeIcon')).toBe(true);
   });
 
   describe('which sources show a footer', () => {

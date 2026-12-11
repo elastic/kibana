@@ -7,7 +7,6 @@
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import type { EvalsClient } from '@kbn/evals';
 import type { OrcaRubric } from './check_prediction';
 import type { OrcaRubricsRelease } from './rubrics';
 import {
@@ -23,52 +22,48 @@ const synthetic: Record<string, OrcaRubric> = JSON.parse(
 );
 const rubrics = new Map(Object.entries(synthetic));
 const release: OrcaRubricsRelease = {
-  id: 'rubrics',
-  name: 'nightshift/orca-bench-rubrics-test',
-  examples: rubrics.size,
+  uri: 'gs://bucket/orca/rubrics/v1/rubrics.json',
+  rubrics: rubrics.size,
   sha256: getOrcaRubricsHash(rubrics),
 };
 
-const clientWith = (examples: Array<{ input: object; output: object }>, id = 'rubrics') =>
-  ({
-    getDatasetByName: jest.fn().mockResolvedValue({ id, name: release.name, examples }),
-  }) as unknown as Pick<EvalsClient, 'getDatasetByName'>;
-
-const examples = [...rubrics].map(([eventId, rubric]) => ({
-  input: { event_id: eventId },
-  output: { rubric },
-}));
+const readerOf = (content: object) => jest.fn().mockResolvedValue(JSON.stringify(content));
 
 describe('ORCA rubrics', () => {
-  it('loads the pinned release keyed by event id, whatever the example order', async () => {
-    const loaded = await loadOrcaRubrics(clientWith([...examples].reverse()), release);
+  it('reads the pinned release keyed by event id, whatever the entry order', async () => {
+    const read = readerOf(Object.fromEntries([...rubrics].reverse()));
+    const loaded = await loadOrcaRubrics(read, release);
+    expect(read).toHaveBeenCalledWith(release.uri);
     expect(new Set(loaded.keys())).toEqual(new Set(rubrics.keys()));
     expect(loaded.get('synthetic-quietFlag-on')).toEqual(synthetic['synthetic-quietFlag-on']);
   });
 
-  it('refuses another dataset or changed content', async () => {
-    await expect(loadOrcaRubrics(clientWith(examples, 'other'), release)).rejects.toThrow(
-      'identity differs'
-    );
-    const changed = examples.map((example, index) =>
-      index === 0 ? { ...example, output: { rubric: { feature_flag: 'x' } } } : example
-    );
-    await expect(loadOrcaRubrics(clientWith(changed), release)).rejects.toThrow('content differs');
+  it('refuses changed content or another number of rubrics', async () => {
+    const [[firstId, firstRubric]] = rubrics;
+    await expect(
+      loadOrcaRubrics(readerOf({ ...synthetic, [firstId]: { feature_flag: 'x' } }), release)
+    ).rejects.toThrow('content differs');
     // The judge prompt renders keys in file order, so the same content in another order differs.
-    const reordered = examples.map((example, index) =>
-      index === 0
-        ? {
-            ...example,
-            output: { rubric: Object.fromEntries(Object.entries(example.output.rubric).reverse()) },
-          }
-        : example
+    const reordered = Object.fromEntries(Object.entries(firstRubric).reverse());
+    await expect(
+      loadOrcaRubrics(readerOf({ ...synthetic, [firstId]: reordered }), release)
+    ).rejects.toThrow('content differs');
+    const fewer = Object.fromEntries([...rubrics].slice(1));
+    await expect(loadOrcaRubrics(readerOf(fewer), release)).rejects.toThrow(
+      `must hold ${rubrics.size} event ids`
     );
-    await expect(loadOrcaRubrics(clientWith(reordered), release)).rejects.toThrow(
-      'content differs'
+  });
+
+  it('refuses a file that is not an object of rubrics', async () => {
+    // Both keep the pinned count, so only the shape check can refuse them.
+    const [[firstId]] = rubrics;
+    const shapeError = 'must be an object of rubrics keyed by event id';
+    await expect(loadOrcaRubrics(readerOf(Object.values(synthetic)), release)).rejects.toThrow(
+      shapeError
     );
-    await expect(loadOrcaRubrics(clientWith(examples.slice(1)), release)).rejects.toThrow(
-      'distinct event ids'
-    );
+    await expect(
+      loadOrcaRubrics(readerOf({ ...synthetic, [firstId]: 'not a rubric' }), release)
+    ).rejects.toThrow(shapeError);
   });
 
   it('reads orca_expected only when the task has one, and refuses a malformed one', () => {

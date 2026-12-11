@@ -6,7 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import {
   checkSessionsPrivileges,
   getMissingSessionsPrivileges,
@@ -65,12 +65,16 @@ const grantAll = (client: Client) => {
   mockReadPrivileges(client, [{}]);
 };
 
-/** What the summaries task does with the user's API key: read the events, write the summaries. */
+/** What the summaries task does with the user's API key: read the events, manage the summaries. */
 const requestedIndexPrivileges = [
   { names: SOURCE_INDICES, privileges: ['read', 'view_index_metadata'] },
   {
-    names: ['digital-experience-sessions-browser-*', 'digital-experience-sessions-mobile-*'],
-    privileges: ['read', 'view_index_metadata', 'index', 'create_index'],
+    names: [
+      'digital-experience-sessions-browser-*',
+      'digital-experience-sessions-mobile-*',
+      'digital-experience-sessions-crashes-mobile-*',
+    ],
+    privileges: ['read', 'view_index_metadata', 'index', 'create_index', 'delete', 'delete_index'],
   },
 ];
 
@@ -88,7 +92,7 @@ describe('sessions privileges', () => {
         cluster: {},
         index: {
           'traces-*.otel-*': { read: false, view_index_metadata: true },
-          'digital-experience-sessions-browser-*': { read: true, create_index: false },
+          'digital-experience-sessions-browser-*': { read: true, delete_index: false },
         },
         application: {},
         username: 'reader',
@@ -96,7 +100,7 @@ describe('sessions privileges', () => {
 
       expect(await getMissingSessionsPrivileges(client, { isServerless: false })).toEqual([
         'index:traces-*.otel-*:read',
-        'index:digital-experience-sessions-browser-*:create_index',
+        'index:digital-experience-sessions-browser-*:delete_index',
       ]);
     });
 

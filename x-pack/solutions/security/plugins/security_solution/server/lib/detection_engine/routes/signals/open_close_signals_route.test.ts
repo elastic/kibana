@@ -527,6 +527,24 @@ describe('set signal status', () => {
         });
       });
 
+      test('does not emit when the update wrote nothing', async () => {
+        // The `ids` path takes the Elasticsearch default, `conflicts: abort`, so a conflict stops
+        // the update. The prefetch list must not become an event.
+        context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
+          ...getSuccessfulSignalUpdateResponse(),
+          updated: 0,
+          version_conflicts: 2,
+        });
+
+        await server.inject(
+          getSetSignalStatusByIdsRequest(),
+          requestContextMock.convertContext(context)
+        );
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockEventBus.emitAlertStatusChanged).not.toHaveBeenCalled();
+      });
+
       test('emits alertStatusChanged with the updated ids and status', async () => {
         await server.inject(
           getSetSignalStatusByIdsRequest(),
@@ -592,6 +610,24 @@ describe('set signal status', () => {
             max_score: 0,
           },
         });
+      });
+
+      test('does not emit when every matched alert hit a version conflict', async () => {
+        // `conflicts: proceed` answers with a success even when it wrote nothing, so the prefetch
+        // list would name alerts that keep their status.
+        context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
+          ...getSuccessfulSignalUpdateResponse(),
+          updated: 0,
+          version_conflicts: 1,
+        });
+
+        await server.inject(
+          getSetSignalStatusByQueryRequest(),
+          requestContextMock.convertContext(context)
+        );
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockEventBus.emitAlertStatusChanged).not.toHaveBeenCalled();
       });
 
       test('emits alertStatusChanged with prefetched alert ids', async () => {

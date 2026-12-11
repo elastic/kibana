@@ -222,6 +222,43 @@ describe('resetDiscoverSession', () => {
     expect(forgetTab).not.toHaveBeenCalled();
   });
 
+  it('should invalidate every tab of the provided session when asked to', async () => {
+    const {
+      internalState,
+      searchSessionManager,
+      persistedTab1,
+      persistedTab2,
+      persistedTab3,
+      persistedDiscoverSession,
+    } = await setup();
+    const forgetTab = jest.spyOn(searchSessionManager, 'forgetTab');
+
+    // no tab has unsaved changes: the session changed on the server, e.g. after a restore
+    markUnsavedTabs(internalState, []);
+
+    await internalState
+      .dispatch(
+        internalStateActions.resetDiscoverSession({
+          updatedDiscoverSession: {
+            ...persistedDiscoverSession,
+            tabs: cloneDeep(persistedDiscoverSession.tabs),
+          },
+          invalidateAllTabs: true,
+        })
+      )
+      .unwrap();
+
+    // the selected tab is already synced, the other ones refetch when selected
+    expect(selectTab(internalState.getState(), persistedTab1.id).forceFetchOnSelect).toBe(false);
+    expect(selectTab(internalState.getState(), persistedTab2.id).forceFetchOnSelect).toBe(true);
+    expect(selectTab(internalState.getState(), persistedTab3.id).forceFetchOnSelect).toBe(true);
+    expect(forgetTab.mock.calls).toEqual([
+      [persistedTab1.id],
+      [persistedTab2.id],
+      [persistedTab3.id],
+    ]);
+  });
+
   it('should keep current tab runtime state available while replacing all session tabs', async () => {
     const { internalState, runtimeStateManager, persistedDiscoverSession } = await setup();
 

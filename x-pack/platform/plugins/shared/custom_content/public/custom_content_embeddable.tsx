@@ -46,7 +46,9 @@ import {
   combineLatest,
   distinctUntilChanged,
   EMPTY,
+  filter,
   finalize,
+  firstValueFrom,
   from,
   map,
   merge,
@@ -61,6 +63,7 @@ import {
   type ToolUiEvent,
 } from '@kbn/agent-builder-common';
 import type { BrowserChatEvent } from '@kbn/agent-builder-browser';
+import type { PublishesDiscoverParams } from '@kbn/discover-utils';
 import {
   CUSTOM_CONTENT_EMBEDDABLE_TYPE,
   CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID,
@@ -74,6 +77,7 @@ import {
 import { EsqlSource } from '@kbn/data-source';
 import type { FilterableSource } from '@kbn/data-source';
 import { getSourceCommandQueryFromESQLQuery } from '@kbn/esql-utils';
+import { getEsqlDiscoverParams } from '@kbn/esql-controls-utils';
 import { css } from '@emotion/react';
 import { compact, uniqBy } from 'lodash';
 import { getServices } from './services';
@@ -160,7 +164,8 @@ export type CustomContentApi = DefaultEmbeddableApi<CustomContentEmbeddableState
   PublishesDataLoading &
   PublishesEsql &
   PublishesWritableTimeRange &
-  HasInspectorAdapters;
+  HasInspectorAdapters &
+  PublishesDiscoverParams;
 
 export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
   CustomContentEmbeddableState,
@@ -168,11 +173,12 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
 > = {
   type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
   buildEmbeddable: async ({ initialState, finalizeApi, parentApi, uuid }) => {
-    const { core, search, agentBuilder } = getServices();
+    const { core, search, nowProvider, agentBuilder } = getServices();
     const rendererServices: CustomContentRendererServices = {
       http: core.http,
       uiSettings: core.uiSettings,
       search,
+      getNow: () => nowProvider.get(),
     };
     // The panel's own container is outside the sandboxed iframe, so its height is readable.
     // Captured when the panel is sent to chat so the preview there starts at the size the
@@ -227,13 +233,19 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       };
     };
     const esql$ = new BehaviorSubject<AggregateQuery[]>([]);
+    // Discover opens one query, so, as Lens does for charts with several data layers, a panel with
+    // several queries is not offered it.
+    const canOpenInDiscover$ = new BehaviorSubject<boolean>(false);
     const approximationApplied$ = new BehaviorSubject<boolean | undefined>(undefined);
     const isApproximate$ = new BehaviorSubject<boolean>(false);
     const projectRouting$ = new BehaviorSubject<ProjectRouting | undefined>(undefined);
+    const searchSessionId$ = new BehaviorSubject<string | undefined>(undefined);
     const query$ = new BehaviorSubject<Query | AggregateQuery | undefined>(undefined);
     const filters$ = new BehaviorSubject<Filter[] | undefined>(undefined);
     const esqlVariables$ = new BehaviorSubject<ESQLControlVariable[] | undefined>(undefined);
     const isFetchContextReady$ = new BehaviorSubject<boolean>(false);
+    // The chat gets the panel's controls and filters, which the dashboard publishes only once loaded.
+    const whenFetchContextReady = () => firstValueFrom(isFetchContextReady$.pipe(filter(Boolean)));
     // The range the panel actually renders with: fetch$ resolves the panel's own override over the
     // dashboard's. Seeded from the parent for the first render.
     const effectiveTimeRange$ = new BehaviorSubject<TimeRange | undefined>(
@@ -304,6 +316,17 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       approximationApplied$,
       dataSources$,
       dataLoading$,
+      canOpenInDiscover$,
+      getDiscoverParams: async () => {
+        const [esql, ...otherQueries] = esqlQueries$.getValue();
+        if (!esql || otherQueries.length) return;
+        const { filters, query, timeRange, isApproximate } = currentFetchContext();
+        return {
+          ...getEsqlDiscoverParams({ esql, query, filters, parentApi }),
+          timeRange,
+          esqlApproximation: Boolean(isApproximate),
+        };
+      },
       // A static panel makes no request, so it offers no Inspect entry.
       getInspectorAdapters: () =>
         esqlQueries$.getValue().length ? { requests: requestAdapter } : undefined,
@@ -314,7 +337,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       onEdit: async ({ isNewPanel = false, returnFocus } = {}) => {
         getTelemetry().trackEditFlyoutOpened({
           isNewPanel,
-          hasTemplate: Boolean(template$.getValue()),
+          hasTemplate: Boolean(template$.getValue()?.trim()),
           hasEsqlQuery: esqlQueries$.getValue().length > 0,
           esqlQueryCount: esqlQueries$.getValue().length,
         });
@@ -338,13 +361,14 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               closeFlyout();
             };
 
-            const handleGenerateWithChatFromFlyout = (
+            const handleGenerateWithChatFromFlyout = async (
               draftTemplate: string,
               newEsqlQueries: string[]
             ) => {
               if (!agentBuilder) return;
               hasSaved = true;
               closeFlyout();
+              await whenFetchContextReady();
               agentBuilder.openChat({
                 newConversation: true,
                 ...createChatGeneratingCallbacks(),
@@ -431,9 +455,10 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
     });
 
     // Lets an ES|QL control find the panels whose queries use its variable, whichever query that is.
-    const esqlUsageSubscription = esqlQueries$
-      .pipe(map((queries) => queries.map((query) => ({ esql: query }))))
-      .subscribe(esql$);
+    const esqlUsageSubscription = esqlQueries$.subscribe((queries) => {
+      esql$.next(queries.map((query) => ({ esql: query })));
+      canOpenInDiscover$.next(queries.length === 1);
+    });
 
     // Important for unified search support: KQL bar and filter builder suggestions, and whether the
     // dashboard offers its time picker. Every query counts, since every query is fetched with the
@@ -453,6 +478,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
     const fetchSubscription = fetch$(api).subscribe((ctx) => {
       isApproximate$.next(ctx.isApproximate);
       projectRouting$.next(ctx.projectRouting);
+      searchSessionId$.next(ctx.searchSessionId);
       query$.next(ctx.query);
       filters$.next(ctx.filters);
       esqlVariables$.next(ctx.esqlVariables);
@@ -486,6 +512,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           panelTitle,
           isApproximate,
           projectRouting,
+          searchSessionId,
           query,
           filters,
           esqlVariables,
@@ -501,6 +528,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           titleManager.api.title$,
           isApproximate$,
           projectRouting$,
+          searchSessionId$,
           query$,
           filters$,
           esqlVariables$,
@@ -583,7 +611,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           }
         }, []);
 
-        const handleGenerateWithChat = useCallback(() => {
+        const handleGenerateWithChat = useCallback(async () => {
           if (!agentBuilder) return;
           getTelemetry().trackGenerateWithChatClicked({
             triggerSource: 'empty_panel',
@@ -591,6 +619,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           });
           isRetained = true;
           if (tracksOverlays(parentApi)) parentApi.clearOverlays();
+          await whenFetchContextReady();
           agentBuilder.openChat({
             newConversation: true,
             ...createChatGeneratingCallbacks(),
@@ -622,6 +651,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               savedTemplate={savedTemplate}
               isApproximate={isApproximate}
               projectRouting={projectRouting}
+              searchSessionId={searchSessionId}
               query={query}
               filters={filters}
               esqlVariables={esqlVariables}

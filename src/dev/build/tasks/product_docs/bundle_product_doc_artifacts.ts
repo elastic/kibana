@@ -105,6 +105,8 @@ const selectProductDocArtifacts = (listing: BucketObject[]): BucketObject[] =>
     })
   );
 
+// Of the newest version, prefer the encrypted artifact so the image does not ship content that
+// antivirus software flags
 const selectSecurityLabsArtifacts = (listing: BucketObject[]): BucketObject[] =>
   BUNDLED_INFERENCE_IDS.map((inferenceId) => {
     const candidates = listing.flatMap((object) => {
@@ -112,10 +114,13 @@ const selectSecurityLabsArtifacts = (listing: BucketObject[]): BucketObject[] =>
       if (!parsed) {
         return [];
       }
-      const expectedKey = getSecurityLabsArtifactName({ version: parsed.version, inferenceId });
-      return object.key === expectedKey ? [{ ...object, version: parsed.version }] : [];
+      const { version, encrypted } = parsed;
+      const expectedKey = getSecurityLabsArtifactName({ version, inferenceId, encrypted });
+      return object.key === expectedKey ? [{ ...object, version, encrypted }] : [];
     });
-    const newest = candidates.sort((a, b) => b.version.localeCompare(a.version))[0];
+    const newest = candidates.sort(
+      (a, b) => b.version.localeCompare(a.version) || Number(b.encrypted) - Number(a.encrypted)
+    )[0];
     if (!newest) {
       throw new Error(
         `No Security Labs artifact for [${inferenceId}] found in [${PRODUCT_DOC_ARTIFACTS_BUCKET_URL}]`

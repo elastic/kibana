@@ -96,6 +96,10 @@ const createTestServices = (overrides: Partial<DiscoverServices> = {}): Discover
   } as DiscoverServices;
 };
 
+jest.mock('@kbn/change-history-ui', () => ({
+  useChangeHistoryModal: () => ({ openModal: jest.fn() }),
+}));
+
 describe('useTopNavLinks', () => {
   const setup = async (hookAttrs: Partial<UseTopNavLinksParams> = {}) => {
     const services = hookAttrs.services ?? createTestServices();
@@ -407,6 +411,57 @@ describe('useTopNavLinks', () => {
       const saveAsItem = items?.find((item) => item.id === 'saveAs');
 
       expect(saveAsItem?.disableButton).toBe(false);
+    });
+  });
+
+  describe('delete session item', () => {
+    const persistedDiscoverSession = {
+      id: 'test-session-id',
+      title: 'Test Session',
+      description: 'Test Description',
+      tags: [],
+      managed: false,
+      tabs: [],
+      timeRestore: false,
+    };
+
+    const findDeleteItem = (appMenuConfig: Awaited<ReturnType<typeof setup>>) =>
+      appMenuConfig.items?.find((item) => item.id === AppMenuActionId.deleteSession);
+
+    it('should include a destructive overflow item for a persisted session', async () => {
+      const appMenuConfig = await setup({ persistedDiscoverSession });
+
+      expect(findDeleteItem(appMenuConfig)).toEqual(
+        expect.objectContaining({
+          label: 'Delete session',
+          overflow: true,
+          isDestructive: true,
+          separator: 'above',
+          testId: 'discoverDeleteSessionButton',
+        })
+      );
+    });
+
+    it('should not include the item when the session is not persisted', async () => {
+      const appMenuConfig = await setup({ persistedDiscoverSession: undefined });
+
+      expect(findDeleteItem(appMenuConfig)).toBeUndefined();
+    });
+
+    it('should not include the item when the session is managed', async () => {
+      const appMenuConfig = await setup({
+        persistedDiscoverSession: { ...persistedDiscoverSession, managed: true },
+      });
+
+      expect(findDeleteItem(appMenuConfig)).toBeUndefined();
+    });
+
+    it('should not include the item without the save capability', async () => {
+      const services = createTestServices();
+      services.capabilities.discover_v2 = { save: false, storeSearchSession: true };
+      const appMenuConfig = await setup({ persistedDiscoverSession, services });
+
+      expect(findDeleteItem(appMenuConfig)).toBeUndefined();
     });
   });
 

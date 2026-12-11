@@ -11,6 +11,7 @@ import type { IRouter, PluginInitializerContext } from '@kbn/core/server';
 
 import { schema } from '@kbn/config-schema';
 import { EsqlService } from '@kbn/esql-server-utils';
+import { routeSecurity } from './route_security';
 
 export const registerGetInferenceEndpointsRoute = (
   router: IRouter,
@@ -35,12 +36,7 @@ export const registerGetInferenceEndpointsRoute = (
           }),
         }),
       },
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
     },
     async (requestHandlerContext, request, response) => {
       try {
