@@ -6,6 +6,7 @@
  */
 
 import type { SavedObjectReference } from '@kbn/core/server';
+import { toStoredFilters } from '@kbn/as-code-filters-transforms';
 import { toStoredDataView as toDataViewSpec } from '@kbn/as-code-data-views-transforms';
 import type { StoredRefreshInterval } from '../../server/saved_objects/types';
 import type { MapAttributes, StoredMapAttributes } from '../../server';
@@ -69,6 +70,7 @@ export function transformMapAttributesIn(mapState: MapAttributes): {
             ),
           }
         : {}),
+      ...(mapState.filters ? { filters: toStoredFilters(mapState.filters) } : {}),
       ...(mapState.refreshInterval
         ? {
             refreshConfig: {

@@ -70,6 +70,7 @@ import {
   unsavedChangesWarning,
 } from '../saved_map';
 import { waitUntilTimeLayersLoad$ } from './wait_until_time_layers_load';
+import { toStoredFilters } from '@kbn/as-code-filters-transforms';
 import type { MapAttributes } from '../../../../server';
 
 const styles = {
@@ -362,7 +363,7 @@ export class MapApp extends React.Component<Props, State> {
   _initMapAndLayerSettings(mapState?: MapAttributes) {
     const globalState = this._getGlobalState();
 
-    const savedObjectFilters = mapState?.filters ? mapState.filters : [];
+    const savedObjectFilters = toStoredFilters(mapState?.filters) ?? [];
     const appFilters = this._appStateManager.getFilters() || [];
 
     const query = getInitialQuery({
