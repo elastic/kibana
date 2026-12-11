@@ -18,10 +18,10 @@ export const ARTIFACT_LIST_PAGE_TAGS = [
 
 /**
  * Local only. Same reason as `ARTIFACT_TAB_POLICY_DETAILS_LOCAL_TAGS`: EE
- * opt-in is an internal route with no MKI-safe revert. The factory uses this
- * when the caller omits `options.tag` and `artifact.kind` is endpoint
- * exceptions so the next list-page migration cannot fail open on cloud/MKI.
- * Blocklists and other types keep `ARTIFACT_LIST_PAGE_TAGS`.
+ * opt-in is an internal route with no MKI-safe revert.
+ * `describeArtifactListPageItemScoped` uses this when the caller omits
+ * `options.tag` and `artifact.kind` is endpoint exceptions, so the suite cannot
+ * fail open on cloud/MKI. Other types keep `ARTIFACT_LIST_PAGE_TAGS`.
  */
 export const ARTIFACT_LIST_PAGE_LOCAL_TAGS = ARTIFACT_LIST_PAGE_TAGS.filter((tag) =>
   tag.startsWith('@local-')
@@ -61,18 +61,9 @@ export const describeArtifactListPage = (
 
   spaceTest.describe(
     `Artifact list page — ${artifact.title}`,
-    {
-      tag:
-        options?.tag ??
-        (artifact.kind === 'endpointExceptions'
-          ? ARTIFACT_LIST_PAGE_LOCAL_TAGS
-          : ARTIFACT_LIST_PAGE_TAGS),
-    },
+    { tag: options?.tag ?? ARTIFACT_LIST_PAGE_TAGS },
     () => {
       spaceTest.beforeAll(async ({ apiServices }) => {
-        if (artifact.kind === 'endpointExceptions') {
-          await apiServices.endpointArtifacts.optInEndpointExceptionsPerPolicy();
-        }
         await apiServices.endpointArtifacts.deleteList(artifact.listId);
       });
 
