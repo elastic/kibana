@@ -312,6 +312,27 @@ describe('Detection Rule Creation worker', () => {
       });
       expect(capped).toContain('At least 300 expected matches over 3 simulated runs');
       expect(capped).toContain('maximum alerts per execution');
+
+      const partial = render({
+        succeeded: true,
+        is_aborted: false,
+        alert_count: 5,
+        partial_data: true,
+        skipped_clusters: 'remote_lab',
+      });
+      expect(partial).toContain('At least 5 expected matches over 3 simulated runs');
+      expect(partial).toContain(
+        '(skipped clusters: `remote_lab`), so the real number may be higher'
+      );
+
+      const unsearchedShards = render({
+        succeeded: true,
+        is_aborted: false,
+        alert_count: 5,
+        partial_data: true,
+        skipped_clusters: '',
+      });
+      expect(unsearchedShards).toContain('could not be searched, so the real number may be higher');
     });
 
     // A backtest that errored is inconclusive. The proposal says so and points to the
