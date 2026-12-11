@@ -1000,6 +1000,14 @@ describe('detection rule workflows', () => {
           expect(fired.map(({ name }) => name)).toEqual(expected);
         });
 
+        // The deadline has not passed, so `expired` would misreport why it closed.
+        it('closes a stale proposal as aborted', () => {
+          expect(expireSteps.map(({ with: stepWith }) => stepWith?.status)).toEqual([
+            'aborted',
+            'aborted',
+          ]);
+        });
+
         it('explains why in plain text', async () => {
           const context = {
             foreach: { item: proposal(0) },
