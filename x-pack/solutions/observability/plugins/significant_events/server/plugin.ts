@@ -546,6 +546,7 @@ export class SignificantEventsPlugin implements Plugin<
     plugins.workflowsExtensions?.registerStepDefinition(
       resolveModelStepDefinition({
         getInference: () => this.server?.inference,
+        getSearchInferenceEndpoints: () => this.server?.searchInferenceEndpoints,
         getSavedObjects: () => this.server?.core?.savedObjects,
         getUiSettings: () => this.server?.core?.uiSettings,
         logger: this.logger.get('resolve_model'),
@@ -735,6 +736,7 @@ export class SignificantEventsPlugin implements Plugin<
       this.server.actions = plugins.actions;
       this.server.encryptedSavedObjects = plugins.encryptedSavedObjects;
       this.server.inference = plugins.inference;
+      this.server.searchInferenceEndpoints = plugins.searchInferenceEndpoints;
       this.server.licensing = plugins.licensing;
       this.server.spaces = plugins.spaces;
       this.server.workflowsExtensions = plugins.workflowsExtensions;

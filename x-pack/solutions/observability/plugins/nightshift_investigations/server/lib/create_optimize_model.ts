@@ -9,8 +9,10 @@ import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
 import type { AgentBuilderPluginStart, ScopedModel } from '@kbn/agent-builder-server';
 import type { ConnectorTelemetryMetadata } from '@kbn/inference-common';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
-import { NightshiftModelBlockedError } from '@kbn/significant-events-schema';
+import {
+  resolveNightshiftModelForRequest,
+  type NightshiftInferenceFeatureEndpoints,
+} from '@kbn/nightshift-ai';
 import {
   NIGHTSHIFT_USAGE_PARENT_ID,
   NIGHTSHIFT_USAGE_PRODUCT_FEATURE,
@@ -35,7 +37,7 @@ export const createInvestigationBackgroundTelemetry = (
 
 /**
  * Picks the optimize model with the Nightshift resolver (strict override, then the round's
- * model, then the Nightshift default), then loads it through Agent Builder's model provider.
+ * model, then the model configured for the investigation step), then loads it through Agent Builder's model provider.
  * Model problems throw so the optimize step fails visibly; only missing plugins skip.
  */
 export const createOptimizeModel = async ({
@@ -44,6 +46,7 @@ export const createOptimizeModel = async ({
   roundConnectorId,
   agentBuilder,
   inference,
+  searchInferenceEndpoints,
   savedObjects,
   uiSettings,
   telemetryMetadata,
@@ -55,6 +58,7 @@ export const createOptimizeModel = async ({
   roundConnectorId?: string;
   agentBuilder: AgentBuilderPluginStart | undefined;
   inference: InferenceServerStart | undefined;
+  searchInferenceEndpoints?: NightshiftInferenceFeatureEndpoints;
   savedObjects: CoreStart['savedObjects'] | undefined;
   uiSettings: CoreStart['uiSettings'] | undefined;
   telemetryMetadata?: ConnectorTelemetryMetadata;
@@ -67,25 +71,20 @@ export const createOptimizeModel = async ({
     return undefined;
   }
 
-  let connectorId: string;
-  try {
-    connectorId = await resolveNightshiftModelForRequest({
-      request,
-      inference,
-      savedObjects,
-      uiSettings,
-      step: 'investigation',
-      requestedId: requestedConnectorId,
-      roundConnectorId,
-      onFallback: (reason) =>
-        logger.warn(`Optimize round model is unavailable, using the default: ${reason.message}`),
-    });
-  } catch (error) {
-    if (error instanceof NightshiftModelBlockedError) {
-      logger.error(error);
-    }
-    throw error;
-  }
+  const connectorId = await resolveNightshiftModelForRequest({
+    request,
+    inference,
+    searchInferenceEndpoints,
+    savedObjects,
+    uiSettings,
+    step: 'investigation',
+    requestedId: requestedConnectorId,
+    roundConnectorId,
+    onFallback: (reason) =>
+      logger.warn(
+        `Optimize round model is not used, using the configured model: ${reason.message}`
+      ),
+  });
 
   const modelProvider = agentBuilder.runtime.createModelProvider({
     request,

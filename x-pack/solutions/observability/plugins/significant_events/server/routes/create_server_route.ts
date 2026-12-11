@@ -10,8 +10,8 @@ import type { CreateServerRouteFactory } from '@kbn/server-route-repository-util
 import { badRequest, conflict, forbidden, internal, isBoom, notFound } from '@hapi/boom';
 import { errors } from '@elastic/elasticsearch';
 import {
-  NightshiftModelBlockedError,
   NightshiftModelNotFoundError,
+  NightshiftNoModelAvailableError,
 } from '@kbn/significant-events-schema';
 import {
   isNightshiftSpaceGatedEndpoint,
@@ -66,7 +66,7 @@ export const createServerRoute: CreateServerRouteFactory<
       return handler(options).catch((error) => {
         if (
           error instanceof NightshiftModelNotFoundError ||
-          error instanceof NightshiftModelBlockedError
+          error instanceof NightshiftNoModelAvailableError
         ) {
           throw badRequest(error.message);
         }

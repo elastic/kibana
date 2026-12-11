@@ -8,7 +8,7 @@
 import type { NightshiftSource } from '@kbn/nightshift-shared';
 import {
   KIsOnboardingStep,
-  NIGHTSHIFT_DEFAULT_MODELS,
+  NIGHTSHIFT_INFERENCE_FEATURE_IDS,
   SignificantEventsWorkflowStatus,
   KIS_ONBOARDING_IN_PROGRESS_STATUSES,
   type SignificantEventsWorkflowStatusResult,
@@ -27,24 +27,10 @@ import { useFetchSources } from '../../../data/sources/use_fetch_sources';
 import type { ScheduleOnboardingOptions } from '../../../data/sources/use_onboarding_api';
 import { UNKNOWN_ERROR_MESSAGE } from '../../../common/errors';
 import { useBulkOnboarding } from './use_bulk_onboarding';
+import { useStepModel, type ConnectorState } from './use_step_model';
 import type { OnboardingConfig } from './types';
 
-interface ConnectorState {
-  resolvedConnectorId: string | undefined;
-  loading: boolean;
-}
-
 const NO_SOURCES: NightshiftSource[] = [];
-
-const featuresConnectors: ConnectorState = {
-  resolvedConnectorId: NIGHTSHIFT_DEFAULT_MODELS.kiExtraction,
-  loading: false,
-};
-
-const queriesConnectors: ConnectorState = {
-  resolvedConnectorId: NIGHTSHIFT_DEFAULT_MODELS.kiQueryGeneration,
-  loading: false,
-};
 
 interface KiGenerationContextValue {
   /** Every source of the space, disabled ones included; only enabled sources can be onboarded. */
@@ -107,13 +93,30 @@ export function KiGenerationProvider({
   // (which resets their onboarding status) trigger network calls.
   const enqueuedQueryVersionsRef = useRef<Map<string, string>>(new Map());
 
-  const [onboardingConfig, setOnboardingConfig] = useState<OnboardingConfig>({
+  const featuresConnectors = useStepModel(NIGHTSHIFT_INFERENCE_FEATURE_IDS.kiExtraction);
+  const queriesConnectors = useStepModel(NIGHTSHIFT_INFERENCE_FEATURE_IDS.kiQueryGeneration);
+  // Holds only the models picked in the menu; until then each step uses the first model
+  // configured for it on the Feature settings page.
+  const [selectedOnboardingConfig, setOnboardingConfig] = useState<OnboardingConfig>({
     steps: [KIsOnboardingStep.FeaturesIdentification, KIsOnboardingStep.QueriesGeneration],
-    connectors: {
-      features: featuresConnectors.resolvedConnectorId,
-      queries: queriesConnectors.resolvedConnectorId,
-    },
+    connectors: {},
   });
+  const onboardingConfig = useMemo<OnboardingConfig>(
+    () => ({
+      ...selectedOnboardingConfig,
+      connectors: {
+        features:
+          selectedOnboardingConfig.connectors.features ?? featuresConnectors.resolvedConnectorId,
+        queries:
+          selectedOnboardingConfig.connectors.queries ?? queriesConnectors.resolvedConnectorId,
+      },
+    }),
+    [
+      selectedOnboardingConfig,
+      featuresConnectors.resolvedConnectorId,
+      queriesConnectors.resolvedConnectorId,
+    ]
+  );
 
   const sourcesFetch = useFetchSources();
   const fetchedSources = sourcesFetch.data;
@@ -312,6 +315,8 @@ export function KiGenerationProvider({
       sourceStatusMap,
       onboardingConfig,
       setOnboardingConfig,
+      featuresConnectors,
+      queriesConnectors,
       bulkOnboardAll,
       bulkOnboardFeaturesOnly,
       bulkOnboardQueriesOnly,

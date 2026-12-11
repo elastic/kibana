@@ -9,8 +9,8 @@ import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { NightshiftSource } from '@kbn/nightshift-shared';
 import {
-  NightshiftModelBlockedError,
   NightshiftModelNotFoundError,
+  NightshiftNoModelAvailableError,
   type SignificantEventsQueriesGenerationResult,
 } from '@kbn/significant-events-schema';
 import type {
@@ -50,8 +50,8 @@ const toGenerationFailureCode = (
   if (error instanceof NightshiftModelNotFoundError) {
     return 'model_not_found';
   }
-  if (error instanceof NightshiftModelBlockedError) {
-    return 'model_blocked';
+  if (error instanceof NightshiftNoModelAvailableError) {
+    return 'no_model_available';
   }
   if (error instanceof KIQueryGenerationAgentError) {
     return error.reason;

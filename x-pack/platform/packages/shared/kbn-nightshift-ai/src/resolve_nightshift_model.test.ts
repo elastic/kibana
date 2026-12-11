@@ -7,9 +7,9 @@
 
 import { createInferenceRequestError } from '@kbn/inference-common';
 import {
-  NIGHTSHIFT_DEFAULT_MODELS,
-  NightshiftModelBlockedError,
+  NIGHTSHIFT_RECOMMENDED_MODELS,
   NightshiftModelNotFoundError,
+  NightshiftNoModelAvailableError,
 } from '@kbn/significant-events-schema';
 import {
   resolveNightshiftModel,
@@ -20,99 +20,88 @@ type ResolverInputOverrides = Partial<
   Pick<ResolveNightshiftModelOptions, 'step' | 'requestedId' | 'roundConnectorId' | 'onFallback'>
 >;
 
+const notFound = () => createInferenceRequestError('not found', 404);
+
 describe('resolveNightshiftModel', () => {
   let validateConnector: jest.MockedFunction<ResolveNightshiftModelOptions['validateConnector']>;
-  let getModelRestriction: jest.MockedFunction<
-    ResolveNightshiftModelOptions['getModelRestriction']
+  let getConfiguredModels: jest.MockedFunction<
+    ResolveNightshiftModelOptions['getConfiguredModels']
+  >;
+  let isDefaultConnectorOnly: jest.MockedFunction<
+    ResolveNightshiftModelOptions['isDefaultConnectorOnly']
   >;
 
   const resolve = (overrides: ResolverInputOverrides = {}) =>
     resolveNightshiftModel({
       step: 'discovery',
       validateConnector,
-      getModelRestriction,
+      getConfiguredModels,
+      isDefaultConnectorOnly,
       ...overrides,
     });
 
   beforeEach(() => {
     validateConnector = jest.fn(async (connectorId) => ({ connectorId }));
-    getModelRestriction = jest.fn(async () => ({ defaultOnly: false }));
+    getConfiguredModels = jest.fn(async () => ['configured-model', 'fallback-model']);
+    isDefaultConnectorOnly = jest.fn(async () => false);
   });
 
-  describe('model selection', () => {
-    it('uses the default when the requested id is blank', async () => {
-      await expect(resolve({ requestedId: '   ' })).resolves.toBe(
-        NIGHTSHIFT_DEFAULT_MODELS.discovery
-      );
-      expect(validateConnector).toHaveBeenCalledWith(NIGHTSHIFT_DEFAULT_MODELS.discovery);
+  describe('overrides', () => {
+    it('uses the first configured model when the requested id is blank', async () => {
+      await expect(resolve({ requestedId: '   ' })).resolves.toBe('configured-model');
+      expect(validateConnector).not.toHaveBeenCalled();
+      expect(isDefaultConnectorOnly).not.toHaveBeenCalled();
     });
 
     it('uses a strict requested id', async () => {
       await expect(resolve({ requestedId: ' requested-model ' })).resolves.toBe('requested-model');
       expect(validateConnector).toHaveBeenCalledWith('requested-model');
+      expect(getConfiguredModels).not.toHaveBeenCalled();
+    });
+
+    it('returns the canonical id for a strict alias', async () => {
+      validateConnector.mockResolvedValue({ connectorId: 'endpoint-E' });
+
+      await expect(resolve({ requestedId: 'alias-A' })).resolves.toBe('endpoint-E');
     });
 
     it('gives a strict requested id precedence over a round connector id', async () => {
       await expect(
         resolve({ requestedId: 'requested-model', roundConnectorId: 'round-model' })
       ).resolves.toBe('requested-model');
-      expect(validateConnector).toHaveBeenCalledTimes(1);
-      expect(validateConnector).toHaveBeenCalledWith('requested-model');
+      expect(validateConnector.mock.calls).toEqual([['requested-model']]);
     });
 
     it('uses the round connector id when the requested id is blank', async () => {
       await expect(resolve({ requestedId: '   ', roundConnectorId: 'round-model' })).resolves.toBe(
         'round-model'
       );
-      expect(validateConnector).toHaveBeenCalledTimes(1);
-      expect(validateConnector).toHaveBeenCalledWith('round-model');
+      expect(validateConnector.mock.calls).toEqual([['round-model']]);
     });
 
     it('throws a named error when a strict requested id is not found', async () => {
-      validateConnector.mockRejectedValue(createInferenceRequestError('not found', 404));
+      validateConnector.mockRejectedValue(notFound());
 
       await expect(resolve({ requestedId: 'missing-model' })).rejects.toEqual(
         new NightshiftModelNotFoundError('missing-model')
       );
-      expect(getModelRestriction).not.toHaveBeenCalled();
+      expect(getConfiguredModels).not.toHaveBeenCalled();
     });
 
-    it('calls onFallback and uses the default when a round connector id is not found', async () => {
-      const notFound = createInferenceRequestError('not found', 404);
-      validateConnector.mockImplementation(async (connectorId) => {
-        if (connectorId === 'removed-round-model') {
-          throw notFound;
-        }
-        return { connectorId };
-      });
+    it('calls onFallback and uses the configured model when a round model is not found', async () => {
+      validateConnector.mockRejectedValue(notFound());
       const onFallback = jest.fn();
 
       await expect(resolve({ roundConnectorId: 'removed-round-model', onFallback })).resolves.toBe(
-        NIGHTSHIFT_DEFAULT_MODELS.discovery
+        'configured-model'
       );
       expect(onFallback).toHaveBeenCalledWith(
         new NightshiftModelNotFoundError('removed-round-model')
       );
-      expect(validateConnector.mock.calls).toEqual([
-        ['removed-round-model'],
-        [NIGHTSHIFT_DEFAULT_MODELS.discovery],
-      ]);
-    });
-
-    it('throws a named error when the default is not found', async () => {
-      validateConnector.mockRejectedValue(createInferenceRequestError('not found', 404));
-
-      await expect(resolve()).rejects.toEqual(
-        new NightshiftModelNotFoundError(NIGHTSHIFT_DEFAULT_MODELS.discovery)
-      );
-      expect(getModelRestriction).not.toHaveBeenCalled();
     });
 
     it.each([
-      [
-        'an inference request error with another status',
-        createInferenceRequestError('denied', 403),
-      ],
+      ['an inference request error with another status', createInferenceRequestError('no', 403)],
       ['another kind of error', new Error('lookup failed')],
     ])('rethrows %s from a round connector lookup', async (_description, error) => {
       validateConnector.mockRejectedValue(error);
@@ -120,107 +109,69 @@ describe('resolveNightshiftModel', () => {
 
       await expect(resolve({ roundConnectorId: 'round-model', onFallback })).rejects.toBe(error);
       expect(onFallback).not.toHaveBeenCalled();
-      expect(getModelRestriction).not.toHaveBeenCalled();
     });
   });
 
-  describe('canonical connector ids', () => {
-    it('returns the canonical id for a strict alias', async () => {
-      validateConnector.mockResolvedValue({ connectorId: 'endpoint-E' });
-
-      await expect(resolve({ requestedId: 'alias-A' })).resolves.toBe('endpoint-E');
+  describe('default connector only', () => {
+    beforeEach(() => {
+      isDefaultConnectorOnly.mockResolvedValue(true);
+      getConfiguredModels.mockResolvedValue(['platform-default']);
     });
 
-    it('allows an alias when its canonical id is the effective default', async () => {
-      validateConnector.mockResolvedValue({ connectorId: 'endpoint-E' });
-      getModelRestriction.mockResolvedValue({
-        defaultOnly: true,
-        defaultConnectorId: 'endpoint-E',
-      });
-
-      await expect(resolve({ requestedId: 'alias-A' })).resolves.toBe('endpoint-E');
-    });
-
-    it('blocks an alias when its canonical id differs from the effective default', async () => {
-      validateConnector.mockResolvedValue({ connectorId: 'endpoint-E' });
-      getModelRestriction.mockResolvedValue({
-        defaultOnly: true,
-        defaultConnectorId: 'endpoint-D',
-      });
-
-      await expect(resolve({ requestedId: 'alias-A' })).rejects.toEqual(
-        new NightshiftModelBlockedError('endpoint-E', 'endpoint-D')
-      );
-    });
-  });
-
-  describe('model restriction', () => {
-    it('allows the selected canonical id when it is the platform default', async () => {
-      getModelRestriction.mockResolvedValue({
-        defaultOnly: true,
-        defaultConnectorId: 'requested-model',
-      });
-
-      await expect(resolve({ requestedId: 'requested-model' })).resolves.toBe('requested-model');
-    });
-
-    it('blocks a strict requested model that differs from the platform default', async () => {
-      getModelRestriction.mockResolvedValue({
-        defaultOnly: true,
-        defaultConnectorId: 'platform-default',
-      });
-
-      await expect(resolve({ requestedId: 'requested-model' })).rejects.toEqual(
-        new NightshiftModelBlockedError('requested-model', 'platform-default')
-      );
-    });
-
-    it('blocks a round model without falling back', async () => {
-      getModelRestriction.mockResolvedValue({
-        defaultOnly: true,
-        defaultConnectorId: 'platform-default',
-      });
+    it.each([
+      ['requested', { requestedId: 'requested-model' }],
+      ['round', { roundConnectorId: 'round-model' }],
+    ])('ignores a %s model and uses the platform default', async (_kind, overrides) => {
       const onFallback = jest.fn();
 
-      await expect(resolve({ roundConnectorId: 'round-model', onFallback })).rejects.toEqual(
-        new NightshiftModelBlockedError('round-model', 'platform-default')
-      );
-      expect(onFallback).not.toHaveBeenCalled();
-      expect(validateConnector).toHaveBeenCalledTimes(1);
-      expect(validateConnector).toHaveBeenCalledWith('round-model');
+      await expect(resolve({ ...overrides, onFallback })).resolves.toBe('platform-default');
+      expect(validateConnector).not.toHaveBeenCalled();
+      expect(onFallback).toHaveBeenCalledWith(expect.any(Error));
     });
 
-    it('blocks the Nightshift default when it differs from the platform default', async () => {
-      getModelRestriction.mockResolvedValue({
-        defaultOnly: true,
-        defaultConnectorId: 'platform-default',
-      });
-
-      await expect(resolve()).rejects.toEqual(
-        new NightshiftModelBlockedError(NIGHTSHIFT_DEFAULT_MODELS.discovery, 'platform-default')
-      );
-    });
-
-    it('blocks every model when default-only is on without a platform default', async () => {
-      getModelRestriction.mockResolvedValue({ defaultOnly: true });
+    it('throws when no platform default is set', async () => {
+      getConfiguredModels.mockResolvedValue([]);
 
       await expect(resolve({ requestedId: 'requested-model' })).rejects.toEqual(
-        new NightshiftModelBlockedError('requested-model')
+        new NightshiftNoModelAvailableError('discovery')
+      );
+    });
+  });
+
+  describe('configured models', () => {
+    it('throws a named error when no configured model exists', async () => {
+      getConfiguredModels.mockResolvedValue([]);
+
+      await expect(resolve()).rejects.toEqual(new NightshiftNoModelAvailableError('discovery'));
+    });
+
+    it('uses the first available code-owned model when the feature is not registered', async () => {
+      getConfiguredModels.mockResolvedValue(undefined);
+      const [firstModel, secondModel] = NIGHTSHIFT_RECOMMENDED_MODELS.investigation;
+      validateConnector.mockImplementation(async (connectorId) => {
+        if (connectorId === firstModel) {
+          throw notFound();
+        }
+        return { connectorId };
+      });
+
+      await expect(resolve({ step: 'investigation' })).resolves.toBe(secondModel);
+      expect(validateConnector.mock.calls).toEqual([[firstModel], [secondModel]]);
+    });
+
+    it('throws a named error when no code-owned model exists', async () => {
+      getConfiguredModels.mockResolvedValue(undefined);
+      validateConnector.mockRejectedValue(notFound());
+
+      await expect(resolve()).rejects.toEqual(new NightshiftNoModelAvailableError('discovery'));
+      expect(validateConnector).toHaveBeenCalledTimes(
+        NIGHTSHIFT_RECOMMENDED_MODELS.discovery.length
       );
     });
 
-    it('does not apply the default connector id when default-only is off', async () => {
-      getModelRestriction.mockResolvedValue({
-        defaultOnly: false,
-        defaultConnectorId: 'different-model',
-      });
-
-      await expect(resolve({ requestedId: 'requested-model' })).resolves.toBe('requested-model');
-    });
-
-    it('rethrows a failure to read the restriction', async () => {
-      const error = new Error('could not read model restriction');
-      getModelRestriction.mockRejectedValue(error);
+    it('rethrows a failure to read the configured models', async () => {
+      const error = new Error('could not read the feature settings');
+      getConfiguredModels.mockRejectedValue(error);
 
       await expect(resolve()).rejects.toBe(error);
     });

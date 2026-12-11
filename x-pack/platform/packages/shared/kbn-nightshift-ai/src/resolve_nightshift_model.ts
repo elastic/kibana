@@ -7,24 +7,29 @@
 
 import { isInferenceRequestError } from '@kbn/inference-common';
 import {
-  NIGHTSHIFT_DEFAULT_MODELS,
-  NightshiftModelBlockedError,
+  NIGHTSHIFT_RECOMMENDED_MODELS,
   NightshiftModelNotFoundError,
+  NightshiftNoModelAvailableError,
   type NightshiftModelStep,
 } from '@kbn/significant-events-schema';
-
-export interface NightshiftModelRestriction {
-  defaultOnly: boolean;
-  defaultConnectorId?: string;
-}
 
 export interface ResolveNightshiftModelOptions {
   step: NightshiftModelStep;
   requestedId?: string;
   roundConnectorId?: string;
   validateConnector: (connectorId: string) => Promise<{ connectorId: string }>;
-  getModelRestriction: () => Promise<NightshiftModelRestriction>;
-  onFallback?: (reason: NightshiftModelNotFoundError) => void;
+  /**
+   * Returns the ordered, existing models configured for the step on the Feature settings page.
+   * Resolves to `undefined` when the inference feature registry is unavailable, in which case the
+   * code-owned model list of the step is used.
+   */
+  getConfiguredModels: () => Promise<string[] | undefined>;
+  /**
+   * Whether the GenAI "Default connector only" setting is on. Then the configured models hold just
+   * the default model, and requested or round models are ignored.
+   */
+  isDefaultConnectorOnly: () => Promise<boolean>;
+  onFallback?: (reason: Error) => void;
 }
 
 type ConnectorValidationResult = { connectorId: string } | { notFound: true };
@@ -43,46 +48,63 @@ const validateCandidate = async (
   }
 };
 
+const resolveFirstAvailable = async (
+  modelIds: readonly string[],
+  validateConnector: ResolveNightshiftModelOptions['validateConnector']
+): Promise<string | undefined> => {
+  for (const modelId of modelIds) {
+    const result = await validateCandidate(modelId, validateConnector);
+    if (!('notFound' in result)) {
+      return result.connectorId;
+    }
+  }
+  return undefined;
+};
+
+/**
+ * Resolves the model of a Nightshift step: a requested model, then the round model, then the
+ * first available model configured for the step's inference feature.
+ */
 export const resolveNightshiftModel = async ({
   step,
   requestedId,
   roundConnectorId,
   validateConnector,
-  getModelRestriction,
+  getConfiguredModels,
+  isDefaultConnectorOnly,
   onFallback,
 }: ResolveNightshiftModelOptions): Promise<string> => {
   const requestedModelId = requestedId?.trim();
   const roundModelId = roundConnectorId?.trim();
-  let selectedConnectorId: string | undefined;
+  const overrideModelId = requestedModelId || roundModelId;
 
-  if (requestedModelId) {
+  if (overrideModelId && (await isDefaultConnectorOnly())) {
+    onFallback?.(
+      new Error(
+        `Model "${overrideModelId}" is ignored because the GenAI setting "Default connector only" only allows the default model`
+      )
+    );
+  } else if (requestedModelId) {
     const result = await validateCandidate(requestedModelId, validateConnector);
     if ('notFound' in result) {
       throw new NightshiftModelNotFoundError(requestedModelId);
     }
-    selectedConnectorId = result.connectorId;
+    return result.connectorId;
   } else if (roundModelId) {
     const result = await validateCandidate(roundModelId, validateConnector);
-    if ('notFound' in result) {
-      onFallback?.(new NightshiftModelNotFoundError(roundModelId));
-    } else {
-      selectedConnectorId = result.connectorId;
+    if (!('notFound' in result)) {
+      return result.connectorId;
     }
+    onFallback?.(new NightshiftModelNotFoundError(roundModelId));
   }
 
-  if (selectedConnectorId === undefined) {
-    const defaultModelId = NIGHTSHIFT_DEFAULT_MODELS[step];
-    const result = await validateCandidate(defaultModelId, validateConnector);
-    if ('notFound' in result) {
-      throw new NightshiftModelNotFoundError(defaultModelId);
-    }
-    selectedConnectorId = result.connectorId;
-  }
+  const configuredModels = await getConfiguredModels();
+  const connectorId = configuredModels
+    ? configuredModels[0]
+    : await resolveFirstAvailable(NIGHTSHIFT_RECOMMENDED_MODELS[step], validateConnector);
 
-  const restriction = await getModelRestriction();
-  if (!restriction.defaultOnly || selectedConnectorId === restriction.defaultConnectorId) {
-    return selectedConnectorId;
+  if (connectorId === undefined) {
+    throw new NightshiftNoModelAvailableError(step);
   }
-
-  throw new NightshiftModelBlockedError(selectedConnectorId, restriction.defaultConnectorId);
+  return connectorId;
 };

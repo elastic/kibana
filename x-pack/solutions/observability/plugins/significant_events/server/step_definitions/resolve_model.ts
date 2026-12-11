@@ -7,18 +7,22 @@
 
 import type { CoreStart, Logger } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import { NightshiftModelBlockedError } from '@kbn/significant-events-schema';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
-import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
+import {
+  resolveNightshiftModelForRequest,
+  type NightshiftInferenceFeatureEndpoints,
+} from '@kbn/nightshift-ai';
 import { resolveModelStepCommonDefinition } from '../../common/workflows/steps/resolve_model';
 
 export const resolveModelStepDefinition = ({
   getInference,
+  getSearchInferenceEndpoints,
   getSavedObjects,
   getUiSettings,
   logger,
 }: {
   getInference: () => InferenceServerStart | undefined;
+  getSearchInferenceEndpoints: () => NightshiftInferenceFeatureEndpoints | undefined;
   getSavedObjects: () => CoreStart['savedObjects'] | undefined;
   getUiSettings: () => CoreStart['uiSettings'] | undefined;
   logger: Logger;
@@ -33,22 +37,17 @@ export const resolveModelStepDefinition = ({
         throw new Error('Significant events model resolution is unavailable');
       }
 
-      try {
-        const connectorId = await resolveNightshiftModelForRequest({
-          request: context.contextManager.getFakeRequest(),
-          inference,
-          savedObjects,
-          uiSettings,
-          step: context.input.step,
-          requestedId: context.input.connector_id,
-        });
+      const connectorId = await resolveNightshiftModelForRequest({
+        request: context.contextManager.getFakeRequest(),
+        inference,
+        searchInferenceEndpoints: getSearchInferenceEndpoints(),
+        savedObjects,
+        uiSettings,
+        step: context.input.step,
+        requestedId: context.input.connector_id,
+        onFallback: (reason) => logger.warn(reason.message),
+      });
 
-        return { output: { connector_id: connectorId } };
-      } catch (error) {
-        if (error instanceof NightshiftModelBlockedError) {
-          logger.error(error);
-        }
-        throw error;
-      }
+      return { output: { connector_id: connectorId } };
     },
   });

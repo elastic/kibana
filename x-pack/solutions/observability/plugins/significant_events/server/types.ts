@@ -25,6 +25,7 @@ import type {
   EncryptedSavedObjectsPluginStart,
 } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
@@ -95,6 +96,7 @@ export interface SignificantEventsPluginStartDependencies {
   alerting: AlertingServerStart;
   alertingVTwo: AlertingV2ServerStart;
   inference: InferenceServerStart;
+  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
   fieldsMetadata: FieldsMetadataServerStart;
   agentBuilder?: AgentBuilderPluginStart;
   agentBuilderSml?: AgentBuilderSmlPluginStart;
@@ -114,6 +116,8 @@ export interface SignificantEventsServer {
   actions: ActionsPluginStart;
   encryptedSavedObjects: EncryptedSavedObjectsPluginStart;
   inference: InferenceServerStart;
+  /** Resolves the models configured for the Nightshift steps on the Feature settings page. */
+  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
   licensing: LicensingPluginStart;
   isServerless: boolean;
   workflowsExtensions?: WorkflowsExtensionsServerPluginStart;

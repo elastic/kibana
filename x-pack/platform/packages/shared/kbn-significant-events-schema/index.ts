@@ -203,7 +203,13 @@ export {
   isSourceWriteConflictReason,
 } from './src/source_write_conflict';
 
-export { NightshiftModelBlockedError } from './src/nightshift_model_blocked_error';
 export { NightshiftModelNotFoundError } from './src/nightshift_model_not_found_error';
+export { NightshiftNoModelAvailableError } from './src/nightshift_no_model_available_error';
 
-export { NIGHTSHIFT_DEFAULT_MODELS, type NightshiftModelStep } from './src/nightshift_models';
+export {
+  NIGHTSHIFT_DEFAULT_MODELS,
+  NIGHTSHIFT_INFERENCE_FEATURE_IDS,
+  NIGHTSHIFT_INFERENCE_PARENT_FEATURE_ID,
+  NIGHTSHIFT_RECOMMENDED_MODELS,
+  type NightshiftModelStep,
+} from './src/nightshift_models';
