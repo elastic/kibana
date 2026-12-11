@@ -30,6 +30,17 @@ project's internal credentials when it needs them. `collect` can run more than o
 every few hours during a long run; every row carries the run id, LLM mode, trigger rate, Kibana
 image and window.
 
+To set up a stack the runner did not create, such as a local serverless one, pass its URLs. Its
+credentials come from `ALERTZERO_PERF_TARGET_USERNAME` and `ALERTZERO_PERF_TARGET_PASSWORD`, no
+Cloud API key is needed, and `down` leaves the stack running:
+
+```sh
+node x-pack/solutions/security/packages/kbn-alertzero-perf/scripts/run.cjs up --skip-load \
+  --kibana-url http://localhost:5601 --es-url http://localhost:9200
+```
+
+Geneve runs on obvious-controller, so it cannot reach a local stack; use `--skip-load` there.
+
 `up` does the following:
 
 1. Creates the project through the Cloud serverless API (optionally with `--kibana-image` to test a

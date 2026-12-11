@@ -52,9 +52,10 @@ export const buildRunLabels = (
 ): ResultDoc => ({
   '@timestamp': collectedAt,
   run_id: manifest.runId,
-  project_id: manifest.project.id,
-  region: manifest.project.region,
-  kibana_image: manifest.project.kibanaImage ?? null,
+  target_kind: manifest.project.kind,
+  project_id: manifest.project.kind === 'cloud' ? manifest.project.id : null,
+  region: manifest.project.kind === 'cloud' ? manifest.project.region : null,
+  kibana_image: manifest.project.kind === 'cloud' ? (manifest.project.kibanaImage ?? null) : null,
   llm_mode: manifest.llm.mode,
   triggers_per_second: manifest.load?.triggersPerSecond ?? null,
   workers: manifest.workers,

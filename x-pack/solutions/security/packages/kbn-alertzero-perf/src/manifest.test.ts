@@ -15,6 +15,7 @@ const manifest: RunManifest = {
   runId: 'az-perf-20261210-153000',
   createdAt: '2026-12-10T15:30:00.000Z',
   project: {
+    kind: 'cloud',
     id: 'abc123',
     name: 'az-perf-20261210-153000',
     region: 'gcp-us-central1',
@@ -46,6 +47,19 @@ describe('writeManifest and readManifest', () => {
     const path = await writeManifest(stateDir, manifest);
     expect(path).toBe(join(stateDir, manifest.runId, 'manifest.json'));
     expect(await readManifest(stateDir, manifest.runId)).toEqual(manifest);
+  });
+
+  it('round-trips a manifest for an existing target', async () => {
+    const existing: RunManifest = {
+      ...manifest,
+      project: {
+        kind: 'existing',
+        kibanaUrl: 'http://localhost:5601',
+        esUrl: 'http://localhost:9200',
+      },
+    };
+    await writeManifest(stateDir, existing);
+    expect(await readManifest(stateDir, manifest.runId)).toEqual(existing);
   });
 
   it('refuses to write an invalid manifest', async () => {
