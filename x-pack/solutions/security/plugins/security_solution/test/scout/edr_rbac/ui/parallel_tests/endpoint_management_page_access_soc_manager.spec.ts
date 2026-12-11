@@ -18,12 +18,19 @@ const WRITABLE_ARTIFACT_PREFIXES: readonly string[] = [
   'host_isolation_exceptions_',
 ];
 
-const grantedAreas = ENDPOINT_MANAGEMENT_AREAS.filter(({ privilegePrefix }) =>
-  GRANTED_PREFIXES.includes(privilegePrefix)
-);
-const writableArtifactAreas = ENDPOINT_MANAGEMENT_AREAS.filter(({ privilegePrefix }) =>
-  WRITABLE_ARTIFACT_PREFIXES.includes(privilegePrefix)
-);
+const areasFor = (prefixes: readonly string[]) =>
+  prefixes.map((prefix) => {
+    const area = ENDPOINT_MANAGEMENT_AREAS.find(
+      ({ privilegePrefix }) => privilegePrefix === prefix
+    );
+    if (!area) {
+      throw new Error(`No Endpoint management area has the privilege prefix ${prefix}`);
+    }
+    return area;
+  });
+
+const grantedAreas = areasFor(GRANTED_PREFIXES);
+const writableArtifactAreas = areasFor(WRITABLE_ARTIFACT_PREFIXES);
 
 spaceTest.describe(
   'Endpoint management page access on Security Complete with Endpoint Complete as soc_manager',
