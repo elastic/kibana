@@ -21,7 +21,6 @@ import {
   type VisualizationAttachmentInput,
   type VisualizationContext,
 } from '@kbn/agent-builder-visualizations-common';
-import type { DashboardStart } from '@kbn/dashboard-plugin/public';
 import { ADD_TO_CHAT_ACTION_ID } from '@kbn/embeddable-plugin/public';
 import { isOfQueryType } from '@kbn/es-query';
 import { isLensApi } from '@kbn/lens-plugin/public';
@@ -52,7 +51,6 @@ export interface AddToChatActionDeps {
     AgentBuilderPluginStart,
     'openChat' | 'addAttachment' | 'getAgentBuilderAccess' | 'events'
   >;
-  dashboardAppApi$: DashboardStart['dashboardAppClientApi$'];
   analytics: AnalyticsServiceStart;
 }
 
@@ -131,16 +129,15 @@ const buildPanelCopy = (embeddable: CopyablePanel): VisualizationAttachmentInput
   return context && copy.data ? { ...copy, data: { ...copy.data, context } } : copy;
 };
 
-/** Sends a copy of any panel outside dashboards to the chat. */
+/** Sends a copy of any panel to the chat. */
 export const createAddToChatAction = ({
   agentBuilder,
   analytics,
-  dashboardAppApi$,
 }: AddToChatActionDeps): ActionDefinition<EmbeddableApiContext> => {
   const canAddToChat = async (embeddable: unknown): Promise<boolean> => {
     if (!isCopyablePanel(embeddable)) return false;
     const parent = apiHasParentApi(embeddable) ? embeddable.parentApi : undefined;
-    if (parent && (parent === dashboardAppApi$.getValue() || canvasDashboardApis.has(parent))) {
+    if (parent && canvasDashboardApis.has(parent)) {
       return false;
     }
     const { hasRequiredLicense, hasLlmConnector } = await agentBuilder.getAgentBuilderAccess();

@@ -73,7 +73,6 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
         return createAddToChatAction({
           agentBuilder: plugins.agentBuilder,
           analytics: core.analytics,
-          dashboardAppApi$: plugins.dashboard.dashboardAppClientApi$,
         });
       });
       plugins.uiActions.attachAction(ON_OPEN_PANEL_MENU, ADD_TO_CHAT_ACTION_ID);
