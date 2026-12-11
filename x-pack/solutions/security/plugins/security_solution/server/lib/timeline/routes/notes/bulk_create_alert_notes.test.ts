@@ -243,7 +243,12 @@ describe('bulkCreateAlertNotesRoute', () => {
         expect.objectContaining({ query, size: BULK_CREATE_ALERT_NOTES_LIMIT + 1 })
       );
       expect(bulkCreateAlertNotesMock).toHaveBeenCalledWith(
-        expect.objectContaining({ alertIds: ['q-0', 'q-1'] })
+        expect.objectContaining({
+          noteByAlertId: new Map([
+            ['q-0', 'text'],
+            ['q-1', 'text'],
+          ]),
+        })
       );
     });
 
@@ -271,13 +276,21 @@ describe('bulkCreateAlertNotesRoute', () => {
       expect(bulkCreateAlertNotesMock).not.toHaveBeenCalled();
     });
 
-    it('rejects a request with both alert_ids and query, or with neither', () => {
-      for (const body of [{ alert_ids: ['a'], query, note: 'text' }, { note: 'text' }]) {
+    it('rejects a request without exactly one of notes, or query with note', () => {
+      const notes = [{ alert_ids: ['a'], note: 'text' }];
+      for (const body of [
+        { notes, query, note: 'text' },
+        { notes, query },
+        { notes, note: 'text' },
+        { query },
+        { note: 'text' },
+        {},
+      ]) {
         const { badRequest } = server.validate(
           requestMock.create({ method: 'post', path: BULK_CREATE_ALERT_NOTES_URL, body })
         );
         expect(badRequest).toHaveBeenCalledWith(
-          'Either alert_ids or query must be provided and not both in the same request.'
+          'Either notes, or query with note, must be provided and not both in the same request.'
         );
       }
     });
