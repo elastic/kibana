@@ -30,14 +30,17 @@ describe('jsErrorGroupsQuery', () => {
     expect(query).toContain('LIMIT 101');
   });
 
-  it('drops the message lines of every stack trace, and reads the frames once per distinct body', () => {
+  it('drops the message lines of every stack trace, and reads the frames once per distinct outline', () => {
     const query = queryOf();
 
-    // The first rule runs on every error; the others on the groups of the bodies and types.
+    // The first rule runs on every error, the second once per body, the others once per outline.
     expect(query.match(/REPLACE\(`exception\.stacktrace`/g)).toHaveLength(1);
     expect(query).toContain('EVAL stack_body = REPLACE(`exception.stacktrace`');
     expect(query).toContain('BY `exception.type`, stack_body, no_frames_message');
-    expect(query).toContain('stack_frames = REPLACE(REPLACE(REPLACE(REPLACE(stack_body');
+    expect(query).toContain('EVAL stack_outline = REPLACE(stack_body,');
+    expect(query).toContain('BY `exception.type`, stack_outline, no_frames_message');
+    expect(query).toContain('EVAL stack_frames = CASE(REPLACE(REPLACE(');
+    expect(query).not.toMatch(/REPLACE\(stack_body, "\(\?m\)/);
   });
 
   it('fingerprints the type and the frames, or the normalized message without frames', () => {

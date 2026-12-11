@@ -6,6 +6,7 @@
  */
 
 import { BasicPrettyPrinter, esql } from '@elastic/esql';
+import type { ESQLAstExpression } from '@elastic/esql/types';
 import qs from 'query-string';
 import {
   MAX_DESCRIPTION_LENGTH,
@@ -25,7 +26,9 @@ import { DIGITAL_EXPERIENCE_FEATURE_ID } from './feature';
 import {
   jsErrorFingerprint,
   jsErrorMessageFrames,
-  jsErrorStackFrames,
+  jsErrorOutlineFrames,
+  jsErrorStackBody,
+  jsErrorStackOutline,
 } from './js_error_fingerprint';
 import { buildDigitalExperienceAppPath } from './locator';
 import { ANR_RATE_THRESHOLD, MIN_RANGE_USERS } from './mobile/freezes';
@@ -229,27 +232,51 @@ const mobileGroupExpr = (field: AlertGroupByField): string => {
 const esqlStringList = (values: readonly string[]): string =>
   values.map(escapeStringValue).join(', ');
 
-/** The column of the stack trace's frames, which the fingerprint reads. */
-const ERROR_STACK_FRAMES = 'stack_frames';
+/** The columns of the stages the rule reads a stack trace in, as the Errors tab does. */
+const ERROR_STACK_COLUMNS = {
+  body: 'stack_body',
+  outline: 'stack_outline',
+  frames: 'stack_frames',
+  noFramesMessage: 'no_frames_message',
+} as const;
 
 const asString = (field: string) => esql.exp`TO_STRING(${esql.col(field)})`;
 
-/** The frames of the stack trace, read by the rules of the Errors tab, from the stored field. */
-const errorStackFramesExpression = (): string =>
-  BasicPrettyPrinter.expression(jsErrorStackFrames(asString(EXCEPTION_STACKTRACE_FIELD)));
+const printed = (expression: ESQLAstExpression): string =>
+  BasicPrettyPrinter.expression(expression);
 
 /**
- * The `error_group` the ES|QL computes: the fingerprint the Errors tab groups JS errors by, from
- * the `ERROR_STACK_FRAMES` computed before it and the fields the rule queries by their stored names.
+ * The `error_group` of each error, as the ES|QL lines that compute it: the fingerprint the Errors
+ * tab groups JS errors by, from the fields the rule queries by their stored names. As the Errors tab
+ * does, the rules read each distinct stack trace, then each distinct outline, not every error: the
+ * errors are counted by them and `countsBy` (`counts`), and the counts are summed (`sums`) by the
+ * outlines and `group`, the columns `countsBy` names.
  */
-const errorGroupExpression = (): string =>
-  BasicPrettyPrinter.expression(
-    jsErrorFingerprint(
-      esql.col(ERROR_STACK_FRAMES),
-      jsErrorMessageFrames(asString(SOURCE_EXCEPTION_MESSAGE_FIELD)),
-      asString(SOURCE_EXCEPTION_TYPE_FIELD)
-    )
-  );
+const errorGroupLines = ({
+  countsBy,
+  group,
+  counts,
+  sums,
+}: {
+  countsBy: string;
+  group: readonly string[];
+  counts: string;
+  sums: string;
+}): string[] => {
+  const { body, outline, frames, noFramesMessage } = ERROR_STACK_COLUMNS;
+  const message = printed(jsErrorMessageFrames(asString(SOURCE_EXCEPTION_MESSAGE_FIELD)));
+  return [
+    `| EVAL ${body} = ${printed(jsErrorStackBody(asString(EXCEPTION_STACKTRACE_FIELD)))}`,
+    `| EVAL ${noFramesMessage} = CASE(${body} IS NULL OR ${body} == "", ${message}, NULL)`,
+    `| STATS ${counts} BY ${[countsBy, body, noFramesMessage].join(', ')}`,
+    `| EVAL ${outline} = ${printed(jsErrorStackOutline(esql.col(body)))}`,
+    `| STATS ${sums} BY ${[...group, outline, noFramesMessage].join(', ')}`,
+    `| EVAL ${frames} = ${printed(jsErrorOutlineFrames(esql.col(outline)))}`,
+    `| EVAL error_group = ${printed(
+      jsErrorFingerprint(esql.col(frames), esql.col(noFramesMessage), esql.col('exception_type'))
+    )}`,
+  ];
+};
 
 const mobileDocumentConditions = ({
   serviceName,
@@ -687,18 +714,26 @@ export const buildAlertRuleData = (
       ...esqlLogConditions(filters),
     ];
     appendGroupEvalAndWhere(lines, groupBy, browserGroupExpr, errorEvals, errorConditions);
+    const group = ['application', ...groupBy, 'exception_type'];
+    const sums =
+      'events = SUM(events), last_seen = MAX(last_seen), exception_message = LAST(exception_message, last_seen), sample_sessions = VALUES(sample_sessions)';
     lines.push(
-      `| EVAL ${ERROR_STACK_FRAMES} = ${errorStackFramesExpression()}`,
-      `| EVAL error_group = ${errorGroupExpression()}`,
+      ...errorGroupLines({
+        countsBy: formatByClause(SOURCE_SERVICE_NAME_FIELD, groupBy, ['exception_type']),
+        group,
+        counts: `events = COUNT(*), last_seen = MAX(@timestamp), exception_message = LAST(TO_STRING(${SOURCE_EXCEPTION_MESSAGE_FIELD}), @timestamp), sample_sessions = VALUES(session_id)`,
+        sums,
+      }),
       // Matching the fingerprint keeps long stack traces out of the query, which has a length limit.
       ...(input.errorGroupId !== undefined
         ? [`| WHERE error_group == ${escapeStringValue(input.errorGroupId)}`]
         : []),
-      `| STATS value = COUNT(*), samples = COUNT(*), exception_message = LAST(TO_STRING(${SOURCE_EXCEPTION_MESSAGE_FIELD}), @timestamp), sample_sessions = VALUES(session_id) BY ${formatByClause(
-        SOURCE_SERVICE_NAME_FIELD,
-        groupBy,
-        ['error_group', 'exception_type']
-      )}`,
+      `| STATS value = SUM(events), samples = SUM(events), exception_message = LAST(exception_message, last_seen), sample_sessions = VALUES(sample_sessions) BY ${[
+        'application',
+        ...groupBy,
+        'error_group',
+        'exception_type',
+      ].join(', ')}`,
       contextEval
     );
     baseQuery = lines.join('\n');

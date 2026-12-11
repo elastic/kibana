@@ -31,12 +31,7 @@ describe('JS error fingerprint rules', () => {
 
   it('reads a Chrome stack as frames in Firefox form, without line, column, folders, query or bundle hash', () => {
     expect(jsErrorFramesOf(JS_ERROR_CASES.chromeBuildA)).toBe(
-      [
-        'submitTransfer@index.js',
-        'onClick@vendor.chunk.js',
-        '@index.js',
-        'loadPayees@app.min.js',
-      ].join('\n')
+      ['submitTransfer@index.js', 'onClick@vendor.chunk.js', '@index.js'].join('\n')
     );
   });
 
@@ -62,14 +57,14 @@ describe('JS error fingerprint rules', () => {
       }
     );
 
-    // Each engine writes its own frames: Chrome qualifies methods and keeps native frames, Firefox
-    // names an anonymous callback after its caller, and Safari leaves out a tail call's caller. A bug
-    // is one group in each engine, not across them.
-    it('gives each engine its own group', () => {
-      const fingerprints = new Set(
-        Object.values(BROWSER_STACKS).map(({ buildA }) => fingerprintOfStack(buildA))
+    // Chrome and Firefox name the same functions after the rules read them. Safari leaves out the
+    // frame of a function that tail-calls, which no rule can bring back.
+    it('groups the bug of Chromium and Firefox, and not WebKit', () => {
+      const [chromium, firefox, webkit] = (['chromium', 'firefox', 'webkit'] as const).map(
+        (engine) => fingerprintOfStack(BROWSER_STACKS[engine].buildA)
       );
-      expect(fingerprints.size).toBe(3);
+      expect(firefox).toBe(chromium);
+      expect(webkit).not.toBe(chromium);
     });
   });
 
@@ -78,16 +73,51 @@ describe('JS error fingerprint rules', () => {
     expect(fingerprintOf('chromeOtherType')).not.toBe(fingerprintOf('chromeBuildA'));
   });
 
-  it('reads a Safari frame as Firefox does, and a native function without a file', () => {
-    expect(jsErrorFramesOf(JS_ERROR_CASES.safariNative)).toBe(
-      'map@[native code]\nglobal code@index.js'
+  it('reads a Safari frame as Firefox does, and leaves a native function out as Chrome does', () => {
+    expect(jsErrorFramesOf(JS_ERROR_CASES.safariNative)).toBe('@index.js');
+    expect(fingerprintOf('safariNative')).toBe(fingerprintOf('chromeNative'));
+  });
+
+  it('groups the functions of one bug whichever way an engine names them', () => {
+    expect(jsErrorFramesOf(JS_ERROR_CASES.chromeMethods)).toBe(
+      'price@index.js\n@index.js\nCart@index.js\nsubmit@index.js'
     );
-    expect(fingerprintOf('safariNative')).not.toBe(fingerprintOf('chromeNative'));
+    expect(fingerprintOf('firefoxMethods')).toBe(fingerprintOf('chromeMethods'));
+  });
+
+  it('leaves out what awaited or scheduled the failing code', () => {
+    expect(jsErrorFramesOf(JS_ERROR_CASES.chromeAsyncCallers)).toBe('parse@index.js');
+    expect(fingerprintOf('firefoxAsyncCallers')).toBe(fingerprintOf('chromeAsyncCallers'));
+  });
+
+  it('reads a recursion as one frame, and only the first frames of a stack', () => {
+    expect(jsErrorFramesOf(JS_ERROR_CASES.chromeRecursion)).toBe('walk@index.js');
+    expect(fingerprintOf('chromeShallowRecursion')).toBe(fingerprintOf('chromeRecursion'));
+    expect(fingerprintOf('chromeDeepOtherCallers')).toBe(fingerprintOf('chromeDeepCallers'));
+  });
+
+  it('leaves out the frames of a browser extension, unless the stack has nothing else', () => {
+    expect(fingerprintOf('extensionFrame')).toBe(fingerprintOf('noExtensionFrame'));
+    expect(jsErrorFramesOf(JS_ERROR_CASES.extensionOnly)).toBe(
+      'changeZoom@Main.js\nresetZoom@Main.js'
+    );
+  });
+
+  it('keeps the place of a function a minifier names, not its name', () => {
+    expect(jsErrorFramesOf(JS_ERROR_CASES.minifiedBuildA)).toBe(
+      '?@main.chunk.js\nuseMemo@main.chunk.js\n?@main.chunk.js'
+    );
+    expect(fingerprintOf('minifiedBuildB')).toBe(fingerprintOf('minifiedBuildA'));
+  });
+
+  it('reads the page of an inline script as no file, whichever route it is', () => {
+    expect(jsErrorFramesOf(JS_ERROR_CASES.inlineScriptPayees)).toBe('loadChunk@\n@main.chunk.js');
+    expect(fingerprintOf('inlineScriptHome')).toBe(fingerprintOf('inlineScriptPayees'));
   });
 
   it('keeps a private method, and drops the query of a development server', () => {
     expect(jsErrorFramesOf(JS_ERROR_CASES.viteDevelopment)).toBe(
-      'Foo.#validate@payee.tsx\nrender@@scope_pkg.js'
+      '#validate@payee.tsx\nrender@@scope_pkg.js'
     );
     expect(fingerprintOf('viteDevelopmentLater')).toBe(fingerprintOf('viteDevelopment'));
   });
@@ -98,6 +128,23 @@ describe('JS error fingerprint rules', () => {
     expect(fingerprintOf('messageOnlyStack5')).toBe(fingerprintOf('noStacktrace5'));
     expect(jsErrorFramesOf(JS_ERROR_CASES.noStacktrace5)).toBe('Request # timed out');
     expect(fingerprintOf('noStacktraceOtherMessage')).not.toBe(fingerprintOf('noStacktrace5'));
+  });
+
+  it.each([
+    ['uuid', 'uuidMessage', 'uuidMessageOther', 'Order <uuid> not found'],
+    ['URL', 'urlMessage', 'urlMessageOther', 'Failed to fetch <url>'],
+    ['hex id', 'hexMessage', 'hexMessageOther', 'Request <hex> failed'],
+    [
+      'quoted name',
+      'quotedMessage',
+      'quotedMessageOther',
+      "Cannot read properties of undefined (reading '*')",
+    ],
+    ['e-mail address', 'emailMessage', 'emailMessageOther', 'No account for <email>'],
+    ['first line', 'multilineMessage', 'multilineMessageOther', 'Payee # not found'],
+  ] as const)('groups messages without a stack by what is not a %s', (_, one, other, frames) => {
+    expect(jsErrorFramesOf(JS_ERROR_CASES[one])).toBe(frames);
+    expect(fingerprintOf(one)).toBe(fingerprintOf(other));
   });
 
   it('groups an empty stack trace with a missing one', () => {

@@ -8,7 +8,13 @@
 import { esql } from '@elastic/esql';
 import type { ESQLAstExpression } from '@elastic/esql/types';
 import { EXCEPTION_MESSAGE, EXCEPTION_TYPE } from '@kbn/apm-types';
-import { CRASH_FRAME_RULES, withRule, withRules } from './mobile/crash_fingerprint';
+import {
+  BROWSER_NOISE_FRAMES_RULE,
+  CRASH_FRAME_RULES,
+  withRule,
+  withRules,
+  type CrashFrameRule,
+} from './mobile/crash_fingerprint';
 import { EXCEPTION_STACKTRACE } from './otel_data';
 
 /** The fields of an EDOT Browser exception event the fingerprint reads. */
@@ -26,8 +32,38 @@ const jsErrorColumn = (field: keyof typeof JS_ERROR_FIELDS): ESQLAstExpression =
  * in common, whatever the message says. The first of the `browserStack` rules, which a query can run
  * on every error, to read what is left once per distinct stack trace.
  */
-export const jsErrorStackBody = (): ESQLAstExpression =>
-  withRule(jsErrorColumn('stacktrace'), CRASH_FRAME_RULES.browserStack[0]);
+export const jsErrorStackBody = (
+  stack: ESQLAstExpression = jsErrorColumn('stacktrace')
+): ESQLAstExpression => withRule(stack, CRASH_FRAME_RULES.browserStack[0]);
+
+/**
+ * A stack body (`jsErrorStackBody`) without what varies most between the stacks of one bug: its
+ * positions, query strings, bundle hashes and async callers. The second of the `browserStack` rules, which a query
+ * can run once per distinct body, to read the rest once per distinct outline: far fewer.
+ */
+export const jsErrorStackOutline = (body: ESQLAstExpression): ESQLAstExpression =>
+  withRule(body, CRASH_FRAME_RULES.browserStack[1]);
+
+const withRuleList = (input: ESQLAstExpression, rules: readonly CrashFrameRule[]) =>
+  rules.reduce<ESQLAstExpression>((text, rule) => withRule(text, rule), input);
+
+/**
+ * The `browserStack` rules from the `from`th on, as ES|QL: the app's frames, or every frame when
+ * the stack has nothing but code that isn't the app's (`BROWSER_NOISE_FRAMES_RULE`).
+ */
+const browserStackFrames = (input: ESQLAstExpression, from: number): ESQLAstExpression => {
+  const rules = CRASH_FRAME_RULES.browserStack.slice(from);
+  const appFrames = withRuleList(input, rules);
+  const allFrames = withRuleList(
+    input,
+    rules.filter((rule) => rule !== BROWSER_NOISE_FRAMES_RULE)
+  );
+  return esql.exp`CASE(${appFrames} != "", ${appFrames}, ${allFrames})`;
+};
+
+/** The frames of a stack's outline (`jsErrorStackOutline`): the rest of the `browserStack` rules. */
+export const jsErrorOutlineFrames = (outline: ESQLAstExpression): ESQLAstExpression =>
+  browserStackFrames(outline, 2);
 
 /**
  * The frames of an error's stack trace (`stack`, whole or `jsErrorStackBody`), read by the
@@ -35,15 +71,15 @@ export const jsErrorStackBody = (): ESQLAstExpression =>
  */
 export const jsErrorStackFrames = (
   stack: ESQLAstExpression = jsErrorColumn('stacktrace')
-): ESQLAstExpression => withRules(stack, 'browserStack');
+): ESQLAstExpression => browserStackFrames(stack, 0);
 
 /**
- * The message of an error as it is grouped on when it has no frames: its first line, numbers aside,
- * as the JavaScript errors React Native reports through the native SDKs are. `NULL` without one.
+ * The message of an error as it is grouped on when it has no frames: its first line, without what
+ * varies from one failure to the next (URLs, ids, numbers, quoted names). `NULL` without one.
  */
 export const jsErrorMessageFrames = (
   message: ESQLAstExpression = jsErrorColumn('message')
-): ESQLAstExpression => withRules(message, 'javascript');
+): ESQLAstExpression => withRules(message, 'browserMessage');
 
 /**
  * What a JS error is grouped on, besides its type, as an ES|QL expression: the frames of its stack

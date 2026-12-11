@@ -67,7 +67,7 @@ const cases: Array<[string, CreateAlertRuleInput]> = [
       templateId: 'error_group_spike',
       serviceName: 'otel-shop',
       errorType: 'TypeError: "x"\nis \\ undefined',
-      errorGroupId: '8924321a030c0340c44004e0a781b3f1a03b6812c68d1ff6f2f8cf65c887a61a',
+      errorGroupId: 'f19b4db68b7b40f5578a948290577ff6da1871ca1832217f77eaea53cb0f3ffa',
       threshold: 25,
       groupBy: ['page'],
     },

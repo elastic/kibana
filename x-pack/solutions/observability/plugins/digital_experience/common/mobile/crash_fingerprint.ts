@@ -33,6 +33,20 @@ const JAVASCRIPT_STACK_HEADER_RULE = {
 } as const satisfies CrashFrameRule;
 
 /**
+ * Drops the frames of a browser stack (in Firefox's form) that aren't the app's code: a browser
+ * extension's, a native function's (Chrome's `<anonymous>`, Safari's `[native code]`, Firefox's
+ * `self-hosted`), an `eval`'s, a promise combinator's `index 0`, and a frame with no function or
+ * file. Chrome keeps most of them and Firefox none. A stack of nothing else keeps them, as Grafana
+ * Faro's grouping does: an extension's error is grouped on its own frames, not on its message.
+ */
+export const BROWSER_NOISE_FRAMES_RULE = {
+  pattern:
+    '^(?:@$|eval@|[^\\n]*(?:-extension://|@\\[native code\\]|@<anonymous>|@self-hosted|@index \\d+$| > (?:eval|Function)))[^\\n]*(?:\\n|$)',
+  replacement: '',
+  multiline: true,
+} as const satisfies CrashFrameRule;
+
+/**
  * How a crash's frames are read before they're hashed, by kind of crash. An ingest-time fingerprint
  * must apply the same rules, so that a group keeps its fingerprint when the stored one replaces it.
  */
@@ -51,39 +65,85 @@ export const CRASH_FRAME_RULES = {
   ],
   // A browser's JavaScript stack, which Chrome writes as `Name: message` and `at fn (url:l:c)` frames
   // and Firefox and Safari as `fn@url:l:c` ones. Each frame is brought to Firefox's form and reduced to
-  // what a release doesn't change: the function and the file's name, without the folders of its URL
-  // (a CDN or a version in them), its query string or fragment, the hash of a bundler's output
-  // (`index-DiwrgTda.js`, `vendor.3f9a1c2e.chunk.js`), and the line and column, which a minifier or a
-  // rebuild moves. The hash has a digit or a capital in it, so that `-component` is a name. Few rules,
-  // each reading every frame once: ES|QL runs each over every error of the range.
-  // The engines write different frames for one bug (Chrome qualifies a method as `Cart.price` and
-  // keeps native frames, Firefox names an anonymous callback `total/<`, Safari leaves out the caller
-  // of a tail call, and Chrome stops at 10 frames), so a bug is one group across the builds of an
-  // engine, and across engines only when its frames are plain functions.
+  // what a release and an engine don't change: the function's last name and the file's, without
+  // what a build or a deploy moves (line and column, query string, bundle hash, a minifier's name,
+  // the folders of the URL). The engines write one bug differently (Chrome qualifies a method as
+  // `Cart.price` and keeps native frames, Firefox names an anonymous callback `total/<`, Safari
+  // writes `global code`, Chrome stops at 10 frames), so the frames that aren't the app's code and
+  // the callers of async code are dropped, a recursion is one frame and only the first frames count,
+  // as Sentry's, Grafana Faro's and PostHog's groupings do. A query reads the first two rules on
+  // every error and each distinct stack, and the rest once per distinct outline: far fewer.
   browserStack: [
     JAVASCRIPT_STACK_HEADER_RULE,
-    // Chrome's `at fn (url)`, `at async fn (url)` and anonymous `at url` are `fn@url` and `@url`
+    // What varies most between the stacks of one bug, so that a query can read the rest once per
+    // distinct outline (`jsErrorStackOutline`): the first frame of an async origin (Chrome's
+    // `at async fn`, Firefox's `async*fn` or `promise callback*fn`) and the ones below it, which are
+    // what awaited or scheduled the failing code and which Chrome and Firefox keep a different number
+    // of; the query string; the line and column, which a minifier or a rebuild moves; and the hash
+    // of a bundler's output (`index-DiwrgTda.js`, `vendor.3f9a1c2e.chunk.js`), which has a digit or
+    // a capital in it, so that `-component` is a name
     {
-      pattern: '^[ \\t]*at (?:async )?(?:([^\\n]*?) \\(([^\\n]*)\\)|([^\\n]*))$',
+      pattern:
+        '\\n(?:[ \\t]*at async |[A-Za-z][A-Za-z ]*\\*)[\\s\\S]*$|\\?[^\\s)]*|(?::\\d+){1,2}(?=\\)?(?:\\n|$))|[.-](?=[A-Za-z0-9_]*[0-9A-Z])[A-Za-z0-9_]{8,}(?=(?:\\.chunk)?\\.(?:[cm]?js|css)(?:[):?#\\n]|$))',
+      replacement: '',
+    },
+    // Chrome's `at fn (url)` and anonymous `at url` are `fn@url` and `@url`
+    {
+      pattern: '^[ \\t]*at (?:([^\\n]*?) \\(([^\\n]*)\\)|([^\\n]*))$',
       replacement: '$1@$2$3',
       multiline: true,
     },
-    // The query string, the fragment (which follows a URL, never a space or a dot, as a private
-    // method `Foo.#bar` has), the line and column, Firefox's marker of an async frame, and the
-    // newline that ends a Firefox stack, which Chrome's doesn't have
+    BROWSER_NOISE_FRAMES_RULE,
+    // The fragment (which follows a URL, never a space or a dot, as a private method `Foo.#bar` has),
+    // the marker of the origin of a Firefox async or callback frame (`async*`, `promise callback*`),
+    // and the newline that ends a Firefox stack, which Chrome's doesn't have
     {
-      pattern:
-        '\\?[^\\s)]*|(?<=[^\\s.(])#[^\\s)]*|(?::\\d+){1,2}(?=\\)?$)|^async\\*|\\n+(?![\\s\\S])',
+      pattern: '(?<=[^\\s.(])#[^\\s)]*|^[A-Za-z][A-Za-z ]*\\*|\\n+(?![\\s\\S])',
       replacement: '',
       multiline: true,
     },
-    // The folders of a URL, then the hash of a bundle's name
+    // The function's last name: without `new`, Chrome's `[as alias]` and its receiver (`Cart.price`,
+    // `Object.submit`), and none for an anonymous one (Chrome's `<anonymous>`, Firefox's `total/<` named
+    // after its caller, Safari's `global code`), which the engines don't agree on
     {
       pattern:
-        '[a-zA-Z][a-zA-Z0-9+.-]*://[^\\s()]*/|[.-](?=[A-Za-z0-9_]*[0-9A-Z])[A-Za-z0-9_]{8,}(?=(?:\\.chunk)?\\.(?:[cm]?js|css)(?:\\)|$))',
+        '^new |\\s\\[as [^\\]]*\\](?=@)|^[^@\\n]*<(?:anonymous>)?(?=@)|^(?:global|module) code(?=@)|^[^@\\n]*\\.(?=[^.@\\n]*@)',
       replacement: '',
       multiline: true,
     },
+    // A name of one or two characters is a minifier's, which the next build gives another function:
+    // the frame keeps its place, not its name
+    { pattern: '^[\\w$]{1,2}(?=@)', replacement: '?', multiline: true },
+    // A page's URL, which an inline script's frame has instead of a file and which names the route,
+    // a blob's URL, then the folders of a script's URL
+    {
+      pattern:
+        '[a-zA-Z][a-zA-Z0-9+.-]*://[^\\s()]*/[^\\s()./]*(?=\\)|$)|blob:[^\\s()]*|[a-zA-Z][a-zA-Z0-9+.-]*://[^\\s()]*/',
+      replacement: '',
+      multiline: true,
+    },
+    // A recursion is one frame: its depth is the data's, and an engine's limit stops it sooner
+    { pattern: '^([^\\n]*)(?:\\n\\1$)+', replacement: '$1', multiline: true },
+    // The first frames only, which a bug has in common wherever it was called from and however deep
+    // an engine goes
+    { pattern: '^((?:[^\\n]*\\n){5}[^\\n]*)\\n[\\s\\S]*$', replacement: '$1' },
+  ],
+  // The first line of a browser error's message, as it is grouped on without a stack: what varies in
+  // it from one failure to the next is a URL, an e-mail address, an id, a number or the name in
+  // quotes, as Sentry, Datadog and PostHog mask them
+  browserMessage: [
+    { pattern: '\\n.*', replacement: '', dotAll: true },
+    { pattern: '^Uncaught (?:\\(in promise\\) )?', replacement: '' },
+    { pattern: '[a-zA-Z][a-zA-Z0-9+.-]{0,32}://[^\\s\'"`<>]*', replacement: '<url>' },
+    { pattern: '[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+', replacement: '<email>' },
+    {
+      pattern: '\\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\\b',
+      replacement: '<uuid>',
+    },
+    { pattern: '\\b(?:0[xX][0-9a-fA-F]+|[0-9a-fA-F]{8,})\\b', replacement: '<hex>' },
+    { pattern: '(?<!\\w)(?:\'[^\']*\'|"[^"]*")', replacement: "'*'" },
+    { pattern: '\\d+', replacement: '#' },
+    { pattern: '^(.{200}).+$', replacement: '$1' },
   ],
   // EDOT iOS sends an unsymbolicated PLCrashReporter excerpt, whose load addresses change per
   // launch. A report without a crashed thread has no frames, as its header changes with each crash
