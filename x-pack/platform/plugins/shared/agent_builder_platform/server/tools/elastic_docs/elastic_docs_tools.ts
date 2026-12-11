@@ -53,97 +53,6 @@ const failureResult = (
   }
 };
 
-const searchSchema = lazySchema(() =>
-  z.object({
-    query: z
-      .string()
-      .min(1)
-      .max(500)
-      .describe(
-        'What to look for, in English. Natural language works best, for example "how to set up cross-cluster replication".'
-      ),
-    product: z
-      .string()
-      .max(100)
-      .optional()
-      .describe(
-        'Optional product id to narrow the search, such as "elasticsearch", "kibana", "observability", "logstash", "beats" or "integrations".'
-      ),
-    max: z
-      .number()
-      .int()
-      .min(1)
-      .max(10)
-      .optional()
-      .default(5)
-      .describe('Maximum results. Default 5.'),
-  })
-);
-
-export const elasticDocsSearchTool = ({
-  client,
-  fallbackTool,
-}: {
-  client: ElasticDocsClient;
-  /** Used when the public docs are turned off or cannot be reached. */
-  fallbackTool: BuiltinToolDefinition<any>;
-}): BuiltinToolDefinition<typeof searchSchema> => ({
-  id: platformCoreTools.elasticDocsSearch,
-  type: ToolType.builtin,
-  description: `Search the current public Elastic documentation at elastic.co/docs (Elasticsearch, Kibana, Elastic Observability, Elastic Security, Elastic Cloud, integrations and more). Prefer this over ${platformCoreTools.productDocumentation} whenever it is available. It returns page titles, URLs, summaries and where each page sits in the docs. Read a full page with ${platformCoreTools.elasticDocsGetDocument}. For REST API endpoints use ${platformCoreTools.elasticApiReference}.`,
-  annotations: annotations('Search Elastic Documentation'),
-  schema: searchSchema,
-  tags: [],
-  handler: async ({ query, product, max = 5 }, context) => {
-    const result = await client.search({ query, product, size: max });
-
-    if (result.kind === 'ok') {
-      if (result.value.hits.length === 0) {
-        return {
-          results: [
-            createErrorResult({
-              message: 'No documentation found for the given query.',
-              metadata: { query, product: product ?? 'all' },
-            }),
-          ],
-        };
-      }
-      return {
-        results: result.value.hits.map((hit) => ({
-          type: ToolResultType.other,
-          data: {
-            reference: { url: hit.url, title: hit.title },
-            source: 'elastic.co/docs',
-            content: {
-              title: hit.title,
-              url: hit.url,
-              summary: hit.summary,
-              breadcrumbs: hit.breadcrumbs,
-              product: hit.product,
-              lastUpdated: hit.lastUpdated,
-            },
-          },
-        })),
-      };
-    }
-
-    context.logger.debug(
-      `Elastic docs search unavailable (${result.kind}), using the local product documentation`
-    );
-    return fallbackTool.handler(
-      {
-        query,
-        // The local product documentation knows four products.
-        product: ['kibana', 'elasticsearch', 'observability', 'security'].includes(product ?? '')
-          ? product
-          : undefined,
-        max,
-      },
-      context
-    );
-  },
-});
-
 const getDocumentSchema = lazySchema(() =>
   z.object({
     url: z
@@ -163,7 +72,7 @@ export const elasticDocsGetDocumentTool = ({
 }): BuiltinToolDefinition<typeof getDocumentSchema> => ({
   id: platformCoreTools.elasticDocsGetDocument,
   type: ToolType.builtin,
-  description: `Read one page of the public Elastic documentation as Markdown, including its title, description and the products it covers. Use it on a URL returned by ${platformCoreTools.elasticDocsSearch}. Long pages are cut and marked as truncated.`,
+  description: `Read one page of the public Elastic documentation as Markdown, including its title, description and the products it covers. Use it on a URL returned by ${platformCoreTools.productDocumentation} when the result's source is "elastic.co". Long pages are cut and marked as truncated.`,
   annotations: annotations('Read an Elastic Documentation Page'),
   schema: getDocumentSchema,
   tags: [],

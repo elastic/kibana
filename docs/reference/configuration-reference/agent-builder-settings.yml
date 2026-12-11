@@ -16,15 +16,15 @@ groups:
 
       - setting: xpack.agentBuilderPlatform.elasticDocs.enabled
         description: |
-          Controls whether Agent Builder's built-in Elastic documentation tools call the public Elastic documentation. By default, the tools are available to the Elastic AI Agent, and to any custom agent that has **Enable Elastic capabilities** turned on:
+          Controls whether Agent Builder's built-in documentation tools read the public Elastic documentation. By default, these tools are available to the Elastic AI Agent, and to any custom agent that has **Enable Elastic capabilities** turned on:
 
-          * `platform.core.elastic_docs_search` searches the documentation.
+          * `platform.core.product_documentation` searches the documentation. It searches the public documentation first, and uses the product documentation that you installed from the GenAI Settings page, if any, when the public documentation is turned off or cannot be reached. The public documentation covers all Elastic products and needs no installation. The installed documentation covers {{es}}, {{kib}}, {{observability}} and {{elastic-sec}} only.
           * `platform.core.elastic_docs_get_document` reads one documentation page.
           * `platform.core.elastic_api_reference` searches and reads REST API operations.
 
           When this is `true`, each tool call sends a request to the server at `xpack.agentBuilderPlatform.elasticDocs.url`. The request carries the search text, page URL, or API operation that the agent chose, which can be derived from the user's question, and a `User-Agent` header that names the {{kib}} version.
 
-          Set this to `false` on air-gapped or restricted deployments, or wherever prompts must not leave your network. When the server cannot be reached, a request fails after at most 10 seconds. When this is `false`, nothing calls out: `platform.core.elastic_docs_search` uses the product documentation that you installed from the GenAI Settings page, if any, and the other two tools are not available to agents.
+          Set this to `false` on air-gapped or restricted deployments, or wherever prompts must not leave your network. When the server cannot be reached, a request fails after at most 10 seconds. When this is `false`, nothing calls out: `platform.core.product_documentation` uses only the documentation that you installed, and the other two tools are not available to agents.
         datatype: bool
         default: true
         applies_to:

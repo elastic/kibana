@@ -349,7 +349,7 @@ describe('selectTools', () => {
       expect(toolIds).toEqual(expect.arrayContaining(defaultAgentToolIds));
       expect(toolIds).toEqual(
         expect.arrayContaining([
-          platformCoreTools.elasticDocsSearch,
+          platformCoreTools.productDocumentation,
           platformCoreTools.elasticDocsGetDocument,
           platformCoreTools.elasticApiReference,
         ])

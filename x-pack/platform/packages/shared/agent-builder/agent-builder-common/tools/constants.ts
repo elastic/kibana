@@ -33,7 +33,6 @@ export const platformCoreTools = {
   resumeWorkflowExecution: platformCoreTool('resume_workflow_execution'),
   listWorkflowExecutions: platformCoreTool('list_workflow_executions'),
   productDocumentation: platformCoreTool('product_documentation'),
-  elasticDocsSearch: platformCoreTool('elastic_docs_search'),
   elasticDocsGetDocument: platformCoreTool('elastic_docs_get_document'),
   elasticApiReference: platformCoreTool('elastic_api_reference'),
   cases: platformCoreTool('cases'),
@@ -201,7 +200,6 @@ export const defaultAgentToolIds = [
   platformCoreTools.smlAttach,
   platformCoreTools.executeConnectorSubAction,
   platformCoreTools.productDocumentation,
-  platformCoreTools.elasticDocsSearch,
   platformCoreTools.elasticDocsGetDocument,
   platformCoreTools.elasticApiReference,
 ];

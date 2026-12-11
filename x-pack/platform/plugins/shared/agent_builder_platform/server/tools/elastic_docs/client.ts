@@ -36,9 +36,6 @@ const searchResponseSchema = lazySchema(() =>
         description: z.string().nullish(),
         aiShortSummary: z.string().nullish(),
         aiRagOptimizedSummary: z.string().nullish(),
-        parents: z.array(z.object({ title: z.string(), url: z.string() })).nullish(),
-        product: z.object({ id: z.string(), displayName: z.string() }).nullish(),
-        lastUpdated: z.string().nullish(),
       })
     ),
   })
@@ -80,9 +77,6 @@ export interface ElasticDocsSearchHit {
   url: string;
   title: string;
   summary: string;
-  breadcrumbs: string[];
-  product?: string;
-  lastUpdated?: string;
 }
 
 export interface ElasticDocsSearchResponse {
@@ -178,7 +172,6 @@ export interface ElasticDocsClient {
   isEnabled(): boolean;
   search(params: {
     query: string;
-    product?: string;
     size: number;
   }): Promise<ElasticDocsResult<ElasticDocsSearchResponse>>;
   getPage(urlOrPath: string): Promise<ElasticDocsResult<ElasticDocsPage>>;
@@ -309,10 +302,12 @@ export const createElasticDocsClient = ({
   return {
     isEnabled: () => config.enabled,
 
-    search: async ({ query, product, size }) => {
+    search: async ({ query, size }) => {
+      // No `product=` filter: it is a hard filter and drops pages that are not tagged with that
+      // product. Callers put the product in the query so it only affects ranking.
       const result = await getJson(
         '/search',
-        { q: query, product, size, sort: 'relevance' },
+        { q: query, size, sort: 'relevance' },
         searchResponseSchema
       );
       if (result.kind === 'not_found') {
@@ -331,9 +326,6 @@ export const createElasticDocsClient = ({
             summary: stripMarks(
               hit.aiRagOptimizedSummary || hit.aiShortSummary || hit.description || ''
             ),
-            breadcrumbs: (hit.parents ?? []).map((parent) => parent.title),
-            product: hit.product?.displayName,
-            lastUpdated: hit.lastUpdated ?? undefined,
           })),
         },
       };

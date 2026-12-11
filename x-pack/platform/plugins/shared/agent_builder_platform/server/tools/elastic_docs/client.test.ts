@@ -117,22 +117,18 @@ describe('createElasticDocsClient', () => {
         title: '<mark>Security</mark> overview',
         description: 'ignored when a summary exists',
         aiRagOptimizedSummary: 'A <mark>summary</mark>.',
-        parents: [{ title: 'Deploy and manage', url: '/docs/deploy-manage' }],
-        product: { id: 'elasticsearch', displayName: 'Elasticsearch' },
-        lastUpdated: '2026-11-27T11:27:57Z',
       },
     ],
   };
 
-  it('searches by relevance with the product filter and strips highlight tags', async () => {
+  it('searches by relevance, never sends a product filter and strips highlight tags', async () => {
     const fetchFn = jest.fn().mockReturnValue(json(searchBody));
-    const result = await create(fetchFn).search({ query: 'security', product: 'kibana', size: 3 });
+    const result = await create(fetchFn).search({ query: 'security', size: 3 });
 
     const [url, init] = fetchFn.mock.calls[0];
     expect(new URL(url).pathname).toBe('/docs/_api/v1/search');
     expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
       q: 'security',
-      product: 'kibana',
       size: '3',
       sort: 'relevance',
     });
@@ -146,9 +142,6 @@ describe('createElasticDocsClient', () => {
             url: 'https://www.elastic.co/docs/deploy-manage/security',
             title: 'Security overview',
             summary: 'A summary.',
-            breadcrumbs: ['Deploy and manage'],
-            product: 'Elasticsearch',
-            lastUpdated: '2026-11-27T11:27:57Z',
           },
         ],
       },

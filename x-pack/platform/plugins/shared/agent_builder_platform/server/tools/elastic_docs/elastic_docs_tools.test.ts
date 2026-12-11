@@ -5,15 +5,11 @@
  * 2.0.
  */
 
-import { platformCoreTools, ToolResultType } from '@kbn/agent-builder-common';
+import { ToolResultType } from '@kbn/agent-builder-common';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import type { ElasticDocsClient, ElasticDocsResult } from './client';
-import {
-  elasticApiReferenceTool,
-  elasticDocsGetDocumentTool,
-  elasticDocsSearchTool,
-} from './elastic_docs_tools';
+import type { ElasticDocsClient } from './client';
+import { elasticApiReferenceTool, elasticDocsGetDocumentTool } from './elastic_docs_tools';
 
 const createClient = (overrides: Partial<ElasticDocsClient> = {}): ElasticDocsClient => ({
   isEnabled: () => true,
@@ -27,85 +23,6 @@ const createClient = (overrides: Partial<ElasticDocsClient> = {}): ElasticDocsCl
 const context = { logger: loggingSystemMock.createLogger() } as any;
 const run = (tool: BuiltinToolDefinition<any>, params: Record<string, unknown>) =>
   tool.handler(tool.schema.parse(params), context) as Promise<{ results: any[] }>;
-
-describe('elasticDocsSearchTool', () => {
-  const fallbackResults = { results: [{ type: ToolResultType.other, data: { from: 'local' } }] };
-  let fallbackTool: { handler: jest.Mock };
-
-  beforeEach(() => {
-    fallbackTool = { handler: jest.fn().mockResolvedValue(fallbackResults) };
-  });
-
-  const create = (client: ElasticDocsClient) =>
-    elasticDocsSearchTool({ client, fallbackTool: fallbackTool as any });
-
-  it('is a default tool id', () => {
-    expect(create(createClient()).id).toBe(platformCoreTools.elasticDocsSearch);
-  });
-
-  it('returns the live results and does not touch the local docs', async () => {
-    const client = createClient({
-      search: jest.fn().mockResolvedValue({
-        kind: 'ok',
-        value: {
-          totalResults: 1,
-          hits: [
-            { url: 'https://www.elastic.co/docs/a', title: 'A', summary: 's', breadcrumbs: [] },
-          ],
-        },
-      } satisfies ElasticDocsResult<any>),
-    });
-
-    const { results } = await run(create(client), { query: 'a' });
-
-    expect(client.search).toHaveBeenCalledWith({ query: 'a', product: undefined, size: 5 });
-    expect(results).toEqual([
-      {
-        type: ToolResultType.other,
-        data: {
-          reference: { url: 'https://www.elastic.co/docs/a', title: 'A' },
-          source: 'elastic.co/docs',
-          content: expect.objectContaining({ title: 'A', summary: 's' }),
-        },
-      },
-    ]);
-    expect(fallbackTool.handler).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['disabled', { kind: 'disabled' }],
-    ['unreachable', { kind: 'unavailable', reason: 'HTTP 503' }],
-  ])('falls back to the local product documentation when %s', async (_name, outcome) => {
-    const client = createClient({ search: jest.fn().mockResolvedValue(outcome) });
-
-    const result = await run(create(client), { query: 'a', product: 'kibana', max: 2 });
-
-    expect(result).toBe(fallbackResults);
-    expect(fallbackTool.handler).toHaveBeenCalledWith(
-      { query: 'a', product: 'kibana', max: 2 },
-      context
-    );
-  });
-
-  it('does not pass a product the local documentation does not know', async () => {
-    const client = createClient({ search: jest.fn().mockResolvedValue({ kind: 'disabled' }) });
-
-    await run(create(client), { query: 'a', product: 'logstash' });
-
-    expect(fallbackTool.handler.mock.calls[0][0].product).toBeUndefined();
-  });
-
-  it('reports an empty live search without falling back', async () => {
-    const client = createClient({
-      search: jest.fn().mockResolvedValue({ kind: 'ok', value: { totalResults: 0, hits: [] } }),
-    });
-
-    const { results } = await run(create(client), { query: 'zzz' });
-
-    expect(results[0].type).toBe(ToolResultType.error);
-    expect(fallbackTool.handler).not.toHaveBeenCalled();
-  });
-});
 
 describe('tools that need the live docs', () => {
   const tools = [
@@ -223,25 +140,9 @@ describe('elasticApiReferenceTool', () => {
 
 describe('input limits', () => {
   const client = createClient();
-  const fallbackTool = { handler: jest.fn() } as any;
   const tooLong = (length: number) => 'x'.repeat(length + 1);
 
   it.each([
-    [
-      'elastic_docs_search query',
-      elasticDocsSearchTool({ client, fallbackTool }),
-      { query: tooLong(500) },
-    ],
-    [
-      'elastic_docs_search empty query',
-      elasticDocsSearchTool({ client, fallbackTool }),
-      { query: '' },
-    ],
-    [
-      'elastic_docs_search product',
-      elasticDocsSearchTool({ client, fallbackTool }),
-      { query: 'a', product: tooLong(100) },
-    ],
     [
       'elastic_docs_get_document url',
       elasticDocsGetDocumentTool({ client }),
