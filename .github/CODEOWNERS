@@ -1488,15 +1488,15 @@ x-pack/solutions/security/packages/ecs-data-quality-dashboard @elastic/security-
 x-pack/solutions/security/packages/features @elastic/security-investigations
 x-pack/solutions/security/packages/index-adapter @elastic/security-investigations
 x-pack/solutions/security/packages/kbn-alertzero-common @elastic/alertzero-common-layer
-x-pack/solutions/security/packages/kbn-attack-discovery-schedules-common @elastic/security-investigations
+x-pack/solutions/security/packages/kbn-attack-discovery-schedules-common @elastic/siem-beacon
 x-pack/solutions/security/packages/kbn-cloud-security-posture/common @elastic/contextual-security-apps
 x-pack/solutions/security/packages/kbn-cloud-security-posture/graph @elastic/contextual-security-apps
 x-pack/solutions/security/packages/kbn-cloud-security-posture/public @elastic/contextual-security-apps
-x-pack/solutions/security/packages/kbn-discoveries @elastic/security-investigations
-x-pack/solutions/security/packages/kbn-discoveries-schemas @elastic/security-investigations
+x-pack/solutions/security/packages/kbn-discoveries @elastic/siem-beacon
+x-pack/solutions/security/packages/kbn-discoveries-schemas @elastic/siem-beacon
 x-pack/solutions/security/packages/kbn-evals-suite-alert-analysis-workflow @elastic/security-investigations
 x-pack/solutions/security/packages/kbn-evals-suite-alerts-rag @elastic/security-generative-ai
-x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery @elastic/security-investigations
+x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery @elastic/siem-beacon
 x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-agent-builder @elastic/security-generative-ai
 x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-fp-tp @elastic/security-generative-ai
 x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-worker @elastic/security-generative-ai
@@ -1549,7 +1549,7 @@ x-pack/solutions/security/packages/upselling @elastic/security-investigations
 x-pack/solutions/security/plugins/alertzero @elastic/alertzero-common-layer
 x-pack/solutions/security/plugins/cloud_defend @elastic/contextual-security-apps
 x-pack/solutions/security/plugins/cloud_security_posture @elastic/contextual-security-apps
-x-pack/solutions/security/plugins/discoveries @elastic/security-investigations
+x-pack/solutions/security/plugins/discoveries @elastic/siem-beacon
 x-pack/solutions/security/plugins/ecs_data_quality_dashboard @elastic/security-investigations
 x-pack/solutions/security/plugins/elastic_assistant @elastic/security-investigations
 x-pack/solutions/security/plugins/elastic_assistant_shared_state @elastic/security-investigations
@@ -3019,9 +3019,9 @@ x-pack/platform/plugins/shared/agent_builder_platform/server/skills/ai_index_aut
 # GenAI in Security Solution
 /x-pack/solutions/security/plugins/security_solution/public/common/components/visualization_actions/lens_attributes/ai @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/assistant @elastic/security-investigations
-/x-pack/solutions/security/plugins/discoveries @elastic/security-investigations
+/x-pack/solutions/security/plugins/discoveries @elastic/siem-beacon
 /x-pack/solutions/security/plugins/security_solution/public/attack_discovery @elastic/security-investigations
-/x-pack/solutions/security/plugins/security_solution/server/lib/attack_discovery_inference_feature @elastic/security-investigations
+/x-pack/solutions/security/plugins/security_solution/server/lib/attack_discovery_inference_feature @elastic/siem-beacon
 /x-pack/solutions/security/test/security_solution_cypress/cypress/e2e/ai_assistant @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution_ess/public/upselling/pages/attack_discovery @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/configurations @elastic/security-investigations
