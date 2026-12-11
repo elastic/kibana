@@ -294,7 +294,7 @@ test.describe('Streams V2 privileges', { tag: tags.serverless.observability.comp
     await expect(sourceFlyout.getByTestId('streamsSourceGenerateApiKeyButton')).toBeDisabled();
     const hint = sourceFlyout.getByTestId('streamsSourceApiKeyPrivilegeHint');
     await expect(hint).toContainText('streams application');
-    await expect(hint).toContainText(`source:${SOURCE_ID}`);
+    await expect(hint).toContainText(`source:otlp:${SOURCE_ID}:*`);
   });
 
   test('V2 manager: the map is editable and key generation shows no privilege hint', async ({

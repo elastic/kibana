@@ -34,15 +34,15 @@ import { SourceSetupInstructions } from './source_setup_instructions';
 import { RevealedApiKeyCallout } from './revealed_api_key_callout';
 import type { SourcesController } from './sources_context';
 import { DeleteSourcesConfirmation } from './delete_sources_confirmation';
-import type { SourceApiKeyPrivilegeFailure } from './source_api_keys';
+import type { SourceApiKeyPrivileges } from './source_api_keys';
 
 const SOURCE_DETAILS_FLYOUT_WIDTH = 640;
 const SOURCE_DETAILS_FLYOUT_MIN_WIDTH = 384;
 
-const getSourceApiKeyPrivilegeHint = (
-  failure: SourceApiKeyPrivilegeFailure,
-  sourceId: string
-): string => {
+const getSourceApiKeyPrivilegeHint = ({
+  failure,
+  sourceResource,
+}: SourceApiKeyPrivileges): string => {
   if (failure === 'cluster') {
     return i18n.translate('xpack.streams.sources.missingApiKeyClusterPrivilegeHint', {
       defaultMessage:
@@ -57,8 +57,8 @@ const getSourceApiKeyPrivilegeHint = (
   }
   return i18n.translate('xpack.streams.sources.missingSourceWritePrivilegeHint', {
     defaultMessage:
-      "Your account can't create keys for this source. Ask an admin for the write privilege of the streams application on source:{sourceId}, or on source:* for every source.",
-    values: { sourceId },
+      "Your account can't create keys for this source. Ask an admin for the write privilege of the streams application on {sourceResource}, or on source:* for every source.",
+    values: { sourceResource },
   });
 };
 
@@ -275,7 +275,7 @@ export const SourceDetailsFlyout = ({
                     color="subdued"
                     data-test-subj="streamsSourceApiKeyPrivilegeHint"
                   >
-                    {getSourceApiKeyPrivilegeHint(apiKeyPrivileges.failure, source.id)}
+                    {getSourceApiKeyPrivilegeHint(apiKeyPrivileges)}
                   </EuiText>
                 </>
               )}

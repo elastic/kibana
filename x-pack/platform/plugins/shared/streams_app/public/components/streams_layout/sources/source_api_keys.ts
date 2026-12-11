@@ -23,6 +23,7 @@ export type SourceApiKeyPrivilegeFailure = 'none' | 'cluster' | 'source' | 'inde
 export interface SourceApiKeyPrivileges {
   canCreate: boolean;
   failure: SourceApiKeyPrivilegeFailure;
+  sourceResource?: string;
 }
 
 export interface SourceApiKeyServices {
@@ -69,10 +70,8 @@ export const createSourceApiKeyServices = ({
       }
     );
 
-    return {
-      canCreate: response.canCreate,
-      failure: response.failure,
-    };
+    const { canCreate, failure, sourceResource } = response;
+    return { canCreate, failure, sourceResource };
   },
   generate: async (source) => {
     const response = await streamsRepositoryClient.fetch('POST /internal/streams/sources/api_key', {
