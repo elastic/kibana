@@ -332,11 +332,20 @@ apiTest.describe('osquery.runPack workflow step', { tag: ['@local-stateful-class
   });
 
   apiTest(
-    'a pack that sets both or neither of pack and prebuilt_pack is rejected when saved',
+    'a step that sets none or more than one of pack, pack_id and prebuilt_pack is rejected when saved',
     async ({ apiClient }) => {
       const workflows = workflowsClient(apiClient, adminHeaders);
       for (const [name, pack] of [
         ['osq-wf-pack-both', `pack: osq-wf-pack\n      prebuilt_pack: ${PREBUILT_PACK}`],
+        ['osq-wf-pack-and-pack-id', `pack: osq-wf-pack\n      pack_id: ${packId}`],
+        [
+          'osq-wf-pack-id-and-prebuilt',
+          `pack_id: ${packId}\n      prebuilt_pack: ${PREBUILT_PACK}`,
+        ],
+        [
+          'osq-wf-pack-all-three',
+          `pack: osq-wf-pack\n      pack_id: ${packId}\n      prebuilt_pack: ${PREBUILT_PACK}`,
+        ],
         ['osq-wf-pack-neither', ''],
       ]) {
         // Bulk create still saves the workflow, flagged invalid and without the reason.
@@ -349,7 +358,7 @@ apiTest.describe('osquery.runPack workflow step', { tag: ['@local-stateful-class
         const errors = validation.diagnostics
           .filter((diagnostic) => diagnostic.severity === 'error')
           .map((diagnostic) => diagnostic.message);
-        expect(errors.join('\n')).toMatch(/exactly one of pack or prebuilt_pack/i);
+        expect(errors.join('\n')).toMatch(/exactly one of pack, pack_id or prebuilt_pack/i);
       }
     }
   );
@@ -361,6 +370,47 @@ apiTest.describe('osquery.runPack workflow step', { tag: ['@local-stateful-class
       const workflowId = await workflows.create(
         'osq-wf-pack-not-found',
         runPackStep('pack: osq-wf-does-not-exist')
+      );
+      const before = await findAgentActionIds(systemEs, AGENT.id);
+      const execution = await workflows.waitForEnd(await workflows.run(workflowId));
+
+      expect(execution.status).toBe('failed');
+      expect(stepOf(execution, 'p').error?.details?.code).toBe('PACK_NOT_FOUND');
+      expect(await findAgentActionIds(systemEs, AGENT.id)).toStrictEqual(before);
+      await workflows.delete(workflowId);
+    }
+  );
+
+  apiTest('success when the pack is selected by pack_id', async ({ apiClient, esClient }) => {
+    const workflows = workflowsClient(apiClient, adminHeaders);
+    const workflowId = await workflows.create(
+      'osq-wf-pack-by-id',
+      runPackStep(`pack_id: ${packId}`)
+    );
+    const executionId = await workflows.run(workflowId);
+    const state = await workflows.waitForDispatch(executionId, 'p');
+    for (const { action_id: queryActionId } of state.queries) {
+      await answerQuery(esClient, {
+        queryActionId,
+        agent: AGENT,
+        rows: [{ pid: '1', name: 'systemd', uid: '0' }],
+      });
+    }
+
+    const { output } = stepOf(await workflows.waitForEnd(executionId), 'p');
+    expect(output).toMatchObject({ status: 'success' });
+    expect(output?.queries).toHaveLength(2);
+
+    await workflows.delete(workflowId);
+  });
+
+  apiTest(
+    'PACK_NOT_FOUND for an unknown pack_id, before anything is dispatched',
+    async ({ apiClient }) => {
+      const workflows = workflowsClient(apiClient, adminHeaders);
+      const workflowId = await workflows.create(
+        'osq-wf-pack-id-not-found',
+        runPackStep('pack_id: osq-wf-does-not-exist')
       );
       const before = await findAgentActionIds(systemEs, AGENT.id);
       const execution = await workflows.waitForEnd(await workflows.run(workflowId));
