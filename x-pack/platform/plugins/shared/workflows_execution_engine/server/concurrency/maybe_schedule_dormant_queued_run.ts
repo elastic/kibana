@@ -8,6 +8,7 @@
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { type EsWorkflowExecution, ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 
+import { drainConcurrencyQueueSlots } from './concurrency_queue_drainer';
 import { resumeSyncParentIfNeeded } from '../execution_functions/resume_sync_parent_if_needed';
 import { getErrorMessage, markExecutionsFailed } from '../lib/schedule_workflow_run_task';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
@@ -15,6 +16,42 @@ import type { WorkflowExecutionRepository } from '../repositories/workflow_execu
 import type { WorkflowTaskRunAs } from '../service_account_execution';
 import type { InternalResumeWorkflowExecution } from '../types';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
+
+const drainQueueAfterFailure = async (
+  { concurrencyGroupKey, workflowDefinition }: EsWorkflowExecution,
+  {
+    spaceId,
+    workflowExecutionRepository,
+    workflowTaskManager,
+    logger,
+  }: {
+    spaceId: string;
+    workflowExecutionRepository: WorkflowExecutionRepository;
+    workflowTaskManager: WorkflowTaskManager;
+    logger: Logger;
+  }
+): Promise<void> => {
+  const concurrencySettings = workflowDefinition?.settings?.concurrency;
+  if (concurrencySettings?.strategy !== 'queue' || !concurrencyGroupKey) {
+    return;
+  }
+  try {
+    await drainConcurrencyQueueSlots({
+      workflowExecutionRepository,
+      workflowTaskManager,
+      logger,
+      spaceId,
+      concurrencyGroupKey,
+      concurrencySettings,
+    });
+  } catch (error) {
+    logger.warn(
+      `Concurrency queue drain after failing execution failed (group ${concurrencyGroupKey}): ${getErrorMessage(
+        error
+      )}`
+    );
+  }
+};
 
 /**
  * When concurrency defers an execution to `queued`, schedule a dormant `workflow:run` task
@@ -86,6 +123,15 @@ export async function maybeScheduleDormantQueuedRunIfNeeded({
       [{ id: workflowExecutionId, spaceId }],
       message
     );
+    // A pending run held a slot; nothing else starts the next queued run until the group changes.
+    if (execution.status === ExecutionStatus.PENDING) {
+      await drainQueueAfterFailure(execution, {
+        spaceId,
+        workflowExecutionRepository,
+        workflowTaskManager,
+        logger,
+      });
+    }
     return {
       ...execution,
       status: ExecutionStatus.FAILED,
