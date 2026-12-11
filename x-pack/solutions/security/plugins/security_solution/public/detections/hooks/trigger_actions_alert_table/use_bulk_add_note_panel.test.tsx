@@ -96,8 +96,7 @@ describe('useBulkAddNotePanel', () => {
 
     await waitFor(() => expect(panelProps.refresh).toHaveBeenCalled());
     expect(bulkCreateAlertNotesMock).toHaveBeenCalledWith({
-      alert_ids: ['a', 'b'],
-      note: 'Seen on host',
+      notes: [{ alert_ids: ['a', 'b'], note: 'Seen on host' }],
     });
     expect(toasts.addSuccess).toHaveBeenCalledWith('Added the note to 2 alerts.');
     expect(panelProps.clearSelection).toHaveBeenCalled();
