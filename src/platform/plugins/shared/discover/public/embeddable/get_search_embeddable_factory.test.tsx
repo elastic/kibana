@@ -502,8 +502,8 @@ describe('saved search embeddable', () => {
         .mockImplementation(async () => createSearchSourceMock({}));
       runtimeState = {
         time_range: { from: 'now-15m', to: 'now' },
-        serializedSearchSource: { index: 'gone' },
-      } as SearchEmbeddableRuntimeState;
+        panelTab: { tab: classicTab },
+      };
 
       const { api } = await factory.buildEmbeddable({
         initializeDrilldownsManager: mockInitializeDrilldownsManager,
