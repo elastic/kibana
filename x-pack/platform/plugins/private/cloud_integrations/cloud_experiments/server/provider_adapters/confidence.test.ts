@@ -454,5 +454,19 @@ describe('Confidence adapter', () => {
       expect(confidenceProvider.resolve).toHaveBeenCalledTimes(2);
       expect(configChangedHandler).not.toHaveBeenCalled();
     });
+
+    test('is emitted without flagsChanged for a later state when the initial state could not be resolved', async () => {
+      configureNextProvider((mock) =>
+        mock.resolve
+          .mockRejectedValueOnce(new Error('Boom'))
+          .mockResolvedValue(resolveResponse({ 'my--flag': true }))
+      );
+      await provider.initialize();
+
+      await confidenceProvider.updateState();
+
+      expect(configChangedHandler).toHaveBeenCalledTimes(1);
+      expect(configChangedHandler.mock.calls[0][0]?.flagsChanged).toBeUndefined();
+    });
   });
 });

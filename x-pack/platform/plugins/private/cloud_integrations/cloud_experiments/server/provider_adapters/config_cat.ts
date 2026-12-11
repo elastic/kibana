@@ -81,7 +81,14 @@ export const createConfigCatAdapter = ({
     if (!configCatClient) {
       return undefined;
     }
-    const { transformContext } = await import('@openfeature/config-cat-core');
+    const [{ ClientCacheState }, { transformContext }] = await Promise.all([
+      import('@configcat/sdk'),
+      import('@openfeature/config-cat-core'),
+    ]);
+    // The client is kept even if the initialization timed out without fetching any config.
+    if (configCatClient.snapshot().cacheState === ClientCacheState.NoFlagData) {
+      return undefined;
+    }
     const flags = await configCatClient.getAllValuesAsync(transformContext(context));
     return Object.fromEntries(
       flags.map(({ settingKey, settingValue }) => [settingKey, settingValue])

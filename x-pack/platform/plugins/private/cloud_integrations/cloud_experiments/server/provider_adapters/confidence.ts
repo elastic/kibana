@@ -162,6 +162,7 @@ const emitConfigurationChangedOnStateUpdates = (
   let snapshot: { context: EvaluationContext; flags: Record<string, unknown> } | undefined;
   // Set when a new state was installed but its flags couldn't be compared yet.
   let isDetectionPending = false;
+  let installedStates = 0;
   const updateState = provider.updateState.bind(provider);
 
   const resolveSnapshot = async (context: EvaluationContext) => {
@@ -184,6 +185,7 @@ const emitConfigurationChangedOnStateUpdates = (
     }
     // 2. Fetch the state. If it didn't change (the CDN responds 304), there's nothing to compare.
     await updateState(signal);
+    if (hasFetchedState.current) installedStates++;
     if (!hasFetchedState.current && !isDetectionPending) return;
     // 3. Compare the new values with the snapshot.
     try {
@@ -193,7 +195,11 @@ const emitConfigurationChangedOnStateUpdates = (
       snapshot = { context, flags };
       isDetectionPending = false;
       // The first state has no snapshot: PROVIDER_READY announces it.
-      if (!previousSnapshot) return;
+      // A later state without a snapshot can't be compared, so core reevaluates all the flags.
+      if (!previousSnapshot) {
+        if (installedStates > 1) provider.events.emit(ServerProviderEvents.ConfigurationChanged);
+        return;
+      }
       // If the context changed since the snapshot was taken, we can't tell which flags changed.
       // Without `flagsChanged`, core reevaluates all of them.
       if (!isEqual(previousSnapshot.context, context)) {

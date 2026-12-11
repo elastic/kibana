@@ -40,6 +40,7 @@ describe('ConfigCat adapter', () => {
     waitForReady: jest.fn(),
     getValueDetailsAsync: jest.fn(),
     getAllValuesAsync: jest.fn(),
+    snapshot: jest.fn(),
     dispose: jest.fn(),
   };
   let configChangedHook: ((config: ConfigChangedPayload) => void) | undefined;
@@ -48,6 +49,7 @@ describe('ConfigCat adapter', () => {
     jest.clearAllMocks();
     configChangedHook = undefined;
     configCatClient.waitForReady.mockResolvedValue(ClientCacheState.HasUpToDateFlagData);
+    configCatClient.snapshot.mockReturnValue({ cacheState: ClientCacheState.HasUpToDateFlagData });
     getClientMock.mockImplementation((_sdkKey, _pollingMode, options) => {
       options?.setupHooks?.({
         on: (eventName: string, listener: (config: ConfigChangedPayload) => void) => {
@@ -147,6 +149,17 @@ describe('ConfigCat adapter', () => {
       const provider = createProvider();
       await expect(provider.initialize()).rejects.toThrow('Failed to create the client');
       await expect(provider.getAllFlags({ kind: 'multi' })).resolves.toBeUndefined();
+    });
+
+    test('returns undefined if the initialization timed out without any config', async () => {
+      configCatClient.waitForReady.mockResolvedValue(ClientCacheState.NoFlagData);
+      configCatClient.snapshot.mockReturnValue({ cacheState: ClientCacheState.NoFlagData });
+      configCatClient.getAllValuesAsync.mockResolvedValue([]);
+      const provider = createProvider();
+      await expect(provider.initialize()).rejects.toThrow();
+
+      await expect(provider.getAllFlags({ kind: 'multi' })).resolves.toBeUndefined();
+      expect(configCatClient.getAllValuesAsync).not.toHaveBeenCalled();
     });
 
     test('returns all the values keyed by the Kibana flag keys', async () => {
