@@ -30,6 +30,9 @@ import {
   fileStatsKey,
   buildTargetStatsQuery,
   buildTestErrorsQuery,
+  buildSharedFailuresQuery,
+  fetchSharedFailureErrors,
+  fetchSharedFailures,
   type FlakyTestQueryScope,
 } from './queries';
 
@@ -1359,5 +1362,82 @@ describe('fetchFilePipelineStats', () => {
     expect(stats.get(fileStatsKey('playwright', 'shared.ts'))?.map((s) => s.failedBuilds)).toEqual([
       9,
     ]);
+  });
+});
+
+describe('buildSharedFailuresQuery', () => {
+  it('counts the failing files of each team per build of the pipelines in scope', () => {
+    const query = buildSharedFailuresQuery(
+      { ...scope, pipelines: ['kibana-on-merge', 'appex-qa-stateful-kibana-scout-tests'] },
+      ['ftr', 'playwright'],
+      8
+    );
+
+    expect(query).toContain(
+      'buildkite.pipeline.slug IN ("kibana-on-merge", "appex-qa-stateful-kibana-scout-tests")'
+    );
+    expect(query).toContain('test.outcome IN ("unexpected", "flaky")');
+    expect(query).toContain('test.file.owner IS NOT NULL');
+    expect(query).toContain(
+      'BY buildkite.pipeline.slug, buildkite.branch, buildkite.build.id, buildkite.build.number, test.file.owner'
+    );
+    expect(query).toContain('| WHERE failing_files >= 8 |');
+  });
+});
+
+describe('fetchSharedFailures', () => {
+  it('maps rows, sorting file paths and leaving out rows missing a key field', async () => {
+    const record = {
+      pipeline: 'appex-qa-stateful-kibana-scout-tests',
+      branch: 'main',
+      build_id: 'b689',
+      build_number: 689,
+      build_url: 'https://buildkite.com/elastic/appex-qa-stateful-kibana-scout-tests/builds/689',
+      owner: 'elastic/obs-signals-metrics-team',
+      file_paths: ['m/b.spec.ts', 'm/a.spec.ts'],
+      failed_at: '2026-12-04T10:00:00.000Z',
+    };
+    const { client } = mockEs([record, { ...record, owner: null }]);
+
+    expect(await fetchSharedFailures(client, scope, ['playwright'], 8)).toEqual([
+      {
+        pipeline: record.pipeline,
+        branch: 'main',
+        buildId: 'b689',
+        buildNumber: 689,
+        buildUrl: record.build_url,
+        owner: 'elastic/obs-signals-metrics-team',
+        filePaths: ['m/a.spec.ts', 'm/b.spec.ts'],
+        failedAt: new Date('2026-12-04T10:00:00.000Z'),
+      },
+    ]);
+  });
+});
+
+describe('fetchSharedFailureErrors', () => {
+  it('queries the attempt errors of the files in the builds of the shared failures', async () => {
+    const { client, esql } = mockEs([
+      { build_id: 'b689', owner: 'elastic/a', head: 'Error: boom', message: null, files: 9 },
+      { build_id: null, owner: 'elastic/a', head: 'Error: boom', message: null, files: 1 },
+    ]);
+    const failure = {
+      pipeline: 'p',
+      branch: 'main',
+      buildId: 'b689',
+      buildNumber: 689,
+      owner: 'elastic/a',
+      filePaths: ['a.spec.ts', 'b.spec.ts'],
+      failedAt: new Date(),
+    };
+
+    expect(await fetchSharedFailureErrors(client, scope, ['playwright'], [failure])).toEqual([
+      { buildId: 'b689', owner: 'elastic/a', key: 'Error: boom', message: 'Error: boom', files: 9 },
+    ]);
+    const query = esql.mock.calls[0][0].query;
+    expect(query).toContain('event.action == "test-end"');
+    expect(query).toContain('buildkite.build.id IN ("b689")');
+    expect(query).toContain('test.file.path IN ("a.spec.ts", "b.spec.ts")');
+    expect(query).toContain('BY buildkite.build.id, test.file.owner, head');
+    expect(await fetchSharedFailureErrors(client, scope, ['playwright'], [])).toEqual([]);
   });
 });

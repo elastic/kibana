@@ -8,6 +8,7 @@
  */
 
 import { getOwningTeamsForPath } from '@kbn/code-owners';
+import type { FlakyTestSharedFailure } from '@kbn/scout-reporting';
 import { ToolingLog } from '@kbn/tooling-log';
 import type {
   GithubApi,
@@ -26,6 +27,7 @@ import {
   reportFlakySuiteIssues,
   type ReportFlakySuiteIssuesOptions,
 } from './reporter';
+import { renderSharedFailureIssueBody, sharedFailureIssueTitle } from './shared_failure_issues';
 import { groupIntoSuites } from './suites';
 import {
   fileWideIssue,
@@ -1380,5 +1382,121 @@ describe('issueLabels', () => {
     getOwningTeamsForPathMock.mockReturnValue(['elastic/kibana-dashboards']);
 
     expect(issueLabels(suite, TARGET_REPO)).toEqual(['failed-test']);
+  });
+});
+
+describe('reportFlakySuiteIssues with shared failures', () => {
+  const PIPELINE = 'appex-qa-stateful-kibana-scout-tests';
+  const sharedFailure = (buildNumbers: number[]): FlakyTestSharedFailure => {
+    const builds = buildNumbers.map((buildNumber) => ({
+      buildId: `build-${buildNumber}`,
+      buildNumber,
+      buildUrl: `https://buildkite.com/elastic/${PIPELINE}/builds/${buildNumber}`,
+      failedAt: new Date(GENERATED_AT.getTime() - (700 - buildNumber) * 60 * 60 * 1000),
+      filePaths: ['a.spec.ts', 'b.spec.ts'],
+    }));
+    return {
+      pipeline: PIPELINE,
+      branch: 'main',
+      owner: 'elastic/kibana-dashboards',
+      builds,
+      filePaths: ['a.spec.ts', 'b.spec.ts'],
+      errors: [],
+    };
+  };
+  const withSharedFailures = (failures: FlakyTestSharedFailure[], flaky = [flakyTest()]) => ({
+    ...flakyReport(flaky),
+    sharedFailures: failures,
+  });
+  const sharedIssue = (number: number, failure: FlakyTestSharedFailure) =>
+    githubIssue({
+      number,
+      title: sharedFailureIssueTitle(failure),
+      body: renderSharedFailureIssueBody(failure, failure.builds, {
+        generatedAt: new Date('2026-09-01T00:00:00.000Z'),
+      }),
+    });
+
+  it('files one issue per shared failure before the suites, within the same budget', async () => {
+    const github = createGithubApi();
+
+    const summary = await run(github, {
+      report: withSharedFailures([sharedFailure([689, 690])]),
+      githubRepo: 'elastic/kibana',
+      maxNewIssues: 1,
+    });
+
+    expect(github.createIssue).toHaveBeenCalledTimes(1);
+    expect(github.createIssue).toHaveBeenCalledWith(
+      `Shared failure: 2 test files of kibana-dashboards failed together in ${PIPELINE}`,
+      expect.stringContaining('**2 test files** owned by `@elastic/kibana-dashboards`'),
+      ['failed-test', 'Team:Dashboards']
+    );
+    expect(summary.sharedFailures).toEqual({
+      counts: { created: 1, updated: 0, skipped: 0, failed: 0 },
+      actions: [
+        expect.objectContaining({
+          action: 'created',
+          pipeline: PIPELINE,
+          branch: 'main',
+          owner: 'elastic/kibana-dashboards',
+          issue: expect.objectContaining({ number: 900 }),
+        }),
+      ],
+    });
+    expect(summary.counts).toMatchObject({ created: 0, skipped: 1 });
+    expect(summary.actions).toEqual([
+      expect.objectContaining({ action: 'skipped', reason: 'max-new-issues' }),
+    ]);
+  });
+
+  it('comments on the open issue with the builds it does not name yet', async () => {
+    const issue = sharedIssue(510, sharedFailure([689]));
+    const github = createGithubApi([issue]);
+
+    const summary = await run(github, {
+      report: withSharedFailures([sharedFailure([689, 692])], []),
+    });
+
+    expect(github.createIssue).not.toHaveBeenCalled();
+    expect(github.addIssueComment).toHaveBeenCalledWith(
+      510,
+      expect.stringContaining(`[#692](https://buildkite.com/elastic/${PIPELINE}/builds/692)`)
+    );
+    const [[, { body }]] = github.editIssue.mock.calls;
+    expect(
+      getIssueMetadata(body, 'group.buildIds', undefined, 'flaky-test-shared-failure')
+    ).toEqual(['build-689', 'build-692']);
+    expect(summary.sharedFailures?.counts).toEqual({
+      created: 0,
+      updated: 1,
+      skipped: 0,
+      failed: 0,
+    });
+  });
+
+  it('skips a shared failure the tracking repository has an issue about', async () => {
+    const github = createGithubApi();
+    const failure = sharedFailure([689]);
+
+    const summary = await run(github, {
+      report: withSharedFailures([failure], []),
+      tracking: trackingRepo([sharedIssue(77, failure)]),
+    });
+
+    expect(github.createIssue).not.toHaveBeenCalled();
+    expect(summary.sharedFailures?.actions).toEqual([
+      expect.objectContaining({
+        action: 'skipped',
+        reason: 'tracked-upstream',
+        issue: expect.objectContaining({ number: 77, repo: TRACKING_REPO }),
+      }),
+    ]);
+  });
+
+  it('records no shared failures for a report that looked for none', async () => {
+    const summary = await run(createGithubApi(), { report: flakyReport([]) });
+
+    expect(summary.sharedFailures).toBeUndefined();
   });
 });

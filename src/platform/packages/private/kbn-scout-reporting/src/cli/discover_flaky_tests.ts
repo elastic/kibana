@@ -45,6 +45,12 @@ const DEFAULT_MIN_FAILED_BUILDS = defaults.thresholds.minFailedBuilds;
 const DEFAULT_MIN_FAIL_RATE = defaults.thresholds.minFailRate;
 const DEFAULT_MAX_TESTS = defaults.thresholds.maxTests;
 const DEFAULT_SAMPLES_PER_TEST = defaults.samplesPerTest;
+/**
+ * Over three weeks of the daily report's pipelines, a team had at most 5 files failing in one
+ * build, except in builds sharing one cause (an outdated Kibana image on Cloud, a Fleet bug, a test
+ * host that couldn't be created on security-solution on-merge), with 8 to 18.
+ */
+const DEFAULT_SHARED_FAILURE_MIN_FILES = 8;
 // Only affects the printed summary; the JSON report is bounded by --maxTests
 const DEFAULT_SUMMARY_LIMIT = 10;
 
@@ -135,6 +141,10 @@ export const discoverFlakyTests: Command<void> = {
 
     # Show the 25 worst offenders in the summary table
     node scripts/scout discover-flaky-tests --summaryLimit 25
+
+    # Count every failure towards its test, even in builds where many files of one team failed
+    # together
+    node scripts/scout discover-flaky-tests --sharedFailureMinFiles 0
   `,
   flags: {
     string: [
@@ -151,6 +161,7 @@ export const discoverFlakyTests: Command<void> = {
       'minFailedBuilds',
       'minFailRate',
       'maxTests',
+      'sharedFailureMinFiles',
       'samplesPerTest',
       'outputPath',
       'summaryLimit',
@@ -169,6 +180,7 @@ export const discoverFlakyTests: Command<void> = {
       minFailedBuilds: String(DEFAULT_MIN_FAILED_BUILDS),
       minFailRate: String(DEFAULT_MIN_FAIL_RATE),
       maxTests: String(DEFAULT_MAX_TESTS),
+      sharedFailureMinFiles: String(DEFAULT_SHARED_FAILURE_MIN_FILES),
       samplesPerTest: String(DEFAULT_SAMPLES_PER_TEST),
       outputPath: SCOUT_FLAKY_TESTS_PATH,
       summaryLimit: String(DEFAULT_SUMMARY_LIMIT),
@@ -188,6 +200,7 @@ export const discoverFlakyTests: Command<void> = {
     --minFailedBuilds    (optional)  Builds a branch must have failed the test in to qualify it [default: ${DEFAULT_MIN_FAILED_BUILDS}]
     --minFailRate        (optional)  Fraction (0-1) of its builds a branch must have failed the test in to qualify it; 0 disables [default: ${DEFAULT_MIN_FAIL_RATE}, i.e. 3%]
     --maxTests           (optional)  Maximum tests per list in the report [default: ${DEFAULT_MAX_TESTS}]
+    --sharedFailureMinFiles  (optional)  Files of one team failing in one build that make it a shared failure: reported once, and not counted towards the flakiness of those files' tests; 0 disables [default: ${DEFAULT_SHARED_FAILURE_MIN_FILES}]
     --samplesPerTest     (optional)  Recent failure messages per test [default: ${DEFAULT_SAMPLES_PER_TEST}]
     --outputPath         (optional)  Where to write the flaky test report [default: ${SCOUT_FLAKY_TESTS_PATH}]
     --summaryLimit       (optional)  Tests shown in the summary table; 0 hides it [default: ${DEFAULT_SUMMARY_LIMIT}]
@@ -230,6 +243,14 @@ export const discoverFlakyTests: Command<void> = {
       pipelines,
       log
     );
+    const sharedFailureMinFiles = flagsReader.requiredNumber('sharedFailureMinFiles');
+    if (
+      !Number.isInteger(sharedFailureMinFiles) ||
+      sharedFailureMinFiles < 0 ||
+      sharedFailureMinFiles === 1
+    ) {
+      throw createFlagError('--sharedFailureMinFiles must be 0, or an integer of at least 2');
+    }
 
     log.info(`Connecting to Elasticsearch at ${esURL}`);
     const es = await getValidatedESClient(
@@ -258,6 +279,9 @@ export const discoverFlakyTests: Command<void> = {
           minFailRate,
           maxTests: flagsReader.requiredNumber('maxTests'),
         },
+        ...(sharedFailureMinFiles > 0
+          ? { sharedFailures: { minFiles: sharedFailureMinFiles } }
+          : {}),
         samplesPerTest: flagsReader.requiredNumber('samplesPerTest'),
       },
       log

@@ -104,6 +104,19 @@ thresholds again without their builds: it's dropped if it no longer clears them,
 kept, counted and ranked without those builds. Each test dropped this way is logged with the
 breakage that dropped it, or the longest one, and each test kept with how many builds it lost.
 
+Shared failures don't count as flakiness either. A build where at least `--sharedFailureMinFiles`
+test files of one team failed (`FLAKY_TESTS_SHARED_FAILURE_MIN_FILES` in the pipeline, default 8;
+0 turns it off) is a shared failure: so many files failing together have one cause, such as a Cloud
+image running a Kibana older than a fix, a product bug every test of the team hits, or a test host
+that couldn't be set up. Over three weeks of the daily report's pipelines, a team had at most 5
+files failing in one build, except in such builds, with 8 to 18. The team is the file's owner as
+the test events record it. The builds are taken off the counts
+of the tests of the files that failed in them, as breakage builds are: a test is dropped if it no
+longer clears the thresholds without them (logged as flaky only because of shared failures), and
+otherwise kept, counted without them. The report lists the shared failures (`sharedFailures`), one
+per pipeline, branch and team, with their builds, files and errors, and they get an issue of their
+own (below).
+
 Tests that were fixed since are dropped too. On every branch the test qualifies on, its last failure
 was at least 24 hours before the end of the window, and it has passed enough builds since then
 that, failing as often as before, it would have failed at least 1.5 times on average. The failure
@@ -240,6 +253,26 @@ workflow again.
 
 The stale `failed-test` sweep closes the issues of suites that drop out of the report, as nothing
 refreshes them any more.
+
+### Shared failure issues
+
+Each shared failure of the report gets one issue, titled `Shared failure: N test files of <team>
+failed together in <pipeline>` and labelled `failed-test` plus the team's label (in `elastic/kibana`
+only). The body names the builds, the errors with how many files had each, and the files with the
+builds they failed in. They are filed before the suites, within the same `--max-new-issues`. The
+issue carries no suite or test metadata, so it never counts as tracking a suite: the suites of its
+files that are flaky outside of it get their own issue, which links it as possibly related.
+
+- An open issue gets a comment with the builds it doesn't name yet, `--comment-cooldown-days` after
+  the body or the last comment at least; the builds in between go in the next comment.
+- A closed issue stays closed. Builds failing more than `--reopen-grace-hours` after the close get
+  a new issue, which links the closed one: files of a team failing together again usually do for
+  another cause.
+- One that the tracking repository has an issue for is skipped (`tracked-upstream`).
+
+Its hidden metadata (`flaky-test-shared-failure`) holds the pipeline, branch and team it is about
+(`group.*`), the builds posted on it (`group.buildIds`), and the reports recorded and posted
+(`report.generatedAt`, `report.postedAt`). The actions are in the summary's `sharedFailures`.
 
 ### Hidden metadata
 

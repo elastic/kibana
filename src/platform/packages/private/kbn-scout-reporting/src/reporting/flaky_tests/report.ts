@@ -12,15 +12,23 @@ import path from 'node:path';
 import type { Client as ESClient } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
+  branchCountsExcluding,
   branchCountsWithout,
+  breakageBuilds,
   describeBreakage,
   findBreakages,
   type Breakage,
+  type ExcludedBuild,
   type SetupBuilds,
 } from './breakages';
 import { ESQL_ROW_LIMIT } from './esql';
 import { describeScope, scopeKey } from './judged_scope';
 import { describeFix, lastFailures, looksFixed } from './recently_fixed';
+import {
+  describeSharedFailure,
+  groupSharedFailures,
+  sharedBuildIdsByFile,
+} from './shared_failures';
 import {
   fetchBranchCounts,
   fetchBranchStats,
@@ -28,6 +36,8 @@ import {
   fetchFilePipelineStats,
   fetchSampleFailures,
   fetchSetupBuilds,
+  fetchSharedFailureErrors,
+  fetchSharedFailures,
   fetchTargetStats,
   fetchTestErrors,
   fetchTestMetadata,
@@ -52,6 +62,7 @@ import {
   type FlakyTestPipelineStats,
   type FlakyTestReport,
   type FlakyTestSampleFailure,
+  type FlakyTestSharedFailure,
   type FlakyTestReportOptions,
   type FlakyTestReportThresholds,
   type FlakyTestTargetStats,
@@ -118,16 +129,19 @@ export const flakiestQualifyingBranch = (
 ): FlakyTestFlakiestBranch | undefined => qualifyingBranches(byBranch, thresholds)[0];
 
 /** Why a flaky test is dropped from the report. */
-export type DropCause = 'broken' | 'breakages' | 'fixed';
+export type DropCause = 'broken' | 'breakages' | 'shared' | 'fixed';
 
-/** What the history of a flaky test means for it: dropped, kept without its breakages, or nothing. */
+/**
+ * What the history of a flaky test means for it: dropped, kept without the builds of its
+ * breakages and shared failures, or nothing.
+ */
 export type FlakyTestCheck =
   | { outcome: 'none' }
   | { outcome: 'dropped'; cause: DropCause; reason: string }
   | {
       outcome: 'kept';
-      /** Builds in its breakages, to take off its counts. */
-      breakageBuilds: number;
+      /** Builds of its breakages and shared failures, to take off its counts. */
+      excludedBuilds: number;
       /** The branch it qualifies on without them. */
       flakiestBranch: FlakyTestFlakiestBranch;
     };
@@ -143,19 +157,47 @@ const breakagesReason = (breakages: readonly Breakage[]): string => {
   );
 };
 
+/** The builds of the shared failures that the test failed in, with the branch each ran on. */
+const sharedFailureBuilds = (
+  setups: readonly SetupBuilds[],
+  sharedBuildIds: ReadonlySet<string>
+): Array<ExcludedBuild & { buildNumber: number }> =>
+  setups.flatMap(({ branch, pipeline, builds }) =>
+    builds
+      .filter(({ buildId, outcome }) => outcome !== 'passed' && sharedBuildIds.has(buildId))
+      .map(({ buildId, buildNumber }) => ({
+        branch,
+        ...(pipeline ? { pipeline } : {}),
+        buildId,
+        buildNumber,
+      }))
+  );
+
+const sharedFailuresReason = (builds: ReadonlyArray<{ buildNumber: number }>): string => {
+  const numbers = [...new Set(builds.map(({ buildNumber }) => buildNumber))].sort((a, b) => a - b);
+  return (
+    `below the thresholds without the ${numbers.length} builds where many files of its team ` +
+    `failed together (${numbers.map((number) => `#${number}`).join(', ')})`
+  );
+};
+
 /**
  * Checks the history of a flaky test, its builds in every setup where it failed, for what the
  * build counts miss. A breakage, builds in a row failing every attempt too many to be chance, has
  * one cause rather than being flakiness: a test in one up to its latest build is broken right now,
- * and one that clears the thresholds only with its past breakages is not flaky. A test that stopped
- * failing on every branch it qualifies on, for long enough to tell, is fixed. All three are
- * dropped; any other test with breakages is kept, counted without them.
+ * and one that clears the thresholds only with its past breakages is not flaky. So does a shared
+ * failure, a build where many files of the test's team failed together (`sharedBuildIds`, the
+ * builds where the test's file did): a test that clears the thresholds only with those builds is
+ * reported as part of the shared failure instead. A test that stopped failing on every branch it
+ * qualifies on, for long enough to tell, is fixed. All four are dropped; any other test with
+ * breakages or shared failures is kept, counted without their builds.
  */
 export const checkFlakyTest = (
   setups: readonly SetupBuilds[],
   branchCounts: readonly BranchCountsRow[],
   thresholds: BuildThresholds,
-  now: Date
+  now: Date,
+  sharedBuildIds: ReadonlySet<string> = new Set()
 ): FlakyTestCheck => {
   const breakages = setups.flatMap(findBreakages);
   const ongoing = breakages.find((breakage) => breakage.ongoing);
@@ -166,16 +208,23 @@ export const checkFlakyTest = (
       reason: `broken right now, ${describeBreakage(ongoing)}`,
     };
   }
-  const qualifying = qualifyingBranches(branchCountsWithout(branchCounts, breakages), thresholds);
+  const shared = sharedFailureBuilds(setups, sharedBuildIds);
+  const excluded = [...breakageBuilds(breakages), ...shared];
+  const qualifying = qualifyingBranches(branchCountsExcluding(branchCounts, excluded), thresholds);
   if (qualifying.length === 0) {
-    return breakages.length === 0
-      ? { outcome: 'none' }
+    if (excluded.length === 0) {
+      return { outcome: 'none' };
+    }
+    // Flaky without its breakages alone: the shared failures are what it clears the thresholds with
+    const sharedCause =
+      shared.length > 0 &&
+      qualifyingBranches(branchCountsWithout(branchCounts, breakages), thresholds).length > 0;
+    return sharedCause
+      ? { outcome: 'dropped', cause: 'shared', reason: sharedFailuresReason(shared) }
       : { outcome: 'dropped', cause: 'breakages', reason: breakagesReason(breakages) };
   }
 
-  const breakageBuildIds = new Set(
-    breakages.flatMap(({ builds }) => builds.map(({ buildId }) => buildId))
-  );
+  const excludedBuildIds = new Set(excluded.map(({ buildId }) => buildId));
   const lastFailureByScope = new Map(
     lastFailures(setups).map((lastFailure) => [scopeKey(lastFailure), lastFailure])
   );
@@ -195,9 +244,9 @@ export const checkFlakyTest = (
     };
   }
 
-  return breakages.length === 0
+  return excludedBuildIds.size === 0
     ? { outcome: 'none' }
-    : { outcome: 'kept', breakageBuilds: breakageBuildIds.size, flakiestBranch: qualifying[0] };
+    : { outcome: 'kept', excludedBuilds: excludedBuildIds.size, flakiestBranch: qualifying[0] };
 };
 
 /**
@@ -335,6 +384,26 @@ const buildReport = async (
   };
 
   let startedAt = performance.now();
+  let sharedFailures: FlakyTestSharedFailure[] | undefined;
+  if (options.sharedFailures) {
+    const { minFiles } = options.sharedFailures;
+    const rows = await fetchSharedFailures(es, scope, frameworks, minFiles);
+    warnIfTruncated('Shared failures query', rows.length);
+    sharedFailures = groupSharedFailures(
+      rows,
+      await fetchSharedFailureErrors(es, scope, frameworks, rows)
+    );
+    log.info(
+      `Found ${sharedFailures.length} shared failures (at least ${minFiles} files of one team ` +
+        `failing in one build) in ${elapsed(startedAt)}`
+    );
+    for (const failure of sharedFailures) {
+      log.info(`Shared failure: ${describeSharedFailure(failure)}`);
+    }
+  }
+  const sharedBuildIds = sharedBuildIdsByFile(sharedFailures ?? []);
+
+  startedAt = performance.now();
   const failingFiles = await fetchFailingFiles(es, scope, frameworks);
   warnIfTruncated('Failing files query', failingFiles.length);
   log.info(`Found ${failingFiles.length} test files with failures in ${elapsed(startedAt)}`);
@@ -401,7 +470,7 @@ const buildReport = async (
   // Checked before ranking, like the thresholds, so the caps are filled with flaky tests
   const flakyRows = qualified.map(({ row }) => row).filter((row) => classifyTest(row) === 'flaky');
   const leftOut = new Set<string>();
-  const dropped: Record<DropCause, number> = { broken: 0, breakages: 0, fixed: 0 };
+  const dropped: Record<DropCause, number> = { broken: 0, breakages: 0, shared: 0, fixed: 0 };
   const keptWithBreakages = new Map<string, Extract<FlakyTestCheck, { outcome: 'kept' }>>();
   if (flakyRows.length > 0) {
     startedAt = performance.now();
@@ -413,13 +482,14 @@ const buildReport = async (
       );
     }
     for (const row of flakyRows) {
+      const { filePath, title } = metadata.get(row.testId) ?? {};
       const check = checkFlakyTest(
         byTest.get(row.testId) ?? [],
         branchCounts.get(row.testId) ?? [],
         thresholds,
-        scope.to
+        scope.to,
+        (filePath && sharedBuildIds.get(filePath)) || undefined
       );
-      const { filePath, title } = metadata.get(row.testId) ?? {};
       const name = `${filePath ?? row.testId} › ${title ?? '(unknown)'}`;
       if (check.outcome === 'dropped') {
         leftOut.add(row.testId);
@@ -428,20 +498,21 @@ const buildReport = async (
       } else if (check.outcome === 'kept') {
         keptWithBreakages.set(row.testId, check);
         log.info(
-          `Kept ${name}, flaky even without its breakages; ` +
-            `took the ${check.breakageBuilds} builds of its breakages off its counts`
+          `Kept ${name}, flaky even without its breakages and shared failures; ` +
+            `took their ${check.excludedBuilds} builds off its counts`
         );
       }
     }
     const unchanged = flakyRows.length - leftOut.size - keptWithBreakages.size;
     log.info(
       `Checked ${flakyRows.length} flaky tests for breakages (builds in a row failing every ` +
-        `attempt, too many to be chance) and fixes in ${elapsed(startedAt)}: ` +
+        `attempt, too many to be chance), shared failures and fixes in ${elapsed(startedAt)}: ` +
         `dropped ${leftOut.size} from the report (${dropped.broken} broken right now, ` +
         `${dropped.breakages} flaky only because of their breakages, ` +
+        `${dropped.shared} flaky only because of shared failures, ` +
         `${dropped.fixed} fixed: no failures in enough builds since their last one); ` +
-        `kept ${keptWithBreakages.size} that are flaky even without their breakages, with those ` +
-        `builds taken off their counts; ` +
+        `kept ${keptWithBreakages.size} that are flaky even without their breakages and shared ` +
+        `failures, with those builds taken off their counts; ` +
         `${unchanged} unchanged`
     );
   }
@@ -455,8 +526,8 @@ const buildReport = async (
       ? toEntry(
           {
             ...row,
-            builds: row.builds - kept.breakageBuilds,
-            failedBuilds: row.failedBuilds - kept.breakageBuilds,
+            builds: row.builds - kept.excludedBuilds,
+            failedBuilds: row.failedBuilds - kept.excludedBuilds,
           },
           kept.flakiestBranch,
           metadata.get(row.testId)
@@ -539,6 +610,7 @@ const buildReport = async (
       branches: options.branches,
       frameworks,
       classifications: options.classifications,
+      ...(options.sharedFailures ? { sharedFailures: options.sharedFailures } : {}),
     },
     thresholds,
     summary: {
@@ -550,6 +622,7 @@ const buildReport = async (
     flaky: rankedFlaky.map(decorate),
     consistentlyFailing: rankedConsistentlyFailing.map(decorate),
     files: [...files.values()],
+    ...(sharedFailures ? { sharedFailures } : {}),
   });
 };
 

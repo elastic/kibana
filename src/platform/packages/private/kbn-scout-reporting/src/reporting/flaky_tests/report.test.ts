@@ -230,7 +230,7 @@ describe('checkFlakyTest', () => {
     const counts = [branchCounts('main', 182, 20)];
     const kept = {
       outcome: 'kept',
-      breakageBuilds: 12,
+      excludedBuilds: 12,
       flakiestBranch: { branch: 'main', builds: 170, failedBuilds: 8, buildFailRate: 8 / 170 },
     };
 
@@ -243,6 +243,76 @@ describe('checkFlakyTest', () => {
     expect(checkFlakyTest([setupBuilds(pattern), secondSetup], counts, strict, after(182))).toEqual(
       kept
     );
+  });
+
+  describe('a test that failed in shared failures', () => {
+    // 2 of 30 builds failed, #12 and #13, where many files of its team failed together
+    const pattern = `${'.'.repeat(11)}xx${'.'.repeat(17)}`;
+    const counts = [branchCounts('main', 30, 2)];
+
+    it('is dropped as part of them when it clears the thresholds only with their builds', () => {
+      expect(
+        checkFlakyTest(
+          [setupBuilds(pattern)],
+          counts,
+          strict,
+          after(30),
+          new Set(['build-12', 'build-13'])
+        )
+      ).toEqual({
+        outcome: 'dropped',
+        cause: 'shared',
+        reason:
+          'below the thresholds without the 2 builds where many files of its team failed ' +
+          'together (#12, #13)',
+      });
+    });
+
+    it('is unaffected by shared failures in builds where it passed or did not run', () => {
+      expect(
+        checkFlakyTest(
+          [setupBuilds(pattern)],
+          counts,
+          strict,
+          after(30),
+          new Set(['build-5', 'build-99'])
+        )
+      ).toEqual({ outcome: 'none' });
+    });
+
+    it('is kept, counted without their builds, when it fails outside them too', () => {
+      // 4 of 30 failed: #12 and #13 shared, #20 and #28 its own
+      const flaky = `${'.'.repeat(11)}xx${'.'.repeat(6)}x.......x..`;
+
+      expect(
+        checkFlakyTest(
+          [setupBuilds(flaky)],
+          [branchCounts('main', 30, 4)],
+          strict,
+          after(30),
+          new Set(['build-12', 'build-13'])
+        )
+      ).toEqual({
+        outcome: 'kept',
+        excludedBuilds: 2,
+        flakiestBranch: { branch: 'main', builds: 28, failedBuilds: 2, buildFailRate: 2 / 28 },
+      });
+    });
+
+    it('is dropped for its breakages when it would not clear the thresholds even with them', () => {
+      // a breakage #91 to #94 and a shared failure #104: without the breakage, 1 failed build
+      const setups = [setupBuilds(`${'.'.repeat(90)}xxxx${'.'.repeat(9)}x${'.'.repeat(10)}`)];
+
+      expect(
+        checkFlakyTest(
+          setups,
+          [branchCounts('main', 114, 5)],
+          strict,
+          after(114),
+          new Set(['build-104'])
+        )
+      ).toEqual(expect.objectContaining({ outcome: 'dropped', cause: 'breakages' }));
+    });
   });
 
   describe('a test that stopped failing', () => {
@@ -333,7 +403,7 @@ describe('checkFlakyTest', () => {
         )
       ).toEqual({
         outcome: 'kept',
-        breakageBuilds: 12,
+        excludedBuilds: 12,
         flakiestBranch: { branch: 'main', builds: 145, failedBuilds: 10, buildFailRate: 10 / 145 },
       });
     });
@@ -976,14 +1046,103 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
       flakiestBranch: { branch: 'main', builds: 88, failedBuilds: 8, buildFailRate: 8 / 88 },
     });
     expect(info).toHaveBeenCalledWith(
-      'Kept past-breakage › (unknown), flaky even without its breakages; ' +
-        'took the 12 builds of its breakages off its counts'
+      'Kept past-breakage › (unknown), flaky even without its breakages and shared failures; ' +
+        'took their 12 builds off its counts'
     );
     expect(info).toHaveBeenCalledWith(
       expect.stringMatching(
-        /^Checked 2 flaky tests for breakages \(builds in a row failing every attempt, too many to be chance\) and fixes in .+: dropped 0 from the report \(0 broken right now, 0 flaky only because of their breakages, 0 fixed: no failures in enough builds since their last one\); kept 1 that are flaky even without their breakages, with those builds taken off their counts; 1 unchanged$/
+        /^Checked 2 flaky tests for breakages \(builds in a row failing every attempt, too many to be chance\), shared failures and fixes in .+: dropped 0 from the report \(0 broken right now, 0 flaky only because of their breakages, 0 flaky only because of shared failures, 0 fixed: no failures in enough builds since their last one\); kept 1 that are flaky even without their breakages and shared failures, with those builds taken off their counts; 1 unchanged$/
       )
     );
+  });
+
+  it('reports shared failures and leaves out the tests flaky only because of them', async () => {
+    const pipeline = 'appex-qa-stateful-kibana-scout-tests';
+    const sharedFailure = (buildNumber: number): queries.SharedFailureRow => ({
+      pipeline,
+      branch: 'main',
+      buildId: `build-${buildNumber}`,
+      buildNumber,
+      owner: 'elastic/obs-signals-metrics-team',
+      filePaths: ['metrics/a.spec.ts', 'metrics/b.spec.ts'],
+      failedAt: new Date(FIRST_BUILD_AT + buildNumber * HOUR_MS),
+    });
+    const fetchSharedFailures = jest
+      .spyOn(queries, 'fetchSharedFailures')
+      .mockResolvedValue([sharedFailure(12), sharedFailure(13)]);
+    jest.spyOn(queries, 'fetchSharedFailureErrors').mockResolvedValue([]);
+    jest.spyOn(queries, 'fetchFailingFiles').mockResolvedValue([
+      { framework: 'playwright', filePath: 'metrics/a.spec.ts' },
+      { framework: 'playwright', filePath: 'other/c.spec.ts' },
+    ]);
+    jest
+      .spyOn(queries, 'fetchTestStats')
+      .mockResolvedValue([
+        statsRow({ testId: 'shared-only', framework: 'playwright', builds: 30, failedBuilds: 2 }),
+        statsRow({ testId: 'other', framework: 'playwright', builds: 30, failedBuilds: 2 }),
+      ]);
+    const counts = [{ branch: 'main', pipeline, builds: 30, failedBuilds: 2 }];
+    jest.spyOn(queries, 'fetchBranchCounts').mockResolvedValue(
+      new Map([
+        ['shared-only', counts],
+        ['other', counts],
+      ])
+    );
+    jest.spyOn(queries, 'fetchTestMetadata').mockResolvedValue(
+      new Map([
+        [
+          'shared-only',
+          { testId: 'shared-only', filePath: 'metrics/a.spec.ts', owners: [], areas: [] },
+        ],
+        ['other', { testId: 'other', filePath: 'other/c.spec.ts', owners: [], areas: [] }],
+      ])
+    );
+    // both failed in builds #12 and #13; only the first test's file failed in the shared failure
+    const builds = { ...setupBuilds(`${'.'.repeat(11)}xx${'.'.repeat(17)}`), pipeline };
+    jest.spyOn(queries, 'fetchSetupBuilds').mockResolvedValue({
+      byTest: new Map([
+        ['shared-only', [builds]],
+        ['other', [builds]],
+      ]),
+      truncated: [],
+    });
+    jest.spyOn(queries, 'fetchBranchStats').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchTargetStats').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchTestErrors').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchSampleFailures').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchFilePipelineStats').mockResolvedValue(new Map());
+
+    const { data: report } = await ScoutFlakyTests.fromElasticsearch(
+      es,
+      {
+        ...options,
+        pipelines: ['kibana-on-merge', pipeline],
+        judgedTogether: ['kibana-on-merge'],
+        now: new Date(FIRST_BUILD_AT + 31 * HOUR_MS),
+        thresholds: { ...thresholds, maxTests: 5 },
+        sharedFailures: { minFiles: 2 },
+      },
+      log
+    );
+
+    expect(fetchSharedFailures).toHaveBeenCalledWith(
+      es,
+      expect.objectContaining({ pipelines: ['kibana-on-merge', pipeline] }),
+      expect.anything(),
+      2
+    );
+    expect(report.flaky.map((entry) => entry.testId)).toEqual(['other']);
+    expect(report.scope.sharedFailures).toEqual({ minFiles: 2 });
+    expect(report.sharedFailures).toEqual([
+      expect.objectContaining({
+        pipeline,
+        owner: 'elastic/obs-signals-metrics-team',
+        builds: [
+          expect.objectContaining({ buildNumber: 12 }),
+          expect.objectContaining({ buildNumber: 13 }),
+        ],
+      }),
+    ]);
   });
 
   it('skips the remaining lookups once no test qualifies on a branch of its own', async () => {
