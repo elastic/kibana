@@ -51,7 +51,7 @@ import type {
   SearchEmbeddableTableState,
 } from './types';
 import {
-  toStoredSearchSource,
+  toStoredQueryAndFilters,
   toStoredTableState,
   type StoredTableSettings,
 } from '../../common/session/search_and_table_mapping';
@@ -62,6 +62,13 @@ import {
   withQuery,
   withTableSettings,
 } from './utils/panel_tab';
+
+type TableStateKey = keyof SearchEmbeddableTableState;
+type TableSubjects = {
+  [Key in TableStateKey]: BehaviorSubject<SearchEmbeddableTableState[Key]>;
+};
+
+const tableStateKeys = [...EDITABLE_SAVED_SEARCH_KEYS, 'viewMode'] as const;
 
 const initializeSearchSource = async (
   discoverServices: DiscoverServices,
@@ -197,11 +204,7 @@ export const initializeSearchEmbeddableApi = async ({
   const sort$ = new BehaviorSubject<SortOrder[] | undefined>(initialState.sort);
   const savedSearchViewMode$ = new BehaviorSubject<VIEW_MODE | undefined>(initialState.viewMode);
 
-  /**
-   * This is the state that comes from the search source that needs individual publishing subjects for the API
-   * - Note that these subjects can't currently be changed on their own, and therefore we do not need to keep
-   *   them "in sync" with changes to the search source. This would change with inline editing.
-   */
+  // Loading a tab or editing its query or filters updates the values published through the API.
   const filters$ = new BehaviorSubject<Filter[] | undefined>(
     searchSource.getField('filter') as Filter[]
   );
@@ -252,14 +255,14 @@ export const initializeSearchEmbeddableApi = async ({
     isLoadingMore: isLoadingMore$,
   };
 
-  /** The saved search should be the source of truth for all state  */
+  // Consumers that need a live SavedSearch get one derived from the tab and its SearchSource.
   const savedSearch$ = new BehaviorSubject(
     initializedSavedSearch(stateManager, searchSource, discoverServices, initialState.tabTypeState)
   );
 
   // Watch the table settings and the tab's view mode.
-  const tableSubjects = pick(stateManager, [...EDITABLE_SAVED_SEARCH_KEYS, 'viewMode'] as const);
-  const onAnyStateChange: Observable<SearchEmbeddableTableState> = combineLatest(tableSubjects);
+  const tableSubjects: TableSubjects = pick(stateManager, tableStateKeys);
+  const tableState$: Observable<SearchEmbeddableTableState> = combineLatest(tableSubjects);
 
   /** Fires when a change made on the panel updates its tab, but not when a tab is loaded */
   const tabChange$ = new Subject<void>();
@@ -276,17 +279,9 @@ export const initializeSearchEmbeddableApi = async ({
   };
 
   const publishTableState = (state: SearchEmbeddableTableState) => {
-    publish(sort$, state.sort);
-    publish(columns$, state.columns);
-    publish(grid$, state.grid);
-    publish(sampleSize$, state.sampleSize);
-    publish(rowsPerPage$, state.rowsPerPage);
-    publish(rowHeight$, state.rowHeight);
-    publish(headerRowHeight$, state.headerRowHeight);
-    publish(density$, state.density);
-    publish(documentsDisplayMode$, state.documentsDisplayMode);
-    publish(jsonModeSettings$, state.jsonModeSettings);
-    publish(savedSearchViewMode$, state.viewMode);
+    tableStateKeys.forEach(<Key extends TableStateKey,>(key: Key) => {
+      publish<SearchEmbeddableTableState[Key]>(tableSubjects[key], state[key]);
+    });
   };
 
   const updateTableSettings = (tableSettings: StoredTableSettings) => {
@@ -313,7 +308,7 @@ export const initializeSearchEmbeddableApi = async ({
       return;
     }
 
-    const { query, filter } = toStoredSearchSource(tab);
+    const { query, filter } = toStoredQueryAndFilters(tab);
     // Other apps set fields on this SearchSource, so keep using the same object.
     const currentSearchSource = searchSource$.getValue();
 
@@ -390,7 +385,7 @@ export const initializeSearchEmbeddableApi = async ({
   };
 
   /** Keep the saved search in sync with any state changes */
-  const syncSavedSearch = combineLatest([onAnyStateChange, searchSource$])
+  const syncSavedSearch = combineLatest([tableState$, searchSource$])
     .pipe(
       skip(1),
       map(([newState, newSearchSource]) => ({

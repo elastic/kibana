@@ -105,18 +105,30 @@ export const toStoredSearchAndTableAttributes = (
   };
 };
 
-/** Converts only an API tab's query, filters, and Data View, leaving references inline. */
-export const toStoredSearchSource = (
+/** Converts an API tab's query and filters to SearchSource fields. */
+export const toStoredQueryAndFilters = (
   apiTab: DiscoverSessionApiTabBase
-): SerializedSearchSourceFields => {
+): Pick<SerializedSearchSourceFields, 'query' | 'filter'> => {
   const query = isDiscoverSessionEsqlTab(apiTab)
     ? { esql: apiTab.data_source.query }
     : toStoredClassicQuery(apiTab.query);
   return {
     ...(query && { query }),
     ...('filters' in apiTab && { filter: toStoredFilters(apiTab.filters) }),
-    ...(!isDiscoverSessionEsqlTab(apiTab) && { index: toStoredDataView(apiTab.data_source) }),
   };
+};
+
+/** Converts only an API tab's query, filters, and Data View, leaving references inline. */
+export const toStoredSearchSource = (
+  apiTab: DiscoverSessionApiTabBase
+): SerializedSearchSourceFields => {
+  const queryAndFilters = toStoredQueryAndFilters(apiTab);
+  if (isDiscoverSessionEsqlTab(apiTab)) {
+    return queryAndFilters;
+  }
+
+  const index = toStoredDataView(apiTab.data_source);
+  return { ...queryAndFilters, index };
 };
 
 /** Converts search and table state to API fields without applying session-specific policies. */
