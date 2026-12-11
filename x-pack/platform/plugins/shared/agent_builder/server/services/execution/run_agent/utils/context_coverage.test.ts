@@ -43,7 +43,7 @@ import {
   resolveVisibility,
   translateLegacySummary,
   unitAnchor,
-  visibleAttachmentEvents,
+  visibleNoticeEvents,
   type ContextUnit,
 } from './context_coverage';
 
@@ -478,7 +478,7 @@ describe('translateLegacySummary', () => {
   });
 });
 
-describe('visibleAttachmentEvents', () => {
+describe('visibleNoticeEvents', () => {
   /**
    * Round `a` (two cycles) with `att-a1` after its first call, `att-a2` after its second, `att-ao`
    * after its outcome and `att-ar` after the first call again, through a resume anchor; then a
@@ -535,7 +535,7 @@ describe('visibleAttachmentEvents', () => {
   const visibleIds = (cursor?: Parameters<typeof resolveVisibility>[0]['cursor']) => {
     const { events, entries, resumeAnchors } = fixtureWithAttachments();
     const visibility = resolveVisibility({ entries, roundId: 'c', steps: [], cursor });
-    return visibleAttachmentEvents({ events, entries, visibility, resumeAnchors }).map(
+    return visibleNoticeEvents({ events, entries, visibility, resumeAnchors }).map(
       (event) => event.id
     );
   };
@@ -593,7 +593,7 @@ describe('visibleAttachmentEvents', () => {
     const { entries } = historyView(conversationOf(events));
     const visibility = resolveVisibility({ entries, roundId: 'b', steps: [] });
 
-    expect(visibleAttachmentEvents({ events, entries, visibility }).map((e) => e.id)).toEqual([
+    expect(visibleNoticeEvents({ events, entries, visibility }).map((e) => e.id)).toEqual([
       'legacy-api',
       'current-api',
     ]);

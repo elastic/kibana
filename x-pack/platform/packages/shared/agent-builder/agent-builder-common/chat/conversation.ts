@@ -1105,4 +1105,10 @@ export interface CompactionSummary {
    * is seen through its own tool result. Absent when no dynamic tool was registered.
    */
   dynamic_tools?: DynamicToolDefinition[];
+  /**
+   * Ids of the skills loaded when the summary was generated. The summary hides their
+   * `skill_loaded` events, so the next runs restore the skills' tools from this list. Absent when
+   * no skill was loaded.
+   */
+  loaded_skill_ids?: string[];
 }

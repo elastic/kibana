@@ -74,6 +74,7 @@ export type {
 export type { ToolScope, ToolScopeExecuteParams } from './tool_scope';
 export { ToolManagerToolType } from './tool_manager';
 export type { SkillsStore, WritableSkillsStore } from './skills_store';
+export type { SkillLoad, SkillLoadLog } from './skill_load_log';
 export type {
   PromptManager,
   ToolPromptManager,

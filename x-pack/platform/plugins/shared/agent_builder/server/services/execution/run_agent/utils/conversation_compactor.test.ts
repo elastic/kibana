@@ -838,3 +838,45 @@ describe('compactContext tokens before, with a dynamic tools notice', () => {
     expect(result).toBe(plain + noticeTokens(['bound.c']));
   });
 });
+
+describe('compactContext loaded skills', () => {
+  const compactWith = (loadedSkillIds?: () => string[]) => {
+    const { deps } = setup();
+    return compactContext(
+      {
+        conversation: bigHistory(),
+        run: run([call('x1')]),
+        tailCapTokens: 20_000,
+        fallbackOnFailure: false,
+      },
+      { ...deps, ...(loadedSkillIds ? { loadedSkillIds } : {}) }
+    );
+  };
+
+  it('records the ids of the loaded skills on the summary, which hides their events', async () => {
+    const result = await compactWith(() => ['skill-a', 'skill-b']);
+
+    expect(result?.summary.loaded_skill_ids).toEqual(['skill-a', 'skill-b']);
+  });
+
+  it('leaves the field out when no skill is loaded', async () => {
+    const result = await compactWith(() => []);
+
+    expect(result?.summary).toBeDefined();
+    expect(result?.summary).not.toHaveProperty('loaded_skill_ids');
+  });
+
+  it('leaves the field out when the run does not track loaded skills', async () => {
+    const result = await compactWith();
+
+    expect(result?.summary).not.toHaveProperty('loaded_skill_ids');
+  });
+
+  it('reads the loaded skills when the summary is generated, not before', async () => {
+    const loaded: string[] = [];
+    const pending = compactWith(() => loaded);
+    loaded.push('skill-late');
+
+    expect((await pending)?.summary.loaded_skill_ids).toEqual(['skill-late']);
+  });
+});

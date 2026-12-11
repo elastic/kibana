@@ -5,15 +5,20 @@
  * 2.0.
  */
 
+import { v4 as uuidv4 } from 'uuid';
 import type {
   AttachmentEventSource,
   AttachmentTimelineEvent,
   Conversation,
   EventActor,
+  NoticeTimelineEvent,
+  SkillLoadedEvent,
 } from '@kbn/agent-builder-common';
 import {
   EventActorType,
+  TimelineEventType,
   isAttachmentEvent,
+  isNoticeEvent,
   roundUserMessageEventId,
   timelineExecutionId,
 } from '@kbn/agent-builder-common';
@@ -22,11 +27,14 @@ import type {
   AttachmentStateManager,
 } from '@kbn/agent-builder-server/attachments';
 import { attachmentChangesToEvents } from '@kbn/agent-builder-server/attachments';
+import type { SkillLoad, SkillLoadLog } from '@kbn/agent-builder-server/runner';
 import { nextResumeIndex, promptResponseEventId } from '../../conversation/client/rounds_to_events';
 import { groupTimelineRounds, type AnyTimelineEvent } from './utils/context_timeline';
 
-export interface RunAttachmentEventsOptions {
+export interface RunNoticeEventsOptions {
   attachmentStateManager: AttachmentStateManager;
+  /** The skills loaded during the run; none are drained without it. */
+  skillLoads?: SkillLoadLog;
   /** The round the run's events are persisted with (a resume: the paused round). */
   roundId: string;
   /** The run's trigger: the round's user message, or the `prompt_response` of a resume. */
@@ -37,38 +45,48 @@ export interface RunAttachmentEventsOptions {
   agentId: string;
   /**
    * Awaited with the events a tool batch produced, before the run goes on to render them: what
-   * they announce (such as the tools bound to an attachment) is available from the next model call.
+   * they announce (such as the tools bound to an attachment, or the tools of a loaded skill) is
+   * available from the next model call.
    */
-  onToolCallEvents?: (events: AttachmentTimelineEvent[]) => Promise<void>;
+  onToolCallEvents?: (events: NoticeTimelineEvent[]) => Promise<void>;
 }
 
 /**
- * Turns the run's attachment changes into timeline events at its drain points (incoming message,
- * each tool batch, execution end) and keeps every event it produced, for persistence.
+ * Turns the run's attachment changes and skill loads into timeline events at its drain points
+ * (incoming message, each tool batch, execution end) and keeps every event it produced, for
+ * persistence.
  */
-export class RunAttachmentEvents {
-  private readonly events: AttachmentTimelineEvent[] = [];
+export class RunNoticeEvents {
+  private readonly events: NoticeTimelineEvent[] = [];
 
-  constructor(private readonly options: RunAttachmentEventsOptions) {}
+  constructor(private readonly options: RunNoticeEventsOptions) {}
 
-  /** The incoming message's attachments; call once, right after `prepareConversation`. */
+  /**
+   * The incoming message's attachments; call once, right after `prepareConversation`. Skill loads
+   * are never part of it: only a tool call loads a skill.
+   */
   drainChatInput(): AttachmentTimelineEvent[] {
     return this.materialize(this.options.attachmentStateManager.drainChanges(), 'chat_input');
   }
 
   /**
-   * The changes made by the given tool calls; those of other calls stay recorded. Resolves once
-   * `onToolCallEvents` has handled the events.
+   * The attachment changes made by the given tool calls, then the skills they loaded; those of
+   * other calls stay recorded. Resolves once `onToolCallEvents` has handled the events.
    */
-  async drainToolCalls(toolCallIds: readonly string[]): Promise<AttachmentTimelineEvent[]> {
+  async drainToolCalls(toolCallIds: readonly string[]): Promise<NoticeTimelineEvent[]> {
     const ids = new Set(toolCallIds);
-    const events = this.materialize(
-      this.options.attachmentStateManager.drainChanges(
-        (change: AttachmentChange) =>
-          change.tool_call_id !== undefined && ids.has(change.tool_call_id)
+    const events = [
+      ...this.materialize(
+        this.options.attachmentStateManager.drainChanges(
+          (change: AttachmentChange) =>
+            change.tool_call_id !== undefined && ids.has(change.tool_call_id)
+        ),
+        'execution'
       ),
-      'execution'
-    );
+      ...this.materializeSkillLoads(
+        this.options.skillLoads?.drain((load) => ids.has(load.tool_call_id)) ?? []
+      ),
+    ];
     if (events.length > 0 && this.options.onToolCallEvents) {
       await this.options.onToolCallEvents(events);
     }
@@ -76,13 +94,37 @@ export class RunAttachmentEvents {
   }
 
   /** Everything not drained yet: changes outside a tool call, by nested calls, or by a batch that threw. */
-  drainRemaining(): AttachmentTimelineEvent[] {
-    return this.materialize(this.options.attachmentStateManager.drainChanges(), 'execution');
+  drainRemaining(): NoticeTimelineEvent[] {
+    return [
+      ...this.materialize(this.options.attachmentStateManager.drainChanges(), 'execution'),
+      ...this.materializeSkillLoads(this.options.skillLoads?.drain() ?? []),
+    ];
   }
 
   /** Every event produced so far, in drain order. */
-  list(): AttachmentTimelineEvent[] {
+  list(): NoticeTimelineEvent[] {
     return [...this.events];
+  }
+
+  private materializeSkillLoads(loads: SkillLoad[]): SkillLoadedEvent[] {
+    if (loads.length === 0) {
+      return [];
+    }
+    const { roundId, triggerEventId, agentId } = this.options;
+    const createdAt = new Date().toISOString();
+    const events = loads.map(
+      (load): SkillLoadedEvent => ({
+        id: uuidv4(),
+        type: TimelineEventType.skillLoaded,
+        created_at: createdAt,
+        actor: { type: EventActorType.agent, id: agentId },
+        execution_id: timelineExecutionId(roundId, 0),
+        trigger_event_id: triggerEventId,
+        data: { skill_id: load.skill_id, tool_call_id: load.tool_call_id },
+      })
+    );
+    this.events.push(...events);
+    return events;
   }
 
   private materialize(
@@ -125,21 +167,26 @@ export const runTriggerEventId = ({
     : roundUserMessageEventId(roundId);
 
 /**
- * The attachment events of a paused round's earlier executions, placed among the steps its resume
- * inherits. Those sent with the round's user message are left out: they render inside it.
+ * The attachment events and skill loads of a paused round's earlier executions, placed among the
+ * steps its resume inherits. The attachment events sent with the round's user message are left
+ * out: they render inside it.
  */
-export const inheritedAttachmentEvents = <E extends AnyTimelineEvent>(
+export const inheritedNoticeEvents = <E extends AnyTimelineEvent>(
   timeline: E[],
   roundId: string
-): AttachmentTimelineEvent[] => {
+): NoticeTimelineEvent[] => {
   const round = groupTimelineRounds(timeline).find((candidate) => candidate.id === roundId);
   if (!round) {
     return [];
   }
   return round.events
-    .filter((event): event is E & AttachmentTimelineEvent => isAttachmentEvent(event))
+    .filter((event): event is E & NoticeTimelineEvent => isNoticeEvent(event))
     .filter(
       (event) =>
-        !(event.data.source === 'chat_input' && event.trigger_event_id === round.userMessage.id)
+        !(
+          isAttachmentEvent(event) &&
+          event.data.source === 'chat_input' &&
+          event.trigger_event_id === round.userMessage.id
+        )
     );
 };

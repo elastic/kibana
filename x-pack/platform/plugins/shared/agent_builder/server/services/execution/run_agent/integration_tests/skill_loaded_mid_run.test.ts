@@ -6,10 +6,13 @@
  */
 
 import { z } from '@kbn/zod/v4';
-import { ToolResultType, isToolCallStep } from '@kbn/agent-builder-common';
+import { ToolResultType, isSkillLoadedEvent, isToolCallStep } from '@kbn/agent-builder-common';
+import { MessageRole } from '@kbn/inference-common';
 import {
   createScenario,
+  dynamicToolDefinitionCount,
   expectAppendOnly,
+  messageText,
   messagesText,
   type ScenarioSkill,
   type ScenarioTool,
@@ -47,9 +50,9 @@ const getAlertDetailsCall = {
   ],
 };
 
-/** The definitions of a tool in a `dynamic_tools` result, serialized (quotes escaped) in a tool message. */
-const definitionCount = (text: string, toolId: string) =>
-  text.split(`\\"tool_id\\":\\"${toolId}\\"`).length - 1;
+/** The dynamic tools notices of the text: each `<dynamic_tools>` block with the line introducing it. */
+const dynamicToolsNotices = (text: string) =>
+  text.match(/^.*\n<dynamic_tools>[\s\S]*?<\/dynamic_tools>/gm) ?? [];
 
 describe('a skill loaded during the run', () => {
   it('makes its tools callable through execute_dynamic_tool from the next model call, with the native tool list unchanged', async () => {
@@ -75,9 +78,21 @@ describe('a skill loaded during the run', () => {
       })
     );
 
-    // the definition comes with the load_skill result, not before
-    expect(definitionCount(messagesText(calls[0]), 'get_alert_details')).toBe(0);
-    expect(definitionCount(messagesText(calls[1]), 'get_alert_details')).toBe(1);
+    // the definition comes in a notice after the load_skill result, not before and not inside it
+    expect(dynamicToolDefinitionCount(messagesText(calls[0]), 'get_alert_details')).toBe(0);
+    expect(dynamicToolDefinitionCount(messagesText(calls[1]), 'get_alert_details')).toBe(1);
+    const loadSkillResult = calls[1].messages.findIndex(
+      (message) => message.role === MessageRole.Tool
+    );
+    expect(messageText(calls[1].messages[loadSkillResult])).not.toContain('<dynamic_tools>');
+    expect(
+      dynamicToolsNotices(calls[1].messages.slice(loadSkillResult + 1).map(messageText).join('\n'))
+    ).toEqual([
+      `Dynamic tools available in this conversation. Call one through execute_dynamic_tool.
+<dynamic_tools>
+{"tool_id":"get_alert_details","description":"Fetches the details of an alert by id.","parameters":{"type":"object","properties":{"alert_id":{"type":"string"}},"required":["alert_id"]}}
+</dynamic_tools>`,
+    ]);
     expect(calls[0].tools).toHaveProperty('load_skill');
     expect(calls[0].tools).not.toHaveProperty('get_alert_details');
     expect(calls.map((call) => call.tools)).toEqual(calls.map(() => calls[0].tools));
@@ -90,8 +105,13 @@ describe('a skill loaded during the run', () => {
       skills: [alertTriage],
     });
     const first = await scenario.turn('Load the triage skill', [loadSkillCall, 'Loaded.']);
-    // the skill's tools are stored with the conversation, to be restored on the next turn
-    expect(first.conversation.state?.dynamic_tool_ids).toEqual(['get_alert_details']);
+    // the load is stored as an event, not as tool ids: the next turn derives the tools from it
+    expect(first.conversation.state ?? {}).not.toHaveProperty('dynamic_tool_ids');
+    expect((first.conversation.events ?? []).filter(isSkillLoadedEvent)).toEqual([
+      expect.objectContaining({
+        data: { skill_id: 'alert-triage-skill', tool_call_id: expect.any(String) },
+      }),
+    ]);
 
     const second = await scenario.turn('Triage alert a1', [
       getAlertDetailsCall,
@@ -106,8 +126,8 @@ describe('a skill loaded during the run', () => {
         results: [expect.objectContaining({ data: { alert_id: 'a1', severity: 'high' } })],
       }),
     ]);
-    // described once, by the first turn's load_skill result
-    expect(definitionCount(messagesText(second.calls[0]), 'get_alert_details')).toBe(1);
+    // described once, by the notice of the first turn's skill load
+    expect(dynamicToolDefinitionCount(messagesText(second.calls[0]), 'get_alert_details')).toBe(1);
     const allCalls = [...first.calls, ...second.calls];
     expect(allCalls.map((call) => call.tools)).toEqual(allCalls.map(() => first.calls[0].tools));
     expectAppendOnly(allCalls);

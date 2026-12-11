@@ -7,15 +7,14 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
-import { ToolOrigin, type DynamicToolDefinition } from '@kbn/agent-builder-common';
+import { ToolOrigin } from '@kbn/agent-builder-common';
 import { getAgentFromRunContext } from '@kbn/agent-builder-server';
 import type {
   AgentBuilderAnalytics,
   AgentBuilderTracking,
   ToolProvider,
 } from '@kbn/agent-builder-server';
-import type { RunContext, SkillsService, ToolManager } from '@kbn/agent-builder-server/runner';
-import { ToolManagerToolType } from '@kbn/agent-builder-server/runner';
+import type { RunContext, SkillLoadLog, SkillsService } from '@kbn/agent-builder-server/runner';
 import type { InternalSkillDefinition } from '@kbn/agent-builder-server/skills';
 import { renderDynamicToolDefinition } from '@kbn/agent-builder-genai-utils/langchain';
 import { pickTools } from '../execution/run_agent/utils/select_tools';
@@ -28,35 +27,40 @@ export interface LoadSkillToolsParams {
   skillsService: SkillsService;
   toolProvider: ToolProvider;
   request: KibanaRequest;
-  toolManager: ToolManager;
+  /** The run's log of skill loads, drained into `skill_loaded` timeline events. */
+  skillLoads: SkillLoadLog;
+  /** The tool call loading the skill: `load_skill`, or a read of its SKILL.md. */
+  toolCallId: string;
   logger: Logger;
   runContext: RunContext;
   analyticsService?: AgentBuilderAnalytics;
   trackingService?: AgentBuilderTracking;
 }
 
-export interface LoadSkillToolsResult {
-  dynamicTools: DynamicToolDefinition[];
-}
-
 /**
- * Registers a skill's inline + registry tools as dynamic tools in the active ToolManager, renders a
- * definition for each, and emits SkillInvoked telemetry. Used by both the load_skill builtin tool
- * and the legacy load_skill_tools_after_read hook.
+ * Checks that a skill's inline + registry tools can be made available, records the load on the
+ * run's log and emits SkillInvoked telemetry. Used by both the load_skill builtin tool and the
+ * legacy load_skill_tools_after_read hook.
  *
- * Throws if the skill exceeds MAX_SKILL_REGISTRY_TOOLS registry tools.
+ * The tools are not registered or described here: the run turns the recorded load into a
+ * `skill_loaded` event, which registers them as dynamic tools and renders their definitions after
+ * the tool call (see `SkillDynamicTools`). The load is recorded for a skill without tools too.
+ *
+ * Throws, recording nothing, if the skill exceeds MAX_SKILL_REGISTRY_TOOLS registry tools, misses
+ * a tool it requires, or has a tool whose definition cannot be rendered.
  */
 export const loadSkillTools = async ({
   skill,
   skillsService,
   toolProvider,
   request,
-  toolManager,
+  skillLoads,
+  toolCallId,
   logger,
   runContext,
   analyticsService,
   trackingService,
-}: LoadSkillToolsParams): Promise<LoadSkillToolsResult> => {
+}: LoadSkillToolsParams): Promise<void> => {
   const inlineTools = (await skill.getInlineTools?.()) ?? [];
   const inlineExecutableTools = inlineTools.map((tool) => ({
     ...skillsService.convertSkillTool(tool),
@@ -92,16 +96,10 @@ export const loadSkillTools = async ({
   }
 
   const tools = [...inlineExecutableTools, ...registryExecutableTools];
-  // Rendered before registering: a definition that fails to render fails the load, which must
-  // then leave the run's tools as they were.
-  const dynamicTools = await Promise.all(tools.map(renderDynamicToolDefinition));
-  await toolManager.addTools({
-    type: ToolManagerToolType.dynamic,
-    source: 'skills',
-    tools,
-    logger,
-  });
-  const result: LoadSkillToolsResult = { dynamicTools };
+  // Rendered before recording: a definition that fails to render fails the load, which must then
+  // leave the run's skills as they were.
+  await Promise.all(tools.map(renderDynamicToolDefinition));
+  skillLoads.record({ skill_id: skill.id, tool_call_id: toolCallId });
 
   try {
     const agentContext = getAgentFromRunContext(runContext);
@@ -120,6 +118,4 @@ export const loadSkillTools = async ({
   } catch (e) {
     logger.warn(`Failed to report SkillInvoked telemetry: ${e}`);
   }
-
-  return result;
 };

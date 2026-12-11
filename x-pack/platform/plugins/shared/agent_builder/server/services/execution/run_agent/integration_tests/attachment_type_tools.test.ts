@@ -9,6 +9,7 @@ import { z } from '@kbn/zod/v4';
 import { ToolResultType, isToolCallStep } from '@kbn/agent-builder-common';
 import {
   createScenario,
+  dynamicToolDefinitionCount,
   expectAppendOnly,
   messageText,
   messagesText,
@@ -45,9 +46,6 @@ const attachAlert: ScenarioTool = {
     return { results: [{ type: ToolResultType.other, data: { attachment_id: added.id } }] };
   },
 };
-
-const definitionCount = (text: string, toolId: string) =>
-  (text.match(new RegExp(`"tool_id":\\s*"${toolId}"`, 'g')) ?? []).length;
 
 /**
  * The attachment events of a message with the dynamic tool definitions they carry, as the model
@@ -95,7 +93,7 @@ describe('the tools an attachment type exposes (getTools)', () => {
       }),
     ]);
     expect(calls[0].tools).not.toHaveProperty('get_alert_details');
-    expect(definitionCount(messagesText(calls[0]), 'get_alert_details')).toBe(1);
+    expect(dynamicToolDefinitionCount(messagesText(calls[0]), 'get_alert_details')).toBe(1);
     expectAppendOnly(calls);
   });
 
@@ -140,8 +138,8 @@ describe('the tools an attachment type exposes (getTools)', () => {
     ]);
     expect(second.round.response.message).toBe('Still high.');
     // not described before the attachment exists, described once it does
-    expect(definitionCount(messagesText(first.calls[0]), 'get_alert_details')).toBe(0);
-    expect(definitionCount(messagesText(first.calls[1]), 'get_alert_details')).toBe(1);
+    expect(dynamicToolDefinitionCount(messagesText(first.calls[0]), 'get_alert_details')).toBe(0);
+    expect(dynamicToolDefinitionCount(messagesText(first.calls[1]), 'get_alert_details')).toBe(1);
     // the native tool list is the same for every call of both turns
     const allCalls = [...first.calls, ...second.calls];
     expect(allCalls.map((call) => call.tools)).toEqual(allCalls.map(() => first.calls[0].tools));
@@ -170,8 +168,8 @@ describe('the tools an attachment type exposes (getTools)', () => {
       ]
     );
 
-    expect(definitionCount(messagesText(calls[0]), 'get_alert_details')).toBe(1);
-    expect(definitionCount(messagesText(calls[1]), 'get_alert_details')).toBe(1);
+    expect(dynamicToolDefinitionCount(messagesText(calls[0]), 'get_alert_details')).toBe(1);
+    expect(dynamicToolDefinitionCount(messagesText(calls[1]), 'get_alert_details')).toBe(1);
   });
 
   it('are rendered in a <dynamic_tools> block after the first attachment event of the type', async () => {
@@ -195,7 +193,10 @@ describe('the tools an attachment type exposes (getTools)', () => {
       `<conversation_event type="attachment_added" timestamp="[timestamp]">
   <attachment attachment_id="alert-a1" attachment_type="alert" version="1" actor="user" source="chat_input" />
 </conversation_event>
-<dynamic_tools>{"tool_id":"get_alert_details","description":"Fetches the details of an alert by id.","parameters":{"type":"object","properties":{"alert_id":{"type":"string"}},"required":["alert_id"]}}</dynamic_tools>
+Dynamic tools available in this conversation. Call one through execute_dynamic_tool.
+<dynamic_tools>
+{"tool_id":"get_alert_details","description":"Fetches the details of an alert by id.","parameters":{"type":"object","properties":{"alert_id":{"type":"string"}},"required":["alert_id"]}}
+</dynamic_tools>
 <conversation_event type="attachment_added" timestamp="[timestamp]">
   <attachment attachment_id="alert-a2" attachment_type="alert" version="1" actor="user" source="chat_input" />
 </conversation_event>`
@@ -231,13 +232,16 @@ describe('the tools an attachment type exposes (getTools)', () => {
       `<conversation_event type="attachment_added" timestamp="[timestamp]">
   <attachment attachment_id="alert-a1" attachment_type="alert" version="1" actor="user" source="chat_input" />
 </conversation_event>
-<dynamic_tools>{"tool_id":"get_alert_details","description":"Fetches the details of an alert by id.","parameters":{"type":"object","properties":{"alert_id":{"type":"string"}},"required":["alert_id"]}}</dynamic_tools>`
+Dynamic tools available in this conversation. Call one through execute_dynamic_tool.
+<dynamic_tools>
+{"tool_id":"get_alert_details","description":"Fetches the details of an alert by id.","parameters":{"type":"object","properties":{"alert_id":{"type":"string"}},"required":["alert_id"]}}
+</dynamic_tools>`
     );
   });
 });
 
-describe('the dynamic tools stored with the conversation', () => {
-  it('leave out the tools of the attachments: the active attachments provide them on every turn', async () => {
+describe('the tools of an attachment added in an earlier turn', () => {
+  it('are not stored with the conversation: the active attachments provide them on every turn', async () => {
     const scenario = createScenario({
       tools: [attachAlert],
       unselectedTools: [getAlertDetails],
@@ -258,9 +262,9 @@ describe('the dynamic tools stored with the conversation', () => {
       },
       'Attached and read a1.',
     ]);
-    // A restored dynamic tool keeps its registration whatever happens to the attachment between
-    // the turns; the attachment's tools are registered from the attachments active at the turn.
-    expect(first.conversation.state?.dynamic_tool_ids).toEqual([]);
+    // No dynamic tool id is stored: the attachment's tools are registered from the attachments
+    // active at the turn.
+    expect(first.conversation.state ?? {}).not.toHaveProperty('dynamic_tool_ids');
 
     const second = await scenario.turn('And again?', [
       {

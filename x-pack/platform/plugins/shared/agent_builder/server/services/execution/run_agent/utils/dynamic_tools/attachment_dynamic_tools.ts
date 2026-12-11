@@ -17,6 +17,7 @@ import type {
   AttachmentStateManager,
 } from '@kbn/agent-builder-server/attachments';
 import type { AttachmentsService, ToolManager } from '@kbn/agent-builder-server/runner';
+import type { DynamicToolSource } from './dynamic_tool_source';
 
 /**
  * The tools an attachment binds to itself at one of its versions (`getBoundedTools`), ready to run.
@@ -128,7 +129,7 @@ export interface AttachmentDynamicToolsOptions {
  * A tool the agent already has in its native tool list stays native: no event describes it, and a
  * type tool is not registered either (the tool manager refuses a bound tool under a native id).
  */
-export class AttachmentDynamicTools {
+export class AttachmentDynamicTools implements DynamicToolSource<AttachmentTimelineEvent> {
   /** The bound tools of each attachment version, resolved once. */
   private readonly tools = new Map<string, Promise<ExecutableTool[]>>();
   /**

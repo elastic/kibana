@@ -38,7 +38,7 @@ import {
   noticeRendererFor,
   standaloneEventToLangchain,
 } from './to_langchain_messages';
-import { formatAttachmentEvent, formatAttachmentTools } from './attachment_event_presentation';
+import { formatAttachmentEvent } from './attachment_event_presentation';
 import { formatDate } from '../prompts/utils/helpers';
 import type { ToolCallResultTransformer } from './tool_summarization';
 import type { ToolResult } from '@kbn/agent-builder-common/tools/tool_result';
@@ -47,6 +47,7 @@ import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachme
 import type { ProcessedAttachment, ProcessedRoundInput } from '@kbn/agent-builder-server';
 import type { ProcessedConversation } from './prepare_conversation';
 import { attachmentTypeInstructions } from '../prompts/utils/attachments';
+import { formatDynamicToolsNotice } from '../prompts/utils/dynamic_tools';
 import {
   T0,
   T1,
@@ -2184,11 +2185,11 @@ describe('attachment events with bound tool definitions', () => {
     const message = standaloneEventToLangchain(standalone(event), notices);
 
     expect(message.content).toBe(
-      `${formatAttachmentEvent(event)}\n${formatAttachmentTools([definition])}\n\n${instructions}`
+      `${formatAttachmentEvent(event)}\n${formatDynamicToolsNotice([
+        definition,
+      ])}\n\n${instructions}`
     );
-    expect(message.content).toContain(
-      `<dynamic_tools>${JSON.stringify(definition)}</dynamic_tools>`
-    );
+    expect(message.content).toContain(`${JSON.stringify(definition)}\n</dynamic_tools>`);
   });
 
   it('renders a standalone event as before when it has no definitions', () => {
@@ -2242,8 +2243,6 @@ describe('attachment events with bound tool definitions', () => {
 
     const messages = await prepareMessages({ conversation: processed });
 
-    expect(String(messages[0].content)).toContain(
-      `<dynamic_tools>${JSON.stringify(definition)}</dynamic_tools>`
-    );
+    expect(String(messages[0].content)).toContain(formatDynamicToolsNotice([definition]));
   });
 });

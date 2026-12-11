@@ -5,8 +5,11 @@
  * 2.0.
  */
 
-import type { AfterToolCallHookContext, HookHandlerResult } from '@kbn/agent-builder-server';
-import { createDynamicToolsResult, type HookLifecycle } from '@kbn/agent-builder-server';
+import type {
+  AfterToolCallHookContext,
+  HookHandlerResult,
+  HookLifecycle,
+} from '@kbn/agent-builder-server';
 import { internalTools } from '@kbn/agent-builder-common/tools';
 import { loadSkillTools } from '../../services/skills/load_skill_tools';
 import { isSkillFileEntry } from '../../services/execution/runner/store/volumes/skills/utils';
@@ -24,7 +27,7 @@ export const createLoadSkillToolsAfterRead = ({
       return;
     }
 
-    const { skillsStore, skills, toolProvider, toolManager, request, logger, runContext } =
+    const { skillsStore, skills, skillLoads, toolProvider, request, logger, runContext } =
       context.toolHandlerContext;
 
     const path = context.toolParams.path as string | undefined;
@@ -51,29 +54,19 @@ export const createLoadSkillToolsAfterRead = ({
       return;
     }
 
-    const { dynamicTools } = await loadSkillTools({
+    // The skill's tools are announced after the tool call, by the `skill_loaded` event the run
+    // makes of the recorded load: the file's content is returned as it was read.
+    await loadSkillTools({
       skill,
       skillsService: skills,
       toolProvider,
       request,
-      toolManager,
+      skillLoads,
+      toolCallId: context.toolCallId,
       logger,
       runContext,
       analyticsService,
       trackingService,
     });
-
-    // Dynamic tools are only reachable through their definitions, so append them to the file's
-    // content.
-    const { results } = context.toolReturn;
-    if (dynamicTools.length === 0 || !results) {
-      return;
-    }
-    return {
-      toolReturn: {
-        ...context.toolReturn,
-        results: [...results, createDynamicToolsResult(dynamicTools)],
-      },
-    };
   };
 };

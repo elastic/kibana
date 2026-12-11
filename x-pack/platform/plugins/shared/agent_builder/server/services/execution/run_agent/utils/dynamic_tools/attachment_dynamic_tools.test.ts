@@ -9,7 +9,7 @@ import { z } from '@kbn/zod/v4';
 import type { AttachmentTimelineEvent } from '@kbn/agent-builder-common';
 import { TimelineEventType, ToolOrigin, ToolType } from '@kbn/agent-builder-common';
 import type { ExecutableTool } from '@kbn/agent-builder-server';
-import { createToolProviderMock } from '../../../../test_utils';
+import { createToolProviderMock } from '../../../../../test_utils';
 import { AttachmentDynamicTools, resolveAttachmentBoundTools } from './attachment_dynamic_tools';
 
 const formatContext = { request: {} as any, spaceId: 'default' };

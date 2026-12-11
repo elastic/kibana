@@ -7,17 +7,13 @@
 
 import { z } from '@kbn/zod/v4';
 import { internalTools, ToolType } from '@kbn/agent-builder-common';
-import {
-  createDynamicToolsResult,
-  createErrorResult,
-  createOtherResult,
-} from '@kbn/agent-builder-server';
+import { createErrorResult, createOtherResult } from '@kbn/agent-builder-server';
 import type {
   AgentBuilderAnalytics,
   AgentBuilderTracking,
   InternalBuiltinToolDefinition,
 } from '@kbn/agent-builder-server';
-import { loadSkillTools, type LoadSkillToolsResult } from '../../../skills/load_skill_tools';
+import { loadSkillTools } from '../../../skills/load_skill_tools';
 import { resolveSkill } from '../../../skills/utils';
 import {
   getSkillAbsolutePath,
@@ -32,8 +28,8 @@ const skillParamDescription = `The 'skill' parameter accepts the skill name, the
 
 const description = `Load a skill.
 
-Returns the skill content, its referenced files, and the tools the skill makes available.
-Loading a skill also registers its specialized tools so you can use them in subsequent calls: a 'dynamic_tools' result carries their definitions.
+Returns the skill content and its referenced files.
+Loading a skill also makes its specialized tools available in subsequent calls: when it has any, a <dynamic_tools> block after the result carries their definitions.
 
 ${skillParamDescription}`;
 
@@ -52,7 +48,7 @@ export const createLoadSkillTool = ({
   // greater limit for skill content
   maxResultTokens: 100_000,
   handler: async ({ skill: skillInput }, ctx) => {
-    const { skills, skillsStore, toolProvider, toolManager, request, logger, runContext } = ctx;
+    const { skills, skillsStore, skillLoads, toolProvider, request, logger, runContext } = ctx;
 
     const allSkills = await skills.list({ includePlugins: true, includeHidden: true });
     const resolution = resolveSkill(skillInput, allSkills);
@@ -73,14 +69,14 @@ export const createLoadSkillTool = ({
       };
     }
 
-    let loaded: LoadSkillToolsResult;
     try {
-      loaded = await loadSkillTools({
+      await loadSkillTools({
         skill,
         skillsService: skills,
         toolProvider,
         request,
-        toolManager,
+        skillLoads,
+        toolCallId: ctx.callContext.toolCallId,
         logger,
         runContext,
         analyticsService,
@@ -107,7 +103,6 @@ export const createLoadSkillTool = ({
             path: getSkillReferencedContentAbsolutePath({ skill, referencedContent: rc }),
           })),
         }),
-        ...(loaded.dynamicTools.length > 0 ? [createDynamicToolsResult(loaded.dynamicTools)] : []),
       ],
     };
   },

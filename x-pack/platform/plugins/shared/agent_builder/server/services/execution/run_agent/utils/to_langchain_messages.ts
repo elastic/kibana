@@ -17,6 +17,7 @@ import {
   getConversationRoundAuthorDisplayName,
   isAskUserQuestionStep,
   isAttachmentEvent,
+  isNoticeEvent,
 } from '@kbn/agent-builder-common';
 import { createAIMessage, createUserMessage } from '@kbn/agent-builder-genai-utils/langchain';
 import { generateXmlTree, type XmlNode } from '@kbn/agent-builder-genai-utils/tools/utils';
@@ -51,15 +52,12 @@ import type { ToolCallResultTransformer } from './tool_summarization';
 import { serializeCompactionSummary } from './compaction_serialize';
 import { renderHistorySteps } from './render_steps_to_messages';
 import { formatConversationEvent } from './conversation_event_presentation';
+import { createNoticeRenderer, type NoticeRenderer } from './notice_renderer';
 import {
-  createAttachmentNoticeRenderer,
-  type AttachmentNoticeRenderer,
-} from './attachment_event_presentation';
-import {
-  placeRoundAttachmentEvents,
+  placeRoundNoticeEvents,
   type ResumeAnchors,
-  type RoundAttachmentPlacement,
-} from './attachment_placement';
+  type RoundNoticePlacement,
+} from './notice_placement';
 
 /** The notice renderer of one prompt build; per-type instructions are given once across it. */
 export const noticeRendererFor = (
@@ -71,8 +69,8 @@ export const noticeRendererFor = (
     withTypeInstructions = true,
     withToolDefinitions = true,
   }: { withTypeInstructions?: boolean; withToolDefinitions?: boolean } = {}
-): AttachmentNoticeRenderer => {
-  const renderer = createAttachmentNoticeRenderer({
+): NoticeRenderer => {
+  const renderer = createNoticeRenderer({
     describeType: (type) =>
       conversation.describeAttachmentType
         ? conversation.describeAttachmentType(type)
@@ -124,7 +122,7 @@ export interface ConversationToLangchainOptions {
    */
   conversationTimestamp?: string;
   /** Shared with the current-run rendering of the same prompt; one per prompt build by default. */
-  attachmentNotices?: AttachmentNoticeRenderer;
+  noticeRenderer?: NoticeRenderer;
 }
 
 /**
@@ -139,10 +137,10 @@ export const prepareMessages = async ({
   dynamicToolDefinitions,
   visibility = FULLY_VISIBLE,
   conversationTimestamp,
-  attachmentNotices,
+  noticeRenderer,
 }: ConversationToLangchainOptions): Promise<BaseMessage[]> => {
   const messages: BaseMessage[] = [];
-  const notices = attachmentNotices ?? noticeRendererFor(conversation);
+  const notices = noticeRenderer ?? noticeRendererFor(conversation);
 
   // the round this run resumes is left to the graph
   const { entries, input, inputTimestamp } = historyView(conversation, conversationTimestamp);
@@ -215,7 +213,7 @@ export const compactionSummaryMessages = (
 export interface RoundToLangchainOptions {
   resultTransformer?: ToolCallResultTransformer;
   ignoreSteps?: boolean;
-  notices: AttachmentNoticeRenderer;
+  notices: NoticeRenderer;
   resumeAnchors?: ResumeAnchors;
   /**
    * First step to render, for a round partially covered by the compaction summary. The user
@@ -234,7 +232,7 @@ export const roundToLangchain = async (
     fromStepIndex = 0,
   }: RoundToLangchainOptions
 ): Promise<BaseMessage[]> => {
-  const placement = roundAttachmentPlacement(round, resumeAnchors);
+  const placement = roundNoticePlacement(round, resumeAnchors);
   const messages: BaseMessage[] = [
     formatUserInput({
       input: round.userMessage.data,
@@ -247,7 +245,7 @@ export const roundToLangchain = async (
       ...(await renderHistorySteps({
         steps: round.steps.slice(fromStepIndex),
         resultTransformer,
-        attachments: { placement, notices },
+        notices: { placement, renderer: notices },
       }))
     );
   }
@@ -255,22 +253,22 @@ export const roundToLangchain = async (
   return messages;
 };
 
-/** Placement of a history round's attachment events. */
-export const roundAttachmentPlacement = (
+/** Placement of a history round's notice events: its attachment events and skill loads. */
+export const roundNoticePlacement = (
   round: TimelineRound<ProcessedTimelineEvent>,
   resumeAnchors: ResumeAnchors = new Map()
-): RoundAttachmentPlacement =>
-  placeRoundAttachmentEvents({
+): RoundNoticePlacement =>
+  placeRoundNoticeEvents({
     steps: round.steps,
-    events: round.events.filter(isAttachmentEvent),
+    events: round.events.filter(isNoticeEvent),
     resumeAnchors,
     userMessageId: round.userMessage.id,
   });
 
 /** The notice after a round's outcome: its changes made outside any tool call group. */
 export const roundOutcomeNotice = (
-  placement: RoundAttachmentPlacement,
-  notices: AttachmentNoticeRenderer
+  placement: RoundNoticePlacement,
+  notices: NoticeRenderer
 ): BaseMessage[] => {
   const notice = notices.render(placement.afterOutcome);
   return notice ? [createUserMessage(notice)] : [];
@@ -304,7 +302,7 @@ const unansweredQuestions = (steps: ConversationRoundStep[]): string[] =>
  */
 export const standaloneEventToLangchain = (
   event: ProcessedStandaloneEvent,
-  notices?: AttachmentNoticeRenderer
+  notices?: NoticeRenderer
 ): HumanMessage => {
   let content: string;
   if (notices && isAttachmentEvent(event)) {
@@ -320,7 +318,7 @@ export const standaloneEventToLangchain = (
 /** A standalone user message: a user turn, or earlier context when it is a steer its run never read. */
 export const standaloneUserMessageToLangchain = (
   event: ProcessedUserMessageEvent,
-  notices: AttachmentNoticeRenderer
+  notices: NoticeRenderer
 ): HumanMessage =>
   event.unread_steer
     ? createUserMessage(
@@ -335,7 +333,7 @@ export const formatUserInput = ({
 }: {
   input: ProcessedRoundInput;
   timestamp?: string;
-  notices: AttachmentNoticeRenderer;
+  notices: NoticeRenderer;
 }): HumanMessage => {
   const {
     message,

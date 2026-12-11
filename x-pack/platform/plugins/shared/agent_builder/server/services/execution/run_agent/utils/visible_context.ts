@@ -37,7 +37,7 @@ import {
   formatUserInput,
   noticeRendererFor,
   prepareMessages,
-  roundAttachmentPlacement,
+  roundNoticePlacement,
   roundOutcomeMessage,
   roundOutcomeNotice,
 } from './to_langchain_messages';
@@ -131,7 +131,7 @@ export const renderVisibleContext = async (
     dynamicToolDefinitions,
     visibility: view.visibility,
     conversationTimestamp,
-    attachmentNotices: notices,
+    noticeRenderer: notices,
   });
   const current = await renderCurrentRun({
     run,
@@ -140,7 +140,7 @@ export const renderVisibleContext = async (
     imageResolver,
     range: { start: view.visibility.currentFromStep },
     substitution: view.substitution,
-    attachments: { notices, resumeAnchors: conversation.resumeAnchors ?? new Map() },
+    notices: { renderer: notices, resumeAnchors: conversation.resumeAnchors ?? new Map() },
   });
   return [...history, ...pinnedCurrentRunMessages(run, view.visibility), ...current];
 };
@@ -210,17 +210,17 @@ export const renderUnit = async (
       phase: 'research',
       range: unit.range,
       substitution: view.substitution,
-      attachments: { notices, resumeAnchors: conversation.resumeAnchors ?? new Map() },
+      notices: { renderer: notices, resumeAnchors: conversation.resumeAnchors ?? new Map() },
     });
   }
   const { round } = unit;
-  const placement = roundAttachmentPlacement(round, conversation.resumeAnchors);
+  const placement = roundNoticePlacement(round, conversation.resumeAnchors);
   return [
     ...(unit.first ? [roundUserMessage(unit, conversation)] : []),
     ...(await renderHistorySteps({
       steps: unitSteps(unit, run.steps),
       resultTransformer: view.historyTransformer(round.id),
-      attachments: { placement, notices },
+      notices: { placement, renderer: notices },
     })),
     ...(unit.last ? [roundOutcomeMessage(round), ...roundOutcomeNotice(placement, notices)] : []),
   ];

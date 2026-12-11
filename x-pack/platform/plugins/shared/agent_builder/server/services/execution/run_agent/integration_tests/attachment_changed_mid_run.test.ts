@@ -9,6 +9,7 @@ import { z } from '@kbn/zod/v4';
 import { ToolResultType, isToolCallStep } from '@kbn/agent-builder-common';
 import {
   createScenario,
+  dynamicToolDefinitionCount,
   expectAppendOnly,
   messagesText,
   type ScenarioAttachmentType,
@@ -74,9 +75,6 @@ const unavailable = (message: string) => [
     data: expect.objectContaining({ message }),
   }),
 ];
-
-const definitionCount = (text: string, toolId: string) =>
-  (text.match(new RegExp(`"tool_id":\\s*"${toolId}"`, 'g')) ?? []).length;
 
 describe('a tool deletes an attachment during the run', () => {
   it('removes its bound tools from the next model call, with the native tool list unchanged', async () => {
@@ -166,8 +164,8 @@ describe('a tool updates an attachment during the run', () => {
       })
     );
     // the attachment_updated event carries the new version's definitions
-    expect(definitionCount(messagesText(calls[0]), 'note.read')).toBe(1);
-    expect(definitionCount(messagesText(calls[1]), 'note.read')).toBe(2);
+    expect(dynamicToolDefinitionCount(messagesText(calls[0]), 'note.read')).toBe(1);
+    expect(dynamicToolDefinitionCount(messagesText(calls[1]), 'note.read')).toBe(2);
     expect(calls.map((call) => call.tools)).toEqual(calls.map(() => calls[0].tools));
     expectAppendOnly(calls);
   });
@@ -194,8 +192,8 @@ describe('a tool updates an attachment during the run', () => {
       expect.objectContaining({ data: { text: 'deploy at 5' } }),
     ]);
     // the attachment_updated event describes only what the new version binds
-    expect(definitionCount(messagesText(calls[1]), 'note.edit')).toBe(1);
-    expect(definitionCount(messagesText(calls[1]), 'note.read')).toBe(2);
+    expect(dynamicToolDefinitionCount(messagesText(calls[1]), 'note.edit')).toBe(1);
+    expect(dynamicToolDefinitionCount(messagesText(calls[1]), 'note.read')).toBe(2);
     expectAppendOnly(calls);
   });
 

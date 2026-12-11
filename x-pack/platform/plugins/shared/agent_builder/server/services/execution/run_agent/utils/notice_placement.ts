@@ -10,12 +10,14 @@ import type {
   ConversationEvent,
   ConversationRoundStep,
   ExecutionTerminatedEvent,
+  NoticeTimelineEvent,
   PromptResponseEvent,
 } from '@kbn/agent-builder-common';
 import {
   TimelineEventType,
   isAskUserQuestionStep,
   isCurrentFormatAttachmentEvent,
+  isSkillLoadedEvent,
   isToolCallStep,
 } from '@kbn/agent-builder-common';
 import { isAskUserQuestionPrompt } from '@kbn/agent-builder-common/agents/prompts';
@@ -73,13 +75,13 @@ const isInputLinkedTo = (event: AttachmentTimelineEvent, messageId: string | und
   messageId !== undefined &&
   event.trigger_event_id === messageId;
 
-export interface RoundAttachmentPlacement {
+export interface RoundNoticePlacement {
   /** Rendered after the tool results of the group containing the call. */
-  afterToolCall: Map<string, AttachmentTimelineEvent[]>;
+  afterToolCall: Map<string, NoticeTimelineEvent[]>;
   /** Rendered after the answered question's tool result. */
-  afterQuestion: Map<string, AttachmentTimelineEvent[]>;
+  afterQuestion: Map<string, NoticeTimelineEvent[]>;
   /** Rendered after the round's outcome; not visible during the run that produced them. */
-  afterOutcome: AttachmentTimelineEvent[];
+  afterOutcome: NoticeTimelineEvent[];
 }
 
 const isItemStep = (step: ConversationRoundStep, item: PausedItem): boolean =>
@@ -102,34 +104,44 @@ const lastPausedItem = (
 };
 
 const push = (
-  map: Map<string, AttachmentTimelineEvent[]>,
+  map: Map<string, NoticeTimelineEvent[]>,
   key: string,
-  event: AttachmentTimelineEvent
+  event: NoticeTimelineEvent
 ) => map.set(key, [...(map.get(key) ?? []), event]);
 
 /**
- * Where each attachment event of a round renders, from its links only (never its position or
- * execution id). The same input yields the same placement during the run and on later turns.
+ * Where each attachment event and skill load of a round renders, from its links only (never its
+ * position or execution id). The same input yields the same placement during the run and on later
+ * turns.
  */
-export const placeRoundAttachmentEvents = ({
+export const placeRoundNoticeEvents = ({
   steps,
   events,
   resumeAnchors,
   userMessageId,
 }: {
   steps: ConversationRoundStep[];
-  events: readonly AttachmentTimelineEvent[];
+  events: readonly NoticeTimelineEvent[];
   resumeAnchors: ResumeAnchors;
   /** The round's user message, whose input events render inside it. */
   userMessageId?: string;
-}): RoundAttachmentPlacement => {
-  const placement: RoundAttachmentPlacement = {
+}): RoundNoticePlacement => {
+  const placement: RoundNoticePlacement = {
     afterToolCall: new Map(),
     afterQuestion: new Map(),
     afterOutcome: [],
   };
   const toolCallIds = new Set(steps.filter(isToolCallStep).map((step) => step.tool_call_id));
   for (const event of events) {
+    // A skill load is always made by a tool call: placed after it, or after the outcome.
+    if (isSkillLoadedEvent(event)) {
+      if (toolCallIds.has(event.data.tool_call_id)) {
+        push(placement.afterToolCall, event.data.tool_call_id, event);
+      } else {
+        placement.afterOutcome.push(event);
+      }
+      continue;
+    }
     if (!isCurrentFormatAttachmentEvent(event) || isInputLinkedTo(event, userMessageId)) {
       continue;
     }

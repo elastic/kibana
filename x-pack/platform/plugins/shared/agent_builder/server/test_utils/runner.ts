@@ -40,6 +40,7 @@ import type {
   ToolPromptManager,
   ToolStateManager,
   WritableSkillsStore,
+  SkillLoadLog,
 } from '@kbn/agent-builder-server/runner';
 import type { AttachmentsService } from '@kbn/agent-builder-server/runner/attachments_service';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server/tools/handler';
@@ -67,6 +68,7 @@ export const createDeploymentInfoMock = (): DeploymentInfo => ({
 
 export type ToolResultStoreMock = jest.Mocked<WritableToolResultStore>;
 export type SkillsStoreMock = jest.Mocked<WritableSkillsStore>;
+export type SkillLoadLogMock = jest.Mocked<SkillLoadLog>;
 export type SkillRegistryMock = jest.Mocked<SkillRegistry>;
 export type AttachmentsServiceStartMock = jest.Mocked<AttachmentServiceStart>;
 export type ToolProviderMock = jest.Mocked<ToolProvider>;
@@ -145,6 +147,11 @@ export const createToolResultStoreMock = (): ToolResultStoreMock => {
     entryExists: jest.fn().mockResolvedValue(false),
   } as unknown as ToolResultStoreMock;
 };
+
+export const createSkillLoadLogMock = (): SkillLoadLogMock => ({
+  record: jest.fn(),
+  drain: jest.fn().mockReturnValue([]),
+});
 
 export const createSkillsStoreMock = (): SkillsStoreMock => {
   return {
@@ -357,6 +364,7 @@ export interface AgentHandlerContextMock extends AgentHandlerContext {
   toolRegistry: ToolRegistryMock;
   resultStore: ToolResultStoreMock;
   skillsStore: SkillsStoreMock;
+  skillLoads: SkillLoadLogMock;
   attachments: AttachmentsServiceMock;
   skills: SkillsServiceMock;
   plugins: PluginsServiceMock;
@@ -389,6 +397,7 @@ export const createAgentHandlerContextMock = (): AgentHandlerContextMock => {
     conversationEvents: createConversationEventTypesServiceMock(),
     resultStore: createToolResultStoreMock(),
     skillsStore: createSkillsStoreMock(),
+    skillLoads: createSkillLoadLogMock(),
     attachmentStateManager: createAttachmentStateManagerMock(),
     events: {
       emit: jest.fn(),
@@ -450,6 +459,7 @@ export interface ToolHandlerContextMock extends ToolHandlerContext {
   toolProvider: ToolProviderMock;
   resultStore: ToolResultStoreMock;
   skillsStore: SkillsStoreMock;
+  skillLoads: SkillLoadLogMock;
   attachments: AttachmentStateManagerMock;
   prompts: ToolPromptManagerMock;
   stateManager: ToolStateManagerMock;
@@ -476,6 +486,7 @@ export const createToolHandlerContextMock = (): ToolHandlerContextMock => {
     runner: createScopedRunnerMock(),
     resultStore: createToolResultStoreMock(),
     skillsStore: createSkillsStoreMock(),
+    skillLoads: createSkillLoadLogMock(),
     events: {
       reportProgress: jest.fn(),
       sendUiEvent: jest.fn(),
@@ -546,6 +557,7 @@ export const createScopedRunnerDepsMock = (): CreateScopedRunnerDepsMock => {
     request: httpServerMock.createKibanaRequest(),
     resultStore: createToolResultStoreMock(),
     skillsStore: createSkillsStoreMock(),
+    skillLoads: createSkillLoadLogMock(),
     attachmentStateManager: createAttachmentStateManagerMock(),
     attachmentsService: createAttachmentsServiceStartMock(),
     renderersService: { getRegisteredRenderers: () => [], getRenderer: () => undefined },

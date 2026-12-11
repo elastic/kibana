@@ -16,24 +16,21 @@ import type {
   InternalBuiltinToolDefinition,
 } from '@kbn/agent-builder-server';
 import type { AgentConfiguration, ToolSelection } from '@kbn/agent-builder-common';
-import type { InternalSkillDefinition } from '@kbn/agent-builder-server/skills';
-import type { AttachmentsService, SkillsService } from '@kbn/agent-builder-server/runner';
+import type { AttachmentsService } from '@kbn/agent-builder-server/runner';
 import type { ExecutableToolWithOrigin } from '@kbn/agent-builder-server/runner/tool_manager';
 import type { AttachmentFormatContext } from '@kbn/agent-builder-server/attachments';
 import { createAttachmentTools } from '../../../tools/builtin/attachments';
 import type { ResolvedCapabilities } from '../types';
-import type { ProcessedConversation } from './prepare_conversation';
 
 export interface SelectToolsResult {
   staticTools: ExecutableToolWithOrigin[];
-  dynamicTools: ExecutableToolWithOrigin[];
 }
 
+/**
+ * The tools bound to the model for the run. The dynamic tools are not selected here: each source
+ * registers its own (see `SkillDynamicTools` and `AttachmentDynamicTools`).
+ */
 export const selectTools = async ({
-  conversation,
-  previousDynamicToolIds,
-  filteredSkills,
-  skills,
   request,
   toolProvider,
   agentConfiguration,
@@ -42,10 +39,6 @@ export const selectTools = async ({
   spaceId,
   runner,
 }: {
-  conversation: ProcessedConversation;
-  previousDynamicToolIds: string[];
-  filteredSkills: InternalSkillDefinition[];
-  skills: SkillsService;
   request: KibanaRequest;
   toolProvider: ToolProvider;
   attachmentsService: AttachmentsService;
@@ -85,32 +78,7 @@ export const selectTools = async ({
     dedupedStaticTools.set(tool.id, tool);
   }
 
-  // Dynamic tools
-
-  const dynamicRegistryTools = await pickTools({
-    toolProvider,
-    selection: [{ tool_ids: previousDynamicToolIds }],
-    request,
-  });
-
-  const dynamicInlineTools = (
-    await Promise.all(
-      filteredSkills
-        .filter((skill) => skill.getInlineTools !== undefined)
-        .map((skill) => skill.getInlineTools!())
-    )
-  )
-    .flat()
-    .filter((tool) => previousDynamicToolIds.includes(tool.id))
-    .map((tool) => skills.convertSkillTool(tool));
-
-  return {
-    staticTools: [...dedupedStaticTools.values()],
-    dynamicTools: [
-      ...withOrigin(dynamicRegistryTools, ToolOrigin.registry),
-      ...withOrigin(dynamicInlineTools, ToolOrigin.inline),
-    ],
-  };
+  return { staticTools: [...dedupedStaticTools.values()] };
 };
 
 export const withOrigin = (

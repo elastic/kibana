@@ -30,7 +30,7 @@ import type { IncomingMessages } from './incoming_messages';
 import type { CycleHookRuntime } from './cycle_hooks/cycle_hook_runtime';
 import { stepUpdates } from './step_state';
 import type { PromptFactory } from './prompts';
-import type { RunAttachmentEvents } from './run_attachment_events';
+import type { RunNoticeEvents } from './run_notice_events';
 import { RunTracker, type ToolExecutionBuffer } from './run_tracker';
 import type { StateType } from './state';
 import type { ProcessedConversation } from './utils/prepare_conversation';
@@ -61,7 +61,7 @@ const createTestGraph = ({
   sessionId,
   cacheControl,
   toolExecutionBuffer,
-  runAttachmentEvents,
+  runNoticeEvents,
   cycleHooks,
   backgroundExecutionService,
   incomingMessages,
@@ -71,7 +71,7 @@ const createTestGraph = ({
   sessionId?: string;
   cacheControl?: ChatCompleteCacheControl;
   toolExecutionBuffer?: ToolExecutionBuffer;
-  runAttachmentEvents?: RunAttachmentEvents;
+  runNoticeEvents?: RunNoticeEvents;
   cycleHooks?: CycleHookRuntime;
   backgroundExecutionService?: BackgroundExecutionService;
   incomingMessages?: IncomingMessages;
@@ -126,7 +126,7 @@ const createTestGraph = ({
     sessionId,
     cacheControl,
     toolExecutionBuffer,
-    runAttachmentEvents,
+    runNoticeEvents,
     cycleHooks,
     backgroundExecutionService,
     incomingMessages,
@@ -363,7 +363,7 @@ describe('createAgentGraph', () => {
     const event = { id: 'att-evt', type: 'attachment_added' } as unknown as AttachmentTimelineEvent;
     const drainToolCalls = jest.fn(() => [event]);
     const { graph, researchInvoke, promptFactory } = createTestGraph({
-      runAttachmentEvents: { drainToolCalls } as unknown as RunAttachmentEvents,
+      runNoticeEvents: { drainToolCalls } as unknown as RunNoticeEvents,
     });
     researchInvoke
       .mockResolvedValueOnce(
@@ -377,9 +377,9 @@ describe('createAgentGraph', () => {
     const result = await graph.invoke({ cycleLimit: 5 });
 
     expect(drainToolCalls).toHaveBeenCalledWith(['c1']);
-    expect(result.attachmentEvents).toEqual([event]);
+    expect(result.noticeEvents).toEqual([event]);
     expect(promptFactory.getMainPrompt).toHaveBeenLastCalledWith({
-      run: expect.objectContaining({ attachmentEvents: [event] }),
+      run: expect.objectContaining({ noticeEvents: [event] }),
     });
   });
 
@@ -1013,7 +1013,7 @@ describe('createAgentGraph attachment events of a tool batch', () => {
       return [event];
     });
     const { graph, researchInvoke, promptFactory } = createTestGraph({
-      runAttachmentEvents: { drainToolCalls } as unknown as RunAttachmentEvents,
+      runNoticeEvents: { drainToolCalls } as unknown as RunNoticeEvents,
     });
     // the drain must be done by the time the second prompt is built
     const drainedAtPrompt: boolean[] = [];
@@ -1033,6 +1033,6 @@ describe('createAgentGraph attachment events of a tool batch', () => {
     const result = await graph.invoke({ cycleLimit: 5 });
 
     expect(drainedAtPrompt).toEqual([false, true]);
-    expect(result.attachmentEvents).toEqual([event]);
+    expect(result.noticeEvents).toEqual([event]);
   });
 });

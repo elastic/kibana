@@ -36,6 +36,7 @@ import type {
   ToolProvider,
   WritableToolResultStore,
   WritableSkillsStore,
+  SkillLoadLog,
   AttachmentsService,
   PromptManager,
   ConversationStateManager,
@@ -359,6 +360,10 @@ export interface AgentHandlerContext {
    * Backs the skills volume in the virtual filesystem.
    */
   skillsStore: WritableSkillsStore;
+  /**
+   * The skills loaded during the run, drained into `skill_loaded` timeline events.
+   */
+  skillLoads: SkillLoadLog;
   /**
    * Attachment state manager to manage conversation attachments during execution.
    */

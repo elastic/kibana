@@ -45,21 +45,24 @@ import {
   createPreExecutionSteps,
 } from './utils';
 import { createAgentGraph } from './graph';
-import { RunAttachmentEvents } from './run_attachment_events';
+import { RunNoticeEvents } from './run_notice_events';
 import { registerInternalTools } from './tools/register_internal_tools';
 import { createExecuteDynamicTool } from './tools/execute_dynamic_tool';
-import { visibleAttachmentEvents } from './utils/context_coverage';
+import { visibleNoticeEvents } from './utils/context_coverage';
 import { createPromptFactory } from './prompts';
 import { createImageResolver } from './utils/image_resolver';
-import { AttachmentDynamicTools } from './utils/attachment_dynamic_tools';
-import { describedDynamicToolIds } from './utils/described_dynamic_tools';
-import { ToolManager } from '../runner/utils/tool_manager';
+import { AttachmentDynamicTools } from './utils/dynamic_tools/attachment_dynamic_tools';
+import { SkillDynamicTools } from './utils/dynamic_tools/skill_dynamic_tools';
 import { RunTracker } from './run_tracker';
 import { CycleHookRuntime } from './cycle_hooks/cycle_hook_runtime';
 import { steps as nodeNames } from './constants';
 import { applyStepUpdates, stepUpdates } from './step_state';
 import { createRootStateChunkEvent } from '../../../test_utils/graph_stream';
-import { attachmentEventFixture, timelineFromRounds } from '../../../test_utils/timeline';
+import {
+  attachmentEventFixture,
+  skillLoadedEventFixture,
+  timelineFromRounds,
+} from '../../../test_utils/timeline';
 import type { StateType } from './state';
 
 // the real fold, so resume tests exercise the actual pending-turn detection
@@ -86,7 +89,7 @@ jest.mock('./tools/execute_dynamic_tool', () => ({
 // the real coverage, with the attachment events' visibility mockable per test
 jest.mock('./utils/context_coverage', () => {
   const actual = jest.requireActual('./utils/context_coverage');
-  return { ...actual, visibleAttachmentEvents: jest.fn(actual.visibleAttachmentEvents) };
+  return { ...actual, visibleNoticeEvents: jest.fn(actual.visibleNoticeEvents) };
 });
 
 jest.mock('./utils/image_resolver', () => ({
@@ -100,12 +103,20 @@ const mockAttachmentDynamicTools = {
   unannouncedDefinitions: jest.fn().mockResolvedValue([]),
   sync: jest.fn(),
 };
-jest.mock('./utils/attachment_dynamic_tools', () => ({
+jest.mock('./utils/dynamic_tools/attachment_dynamic_tools', () => ({
   AttachmentDynamicTools: jest.fn(() => mockAttachmentDynamicTools),
 }));
 
-jest.mock('./utils/described_dynamic_tools', () => ({
-  describedDynamicToolIds: jest.fn(() => new Set()),
+// One instance per run, as above.
+const mockSkillDynamicTools = {
+  prepare: jest.fn().mockResolvedValue(undefined),
+  get: jest.fn(),
+  restore: jest.fn().mockResolvedValue(undefined),
+  loadedSkillIds: jest.fn().mockReturnValue([]),
+  sync: jest.fn(),
+};
+jest.mock('./utils/dynamic_tools/skill_dynamic_tools', () => ({
+  SkillDynamicTools: jest.fn(() => mockSkillDynamicTools),
 }));
 
 jest.mock('./prompts', () => ({
@@ -160,13 +171,7 @@ describe('runDefaultAgentMode', () => {
     const staticTools: ExecutableToolWithOrigin[] = [
       { ...createMockedExecutableTool({ id: 'static-tool-1' }), origin: ToolOrigin.registry },
     ];
-    const dynamicTools: ExecutableToolWithOrigin[] = [
-      { ...createMockedExecutableTool({ id: 'dynamic-tool-1' }), origin: ToolOrigin.inline },
-    ];
-    selectToolsMock.mockResolvedValue({
-      staticTools,
-      dynamicTools,
-    } as any);
+    selectToolsMock.mockResolvedValue({ staticTools });
 
     prepareConversationMock.mockResolvedValue({
       timeline: [],
@@ -203,7 +208,7 @@ describe('runDefaultAgentMode', () => {
       context
     );
 
-    expect(context.toolManager.addTools).toHaveBeenCalledTimes(4);
+    expect(context.toolManager.addTools).toHaveBeenCalledTimes(3);
 
     // execute_dynamic_tool is bound first, ahead of a configured tool whose id maps to its name
     expect(createExecuteDynamicTool).toHaveBeenCalledWith({ toolManager: context.toolManager });
@@ -223,18 +228,16 @@ describe('runDefaultAgentMode', () => {
       tools: [{ ...browserApiTools[0], origin: ToolOrigin.internal }],
     });
 
-    // Dynamic tools are added afterwards, behind execute_dynamic_tool: the restored ones are the
-    // tools of the skills loaded in earlier rounds
-    expect(context.toolManager.addTools).toHaveBeenNthCalledWith(4, {
-      type: ToolManagerToolType.dynamic,
-      source: 'skills',
-      tools: dynamicTools,
-      logger: context.logger,
-    });
-    // then the tools bound to the active attachments are synced into the registry
+    // Dynamic tools are synced afterwards, behind execute_dynamic_tool: the tools of the skills
+    // loaded in earlier rounds
+    expect(mockSkillDynamicTools.sync).toHaveBeenCalledWith(context.toolManager);
+    expect(mockSkillDynamicTools.sync.mock.invocationCallOrder[0]).toBeGreaterThan(
+      context.toolManager.addTools.mock.invocationCallOrder[2]
+    );
+    // then the tools bound to the active attachments
     expect(mockAttachmentDynamicTools.sync).toHaveBeenCalledWith(context.toolManager);
     expect(mockAttachmentDynamicTools.sync.mock.invocationCallOrder[0]).toBeGreaterThan(
-      context.toolManager.addTools.mock.invocationCallOrder[2]
+      mockSkillDynamicTools.sync.mock.invocationCallOrder[0]
     );
   });
 
@@ -251,10 +254,7 @@ describe('runDefaultAgentMode', () => {
 
     getPendingTurnMock.mockReturnValue(undefined);
 
-    selectToolsMock.mockResolvedValue({
-      staticTools: [],
-      dynamicTools: [],
-    } as any);
+    selectToolsMock.mockResolvedValue({ staticTools: [] });
 
     prepareConversationMock.mockResolvedValue({
       timeline: [],
@@ -294,7 +294,7 @@ describe('runDefaultAgentMode', () => {
     context.toolManager.getToolIdMapping.mockReturnValue(new Map());
     context.toolManager.getDynamicToolIds.mockReturnValue([]);
     getPendingTurnMock.mockReturnValue(undefined);
-    selectToolsMock.mockResolvedValue({ staticTools: [], dynamicTools: [] } as any);
+    selectToolsMock.mockResolvedValue({ staticTools: [] });
     prepareConversationMock.mockResolvedValue({
       timeline: [],
       nextInput: { message: 'user task', attachments: [] },
@@ -367,7 +367,7 @@ describe('runDefaultAgentMode', () => {
       context.toolManager.getToolIdMapping.mockReturnValue(new Map());
       context.toolManager.getDynamicToolIds.mockReturnValue([]);
       getPendingTurnMock.mockReturnValue(undefined);
-      selectToolsMock.mockResolvedValue({ staticTools: [], dynamicTools: [] } as any);
+      selectToolsMock.mockResolvedValue({ staticTools: [] });
       prepareConversationMock.mockResolvedValue({
         timeline: [],
         nextInput: { message: 'hello', attachments: [] },
@@ -517,7 +517,7 @@ describe('runDefaultAgentMode', () => {
       context.toolManager.getToolIdMapping.mockReturnValue(new Map());
       context.toolManager.getDynamicToolIds.mockReturnValue([]);
       getPendingTurnMock.mockReturnValue(undefined);
-      selectToolsMock.mockResolvedValue({ staticTools: [], dynamicTools: [] } as any);
+      selectToolsMock.mockResolvedValue({ staticTools: [] });
       prepareConversationMock.mockResolvedValue({
         timeline: [],
         nextInput: { message: 'hello', attachments: [] },
@@ -586,7 +586,6 @@ describe('runDefaultAgentMode', () => {
       getPendingTurnMock.mockReturnValue(undefined);
       selectToolsMock.mockResolvedValue({
         staticTools: staticToolIds.map((id) => ({ id })),
-        dynamicTools: [],
       } as any);
       prepareConversationMock.mockResolvedValue({
         timeline: [],
@@ -636,7 +635,7 @@ describe('runDefaultAgentMode', () => {
       context.toolManager.getToolIdMapping.mockReturnValue(new Map());
       context.toolManager.getDynamicToolIds.mockReturnValue([]);
       getPendingTurnMock.mockReturnValue(undefined);
-      selectToolsMock.mockResolvedValue({ staticTools: [], dynamicTools: [] } as any);
+      selectToolsMock.mockResolvedValue({ staticTools: [] });
       prepareConversationMock.mockResolvedValue({
         timeline: [],
         nextInput: { message: 'hello', attachments: [] },
@@ -695,7 +694,7 @@ describe('runDefaultAgentMode', () => {
       context.toolManager.getToolIdMapping.mockReturnValue(new Map());
       context.toolManager.getDynamicToolIds.mockReturnValue([]);
       getPendingTurnMock.mockReturnValue(undefined);
-      selectToolsMock.mockResolvedValue({ staticTools: [], dynamicTools: [] } as any);
+      selectToolsMock.mockResolvedValue({ staticTools: [] });
       prepareConversationMock.mockResolvedValue({
         timeline: [],
         nextInput: { message: 'hello', attachments: [] },
@@ -773,7 +772,7 @@ describe('runDefaultAgentMode', () => {
     context.toolManager.getToolIdMapping.mockReturnValue(new Map());
     context.toolManager.getDynamicToolIds.mockReturnValue([]);
     getPendingTurnMock.mockReturnValue(undefined);
-    selectToolsMock.mockResolvedValue({ staticTools: [], dynamicTools: [] } as any);
+    selectToolsMock.mockResolvedValue({ staticTools: [] });
     prepareConversationMock.mockResolvedValue({
       timeline: [],
       nextInput: { message: 'hello', attachments: [] },
@@ -812,7 +811,7 @@ describe('runDefaultAgentMode', () => {
     context.toolManager.getToolIdMapping.mockReturnValue(new Map());
     context.toolManager.getDynamicToolIds.mockReturnValue([]);
     getPendingTurnMock.mockReturnValue(undefined);
-    selectToolsMock.mockResolvedValue({ staticTools: [], dynamicTools: [] } as any);
+    selectToolsMock.mockResolvedValue({ staticTools: [] });
     prepareConversationMock.mockResolvedValue({
       timeline: [],
       nextInput: { message: 'hello', attachments: [] },
@@ -850,7 +849,7 @@ describe('runDefaultAgentMode', () => {
       context.toolManager.getDynamicToolIds.mockReturnValue([]);
       (context.attachmentStateManager.getAll as jest.Mock).mockReturnValue([]);
       getPendingTurnMock.mockReturnValue(undefined);
-      selectToolsMock.mockResolvedValue({ staticTools: [], dynamicTools: [] } as any);
+      selectToolsMock.mockResolvedValue({ staticTools: [] });
       prepareConversationMock.mockResolvedValue({
         timeline: [],
         nextInput: { message: 'hello', attachments: [] },
@@ -974,7 +973,7 @@ describe('runDefaultAgentMode', () => {
       } as any);
       context.toolManager.getToolIdMapping.mockReturnValue(new Map([['my_tool', 'my.tool']]));
       context.toolManager.getDynamicToolIds.mockReturnValue([]);
-      selectToolsMock.mockResolvedValue({ staticTools: [], dynamicTools: [] } as any);
+      selectToolsMock.mockResolvedValue({ staticTools: [] });
       prepareConversationMock.mockResolvedValue({
         timeline: [],
         nextInput: { message: 'hello', attachments: [] },
@@ -1031,8 +1030,8 @@ describe('runDefaultAgentMode', () => {
         context
       );
 
-      expect(createAgentGraphMock.mock.calls[0][0].runAttachmentEvents).toBeInstanceOf(
-        RunAttachmentEvents
+      expect(createAgentGraphMock.mock.calls[0][0].runNoticeEvents).toBeInstanceOf(
+        RunNoticeEvents
       );
       expect(createPromptFactoryMock).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1421,7 +1420,7 @@ describe('runDefaultAgentMode', () => {
           toolCalls: [{ toolCallId: 'call-1', toolName: 'my_tool', args: { q: 1 } }],
         },
         toolRenderState: { 'call-1': { toolName: 'my_tool', kind: 'server' } },
-        attachmentEvents: [
+        noticeEvents: [
           expect.objectContaining({
             trigger_event_id: 'round-1::prompt_response::1',
             data: expect.objectContaining({ source: 'chat_input' }),
@@ -1752,45 +1751,6 @@ describe('runDefaultAgentMode', () => {
     });
   });
 
-  describe('dynamic tools', () => {
-    it('re-registers the previous rounds dynamic tools behind execute_dynamic_tool', async () => {
-      const context = createAgentHandlerContextMock();
-
-      jest.spyOn(context.modelProvider, 'getDefaultModel').mockResolvedValue({
-        connector: { name: 'test-connector' },
-        chatModel: {} as any,
-      } as any);
-      context.toolManager.getToolIdMapping.mockReturnValue(new Map());
-      context.toolManager.getDynamicToolIds.mockReturnValue([]);
-      getPendingTurnMock.mockReturnValue(undefined);
-
-      const dynamicTools: ExecutableToolWithOrigin[] = [
-        { ...createMockedExecutableTool({ id: 'dynamic-tool-1' }), origin: ToolOrigin.inline },
-      ];
-      selectToolsMock.mockResolvedValue({ staticTools: [], dynamicTools } as any);
-      prepareConversationMock.mockResolvedValue({
-        timeline: [],
-        nextInput: { message: 'hello', attachments: [] },
-        attachments: [],
-        attachmentTypes: [],
-        attachmentStateManager: context.attachmentStateManager,
-      } as any);
-      extractRoundMock.mockResolvedValue(createRound({ id: 'round-1' }));
-      createAgentGraphMock.mockReturnValue({ streamEvents: jest.fn(() => []) } as any);
-
-      await runDefaultAgentMode(
-        { nextInput: { message: 'hello' }, agentConfiguration: { tools: [] } as any },
-        context
-      );
-
-      expect(context.toolManager.addTools).toHaveBeenNthCalledWith(4, {
-        type: ToolManagerToolType.dynamic,
-        source: 'skills',
-        tools: dynamicTools,
-        logger: context.logger,
-      });
-    });
-  });
 });
 
 describe('getRecursionLimit', () => {
@@ -1802,58 +1762,6 @@ describe('getRecursionLimit', () => {
       expect(getRecursionLimit(cycleLimit)).toBeGreaterThan(fullBudget(cycleLimit));
     }
     expect(getRecursionLimit(30)).toBe(185);
-  });
-});
-
-describe('runDefaultAgentMode restored dynamic tools', () => {
-  const describedMock = describedDynamicToolIds as jest.MockedFn<typeof describedDynamicToolIds>;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    createPreExecutionStepsMock.mockReturnValue([]);
-  });
-
-  it('restores only the dynamic tools whose definition the model can see', async () => {
-    const context = createAgentHandlerContextMock();
-    jest.spyOn(context.modelProvider, 'getDefaultModel').mockResolvedValue({
-      connector: { name: 'test-connector' },
-      chatModel: {} as any,
-    } as any);
-    context.toolManager.getToolIdMapping.mockReturnValue(new Map());
-    context.toolManager.getDynamicToolIds.mockReturnValue([]);
-    getPendingTurnMock.mockReturnValue(undefined);
-    selectToolsMock.mockResolvedValue({ staticTools: [], dynamicTools: [] } as any);
-    const processedConversation = {
-      timeline: [],
-      nextInput: { message: 'hello', attachments: [] },
-      attachments: [],
-      attachmentTypes: [],
-      attachmentStateManager: context.attachmentStateManager,
-    };
-    prepareConversationMock.mockResolvedValue(processedConversation as any);
-    extractRoundMock.mockResolvedValue(createRound({ id: 'round-1' }));
-    createAgentGraphMock.mockReturnValue({ streamEvents: jest.fn(() => []) } as any);
-    describedMock.mockReturnValue(new Set(['described.tool']));
-
-    await runDefaultAgentMode(
-      {
-        nextInput: { message: 'hello' },
-        agentConfiguration: { tools: [] } as any,
-        conversation: createEmptyConversation({
-          id: 'conv-1',
-          state: { dynamic_tool_ids: ['described.tool', 'undescribed.tool'] },
-        } as any),
-        roundId: 'round-1',
-      },
-      context
-    );
-
-    expect(describedMock).toHaveBeenCalledWith(
-      expect.objectContaining({ conversation: processedConversation, roundId: 'round-1' })
-    );
-    expect(selectToolsMock).toHaveBeenCalledWith(
-      expect.objectContaining({ previousDynamicToolIds: ['described.tool'] })
-    );
   });
 });
 
@@ -1886,7 +1794,7 @@ describe('runDefaultAgentMode attachment bound tools', () => {
       { kind: 'added', attachment_id: 'a1', attachment_type: 'text', current_version: 1 },
     ]);
     getPendingTurnMock.mockReturnValue(undefined);
-    selectToolsMock.mockResolvedValue({ staticTools: [], dynamicTools: [] } as any);
+    selectToolsMock.mockResolvedValue({ staticTools: [] });
     prepareConversationMock.mockResolvedValue({
       timeline,
       nextInput: { message: 'hello', attachments: [] },
@@ -2004,7 +1912,7 @@ describe('runDefaultAgentMode attachment bound tools', () => {
   it('counts an event the summary hides as not announcing its tools', async () => {
     const hiddenEvent = attachmentEventFixture({ id: 'hidden' });
     const visibleEvent = attachmentEventFixture({ id: 'visible', attachmentId: 'att-2' });
-    jest.mocked(visibleAttachmentEvents).mockReturnValueOnce([visibleEvent]);
+    jest.mocked(visibleNoticeEvents).mockReturnValueOnce([visibleEvent]);
 
     const { processedConversation } = await run({ timeline: [hiddenEvent, visibleEvent] });
     await processedConversation.unannouncedBoundToolDefinitions?.();
@@ -2051,7 +1959,7 @@ describe('runDefaultAgentMode attachment bound tools', () => {
           tool_call_id: 'c1',
         },
       ]);
-      return graphParams.runAttachmentEvents?.drainToolCalls(['c1']);
+      return graphParams.runNoticeEvents?.drainToolCalls(['c1']);
     };
 
     it('resolves the definitions of the drained events, then syncs the bound tools', async () => {
@@ -2080,7 +1988,7 @@ describe('runDefaultAgentMode attachment bound tools', () => {
     );
     selectToolsMock.mockImplementationOnce(async () => {
       order.push('selectTools');
-      return { staticTools: [], dynamicTools: [] } as any;
+      return { staticTools: [] };
     });
     sync.mockImplementationOnce(async () => {
       order.push('sync');
@@ -2092,50 +2000,35 @@ describe('runDefaultAgentMode attachment bound tools', () => {
   });
 });
 
-describe('runDefaultAgentMode persisted dynamic tool ids', () => {
-  const dynamicTool = (id: string): ExecutableToolWithOrigin => ({
-    ...createMockedExecutableTool({ id }),
-    origin: ToolOrigin.registry,
-  });
+describe('runDefaultAgentMode skill dynamic tools', () => {
+  const SkillDynamicToolsMock = SkillDynamicTools as jest.MockedClass<typeof SkillDynamicTools>;
+  const definition: DynamicToolDefinition = {
+    tool_id: 'skill.tool',
+    description: 'Fetch the alerts',
+    parameters: { type: 'object', properties: {} },
+  };
+  const { prepare, get, restore, loadedSkillIds, sync } = mockSkillDynamicTools;
 
   beforeEach(() => {
     jest.clearAllMocks();
     createPreExecutionStepsMock.mockReturnValue([]);
+    get.mockReturnValue([definition]);
   });
 
-  /** Runs with the given skill and attachment tools; returns the state the round would persist. */
   const run = async ({
-    skillToolIds,
-    attachmentToolIds,
-  }: {
-    skillToolIds: string[];
-    attachmentToolIds: string[];
-  }) => {
+    timeline = [],
+    compactionSummary,
+  }: { timeline?: unknown[]; compactionSummary?: CompactionSummary } = {}) => {
     const context = createAgentHandlerContextMock();
-    // The real tool manager, as the persisted ids come from its registry. Only the dynamic tools
-    // are added: the mocked native ones do not convert.
-    const toolManager = new ToolManager();
-    const addTools = toolManager.addTools.bind(toolManager);
-    jest.spyOn(toolManager, 'addTools').mockImplementation(async (input) => {
-      if (input.type === ToolManagerToolType.dynamic) {
-        await addTools(input);
-      }
-    });
-    context.toolManager = toolManager as unknown as typeof context.toolManager;
     jest.spyOn(context.modelProvider, 'getDefaultModel').mockResolvedValue({
       connector: { name: 'test-connector' },
       chatModel: {} as any,
     } as any);
+    context.toolManager.getToolIdMapping.mockReturnValue(new Map());
     getPendingTurnMock.mockReturnValue(undefined);
-    selectToolsMock.mockResolvedValue({
-      staticTools: [],
-      dynamicTools: skillToolIds.map(dynamicTool),
-    } as any);
-    mockAttachmentDynamicTools.sync.mockImplementationOnce((manager: ToolManager) =>
-      manager.syncDynamicTools({ source: 'attachments', tools: attachmentToolIds.map(dynamicTool) })
-    );
+    selectToolsMock.mockResolvedValue({ staticTools: [] });
     prepareConversationMock.mockResolvedValue({
-      timeline: [],
+      timeline,
       nextInput: { message: 'hello', attachments: [] },
       attachments: [],
       attachmentTypes: [],
@@ -2150,42 +2043,118 @@ describe('runDefaultAgentMode persisted dynamic tool ids', () => {
     } as any);
 
     await runDefaultAgentMode(
-      { nextInput: { message: 'hello' }, agentConfiguration: { tools: [] } as any },
+      {
+        nextInput: { message: 'hello' },
+        agentConfiguration: { tools: [] } as any,
+        ...(compactionSummary
+          ? {
+              conversation: createEmptyConversation({
+                state: { compaction_summary: compactionSummary },
+              }),
+            }
+          : {}),
+      },
       context
     );
     const [{ getConversationState }] = addRoundCompleteEventMock.mock.calls[0];
-    return { toolManager, getConversationState };
+    return {
+      context,
+      getConversationState,
+      graphParams: createAgentGraphMock.mock.calls[0][0],
+      ...createPromptFactoryMock.mock.calls[0][0],
+    };
   };
 
-  it('persists a skill tool id the active attachments also provide', async () => {
-    const { getConversationState } = await run({
-      skillToolIds: ['security.alerts', 'skill.tool'],
-      attachmentToolIds: ['security.alerts'],
+  it('resolves the definitions of the timeline skill loads, apart from the attachment events', async () => {
+    const skillEvent = skillLoadedEventFixture({ id: 'skill', toolCallId: 'call-1' });
+    const attachmentEvent = attachmentEventFixture({ id: 'att' });
+
+    const { context, processedConversation } = await run({
+      timeline: [attachmentEvent, skillEvent],
     });
 
-    expect(new Set(getConversationState().dynamic_tool_ids)).toEqual(
-      new Set(['security.alerts', 'skill.tool'])
+    expect(SkillDynamicToolsMock).toHaveBeenCalledWith({
+      skillsService: context.skills,
+      skillsStore: context.skillsStore,
+      toolProvider: context.toolProvider,
+      request: context.request,
+      logger: context.logger,
+    });
+    expect(prepare).toHaveBeenCalledWith([skillEvent]);
+    expect(mockAttachmentDynamicTools.prepare).toHaveBeenCalledWith([attachmentEvent]);
+    expect(processedConversation.boundToolDefinitions?.(skillEvent)).toEqual([definition]);
+    expect(get).toHaveBeenCalledWith(skillEvent);
+    expect(mockAttachmentDynamicTools.get).not.toHaveBeenCalled();
+  });
+
+  it('restores the skills the summary lists before those of the visible events', async () => {
+    const skillEvent = skillLoadedEventFixture({ id: 'skill', toolCallId: 'call-1' });
+
+    await run({
+      timeline: [skillEvent],
+      compactionSummary: {
+        summarized_up_to: { round_id: 'round-0', tool_call_id: 'call-0' },
+        created_at: '2026-01-01T00:00:00.000Z',
+        loaded_skill_ids: ['summarized-skill'],
+      } as Partial<CompactionSummary> as CompactionSummary,
+    });
+
+    expect(restore).toHaveBeenCalledWith(['summarized-skill']);
+    expect(restore.mock.invocationCallOrder[0]).toBeLessThan(prepare.mock.invocationCallOrder[0]);
+    expect(prepare.mock.invocationCallOrder[0]).toBeLessThan(sync.mock.invocationCallOrder[0]);
+  });
+
+  it('restores nothing when no summary lists a skill', async () => {
+    await run();
+
+    expect(restore).not.toHaveBeenCalled();
+  });
+
+  it('syncs the skill tools into the registry before the attachment tools', async () => {
+    const { context } = await run();
+
+    expect(sync).toHaveBeenCalledTimes(1);
+    expect(sync).toHaveBeenCalledWith(context.toolManager);
+    expect(sync.mock.invocationCallOrder[0]).toBeGreaterThan(
+      context.toolManager.addTools.mock.invocationCallOrder.at(-1)!
+    );
+    expect(sync.mock.invocationCallOrder[0]).toBeLessThan(
+      mockAttachmentDynamicTools.sync.mock.invocationCallOrder[0]
     );
   });
 
-  it('persists a skill tool id the attachments provided and no longer do', async () => {
-    const { toolManager, getConversationState } = await run({
-      skillToolIds: ['security.alerts'],
-      attachmentToolIds: ['security.alerts'],
-    });
+  it('resolves and syncs the tools of a skill a tool batch loaded', async () => {
+    const { context, graphParams } = await run();
+    context.skillLoads.drain.mockReturnValueOnce([{ skill_id: 'skill-1', tool_call_id: 'c1' }]);
 
-    // the attachment is removed during the run
-    toolManager.syncDynamicTools({ source: 'attachments', tools: [] });
+    const drained = await graphParams.runNoticeEvents?.drainToolCalls(['c1']);
 
-    expect(getConversationState().dynamic_tool_ids).toEqual(['security.alerts']);
+    expect(drained).toEqual([
+      expect.objectContaining({
+        type: 'skill_loaded',
+        data: { skill_id: 'skill-1', tool_call_id: 'c1' },
+      }),
+    ]);
+    expect(prepare).toHaveBeenLastCalledWith(drained);
+    expect(sync).toHaveBeenCalledTimes(2);
+    expect(prepare.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      sync.mock.invocationCallOrder.at(-1)!
+    );
+    // no attachment changed: their tools are left as they are
+    expect(mockAttachmentDynamicTools.sync).toHaveBeenCalledTimes(1);
   });
 
-  it('does not persist a tool id only the attachments provide', async () => {
-    const { getConversationState } = await run({
-      skillToolIds: ['skill.tool'],
-      attachmentToolIds: ['attachment.tool'],
-    });
+  it('gives the compaction the loaded skills to list in its summary', async () => {
+    loadedSkillIds.mockReturnValue(['skill-1']);
 
-    expect(getConversationState().dynamic_tool_ids).toEqual(['skill.tool']);
+    const { graphParams } = await run();
+
+    expect(graphParams.contextManagement?.loadedSkillIds?.()).toEqual(['skill-1']);
+  });
+
+  it('does not persist the dynamic tool ids: the events and the summary carry the loaded skills', async () => {
+    const { getConversationState } = await run();
+
+    expect(getConversationState()).not.toHaveProperty('dynamic_tool_ids');
   });
 });

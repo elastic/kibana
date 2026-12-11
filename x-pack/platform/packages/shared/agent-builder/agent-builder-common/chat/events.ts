@@ -7,7 +7,7 @@
 
 import type { AgentBuilderEvent } from '../base/events';
 import type {
-  AttachmentTimelineEvent,
+  NoticeTimelineEvent,
   ExecutionAbortedEvent,
   ExecutionFailedEvent,
   ExecutionPartialRunSummary,
@@ -405,10 +405,11 @@ export interface RoundCompleteEventData {
    **/
   attachments?: VersionedAttachment[];
   /**
-   * Attachment lifecycle events produced by this round: `chat_input` changes (attachments sent with
-   * the message) and `execution` changes (made by tools). Persisted alongside the round's events.
+   * The notice events produced by this round. Attachment lifecycle events: `chat_input` changes
+   * (attachments sent with the message) and `execution` changes (made by tools). And the
+   * `skill_loaded` events of the skills its tools loaded. Persisted alongside the round's events.
    */
-  attachment_events?: AttachmentTimelineEvent[];
+  notice_events?: NoticeTimelineEvent[];
   /**
    * Set when this round initialized the bash/VFS workspace for this conversation.
    */
@@ -468,8 +469,8 @@ export interface RoundInterruptedEventData {
   summary: ExecutionPartialRunSummary;
   /** Full attachment state at interruption time, same source as `RoundCompleteEventData.attachments`. */
   attachments: VersionedAttachment[];
-  /** `chat_input` and `execution` attachment changes, built as for `round_complete`. */
-  attachment_events?: AttachmentTimelineEvent[];
+  /** `chat_input` and `execution` attachment changes and skill loads, built as for `round_complete`. */
+  notice_events?: NoticeTimelineEvent[];
   workspace_id?: string;
   /** True when the interrupted run was a HITL resume of a paused round. */
   resumed?: boolean;

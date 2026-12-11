@@ -77,7 +77,7 @@ describe('runDefaultAgentMode started from inside another graph node (sub-agent 
       attachmentTypes: [],
       attachmentStateManager: context.attachmentStateManager,
     } as any);
-    selectToolsMock.mockResolvedValue({ staticTools: [], dynamicTools: [] } as any);
+    selectToolsMock.mockResolvedValue({ staticTools: [] });
     const { ToolNode } = jest.requireMock('@langchain/langgraph/prebuilt');
     ToolNode.mockImplementationOnce(() => ({
       invoke: jest.fn().mockResolvedValue([

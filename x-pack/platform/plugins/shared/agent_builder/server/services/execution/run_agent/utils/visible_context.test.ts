@@ -70,14 +70,14 @@ import { prepareConversation, type ProcessedConversation } from './prepare_conve
 import type { CurrentRun, ToolRenderStateMap } from '../transient_state';
 import { listVisibleUnits } from './context_coverage';
 import {
-  RunAttachmentEvents,
-  inheritedAttachmentEvents,
+  RunNoticeEvents,
+  inheritedNoticeEvents,
   runTriggerEventId,
-} from '../run_attachment_events';
+} from '../run_notice_events';
 import { RunTracker } from '../run_tracker';
 import { applyStepUpdates, stepUpdates } from '../step_state';
 import { addRoundCompleteEvent } from './add_round_complete_event';
-import { buildResumeAnchors, pausedItems } from './attachment_placement';
+import { buildResumeAnchors, pausedItems } from './notice_placement';
 import { getPendingTurn, type PendingTurn } from './conversation_turn';
 import {
   buildContextView,
@@ -576,7 +576,7 @@ describe('attachment events', () => {
         },
         run: {
           ...run([call('c1')], { renderState: renderStateOf(['c1']) }),
-          attachmentEvents: [toolEvent],
+          noticeEvents: [toolEvent],
         },
         phase: 'research',
       },
@@ -625,7 +625,7 @@ describe('attachment events', () => {
         // the resume is seeded with c1; the paused round's tool event arrives through the channel
         run: {
           ...run([call('c1'), call('c2')], { renderState: renderStateOf(['c1', 'c2']) }),
-          attachmentEvents: [toolEvent],
+          noticeEvents: [toolEvent],
         },
         phase: 'research',
       },
@@ -672,7 +672,7 @@ describe('attachment events', () => {
         conversation: { ...conversation(timeline), describeAttachmentType, resumedRoundId: 'r' },
         run: {
           ...run([call('c1')], { renderState: renderStateOf(['c1']) }),
-          attachmentEvents: inheritedAttachmentEvents(timeline, 'r'),
+          noticeEvents: inheritedNoticeEvents(timeline, 'r'),
         },
         phase: 'research',
       },
@@ -705,7 +705,7 @@ describe('attachment events', () => {
         conversation: conversation([]),
         run: {
           ...run([call('c1')], { renderState: renderStateOf(['c1']) }),
-          attachmentEvents: [hookEvent],
+          noticeEvents: [hookEvent],
         },
         phase: 'research',
       },
@@ -756,7 +756,7 @@ describe('attachment events', () => {
         },
         run: {
           ...run([call('c1'), call('c2')], { renderState: renderStateOf(['c1', 'c2']) }),
-          attachmentEvents: [resumeInput],
+          noticeEvents: [resumeInput],
         },
         phase: 'research',
       },
@@ -926,11 +926,11 @@ describe('prompt-cache stability through persistence and reload', () => {
   const currentRun = (
     roundId: string,
     steps: ConversationRoundStep[],
-    attachmentEvents: CurrentRun['attachmentEvents'] = []
+    noticeEvents: CurrentRun['noticeEvents'] = []
   ): CurrentRun => ({
     ...run(steps, { renderState: renderStateOf(toolCallIds(steps)) }),
     roundId,
-    attachmentEvents,
+    noticeEvents,
   });
 
   /** What a provider caches on: each message's role, content and tool call links. */
@@ -953,7 +953,7 @@ describe('prompt-cache stability through persistence and reload', () => {
     message,
     startTime,
     context,
-    runAttachmentEvents,
+    runNoticeEvents,
   }: {
     tracker: RunTracker;
     steps: ConversationRoundStep[];
@@ -962,7 +962,7 @@ describe('prompt-cache stability through persistence and reload', () => {
     message: string;
     startTime: Date;
     context: ReturnType<typeof handlerContext>;
-    runAttachmentEvents: RunAttachmentEvents;
+    runNoticeEvents: RunNoticeEvents;
   }): Promise<RoundCompleteEvent> => {
     tracker.observeGraphEvent(
       createRootStateChunkEvent('g', {
@@ -989,7 +989,7 @@ describe('prompt-cache stability through persistence and reload', () => {
           stateManager: {} as unknown as ConversationStateManager,
           attachmentStateManager: context.attachmentStateManager,
           roundId,
-          runAttachmentEvents,
+          runNoticeEvents,
         }),
         toArray()
       )
@@ -1058,14 +1058,14 @@ describe('prompt-cache stability through persistence and reload', () => {
       context,
       resumeAnchors: buildResumeAnchors(sourceEvents(received)),
     });
-    const runAttachmentEvents = new RunAttachmentEvents({
+    const runNoticeEvents = new RunNoticeEvents({
       attachmentStateManager: context.attachmentStateManager,
       roundId,
       triggerEventId: runTriggerEventId({ conversation: received, roundId }),
       inputActor: userMessageActor(received, { author }),
       agentId,
     });
-    const chatInputEvents = runAttachmentEvents.drainChatInput();
+    const chatInputEvents = runNoticeEvents.drainChatInput();
     processed.nextInput = { ...processed.nextInput, attachment_events: chatInputEvents };
 
     // one tool batch of two parallel calls, each changing an attachment
@@ -1079,7 +1079,7 @@ describe('prompt-cache stability through persistence and reload', () => {
     await context.attachmentStateManager
       .forToolCall('c2')
       .add({ id: 'tool-2', type: 'text', data: 'note' });
-    const toolEvents = await runAttachmentEvents.drainToolCalls(['c1', 'c2']);
+    const toolEvents = await runNoticeEvents.drainToolCalls(['c1', 'c2']);
 
     const during = await renderVisibleContext(
       {
@@ -1098,7 +1098,7 @@ describe('prompt-cache stability through persistence and reload', () => {
       message: processed.nextInput.message,
       startTime,
       context,
-      runAttachmentEvents,
+      runNoticeEvents,
     });
     await lastValueFrom(
       appendRoundTerminated$({
@@ -1186,7 +1186,7 @@ describe('prompt-cache stability through persistence and reload', () => {
       resumeAnchors,
     });
     processed.resumedRoundId = pendingTurn.id;
-    const runAttachmentEvents = new RunAttachmentEvents({
+    const runNoticeEvents = new RunNoticeEvents({
       attachmentStateManager: context.attachmentStateManager,
       roundId: pendingTurn.id,
       triggerEventId,
@@ -1196,7 +1196,7 @@ describe('prompt-cache stability through persistence and reload', () => {
       }),
       agentId,
     });
-    const chatInputEvents = runAttachmentEvents.drainChatInput();
+    const chatInputEvents = runNoticeEvents.drainChatInput();
 
     const tracker = new RunTracker({ graphName: 'g' });
     tracker.seed({
@@ -1217,7 +1217,7 @@ describe('prompt-cache stability through persistence and reload', () => {
       {
         conversation: processed,
         run: currentRun(pendingTurn.id, steps, [
-          ...inheritedAttachmentEvents(processed.timeline, pendingTurn.id),
+          ...inheritedNoticeEvents(processed.timeline, pendingTurn.id),
           ...chatInputEvents,
         ]),
         phase: 'research',
@@ -1234,7 +1234,7 @@ describe('prompt-cache stability through persistence and reload', () => {
       message: processed.nextInput.message,
       startTime: new Date(),
       context,
-      runAttachmentEvents,
+      runNoticeEvents,
     });
     await lastValueFrom(
       appendResumeExecution$({
@@ -1358,7 +1358,7 @@ describe('attachment events with bound tool definitions', () => {
         },
         run: {
           ...run([call('c1')], { renderState: renderStateOf(['c1']) }),
-          attachmentEvents: [toolEvent],
+          noticeEvents: [toolEvent],
         },
         phase: 'research',
       },

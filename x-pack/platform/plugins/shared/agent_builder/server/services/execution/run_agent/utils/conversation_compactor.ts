@@ -69,6 +69,8 @@ export interface CompactContextDeps extends VisibleContextDeps {
   budget: ContextBudget;
   abortSignal?: AbortSignal;
   toolManager?: ToolManager;
+  /** The ids of the skills loaded so far, recorded on the summary that hides their events. */
+  loadedSkillIds?: () => string[];
 }
 
 export interface CompactContextResult {
@@ -274,6 +276,7 @@ export const compactContext = async (
     })
   );
   const dynamicTools = await snapshotDynamicTools(deps.toolManager, deps.logger);
+  const loadedSkillIds = deps.loadedSkillIds?.() ?? [];
   // What the summary costs the prompt: the serialized summary and the notice replaying the snapshot.
   const noticeTokens =
     dynamicTools.length > 0 ? estimateTokens(formatDynamicToolsNotice(dynamicTools)) : 0;
@@ -285,6 +288,7 @@ export const compactContext = async (
     token_count: estimateTokens(serializeCompactionSummary(structuredData)) + noticeTokens,
     structured_data: structuredData,
     ...(dynamicTools.length > 0 ? { dynamic_tools: dynamicTools } : {}),
+    ...(loadedSkillIds.length > 0 ? { loaded_skill_ids: loadedSkillIds } : {}),
   };
 
   return {

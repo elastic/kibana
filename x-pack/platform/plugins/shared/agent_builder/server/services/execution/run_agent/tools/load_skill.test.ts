@@ -6,9 +6,8 @@
  */
 
 import { z } from '@kbn/zod/v4';
-import { internalTools, ToolOrigin, ToolResultType, ToolType } from '@kbn/agent-builder-common';
+import { internalTools, ToolResultType, ToolType } from '@kbn/agent-builder-common';
 import { isExcludedFromFilestore, isInternalTool } from '@kbn/agent-builder-common/tools';
-import { ToolManagerToolType } from '@kbn/agent-builder-server/runner';
 import type { InternalSkillDefinition, SkillBoundedTool } from '@kbn/agent-builder-server/skills';
 import {
   createToolHandlerContextMock,
@@ -203,15 +202,6 @@ describe('load_skill tool', () => {
       getSchema: () => z.object({ id: z.number() }),
     } as any;
 
-    const dynamicToolsInput = {
-      type: ToolManagerToolType.dynamic,
-      source: 'skills',
-      tools: [
-        { ...convertedInline, origin: ToolOrigin.inline },
-        { ...registryTool, origin: ToolOrigin.registry },
-      ],
-    };
-
     beforeEach(() => {
       const skill = createMockSkill({
         getInlineTools: jest.fn().mockReturnValue([inlineTool]),
@@ -222,47 +212,35 @@ describe('load_skill tool', () => {
       ctx.toolProvider.list.mockResolvedValue([registryTool]);
     });
 
-    it('registers the tools as dynamic tools and returns their definitions in a dynamic tools result', async () => {
+    it('records the load under its tool call and returns only the skill: no definitions, no registration', async () => {
       const tool = createLoadSkillTool();
       const result = await callHandler(tool, { skill: 'my-skill' }, ctx);
 
-      expect(ctx.toolManager.addTools).toHaveBeenCalledTimes(1);
-      expect(ctx.toolManager.addTools).toHaveBeenCalledWith({
-        ...dynamicToolsInput,
-        logger: ctx.logger,
+      expect(ctx.skillLoads.record).toHaveBeenCalledTimes(1);
+      expect(ctx.skillLoads.record).toHaveBeenCalledWith({
+        skill_id: 'test-skill',
+        tool_call_id: ctx.callContext.toolCallId,
       });
-      expect(result.results).toHaveLength(2);
+      expect(ctx.toolManager.addTools).not.toHaveBeenCalled();
+      expect(result.results).toHaveLength(1);
       expect(result.results[0]).toMatchObject({
         type: ToolResultType.other,
         data: { skill: { id: 'test-skill' }, content: 'skill content body' },
       });
       expect((result.results[0] as any).data).not.toHaveProperty('loaded_tools');
       expect((result.results[0] as any).data).not.toHaveProperty('dynamic_tools');
-      expect(result.results[1]).toMatchObject({
-        type: ToolResultType.dynamicTools,
-        data: {
-          tools: [
-            {
-              tool_id: 'inline-1',
-              description: 'Inline tool',
-              parameters: expect.objectContaining({ required: ['query'] }),
-            },
-            {
-              tool_id: 'registry-1',
-              description: 'Registry tool',
-              parameters: expect.objectContaining({ required: ['id'] }),
-            },
-          ],
-        },
-      });
     });
 
-    it('returns no dynamic tools result when the skill has no tools', async () => {
+    it('records the load of a skill without tools too', async () => {
       ctx.skills.list.mockResolvedValue([createMockSkill()]);
 
       const tool = createLoadSkillTool();
       const result = await callHandler(tool, { skill: 'my-skill' }, ctx);
 
+      expect(ctx.skillLoads.record).toHaveBeenCalledWith({
+        skill_id: 'test-skill',
+        tool_call_id: ctx.callContext.toolCallId,
+      });
       expect(result.results).toHaveLength(1);
       expect(result.results[0]).toMatchObject({
         type: ToolResultType.other,
@@ -270,9 +248,26 @@ describe('load_skill tool', () => {
       });
     });
 
-    it('describes the dynamic tools result', () => {
+    it('records nothing when the load fails', async () => {
+      ctx.toolProvider.list.mockResolvedValue([
+        {
+          ...registryTool,
+          getSchema: () => {
+            throw new Error('bad schema');
+          },
+        },
+      ]);
+
+      const tool = createLoadSkillTool();
+      const result = await callHandler(tool, { skill: 'my-skill' }, ctx);
+
+      expect(result.results[0].type).toBe(ToolResultType.error);
+      expect(ctx.skillLoads.record).not.toHaveBeenCalled();
+    });
+
+    it('says where the definitions of the dynamic tools appear', () => {
       expect(createLoadSkillTool().description).toContain(
-        "a 'dynamic_tools' result carries their definitions"
+        'a <dynamic_tools> block after the result carries their definitions'
       );
     });
   });

@@ -6,7 +6,7 @@
  */
 
 import type {
-  AttachmentTimelineEvent,
+  NoticeTimelineEvent,
   CompactionCursor,
   CompactionSummary,
   ConversationRoundStep,
@@ -15,12 +15,14 @@ import type {
 import {
   isAskUserQuestionStep,
   isAttachmentEvent,
+  isNoticeEvent,
+  isSkillLoadedEvent,
   isCurrentFormatAttachmentEvent,
   isToolCallStep,
   TimelineEventType,
 } from '@kbn/agent-builder-common';
 import type { ProcessedRoundInput } from '@kbn/agent-builder-server';
-import { placeRoundAttachmentEvents, type ResumeAnchors } from './attachment_placement';
+import { placeRoundNoticeEvents, type ResumeAnchors } from './notice_placement';
 import type { ProcessedConversation } from './prepare_conversation';
 import {
   groupTimelineEntries,
@@ -303,13 +305,13 @@ export const unitSteps = (
   return source.slice(unit.range.start, unit.range.end + 1);
 };
 
-const entryAttachmentEvents = (
+const entryNoticeEvents = (
   entry: TimelineEntry<ProcessedTimelineEvent>
-): AttachmentTimelineEvent[] => {
+): NoticeTimelineEvent[] => {
   if (isTimelineStandaloneEvent(entry)) {
     return isAttachmentEvent(entry.event) ? [entry.event] : [];
   }
-  return isTimelineRound(entry) ? entry.events.filter(isAttachmentEvent) : entry.events;
+  return isTimelineRound(entry) ? entry.events.filter(isNoticeEvent) : entry.events;
 };
 
 /**
@@ -317,14 +319,14 @@ const entryAttachmentEvents = (
  * renderer places them, after a tool call or an answered question before `fromStep`. The events
  * after its visible steps and after its outcome still render.
  */
-const hiddenStepAttachmentEvents = (
+const hiddenStepNoticeEvents = (
   round: TimelineRound<ProcessedTimelineEvent>,
   fromStep: number,
   resumeAnchors: ResumeAnchors
-): AttachmentTimelineEvent[] => {
-  const placement = placeRoundAttachmentEvents({
+): NoticeTimelineEvent[] => {
+  const placement = placeRoundNoticeEvents({
     steps: round.steps,
-    events: round.events.filter(isAttachmentEvent),
+    events: round.events.filter(isNoticeEvent),
     resumeAnchors,
     userMessageId: round.userMessage.id,
   });
@@ -340,21 +342,22 @@ const hiddenStepAttachmentEvents = (
 };
 
 /**
- * Whether the renderer renders the event at all: one in the current format, or a legacy one
- * outside any execution and not sent with a message (legacy refs cover those, see
- * `AttachmentEventCommonData.format`).
+ * Whether the renderer renders the event at all: a skill load, an attachment event in the current
+ * format, or a legacy one outside any execution and not sent with a message (legacy refs cover
+ * those, see `AttachmentEventCommonData.format`).
  */
-const isRenderedAttachmentEvent = (event: AttachmentTimelineEvent): boolean =>
+const isRenderedNoticeEvent = (event: NoticeTimelineEvent): boolean =>
+  isSkillLoadedEvent(event) ||
   isCurrentFormatAttachmentEvent(event) ||
   (!event.execution_id && event.data.source !== 'chat_input');
 
 /**
- * The attachment events of `events` that the renderer may still render under a compaction cursor:
- * the ones it renders at all, but those of the entries the cursor hides whole and those a
- * partially hidden round renders after its hidden steps. The resumed round, which is not among
- * the entries, keeps all of its events.
+ * The attachment events and skill loads of `events` that the renderer may still render under a
+ * compaction cursor: the ones it renders at all, but those of the entries the cursor hides whole
+ * and those a partially hidden round renders after its hidden steps. The resumed round, which is
+ * not among the entries, keeps all of its events.
  */
-export const visibleAttachmentEvents = ({
+export const visibleNoticeEvents = ({
   events,
   entries,
   visibility,
@@ -365,22 +368,22 @@ export const visibleAttachmentEvents = ({
   visibility: ContextVisibility;
   /** The conversation's resume anchors, which place the events of a resumed pause. */
   resumeAnchors?: ResumeAnchors;
-}): AttachmentTimelineEvent[] => {
+}): NoticeTimelineEvent[] => {
   const hidden = new Set(
     entries
       .slice(0, visibility.hiddenEntryCount)
-      .flatMap(entryAttachmentEvents)
+      .flatMap(entryNoticeEvents)
       .map((event) => event.id)
   );
   const partial = entries[visibility.hiddenEntryCount];
   if (partial && isTimelineRound(partial) && visibility.entryFromStep > 0) {
-    hiddenStepAttachmentEvents(partial, visibility.entryFromStep, resumeAnchors).forEach((event) =>
+    hiddenStepNoticeEvents(partial, visibility.entryFromStep, resumeAnchors).forEach((event) =>
       hidden.add(event.id)
     );
   }
   return events
-    .filter(isAttachmentEvent)
-    .filter((event) => isRenderedAttachmentEvent(event) && !hidden.has(event.id));
+    .filter(isNoticeEvent)
+    .filter((event) => isRenderedNoticeEvent(event) && !hidden.has(event.id));
 };
 
 /**

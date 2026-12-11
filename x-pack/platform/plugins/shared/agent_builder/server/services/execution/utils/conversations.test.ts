@@ -598,7 +598,7 @@ describe('conversations utils', () => {
       expect(args.activeExecution).toEqual({ action: 'release', executionId: 'exec-1' });
     });
 
-    it('writes attachment_events where they happened among the projected round events', async () => {
+    it('writes notice_events where they happened among the projected round events', async () => {
       const conversationClient = createConversationClientMock();
       const conversation = withOperation(createEmptyConversation({ id: 'conv-1' }), 'UPDATE');
       const round = createRound({
@@ -625,7 +625,7 @@ describe('conversations utils', () => {
         conversationClient,
         roundCompleteEvent: {
           type: ChatEventType.roundComplete,
-          data: { round, resumed: false, attachment_events: [input, produced] },
+          data: { round, resumed: false, notice_events: [input, produced] },
         },
       });
 
@@ -990,7 +990,7 @@ describe('conversations utils', () => {
       expect(args.activeExecution).toEqual({ action: 'release', executionId: 'exec-1' });
     });
 
-    it('writes attachment_events re-stamped with the resume execution id, inputs after the prompt_response', async () => {
+    it('writes notice_events re-stamped with the resume execution id, inputs after the prompt_response', async () => {
       const conversationClient = createConversationClientMock();
       const conversation = pausedConversation();
       conversationClient.appendEvents.mockResolvedValue(conversation);
@@ -1007,7 +1007,7 @@ describe('conversations utils', () => {
           round: createRound({ id: 'round-1', status: ConversationRoundStatus.completed }),
           resumed: true,
           resume_execution: { follow_up_round: followUpRound() },
-          attachment_events: [input, leftover],
+          notice_events: [input, leftover],
         },
       });
 
@@ -1449,7 +1449,7 @@ describe('conversations utils', () => {
         error: new Error('boom'),
         interrupted: interruptedData({
           attachments,
-          attachment_events: [chatInput, produced],
+          notice_events: [chatInput, produced],
           workspace_id: 'ws-1',
         }),
       });
@@ -1656,7 +1656,7 @@ describe('conversations utils', () => {
         error: new Error('boom'),
         interrupted: interruptedData({
           attachments,
-          attachment_events: [
+          notice_events: [
             { ...attachmentAddedEvent('att-evt-1'), trigger_event_id: 'r1::prompt_response::1' },
           ],
           workspace_id: 'ws-1',

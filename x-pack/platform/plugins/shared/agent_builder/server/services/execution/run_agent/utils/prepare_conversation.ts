@@ -6,7 +6,7 @@
  */
 
 import type {
-  AttachmentTimelineEvent,
+  NoticeTimelineEvent,
   ConversationEvent,
   ConversationRoundAuthor,
   EventActor,
@@ -39,7 +39,7 @@ import { mergeAttachmentInputs } from '../../../attachments/merge_attachment_inp
 import { authorAndOrigin } from '../../../conversation/client/events_to_rounds';
 import { formatAttachmentEvent } from './attachment_event_presentation';
 import { formatThreadEvent } from './thread_event_presentation';
-import type { ResumeAnchors } from './attachment_placement';
+import type { ResumeAnchors } from './notice_placement';
 import { formatAttachmentsMetadata } from './attachment_presentation';
 import type {
   ContextTimelineEvent,
@@ -67,11 +67,12 @@ export interface ProcessedConversation {
   /** Description of an attachment type, resolved when rendering (types can appear mid-run). */
   describeAttachmentType?: (type: string) => string | undefined;
   /**
-   * The definitions of the tools an attachment event makes available through
-   * `execute_dynamic_tool`, resolved before rendering (see `AttachmentDynamicTools`). Set by the
-   * chat agent run; absent on the paths that do not render attachment events.
+   * The definitions of the tools an attachment event or a skill load makes available through
+   * `execute_dynamic_tool`, resolved before rendering (see `AttachmentDynamicTools` and
+   * `SkillDynamicTools`). Set by the chat agent run; absent on the paths that do not render
+   * these events.
    */
-  boundToolDefinitions?: (event: AttachmentTimelineEvent) => DynamicToolDefinition[] | undefined;
+  boundToolDefinitions?: (event: NoticeTimelineEvent) => DynamicToolDefinition[] | undefined;
   /**
    * The definitions of the tools bound to active attachments no event announces, so no event
    * renders them: the attachments of a conversation stored before attachment events existed.

@@ -15,6 +15,7 @@
  *     x-pack/platform/plugins/shared/agent_builder/server/services/execution/run_agent/integration_tests
  */
 
+import { escapeRegExp } from 'lodash';
 import { lastValueFrom, of } from 'rxjs';
 import { MessageRole, type Message } from '@kbn/inference-common';
 import type { ZodObject } from '@kbn/zod/v4';
@@ -63,6 +64,7 @@ import { createPromptManager } from '../../runner/utils/prompts';
 import { createEmptyRunContext, forkContextForAgentRun } from '../../runner/utils/run_context';
 import { createConversationStateManager } from '../../runner/utils/state_manager';
 import { createToolManager } from '../../runner/utils/tool_manager';
+import { createSkillLoadLog } from '../../runner/utils/skill_load_log';
 import {
   appendRoundTerminated$,
   persistUserMessage,
@@ -178,6 +180,10 @@ export const messageText = (message: Message): string => {
 export const messagesText = (call: ModelCall): string =>
   [call.system ?? '', ...call.messages.map(messageText)].join('\n');
 
+/** How many times the text carries the definition of a dynamic tool. */
+export const dynamicToolDefinitionCount = (text: string, toolId: string): number =>
+  (text.match(new RegExp(`"tool_id":\\s*"${escapeRegExp(toolId)}"`, 'g')) ?? []).length;
+
 export const createScenario = (options: ScenarioOptions = {}): Scenario => {
   const model = createScriptedChatModel();
   const store = createConversationStore(
@@ -286,6 +292,7 @@ export const createScenario = (options: ScenarioOptions = {}): Scenario => {
         attachmentStateManager: attachmentsStart.createStateManager(received.attachments ?? []),
         resultStore: createResultStore({ conversation: received }),
         skillsStore: createSkillsStore({ skills: [] }),
+        skillLoads: createSkillLoadLog(),
         promptManager: createPromptManager(),
         stateManager: createConversationStateManager(received),
         agentConfiguration,

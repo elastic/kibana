@@ -63,6 +63,7 @@ import type {
   ScopedRunnerRunToolsParams,
   ToolManager,
   WritableSkillsStore,
+  SkillLoadLog,
 } from '@kbn/agent-builder-server/runner';
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachments';
@@ -80,6 +81,7 @@ import type { AnalyticsService, TrackingService } from '../../../telemetry';
 import {
   createConversationStateManager,
   createEmptyRunContext,
+  createSkillLoadLog,
   createSubAgentExecutor,
   createToolManager,
 } from './utils';
@@ -144,6 +146,7 @@ export interface CreateScopedRunnerDeps {
   // context-aware deps
   resultStore: WritableToolResultStore;
   skillsStore: WritableSkillsStore;
+  skillLoads: SkillLoadLog;
   attachmentStateManager: AttachmentStateManager;
   skillServiceStart: SkillServiceStart;
   pluginsServiceStart: PluginsServiceStart;
@@ -190,6 +193,7 @@ export type CreateRunnerDeps = Omit<
   | 'projectRouting'
   | 'resultStore'
   | 'skillsStore'
+  | 'skillLoads'
   | 'attachmentStateManager'
   | 'modelProvider'
   | 'promptManager'
@@ -333,6 +337,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
   }): Promise<ScopedRunner> => {
     const resultStore = createResultStore({ conversation });
     const skillsStore = createSkillsStore({ skills: [] });
+    const skillLoads = createSkillLoadLog();
 
     const attachmentStateManager = createAttachmentStateManager(conversation?.attachments ?? [], {
       getTypeDefinition: runnerDeps.attachmentsService.getTypeDefinition,
@@ -413,6 +418,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       abortSignal,
       resultStore,
       skillsStore,
+      skillLoads,
       attachmentStateManager,
       stateManager,
       promptManager,

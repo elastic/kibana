@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EventActorType, TimelineEventType } from '@kbn/agent-builder-common';
+import { EventActorType, TimelineEventType, isAttachmentEvent } from '@kbn/agent-builder-common';
 import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
 import { AgentPromptType } from '@kbn/agent-builder-common/agents/prompts';
@@ -16,16 +16,18 @@ import {
   pauseState,
   pausedRoundTimeline,
   promptResponseEvent,
+  skillLoadedEventFixture,
   terminatedExecutionEvents,
 } from '../../../test_utils/timeline';
+import { createSkillLoadLog } from '../runner/utils/skill_load_log';
 import {
-  RunAttachmentEvents,
-  inheritedAttachmentEvents,
+  RunNoticeEvents,
+  inheritedNoticeEvents,
   runTriggerEventId,
-  type RunAttachmentEventsOptions,
-} from './run_attachment_events';
+  type RunNoticeEventsOptions,
+} from './run_notice_events';
 import { getPendingTurn } from './utils/conversation_turn';
-import { pausedItems } from './utils/attachment_placement';
+import { pausedItems } from './utils/notice_placement';
 
 const getTypeDefinition = (type: string) =>
   ({
@@ -34,9 +36,9 @@ const getTypeDefinition = (type: string) =>
     isReadonly: false,
   }) as unknown as AttachmentTypeDefinition;
 
-const setup = (options: Partial<RunAttachmentEventsOptions> = {}) => {
+const setup = (options: Partial<RunNoticeEventsOptions> = {}) => {
   const attachmentStateManager = createAttachmentStateManager([], { getTypeDefinition });
-  const runEvents = new RunAttachmentEvents({
+  const runEvents = new RunNoticeEvents({
     attachmentStateManager,
     roundId: 'r1',
     triggerEventId: 'r1::user_message',
@@ -47,7 +49,7 @@ const setup = (options: Partial<RunAttachmentEventsOptions> = {}) => {
   return { attachmentStateManager, runEvents };
 };
 
-describe('RunAttachmentEvents', () => {
+describe('RunNoticeEvents', () => {
   it('materializes the incoming message changes as chat_input events linked to the trigger', async () => {
     const { attachmentStateManager, runEvents } = setup();
     await attachmentStateManager.add({ id: 'a1', type: 'text', data: 'x' });
@@ -70,12 +72,19 @@ describe('RunAttachmentEvents', () => {
 
     const drained = await runEvents.drainToolCalls(['c1']);
 
-    expect(drained.map((event) => event.data.attachment_id)).toEqual(['a1']);
+    expect(drained.filter(isAttachmentEvent).map((event) => event.data.attachment_id)).toEqual([
+      'a1',
+    ]);
     expect(drained[0]).toMatchObject({
       actor: { type: EventActorType.agent, id: 'agent-1' },
       data: { source: 'execution', tool_call_id: 'c1' },
     });
-    expect(runEvents.drainRemaining().map((event) => event.data.attachment_id)).toEqual(['a2']);
+    expect(
+      runEvents
+        .drainRemaining()
+        .filter(isAttachmentEvent)
+        .map((event) => event.data.attachment_id)
+    ).toEqual(['a2']);
   });
 
   it('lists every materialized event in drain order', async () => {
@@ -87,7 +96,12 @@ describe('RunAttachmentEvents', () => {
     await attachmentStateManager.add({ id: 'a3', type: 'text', data: 'z' });
     runEvents.drainRemaining();
 
-    expect(runEvents.list().map((event) => [event.data.attachment_id, event.data.source])).toEqual([
+    expect(
+      runEvents
+        .list()
+        .filter(isAttachmentEvent)
+        .map((event) => [event.data.attachment_id, event.data.source])
+    ).toEqual([
       ['a1', 'chat_input'],
       ['a2', 'execution'],
       ['a3', 'execution'],
@@ -143,7 +157,7 @@ describe('RunAttachmentEvents', () => {
   });
 });
 
-describe('inheritedAttachmentEvents', () => {
+describe('inheritedNoticeEvents', () => {
   it('keeps tool changes and earlier resume inputs, not the inputs sent with the user message', () => {
     const timeline = [
       ...pausedRoundTimeline('r1', ['c1']),
@@ -161,7 +175,7 @@ describe('inheritedAttachmentEvents', () => {
         triggerEventId: 'r1::prompt_response::1',
       }),
     ];
-    expect(inheritedAttachmentEvents(timeline, 'r1').map((event) => event.id)).toEqual([
+    expect(inheritedNoticeEvents(timeline, 'r1').map((event) => event.id)).toEqual([
       'tool',
       'resume-input',
     ]);
@@ -210,5 +224,131 @@ describe('runTriggerEventId', () => {
         { type: 'tool_call', tool_call_id: 'c2' },
       ]);
     });
+  });
+});
+
+describe('RunNoticeEvents with skill loads', () => {
+  const setupWithSkillLoads = (options: Partial<RunNoticeEventsOptions> = {}) => {
+    const skillLoads = createSkillLoadLog();
+    return { skillLoads, ...setup({ skillLoads, ...options }) };
+  };
+
+  it('materializes the skill loads of the given tool calls as agent skill_loaded events', async () => {
+    const { skillLoads, runEvents } = setupWithSkillLoads();
+    skillLoads.record({ skill_id: 'skill-a', tool_call_id: 'c1' });
+    skillLoads.record({ skill_id: 'skill-b', tool_call_id: 'c2' });
+
+    const drained = await runEvents.drainToolCalls(['c1']);
+
+    expect(drained).toEqual([
+      {
+        id: expect.any(String),
+        type: TimelineEventType.skillLoaded,
+        created_at: expect.any(String),
+        actor: { type: EventActorType.agent, id: 'agent-1' },
+        execution_id: 'r1::execution',
+        trigger_event_id: 'r1::user_message',
+        data: { skill_id: 'skill-a', tool_call_id: 'c1' },
+      },
+    ]);
+  });
+
+  it('leaves the loads of other tool calls for the rest of the run', async () => {
+    const { skillLoads, runEvents } = setupWithSkillLoads();
+    skillLoads.record({ skill_id: 'skill-a', tool_call_id: 'c1' });
+    skillLoads.record({ skill_id: 'skill-b', tool_call_id: 'nested' });
+    await runEvents.drainToolCalls(['c1']);
+
+    expect(runEvents.drainRemaining()).toEqual([
+      expect.objectContaining({
+        type: TimelineEventType.skillLoaded,
+        data: { skill_id: 'skill-b', tool_call_id: 'nested' },
+      }),
+    ]);
+    expect(runEvents.drainRemaining()).toEqual([]);
+  });
+
+  it('drains the attachment changes of a tool batch, then its skill loads', async () => {
+    const { attachmentStateManager, skillLoads, runEvents } = setupWithSkillLoads();
+    skillLoads.record({ skill_id: 'skill-a', tool_call_id: 'c1' });
+    await attachmentStateManager.forToolCall('c1').add({ id: 'a1', type: 'text', data: 'x' });
+
+    const drained = await runEvents.drainToolCalls(['c1']);
+
+    expect(drained.map((event) => event.type)).toEqual([
+      TimelineEventType.attachmentAdded,
+      TimelineEventType.skillLoaded,
+    ]);
+  });
+
+  it('lists the skill loads with the attachment events, in drain order', async () => {
+    const { attachmentStateManager, skillLoads, runEvents } = setupWithSkillLoads();
+    await attachmentStateManager.add({ id: 'a1', type: 'text', data: 'x' });
+    runEvents.drainChatInput();
+    skillLoads.record({ skill_id: 'skill-a', tool_call_id: 'c1' });
+    await runEvents.drainToolCalls(['c1']);
+    await attachmentStateManager.add({ id: 'a2', type: 'text', data: 'y' });
+    runEvents.drainRemaining();
+
+    expect(runEvents.list().map((event) => event.type)).toEqual([
+      TimelineEventType.attachmentAdded,
+      TimelineEventType.skillLoaded,
+      TimelineEventType.attachmentAdded,
+    ]);
+  });
+
+  it('does not take the skill loads for the incoming message', () => {
+    const { skillLoads, runEvents } = setupWithSkillLoads();
+    skillLoads.record({ skill_id: 'skill-a', tool_call_id: 'c1' });
+
+    expect(runEvents.drainChatInput()).toEqual([]);
+    expect(runEvents.drainRemaining()).toHaveLength(1);
+  });
+
+  it('awaits onToolCallEvents with a batch that only loaded a skill', async () => {
+    const onToolCallEvents = jest.fn(async () => {});
+    const { skillLoads, runEvents } = setupWithSkillLoads({ onToolCallEvents });
+    skillLoads.record({ skill_id: 'skill-a', tool_call_id: 'c1' });
+
+    const drained = await runEvents.drainToolCalls(['c1']);
+
+    expect(drained).toHaveLength(1);
+    expect(onToolCallEvents).toHaveBeenCalledWith(drained);
+  });
+
+  it('drains no skill loads without a log', async () => {
+    const { runEvents } = setup();
+
+    expect(await runEvents.drainToolCalls(['c1'])).toEqual([]);
+    expect(runEvents.drainRemaining()).toEqual([]);
+  });
+});
+
+describe('inheritedNoticeEvents with skill loads', () => {
+  it('keeps the skill loads of the paused round', () => {
+    const timeline = [
+      ...pausedRoundTimeline('r1', ['c1']),
+      skillLoadedEventFixture({ id: 'loaded', executionId: 'r1::execution', toolCallId: 'c1' }),
+      skillLoadedEventFixture({ id: 'other-round', executionId: 'r0::execution', toolCallId: 'c0' }),
+    ];
+
+    expect(inheritedNoticeEvents(timeline, 'r1').map((event) => event.id)).toEqual(['loaded']);
+  });
+});
+
+describe('RunNoticeEvents skill load event ids', () => {
+  it('gives each skill_loaded event its own id, as the attachment events have: the store keys events by id', async () => {
+    const skillLoads = createSkillLoadLog();
+    const { runEvents } = setup({ skillLoads });
+    skillLoads.record({ skill_id: 'skill-a', tool_call_id: 'c1' });
+    skillLoads.record({ skill_id: 'skill-b', tool_call_id: 'c1' });
+    skillLoads.record({ skill_id: 'skill-c', tool_call_id: 'nested' });
+
+    const ids = [...(await runEvents.drainToolCalls(['c1'])), ...runEvents.drainRemaining()].map(
+      (event) => event.id
+    );
+
+    expect(ids).toEqual([expect.any(String), expect.any(String), expect.any(String)]);
+    expect(new Set(ids).size).toBe(3);
   });
 });
