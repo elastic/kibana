@@ -56,6 +56,8 @@ import {
   SESSIONS_OPTIONAL_COLUMN_IDS,
   SessionsTable,
 } from './components/sessions_table';
+import { useCheckForSessions } from './hooks/use_check_for_sessions';
+import { useEmptyListCheck } from './hooks/use_empty_list_check';
 import { useSessionsList } from './hooks/sessions_list_request';
 import { useSessionsHistogram } from './hooks/use_sessions_histogram';
 import { useSessionsListQuery } from './hooks/use_sessions_list_query';
@@ -199,6 +201,9 @@ const NoMatchingSessionsPrompt = ({ onClear }: { onClear: () => void }) => (
   />
 );
 
+/** How far before the present a range may end and still count as reaching it, as `now` is read per render. */
+const RANGE_ENDS_NOW_TOLERANCE_MS = 60_000;
+
 function SessionsList({
   serviceName,
   source,
@@ -210,7 +215,7 @@ function SessionsList({
   status: SessionsStatus;
   onRefreshStatus: () => void;
 }) {
-  const { rebuilding } = status;
+  const { rebuilding, lastWriteAt } = status;
   const formatters = useFormatters();
   const { application } = useKibanaServices();
   const { timeRange, setTimeRange } = useTimeRange();
@@ -300,26 +305,60 @@ function SessionsList({
       }),
     [selectedTile, update]
   );
-  // Refresh checks the status too, so a finished rebuild shows without reloading.
+  // Every run that wrote sessions, and the end of a rebuild, has sessions the list was fetched
+  // without: show them as they are built rather than once it is done. A run that wrote none, which
+  // is most of them while an application has no data, does not fetch the list.
+  const listed = useRef({ rebuilding, lastWriteAt });
+  useEffect(() => {
+    const previous = listed.current;
+    listed.current = { rebuilding, lastWriteAt };
+    if (previous.lastWriteAt !== lastWriteAt || (previous.rebuilding && !rebuilding)) {
+      refresh();
+      refreshHistogram();
+    }
+  }, [rebuilding, lastWriteAt, refresh, refreshHistogram]);
+  const { startDate, endDate } = getDateISORange({
+    from: timeRange.rangeFrom,
+    to: timeRange.rangeTo,
+  });
+  const rangeStart = Date.parse(startDate);
+  const rangeEnd = Date.parse(endDate);
+  // Nothing has been fetched before the first request starts.
+  const isLoading = loading || (!response && !error);
+
+  // The first sessions of a cluster show up when the summaries reach the first events, which is
+  // the wait the user is looking at after setting up: while the list is empty, check for them now
+  // and then. The list is fetched again by the effect above once a run wrote sessions, so a check
+  // costs one cheap request, and the list is never fetched twice for one run. Only until the first
+  // session is written, as `lastWriteAt` is of every application and says nothing of this one
+  // after that, and only while sessions can still be built and the range reaches the present.
+  // A list with sessions is left as it is, so rows never move under the reader.
+  const canGainSessions =
+    status.installed &&
+    !status.disabled &&
+    status.health === 'healthy' &&
+    lastWriteAt === null &&
+    rangeEnd >= Date.now() - RANGE_ENDS_NOW_TOLERANCE_MS;
+  const checkForSessions = useCheckForSessions(onRefreshStatus);
+  const { restart: restartEmptyCheck } = useEmptyListCheck({
+    isEmpty:
+      canGainSessions &&
+      !isLoading &&
+      !error &&
+      response?.total === 0 &&
+      !hasActiveFilters &&
+      !rebuilding,
+    hasRows: (response?.total ?? 0) > 0,
+    onCheck: checkForSessions,
+  });
+  // A refresh the user asks for checks the status too, so a finished rebuild shows without
+  // reloading, and starts the checks of an empty list over.
   const refreshAll = useCallback(() => {
     refresh();
     refreshHistogram();
     onRefreshStatus();
-  }, [refresh, refreshHistogram, onRefreshStatus]);
-  // A finished rebuild has sessions the list was fetched without.
-  const wasRebuilding = useRef(rebuilding);
-  useEffect(() => {
-    if (wasRebuilding.current && !rebuilding) {
-      refresh();
-      refreshHistogram();
-    }
-    wasRebuilding.current = rebuilding;
-  }, [rebuilding, refresh, refreshHistogram]);
-  const rangeStart = Date.parse(
-    getDateISORange({ from: timeRange.rangeFrom, to: timeRange.rangeTo }).startDate
-  );
-  // Nothing has been fetched before the first request starts.
-  const isLoading = loading || (!response && !error);
+    restartEmptyCheck();
+  }, [refresh, refreshHistogram, onRefreshStatus, restartEmptyCheck]);
 
   const getNoItemsMessage = () => {
     if (isLoading) {
@@ -447,7 +486,8 @@ export function SessionsTab({
   /** Opens the session summaries settings, for users who manage sessions in every space. */
   onOpenSettings?: () => void;
 }) {
-  const { status, error, refresh, enable, enabling, enableError } = useSessionsStatus();
+  const { status, error, refresh, refreshIfIdle, enable, enabling, enableError } =
+    useSessionsStatus();
   // Sessions this cluster doesn't build can still be read from the remote clusters that do.
   const { clusters: remoteStatus, isLoading: isRemoteStatusLoading } =
     useRemoteClustersStatusState();
@@ -548,7 +588,7 @@ export function SessionsTab({
         serviceName={serviceName}
         source={source}
         status={status}
-        onRefreshStatus={refresh}
+        onRefreshStatus={refreshIfIdle}
       />
     </>
   );
