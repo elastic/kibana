@@ -24,8 +24,7 @@ export const ALERTS_INDEX = '.alerts-security.alerts-default';
 export const DEFAULT_ALERT_ANALYSIS_WORKFLOW_ID = 'system-security-alert-analysis';
 
 /**
- * AlertZero's own, Worker-only copy of the workflow. It has no `calledByWorker` input, reads no
- * space setting, and resolves its model through the `alertzero_template_models` feature.
+ * AlertZero's own copy of the workflow.
  * Mirrors ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID (@kbn/workflows/managed).
  */
 export const ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID = 'system-security-floor-alert-analysis';
@@ -52,7 +51,6 @@ export const parseWorkflowInputs = (raw: string | undefined): Record<string, unk
   return parsed as Record<string, unknown>;
 };
 
-/** True for the copy that AlertZero owns, which runs the Worker path only. */
 export const isFloorAlertAnalysisWorkflow = (workflowId: string): boolean =>
   workflowId === ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID;
 

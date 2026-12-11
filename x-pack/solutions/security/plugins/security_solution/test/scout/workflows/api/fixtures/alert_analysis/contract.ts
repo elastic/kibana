@@ -102,9 +102,8 @@ export const ORIGINAL_TARGET: ContractTarget = {
 };
 
 /**
- * The AlertZero-owned copy: Worker path only, no space settings, the `alertzero_efficient` tier.
- * It must match the original's `worker/*` results. `workflow-disabled` and `no-connector` test
- * settings that the copy does not have, so they are left out.
+ * The AlertZero-owned copy. It must match the original's `worker/*` results. `workflow-disabled`
+ * and `no-connector` test settings that the copy does not have, so they are left out.
  */
 export const ALERTZERO_FLOOR_TARGET: ContractTarget = {
   label: 'alertzero floor copy',

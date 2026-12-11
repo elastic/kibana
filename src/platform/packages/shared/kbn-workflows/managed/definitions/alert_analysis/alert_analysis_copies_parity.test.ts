@@ -35,7 +35,7 @@ interface AlertAnalysisCopy {
  */
 const ALERT_ANALYSIS_COPIES: AlertAnalysisCopy[] = [
   {
-    label: 'The AlertZero floor alert analysis copy',
+    label: 'The Alert Triage classification copy',
     getYaml: () => ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW.yaml,
     approvedRemoved: [
       'fetch_runtime_config',
@@ -66,6 +66,9 @@ const ALERT_ANALYSIS_COPIES: AlertAnalysisCopy[] = [
     approvedRewritten: [
       { name: 'set_runtime_config_variables', changedFields: ['with'] },
       { name: 'require_caller_alerts_nonempty', changedFields: ['condition'] },
+      { name: 'fail_empty_caller_alerts', changedFields: ['with'] },
+      { name: 'fail_duplicate_caller_alert_ids', changedFields: ['with'] },
+      { name: 'fail_multi_rule_caller_alerts', changedFields: ['with'] },
       { name: 'analysis_enabled', changedFields: ['condition'] },
       { name: 'classify_alert_batches', changedFields: ['foreach'] },
       { name: 'build_agent_message', changedFields: ['with'] },

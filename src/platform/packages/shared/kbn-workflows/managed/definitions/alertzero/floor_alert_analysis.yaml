@@ -1,5 +1,5 @@
 # =============================================================================
-# Floor Alert Analysis Workflow
+# Alert Triage Classification Workflow
 # =============================================================================
 #
 # Purpose:
@@ -10,8 +10,7 @@
 #   note on an alert it returned no verdict for, and closes alerts inline only when a caller
 #   turns auto-close on (the Alert Triage batch never does).
 #
-#   It started as a copy of the standalone Alert Analysis workflow, reduced to the
-#   Worker path. It reads no Security Solution setting: the model tier and thresholds are
+#   It reads no Security Solution setting: the model tier and thresholds are
 #   constants below.
 #
 # Batching:
@@ -279,9 +278,8 @@ settings:
 consts:
   workflow_version: "v0.0.4"
 
-  # Defaults that the standalone Alert Analysis workflow reads from the space's settings.
-  # This workflow has no settings: the Alert Triage worker never runs it with any other
-  # value, and a caller input overrides them where one exists.
+  # Run-wide defaults. The Alert Triage worker never runs this workflow with other values; a
+  # caller input overrides them where one exists.
   #
   # Model tier for every batch call. A saved model on `alertzero_template_models` still wins
   # (see the `connector-id-by-feature` list of runPrompt_step).
@@ -290,8 +288,8 @@ consts:
   # these only matter to a caller that turns auto-close on.
   auto_close_confidence_score_min_threshold: 0.85
   auto_close_confidence_score_max_threshold: 1
-  # Prefix of the tags the standalone workflow wrote. The Worker path writes none of them,
-  # so here it only names the tags build_tags_filter_expr and the auto-close tag would use.
+  # Prefix of the tags that build_tags_filter_expr and the auto-close tag name. This workflow
+  # writes none of the verdict tags.
   tag_prefix: "alert-analysis"
 
   # Tag suffix appended when an alert is auto-closed by this workflow
@@ -466,9 +464,8 @@ steps:
   # ---------------------------------------------------------------------------
   # Run-wide configuration
   # ---------------------------------------------------------------------------
-  # The same variables the standalone workflow fills from the space's settings, here filled
-  # from consts. Nothing is read from the space, so the workflow cannot be switched off or
-  # left without a model by a setting.
+  # Fills the run-wide variables from consts. Nothing is read from the space, so no setting can
+  # switch the workflow off or leave it without a model.
   - name: set_runtime_config_variables
     type: data.set
     with:
@@ -583,7 +580,7 @@ steps:
         type: workflow.fail
         with:
           message: >-
-            Alert Analysis Worker path requires a non-empty alerts input;
+            Alert Triage classification requires a non-empty alerts input;
             inputs.alerts was missing or empty.
 
   # Duplicate _id entries would be analyzed/written multiple times while the model only
@@ -604,7 +601,7 @@ steps:
         type: workflow.fail
         with:
           message: >-
-            Alert Analysis Worker path requires unique alert _id values;
+            Alert Triage classification requires unique alert _id values;
             inputs.alerts contained duplicate ids.
 
   # All enrichment (prevalence, noise, close history, rule metadata, AI prompt) anchors on
@@ -624,7 +621,7 @@ steps:
         type: workflow.fail
         with:
           message: >-
-            Alert Analysis Worker path requires all alerts to belong to a single rule;
+            Alert Triage classification requires all alerts to belong to a single rule;
             inputs.alerts contained alerts from multiple rule UUIDs.
 
   # ---------------------------------------------------------------------------

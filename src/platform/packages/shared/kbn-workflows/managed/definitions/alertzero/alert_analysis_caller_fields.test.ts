@@ -55,11 +55,11 @@ describe('ALERT_ANALYSIS_FIELDS', () => {
   const read = readFields();
 
   // A broken scan finds nothing and would pass the subset check below.
-  it('finds the prompt fields known today in the floor alert analysis workflow', () => {
+  it('finds the prompt fields known today in the Alert Triage classification workflow', () => {
     expect(read.size).toBeGreaterThanOrEqual(40);
   });
 
-  it('lists every field the floor alert analysis workflow reads off a caller alert', () => {
+  it('lists every field the Alert Triage classification workflow reads off a caller alert', () => {
     const missing = [...read].filter(
       (path) => !(ALERT_ANALYSIS_FIELDS as readonly string[]).includes(path)
     );

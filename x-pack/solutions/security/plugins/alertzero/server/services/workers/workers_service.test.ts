@@ -1129,7 +1129,7 @@ describe('WorkersService', () => {
       return { service };
     };
 
-    // Triage classifies with AlertZero's own floor alert analysis workflow, so the standalone
+    // Triage classifies with its own classification workflow, so the standalone
     // Alert Analysis workflow is not a prerequisite: enabling the Worker does not look at it.
     it.each([
       ['disabled', { enabled: false }],

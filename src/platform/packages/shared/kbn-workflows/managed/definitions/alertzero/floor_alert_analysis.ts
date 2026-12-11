@@ -17,12 +17,11 @@ import { readManagedWorkflowYaml } from '../read_managed_workflow_yaml';
 export const ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID = 'system-security-floor-alert-analysis';
 
 /**
- * The classification step of the Alert Triage sweep: the Worker-only reduction of the standalone
- * Alert Analysis workflow. Installed once globally and called by the batch through
- * `workflow.execute`. It reads no Security Solution setting.
+ * The classification step of the Alert Triage sweep. Installed once globally and called by the
+ * batch through `workflow.execute`.
  *
  * Not billable, like the original: the metering service records every execution, child runs
- * included, with `is_billable` from the workflow's own flag, so this meters as it does today.
+ * included, with `is_billable` from the workflow's own flag.
  */
 export const ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW = {
   billable: false,

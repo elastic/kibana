@@ -2,7 +2,7 @@ version: "1"
 name: Alert Triage batch
 description: >
   Triages one batch of alerts of a single detection rule for the Alert Triage sweep. Classifies
-  every alert with the AlertZero floor alert analysis workflow, writes each verdict as an alert tag and
+  every alert with the Alert Triage classification workflow, writes each verdict as an alert tag and
   note, and groups the confident false positives into closure proposals: each joins the open
   proposal of its pattern or starts a new one with its own Investigation and review. The alerts in
   no proposal go into the Investigation of the first proposal, or into one of their own, closed,
@@ -157,13 +157,13 @@ steps:
       failure_conversation_count: 0
 
   # ---------------------------------------------------------------------------
-  # 4. Run the floor alert analysis sub-workflow (AlertZero's own, Worker-only copy).
+  # 4. Run the Alert Triage classification sub-workflow.
   #
   #    autoCloseEnabled: false — the Worker owns the close decision (R11: every
   #    close is a Proposal, so the sub-workflow must not close inline).
   #
-  #    The sub-workflow classifies and returns the verdicts. It writes no tag or note on the
-  #    alerts; this Worker does (add_verdict_notes), so each alert gets one note.
+  #    The sub-workflow classifies and returns the verdicts. It writes no verdict tag or note;
+  #    this Worker does (add_verdict_notes), so each alert gets one verdict note.
   #
   #    connectorIdByFeature: alertzero_efficient — the Efficient tier, not Balanced. Each
   #    verdict drives a tag, a note, and potentially a HITL proposal, and the batch runs on
@@ -529,7 +529,7 @@ steps:
   # kibana.SetAlertTags rejects a tag present in both lists ("Duplicate tags ... were found"),
   # so the tag being added is never in tags_to_remove. Removing and adding in one call also
   # means a failed call leaves an alert with its previous verdict tag, never with none.
-  # An alert id sits in exactly one class: the floor alert analysis workflow rejects duplicate
+  # An alert id sits in exactly one class: the classification workflow rejects duplicate
   # alert ids before batching and returns one verdict per id. Were an id in two classes, the
   # last class written would win.
   #
@@ -1379,8 +1379,8 @@ steps:
 
   # ---------------------------------------------------------------------------
   # 9. Write a verdict note to each alert referencing the Investigation (R4, R13).
-  #    Always written — never gated on autonomy level. The only verdict note on the
-  #    Worker path: the floor alert analysis workflow writes no note on the alerts.
+  #    Always written — never gated on autonomy level. The only verdict note: the
+  #    classification workflow writes only an error note, on an alert it returned no verdict for.
   #
   #    The notes API takes one note per call and each call takes about a second (the write
   #    waits for the next index refresh), so a serial loop costs about a second per alert.

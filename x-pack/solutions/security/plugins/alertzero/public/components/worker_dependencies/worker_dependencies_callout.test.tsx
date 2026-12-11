@@ -530,7 +530,7 @@ describe('WorkerDependenciesCallout', () => {
     expect(screen.queryByTestId('alertZeroWorkerDependency-threatEnrich')).toBeNull();
   });
 
-  // The Worker classifies with its own floor alert analysis workflow and reads no Alert Analysis
+  // The Worker classifies with its own classification workflow and reads no Alert Analysis
   // setting, so the standalone feature being off, or its workflow disabled, must not block it.
   it('does not check the standalone Alert Analysis feature for the Alert Triage worker', async () => {
     const { core, renderCallouts } = setup();

@@ -3,8 +3,8 @@ name: Alert Triage
 description: >
   AlertZero Worker that triages alerts on a schedule. Each sweep checks that Task Manager has room,
   plans a fair, budgeted batch of waiting alerts per detection rule, claims them, and starts one
-  batch workflow per rule. The batch classifies the alerts with the AlertZero floor alert
-  analysis workflow, writes each verdict as an alert tag and note, and, gated by the Worker's autonomy
+  batch workflow per rule. The batch classifies the alerts with the Alert Triage
+  classification workflow, writes each verdict as an alert tag and note, and, gated by the Worker's autonomy
   level, proposes closing the confident false positives through a separate review workflow.
   The sweep only plans and starts batches, so it finishes in seconds and never waits for a human.
 enabled: false
@@ -90,16 +90,13 @@ consts:
 steps:
   # ---------------------------------------------------------------------------
   # 0. The tag prefix of the standalone Alert Analysis. An alert that carries it was analysed
-  #    outside this Worker and is left alone. A space can set its own prefix, and until the
-  #    standalone feature is removed it can still tag alerts with it, so the sweep takes the
-  #    prefix from the same route the standalone feature reads. A temporary bridge: the step
-  #    deletes with the `analysis_tag_prefix` input of the planner steps once the feature is gone.
+  #    outside this Worker and is left alone. A space can set its own prefix, so the sweep
+  #    reads it from the route the standalone feature reads.
   #
-  #    Fails open. Any failure (the route is removed, the caller lacks the privilege, a bad
-  #    request) leaves the output null, and the planner steps fall back to the default prefix.
-  #    Once the route is gone this retries twice, 5 seconds apart, and logs a step failure on every
-  #    sweep. It only takes the prefix and ignores whether the standalone feature is turned on, so
-  #    it never stops a sweep.
+  #    Fails open. Any failure (route removed, missing privilege, bad request) leaves the output
+  #    null and the planner steps fall back to the default prefix, and the failed read shows as
+  #    a failed step. Only the prefix is read, never whether the standalone feature is on, so
+  #    this never stops a sweep.
   #    `elastic-api-version` is the route's ALERT_ANALYSIS_WORKFLOW_API_VERSION
   #    (security_solution `common/workflows/alert_analysis_workflow.ts`).
   # ---------------------------------------------------------------------------

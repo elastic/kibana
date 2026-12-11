@@ -142,8 +142,8 @@ describe('Alert Triage batch workflow', () => {
     });
   });
 
-  describe('floor alert analysis contract (batch → floor alert analysis)', () => {
-    it('passes only inputs the floor alert analysis workflow declares', () => {
+  describe('classification contract (batch → Alert Triage classification)', () => {
+    it('passes only inputs the classification workflow declares', () => {
       const declared = Object.keys(manualInputs(analysis)?.properties ?? {});
       const passed = Object.keys(
         (stepByName('classify_alerts').with?.inputs as Record<string, unknown>) ?? {}
@@ -173,7 +173,7 @@ describe('Alert Triage batch workflow', () => {
       expect(manualInputs(analysis)?.properties).not.toHaveProperty('calledByWorker');
     });
 
-    it('supplies every input the floor alert analysis workflow requires', () => {
+    it('supplies every input the classification workflow requires', () => {
       const passed = Object.keys(stepByName('classify_alerts').with?.inputs as object);
       expect(manualInputs(analysis)?.required).toEqual(['alerts']);
       expect((manualInputs(analysis)?.required ?? []).filter((i) => !passed.includes(i))).toEqual(
