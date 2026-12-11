@@ -420,7 +420,6 @@
     "box.getHubItems",
     "box.listFolderContent",
     "box.listHubs",
-    "box.listRecentItems",
     "box.listTools",
     "box.searchByMetadata",
     "box.searchFilesKeyword",
@@ -1944,11 +1943,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "9b4bcd6a7f21ddfee9ad94cad95864fcfa8db8d1ed851af6c83a9a04da452544"
+      "sha256": "ba594f70c171446899fa685d8ea984d2d5b8d9c6f585ecb174172e39c32bb417"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "5c239ab939b54473c0c97016f56419858b5d689f5f25a836db6d37e920e06dda"
+      "sha256": "f9c0abd08fa1da0d9c45e486174a77aaec18bd4751f8beac90926d0a5a2fc34d"
     }
   }
 }

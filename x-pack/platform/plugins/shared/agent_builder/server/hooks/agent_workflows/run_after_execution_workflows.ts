@@ -89,8 +89,8 @@ export const runAfterExecutionWorkflows = async ({
     return;
   }
 
-  const { spaces, uiSettings, savedObjects } = getInternalServices();
-  const spaceId = getCurrentSpaceId({ request: context.request, spaces });
+  const { uiSettings, savedObjects } = getInternalServices();
+  const spaceId = getCurrentSpaceId({ request: context.request });
 
   const run = async (request: KibanaRequest): Promise<void> => {
     const soClient = savedObjects.getScopedClient(request);

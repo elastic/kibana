@@ -20,7 +20,6 @@ import type {
   PluginInitializerContext,
 } from '@kbn/core/server';
 import type { CoreSecurityDelegateServiceAccounts } from '@kbn/core-security-server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type {
   EncryptedSavedObjectsPluginSetup,
   EncryptedSavedObjectsPluginStart,
@@ -379,7 +378,7 @@ export class SecurityPlugin implements Plugin<
       http: core.http,
       status: core.status,
       isServerless: this.initializerContext.env.packageInfo.buildFlavor === 'serverless',
-      getSpaceId: (request) => spaces?.spacesService.getSpaceId(request),
+      getSpaceId: (request) => request.spaceId,
       getSID: (request) => this.getSession().getSID(request),
       getCurrentUser,
       getFakeRequestPrincipal: (request) =>
@@ -486,7 +485,7 @@ export class SecurityPlugin implements Plugin<
       getUserProfileService: this.getUserProfileService,
       getServiceAccountsService: this.getServiceAccountsService,
       getOlsService: this.getOlsService,
-      getSpaceId: (request) => spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+      getSpaceId: (request) => request.spaceId,
       serverlessProjectId: cloud?.serverless?.projectId,
       serverlessProjectType: cloud?.serverless?.projectType,
       analyticsService: this.analyticsService.setup({ analytics: core.analytics }),
@@ -615,7 +614,7 @@ export class SecurityPlugin implements Plugin<
       getCurrentUserProfileId: (request) =>
         this.getUserProfileService().getCurrentProfileId({ request }),
       getUserProfiles: (uids) => this.getUserProfileService().bulkGet({ uids }),
-      getSpaceId: (request) => spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+      getSpaceId: (request) => request.spaceId,
       workloadTypes: this.getWorkloadTypes(),
     });
 

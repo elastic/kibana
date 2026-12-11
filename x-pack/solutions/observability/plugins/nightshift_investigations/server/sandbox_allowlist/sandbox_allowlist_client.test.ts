@@ -11,7 +11,6 @@ import {
   savedObjectsClientMock,
   savedObjectsServiceMock,
 } from '@kbn/core/server/mocks';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import {
   NIGHTSHIFT_SANDBOX_ALLOWLIST_SO_ID,
   NIGHTSHIFT_SANDBOX_ALLOWLIST_SO_TYPE,
@@ -56,21 +55,16 @@ const setup = ({
     attributes,
   }));
 
-  const spaces = {
-    spacesService: { getSpaceId: jest.fn(() => 'space-a') },
-  } as unknown as SpacesPluginStart;
-
   const client = createSandboxAllowlistClient({
     getDeps: () => ({
       savedObjects: withSavedObjects ? savedObjects : undefined,
-      spaces,
     }),
   });
   return {
     client,
     savedObjects,
     soClient,
-    request: httpServerMock.createKibanaRequest(),
+    request: httpServerMock.createKibanaRequest({ spaceId: 'space-a' }),
   };
 };
 
@@ -183,23 +177,17 @@ describe('createSandboxAllowlistClient', () => {
       return scoped;
     });
 
-    let activeSpace = 'space-a';
-    const spaces = {
-      spacesService: { getSpaceId: jest.fn(() => activeSpace) },
-    } as unknown as SpacesPluginStart;
     const client = createSandboxAllowlistClient({
-      getDeps: () => ({ savedObjects, spaces }),
+      getDeps: () => ({ savedObjects }),
     });
-    const req = httpServerMock.createKibanaRequest();
+    const spaceA = httpServerMock.createKibanaRequest({ spaceId: 'space-a' });
+    const spaceB = httpServerMock.createKibanaRequest({ spaceId: 'space-b' });
 
-    await client.replace(req, { hosts: ['api.github.com'] });
-    activeSpace = 'space-b';
-    await client.replace(req, { hosts: ['pypi.org GET /simple/'] });
+    await client.replace(spaceA, { hosts: ['api.github.com'] });
+    await client.replace(spaceB, { hosts: ['pypi.org GET /simple/'] });
 
-    activeSpace = 'space-a';
-    await expect(client.getHostsForCommand(req)).resolves.toEqual(['api.github.com']);
-    activeSpace = 'space-b';
-    await expect(client.getHostsForCommand(req)).resolves.toEqual([
+    await expect(client.getHostsForCommand(spaceA)).resolves.toEqual(['api.github.com']);
+    await expect(client.getHostsForCommand(spaceB)).resolves.toEqual([
       'allow * pypi.org GET /simple/',
     ]);
   });

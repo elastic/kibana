@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { DEFAULT_ALERT_ANALYSIS_WORKFLOW_ID, parseWorkflowInputs } from './constants';
+import {
+  ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID,
+  DEFAULT_ALERT_ANALYSIS_WORKFLOW_ID,
+  parseWorkflowInputs,
+  workerFlagInputs,
+} from './constants';
 
 describe('parseWorkflowInputs', () => {
   it('returns no inputs when the variable is not set', () => {
@@ -25,5 +30,17 @@ describe('parseWorkflowInputs', () => {
 describe('default workflow id', () => {
   it('is the managed alert analysis workflow', () => {
     expect(DEFAULT_ALERT_ANALYSIS_WORKFLOW_ID).toBe('system-security-alert-analysis');
+  });
+});
+
+// The copy declares no `calledByWorker` input and rejects an undeclared one, so sending it to the
+// copy fails every run. The original still needs it to take the Worker path.
+describe('workerFlagInputs', () => {
+  it('marks a run of the original as the Worker path', () => {
+    expect(workerFlagInputs(DEFAULT_ALERT_ANALYSIS_WORKFLOW_ID)).toEqual({ calledByWorker: true });
+  });
+
+  it('sends nothing to the AlertZero copy', () => {
+    expect(workerFlagInputs(ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID)).toEqual({});
   });
 });
