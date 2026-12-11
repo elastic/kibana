@@ -27,6 +27,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
   selectedHost: null as string | null,
 });
 
+// CodeEditor defaults to a fixed 21px line height, which is 1.5x the default 14px font size.
+// Keeping that ratio preserves the default appearance while letting the line height scale.
+const LINE_HEIGHT_RATIO = 1.5;
+
+/** Derives the editor line height from the font size so text scales without clipping or gaps. */
+export const getLineHeight = (fontSize: number): number => Math.round(fontSize * LINE_HEIGHT_RATIO);
+
 export interface DevToolsSettings {
   fontSize: number;
   wrapMode: boolean;

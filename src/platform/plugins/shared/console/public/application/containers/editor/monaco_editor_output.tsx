@@ -42,6 +42,7 @@ import {
 } from '../../contexts';
 import { applyResponseFilter, isFilterableStatusCode } from '../../lib/apply_response_filter';
 import { copyTextToClipboard } from '../../lib/copy_text_to_clipboard';
+import { getLineHeight } from '../../../services';
 import { MonacoEditorOutputActionsProvider } from './monaco_editor_output_actions_provider';
 import { useResizeCheckerUtils } from './hooks';
 import { useActionStyles, useHighlightedLinesClassName } from './styles';
@@ -291,6 +292,7 @@ export const MonacoEditorOutput: FunctionComponent = () => {
         options={{
           readOnly: true,
           fontSize: readOnlySettings.fontSize,
+          lineHeight: getLineHeight(readOnlySettings.fontSize),
           wordWrap: readOnlySettings.wrapMode === true ? 'on' : 'off',
           automaticLayout: true,
         }}
