@@ -8,12 +8,22 @@
 import { i18n } from '@kbn/i18n';
 import type { LeaderboardUnrankedReason } from '@kbn/evals-common';
 
+export const RANKINGS_TAB = i18n.translate('xpack.evals.leaderboard.rankingsTab', {
+  defaultMessage: 'Rankings',
+});
+
+export const METHODOLOGY_TAB = i18n.translate('xpack.evals.leaderboard.methodologyTab', {
+  defaultMessage: 'How it works',
+});
+
+// Filters
+
 export const SUITES_LABEL = i18n.translate('xpack.evals.leaderboard.suitesLabel', {
   defaultMessage: 'Suites',
 });
 
 export const SUITES_PLACEHOLDER = i18n.translate('xpack.evals.leaderboard.suitesPlaceholder', {
-  defaultMessage: 'Select one suite, or several for a combined leaderboard',
+  defaultMessage: 'Select one suite, or several to rank models across all of them',
 });
 
 export const TIME_RANGE_LABEL = i18n.translate('xpack.evals.leaderboard.timeRangeLabel', {
@@ -26,38 +36,98 @@ export const getLastDaysOption = (days: number) =>
     values: { days },
   });
 
+export const ADVANCED_BUTTON = i18n.translate('xpack.evals.leaderboard.advancedButton', {
+  defaultMessage: 'Advanced',
+});
+
 export const BRANCH_LABEL = i18n.translate('xpack.evals.leaderboard.branchLabel', {
   defaultMessage: 'Branch',
 });
 
 export const BRANCH_HELP = i18n.translate('xpack.evals.leaderboard.branchHelp', {
-  defaultMessage: 'Leave empty for every branch',
+  defaultMessage: 'Only count runs of this branch. Leave empty for every branch.',
+});
+
+export const RUNS_LABEL = i18n.translate('xpack.evals.leaderboard.runsLabel', {
+  defaultMessage: 'Runs to include',
+});
+
+export const RUNS_HELP = i18n.translate('xpack.evals.leaderboard.runsHelp', {
+  defaultMessage: 'Use only the latest runs of each example to leave out older code versions.',
+});
+
+export const ALL_RUNS_OPTION = i18n.translate('xpack.evals.leaderboard.allRunsOption', {
+  defaultMessage: 'Every run in the time range',
+});
+
+export const getLatestRunsOption = (runs: number) =>
+  i18n.translate('xpack.evals.leaderboard.latestRunsOption', {
+    defaultMessage: 'Latest {runs, plural, one {run} other {# runs}} of each example',
+    values: { runs },
+  });
+
+export const MIN_COVERAGE_LABEL = i18n.translate('xpack.evals.leaderboard.minCoverageLabel', {
+  defaultMessage: 'Minimum coverage',
+});
+
+export const MIN_COVERAGE_HELP = i18n.translate('xpack.evals.leaderboard.minCoverageHelp', {
+  defaultMessage: 'Models that ran less of the test set than this are not ranked.',
 });
 
 export const CI_ONLY_LABEL = i18n.translate('xpack.evals.leaderboard.ciOnlyLabel', {
   defaultMessage: 'CI runs only',
 });
 
-export const LATEST_RUNS_LABEL = i18n.translate('xpack.evals.leaderboard.latestRunsLabel', {
-  defaultMessage: 'Latest runs per example',
+export const CI_ONLY_HELP = i18n.translate('xpack.evals.leaderboard.ciOnlyHelp', {
+  defaultMessage: 'Ignore runs started from a laptop, which can include local changes or settings.',
 });
 
-export const LATEST_RUNS_HELP = i18n.translate('xpack.evals.leaderboard.latestRunsHelp', {
-  defaultMessage: 'Older runs of an example are ignored',
+// Verdict
+
+export const getVerdictTitle = (suites: string) =>
+  i18n.translate('xpack.evals.leaderboard.verdictTitle', {
+    defaultMessage: 'Best on {suites}',
+    values: { suites },
+  });
+
+export const getTopTierSingle = (model: string) =>
+  i18n.translate('xpack.evals.leaderboard.topTierSingle', {
+    defaultMessage: '{model} is clearly ahead of the other models.',
+    values: { model },
+  });
+
+export const getTopTierMany = (models: string) =>
+  i18n.translate('xpack.evals.leaderboard.topTierMany', {
+    defaultMessage: '{models} are the top tier. The data cannot reliably tell them apart.',
+    values: { models },
+  });
+
+export const getNextTier = (models: string) =>
+  i18n.translate('xpack.evals.leaderboard.nextTier', {
+    defaultMessage: 'Next: {models}.',
+    values: { models },
+  });
+
+export const getNotEnoughData = (count: number, models: string) =>
+  i18n.translate('xpack.evals.leaderboard.notEnoughData', {
+    defaultMessage:
+      '{count, plural, one {# model} other {# models}} ran too little of the test set to rank: {models}.',
+    values: { count, models },
+  });
+
+export const LIST_SEPARATOR = i18n.translate('xpack.evals.leaderboard.listSeparator', {
+  defaultMessage: ', ',
 });
 
-export const MIN_COVERAGE_LABEL = i18n.translate('xpack.evals.leaderboard.minCoverageLabel', {
-  defaultMessage: 'Minimum coverage',
+export const LIST_LAST_SEPARATOR = i18n.translate('xpack.evals.leaderboard.listLastSeparator', {
+  defaultMessage: ' and ',
 });
 
-export const METHOD_TITLE = i18n.translate('xpack.evals.leaderboard.methodTitle', {
-  defaultMessage: 'How models are ranked',
+export const LEARN_HOW = i18n.translate('xpack.evals.leaderboard.learnHow', {
+  defaultMessage: 'How is this calculated?',
 });
 
-export const METHOD_BODY = i18n.translate('xpack.evals.leaderboard.methodBody', {
-  defaultMessage:
-    'Each example counts once per model, as the mean of its latest runs, so running a model more often does not raise its score. Models are compared only on the examples they all ran. The score is the mean win rate: for each dataset and evaluator, the share of the other models a model beats, averaged over a suite and then over suites. Intervals are 95% bootstrap intervals over examples; models whose rank intervals overlap are not reliably different.',
-});
+// Empty and error states
 
 export const NO_SUITES_TITLE = i18n.translate('xpack.evals.leaderboard.noSuitesTitle', {
   defaultMessage: 'Select suites to rank models',
@@ -91,61 +161,120 @@ export const TOO_FEW_RANKED_TITLE = i18n.translate('xpack.evals.leaderboard.tooF
 
 export const TOO_FEW_RANKED_BODY = i18n.translate('xpack.evals.leaderboard.tooFewRankedBody', {
   defaultMessage:
-    'At least two models need to meet the minimum coverage. Lower the minimum coverage or widen the time range.',
+    'At least two models need to have run most of the test set. Widen the time range, or lower the minimum coverage under Advanced.',
 });
 
-export const COLUMN_RANK = i18n.translate('xpack.evals.leaderboard.columns.rank', {
-  defaultMessage: 'Rank',
+// Scorecard
+
+export const SCORECARD_CAPTION = i18n.translate('xpack.evals.leaderboard.scorecardCaption', {
+  defaultMessage: 'Model scorecard',
 });
 
-export const COLUMN_RANK_TOOLTIP = i18n.translate('xpack.evals.leaderboard.columns.rankTooltip', {
-  defaultMessage: 'Point rank, with the 95% bootstrap rank interval in brackets',
+export const BREAKDOWN_LABEL = i18n.translate('xpack.evals.leaderboard.breakdownLabel', {
+  defaultMessage: 'Columns',
 });
+
+export const BREAKDOWN_BY_SUITE = i18n.translate('xpack.evals.leaderboard.breakdownBySuite', {
+  defaultMessage: 'One column per suite',
+});
+
+export const getBreakdownBySuiteEvaluators = (suiteId: string) =>
+  i18n.translate('xpack.evals.leaderboard.breakdownSuiteEvaluators', {
+    defaultMessage: 'Evaluators of {suiteId}',
+    values: { suiteId },
+  });
+
+export const COLUMN_TIER = i18n.translate('xpack.evals.leaderboard.columns.tier', {
+  defaultMessage: 'Tier',
+});
+
+export const COLUMN_TIER_TOOLTIP = i18n.translate('xpack.evals.leaderboard.columns.tierTooltip', {
+  defaultMessage:
+    'Models in the same tier perform too similarly to call a winner. A model only drops to the next tier when the data clearly shows it is worse.',
+});
+
+export const getTierBadge = (tier: number) =>
+  i18n.translate('xpack.evals.leaderboard.tierBadge', {
+    defaultMessage: 'Tier {tier}',
+    values: { tier },
+  });
+
+export const NOT_ENOUGH_DATA_BADGE = i18n.translate('xpack.evals.leaderboard.notEnoughDataBadge', {
+  defaultMessage: 'Not enough data',
+});
+
+export const getNotEnoughDataTooltip = (coverage: string) =>
+  i18n.translate('xpack.evals.leaderboard.notEnoughDataTooltip', {
+    defaultMessage:
+      'Ran {coverage} of the test set, below the minimum coverage, so it is not ranked. Its scores are over the examples it ran and are not comparable with the ranked models.',
+    values: { coverage },
+  });
 
 export const COLUMN_MODEL = i18n.translate('xpack.evals.leaderboard.columns.model', {
   defaultMessage: 'Model',
 });
 
-export const COLUMN_SCORE = i18n.translate('xpack.evals.leaderboard.columns.score', {
-  defaultMessage: 'Mean win rate',
-});
-
-export const COLUMN_COVERAGE = i18n.translate('xpack.evals.leaderboard.columns.coverage', {
-  defaultMessage: 'Coverage',
-});
-
-export const COLUMN_RUNS = i18n.translate('xpack.evals.leaderboard.columns.runs', {
-  defaultMessage: 'Runs',
-});
-
-export const getRunsTooltip = (partialRuns: number, scoreCount: number) =>
-  i18n.translate('xpack.evals.leaderboard.columns.runsTooltip', {
-    defaultMessage:
-      '{partialRuns} partial {partialRuns, plural, one {run} other {runs}}, {scoreCount} scores. Shown for information only; it does not affect the ranking.',
-    values: { partialRuns, scoreCount },
+export const getModelDetails = (runs: number, coverage: string) =>
+  i18n.translate('xpack.evals.leaderboard.modelDetails', {
+    defaultMessage: '{runs, plural, one {# run} other {# runs}} · {coverage} of test set',
+    values: { runs, coverage },
   });
 
-export const getPartialRuns = (partialRuns: number) =>
-  i18n.translate('xpack.evals.leaderboard.partialRuns', {
-    defaultMessage: '{partialRuns} partial',
+export const getModelDetailsTooltip = (partialRuns: number) =>
+  i18n.translate('xpack.evals.leaderboard.modelDetailsTooltip', {
+    defaultMessage:
+      '{partialRuns, plural, =0 {All runs covered the full suite.} one {# run covered only part of the suite.} other {# runs covered only part of the suite.}} The number of runs does not affect the ranking: each example counts once per model.',
     values: { partialRuns },
   });
 
-export const PROVISIONAL_BADGE = i18n.translate('xpack.evals.leaderboard.provisionalBadge', {
-  defaultMessage: 'Provisional',
+export const COLUMN_OVERALL = i18n.translate('xpack.evals.leaderboard.columns.overall', {
+  defaultMessage: 'Overall',
 });
 
-export const PROVISIONAL_TOOLTIP = i18n.translate('xpack.evals.leaderboard.provisionalTooltip', {
-  defaultMessage:
-    'Below the minimum coverage, so not ranked. Slice means are over its own examples.',
+export const COLUMN_OVERALL_TOOLTIP = i18n.translate(
+  'xpack.evals.leaderboard.columns.overallTooltip',
+  {
+    defaultMessage:
+      'How often this model beats the other ranked models, averaged over every evaluator. 100% means it was best on every evaluator; 50% is the middle of the pack.',
+  }
+);
+
+export const getEvaluatorTooltip = (evaluator: string, datasets: number, lowerIsBetter: boolean) =>
+  i18n.translate('xpack.evals.leaderboard.columns.evaluatorTooltip', {
+    defaultMessage:
+      '{evaluator}: average score{datasets, plural, one {} other { over # datasets}}. {lowerIsBetter, select, true {Lower is better.} other {Higher is better.}} The darkest cell is the best ranked model.',
+    values: { evaluator, datasets, lowerIsBetter: String(lowerIsBetter) },
+  });
+
+export const getSuiteColumnTooltip = (suiteId: string) =>
+  i18n.translate('xpack.evals.leaderboard.columns.suiteTooltip', {
+    defaultMessage:
+      'How often this model beats the others on {suiteId}. Pick this suite under Columns to see its evaluators.',
+    values: { suiteId },
+  });
+
+export const getCellTooltip = (examples: number) =>
+  i18n.translate('xpack.evals.leaderboard.cellTooltip', {
+    defaultMessage: 'Over {examples} examples',
+    values: { examples },
+  });
+
+// Data details
+
+export const DATA_DETAILS_TITLE = i18n.translate('xpack.evals.leaderboard.dataDetailsTitle', {
+  defaultMessage: 'Data details',
 });
 
-export const EXPAND_ROW = i18n.translate('xpack.evals.leaderboard.expandRow', {
-  defaultMessage: 'Show evaluator scores',
-});
+export const DATA_DETAILS_DESCRIPTION = i18n.translate(
+  'xpack.evals.leaderboard.dataDetailsDescription',
+  {
+    defaultMessage:
+      'Every dataset and evaluator in the selected suites, whether it counts towards the ranking, and which judge graded it.',
+  }
+);
 
-export const COLLAPSE_ROW = i18n.translate('xpack.evals.leaderboard.collapseRow', {
-  defaultMessage: 'Hide evaluator scores',
+export const COLUMN_SUITE = i18n.translate('xpack.evals.leaderboard.columns.suite', {
+  defaultMessage: 'Suite',
 });
 
 export const COLUMN_DATASET = i18n.translate('xpack.evals.leaderboard.columns.dataset', {
@@ -156,25 +285,13 @@ export const COLUMN_EVALUATOR = i18n.translate('xpack.evals.leaderboard.columns.
   defaultMessage: 'Evaluator',
 });
 
-export const COLUMN_SUITE = i18n.translate('xpack.evals.leaderboard.columns.suite', {
-  defaultMessage: 'Suite',
-});
-
-export const COLUMN_MEAN = i18n.translate('xpack.evals.leaderboard.columns.mean', {
-  defaultMessage: 'Mean',
-});
-
-export const COLUMN_EXAMPLES = i18n.translate('xpack.evals.leaderboard.columns.examples', {
-  defaultMessage: 'Examples',
-});
-
 export const COLUMN_SHARED_EXAMPLES = i18n.translate(
   'xpack.evals.leaderboard.columns.sharedExamples',
-  { defaultMessage: 'Shared examples' }
+  { defaultMessage: 'Examples every ranked model ran' }
 );
 
 export const COLUMN_STATUS = i18n.translate('xpack.evals.leaderboard.columns.status', {
-  defaultMessage: 'Counts towards score',
+  defaultMessage: 'Counts towards ranking',
 });
 
 export const COLUMN_JUDGES = i18n.translate('xpack.evals.leaderboard.columns.judges', {
@@ -182,8 +299,7 @@ export const COLUMN_JUDGES = i18n.translate('xpack.evals.leaderboard.columns.jud
 });
 
 export const MIXED_JUDGES_TOOLTIP = i18n.translate('xpack.evals.leaderboard.mixedJudgesTooltip', {
-  defaultMessage:
-    'Graded by more than one judge model, so scores are less comparable. Filter by judge to fix this.',
+  defaultMessage: 'Graded by more than one judge model, so scores are less comparable.',
 });
 
 export const RANKED_YES = i18n.translate('xpack.evals.leaderboard.rankedYes', {
@@ -192,30 +308,14 @@ export const RANKED_YES = i18n.translate('xpack.evals.leaderboard.rankedYes', {
 
 const UNRANKED_REASONS: Record<LeaderboardUnrankedReason, string> = {
   neutral: i18n.translate('xpack.evals.leaderboard.unranked.neutral', {
-    defaultMessage: 'No, neutral evaluator',
+    defaultMessage: 'No: neither higher nor lower is better',
   }),
   unbounded: i18n.translate('xpack.evals.leaderboard.unranked.unbounded', {
-    defaultMessage: 'No, scores outside 0–1',
+    defaultMessage: 'No: a measurement such as tokens or latency',
   }),
   no_shared_examples: i18n.translate('xpack.evals.leaderboard.unranked.noSharedExamples', {
-    defaultMessage: 'No, no shared examples',
+    defaultMessage: 'No: not every ranked model ran it',
   }),
 };
 
 export const getUnrankedReason = (reason: LeaderboardUnrankedReason) => UNRANKED_REASONS[reason];
-
-export const HEAD_TO_HEAD_TITLE = i18n.translate('xpack.evals.leaderboard.headToHeadTitle', {
-  defaultMessage: 'Head to head',
-});
-
-export const HEAD_TO_HEAD_DESCRIPTION = i18n.translate(
-  'xpack.evals.leaderboard.headToHeadDescription',
-  {
-    defaultMessage:
-      'Share of ranked slices where the row model beats the column model; ties count half.',
-  }
-);
-
-export const SLICES_TITLE = i18n.translate('xpack.evals.leaderboard.slicesTitle', {
-  defaultMessage: 'Datasets and evaluators',
-});

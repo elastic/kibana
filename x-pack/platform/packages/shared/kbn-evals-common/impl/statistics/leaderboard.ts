@@ -8,6 +8,8 @@
 import { mean } from '@elastic/statistics';
 import type { Direction } from '../schemas/common_attributes.gen';
 import type {
+  LeaderboardEvaluator,
+  LeaderboardEvaluatorScore,
   LeaderboardHeadToHead,
   LeaderboardModel,
   LeaderboardSlice,
@@ -36,7 +38,8 @@ export interface LeaderboardSliceMetadata {
 }
 
 export interface LeaderboardOptions {
-  latestRunsPerExample: number;
+  /** Only average a model's most recent runs of an example; every run counts when unset. */
+  latestRunsPerExample?: number;
   minCoverage: number;
   bootstrapSamples: number;
   seed?: number;
@@ -45,11 +48,14 @@ export interface LeaderboardOptions {
 export interface LeaderboardResult {
   models: LeaderboardModel[];
   slices: LeaderboardSlice[];
+  evaluators: LeaderboardEvaluator[];
   headToHead: LeaderboardHeadToHead[];
 }
 
 export const DEFAULT_LEADERBOARD_BOOTSTRAP_SAMPLES = 500;
 const DEFAULT_SEED = 0x5eed;
+/** How often a tier's top model must beat another model for that model to drop a tier. */
+const TIER_SEPARATION_PROBABILITY = 0.95;
 const INTERVAL_LOWER = 0.025;
 const INTERVAL_UPPER = 0.975;
 
@@ -67,6 +73,7 @@ interface Slice {
 interface RankedSlice {
   sliceId: string;
   suiteId: string;
+  evaluatorName: string;
   poolKey: string;
   direction: Direction;
   exampleIds: string[];
@@ -120,13 +127,13 @@ const interval = (values: number[]): [number, number] | undefined => {
 };
 
 /**
- * Collapses runs into one score per (slice, example, model): the mean of the model's
- * latest `latestRunsPerExample` runs of that example, each run weighted equally whatever
- * its repetition count. How often an example ran therefore never changes its weight.
+ * Collapses runs into one score per (slice, example, model): the mean of the model's runs
+ * of that example (only the latest `latestRunsPerExample` when set), each run weighted
+ * equally whatever its repetition count. How often an example ran never changes its weight.
  */
 const reducePerExample = (
   observations: LeaderboardObservation[],
-  latestRunsPerExample: number
+  latestRunsPerExample: number | undefined
 ): Slice[] => {
   const runsByCell = new Map<string, LeaderboardObservation[]>();
   for (const observation of observations) {
@@ -240,10 +247,46 @@ const weightedSliceMeans = (
   return result;
 };
 
+interface EvaluatorMeans {
+  suiteId: string;
+  direction: Direction;
+  /** One mean per ranked model, in ranked-model order. */
+  means: number[];
+}
+
 /**
- * Mean win rate per model: per slice, the share of the other models it beats; then the
- * mean over each suite's slices; then the mean over suites, so every suite (and every
- * dataset and evaluator within it) weighs the same however many examples it has.
+ * Per (suite, evaluator), each model's mean of the evaluator's dataset means, so every
+ * dataset weighs the same. These are the values the scorecard shows.
+ */
+const computeEvaluatorMeans = (
+  slices: RankedSlice[],
+  sliceMeans: SliceMeans,
+  modelCount: number
+): EvaluatorMeans[] => {
+  const groups = new Map<string, { suiteId: string; direction: Direction; slices: number[][] }>();
+  for (const { sliceId, suiteId, evaluatorName, direction } of slices) {
+    const means = sliceMeans.get(sliceId);
+    if (means) {
+      getOrCreate(groups, [suiteId, evaluatorName].join('|'), () => ({
+        suiteId,
+        direction,
+        slices: [],
+      })).slices.push(means);
+    }
+  }
+  return [...groups.values()].map(({ suiteId, direction, slices: datasetMeans }) => ({
+    suiteId,
+    direction,
+    means: Array.from({ length: modelCount }, (_, model) =>
+      mean(datasetMeans.map((means) => means[model]))
+    ),
+  }));
+};
+
+/**
+ * Mean win rate per model: per evaluator, the share of the other models it beats; then the
+ * mean over each suite's evaluators; then the mean over suites, so every suite and every
+ * evaluator within it weighs the same however many examples it has.
  */
 const computeScores = (
   slices: RankedSlice[],
@@ -251,11 +294,11 @@ const computeScores = (
   modelCount: number
 ): { overall: number[] | undefined; bySuite: Map<string, number[]> } => {
   const winRatesBySuite = new Map<string, number[][]>();
-  for (const { sliceId, suiteId, direction } of slices) {
-    const means = sliceMeans.get(sliceId);
-    if (!means) {
-      continue;
-    }
+  for (const { suiteId, direction, means } of computeEvaluatorMeans(
+    slices,
+    sliceMeans,
+    modelCount
+  )) {
     const winRates = means.map(
       (own, model) =>
         means.reduce(
@@ -382,26 +425,99 @@ const buildHeadToHead = (
   slices: RankedSlice[],
   sliceMeans: SliceMeans,
   modelIds: string[]
-): LeaderboardHeadToHead[] =>
-  modelIds.flatMap((modelId, model) =>
+): LeaderboardHeadToHead[] => {
+  const evaluatorMeans = computeEvaluatorMeans(slices, sliceMeans, modelIds.length);
+  return modelIds.flatMap((modelId, model) =>
     modelIds.flatMap((opponentId, opponent) => {
       if (opponent === model) {
         return [];
       }
-      const points = slices.flatMap(({ sliceId, direction }) => {
-        const means = sliceMeans.get(sliceId);
-        return means ? [winPoints(means[model], means[opponent], direction)] : [];
-      });
+      const points = evaluatorMeans.map(({ direction, means }) =>
+        winPoints(means[model], means[opponent], direction)
+      );
       return [
         {
           modelId,
           opponentId,
           winRate: points.length > 0 ? mean(points) : 0,
-          slices: points.length,
+          evaluators: points.length,
         },
       ];
     })
   );
+};
+
+/** Share of resamples in which model `a` scores higher than model `b`, ties counting half. */
+const beatProbability = (overall: number[], samples: number[][], a: number, b: number): number => {
+  if (samples[a].length === 0) {
+    return winPoints(overall[a], overall[b], 'maximize');
+  }
+  return mean(samples[a].map((score, sample) => winPoints(score, samples[b][sample], 'maximize')));
+};
+
+/**
+ * Groups models into tiers, best first. A model joins the current tier unless the tier's top
+ * model beats it in at least `TIER_SEPARATION_PROBABILITY` of the resamples, in which case
+ * it starts the next tier.
+ */
+const assignTiers = (overall: number[], samples: number[][]): number[] => {
+  const order = overall.map((_, model) => model).sort((a, b) => overall[b] - overall[a]);
+  const tiers = new Array<number>(overall.length).fill(1);
+  let tier = 1;
+  let top = order[0];
+  for (const model of order) {
+    if (
+      model !== top &&
+      beatProbability(overall, samples, top, model) >= TIER_SEPARATION_PROBABILITY
+    ) {
+      tier += 1;
+      top = model;
+    }
+    tiers[model] = tier;
+  }
+  return tiers;
+};
+
+interface EvaluatorGroup {
+  evaluator: LeaderboardEvaluator;
+  sliceIndexes: number[];
+}
+
+/** Groups ranked slices by (suite, evaluator name), so an evaluator spans its datasets. */
+const groupEvaluators = (slices: LeaderboardSlice[]): EvaluatorGroup[] => {
+  const groups = new Map<string, EvaluatorGroup>();
+  slices.forEach(({ suiteId, evaluatorName, direction, ranked }, index) => {
+    if (!ranked) {
+      return;
+    }
+    const group = getOrCreate(groups, [suiteId, evaluatorName].join('|'), () => ({
+      evaluator: { suiteId, evaluatorName, direction, datasets: 0 },
+      sliceIndexes: [],
+    }));
+    group.evaluator.datasets += 1;
+    group.sliceIndexes.push(index);
+  });
+  return [...groups.values()].sort(
+    (a, b) =>
+      a.evaluator.suiteId.localeCompare(b.evaluator.suiteId) ||
+      a.evaluator.evaluatorName.localeCompare(b.evaluator.evaluatorName)
+  );
+};
+
+const evaluatorScores = (
+  groups: EvaluatorGroup[],
+  sliceMeans: LeaderboardSliceMean[]
+): LeaderboardEvaluatorScore[] =>
+  groups.map(({ evaluator: { suiteId, evaluatorName }, sliceIndexes }) => {
+    const means = sliceIndexes.map((index) => sliceMeans[index]);
+    const values = means.flatMap(({ mean: value }) => (value === null ? [] : [value]));
+    return {
+      suiteId,
+      evaluatorName,
+      mean: values.length > 0 ? mean(values) : null,
+      examples: means.reduce((total, { examples }) => total + examples, 0),
+    };
+  });
 
 const compareModels = (a: LeaderboardModel, b: LeaderboardModel): number => {
   if (a.status !== b.status) {
@@ -465,12 +581,13 @@ export const buildLeaderboard = (
   });
 
   const rankedSlices: RankedSlice[] = slicesOut.flatMap(
-    ({ sliceId, suiteId, datasetId, direction, ranked }, index) =>
+    ({ sliceId, suiteId, datasetId, evaluatorName, direction, ranked }, index) =>
       ranked
         ? [
             {
               sliceId,
               suiteId,
+              evaluatorName,
               poolKey: [suiteId, datasetId].join('|'),
               direction,
               ...shared[index],
@@ -489,8 +606,10 @@ export const buildLeaderboard = (
   const resampled = canRank
     ? bootstrap(rankedSlices, modelCount, options.bootstrapSamples, options.seed ?? DEFAULT_SEED)
     : undefined;
+  const tiers = overall && resampled ? assignTiers(overall, resampled.scores) : undefined;
   const runSummaries = summarizeRuns(observations);
   const suiteIds = [...new Set(slices.map(({ suiteId }) => suiteId))].sort();
+  const evaluatorGroups = groupEvaluators(slicesOut);
 
   const models = modelIds.map((modelId): LeaderboardModel => {
     const model = rankedModelIds.indexOf(modelId);
@@ -502,9 +621,21 @@ export const buildLeaderboard = (
       partialRuns: 0,
       scoreCount: 0,
     };
+    const modelSliceMeans: LeaderboardSliceMean[] = slices.map(({ sliceId, values }, index) => ({
+      sliceId,
+      ...sliceMean(
+        isRanked
+          ? shared[index].rows.map((row) => row[model])
+          : [...values.values()].flatMap((byModel) => {
+              const value = byModel.get(modelId);
+              return value === undefined ? [] : [value];
+            })
+      ),
+    }));
     return {
       modelId,
       status: isRanked ? 'ranked' : 'provisional',
+      tier: isRanked && tiers ? tiers[model] : null,
       score: isRanked && overall ? overall[model] : null,
       scoreLower: scoreInterval ? scoreInterval[0] : null,
       scoreUpper: scoreInterval ? scoreInterval[1] : null,
@@ -519,23 +650,15 @@ export const buildLeaderboard = (
         const suiteScores = bySuite.get(suiteId);
         return { suiteId, score: isRanked && suiteScores ? suiteScores[model] : null };
       }),
-      sliceMeans: slices.map(({ sliceId, values }, index) => ({
-        sliceId,
-        ...sliceMean(
-          isRanked
-            ? shared[index].rows.map((row) => row[model])
-            : [...values.values()].flatMap((byModel) => {
-                const value = byModel.get(modelId);
-                return value === undefined ? [] : [value];
-              })
-        ),
-      })),
+      sliceMeans: modelSliceMeans,
+      evaluatorScores: evaluatorScores(evaluatorGroups, modelSliceMeans),
     };
   });
 
   return {
     models: models.sort(compareModels),
     slices: slicesOut,
+    evaluators: evaluatorGroups.map(({ evaluator }) => evaluator),
     headToHead: canRank ? buildHeadToHead(rankedSlices, sliceMeans, rankedModelIds) : [],
   };
 };

@@ -604,7 +604,7 @@ export interface LeaderboardFilters {
   branch?: string;
   ci_only: boolean;
   judge_model_id?: string;
-  latest_runs_per_example: number;
+  latest_runs_per_example?: number;
   min_coverage: number;
 }
 

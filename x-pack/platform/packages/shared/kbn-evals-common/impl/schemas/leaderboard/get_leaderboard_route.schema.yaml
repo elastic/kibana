@@ -79,12 +79,9 @@ paths:
             type: integer
             minimum: 1
             maximum: 20
-            default: 3
           description: >-
-            How many of a model's most recent runs of an example are averaged
-            into its score for that example. Older runs are ignored, so specs
-            that are rerun often do not mix more code versions into a model's
-            score than specs that are rarely rerun.
+            Only average a model's most recent runs of an example, ignoring
+            older ones. Every run in the time window counts when omitted.
         - name: min_coverage
           in: query
           required: false
@@ -112,6 +109,11 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/LeaderboardSlice'
+                  evaluators:
+                    type: array
+                    description: Evaluators that count towards the score, one per suite and evaluator name.
+                    items:
+                      $ref: '#/components/schemas/LeaderboardEvaluator'
                   headToHead:
                     type: array
                     items:
@@ -130,6 +132,7 @@ paths:
                 required:
                   - models
                   - slices
+                  - evaluators
                   - headToHead
                   - availableSuites
                   - bootstrapSamples
@@ -179,6 +182,50 @@ components:
         - mean
         - examples
 
+    LeaderboardEvaluator:
+      type: object
+      properties:
+        suiteId:
+          type: string
+        evaluatorName:
+          type: string
+        direction:
+          type: string
+          enum:
+            - maximize
+            - minimize
+            - neutral
+        datasets:
+          type: integer
+          description: Datasets this evaluator scored in the suite
+      required:
+        - suiteId
+        - evaluatorName
+        - direction
+        - datasets
+
+    LeaderboardEvaluatorScore:
+      type: object
+      properties:
+        suiteId:
+          type: string
+        evaluatorName:
+          type: string
+        mean:
+          type: number
+          nullable: true
+          description: >-
+            Mean of the evaluator's per-dataset means, so every dataset weighs
+            the same. Over the shared examples for ranked models, over their
+            own examples for provisional ones.
+        examples:
+          type: integer
+      required:
+        - suiteId
+        - evaluatorName
+        - mean
+        - examples
+
     LeaderboardModel:
       type: object
       properties:
@@ -186,13 +233,20 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/LeaderboardModelStatus'
+        tier:
+          type: integer
+          nullable: true
+          description: >-
+            1 for the top group. A model starts a new tier when the top model
+            of the current tier beats it in at least 95% of bootstrap
+            resamples, so models in one tier cannot be reliably told apart.
         score:
           type: number
           nullable: true
           description: >-
-            Mean win rate in [0, 1]: per slice, the share of the other ranked
-            models this model beats, averaged over a suite's slices and then
-            over suites. Null for provisional models or when fewer than two
+            Mean win rate in [0, 1]: per evaluator, the share of the other
+            ranked models this model beats, averaged over a suite's evaluators
+            and then over suites. Null for provisional models or when fewer than two
             models are ranked.
         scoreLower:
           type: number
@@ -236,9 +290,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LeaderboardSliceMean'
+        evaluatorScores:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeaderboardEvaluatorScore'
       required:
         - modelId
         - status
+        - tier
         - score
         - scoreLower
         - scoreUpper
@@ -251,6 +310,7 @@ components:
         - scoreCount
         - suiteScores
         - sliceMeans
+        - evaluatorScores
 
     LeaderboardUnrankedReason:
       type: string
@@ -315,11 +375,11 @@ components:
           type: string
         winRate:
           type: number
-          description: Share of ranked slices where `modelId` beats `opponentId`, ties counting half
-        slices:
+          description: Share of ranked evaluators where `modelId` beats `opponentId`, ties counting half
+        evaluators:
           type: integer
       required:
         - modelId
         - opponentId
         - winRate
-        - slices
+        - evaluators
