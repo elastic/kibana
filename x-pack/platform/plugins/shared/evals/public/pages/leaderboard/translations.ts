@@ -115,6 +115,13 @@ export const getNotEnoughData = (count: number, models: string) =>
     values: { count, models },
   });
 
+export const getUnrankedSuites = (count: number, suites: string) =>
+  i18n.translate('xpack.evals.leaderboard.unrankedSuites', {
+    defaultMessage:
+      '{suites} {count, plural, one {is} other {are}} not part of this ranking: not every ranked model ran {count, plural, one {it} other {them}} in the time range.',
+    values: { count, suites },
+  });
+
 export const LIST_SEPARATOR = i18n.translate('xpack.evals.leaderboard.listSeparator', {
   defaultMessage: ', ',
 });
