@@ -385,6 +385,18 @@ export class DashboardApp {
     }
   }
 
+  /**
+   * Resets the dashboard to its last saved state with "Reset changes" in the save menu, and
+   * confirms the prompt. Expects a saved dashboard in edit mode that has unsaved changes.
+   */
+  async resetChanges() {
+    await this.appMenu.clickItem(this.quickSaveSecondaryButton);
+    await this.page.testSubj.click('dashboardDiscardChangesMenuItem');
+    const confirmResetButton = this.page.testSubj.locator('confirmModalConfirmButton');
+    await confirmResetButton.click();
+    await confirmResetButton.waitFor({ state: 'hidden' });
+  }
+
   // ============================================================
   // Library Panel Methods
   // ============================================================

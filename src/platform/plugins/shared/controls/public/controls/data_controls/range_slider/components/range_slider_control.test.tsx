@@ -190,6 +190,19 @@ describe('RangeSliderControl', () => {
     });
   });
 
+  it('passes the step to both bound inputs, so that arrow keys move the value by it', () => {
+    const rangeSliderControl = render(<RangeSliderControl {...defaultProps} step={100} />);
+
+    expect(rangeSliderControl.getByTestId('rangeSlider__lowerBoundFieldNumber')).toHaveAttribute(
+      'step',
+      '100'
+    );
+    expect(rangeSliderControl.getByTestId('rangeSlider__upperBoundFieldNumber')).toHaveAttribute(
+      'step',
+      '100'
+    );
+  });
+
   it('should render range slider inputs as enabled by default', () => {
     const rangeSliderControl = render(<RangeSliderControl {...defaultProps} />);
 
