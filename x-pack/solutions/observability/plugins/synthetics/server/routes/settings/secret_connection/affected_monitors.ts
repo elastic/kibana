@@ -219,7 +219,9 @@ const scanAffectedMonitors = async (
     }
     const used = referencedConnectionNames(resolved);
     for (const [name, allowed] of allowedByConnection) {
-      if (!used.has(name)) continue;
+      // An empty list restricts nothing (the save route drops it and Heartbeat reads a missing
+      // list as unrestricted), so no monitor would be refused.
+      if (allowed.size === 0 || !used.has(name)) continue;
       const reason = getAllowedHostsRefusal(resolved, allowed);
       if (!reason) continue;
       totals.set(name, (totals.get(name) ?? 0) + 1);
