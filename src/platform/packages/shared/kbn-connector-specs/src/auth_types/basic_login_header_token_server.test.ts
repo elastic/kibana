@@ -184,10 +184,59 @@ describe('BasicLoginHeaderTokenAuth', () => {
     expect(sessionCache.delete).toHaveBeenCalledWith('cached-token');
   });
 
+  it('signs in once for parallel requests', async () => {
+    const client = await configure();
+
+    await Promise.all(
+      Array.from({ length: 8 }, (_, index) => client.get(`${baseUrl}/api/items/${index}`))
+    );
+
+    const loginRequests = received.filter(({ url }) => url === LOGIN_PATH);
+    const apiRequests = received.filter(({ url }) => url !== LOGIN_PATH);
+    expect(loginRequests).toHaveLength(1);
+    expect(apiRequests.map(({ token }) => token)).toEqual(Array(8).fill(TOKEN));
+  });
+
+  it('reads the token header in any letter case', async () => {
+    const client = await configure({ tokenHeader: 'x-AUTH-access-TOKEN' });
+
+    await client.get(`${baseUrl}/api/items`);
+
+    expect(received).toContainEqual(
+      expect.objectContaining({ method: 'GET', url: '/api/items', token: TOKEN })
+    );
+  });
+
+  it.each([
+    ['no token header', {}],
+    ['an empty token header', { [TOKEN_HEADER]: '' }],
+    ['a token with a space', { [TOKEN_HEADER]: 'two words' }],
+    ['a token longer than 4096 characters', { [TOKEN_HEADER]: 'a'.repeat(4097) }],
+  ])('fails and caches nothing when login returns %s', async (_name, headers) => {
+    const sessionCache: SessionCache = {
+      get: jest.fn().mockResolvedValue(null),
+      set: jest.fn(),
+      delete: jest.fn(),
+    };
+    const client = await configure(SECRET, sessionCache);
+    answer = () => ({ status: 204, headers });
+
+    await expect(client.get(`${baseUrl}/api/items`)).rejects.toThrow(
+      `The login at ${baseUrl}${LOGIN_PATH} returned no ${TOKEN_HEADER} header.`
+    );
+    expect(sessionCache.set).not.toHaveBeenCalled();
+    expect(received).toHaveLength(1);
+  });
+
   it.each([401, 403])(
     'fails with a credentials hint and scrubs auth when login is refused with %d',
     async (status) => {
-      const client = await configure();
+      const sessionCache: SessionCache = {
+        get: jest.fn().mockResolvedValue(null),
+        set: jest.fn(),
+        delete: jest.fn(),
+      };
+      const client = await configure(SECRET, sessionCache);
       answer = () => ({ status });
 
       const error = await client.get(`${baseUrl}/api/items`).catch((caught: AxiosError) => caught);
@@ -196,17 +245,60 @@ describe('BasicLoginHeaderTokenAuth', () => {
       expect((error as AxiosError).message).toContain(
         `The login at ${baseUrl}${LOGIN_PATH} was refused (${status})`
       );
-      expect(JSON.stringify(error)).not.toContain(SECRET.password);
+      const logged = JSON.stringify(
+        Object.values(logger).flatMap((fn) => (jest.isMockFunction(fn) ? fn.mock.calls : []))
+      );
+      [SECRET.password, BASIC].forEach((secretText) => {
+        expect(JSON.stringify(error)).not.toContain(secretText);
+        expect(JSON.stringify((error as AxiosError).toJSON())).not.toContain(secretText);
+        expect(logged).not.toContain(secretText);
+      });
+      expect(sessionCache.set).not.toHaveBeenCalled();
     }
   );
 
-  it('does not follow redirects on login', async () => {
+  it.each([302, 307, 308])('does not follow a %d redirect on login', async (status) => {
     const client = await configure();
-    answer = () => ({ status: 302, headers: { Location: 'https://other.example/login' } });
+    answer = () => ({ status, headers: { Location: 'https://other.example/login' } });
 
     await expect(client.get(`${baseUrl}/api/items`)).rejects.toMatchObject({
-      message: expect.stringContaining('answered with a redirect (302)'),
+      message: expect.stringContaining(`answered with a redirect (${status})`),
     });
+    expect(received).toHaveLength(1);
+  });
+
+  it('keeps the password and the token out of the logger', async () => {
+    const client = await configure();
+
+    await client.get(`${baseUrl}/api/items`);
+
+    const logged = JSON.stringify(
+      Object.values(logger).flatMap((fn) => (jest.isMockFunction(fn) ? fn.mock.calls : []))
+    );
+    expect(logged).not.toContain(SECRET.password);
+    expect(logged).not.toContain(BASIC);
+    expect(logged).not.toContain(TOKEN);
+  });
+
+  it.each(['/\\evil.example/login', '/\\\\evil.example/login'])(
+    'never signs in on another host, even for the login path %j',
+    async (loginPath) => {
+      const client = await configure({ loginPath });
+
+      await expect(client.get(`${baseUrl}/api/items`)).rejects.toThrow(
+        `The login path must stay on ${baseUrl}.`
+      );
+      expect(received).toEqual([]);
+    }
+  );
+
+  it('fails with a clear message for a relative request URL', async () => {
+    const client = await configure();
+
+    await expect(client.get('/api/items')).rejects.toThrow(
+      'The login needs an absolute request URL'
+    );
+    expect(received).toEqual([]);
   });
 
   it('passes the CA certificate and verification mode to the TLS agents', async () => {
@@ -237,4 +329,13 @@ describe('BasicLoginHeaderTokenAuth', () => {
       false
     );
   });
+
+  it.each(['', 'X auth', 'X-Token:', 'X-Token\r\nHost: evil'])(
+    'rejects invalid token header %j',
+    (tokenHeader) => {
+      expect(BasicLoginHeaderTokenAuth.schema.safeParse({ ...SECRET, tokenHeader }).success).toBe(
+        false
+      );
+    }
+  );
 });

@@ -13,7 +13,10 @@ import { actionsConfigMock } from '../actions_config.mock';
 import { AuthTypeRegistry, registerAuthTypes } from '../auth_types';
 import type { ConnectorToken, ConnectorTokenClientContract } from '../types';
 import { getAxiosInstanceWithAuth } from './get_axios_instance';
-import { SESSION_TOKEN_TYPE } from './single_file_connectors/create_session_cache';
+import {
+  AUTH_SESSION_TOKEN_TYPE,
+  SESSION_TOKEN_TYPE,
+} from './single_file_connectors/create_session_cache';
 
 const LOGIN_PATH = '/api/fmc_platform/v1/auth/generatetoken';
 const TOKEN_HEADER = 'X-auth-access-token';
@@ -178,7 +181,7 @@ describe('getAxiosInstanceWithAuth with basic_login_header_token', () => {
     expect(await execute(store)).toBe(401);
     expect(store.deleteConnectorTokens).toHaveBeenCalledWith({
       connectorId: 'fmc-1',
-      tokenType: SESSION_TOKEN_TYPE,
+      tokenType: AUTH_SESSION_TOKEN_TYPE,
     });
     expect(await execute(store)).toBe(200);
     expect(await execute(store)).toBe(200);
@@ -194,8 +197,28 @@ describe('getAxiosInstanceWithAuth with basic_login_header_token', () => {
 
     expect(store.deleteConnectorTokens).not.toHaveBeenCalledWith({
       connectorId: 'fmc-1',
-      tokenType: SESSION_TOKEN_TYPE,
+      tokenType: AUTH_SESSION_TOKEN_TYPE,
     });
     expect(logins).toBe(1);
+  });
+
+  it('keeps auth session tokens isolated from ActionContext sessionCache entries', async () => {
+    const store = createTokenStore();
+    await store.create({
+      connectorId: 'fmc-1',
+      token: 'action-session-token',
+      expiresAtMillis: new Date(Date.now() + 60_000).toISOString(),
+      tokenType: SESSION_TOKEN_TYPE,
+    });
+
+    expect(await execute(store)).toBe(200);
+    signInElsewhere();
+    expect(await execute(store)).toBe(401);
+
+    const actionEntry = await store.get({
+      connectorId: 'fmc-1',
+      tokenType: SESSION_TOKEN_TYPE,
+    });
+    expect(actionEntry.connectorToken?.token).toBe('action-session-token');
   });
 });

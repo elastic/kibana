@@ -31,7 +31,10 @@ import { getBeforeRedirectFn } from './before_redirect';
 import { getAxiosAuthStrategy } from './axios_auth_strategies';
 import { recordConnectorAuth } from './connector_metrics';
 import type { AuthStrategyDeps, AxiosAuthStrategy } from './axios_auth_strategies';
-import { createSessionCache } from './single_file_connectors/create_session_cache';
+import {
+  AUTH_SESSION_TOKEN_TYPE,
+  createSessionCache,
+} from './single_file_connectors/create_session_cache';
 
 export type ConnectorInfo = Omit<ActionInfo, 'rawAction'>;
 
@@ -144,7 +147,12 @@ const resolveConnectorAuth = (
       connectorTokenClient &&
       authMode !== 'per-user' &&
       getAuthModeForAuthTypeId(authTypeId) !== 'per-user'
-        ? createSessionCache({ connectorId, connectorTokenClient, logger })
+        ? createSessionCache({
+            connectorId,
+            connectorTokenClient,
+            logger,
+            tokenType: AUTH_SESSION_TOKEN_TYPE,
+          })
         : undefined,
   };
 
