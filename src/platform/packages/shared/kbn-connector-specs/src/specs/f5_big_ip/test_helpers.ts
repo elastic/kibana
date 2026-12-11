@@ -11,20 +11,17 @@ import type { ActionContext } from '../../connector_spec';
 import { F5BigIp } from './f5_big_ip';
 
 export const ORIGIN = 'https://bigip.example.com';
-export const TOKEN = 'TOKEN123';
-export const HEADERS = { headers: { 'X-F5-Auth-Token': TOKEN } };
 
 export const mockClient = {
   get: jest.fn(),
   post: jest.fn(),
   patch: jest.fn(),
-  delete: jest.fn(),
 };
 
 export const ctx = {
   client: mockClient,
   config: { url: `${ORIGIN}:443` },
-  secrets: { authType: 'basic_with_tls', username: 'soc-user', password: 'secret' },
+  secrets: { authType: 'json_login_token', username: 'soc-user', password: 'secret' },
   log: { debug: jest.fn(), error: jest.fn() },
 } as unknown as ActionContext;
 
@@ -42,11 +39,6 @@ export const httpError = (status: number, data: unknown = {}) =>
     response: { status, data },
   });
 
-/** The first POST of every action run is the sign-in. */
-export const signIn = () =>
-  mockClient.post.mockResolvedValueOnce({ data: { token: { token: TOKEN } } });
-
 beforeEach(() => {
   jest.resetAllMocks();
-  mockClient.delete.mockResolvedValue({ status: 200 });
 });

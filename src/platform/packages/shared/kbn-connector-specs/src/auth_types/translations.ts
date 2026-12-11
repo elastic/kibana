@@ -492,6 +492,56 @@ export const BASIC_LOGIN_HEADER_TOKEN_AUTH_TOKEN_HEADER_MESSAGE = i18n.translate
   }
 );
 
+export const JSON_LOGIN_TOKEN_AUTH_LABEL = i18n.translate(
+  'connectorSpecs.jsonLoginTokenAuth.label',
+  {
+    defaultMessage: 'Username and password (session token)',
+  }
+);
+
+export const JSON_LOGIN_TOKEN_AUTH_LOGIN_PATH_LABEL = i18n.translate(
+  'connectorSpecs.jsonLoginTokenAuth.loginPath.label',
+  {
+    defaultMessage: 'Login path',
+  }
+);
+
+export const JSON_LOGIN_TOKEN_AUTH_LOGIN_PATH_MESSAGE = i18n.translate(
+  'connectorSpecs.jsonLoginTokenAuth.loginPath.message',
+  {
+    defaultMessage: 'The login path must be an absolute path, without a query or fragment.',
+  }
+);
+
+export const JSON_LOGIN_TOKEN_AUTH_TOKEN_HEADER_LABEL = i18n.translate(
+  'connectorSpecs.jsonLoginTokenAuth.tokenHeader.label',
+  {
+    defaultMessage: 'Token header',
+  }
+);
+
+export const JSON_LOGIN_TOKEN_AUTH_TOKEN_HEADER_MESSAGE = i18n.translate(
+  'connectorSpecs.jsonLoginTokenAuth.tokenHeader.message',
+  {
+    defaultMessage: 'The token header must be an HTTP header name.',
+  }
+);
+
+export const JSON_LOGIN_TOKEN_AUTH_LOGIN_PROVIDER_LABEL = i18n.translate(
+  'connectorSpecs.jsonLoginTokenAuth.loginProviderName.label',
+  {
+    defaultMessage: 'Login provider',
+  }
+);
+
+export const JSON_LOGIN_TOKEN_AUTH_LOGIN_PROVIDER_MESSAGE = i18n.translate(
+  'connectorSpecs.jsonLoginTokenAuth.loginProviderName.message',
+  {
+    defaultMessage:
+      'The login provider name can hold only letters, digits, dots, dashes and underscores.',
+  }
+);
+
 export const BEARER_WITH_TLS_AUTH_CA_LABEL = i18n.translate(
   'connectorSpecs.bearerWithTlsAuth.ca.label',
   {

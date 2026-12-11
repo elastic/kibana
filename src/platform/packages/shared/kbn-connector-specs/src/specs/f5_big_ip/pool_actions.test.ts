@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { HEADERS, httpError, mockClient, ORIGIN, parses, run, signIn } from './test_helpers';
+import { httpError, mockClient, ORIGIN, parses, run } from './test_helpers';
 
 const POOLS = `${ORIGIN}/mgmt/tm/ltm/pool`;
 const MEMBER = `${POOLS}/~Common~web-pool/members/~Common~web-01:80`;
@@ -46,8 +46,6 @@ describe('pool actions', () => {
   });
 
   it('listPools asks for the members only when expandSubcollections is set', async () => {
-    signIn();
-    signIn();
     mockClient.get.mockResolvedValue({ data: { items: [{ name: 'web-pool' }], totalItems: 1 } });
     await run('listPools', { expandSubcollections: true, top: 5 });
     const result = await run('listPools', {});
@@ -59,26 +57,22 @@ describe('pool actions', () => {
   });
 
   it('listPoolMembers reads the members of the pool', async () => {
-    signIn();
     mockClient.get.mockResolvedValueOnce({ data: { items: [member('user-enabled', 'up')] } });
     const result = await run('listPoolMembers', { pool: 'web-pool', partition: 'Tenant_A' });
     expect(mockClient.get).toHaveBeenCalledWith(`${POOLS}/~Tenant_A~web-pool/members`, {
-      ...HEADERS,
       params: { $top: undefined, $skip: undefined },
     });
     expect(result).toMatchObject({ items: [member('user-enabled', 'up')] });
   });
 
   it('getPoolMemberStatus keeps the colon of node:port in the path', async () => {
-    signIn();
     mockClient.get.mockResolvedValueOnce({ data: member('user-enabled', 'unchecked') });
     const result = await run('getPoolMemberStatus', { pool: 'web-pool', member: 'web-01:80' });
-    expect(mockClient.get).toHaveBeenCalledWith(MEMBER, { ...HEADERS, params: undefined });
+    expect(mockClient.get).toHaveBeenCalledWith(MEMBER, { params: undefined });
     expect(result).toEqual(member('user-enabled', 'unchecked'));
   });
 
   it('getPoolMemberStatus reaches a member whose node is in another partition', async () => {
-    signIn();
     mockClient.get.mockResolvedValueOnce({ data: member('user-enabled', 'up') });
     await run('getPoolMemberStatus', {
       pool: 'web-pool',
@@ -88,18 +82,17 @@ describe('pool actions', () => {
     });
     expect(mockClient.get).toHaveBeenCalledWith(
       `${POOLS}/~Tenant_A~web-pool/members/~Common~web-01:80`,
-      { ...HEADERS, params: undefined }
+      { params: undefined }
     );
   });
 
   it('disablePoolMember forces the member offline', async () => {
-    signIn();
     mockClient.patch.mockResolvedValueOnce({ data: member('user-disabled', 'user-down') });
     const result = await run('disablePoolMember', { pool: 'web-pool', member: 'web-01:80' });
     expect(mockClient.patch).toHaveBeenCalledWith(
       MEMBER,
       { state: 'user-down', session: 'user-disabled' },
-      HEADERS
+      { params: undefined }
     );
     expect(result).toEqual({
       pool: 'web-pool',
@@ -111,13 +104,12 @@ describe('pool actions', () => {
   });
 
   it('enablePoolMember re-enables the member', async () => {
-    signIn();
     mockClient.patch.mockResolvedValueOnce({ data: member('user-enabled', 'unchecked') });
     const result = await run('enablePoolMember', { pool: 'web-pool', member: 'web-01:80' });
     expect(mockClient.patch).toHaveBeenCalledWith(
       MEMBER,
       { state: 'user-up', session: 'user-enabled' },
-      HEADERS
+      { params: undefined }
     );
     expect(result).toMatchObject({ session: 'user-enabled', state: 'unchecked' });
   });
@@ -126,8 +118,6 @@ describe('pool actions', () => {
     ['disablePoolMember', member('user-disabled', 'user-down')],
     ['enablePoolMember', member('user-enabled', 'unchecked')],
   ])('%s succeeds again on a member already in that state', async (action, current) => {
-    signIn();
-    signIn();
     mockClient.patch.mockResolvedValue({ data: current });
     const input = { pool: 'web-pool', member: 'web-01:80' };
     const first = await run(action, input);
@@ -137,7 +127,6 @@ describe('pool actions', () => {
   });
 
   it('disablePoolMember surfaces the 404 of an unknown member', async () => {
-    signIn();
     mockClient.patch.mockRejectedValueOnce(
       httpError(404, { message: 'The requested Pool Member was not found.' })
     );

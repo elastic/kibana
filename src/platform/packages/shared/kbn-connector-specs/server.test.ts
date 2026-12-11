@@ -16,6 +16,7 @@ const SERVER_OVERRIDE_AUTH_TYPES = [
   'BasicLoginTokenAuth',
   'BasicWithTlsAuth',
   'BearerWithTlsAuth',
+  'JsonLoginTokenAuth',
   'KubernetesAksAuth',
   'KubernetesEksAuth',
   'KubernetesGkeAuth',

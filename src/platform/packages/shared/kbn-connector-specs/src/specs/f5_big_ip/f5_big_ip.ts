@@ -13,8 +13,9 @@
  * AFM address lists and firewall rules, LTM pools and pool members, and ASM (WAF) IP exceptions
  * of one BIG-IP device, through the iControl REST API (/mgmt/tm) of its management interface.
  *
- * Auth: the BIG-IP username and password sign in at the start of every action run; the token is
- * sent in the X-F5-Auth-Token header and ended when the run is done.
+ * Auth: json_login_token. The framework signs in with the BIG-IP username and password at
+ * /mgmt/shared/authn/login and keeps the token in the connector token store, so all executions
+ * of the connector share one session; the token is sent in the X-F5-Auth-Token header.
  */
 
 import { i18n } from '@kbn/i18n';
@@ -22,7 +23,14 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
 import { asmActions } from './asm_actions';
 import { pageOf, withBigIp } from './client';
-import { DEVICE_FIELDS, DEVICE_PATH, F5_BIG_IP_CONNECTOR_TYPE_ID } from './constants';
+import {
+  DEVICE_FIELDS,
+  DEVICE_PATH,
+  F5_BIG_IP_CONNECTOR_TYPE_ID,
+  LOGIN_PATH,
+  LOGIN_PROVIDER,
+  TOKEN_HEADER,
+} from './constants';
 import { firewallActions } from './firewall_actions';
 import { poolActions } from './pool_actions';
 import { EmptyInputSchema } from './types';
@@ -45,9 +53,13 @@ export const F5BigIp: ConnectorSpec = {
   auth: {
     types: [
       {
-        type: 'basic_with_tls',
+        type: 'json_login_token',
         isRecommended: true,
-        defaults: {},
+        defaults: {
+          loginPath: LOGIN_PATH,
+          tokenHeader: TOKEN_HEADER,
+          loginProviderName: LOGIN_PROVIDER,
+        },
         overrides: {
           meta: {
             username: {
@@ -128,7 +140,7 @@ export const F5BigIp: ConnectorSpec = {
     enabled: true,
     description: i18n.translate('connectorSpecs.f5BigIp.test.description', {
       defaultMessage:
-        'Signs in, reads the device list and ends the session: checks the URL, the certificate settings, the credentials and that the password is not expired.',
+        'Signs in, or uses the session of the connector, and reads the device list: checks the URL, the certificate settings, the credentials and that the password is not expired.',
     }),
     handler: async (ctx) =>
       withBigIp(ctx, 'test', async (bigIp) => {

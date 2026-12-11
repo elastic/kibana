@@ -18,6 +18,7 @@ export * from './auth_types/basic';
 export { BasicWithTlsAuth } from './auth_types/basic_with_tls';
 export { BasicLoginHeaderTokenAuth } from './auth_types/basic_login_header_token';
 export { BasicLoginTokenAuth } from './auth_types/basic_login_token';
+export { JsonLoginTokenAuth } from './auth_types/json_login_token';
 export * from './auth_types/gcp_service_account';
 export * from './auth_types/none';
 export * from './auth_types/oauth';

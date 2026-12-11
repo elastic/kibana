@@ -11,7 +11,7 @@ applies_to:
 
 The F5 BIG-IP connector lets you work with a self-managed (on-premises) BIG-IP device through its iControl REST API. You can read and change Advanced Firewall Manager (AFM) address lists to block and unblock IP addresses, read the rules of AFM firewall policies, read Local Traffic Manager (LTM) pools and pool members, force a member offline or back online, and read and add IP address exceptions to Application Security Manager (ASM) web application firewall (WAF) security policies.
 
-The connector signs in with the username and password of a BIG-IP user account.
+The connector signs in with the username and password of a BIG-IP user account. {{kib}} signs in once and shares that session across all the actions of the connector, including actions that run at the same time, so actions don't each open a session on BIG-IP, which limits the active sessions of a user. {{kib}} signs in again after 15 minutes, before the session expires on BIG-IP after 20 minutes.
 
 You can use this connector in **Agent Builder** and **Workflows**. Agents can use the actions that read data, `blockIp`, and `disablePoolMember`. The actions marked **Not available to agents** below aren't offered to agents: run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
@@ -79,7 +79,7 @@ Verification mode
 
 ### Test connectors [f5-big-ip-connector-test]
 
-You can test connectors when you create or edit the connector in {{kib}}. The test signs in, reads the device list, and ends the session. It confirms the URL, the certificate settings, the username and password, and that the password isn't expired. The result names the hostname and software version of the device.
+You can test connectors when you create or edit the connector in {{kib}}. The test signs in, or uses the session the connector already has, and reads the device list. It confirms the URL, the certificate settings, the username and password, and that the password isn't expired. The result names the hostname and software version of the device.
 
 ## Connector actions [f5-big-ip-connector-actions]
 
@@ -141,7 +141,7 @@ The F5 BIG-IP connector exposes the following actions. `partition` is the admini
 ### Behavior of the actions [f5-big-ip-action-behavior]
 
 * **Pagination.** The list actions return the whole collection unless you set `top` (1 to 1,000). With `top`, the result holds one page with `totalItems` and BIG-IP's `nextLink` when more items exist. Set `skip` to `top` times the page number to read the next page. `listAddressLists`, `listFirewallRules`, `listPools`, `listPoolMembers`, `listAsmPolicies`, and `listAsmIpExceptions` are paged this way.
-* **Errors.** A failed request fails the action with the HTTP status and, when BIG-IP returns one, its message, for example `01020036:3: The requested Pool (/Common/app-pool) was not found.` BIG-IP's HTTP status is in `error_meta.statusCode` in the response of [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute).
+* **Errors.** A failed request fails the action with the HTTP status and, when BIG-IP returns one, its message, for example `01020036:3: The requested Pool (/Common/app-pool) was not found.` BIG-IP's HTTP status is in `error_meta.statusCode` in the response of [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute). A 401 means that BIG-IP no longer accepts the session, for example because it was deleted on BIG-IP. The next run signs in again, so run the action again.
 * **Object names.** The actions reach an object by its partition and name. Objects in a sub-folder below a partition, for example the folder of an AS3 application, aren't addressable.
 * **Address ranges.** `ip` takes an address or a CIDR, not a range. `listAddressLists` and `getAddressList` can return a range entry such as `10.0.0.1-10.0.0.9`. Remove a range entry on BIG-IP.
 * **Address matching.** BIG-IP compares IPv6 addresses in any letter case and zero padding, so `2001:DB8::30` matches a stored `2001:db8::30`. An address and the same address with `/32` or `/128` are different entries.

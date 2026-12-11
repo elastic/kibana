@@ -139,6 +139,23 @@ export interface BasicLoginHeaderTokenGetTokenOpts {
   sslOverrides?: SSLSettings;
 }
 
+/**
+ * A username and password posted as JSON for a token that the server returns in its JSON answer
+ * (`json_login_token`, the F5 BIG-IP iControl REST login). The framework keeps the token in the
+ * connector token store, so every execution of the connector shares one session.
+ */
+export interface JsonLoginTokenGetTokenOpts {
+  authType: 'json_login_token';
+  /** Absolute sign-in URL on the origin of the connector's requests. */
+  loginUrl: string;
+  username: string;
+  password: string;
+  /** Sent in the login body when set (BIG-IP: `tmos`). */
+  loginProviderName?: string;
+  /** TLS settings for the sign-in, from the auth type's optional CA certificate and verification mode. */
+  sslOverrides?: SSLSettings;
+}
+
 export interface EarsGetTokenOpts {
   authType: 'ears';
   provider: string;
@@ -150,6 +167,7 @@ export type GetTokenOpts =
   | OAuthPasswordGetTokenOpts
   | OAuthClientCredsPrivateKeyJWTGetTokenOpts
   | BasicLoginHeaderTokenGetTokenOpts
+  | JsonLoginTokenGetTokenOpts
   | EarsGetTokenOpts;
 
 export interface AuthContext {

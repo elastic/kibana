@@ -9,12 +9,11 @@
 
 import type { AxiosError } from 'axios';
 import type { ActionContext } from '../../connector_spec';
-import { LOGIN_PATH, TOKEN_HEADER, TOKENS_PATH } from './constants';
 
 export type Params = Record<string, string | number | boolean | undefined>;
 type JsonObject = Record<string, unknown>;
 
-/** The calls of one action run, each sent with that run's token. */
+/** The calls of one action run, on the configured management URL. */
 export interface BigIpSession {
   get: (path: string, params?: Params) => Promise<JsonObject>;
   post: (path: string, body: unknown) => Promise<JsonObject>;
@@ -49,9 +48,9 @@ export const withBigIpMessage = (action: string, error: unknown): unknown => {
 };
 
 /**
- * Runs one action: signs in with the configured username and password, sends the token in the
- * X-F5-Auth-Token header on every call of this run, and ends the token at the end. A failed
- * sign-out does not change the result: BIG-IP expires the token on its own after 20 minutes.
+ * Runs one action. The json_login_token auth type adds the session token to every call: the
+ * framework signs in with the configured username and password and shares the token across the
+ * connector's executions, so runs don't each open a session (BIG-IP keeps at most 100 per user).
  */
 export const withBigIp = async <T>(
   ctx: ActionContext,
@@ -59,36 +58,16 @@ export const withBigIp = async <T>(
   run: (bigIp: BigIpSession) => Promise<T>
 ): Promise<T> => {
   const origin = getOrigin(ctx);
-  let token: string | undefined;
   try {
-    const login = await ctx.client.post(`${origin}${LOGIN_PATH}`, {
-      username: ctx.secrets?.username,
-      password: ctx.secrets?.password,
-      loginProviderName: 'tmos',
-    });
-    const value = objectOf(objectOf(login.data).token).token;
-    if (typeof value !== 'string' || value === '') {
-      throw new Error('BIG-IP sign-in returned no token');
-    }
-    token = value;
-    const headers = { [TOKEN_HEADER]: token };
     return await run({
       get: async (path, params) =>
-        objectOf((await ctx.client.get(`${origin}${path}`, { headers, params })).data),
-      post: async (path, body) =>
-        objectOf((await ctx.client.post(`${origin}${path}`, body, { headers })).data),
+        objectOf((await ctx.client.get(`${origin}${path}`, { params })).data),
+      post: async (path, body) => objectOf((await ctx.client.post(`${origin}${path}`, body)).data),
       patch: async (path, body, params) =>
-        objectOf((await ctx.client.patch(`${origin}${path}`, body, { headers, params })).data),
+        objectOf((await ctx.client.patch(`${origin}${path}`, body, { params })).data),
     });
   } catch (error) {
     throw withBigIpMessage(action, error);
-  } finally {
-    if (token) {
-      const headers = { [TOKEN_HEADER]: token };
-      await ctx.client
-        .delete(`${origin}${TOKENS_PATH}/${encodeURIComponent(token)}`, { headers })
-        .catch(() => undefined);
-    }
   }
 };
 

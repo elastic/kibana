@@ -14,22 +14,8 @@ import {
   BasicLoginHeaderTokenAuth as BasicLoginHeaderTokenAuthDefinition,
   type BasicLoginHeaderTokenAuthSchema,
 } from './basic_login_header_token';
+import { loginUrlFor } from './login_url';
 import { configurePemCaTls } from './pem_ca_tls_helpers';
-
-/** The login URL: `loginPath` on the origin of the request, never on another host. */
-const loginUrlFor = (loginPath: string, requestUrl: string): string => {
-  let origin: string;
-  try {
-    ({ origin } = new URL(requestUrl));
-  } catch {
-    throw new Error('The login needs an absolute request URL to find the server to sign in to.');
-  }
-  const loginUrl = new URL(loginPath, origin);
-  if (loginUrl.origin !== origin) {
-    throw new Error(`The login path must stay on ${origin}.`);
-  }
-  return loginUrl.href;
-};
 
 /**
  * Username and password exchanged for a token at `loginPath` on the origin of the first request of

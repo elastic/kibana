@@ -16,8 +16,9 @@ export const PAGE_SIZE_MAX = 1000;
 export const SKIP_MAX = 1_000_000;
 
 export const LOGIN_PATH = '/mgmt/shared/authn/login';
-export const TOKENS_PATH = '/mgmt/shared/authz/tokens';
 export const TOKEN_HEADER = 'X-F5-Auth-Token';
+/** The BIG-IP login provider of local and remote (LDAP, RADIUS, TACACS+) users. */
+export const LOGIN_PROVIDER = 'tmos';
 
 export const ADDRESS_LIST_PATH = '/mgmt/tm/security/firewall/address-list';
 export const FIREWALL_POLICY_PATH = '/mgmt/tm/security/firewall/policy';

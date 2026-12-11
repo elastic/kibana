@@ -9,13 +9,20 @@
 
 import type { ActionContext } from '../../connector_spec';
 import { F5BigIp } from './f5_big_ip';
-import { ctx, HEADERS, httpError, mockClient, ORIGIN, run, signIn, TOKEN } from './test_helpers';
+import { JsonLoginTokenAuth } from '../../auth_types/json_login_token';
+import { ctx, httpError, mockClient, ORIGIN, run } from './test_helpers';
 
 const DEVICE_URL = `${ORIGIN}/mgmt/tm/cm/device`;
 const DEVICE_PARAMS = {
   $select: 'name,hostname,version,build,platformId,marketingName,edition,failoverState',
 };
 const device = { name: 'bigip1', hostname: 'bigip1.example.com', version: '17.1.0.1' };
+
+/** The secrets schema of a spec that uses json_login_token with these auth `defaults`. */
+const normalize = (defaults: Record<string, unknown>) => {
+  if (!JsonLoginTokenAuth.normalizeSchema) throw new Error('normalizeSchema is not defined');
+  return JsonLoginTokenAuth.normalizeSchema(defaults);
+};
 
 const runTest = async () => {
   if (!F5BigIp.test) throw new Error('missing test handler');
@@ -61,32 +68,38 @@ describe('F5 BIG-IP connector', () => {
     expect(schema.safeParse({ url: urlOfLength(2049) }).success).toBe(false);
   });
 
-  it('recommends the basic with TLS authentication', () => {
+  it('signs in through the json_login_token auth type at the BIG-IP login path', () => {
     expect(F5BigIp.auth?.types[0]).toMatchObject({
-      type: 'basic_with_tls',
+      type: 'json_login_token',
       isRecommended: true,
+      defaults: {
+        loginPath: '/mgmt/shared/authn/login',
+        tokenHeader: 'X-F5-Auth-Token',
+        loginProviderName: 'tmos',
+      },
     });
   });
 
-  it('signs in, sends the token on the call and ends the token', async () => {
-    signIn();
+  it('accepts no other login path, token header or login provider in the secrets', () => {
+    const { defaults } = F5BigIp.auth?.types[0] as { defaults: Record<string, unknown> };
+    const schema = normalize(defaults);
+    const secrets = { username: 'soc-user', password: 'secret' };
+
+    expect(schema.parse(secrets)).toEqual({ ...secrets, ...defaults });
+    expect(schema.safeParse({ ...secrets, tokenHeader: 'Cookie' }).success).toBe(false);
+    expect(schema.safeParse({ ...secrets, loginPath: '/mgmt/other' }).success).toBe(false);
+    expect(schema.safeParse({ ...secrets, loginProviderName: 'local' }).success).toBe(false);
+  });
+
+  it('sends each call to the management URL and does not sign in itself', async () => {
     mockClient.get.mockResolvedValueOnce({ data: { items: [device] } });
     const result = await run('getDeviceInfo', {});
-    expect(mockClient.post).toHaveBeenCalledWith(`${ORIGIN}/mgmt/shared/authn/login`, {
-      username: 'soc-user',
-      password: 'secret',
-      loginProviderName: 'tmos',
-    });
-    expect(mockClient.get).toHaveBeenCalledWith(DEVICE_URL, { ...HEADERS, params: DEVICE_PARAMS });
-    expect(mockClient.delete).toHaveBeenCalledWith(
-      `${ORIGIN}/mgmt/shared/authz/tokens/${TOKEN}`,
-      HEADERS
-    );
+    expect(mockClient.get).toHaveBeenCalledWith(DEVICE_URL, { params: DEVICE_PARAMS });
+    expect(mockClient.post).not.toHaveBeenCalled();
     expect(result).toEqual({ items: [device] });
   });
 
-  it('ends the token and adds the BIG-IP message when a call fails', async () => {
-    signIn();
+  it('adds the BIG-IP message when a call fails', async () => {
     mockClient.get.mockRejectedValueOnce(
       httpError(404, {
         code: 404,
@@ -96,11 +109,9 @@ describe('F5 BIG-IP connector', () => {
     await expect(run('listPoolMembers', { pool: 'x' })).rejects.toThrow(
       'listPoolMembers failed: Request failed with status code 404: 01020036:3: The requested Pool (/Common/x) was not found.'
     );
-    expect(mockClient.delete).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the status on the error and adds nothing for an HTML 401 page', async () => {
-    signIn();
     const error = httpError(401, '<html>401 Unauthorized</html>');
     mockClient.get.mockRejectedValueOnce(error);
     await expect(run('getDeviceInfo', {})).rejects.toThrow(
@@ -109,8 +120,8 @@ describe('F5 BIG-IP connector', () => {
     expect(error.response.status).toBe(401);
   });
 
-  it('surfaces the sign-in message, for example an expired password, and sends nothing else', async () => {
-    mockClient.post.mockRejectedValueOnce(
+  it('adds the message of a refused sign-in, for example an expired password', async () => {
+    mockClient.get.mockRejectedValueOnce(
       httpError(401, {
         message:
           'Authentication failed: Password expired. Update password via /mgmt/shared/authz/users.',
@@ -119,59 +130,34 @@ describe('F5 BIG-IP connector', () => {
     await expect(run('getDeviceInfo', {})).rejects.toThrow(
       'getDeviceInfo failed: Request failed with status code 401: Authentication failed: Password expired.'
     );
-    expect(mockClient.get).not.toHaveBeenCalled();
-    expect(mockClient.delete).not.toHaveBeenCalled();
-  });
-
-  it('fails when the sign-in returns no token', async () => {
-    mockClient.post.mockResolvedValueOnce({ data: { token: {} } });
-    await expect(run('getDeviceInfo', {})).rejects.toThrow(
-      'getDeviceInfo failed: BIG-IP sign-in returned no token'
-    );
-    expect(mockClient.get).not.toHaveBeenCalled();
   });
 
   it('sends a read that fails with a 4xx once, without a retry', async () => {
-    signIn();
     mockClient.get.mockRejectedValueOnce(httpError(429));
     await expect(run('getDeviceInfo', {})).rejects.toThrow(
       'getDeviceInfo failed: Request failed with status code 429'
     );
-    expect(mockClient.post).toHaveBeenCalledTimes(1);
     expect(mockClient.get).toHaveBeenCalledTimes(1);
-    expect(mockClient.delete).toHaveBeenCalledTimes(1);
   });
 
   it('sends a write that fails once, without a retry', async () => {
-    signIn();
     mockClient.patch.mockRejectedValueOnce(httpError(503));
     await expect(run('blockIp', { name: 'blocklist', ip: '198.51.100.7' })).rejects.toThrow(
       'blockIp failed: Request failed with status code 503'
     );
     expect(mockClient.get).not.toHaveBeenCalled();
     expect(mockClient.patch).toHaveBeenCalledTimes(1);
-    expect(mockClient.delete).toHaveBeenCalledTimes(1);
-  });
-
-  it('returns the result when ending the token fails', async () => {
-    signIn();
-    mockClient.get.mockResolvedValueOnce({ data: { items: [device] } });
-    mockClient.delete.mockRejectedValueOnce(httpError(500));
-    await expect(run('getDeviceInfo', {})).resolves.toEqual({ items: [device] });
   });
 
   describe('test', () => {
     it('reports the device it connected to', async () => {
-      signIn();
       mockClient.get.mockResolvedValueOnce({ data: { items: [device] } });
       await expect(runTest()).resolves.toEqual({
         message: 'Connected to BIG-IP bigip1.example.com (version 17.1.0.1)',
       });
-      expect(mockClient.delete).toHaveBeenCalledTimes(1);
     });
 
     it('fails when the answer has no device', async () => {
-      signIn();
       mockClient.get.mockResolvedValueOnce({ data: '<html>login</html>' });
       await expect(runTest()).rejects.toThrow('test failed: BIG-IP returned no device');
     });
