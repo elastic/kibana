@@ -205,7 +205,8 @@ describe('auth type network contract', () => {
         logger: loggerMock.create(),
         sslSettings: {},
       };
-      const declaredTokenUrl = authType.tokenRequests?.({}).tokenUrl;
+      const { tokenUrl: declaredTokenUrl, sentThroughClient = false } =
+        authType.tokenRequests?.({}) ?? {};
       const isTokenRequest = (url = '') =>
         declaredTokenUrl !== undefined && isDeclaredTokenUrl([declaredTokenUrl], url);
       const adapter = jest.fn(async (config: InternalAxiosRequestConfig) => ({
@@ -226,7 +227,9 @@ describe('auth type network contract', () => {
       const configuredClient = await authType.configure(ctx, client, secrets);
       expect(configuredClient).toBe(client);
       expect(adapter).toHaveBeenCalledTimes(configureRequests);
-      // A request sent while configuring is a token request, so it must go to a declared token URL.
+      // Only a type that requests its token through the client may say so: that token URL is then
+      // exempt from allowedHosts. A request sent while configuring must go to that URL.
+      expect(sentThroughClient).toBe(configureRequests > 0);
       for (const [{ method, url }] of adapter.mock.calls) {
         expect({ method, url, declared: isTokenRequest(url) }).toEqual({
           method: 'post',

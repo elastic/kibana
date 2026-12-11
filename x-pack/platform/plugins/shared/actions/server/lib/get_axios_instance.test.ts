@@ -628,7 +628,7 @@ describe('getAxiosInstance', () => {
     expect(adapterCalled).toBe(false);
   });
 
-  test("allowlist interceptor lets through the auth type's declared token URLs only", async () => {
+  test("allowlist interceptor lets through POSTs to the auth type's declared token URLs only", async () => {
     const getAxios = getAxiosInstanceWithAuth({
       authTypeRegistry,
       configurationUtilities,
@@ -650,8 +650,13 @@ describe('getAxiosInstance', () => {
     await result.request({ method: 'post', url: 'https://login.example.com/my-tenant/token' });
     expect(configurationUtilities.ensureUriAllowed).not.toHaveBeenCalled();
 
-    await result.request({ url: 'https://login.example.com/my-tenant/userinfo' });
-    expect(configurationUtilities.ensureUriAllowed).toHaveBeenCalledWith(
+    await result.request({ url: 'https://login.example.com/my-tenant/token' });
+    expect(configurationUtilities.ensureUriAllowed).toHaveBeenLastCalledWith(
+      'https://login.example.com/my-tenant/token'
+    );
+
+    await result.request({ method: 'post', url: 'https://login.example.com/my-tenant/userinfo' });
+    expect(configurationUtilities.ensureUriAllowed).toHaveBeenLastCalledWith(
       'https://login.example.com/my-tenant/userinfo'
     );
   });

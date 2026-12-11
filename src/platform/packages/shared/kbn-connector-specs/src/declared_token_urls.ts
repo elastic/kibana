@@ -20,8 +20,9 @@ const AUTH_TYPES_BY_ID: ReadonlyMap<string, AuthTypeDefinition> = new Map(
 );
 
 /**
- * The fixed token URLs each of a connector's auth types declares, keyed by auth type id. They come
- * from the auth type and the spec's auth defaults, never from what a user enters.
+ * The fixed token URLs each of a connector's auth types declares and requests through the
+ * connector's client (`sentThroughClient`), keyed by auth type id. They come from the auth type
+ * and the spec's auth defaults, never from what a user enters.
  */
 export const getDeclaredTokenUrls = (
   auth: ConnectorSpec['auth']
@@ -29,8 +30,9 @@ export const getDeclaredTokenUrls = (
   Object.fromEntries(
     (auth?.types ?? []).flatMap((entry) => {
       const { type, defaults } = typeof entry === 'string' ? { type: entry, defaults: {} } : entry;
-      const tokenUrl = AUTH_TYPES_BY_ID.get(type)?.tokenRequests?.(defaults).tokenUrl;
-      return tokenUrl ? [[type, [tokenUrl]]] : [];
+      const tokenRequests = AUTH_TYPES_BY_ID.get(type)?.tokenRequests?.(defaults);
+      const { tokenUrl, sentThroughClient } = tokenRequests ?? {};
+      return tokenUrl && sentThroughClient ? [[type, [tokenUrl]]] : [];
     })
   );
 

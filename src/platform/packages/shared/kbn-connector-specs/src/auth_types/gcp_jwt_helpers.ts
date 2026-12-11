@@ -18,6 +18,7 @@ const TOKEN_LIFETIME_SECONDS = 3600;
 export const gcpTokenRequests = (): AuthTypeTokenRequests => ({
   grants: [{ grantType: JWT_GRANT_TYPE }],
   tokenUrl: GCP_TOKEN_URL,
+  sentThroughClient: true,
 });
 
 export interface GcpServiceAccountKey {
