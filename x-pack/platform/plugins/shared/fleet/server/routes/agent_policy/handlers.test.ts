@@ -7,6 +7,7 @@
 
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { fromKueryExpression, toElasticsearchQuery } from '@kbn/es-query';
 
 import { agentPolicyService, appContextService, packagePolicyService } from '../../services';
 import { listFleetProxies } from '../../services/fleet_proxies';
@@ -133,6 +134,64 @@ describe('Agent policy API handlers', () => {
       expect(appContextService.getLogger().warn).not.toHaveBeenCalledWith(
         expect.stringContaining('legacy_agentless_write_deprecation')
       );
+    });
+
+    describe('Settings-gated overrides', () => {
+      beforeEach(() => {
+        (createAgentPolicyWithPackages as jest.Mock).mockClear();
+        appContextService.start(createAppContextStartContractMock());
+      });
+
+      it('rejects outputs overrides without Settings: All before creating the policy', async () => {
+        const request = httpServerMock.createKibanaRequest({
+          body: {
+            name: 'Policy',
+            namespace: 'default',
+            overrides: { outputs: { default: { hosts: ['https://es.example:9200'] } } },
+          },
+        });
+        (request as any).authzResult = { 'fleet-agent-policies-all': true };
+
+        await expect(createAgentPolicyHandler(context, request, response)).rejects.toThrow(
+          /requires Settings All privilege/
+        );
+        expect(createAgentPolicyWithPackages).not.toHaveBeenCalled();
+      });
+
+      it('allows outputs overrides when the caller also has Settings: All', async () => {
+        const request = httpServerMock.createKibanaRequest({
+          body: {
+            name: 'Policy',
+            namespace: 'default',
+            overrides: { outputs: { default: { hosts: ['https://es:9200'] } } },
+          },
+        });
+        (request as any).authzResult = {
+          'fleet-agent-policies-all': true,
+          'fleet-settings-all': true,
+        };
+
+        await createAgentPolicyHandler(context, request, response);
+
+        expect(response.ok).toHaveBeenCalled();
+        expect(createAgentPolicyWithPackages).toHaveBeenCalled();
+      });
+
+      it('allows non-gated overrides with only agent policy privileges', async () => {
+        const request = httpServerMock.createKibanaRequest({
+          body: {
+            name: 'Policy',
+            namespace: 'default',
+            overrides: { 'agent.logging.level': 'debug' },
+          },
+        });
+        (request as any).authzResult = { 'fleet-agent-policies-all': true };
+
+        await createAgentPolicyHandler(context, request, response);
+
+        expect(response.ok).toHaveBeenCalled();
+        expect(createAgentPolicyWithPackages).toHaveBeenCalled();
+      });
     });
   });
 
@@ -344,6 +403,48 @@ describe('Agent policy API handlers', () => {
       );
       expect(updateAgentPolicySpaces).not.toHaveBeenCalled();
       expect(agentPolicyServiceMock.update).not.toHaveBeenCalled();
+    });
+
+    describe('Settings-gated overrides', () => {
+      it('rejects fleet overrides without Settings: All before any side effect', async () => {
+        const request = httpServerMock.createKibanaRequest({
+          params: { agentPolicyId: 'policy' },
+          body: {
+            name: 'Policy',
+            namespace: 'default',
+            overrides: { fleet: { hosts: ['https://fleet.example:8220'] } },
+          },
+        });
+        (request as any).authzResult = { 'fleet-agent-policies-all': true };
+
+        await expect(updateAgentPolicyHandler(context, request, response)).rejects.toThrow(
+          /requires Settings All privilege/
+        );
+        // Gate runs before the policy is even looked up.
+        expect(agentPolicyServiceMock.get).not.toHaveBeenCalled();
+        expect(agentPolicyServiceMock.update).not.toHaveBeenCalled();
+      });
+
+      it('allows fleet overrides when the caller also has Settings: All', async () => {
+        agentPolicyServiceMock.get.mockResolvedValue({ id: 'policy' } as AgentPolicy);
+        agentPolicyServiceMock.update.mockResolvedValue({ id: 'policy' } as AgentPolicy);
+        const request = httpServerMock.createKibanaRequest({
+          params: { agentPolicyId: 'policy' },
+          body: {
+            name: 'Policy',
+            namespace: 'default',
+            overrides: { fleet: { hosts: ['https://fleet:8220'] } },
+          },
+        });
+        (request as any).authzResult = {
+          'fleet-agent-policies-all': true,
+          'fleet-settings-all': true,
+        };
+
+        await updateAgentPolicyHandler(context, request, response);
+
+        expect(agentPolicyServiceMock.update).toHaveBeenCalledTimes(1);
+      });
     });
 
     describe('ID immutability', () => {
@@ -1007,6 +1108,22 @@ describe('Agent policy API handlers', () => {
       await populateAssignedAgentsCount(agentClient, []);
 
       expect(listAgents).not.toHaveBeenCalled();
+    });
+
+    it('filters unprivileged and FIPS agents on the agent document fields', async () => {
+      const { agentClient, listAgents } = makeAgentClient(
+        jest.fn().mockResolvedValue({ aggregations: {} })
+      );
+
+      await populateAssignedAgentsCount(agentClient, [{ id: 'policy-1' } as AgentPolicy]);
+
+      const { unprivileged, fips } = listAgents.mock.calls[0][0].aggregations.policies.aggs;
+      expect(unprivileged.filter).toEqual(
+        toElasticsearchQuery(fromKueryExpression('local_metadata.elastic.agent.unprivileged: true'))
+      );
+      expect(fips.filter).toEqual(
+        toElasticsearchQuery(fromKueryExpression('local_metadata.elastic.agent.fips: true'))
+      );
     });
 
     it('populates counts for every policy from a single bucketed aggregation', async () => {

@@ -10,7 +10,8 @@ import { Parser, Walker } from '@elastic/esql';
 import type { ESQLCommand } from '@elastic/esql/types';
 import { withAllProjectsRouting } from '@kbn/cps-server-utils';
 import { MAX_TEXT_LENGTH } from '../../../../common/detection_signal';
-import { KNOWN_FAILURES_SETTINGS, MAD_SCALE } from './constants';
+import { MAD_SCALE } from '../../../utils/stats_utils';
+import { KNOWN_FAILURES_SETTINGS } from './constants';
 
 /** Commands that decide which lines a knowledge indicator matches. */
 const FILTER_COMMANDS = new Set(['from', 'where']);

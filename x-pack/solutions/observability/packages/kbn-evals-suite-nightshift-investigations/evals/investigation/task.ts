@@ -193,6 +193,19 @@ const readFinishedConversation = async (
   return conversation;
 };
 
+/** Reads the investigation again; a transient failure or a 404 keeps the snapshot already read. */
+const rereadInvestigation = async (
+  fetch: HttpHandler,
+  current: Investigation
+): Promise<Investigation> => {
+  try {
+    return (await readInvestigation(fetch, current.id)) ?? current;
+  } catch (error) {
+    if (isTransientReadError(error)) return current;
+    throw error;
+  }
+};
+
 /** What the investigation recorded, in the shape the judges read. */
 export const toInvestigationReport = ({
   metadata,
@@ -289,8 +302,8 @@ export const runInvestigation = async (
       }
     };
     investigation = await readSnapshot();
-    // A pending proposal ends `in_progress` while the agent's round is still running, so the run is
-    // only over once that round has finished too. A transient conversation read is retried on its
+    // `in_progress` can end before the agent's round is persisted, so the run is only over once that
+    // round has finished too. A transient conversation read is retried on its
     // own; an unfinished round goes back to the investigation, whose verdict may have landed.
     while (!investigation || investigation.in_progress || !isPersisted(conversation)) {
       output.workflow_status = 'running';
@@ -343,9 +356,21 @@ export const runInvestigation = async (
     }
     if (!conversation) throw new Error('Investigation conversation has no persisted rounds');
     // The timeout's missing-conversation error stood only until a round could be read: the rounds
-    // now say whether the agent failed, ended without a conclusion, or finished.
+    // now say whether the agent failed, ended without a conclusion, or finished. The snapshot that
+    // error came from predates the deadline, so recovery re-reads it. Nightshift investigations stay
+    // in progress while their workflow runs (#308851), and with findings_recorder off the conclusion
+    // comes from the round's final reply that recovery already read. The useful catch is when
+    // InProgressResolver swallows a failed workflow lookup and reports finished while the run is
+    // still going: seeing in_progress again keeps the run a timeout past its deadline.
     if (output.execution_error?.startsWith(MISSING_CONVERSATION_ERROR_PREFIX)) {
-      delete output.execution_error;
+      investigation = await rereadInvestigation(fetch, investigation);
+      output.structured_report = toInvestigationReport(investigation);
+      if (investigation.in_progress) {
+        output.workflow_status = 'running';
+        output.execution_error = `${STILL_IN_PROGRESS_ERROR_PREFIX}${timeoutMs / 60_000} minutes`;
+      } else {
+        delete output.execution_error;
+      }
     }
     if (!investigation.in_progress && !isPersisted(conversation)) {
       output.execution_error = UNPERSISTED_CONVERSATION_ERROR;
