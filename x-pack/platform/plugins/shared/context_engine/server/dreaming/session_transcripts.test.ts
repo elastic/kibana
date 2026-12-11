@@ -226,6 +226,14 @@ describe('readSessionTranscripts', () => {
     expect(result).toEqual({ memories: [], resume_from: params.until, skipped: 1 });
   });
 
+  it('rejects an after it cannot decode, rather than reading past the events at since', async () => {
+    await expect(readSessionTranscripts({ ...params, after: 'evt-9' })).rejects.toMatchObject({
+      type: 'ValidationError',
+      retryable: false,
+    });
+    expect(listEvents).not.toHaveBeenCalled();
+  });
+
   it('resumes after the last event it looked at when the read was full', async () => {
     given(
       [

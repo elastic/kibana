@@ -20,7 +20,6 @@ import type {
   PluginInitializerContext,
 } from '@kbn/core/server';
 import type { CoreSecurityDelegateServiceAccounts } from '@kbn/core-security-server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type {
   EncryptedSavedObjectsPluginSetup,
   EncryptedSavedObjectsPluginStart,
@@ -379,7 +378,7 @@ export class SecurityPlugin implements Plugin<
       http: core.http,
       status: core.status,
       isServerless: this.initializerContext.env.packageInfo.buildFlavor === 'serverless',
-      getSpaceId: (request) => spaces?.spacesService.getSpaceId(request),
+      getSpaceId: (request) => request.spaceId,
       getSID: (request) => this.getSession().getSID(request),
       getCurrentUser,
       getFakeRequestPrincipal: (request) =>
@@ -439,6 +438,10 @@ export class SecurityPlugin implements Plugin<
       authz: this.authorizationSetup,
       savedObjects: core.savedObjects,
       getCurrentUser,
+      olsEnabled: config.authz.ols.enabled,
+      license,
+      getOlsService: this.getOlsService,
+      logger: this.logger.get('saved_objects'),
     });
 
     this.registerDeprecations(core, license);
@@ -448,10 +451,12 @@ export class SecurityPlugin implements Plugin<
         getAuthc: this.getAuthentication.bind(this),
         getSession: this.getSession,
         getServiceAccounts: this.getServiceAccountsService,
+        getOlsService: this.getOlsService,
         getUiam: this.getUiam,
         organizationId,
         audit: this.auditSetup,
         config,
+        license,
         logger: this.logger,
       })
     ));
@@ -480,7 +485,7 @@ export class SecurityPlugin implements Plugin<
       getUserProfileService: this.getUserProfileService,
       getServiceAccountsService: this.getServiceAccountsService,
       getOlsService: this.getOlsService,
-      getSpaceId: (request) => spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+      getSpaceId: (request) => request.spaceId,
       serverlessProjectId: cloud?.serverless?.projectId,
       serverlessProjectType: cloud?.serverless?.projectType,
       analyticsService: this.analyticsService.setup({ analytics: core.analytics }),
@@ -609,19 +614,18 @@ export class SecurityPlugin implements Plugin<
       getCurrentUserProfileId: (request) =>
         this.getUserProfileService().getCurrentProfileId({ request }),
       getUserProfiles: (uids) => this.getUserProfileService().bulkGet({ uids }),
-      getSpaceId: (request) => spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+      getSpaceId: (request) => request.spaceId,
       workloadTypes: this.getWorkloadTypes(),
     });
 
     this.olsService = new OlsService({
       enabled: config.authz.ols.enabled,
+      license: this.securityLicense!,
       spacesEnabled: !!spaces,
       clusterClient,
       authz: this.authorizationSetup!,
       audit: this.auditSetup!,
-      // Core does not expose access policies yet, so no type is protected and the service decides
-      // nothing until the Core security delegate reads them from the Saved Objects type registry.
-      policies: { getAccessPolicy: () => undefined, getAllTypes: () => [] },
+      policies: core.savedObjects.getTypeRegistry(),
       userProfiles: this.userProfileStart,
       getAuthenticatedPrincipal: core.security.authc.getPrincipal,
       hasSession: async (request) => !!(await session.getSID(request)),

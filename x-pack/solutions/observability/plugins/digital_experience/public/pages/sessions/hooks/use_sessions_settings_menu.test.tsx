@@ -44,7 +44,9 @@ const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   summarizedUntil: '2026-10-20T10:05:00.000Z',
   lastRunAt: '2026-10-20T10:06:00.000Z',
   lastSuccessAt: '2026-10-20T10:06:00.000Z',
+  lastWriteAt: null,
   lastError: null,
+  retentionError: null,
   enabledBy: 'elastic',
   retentionDays: 30,
   canEnable: false,
@@ -65,7 +67,11 @@ const respondWith = (sessionsStatus: SessionsStatus) =>
       return turnedOff();
     }
     if (endpoint === SETTINGS_ENDPOINT || endpoint === SAVE_SETTINGS_ENDPOINT) {
-      const defaults = { frequency: '1m', concurrency: 2 };
+      const defaults = {
+        frequency: '1m',
+        concurrency: 2,
+        retention: { enabled: false, periodDays: 30 },
+      };
       return { settings: { ...defaults, frequency: '5m' }, defaults };
     }
     throw new Error(`Unexpected ${endpoint}`);

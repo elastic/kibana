@@ -36,6 +36,8 @@ const SESSION: SessionSummary = {
   frustration: emptyFrustration(),
   bounced: false,
   hasReplay: null,
+  cluster: null,
+  kibanaUrl: null,
   entryPage: '/',
   exitPage: '/cart',
   journey: ['/', '/products', '/cart'],
@@ -122,5 +124,47 @@ describe('SessionsTable', () => {
 
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith({ page: undefined });
+  });
+});
+
+describe('SessionsTable Has replay column', () => {
+  const replayCell = (user: string): HTMLElement => {
+    const row = screen.getByText(user).closest('tr');
+    if (!row) {
+      throw new Error(`No row for ${user}`);
+    }
+    const cells = within(row).getAllByRole('cell');
+    return cells[cells.length - 1];
+  };
+
+  it('tells a session with a recording from one without, and leaves a summary that predates the field empty', () => {
+    render(
+      <SessionsTable
+        sessions={[
+          { ...SESSION, user: 'with-replay', hasReplay: true },
+          { ...SESSION, user: 'without-replay', hasReplay: false },
+          { ...SESSION, user: 'unknown-replay', hasReplay: null },
+        ]}
+        total={3}
+        state={sessionsListStateOf({})}
+        isLoading={false}
+        noItemsMessage="No sessions"
+        formatters={formatters}
+        sessionHref={(sessionId) => `/sessions/${sessionId}`}
+        visibleColumns={new Set(['replay'] as const)}
+        onChange={onChange}
+      />,
+      {
+        wrapper: ({ children }) => (
+          <I18nProvider>
+            <EuiProvider>{children}</EuiProvider>
+          </I18nProvider>
+        ),
+      }
+    );
+
+    expect(replayCell('with-replay')).toHaveTextContent('Yes');
+    expect(replayCell('without-replay')).toHaveTextContent('No');
+    expect(replayCell('unknown-replay')).not.toHaveTextContent(/Yes|No/);
   });
 });

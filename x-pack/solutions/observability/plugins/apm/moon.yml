@@ -25,7 +25,6 @@ dependsOn:
   - '@kbn/home-plugin'
   - '@kbn/inspector-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/usage-collection-plugin'
   - '@kbn/actions-plugin'
   - '@kbn/alerting-plugin'
@@ -186,11 +185,13 @@ dependsOn:
   - '@kbn/genai-common'
   - '@kbn/slo-constants'
   - '@kbn/core-logging-server-mocks'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-observability
   - private
+  - actions-registry-publisher
   - jest-unit-tests
   - scout-tests
 fileGroups:

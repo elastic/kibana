@@ -16,6 +16,8 @@ pdf-lib
 @opentelemetry/exporter-metrics-otlp-http
 inversify
 @types/d3-color
+@types/d3-hierarchy
+d3-hierarchy
 undici
 liquidjs
 xml-formatter
@@ -47,8 +49,10 @@ browserslist
 react-day-picker
 mysql2
 ioredis
+ldapts
 mssql
 oracledb
+pg
 jszip
 @rsdoctor/rspack-plugin
 @rspack/core
@@ -79,6 +83,7 @@ bump-cli
 @oxlint/plugins
 @types/mssql
 @types/oracledb
+@types/pg
 monaco-marker-data-provider
 @opentelemetry/core
 @opentelemetry/resources
@@ -89,3 +94,7 @@ tabbable
 @rrweb/types
 rrweb
 rrweb-snapshot
+@configcat/sdk
+@openfeature/config-cat-core
+@openfeature/config-cat-provider
+@spotify-confidence/openfeature-server-provider-local

@@ -17,7 +17,6 @@ import { httpServerMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { loggerMock } from '@kbn/logging-mocks';
-import { spacesMock } from '@kbn/spaces-plugin/server/mocks';
 import {
   WorkflowsManagementApiActions,
   WorkflowsManagementOperationPrivileges,
@@ -177,10 +176,8 @@ describe('ai indices routes', () => {
   let esDeleteDataStream: jest.Mock;
   let esDeleteIndex: jest.Mock;
   let esInternalSearch: jest.Mock;
-  let spacesStart: ReturnType<typeof spacesMock.createStart>;
   let improvementsClients: unknown[];
   let improvementsSpaceIds: string[];
-  let getSpaces: jest.Mock;
   let getAgentBuilder: jest.Mock;
   let esResolveIndex: jest.Mock;
   let analyticsService: jest.Mocked<Pick<ContextEngineAnalyticsService, 'reportKiWrite'>>;
@@ -267,7 +264,6 @@ describe('ai indices routes', () => {
       data_streams: [],
     });
     esInternalSearch = jest.fn().mockResolvedValue({ hits: { hits: [] } });
-    spacesStart = spacesMock.createStart();
     aiIndexService = {
       create: jest.fn(),
       put: jest.fn(),
@@ -283,7 +279,6 @@ describe('ai indices routes', () => {
     };
     improvementsClients = [];
     improvementsSpaceIds = [];
-    getSpaces = jest.fn().mockResolvedValue(spacesStart);
     getAgentBuilder = jest.fn().mockResolvedValue(undefined);
     analyticsService = { reportKiWrite: jest.fn() };
     jest.mocked(updateKi).mockResolvedValue({ id: 'ki-1', result: 'updated' });
@@ -304,7 +299,13 @@ describe('ai indices routes', () => {
       getWorkflowIds: jest.fn().mockReturnValue([]),
       run: jest.fn(),
     };
-    readService = { query: jest.fn(), describe: jest.fn(), list: jest.fn(), search: jest.fn() };
+    readService = {
+      query: jest.fn(),
+      describe: jest.fn(),
+      export: jest.fn(),
+      list: jest.fn(),
+      search: jest.fn(),
+    };
     readServiceParams = [];
 
     const createVersionedRoute = (method: string) => (config: RegisteredRoute['config']) => ({
@@ -350,7 +351,6 @@ describe('ai indices routes', () => {
       getAgentBuilder,
       getWorkflowsManagementApi: async () => workflowsManagementApi,
       getDreamingScheduleService: () => dreamingScheduleService,
-      getSpaces,
     });
   });
 
@@ -361,19 +361,20 @@ describe('ai indices routes', () => {
     authzResult?: Record<string, boolean>
   ) => {
     const { handler } = getRoute(method, path);
-    return handler(
-      createContext(),
-      httpServerMock.createKibanaRequest({
-        ...request,
-        kibanaRequestState: {
-          requestId: '123',
-          requestUuid: '123e4567-e89b-12d3-a456-426614174000',
-          startTime: new Date('2025-01-01T00:00:00.000Z').getTime(),
-          authzResult,
-        },
-      }),
-      response
-    );
+    const { spaceId, ...rest } = request as Record<string, unknown> & {
+      spaceId?: ReturnType<typeof asSpaceId>;
+    };
+    const kibanaRequest = httpServerMock.createKibanaRequest({
+      ...rest,
+      ...(spaceId !== undefined ? { spaceId } : {}),
+      kibanaRequestState: {
+        requestId: '123',
+        requestUuid: '123e4567-e89b-12d3-a456-426614174000',
+        startTime: new Date('2025-01-01T00:00:00.000Z').getTime(),
+        authzResult,
+      },
+    });
+    return handler(createContext(), kibanaRequest, response);
   };
 
   const withWorkflowDeletePrivilege = {
@@ -2547,12 +2548,10 @@ describe('ai indices routes', () => {
       });
 
       it('excludes the deleted entry from the request space, not always default', async () => {
-        const spaces = spacesMock.createStart();
-        spaces.spacesService.getSpaceId.mockReturnValue(asSpaceId('marketing'));
-        getSpaces.mockResolvedValue(spaces);
         aiIndexService.delete.mockResolvedValue(undefined);
 
         await callRoute('DELETE', AI_INDEX_BY_ID_PATH, {
+          spaceId: asSpaceId('marketing'),
           params: { aiIndexId: 'customer_support' },
           query: { delete_knowledge_indicators: true },
         });
@@ -2734,7 +2733,6 @@ describe('ai indices routes', () => {
           getAgentBuilder,
           getWorkflowsManagementApi: async () => undefined,
           getDreamingScheduleService: () => dreamingScheduleService,
-          getSpaces: async () => undefined,
         });
         aiIndexService.delete.mockResolvedValue(undefined);
 
@@ -2840,15 +2838,16 @@ describe('ai indices routes', () => {
   });
 
   describe('space scoping', () => {
-    it('resolves the space id from the spaces plugin and threads it through to the service', async () => {
-      const spaces = spacesMock.createStart();
-      spaces.spacesService.getSpaceId.mockReturnValue(asSpaceId('marketing'));
-      getSpaces.mockResolvedValue(spaces);
+    it('resolves the space id from the request and threads it through to the service', async () => {
       aiIndexService.get.mockResolvedValue(aiIndexItem);
       aiIndexService.delete.mockResolvedValue(undefined);
 
-      await callRoute('GET', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'customer_support' } });
-      await callRoute('DELETE', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'customer_support' } });
+      const marketingRequest = {
+        spaceId: asSpaceId('marketing'),
+        params: { aiIndexId: 'customer_support' },
+      };
+      await callRoute('GET', AI_INDEX_BY_ID_PATH, marketingRequest);
+      await callRoute('DELETE', AI_INDEX_BY_ID_PATH, marketingRequest);
 
       expect(aiIndexService.get).toHaveBeenCalledWith('customer_support', 'marketing');
       expect(aiIndexService.delete).toHaveBeenCalledWith('customer_support', 'marketing');
@@ -3035,19 +3034,19 @@ describe('ai indices routes', () => {
     });
 
     it('reconciles the schedule into the request space, not always default', async () => {
-      const spaces = spacesMock.createStart();
-      spaces.spacesService.getSpaceId.mockReturnValue(asSpaceId('marketing'));
-      getSpaces.mockResolvedValue(spaces);
       aiIndexService.setFeedbackAnalysis.mockResolvedValue(feedbackAnalysis);
       aiIndexService.get.mockResolvedValue({ ...aiIndexItem, feedback_analysis: feedbackAnalysis });
       aiIndexService.create.mockResolvedValue(undefined);
       aiIndexService.put.mockResolvedValue('updated');
 
+      const marketingSpace = { spaceId: asSpaceId('marketing') };
       await callRoute('PUT', AI_INDEX_FEEDBACK_ANALYSIS_PATH, {
+        ...marketingSpace,
         params: { aiIndexId: 'customer_support' },
         body: feedbackAnalysis,
       });
       await callRoute('POST', AI_INDEX_PATH, {
+        ...marketingSpace,
         body: {
           id: 'customer_support',
           dest: { type: 'data_stream', value: 'ai-index-ds-customer_support' },
@@ -3059,6 +3058,7 @@ describe('ai indices routes', () => {
       });
       aiIndexService.get.mockResolvedValueOnce(aiIndexItem);
       await callRoute('PUT', AI_INDEX_BY_ID_PATH, {
+        ...marketingSpace,
         params: { aiIndexId: 'customer_support' },
         body: {
           dest: { type: 'data_stream', value: 'ai-index-ds-customer_support' },
@@ -3079,12 +3079,12 @@ describe('ai indices routes', () => {
     });
 
     it('removes the schedule and improvements from the request space', async () => {
-      const spaces = spacesMock.createStart();
-      spaces.spacesService.getSpaceId.mockReturnValue(asSpaceId('marketing'));
-      getSpaces.mockResolvedValue(spaces);
       aiIndexService.delete.mockResolvedValue(undefined);
 
-      await callRoute('DELETE', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'customer_support' } });
+      await callRoute('DELETE', AI_INDEX_BY_ID_PATH, {
+        spaceId: asSpaceId('marketing'),
+        params: { aiIndexId: 'customer_support' },
+      });
 
       expect(scheduleService.remove).toHaveBeenCalledWith({
         aiIndexId: 'customer_support',
@@ -3370,14 +3370,12 @@ describe('ai indices routes', () => {
 
     describe('PUT /internal/context_engine/ai_index/{aiIndexId}/dreaming', () => {
       it('stores the config in the request space and returns it', async () => {
-        const spaces = spacesMock.createStart();
-        spaces.spacesService.getSpaceId.mockReturnValue(asSpaceId('marketing'));
-        getSpaces.mockResolvedValue(spaces);
         aiIndexService.setDreaming.mockResolvedValue(dreaming);
 
         await callRoute('PUT', AI_INDEX_DREAMING_PATH, {
           params: { aiIndexId: 'customer_support' },
           body: dreaming,
+          spaceId: asSpaceId('marketing'),
         });
 
         expect(aiIndexService.setDreaming).toHaveBeenCalledWith(

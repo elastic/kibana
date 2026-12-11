@@ -16,6 +16,7 @@ import {
   VISUALIZATION_ATTACHMENT_TYPE,
   getEffectiveRenderer,
   isCustomContentVisualization,
+  isEditableVisualization,
   readAttachmentQueries,
   type VisualizationAttachmentData,
   type VisualizationRenderer,
@@ -334,6 +335,11 @@ Ground first: make sure the target index exists and every field you reference is
           }
 
           existingData = latestVersion.data as VisualizationAttachmentData;
+          if (!isEditableVisualization(existingData)) {
+            throw new Error(
+              `Visualization attachment "${attachmentId}" is not backed by ES|QL, so it cannot be edited. Ask the user before recreating it as a new ES|QL visualization with the change applied.`
+            );
+          }
           logger.debug(`Loaded existing visualization from attachment ${attachmentId}`);
         }
 
@@ -390,7 +396,7 @@ Ground first: make sure the target index exists and every field you reference is
               esqlQueries: readAttachmentQueries(existingData),
               template: existingTemplate,
             },
-            timeRange: requestedTimeRange,
+            timeRange: requestedTimeRange ?? existingData?.time_range,
             modelProvider,
             logger,
             events,
@@ -534,7 +540,7 @@ Ground first: make sure the target index exists and every field you reference is
           : {
               renderer: visualizationData.renderer,
               visualization: visualizationData.visualization,
-              esql: visualizationData.esql,
+              esql: visualizationData.esql ?? '',
               ...(selectedChartTypeForResult && { chart_type: selectedChartTypeForResult }),
               ...(visualizationData.time_range && { time_range: visualizationData.time_range }),
               ...attachmentRef,

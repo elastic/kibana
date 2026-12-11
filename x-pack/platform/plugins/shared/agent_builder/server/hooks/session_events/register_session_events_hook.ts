@@ -31,6 +31,7 @@ const saveRound = async (
     conversationAccessControl,
     round,
     agentConfiguration,
+    memoryWritableAiIndexIds = [],
     request,
   } = context;
 
@@ -41,8 +42,7 @@ const saveRound = async (
   if (round.status !== ConversationRoundStatus.completed) {
     return;
   }
-  const aiIndexIds = agentConfiguration.ai_indices ?? [];
-  if (aiIndexIds.length === 0) {
+  if ((agentConfiguration.ai_indices ?? []).length === 0) {
     return;
   }
   if (isSharedConversation(conversationAccessControl)) {
@@ -64,9 +64,11 @@ const saveRound = async (
 
   const sessionMemoryClient = contextEngine.getSessionMemoryClient(request);
 
+  // Tagged only with the AI indices the run's user can write memories to, since Context Engine
+  // refuses a save that names any other. With none, the round is saved untagged.
   const { results } = await sessionMemoryClient.saveEvents({
     sessionId: conversationId,
-    aiIndexIds,
+    aiIndexIds: memoryWritableAiIndexIds,
     events: roundToSessionEvents(round),
   });
 
