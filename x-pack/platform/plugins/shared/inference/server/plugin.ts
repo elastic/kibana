@@ -17,6 +17,7 @@ import {
 import type { AnonymizationFailureMode, AnonymizationRule } from '@kbn/ai-anonymization-common';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import {
+  GEN_AI_SETTINGS_DAILY_TOKEN_BUDGETS,
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY,
   GEN_AI_SETTINGS_INFERENCE_STREAMING,
   GEN_AI_SETTINGS_TOKEN_USAGE_TRACKING,
@@ -51,6 +52,12 @@ import { InferenceEndpointIdCache } from './util/inference_endpoint_id_cache';
 import { shouldStreamInferenceEndpoint } from './util/should_stream_inference_endpoint';
 import { resolveFeatureEndpointOrThrow } from './util/resolve_feature_endpoint';
 import { TokenUsageLogger } from './token_usage';
+import {
+  TokenBudgetService,
+  createTokenBudgetCheck,
+  getApplicableTokenBudgetStatuses,
+  type TokenBudgetsSettingValue,
+} from './token_budget';
 import { installTokenUsageDashboard } from './dashboard';
 
 /**
@@ -133,13 +140,17 @@ export class InferencePlugin implements Plugin<
   private regexWorker?: RegexWorkerService;
   private endpointIdCache: InferenceEndpointIdCache;
   private tokenUsageLogger: TokenUsageLogger;
+  private tokenBudgetService: TokenBudgetService;
   private featureEndpointResolver?: FeatureEndpointResolver;
 
   constructor(context: PluginInitializerContext<InferenceConfig>) {
     this.logger = context.logger.get();
     this.config = context.config.get<InferenceConfig>();
     this.endpointIdCache = new InferenceEndpointIdCache();
-    this.tokenUsageLogger = new TokenUsageLogger(this.logger);
+    this.tokenBudgetService = new TokenBudgetService();
+    this.tokenUsageLogger = new TokenUsageLogger(this.logger, {
+      onDocumentWritten: (document) => this.tokenBudgetService.recordUsage(document),
+    });
   }
   setup(
     coreSetup: CoreSetup<InferenceStartDependencies, InferenceServerStart>,
@@ -181,6 +192,7 @@ export class InferencePlugin implements Plugin<
     const anonymizationEnabled = pluginsStart.anonymization?.isEnabled() ?? false;
     this.endpointIdCache.setEsClient(core.elasticsearch.client.asInternalUser);
     this.tokenUsageLogger.setEsClient(core.elasticsearch.client.asInternalUser);
+    this.tokenBudgetService.setEsClient(core.elasticsearch.client.asInternalUser);
 
     const installDashboardIfTokenUsageTrackingEnabled = async () => {
       const internalRepository = core.savedObjects.createInternalRepository();
@@ -356,6 +368,19 @@ export class InferencePlugin implements Plugin<
       };
     };
 
+    const getTokenBudgetDependencies = (request: KibanaRequest) => {
+      const scopedSavedObjectsClient = core.savedObjects.getScopedClient(request);
+      const uiSettingsClient = core.uiSettings.asScopedToClient(scopedSavedObjectsClient);
+      return {
+        service: this.tokenBudgetService,
+        spaceId: scopedSavedObjectsClient.getCurrentNamespace() ?? 'default',
+        getBudgets: () =>
+          uiSettingsClient.get<TokenBudgetsSettingValue>(GEN_AI_SETTINGS_DAILY_TOKEN_BUDGETS),
+        isTrackingEnabled: createTokenUsageTrackingEnabledCheck(request),
+        logger: this.logger.get('token_budget'),
+      };
+    };
+
     const createStreamingResolver = (request: KibanaRequest) =>
       createInferenceStreamingResolver({ core, logger: this.logger, request });
 
@@ -375,6 +400,7 @@ export class InferencePlugin implements Plugin<
           endpointIdCache: this.endpointIdCache,
           tokenUsageLogger: this.tokenUsageLogger,
           isTokenUsageTrackingEnabled: createTokenUsageTrackingEnabledCheck(options.request),
+          checkTokenBudget: createTokenBudgetCheck(getTokenBudgetDependencies(options.request)),
           isDefaultConnectorOnly: createDefaultConnectorOnlyCheck(options.request),
           getDefaultConnectorId: createDefaultConnectorIdGetter(options.request),
           resolveConnectorId: createConnectorIdResolver(options.request),
@@ -396,6 +422,7 @@ export class InferencePlugin implements Plugin<
           logger: this.logger,
           tokenUsageLogger: this.tokenUsageLogger,
           isTokenUsageTrackingEnabled: createTokenUsageTrackingEnabledCheck(options.request),
+          checkTokenBudget: createTokenBudgetCheck(getTokenBudgetDependencies(options.request)),
           isDefaultConnectorOnly: createDefaultConnectorOnlyCheck(options.request),
           getDefaultConnectorId: createDefaultConnectorIdGetter(options.request),
           resolveConnectorId: createConnectorIdResolver(options.request),
@@ -486,6 +513,12 @@ export class InferencePlugin implements Plugin<
       getInferenceEndpointById: async (inferenceId: string) => {
         const esClient = core.elasticsearch.client.asInternalUser;
         return getInferenceEndpointById({ inferenceId, esClient });
+      },
+      getTokenBudgetStatus: async (request, scope) => {
+        return getApplicableTokenBudgetStatuses({
+          ...getTokenBudgetDependencies(request),
+          scope,
+        });
       },
       installTokenUsageDashboard: async () => {
         const internalRepository = core.savedObjects.createInternalRepository();

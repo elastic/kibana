@@ -242,5 +242,6 @@ export interface UsageStats {
   'query_activity:minRunningTime': number;
   'genAiSettings:tokenUsageTracking': boolean;
   'genAiSettings:inferenceStreaming': boolean;
+  'genAiSettings:dailyTokenBudgets': string;
   'alerting:v1:showV1ObservabilityAlertsTable': boolean;
 }

@@ -30,6 +30,7 @@ import { createInferenceClient } from './inference_client';
 import { bindClient } from '../../common/inference_client/bind_client';
 import type { InferenceEndpointIdCache } from '../util/inference_endpoint_id_cache';
 import type { TokenUsageLogger } from '../token_usage';
+import type { TokenBudgetCheck } from '../token_budget';
 
 export interface CreateClientOptions {
   request: KibanaRequest;
@@ -45,6 +46,7 @@ export interface CreateClientOptions {
   anonymization?: InferenceAnonymizationOptions;
   tokenUsageLogger?: TokenUsageLogger;
   isTokenUsageTrackingEnabled?: () => Promise<boolean>;
+  checkTokenBudget?: TokenBudgetCheck;
   isDefaultConnectorOnly?: () => Promise<boolean>;
   getDefaultConnectorId?: () => Promise<string | undefined>;
   resolveConnectorId?: (connectorId: string) => Promise<string>;
@@ -75,6 +77,7 @@ export function createClient(
     anonymization,
     tokenUsageLogger,
     isTokenUsageTrackingEnabled,
+    checkTokenBudget,
     isDefaultConnectorOnly,
     getDefaultConnectorId,
     resolveConnectorId,
@@ -95,6 +98,7 @@ export function createClient(
     anonymization,
     tokenUsageLogger,
     isTokenUsageTrackingEnabled,
+    checkTokenBudget,
     isDefaultConnectorOnly,
     getDefaultConnectorId,
     resolveConnectorId,

@@ -293,6 +293,29 @@ describe('TokenUsageLogger', () => {
         'Failed to log token usage: index write failed'
       );
     });
+
+    it('reports each written document, and not a failed write', async () => {
+      const onDocumentWritten = jest.fn();
+      const reportingLogger = new TokenUsageLogger(logger, { onDocumentWritten });
+      reportingLogger.setEsClient(esClient);
+      esClient.indices.exists.mockResolvedValue(true);
+      esClient.index.mockResolvedValueOnce({} as any).mockRejectedValueOnce(new Error('failed'));
+
+      await reportingLogger.log({ tokens: defaultTokens, context: defaultContext });
+      await reportingLogger.log({ tokens: defaultTokens, context: defaultContext });
+
+      expect(onDocumentWritten).toHaveBeenCalledTimes(1);
+      expect(onDocumentWritten).toHaveBeenCalledWith(
+        expect.objectContaining({
+          token_usage: expect.objectContaining({ total_tokens: 150 }),
+          inference: expect.objectContaining({
+            space_id: 'my-space',
+            feature_id: 'observability_ai_assistant',
+            parent_feature_id: 'observability',
+          }),
+        })
+      );
+    });
   });
 
   describe('updateExistingDataStream', () => {

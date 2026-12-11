@@ -16,6 +16,7 @@ export enum InferenceTaskErrorCode {
   internalError = 'internalError',
   requestError = 'requestError',
   abortedError = 'requestAborted',
+  tokenBudgetExceeded = 'tokenBudgetExceeded',
 }
 
 const InferenceTaskError = ServerSentEventError;
@@ -76,6 +77,26 @@ export type InferenceTaskAbortedError = InferenceTaskError<
   { status: number }
 >;
 
+export interface InferenceTokenBudgetExceededMeta {
+  status: number;
+  spaceId: string;
+  /** The feature or parent feature id the budget is set for. */
+  budgetKey: string;
+  limit: number;
+  used: number;
+  /** ISO timestamp of the next UTC midnight, when the daily budget resets. */
+  resetsAt: string;
+}
+
+/**
+ * Inference error thrown before calling the LLM when the daily token budget of the space has been
+ * reached for the calling feature.
+ */
+export type InferenceTaskTokenBudgetExceededError = InferenceTaskError<
+  InferenceTaskErrorCode.tokenBudgetExceeded,
+  InferenceTokenBudgetExceededMeta
+>;
+
 export function createInferenceInternalError(
   message = 'An internal error occurred',
   meta?: Record<string, any>
@@ -97,6 +118,16 @@ export function createInferenceRequestError(
   return new InferenceTaskError(InferenceTaskErrorCode.requestError, message, {
     status,
   });
+}
+
+export function createInferenceTokenBudgetExceededError(
+  meta: Omit<InferenceTokenBudgetExceededMeta, 'status'>
+): InferenceTaskTokenBudgetExceededError {
+  return new InferenceTaskError(
+    InferenceTaskErrorCode.tokenBudgetExceeded,
+    `Daily token budget for "${meta.budgetKey}" in space "${meta.spaceId}" is exhausted (${meta.used} of ${meta.limit} tokens used). It resets at ${meta.resetsAt}.`,
+    { ...meta, status: 429 }
+  );
 }
 
 export function createInferenceRequestAbortedError(): InferenceTaskAbortedError {
@@ -133,6 +164,15 @@ export function isInferenceRequestError(error: unknown): error is InferenceTaskR
  */
 export function isInferenceRequestAbortedError(error: unknown): error is InferenceTaskAbortedError {
   return isInferenceError(error) && error.code === InferenceTaskErrorCode.abortedError;
+}
+
+/**
+ * Check if the given error is an {@link InferenceTaskTokenBudgetExceededError}
+ */
+export function isInferenceTokenBudgetExceededError(
+  error: unknown
+): error is InferenceTaskTokenBudgetExceededError {
+  return isInferenceError(error) && error.code === InferenceTaskErrorCode.tokenBudgetExceeded;
 }
 
 /**

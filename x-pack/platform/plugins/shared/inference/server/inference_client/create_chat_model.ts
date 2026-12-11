@@ -25,6 +25,7 @@ import { resolveFeatureEndpointOrThrow } from '../util/resolve_feature_endpoint'
 import { createClient } from './create_client';
 import type { InferenceEndpointIdCache } from '../util/inference_endpoint_id_cache';
 import type { TokenUsageLogger } from '../token_usage';
+import type { TokenBudgetCheck } from '../token_budget';
 
 export type CreateChatModelOptions = {
   request: KibanaRequest;
@@ -41,6 +42,7 @@ export type CreateChatModelOptions = {
   anonymization?: InferenceAnonymizationOptions;
   tokenUsageLogger?: TokenUsageLogger;
   isTokenUsageTrackingEnabled?: () => Promise<boolean>;
+  checkTokenBudget?: TokenBudgetCheck;
   isDefaultConnectorOnly?: () => Promise<boolean>;
   getDefaultConnectorId?: () => Promise<string | undefined>;
   resolveConnectorId?: (connectorId: string) => Promise<string>;
@@ -89,6 +91,7 @@ export const createChatModel = async (
     anonymization,
     tokenUsageLogger,
     isTokenUsageTrackingEnabled,
+    checkTokenBudget,
     isDefaultConnectorOnly,
     getDefaultConnectorId,
     resolveConnectorId,
@@ -109,6 +112,7 @@ export const createChatModel = async (
     anonymization,
     tokenUsageLogger,
     isTokenUsageTrackingEnabled,
+    checkTokenBudget,
     isDefaultConnectorOnly,
     getDefaultConnectorId,
     resolveConnectorId,

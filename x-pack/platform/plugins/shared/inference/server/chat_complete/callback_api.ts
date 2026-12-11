@@ -62,6 +62,7 @@ import { anonymizeChatTemplate } from './anonymize_chat_template';
 import { prepareAnonymization } from './prepare_anonymization';
 import type { TokenUsageLogger } from '../token_usage';
 import { handleTokenUsageLogging, buildTokenUsageContext } from '../token_usage';
+import type { TokenBudgetCheck } from '../token_budget';
 
 interface CreateChatCompleteApiOptions {
   request: KibanaRequest;
@@ -76,6 +77,8 @@ interface CreateChatCompleteApiOptions {
   callbackManager?: InferenceCallbackManager;
   tokenUsageLogger?: TokenUsageLogger;
   isTokenUsageTrackingEnabled?: () => Promise<boolean>;
+  /** Throws when the daily token budget of the calling feature is exhausted. */
+  checkTokenBudget?: TokenBudgetCheck;
   isDefaultConnectorOnly?: () => Promise<boolean>;
   getDefaultConnectorId?: () => Promise<string | undefined>;
   resolveConnectorId?: (connectorId: string) => Promise<string>;
@@ -140,6 +143,7 @@ export function createChatCompleteCallbackApi({
   callbackManager,
   tokenUsageLogger,
   isTokenUsageTrackingEnabled,
+  checkTokenBudget,
   isDefaultConnectorOnly,
   getDefaultConnectorId,
   resolveConnectorId,
@@ -178,6 +182,7 @@ export function createChatCompleteCallbackApi({
             anonymization,
             tokenUsageLogger,
             isTokenUsageTrackingEnabled,
+            checkTokenBudget,
             isDefaultConnectorOnly,
             getDefaultConnectorId,
             resolveConnectorId,
@@ -239,6 +244,7 @@ function createChatCompletePipeline({
   featureId,
   tokenUsageLogger,
   isTokenUsageTrackingEnabled,
+  checkTokenBudget,
 }: {
   resolve: () => Promise<ResolvedPipelineContext>;
   esClient: ElasticsearchClient;
@@ -254,6 +260,7 @@ function createChatCompletePipeline({
   featureId?: string;
   tokenUsageLogger?: TokenUsageLogger;
   isTokenUsageTrackingEnabled?: () => Promise<boolean>;
+  checkTokenBudget?: TokenBudgetCheck;
 }) {
   return forkJoin({
     context: from(resolve()),
@@ -279,6 +286,9 @@ function createChatCompletePipeline({
         template,
       } = callback(callbackContext);
 
+      const usageFeatureId = featureId ?? metadata?.connectorTelemetry?.pluginId;
+      const usageParentFeatureId = metadata?.connectorTelemetry?.aggregateBy;
+
       const logTokenUsage = tokenUsageLogger
         ? handleTokenUsageLogging({
             tokenUsageLogger,
@@ -288,13 +298,23 @@ function createChatCompletePipeline({
                 spaceId: namespace,
                 model: callbackContext.model,
                 modelName,
-                featureId: featureId ?? metadata?.connectorTelemetry?.pluginId,
-                parentFeatureId: metadata?.connectorTelemetry?.aggregateBy,
+                featureId: usageFeatureId,
+                parentFeatureId: usageParentFeatureId,
               }),
             logger,
             isEnabled: isTokenUsageTrackingEnabled,
           })
         : identity;
+
+      const afterTokenBudgetCheck = <T>(run: () => Observable<T>): Observable<T> =>
+        checkTokenBudget
+          ? from(
+              checkTokenBudget({
+                featureId: usageFeatureId,
+                parentFeatureId: usageParentFeatureId,
+              })
+            ).pipe(switchMap(run))
+          : run();
 
       if (template) {
         if (!supportsTemplates) {
@@ -307,99 +327,29 @@ function createChatCompletePipeline({
         // The endpoint renders the template and rejects caller messages, so the
         // anonymization instruction cannot be attached. Masks echoed in the
         // response are still restored.
-        return from(
-          anonymizeChatTemplate({
-            template,
-            namespace,
-            logger,
-            anonymizationRules,
-            regexWorker,
-            esClient,
-            replacementsEsClient: anonymization?.replacements?.esClient,
-            replacementsEncryptionKeyPromise: anonymization?.replacements?.encryptionKeyPromise,
-            usePersistentReplacements: anonymization?.replacements?.usePersistentReplacements,
-            requireReplacementsEncryptionKey: anonymization?.replacements?.requireEncryptionKey,
-            saltPromise: anonymization?.saltPromise,
-            onFailurePromise: anonymization?.onFailurePromise,
-            metadata,
-          })
-        ).pipe(
-          switchMap(({ template: maskedTemplate, anonymization: preparedAnonymization }) =>
-            chatComplete({
-              system,
-              messages: [],
-              template: maskedTemplate,
-              temperature,
-              reasoning,
+        return afterTokenBudgetCheck(() =>
+          from(
+            anonymizeChatTemplate({
+              template,
+              namespace,
               logger,
-              functionCalling,
-              modelName,
-              abortSignal,
+              anonymizationRules,
+              regexWorker,
+              esClient,
+              replacementsEsClient: anonymization?.replacements?.esClient,
+              replacementsEncryptionKeyPromise: anonymization?.replacements?.encryptionKeyPromise,
+              usePersistentReplacements: anonymization?.replacements?.usePersistentReplacements,
+              requireReplacementsEncryptionKey: anonymization?.replacements?.requireEncryptionKey,
+              saltPromise: anonymization?.saltPromise,
+              onFailurePromise: anonymization?.onFailurePromise,
               metadata,
-              timeout,
-              maxContentLength,
-              cacheControl,
-              sessionId,
-              stream,
-            }).pipe(
-              chunksIntoMessage({ toolOptions: { toolChoice, tools }, logger }),
-              deanonymizeMessage(preparedAnonymization, logger)
-            )
-          ),
-          logTokenUsage
-        );
-      }
-
-      const messages = sanitizeMessages(givenMessages);
-
-      return from(
-        prepareAnonymization({
-          namespace,
-          logger,
-          anonymizationRules,
-          regexWorker,
-          esClient,
-          replacementsEsClient: anonymization?.replacements?.esClient,
-          replacementsEncryptionKeyPromise: anonymization?.replacements?.encryptionKeyPromise,
-          usePersistentReplacements: anonymization?.replacements?.usePersistentReplacements,
-          requireReplacementsEncryptionKey: anonymization?.replacements?.requireEncryptionKey,
-          saltPromise: anonymization?.saltPromise,
-          onFailurePromise: anonymization?.onFailurePromise,
-          metadata,
-          system,
-          messages,
-        })
-      ).pipe(
-        switchMap(({ anonymization: preparedAnonymization, replacementsId }) => {
-          // Gate on whether anything was actually masked this turn, not on whether a system
-          // prompt happens to exist — a request with no system prompt can still anonymize
-          // entities in its messages, and the model still needs to be told what the
-          // placeholder tokens mean.
-          const baseSystem = preparedAnonymization.system ?? system;
-          const systemWithAnonymizationInstructions = preparedAnonymization.anonymizations.length
-            ? addAnonymizationInstruction(baseSystem ?? '', anonymizationRules)
-            : baseSystem;
-
-          const spanModel = getSpanModel(modelName);
-
-          return withChatCompleteSpan(
-            {
-              system: systemWithAnonymizationInstructions,
-              messages: preparedAnonymization.messages,
-              tools,
-              toolChoice,
-              cacheControl,
-              sessionId,
-              reasoning,
-              ...(spanModel ? { model: spanModel } : {}),
-              ...metadata?.attributes,
-            },
-            () => {
-              return chatComplete({
-                system: systemWithAnonymizationInstructions,
-                messages: preparedAnonymization.messages,
-                toolChoice,
-                tools,
+            })
+          ).pipe(
+            switchMap(({ template: maskedTemplate, anonymization: preparedAnonymization }) =>
+              chatComplete({
+                system,
+                messages: [],
+                template: maskedTemplate,
                 temperature,
                 reasoning,
                 logger,
@@ -412,11 +362,85 @@ function createChatCompletePipeline({
                 cacheControl,
                 sessionId,
                 stream,
-              }).pipe(chunksIntoMessage({ toolOptions: { toolChoice, tools }, logger }));
-            }
-          ).pipe(deanonymizeMessage({ ...preparedAnonymization, replacementsId }, logger));
-        }),
-        logTokenUsage
+              }).pipe(
+                chunksIntoMessage({ toolOptions: { toolChoice, tools }, logger }),
+                deanonymizeMessage(preparedAnonymization, logger)
+              )
+            ),
+            logTokenUsage
+          )
+        );
+      }
+
+      const messages = sanitizeMessages(givenMessages);
+
+      return afterTokenBudgetCheck(() =>
+        from(
+          prepareAnonymization({
+            namespace,
+            logger,
+            anonymizationRules,
+            regexWorker,
+            esClient,
+            replacementsEsClient: anonymization?.replacements?.esClient,
+            replacementsEncryptionKeyPromise: anonymization?.replacements?.encryptionKeyPromise,
+            usePersistentReplacements: anonymization?.replacements?.usePersistentReplacements,
+            requireReplacementsEncryptionKey: anonymization?.replacements?.requireEncryptionKey,
+            saltPromise: anonymization?.saltPromise,
+            onFailurePromise: anonymization?.onFailurePromise,
+            metadata,
+            system,
+            messages,
+          })
+        ).pipe(
+          switchMap(({ anonymization: preparedAnonymization, replacementsId }) => {
+            // Gate on whether anything was actually masked this turn, not on whether a system
+            // prompt happens to exist — a request with no system prompt can still anonymize
+            // entities in its messages, and the model still needs to be told what the
+            // placeholder tokens mean.
+            const baseSystem = preparedAnonymization.system ?? system;
+            const systemWithAnonymizationInstructions = preparedAnonymization.anonymizations.length
+              ? addAnonymizationInstruction(baseSystem ?? '', anonymizationRules)
+              : baseSystem;
+
+            const spanModel = getSpanModel(modelName);
+
+            return withChatCompleteSpan(
+              {
+                system: systemWithAnonymizationInstructions,
+                messages: preparedAnonymization.messages,
+                tools,
+                toolChoice,
+                cacheControl,
+                sessionId,
+                reasoning,
+                ...(spanModel ? { model: spanModel } : {}),
+                ...metadata?.attributes,
+              },
+              () => {
+                return chatComplete({
+                  system: systemWithAnonymizationInstructions,
+                  messages: preparedAnonymization.messages,
+                  toolChoice,
+                  tools,
+                  temperature,
+                  reasoning,
+                  logger,
+                  functionCalling,
+                  modelName,
+                  abortSignal,
+                  metadata,
+                  timeout,
+                  maxContentLength,
+                  cacheControl,
+                  sessionId,
+                  stream,
+                }).pipe(chunksIntoMessage({ toolOptions: { toolChoice, tools }, logger }));
+              }
+            ).pipe(deanonymizeMessage({ ...preparedAnonymization, replacementsId }, logger));
+          }),
+          logTokenUsage
+        )
       );
     })
   );
@@ -439,6 +463,7 @@ function resolveAndCreatePipeline({
   anonymization,
   tokenUsageLogger,
   isTokenUsageTrackingEnabled,
+  checkTokenBudget,
   isDefaultConnectorOnly,
   getDefaultConnectorId,
   resolveConnectorId,
@@ -460,6 +485,7 @@ function resolveAndCreatePipeline({
   anonymization?: InferenceAnonymizationOptions;
   tokenUsageLogger?: TokenUsageLogger;
   isTokenUsageTrackingEnabled?: () => Promise<boolean>;
+  checkTokenBudget?: TokenBudgetCheck;
   isDefaultConnectorOnly?: () => Promise<boolean>;
   getDefaultConnectorId?: () => Promise<string | undefined>;
   resolveConnectorId?: (connectorId: string) => Promise<string>;
@@ -547,6 +573,7 @@ function resolveAndCreatePipeline({
         featureId,
         tokenUsageLogger,
         isTokenUsageTrackingEnabled,
+        checkTokenBudget,
       }).pipe(
         catchError((error) => {
           const is404 = error?.meta?.status === 404 || error?.statusCode === 404;
