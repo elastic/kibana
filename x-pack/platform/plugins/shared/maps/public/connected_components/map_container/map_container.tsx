@@ -57,7 +57,7 @@ interface State {
   showTimesliderButton: boolean;
 }
 
-const mapWrapperStyles = css({ position: 'relative' });
+const mapWrapperStyles = css({ position: 'relative', isolation: 'isolate' });
 
 // SVG paths for the zoom in/out controls, based off of the EUI glyphs magnifyPlus and
 // magnifyMinus. Rendered as a background-image so the fill color can be applied reactively.
