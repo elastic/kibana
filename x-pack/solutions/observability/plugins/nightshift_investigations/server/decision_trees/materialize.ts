@@ -152,7 +152,7 @@ const renderIndex = (trees: DecisionTreeSummary[]): string => {
     '# Decision trees',
     '',
     "Each row maps a symptom to the file holding that symptom's investigation decision tree, a",
-    'Mermaid flowchart. Open one with `nightshift_sandbox_view_file`.',
+    'Mermaid flowchart. Open one with `read_file`.',
     '',
   ];
 

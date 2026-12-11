@@ -48,6 +48,8 @@ export type {
   ToolStateManager,
   ToolScope,
   ToolScopeExecuteParams,
+  ExternalWorkspaceEntry,
+  ExternalWorkspaceFs,
 } from './runner';
 export { getAgentFromRunContext } from './runner';
 export type {

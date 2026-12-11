@@ -454,6 +454,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       // Static tools only: dynamic tools can change mid-conversation, which would change the system prompt and lose its cache.
       smlSearchSelected: staticTools.some(({ id }) => id === platformCoreTools.smlSearch),
       memoryToolsEnabled,
+      hasExternalWorkspace: context.filesystemService.getExternalWorkspaceFs?.() !== undefined,
     });
 
     const incomingMessages =

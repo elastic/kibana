@@ -7,8 +7,11 @@
 
 import type { IFileSystem } from 'just-bash';
 import { InMemoryFs, MountableFs } from 'just-bash';
-import type { IFilesystemService } from '@kbn/agent-builder-server/runner';
-import type { FileEntryAccessor } from '@kbn/agent-builder-server/runner';
+import type {
+  ExternalWorkspaceFs,
+  FileEntryAccessor,
+  IFilesystemService,
+} from '@kbn/agent-builder-server/runner';
 import { CapacityLimitedFs } from './capacity_limited_fs';
 import { VolumeBackedReadOnlyFs } from './volume_backed_read_only_fs';
 import type { WorkspaceVolume } from './workspace_volume';
@@ -17,7 +20,10 @@ import { MOUNT_POINTS } from './mount_points';
 export const EPHEMERAL_FS_CAPACITY_BYTES = 20 * 1024 * 1024;
 
 export interface FilesystemServiceDeps {
-  workspaceVolume: WorkspaceVolume;
+  /** Omitted when an agent uses an external workspace (e.g. a remote sandbox pod). */
+  workspaceVolume?: WorkspaceVolume;
+  /** External workspace backend for paths outside `/tool_calls` and `/skills`. */
+  externalWorkspaceFs?: ExternalWorkspaceFs;
   toolResultsSource: FileEntryAccessor;
   skillsSource: FileEntryAccessor;
 }
@@ -48,21 +54,25 @@ export class FilesystemService implements IFilesystemService {
     // Cap ephemeral writes (/tmp, /home/user, anything not under a mount)
     const base = new CapacityLimitedFs(baseRaw, EPHEMERAL_FS_CAPACITY_BYTES);
 
-    await this.deps.workspaceVolume.load();
+    const mounts: Array<{ mountPoint: string; filesystem: IFileSystem }> = [];
+    if (this.deps.workspaceVolume) {
+      await this.deps.workspaceVolume.load();
+      mounts.push({
+        mountPoint: MOUNT_POINTS.workspace,
+        filesystem: this.deps.workspaceVolume.getFilesystem(),
+      });
+    }
 
     const toolCallsFs = new VolumeBackedReadOnlyFs(this.deps.toolResultsSource);
     const skillsFs = new VolumeBackedReadOnlyFs(this.deps.skillsSource);
+    mounts.push(
+      { mountPoint: MOUNT_POINTS.toolCalls, filesystem: toolCallsFs },
+      { mountPoint: MOUNT_POINTS.skills, filesystem: skillsFs }
+    );
 
     this.fs = new MountableFs({
       base,
-      mounts: [
-        {
-          mountPoint: MOUNT_POINTS.workspace,
-          filesystem: this.deps.workspaceVolume.getFilesystem(),
-        },
-        { mountPoint: MOUNT_POINTS.toolCalls, filesystem: toolCallsFs },
-        { mountPoint: MOUNT_POINTS.skills, filesystem: skillsFs },
-      ],
+      mounts,
     });
 
     this.initialised = true;
@@ -75,11 +85,15 @@ export class FilesystemService implements IFilesystemService {
     return this.fs;
   }
 
+  getExternalWorkspaceFs(): ExternalWorkspaceFs | undefined {
+    return this.deps.externalWorkspaceFs;
+  }
+
   /**
    * Persist mutable filesystem state for this round. Today that's just the
-   * workspace volume → ES; no-op when nothing changed.
+   * workspace volume → ES; no-op when nothing changed or when using an external workspace.
    */
   async flush(): Promise<void> {
-    await this.deps.workspaceVolume.flush();
+    await this.deps.workspaceVolume?.flush();
   }
 }

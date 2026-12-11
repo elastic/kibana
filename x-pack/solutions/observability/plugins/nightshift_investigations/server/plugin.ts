@@ -120,6 +120,8 @@ import { createSandboxStrReplaceTool } from './tools/sandbox_bash/str_replace_to
 import { createSandboxWriteFileTool } from './tools/sandbox_bash/write_file_tool';
 import { createConnectorCredentialResolver } from './tools/sandbox_bash/connector_credentials';
 import { createSandboxWorkspaceManager } from './tools/sandbox_bash/sandbox_workspace_manager';
+import { createSandboxExternalWorkspaceFsFactory } from './tools/sandbox_bash/sandbox_external_fs';
+import { createSandboxStoreSync } from './tools/sandbox_bash/sandbox_store_sync';
 import {
   createSandboxOutputRedactorProvider,
   withSandboxOutputRedaction,
@@ -402,6 +404,39 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         })
       );
       const config = this.ctx.config.get();
+      const sandboxLogger = this.logger.get('sandbox');
+      const sandboxWorkspaceManager = plugins.sandbox?.isAvailable
+        ? createSandboxWorkspaceManager({
+            getDeps: () => ({ actions: this.actionsStart }),
+            logger: sandboxLogger,
+          })
+        : undefined;
+      const sandboxStoreSync = plugins.sandbox?.isAvailable
+        ? createSandboxStoreSync({ logger: sandboxLogger })
+        : undefined;
+      const outputRedactionLogger = sandboxLogger.get('output_redaction');
+      const sandboxOutputRedactor = plugins.sandbox?.isAvailable
+        ? createSandboxOutputRedactorProvider({
+            getDeps: () => ({ actions: this.actionsStart }),
+            logger: outputRedactionLogger,
+          })
+        : undefined;
+      const getExternalWorkspaceFs =
+        plugins.sandbox?.isAvailable && sandboxWorkspaceManager
+          ? createSandboxExternalWorkspaceFsFactory({
+              getSandboxStart: getGatedSandboxStart,
+              sandboxWorkspaceManager,
+              getOutputRedactor: sandboxOutputRedactor,
+              checkAccess: ({ request, spaceId }) =>
+                checkSandboxAccess({
+                  request,
+                  spaceId,
+                  featureFlags: this.featureFlags,
+                  security: this.securityStart,
+                }),
+              logger: sandboxLogger,
+            })
+          : undefined;
       const nightshiftAgentOptions: NightshiftAgentTypeOptions = {
         sandboxEnabled: plugins.sandbox?.isAvailable ?? false,
         wikiEnabled: this.wikiEnabled,
@@ -411,6 +446,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         proposalsEnabled: Boolean(plugins.proposals),
         getCustomContextInstructions: ({ request, spaceId }) =>
           customContextClient.getInstructions(request, spaceId),
+        ...(getExternalWorkspaceFs ? { getExternalWorkspaceFs } : {}),
         logger: this.logger.get('agent_types'),
       };
       registerInvestigationAgentType(plugins.agentBuilder, {
@@ -490,7 +526,9 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         availability: sandboxToolAvailability,
       });
       if (this.decisionTreesEnabled) {
-        registerDecisionTreeReinforcementAgentType(plugins.agentBuilder);
+        registerDecisionTreeReinforcementAgentType(plugins.agentBuilder, {
+          ...(getExternalWorkspaceFs ? { getExternalWorkspaceFs } : {}),
+        });
       }
       if (plugins.sandbox?.isAvailable) {
         registerAssistantAgentType(plugins.agentBuilder, {
@@ -502,25 +540,15 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         this.assistantEnabled = true;
       }
 
-      if (plugins.sandbox?.isAvailable) {
-        const sandboxLogger = this.logger.get('sandbox');
-
+      if (plugins.sandbox?.isAvailable && sandboxWorkspaceManager && sandboxOutputRedactor) {
         // Tools are registered in setup() but only run after start(), so read start deps lazily.
         const getSandboxStart = getGatedSandboxStart;
-        const sandboxWorkspaceManager = createSandboxWorkspaceManager({
-          getDeps: () => ({ actions: this.actionsStart }),
-          logger: sandboxLogger,
-        });
         const resolveConnectorCredentials = createConnectorCredentialResolver({
           getDeps: () => ({ actions: this.actionsStart }),
           logger: sandboxLogger.get('connector_credentials'),
         });
-        const outputRedactionLogger = sandboxLogger.get('output_redaction');
         const redaction = {
-          getOutputRedactor: createSandboxOutputRedactorProvider({
-            getDeps: () => ({ actions: this.actionsStart }),
-            logger: outputRedactionLogger,
-          }),
+          getOutputRedactor: sandboxOutputRedactor,
           logger: outputRedactionLogger,
         };
         const { agentBuilder } = plugins;
@@ -536,6 +564,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           createSandboxBashTool({
             getSandboxStart,
             sandboxWorkspaceManager,
+            sandboxStoreSync,
             resolveConnectorCredentials,
             sandboxAllowlistClient,
             logger: sandboxLogger,

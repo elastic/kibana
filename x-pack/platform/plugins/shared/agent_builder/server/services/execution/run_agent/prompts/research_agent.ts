@@ -135,6 +135,7 @@ const getAgentSystemMessage = async ({
   connectorsAssigned,
   smlSearchSelected,
   memoryToolsEnabled,
+  hasExternalWorkspace = false,
 }: ResearchAgentPromptParams): Promise<string> => {
   const conversationTemplateId = processedConversation.template_id;
   const conversationMetadata = processedConversation.metadata as
@@ -231,7 +232,7 @@ ${
   customRenderingSection ? '- Use custom rendering when appropriate.\n' : ''
 }- Use minimal Markdown for readability (short bullets; code blocks for queries/JSON when helpful).
 
-${getFileSystemInstructions({ bashEnabled })}
+${getFileSystemInstructions({ bashEnabled, hasExternalWorkspace, hasSkills })}
 
 ${experimentalFeatures.dynamicTools ? getDynamicToolsInstructions() : ''}
 

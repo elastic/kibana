@@ -63,6 +63,8 @@ export interface PromptFactoryParams {
   smlSearchSelected: boolean;
   /** Whether this run offers memory tools (`recall` is registered). Gates the AI INDICES section. */
   memoryToolsEnabled: boolean;
+  /** Whether this run uses an external workspace filesystem instead of Agent Builder's built-in VFS `/workspace`. */
+  hasExternalWorkspace?: boolean;
 }
 
 export interface HandoverParams {

@@ -7,6 +7,7 @@
 
 import {
   type AgentHandlerContext,
+  type ExternalWorkspaceFs,
   type ScopedRunnerRunAgentParams,
   type RunAgentReturn,
 } from '@kbn/agent-builder-server';
@@ -34,9 +35,11 @@ import type { RunnerManager } from './runner';
 export const createAgentHandlerContext = async <TParams = Record<string, unknown>>({
   agentExecutionParams,
   manager,
+  externalWorkspaceFs,
 }: {
   agentExecutionParams: ScopedRunnerRunAgentParams;
   manager: RunnerManager;
+  externalWorkspaceFs?: ExternalWorkspaceFs;
 }): Promise<AgentHandlerContext> => {
   const { onEvent } = agentExecutionParams;
   const {
@@ -97,6 +100,7 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     workspaceId: agentExecutionParams.agentParams?.conversation?.workspace_id,
     persistWorkspace: manager.deps.conversationAccess === 'readWrite',
     spaceId,
+    externalWorkspaceFs,
   });
 
   return {
@@ -239,9 +243,19 @@ export const runAgent = async ({
     { agent, conversationId: agentParams.conversation?.id, providerName },
     async () => {
       const agentHandler = createAgentHandler({ agent, effectiveConfiguration });
+      const agentTypeDef = parentManager.deps.agentsService.getAgentType?.(agent.type);
+      const externalWorkspaceFs = agentTypeDef?.getExternalWorkspaceFs
+        ? await agentTypeDef.getExternalWorkspaceFs({
+            request,
+            spaceId: getCurrentSpaceId({ request, spaces: parentManager.deps.spaces }),
+            conversationId: agentParams.conversation?.id,
+            agentConfiguration: effectiveConfiguration,
+          })
+        : undefined;
       const agentHandlerContext = await createAgentHandlerContext({
         agentExecutionParams,
         manager,
+        externalWorkspaceFs,
       });
       return await agentHandler(
         {
