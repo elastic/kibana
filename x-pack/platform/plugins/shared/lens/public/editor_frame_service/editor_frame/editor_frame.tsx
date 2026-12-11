@@ -302,9 +302,8 @@ const componentStyles = {
   classicToolbarArea: ({ euiTheme }: UseEuiTheme) =>
     css({
       flexShrink: 0,
-      backgroundColor: euiTheme.colors.lightestShade,
-      borderBottom: euiTheme.border.thin,
-      padding: euiTheme.size.base,
+      backgroundColor: euiTheme.colors.backgroundBasePlain,
+      padding: `${euiTheme.size.base} ${euiTheme.size.base} 0 ${euiTheme.size.base}`,
     }),
   scrollableConfigPanel: ({ euiTheme }: UseEuiTheme) =>
     css({
