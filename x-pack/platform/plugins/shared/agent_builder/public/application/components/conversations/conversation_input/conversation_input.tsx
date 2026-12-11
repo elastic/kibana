@@ -15,6 +15,7 @@ import {
   euiShadowHover,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { SUPPORTED_IMAGE_MIME_TYPES } from '@kbn/agent-builder-common/attachments';
 import { CHAT_MESSAGE_MAX_LENGTH, STEER_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
 import { i18n } from '@kbn/i18n';
 import type { PropsWithChildren } from 'react';
@@ -58,6 +59,8 @@ import { useConversationContext } from '../../../context/conversation/conversati
 import { AttachmentPillsRow } from './attachment_pills_row';
 import { useImageUpload } from './use_image_upload';
 import { useSlashCommands } from './slash_commands/use_slash_commands';
+import { FileDropZone } from './file_drop/file_drop_zone';
+import { attachImages } from './message_editor/attach_images';
 
 const containerAriaLabel = i18n.translate('xpack.agentBuilder.conversationInput.container.label', {
   defaultMessage: 'Message input form',
@@ -213,7 +216,7 @@ const imagePasteWhileRunningMessage = i18n.translate(
   'xpack.agentBuilder.conversationInput.steer.imagePasteRefused',
   {
     defaultMessage:
-      "Images can't be sent to a running agent. Wait for it to finish, then paste the image again.",
+      "Images can't be sent to a running agent. Wait for it to finish, then attach the image again.",
   }
 );
 
@@ -373,18 +376,25 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   const { sendSteer, steerIfBusy, isUnansweredSteer, isSending: isSendingSteer } = useSendSteer();
   const { runSlashCommand, isRunningSlashCommand } = useSlashCommands();
   const canSteer = canCancel && Boolean(conversationId) && !isAwaitingPrompt;
-  // Never mode posts to the team instead of steering, attachments included.
-  const willSteer = canSteer && triggerMode !== ChatTriggerMode.Never;
+  // Never mode posts to the team instead of steering, attachments included. Images cannot reach a
+  // running agent, so they are refused from the moment of send, before the run can be steered.
+  const shouldRefuseImages = isResponseLoading && triggerMode !== ChatTriggerMode.Never;
 
-  const { uploadingNames, handlePasteFile, handleAfterInput, handleRemoveAttachment } =
-    useImageUpload({
-      addErrorToast,
-      messageEditorController,
-    });
+  const {
+    uploadingNames,
+    handlePasteFile,
+    handleNonImageFile,
+    handleAfterInput,
+    handleRemoveAttachment,
+  } = useImageUpload({
+    addErrorToast,
+    messageEditorController,
+  });
   const refuseImagePaste = (): undefined => {
     addErrorToast(imagePasteWhileRunningMessage);
     return undefined;
   };
+  const onPasteFile = shouldRefuseImages ? refuseImagePaste : handlePasteFile;
 
   const validateAgentId = useValidateAgentId();
   const isAgentIdValid = validateAgentId(agentId);
@@ -529,6 +539,17 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     };
   }, [conversationId, messageEditorController, isAwaitingPrompt, isConversationReadOnly]);
 
+  const handleFiles = (files: File[]) => {
+    if (!onPasteFile) return;
+    attachImages({
+      files,
+      onPasteFile,
+      onUnsupportedFile: handleNonImageFile,
+      insertPlaceholder: messageEditorController.insertImagePlaceholder,
+    });
+    handleAfterInput();
+  };
+
   const handleMentionClick = useCallback(
     () => messageEditorController.insertText('@'),
     [messageEditorController]
@@ -663,6 +684,11 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       isCollapsed={shouldCollapseInput}
       triggerMode={triggerMode}
     >
+      <FileDropZone
+        disabled={!upsertAttachments || isInputDisabled}
+        isRefused={shouldRefuseImages}
+        onDropFiles={handleFiles}
+      />
       {(visibleAttachments.length > 0 || uploadingNames.size > 0) && (
         <EuiFlexItem grow={false}>
           <AttachmentPillsRow
@@ -693,9 +719,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
           placeholder={placeholder}
           ariaLabel={messageEditorAriaLabel}
           data-test-subj="agentBuilderConversationInputEditor"
-          onPasteFile={
-            upsertAttachments ? (willSteer ? refuseImagePaste : handlePasteFile) : undefined
-          }
+          onPasteFile={upsertAttachments ? onPasteFile : undefined}
           onAfterInput={handleAfterInput}
           onHoveredPlaceholderChange={setHoveredImageName}
           uploadingNames={uploadingNames}
@@ -724,6 +748,9 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
           onTriggerModeChange={setTriggerMode}
           onMentionClick={canMention ? handleMentionClick : undefined}
           isMentionDisabled={isInputDisabled}
+          onAttachFiles={upsertAttachments ? handleFiles : undefined}
+          attachAccept={SUPPORTED_IMAGE_MIME_TYPES.join(',')}
+          isAttachDisabled={isInputDisabled}
         />
       )}
     </InputContainer>

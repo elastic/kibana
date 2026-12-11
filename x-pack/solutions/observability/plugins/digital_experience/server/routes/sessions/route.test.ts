@@ -11,8 +11,10 @@ import { coreMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import {
   SESSIONS_LOOKBACK_DAYS,
+  type SessionRequest,
   type SessionsStatus,
   type SessionsStatusResponse,
+  type SessionVisitsResponse,
 } from '../../../common/sessions';
 import {
   NO_ENCRYPTION_KEY_MESSAGE,
@@ -29,7 +31,10 @@ import {
   SESSIONS_PLATFORMS,
 } from '../../services/sessions/sessions_platforms';
 import { getSessionsStatusResponse } from '../../services/sessions/sessions_status';
-import { hasSessionsSourceData } from '../../services/sessions/has_sessions_source_data';
+import {
+  hasPlatformsSourceData,
+  hasSessionsSourceData,
+} from '../../services/sessions/has_sessions_source_data';
 import {
   createSessionsSetUpBackoff,
   type SessionsSetUpBackoff,
@@ -37,7 +42,7 @@ import {
 import { disableSessions } from '../../services/sessions/disable_sessions';
 import { canManageSessionsInAllSpaces } from '../../services/sessions/manage_sessions_privilege';
 import type { SessionsServices } from '../create_digital_experience_server_route';
-import { getSession } from './get_session';
+import { getSession, getSessionVisits } from './get_session';
 import { listSessions } from './list_sessions';
 import {
   SESSIONS_DISABLE_ENDPOINT,
@@ -45,6 +50,7 @@ import {
   SESSIONS_LIST_ENDPOINT,
   SESSIONS_STATUS_ENDPOINT,
   SESSION_DETAIL_ENDPOINT,
+  SESSION_VISITS_ENDPOINT,
   sessionsRouteRepository,
 } from './route';
 
@@ -123,11 +129,13 @@ const runHandler = (
       authz: undefined,
     },
     sessionsSetUpBackoff = createSessionsSetUpBackoff(),
+    plugins = {},
   }: {
     params?: Record<string, unknown>;
     authzResult?: Record<string, boolean>;
     services?: SessionsServices;
     sessionsSetUpBackoff?: SessionsSetUpBackoff;
+    plugins?: Record<string, unknown>;
   } = {}
 ) => {
   const coreContext = coreMock.createRequestHandlerContext();
@@ -145,6 +153,7 @@ const runHandler = (
     getSessionsSettings: async () => settings,
     getSessionsServices: async () => services,
     sessionsSetUpBackoff,
+    plugins,
     isServerless: true,
   });
   return { result, coreContext, logger, request, services };
@@ -255,7 +264,17 @@ describe('sessions routes', () => {
           jest.mocked(canEnableSessions).mockResolvedValue(canEnable);
           const { result, coreContext, logger } = runHandler(SESSIONS_STATUS_ENDPOINT);
 
-          expect(await result).toEqual({ ...sessionsStatus, canEnable, autoEnable: canEnable });
+          const mobileNeedsSetUp = sessionsStatus.mobile.installed === false;
+          expect(await result).toEqual({
+            ...sessionsStatus,
+            canEnable,
+            autoEnable: canEnable,
+            mobile: {
+              ...sessionsStatus.mobile,
+              canEnable: mobileNeedsSetUp && canEnable,
+              autoEnable: mobileNeedsSetUp && canEnable,
+            },
+          });
           expect(canEnableSessions).toHaveBeenCalledWith({
             client: coreContext.elasticsearch.client.asCurrentUser,
             canEncrypt: true,
@@ -283,12 +302,49 @@ describe('sessions routes', () => {
         expect(canEnableSessions).not.toHaveBeenCalled();
       });
 
+      it.each([
+        ['not set up, to a user who can set them up', mobileMissing, true],
+        ['not set up, to a user who can not', mobileMissing, false],
+        ['being built', withMobile(browserStatus), undefined],
+      ])(
+        'says whether the user has mobile events while the mobile summaries are %s',
+        async (_state, mobileStatus, canEnable) => {
+          const response =
+            canEnable === undefined
+              ? { ...mobileStatus, mobile: { ...mobileStatus.mobile, rebuilding: true } }
+              : mobileStatus;
+          jest.mocked(getSessionsStatusResponse).mockResolvedValue(response);
+          jest.mocked(canEnableSessions).mockResolvedValue(canEnable === true);
+          jest.mocked(hasPlatformsSourceData).mockResolvedValue(true);
+          const { result, coreContext, logger } = runHandler(SESSIONS_STATUS_ENDPOINT);
+
+          expect(await result).toEqual(expect.objectContaining({ mobileHasEvents: true }));
+          expect(hasPlatformsSourceData).toHaveBeenCalledWith(
+            coreContext.elasticsearch.client.asCurrentUser,
+            logger,
+            [MOBILE_SESSIONS_PLATFORM]
+          );
+        }
+      );
+
+      it('looks for no mobile events once the mobile summaries are built', async () => {
+        const { result } = runHandler(SESSIONS_STATUS_ENDPOINT);
+
+        expect(await result).not.toHaveProperty('mobileHasEvents');
+        expect(hasPlatformsSourceData).not.toHaveBeenCalled();
+      });
+
       it('offers to set up the mobile sessions alone when only they are missing', async () => {
         jest.mocked(getSessionsStatusResponse).mockResolvedValue(mobileMissing);
         jest.mocked(canEnableSessions).mockResolvedValue(true);
         const { result } = runHandler(SESSIONS_STATUS_ENDPOINT);
 
-        expect(await result).toEqual({ ...mobileMissing, canEnable: true, autoEnable: true });
+        expect(await result).toEqual({
+          ...mobileMissing,
+          canEnable: true,
+          autoEnable: true,
+          mobile: { ...missingStatus, canEnable: true, autoEnable: true },
+        });
       });
 
       it('only sets sessions up by itself once there are events to build them from', async () => {
@@ -297,11 +353,50 @@ describe('sessions routes', () => {
         jest.mocked(hasSessionsSourceData).mockResolvedValue(false);
         const { result, coreContext, logger } = runHandler(SESSIONS_STATUS_ENDPOINT);
 
-        expect(await result).toEqual({ ...notSetUp, canEnable: true, autoEnable: false });
+        expect(await result).toEqual({
+          ...notSetUp,
+          canEnable: true,
+          autoEnable: false,
+          mobile: { ...missingStatus, canEnable: true, autoEnable: false },
+        });
         expect(hasSessionsSourceData).toHaveBeenCalledWith(
           coreContext.elasticsearch.client.asCurrentUser,
           logger
         );
+      });
+
+      it('looks for the mobile events once, for the status and for setting up by itself', async () => {
+        jest.mocked(getSessionsStatusResponse).mockResolvedValue(notSetUp);
+        jest.mocked(canEnableSessions).mockResolvedValue(true);
+        jest.mocked(hasPlatformsSourceData).mockResolvedValue(true);
+        const { result } = runHandler(SESSIONS_STATUS_ENDPOINT);
+
+        expect(await result).toEqual(
+          expect.objectContaining({ autoEnable: true, mobileHasEvents: true })
+        );
+        expect(hasPlatformsSourceData).toHaveBeenCalledTimes(1);
+        expect(hasSessionsSourceData).not.toHaveBeenCalled();
+      });
+
+      it('looks only for the other platforms’ events when there are no mobile ones', async () => {
+        jest.mocked(getSessionsStatusResponse).mockResolvedValue(notSetUp);
+        jest.mocked(canEnableSessions).mockResolvedValue(true);
+        jest
+          .mocked(hasPlatformsSourceData)
+          .mockImplementation(async (_client, _logger, platforms) =>
+            platforms.includes(BROWSER_SESSIONS_PLATFORM)
+          );
+        const { result, coreContext, logger } = runHandler(SESSIONS_STATUS_ENDPOINT);
+
+        expect(await result).toEqual(
+          expect.objectContaining({ autoEnable: true, mobileHasEvents: false })
+        );
+        expect(hasPlatformsSourceData).toHaveBeenLastCalledWith(
+          coreContext.elasticsearch.client.asCurrentUser,
+          logger,
+          [BROWSER_SESSIONS_PLATFORM]
+        );
+        expect(hasSessionsSourceData).not.toHaveBeenCalled();
       });
 
       it('does not look for events for a user who cannot set sessions up', async () => {
@@ -321,7 +416,12 @@ describe('sessions routes', () => {
         sessionsSetUpBackoff.failed();
         const { result } = runHandler(SESSIONS_STATUS_ENDPOINT, { sessionsSetUpBackoff });
 
-        expect(await result).toEqual({ ...notSetUp, canEnable: true, autoEnable: false });
+        expect(await result).toEqual({
+          ...notSetUp,
+          canEnable: true,
+          autoEnable: false,
+          mobile: { ...missingStatus, canEnable: true, autoEnable: false },
+        });
         expect(hasSessionsSourceData).not.toHaveBeenCalled();
       });
 
@@ -352,7 +452,12 @@ describe('sessions routes', () => {
           jest.mocked(getSessionsStatusResponse).mockResolvedValue(notSetUp);
           const { result } = runHandler(SESSIONS_STATUS_ENDPOINT, { services });
 
-          expect(await result).toEqual({ ...notSetUp, setUpBlocker: blocker });
+          // On the mobile status too, which the mobile pages explain it from.
+          expect(await result).toEqual({
+            ...notSetUp,
+            setUpBlocker: blocker,
+            mobile: { ...notSetUp.mobile, setUpBlocker: blocker },
+          });
           expect(canEnableSessions).not.toHaveBeenCalled();
         }
       );
@@ -410,6 +515,21 @@ describe('sessions routes', () => {
         },
       });
       expect(logger.info).toHaveBeenCalledWith('Sessions enabled by [ana]');
+    });
+
+    // The app replaces its status with this one, which would drop the Mobile tab until its next poll.
+    it('says whether there are mobile events while the mobile summaries it set up are built', async () => {
+      const building = { ...status, mobile: { ...status.mobile, rebuilding: true } };
+      jest.mocked(getSessionsStatusResponse).mockResolvedValue(building);
+      jest.mocked(hasPlatformsSourceData).mockResolvedValue(true);
+      const { result, coreContext, logger } = runHandler(SESSIONS_ENABLE_ENDPOINT);
+
+      expect(await result).toEqual({ ...building, mobileHasEvents: true });
+      expect(hasPlatformsSourceData).toHaveBeenCalledWith(
+        coreContext.elasticsearch.client.asCurrentUser,
+        logger,
+        [MOBILE_SESSIONS_PLATFORM]
+      );
     });
 
     it('returns the details of the status to managers', async () => {
@@ -933,5 +1053,82 @@ describe('sessions routes', () => {
     expect(logger.error).toHaveBeenCalledWith(
       expect.stringContaining('Could not load session [abc]')
     );
+  });
+
+  describe('visits', () => {
+    const tracedRequest: SessionRequest = {
+      url: 'https://shop.example.com/api/items',
+      initiatorType: 'fetch',
+      method: 'GET',
+      statusCode: 200,
+      failed: false,
+      startTime: START,
+      durationMs: 100,
+      phases: null,
+      timingWithheld: false,
+      cached: false,
+      transferSize: null,
+      decodedBodySize: null,
+      renderBlocking: false,
+      protocol: null,
+      traceId: 'trace1',
+      spanId: null,
+      visitIndex: 0,
+    };
+    const loaded = (): SessionVisitsResponse => ({
+      visits: [
+        {
+          startTime: START,
+          events: [],
+          eventsTruncated: false,
+          requests: [tracedRequest],
+          requestsTruncated: false,
+        },
+      ],
+    });
+    const params = {
+      path: { serviceName: 'shop', sessionId: 's1' },
+      body: { startTimes: [START] },
+    };
+
+    it("counts the backend spans of the traces of the requests, in the indices of APM's settings", async () => {
+      jest.mocked(getSessionVisits).mockResolvedValue(loaded());
+      const getApmIndices = jest
+        .fn()
+        .mockResolvedValue({ transaction: 'traces-apm*', span: 'apm-*-span*' });
+      const { result, coreContext } = runHandler(SESSION_VISITS_ENDPOINT, {
+        params,
+        plugins: { apmDataAccess: { getApmIndices } },
+      });
+      coreContext.elasticsearch.client.asCurrentUser.search.mockResolvedValue({
+        aggregations: {
+          traces: { buckets: [{ key: 'trace1', doc_count: 2, transactions: { doc_count: 1 } }] },
+        },
+      } as never);
+
+      const { visits } = (await result) as SessionVisitsResponse;
+
+      expect(visits[0].requests[0].backendSpanCount).toBe(2);
+      expect(visits[0].requests[0].openableInApm).toBe(true);
+      expect(visits[0].requests[0].traceIndices).toBeNull();
+      expect(getApmIndices).toHaveBeenCalledWith(coreContext.savedObjects.client);
+      expect(coreContext.elasticsearch.client.asCurrentUser.search).toHaveBeenCalledWith(
+        expect.objectContaining({ index: 'traces-apm*,apm-*-span*' }),
+        expect.anything()
+      );
+    });
+
+    it('still returns the visits, their spans not counted, when counting them fails', async () => {
+      jest.mocked(getSessionVisits).mockResolvedValue(loaded());
+      const { result, coreContext, logger } = runHandler(SESSION_VISITS_ENDPOINT, { params });
+      coreContext.elasticsearch.client.asCurrentUser.search.mockRejectedValue(esError(403));
+
+      const { visits } = (await result) as SessionVisitsResponse;
+
+      expect(visits[0].requests[0]).toEqual(tracedRequest);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Could not count the backend spans')
+      );
+    });
   });
 });

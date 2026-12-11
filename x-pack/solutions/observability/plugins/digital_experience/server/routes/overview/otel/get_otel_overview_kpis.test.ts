@@ -22,6 +22,7 @@ const reach = (until: number) => ({
   lagThresholdMs: 5 * MINUTE,
   // The ranges here are early in the epoch, so the summaries reach back past all of them.
   from: 0,
+  summarizedFrom: null,
 });
 
 // The ranges are early in the epoch: now must be within the summaries' retention of them.

@@ -13,7 +13,11 @@ import { EuiFlexGrid, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
 import type { EmbeddableComponentProps } from '@kbn/lens-plugin/public';
-import { ACTION_INSPECT_PANEL, type QuickActionIds } from '@kbn/embeddable-plugin/public';
+import {
+  ACTION_INSPECT_PANEL,
+  ADD_TO_CHAT_ACTION_ID,
+  type QuickActionIds,
+} from '@kbn/embeddable-plugin/public';
 import {
   DiscoverFlyouts,
   dismissAllFlyoutsExceptFor,
@@ -78,6 +82,7 @@ const METRICS_QUICK_ACTION_IDS: QuickActionIds = [
   ACTION_INSPECT_PANEL,
   ACTION_VIEW_DETAILS,
   ACTION_COPY_TO_DASHBOARD,
+  ADD_TO_CHAT_ACTION_ID,
 ];
 
 export type MetricsGridProps = Pick<
@@ -503,6 +508,7 @@ const ChartItem = React.memo(
       >
         <Chart
           id={metricItem.metricName}
+          embeddableId={`${metricItem.metricName}-${metricItem.indexName}`}
           isSelected={isSelected}
           lensConfig={lensConfig}
           // Chart does not know which configs are heatmaps. Click-to-filter is

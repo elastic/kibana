@@ -109,6 +109,8 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   OPEN_CONNECTORS: 'openConnectors',
   /** The user starts creating a connector to deliver a scheduled report through. */
   CREATE_CONNECTOR: 'createConnector',
+  /** The user opens the Create alert flyout from a page's header. */
+  CREATE_ALERT: 'createAlert',
 } as const;
 
 /*
@@ -212,6 +214,8 @@ export const REPORTS_EBT_ELEMENTS = {
 export const NETWORK_EBT_ELEMENTS = {
   RETRY: 'networkRetry',
   RENDER_BLOCKING_FILTER: 'networkRenderBlockingFilter',
+  TRACE_LINK: 'networkTraceLink',
+  TRACE_DISCOVER_LINK: 'networkTraceDiscoverLink',
 } as const;
 
 export const SESSIONS_EBT_ELEMENTS = {
@@ -250,6 +254,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   ACTIVITY_ROW: 'sessionActivityRow',
   ACTIVITY_SHOW_ALL: 'sessionActivityShowAll',
   TRACE_LINK: 'sessionTraceLink',
+  TRACE_DISCOVER_LINK: 'sessionTraceDiscoverLink',
   RAIL_SESSION: 'sessionsRailSession',
   RAIL_HIDE: 'sessionsRailHide',
   RAIL_EDIT_FILTERS: 'sessionsRailEditFilters',
