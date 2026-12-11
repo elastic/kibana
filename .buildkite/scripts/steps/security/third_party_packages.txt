@@ -52,6 +52,7 @@ ioredis
 ldapts
 mssql
 oracledb
+pg
 jszip
 @rsdoctor/rspack-plugin
 @rspack/core
@@ -82,6 +83,7 @@ bump-cli
 @oxlint/plugins
 @types/mssql
 @types/oracledb
+@types/pg
 monaco-marker-data-provider
 ssh2
 @opentelemetry/core
