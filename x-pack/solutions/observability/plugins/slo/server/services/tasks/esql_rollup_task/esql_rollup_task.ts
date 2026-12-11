@@ -156,8 +156,6 @@ export class EsqlRollupTask {
       const executionRepository = createEsqlExecutionRepository({
         coreStart,
         encryptedSavedObjects: pluginsStart.encryptedSavedObjects,
-        // the task only reads keys, granting is done by the SLO API
-        canEncrypt: false,
         logger: this.logger,
       });
       const soClient = new SavedObjectsClient(coreStart.savedObjects.createInternalRepository());
@@ -174,7 +172,6 @@ export class EsqlRollupTask {
       for (const slo of slos) {
         const execution = executions.get(getEsqlExecutionId(slo.id, slo.revision));
         if (!execution) {
-          // only the SLO lifecycle creates execution documents, with the key granted for its caller
           this.logger.warn(
             `ES|QL SLO [${slo.id}] revision [${slo.revision}] has no execution document: reset the SLO to resume its rollups`
           );
@@ -182,8 +179,7 @@ export class EsqlRollupTask {
           runnable.push({ slo, execution });
         }
       }
-      // least recently attempted first, never attempted before everything else
-      const sorted = runnable.sort((a, b) =>
+      const leastRecentlyAttemptedFirst = runnable.sort((a, b) =>
         (a.execution.lastAttemptAt ?? '').localeCompare(b.execution.lastAttemptAt ?? '')
       );
 
@@ -191,7 +187,7 @@ export class EsqlRollupTask {
       let failed = 0;
 
       await pMap(
-        sorted,
+        leastRecentlyAttemptedFirst,
         async ({ slo, execution }) => {
           if (signal.aborted) {
             return;
@@ -231,8 +227,6 @@ export class EsqlRollupTask {
             }
             failed++;
             this.logger.warn(`ES|QL rollup of SLO [${slo.id}] failed: ${err.message}`);
-            // the checkpoint saved by the completed chunks of this run is kept by the partial update
-            // a progress write that fails must not stop the rollups of the other SLOs
             await executionRepository
               .updateProgress(slo.id, slo.revision, {
                 lastAttemptAt: now.toISOString(),
@@ -286,7 +280,6 @@ export class EsqlRollupTask {
     return slos;
   }
 
-  // same defaults as DefaultSLODefinitionRepository.toSLO; dashboards are not needed here
   private toEsqlSLO(so: SavedObject<StoredSLODefinition>): EsqlSLODefinition | undefined {
     const stored = so.attributes;
     const result = sloDefinitionSchema.safeParse({

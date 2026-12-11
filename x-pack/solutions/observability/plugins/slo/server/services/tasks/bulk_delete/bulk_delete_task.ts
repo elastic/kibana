@@ -106,7 +106,6 @@ export class BulkDeleteTask {
                 createEsqlExecutionRepository({
                   coreStart,
                   encryptedSavedObjects: pluginStart.encryptedSavedObjects,
-                  canEncrypt: false,
                   logger: this.logger,
                 }),
                 signal

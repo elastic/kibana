@@ -30,7 +30,6 @@ export interface EsqlApiKey {
   apiKey: string;
 }
 
-/** Stored attributes of the execution document of one ES|QL SLO revision. */
 export interface EsqlExecutionAttributes {
   sloId: string;
   revision: number;
@@ -61,13 +60,10 @@ export interface EsqlExecutionKey {
 
 interface Dependencies {
   apiKeys: CoreStart['security']['authc']['apiKeys'];
-  /** internal client with the encryption extension, including the hidden execution type */
   soClient: SavedObjectsClientContract;
   encryptedSoClient: EncryptedSavedObjectsClient;
-  canEncrypt: boolean;
   logger: Logger;
-  /** the caller's request, required to grant a key */
-  request?: KibanaRequest;
+  granting?: { request: KibanaRequest; canEncrypt: boolean };
 }
 
 /** Builds a fake request authenticated with the API key, to run queries with the key owner's privileges. */
@@ -90,7 +86,6 @@ const pickProgress = ({
   ...(checkpoint !== undefined && { checkpoint }),
   ...(lastAttemptAt !== undefined && { lastAttemptAt }),
   ...(lastSuccessAt !== undefined && { lastSuccessAt }),
-  // an error longer than the schema limit would fail the write and hide the failure
   ...(lastError !== undefined && {
     lastError: lastError === null ? null : lastError.slice(0, ESQL_EXECUTION_LAST_ERROR_MAX_LENGTH),
   }),
@@ -106,16 +101,16 @@ export class EsqlExecutionRepository {
 
   /** Grants a key with the caller's privileges; it is only stored by `create`. */
   async grantApiKey(sloId: string): Promise<EsqlApiKey> {
-    const { apiKeys, canEncrypt, request } = this.deps;
-    if (!canEncrypt) {
+    const { apiKeys, granting } = this.deps;
+    if (!granting) {
+      throw new Error('Cannot grant an API key without a request');
+    }
+    if (!granting.canEncrypt) {
       throw new IllegalArgumentError(
         'ES|QL SLOs require xpack.encryptedSavedObjects.encryptionKey to be set to store their API key'
       );
     }
-    if (!request) {
-      throw new Error('Cannot grant an API key without a request');
-    }
-    const result = await apiKeys.grantAsInternalUser(request, {
+    const result = await apiKeys.grantAsInternalUser(granting.request, {
       name: `slo-esql-rollup-${sloId}`,
       role_descriptors: {},
       metadata: { managed: true, sloId },
@@ -126,7 +121,6 @@ export class EsqlExecutionRepository {
     return { id: result.id, apiKey: result.api_key };
   }
 
-  /** Creates the execution document of an SLO revision, without progress. */
   async create(
     { sloId, revision, spaceId }: EsqlExecutionKey & { spaceId: string },
     apiKey: EsqlApiKey
@@ -211,12 +205,10 @@ export class EsqlExecutionRepository {
     try {
       await this.deps.apiKeys.invalidateAsInternalUser({ ids: [apiKeyId] });
     } catch (err) {
-      // a key left valid is not worth failing the SLO operation
       this.deps.logger.warn(`Failed to invalidate the ES|QL rollup API key [${apiKeyId}]: ${err}`);
     }
   }
 
-  /** Invalidates the API key of an SLO revision and deletes its execution document. */
   async invalidateAndDelete(sloId: string, revision: number): Promise<void> {
     const id = getEsqlExecutionId(sloId, revision);
     try {
@@ -237,15 +229,13 @@ export class EsqlExecutionRepository {
 export const createEsqlExecutionRepository = ({
   coreStart,
   encryptedSavedObjects,
-  canEncrypt,
   logger,
-  request,
+  granting,
 }: {
   coreStart: CoreStart;
   encryptedSavedObjects: EncryptedSavedObjectsPluginStart;
-  canEncrypt: boolean;
   logger: Logger;
-  request?: KibanaRequest;
+  granting?: { request: KibanaRequest; canEncrypt: boolean };
 }): EsqlExecutionRepository =>
   new EsqlExecutionRepository({
     apiKeys: coreStart.security.authc.apiKeys,
@@ -256,7 +246,6 @@ export const createEsqlExecutionRepository = ({
     encryptedSoClient: encryptedSavedObjects.getClient({
       includedHiddenTypes: [SO_SLO_ESQL_EXECUTION_TYPE],
     }),
-    canEncrypt,
     logger,
-    request,
+    granting,
   });

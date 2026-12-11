@@ -10,6 +10,7 @@ import type { EsqlEsqlResult, FieldValue } from '@elastic/elasticsearch/lib/api/
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { ALL_VALUE } from '@kbn/slo-schema';
 import { getSLOPipelineId, SLI_DESTINATION_INDEX_NAME } from '../../../common/constants';
+import { getTimesliceTargetComparator } from '../transform_generators/common';
 import {
   buildEsqlRollupQuery,
   ESQL_ROLLUP_ROW_LIMIT,
@@ -80,8 +81,10 @@ const isGoodSlice = (numerator: number, denominator: number, timesliceTarget: nu
     return 1;
   }
   const ratio = numerator / denominator;
-  // same comparator as the timeslices rollup transforms (getTimesliceTargetComparator)
-  const isGood = timesliceTarget === 0 ? ratio > timesliceTarget : ratio >= timesliceTarget;
+  const isGood =
+    getTimesliceTargetComparator(timesliceTarget) === '>'
+      ? ratio > timesliceTarget
+      : ratio >= timesliceTarget;
   return isGood ? 1 : 0;
 };
 
@@ -117,7 +120,6 @@ export const toEsqlRollupDocs = (
       return [];
     }
 
-    // dotted keys such as `host.name` are expanded by the SLI pipeline's dot_expander
     const groupings: Record<string, FieldValue> = Object.fromEntries(
       groupFields.map((field) => [field, get(`slo.groupings.${field}`) ?? null])
     );
@@ -145,9 +147,7 @@ interface RunEsqlRollupParams {
   /** end of the last persisted bucket, undefined on the first run of the revision */
   checkpoint?: string;
   now: Date;
-  /** runs the ES|QL query, with the privileges of the SLO's API key */
   queryClient: ElasticsearchClient;
-  /** writes the rollup documents into the SLI index */
   internalClient: ElasticsearchClient;
   executionRepository: Pick<EsqlExecutionRepository, 'updateProgress'>;
   logger: Logger;

@@ -9,6 +9,7 @@ import { EuiComboBox, EuiFieldText, EuiFlexGroup, EuiFlexItem, EuiFormRow } from
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import { ESQLLangEditor } from '@kbn/esql/public';
 import { i18n } from '@kbn/i18n';
+import type { ESQLCustomIndicator } from '@kbn/slo-schema';
 import { ALL_VALUE } from '@kbn/slo-schema';
 import React from 'react';
 import { Controller, useFormContext } from 'react-hook-form';
@@ -18,7 +19,7 @@ import { OptionalText } from '../../common/optional_text';
 type AggregationField = 'indicator.params.good' | 'indicator.params.total';
 
 export function EsqlCustomIndicatorTypeForm() {
-  const { control } = useFormContext<CreateSLOForm>();
+  const { control } = useFormContext<CreateSLOForm<ESQLCustomIndicator>>();
 
   const renderAggregationField = (
     name: AggregationField,
@@ -40,8 +41,7 @@ export function EsqlCustomIndicatorTypeForm() {
           >
             <EuiFieldText
               {...field}
-              // good / total are typed as the union of every indicator's params
-              value={typeof value === 'string' ? value : ''}
+              value={value}
               fullWidth
               required
               isInvalid={fieldState.invalid}

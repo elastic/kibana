@@ -83,12 +83,10 @@ export class CreateSLO {
       }),
     ]);
 
-    // ES|QL SLOs have no rollup transform: a Kibana task writes their rollup documents
     const isEsql = isEsqlSLO(slo);
     if (isEsql) {
       await validateEsqlIndicator(slo, this.scopedClusterClient.asCurrentUser, { signal });
     }
-    // the rollup task runs the ES|QL query with a key holding the caller's privileges
     const apiKey = isEsql ? await this.esqlExecutionRepository.grantApiKey(slo.id) : undefined;
 
     const rollbackOperations: RollbackOperation[] = [];

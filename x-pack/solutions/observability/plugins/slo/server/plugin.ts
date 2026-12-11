@@ -283,9 +283,8 @@ export class SLOPlugin implements Plugin<
           const esqlExecutionRepository = createEsqlExecutionRepository({
             coreStart,
             encryptedSavedObjects: pluginsStart.encryptedSavedObjects,
-            canEncrypt: plugins.encryptedSavedObjects.canEncrypt,
             logger,
-            request,
+            granting: { request, canEncrypt: plugins.encryptedSavedObjects.canEncrypt },
           });
 
           const transformManager = new TransformManager(

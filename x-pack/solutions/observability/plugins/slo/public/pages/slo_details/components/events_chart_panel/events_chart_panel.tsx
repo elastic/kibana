@@ -45,7 +45,6 @@ export function EventsChartPanel({ slo, range, dynamicTimeRange = false, onBrush
   const { discover, uiSettings } = useKibana().services;
 
   const isApmSlo = isApmIndicatorType(slo.indicator);
-  // ES|QL indicators have no source index or KQL filter to build a Discover link from
   const isEsqlSlo = slo.indicator.type === 'sli.esql.custom';
 
   const {

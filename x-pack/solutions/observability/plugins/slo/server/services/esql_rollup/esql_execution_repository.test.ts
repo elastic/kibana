@@ -25,9 +25,8 @@ const setup = ({ canEncrypt = true }: { canEncrypt?: boolean } = {}) => {
     apiKeys,
     soClient,
     encryptedSoClient,
-    canEncrypt,
     logger,
-    request: httpServerMock.createKibanaRequest(),
+    granting: { request: httpServerMock.createKibanaRequest(), canEncrypt },
   });
   return { soClient, encryptedSoClient, apiKeys, logger, repository };
 };
@@ -97,7 +96,6 @@ describe('EsqlExecutionRepository', () => {
         lastAttemptAt: '2026-12-11T00:02:00.000Z',
         lastSuccessAt: '2026-12-11T00:02:00.000Z',
         lastError: null,
-        // not part of the type: a caller bypassing it must not reach the encrypted or AAD attributes
         sloId: 'other',
         revision: 9,
         apiKeyId: 'other-key',

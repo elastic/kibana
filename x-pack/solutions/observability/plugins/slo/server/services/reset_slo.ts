@@ -66,7 +66,6 @@ export class ResetSLO {
       { signal }
     );
 
-    // the reset SLO gets a key for the current caller, replacing the previous key once installed
     const apiKey = isEsqlSLO(originalSlo)
       ? await this.esqlExecutionRepository.grantApiKey(originalSlo.id)
       : undefined;

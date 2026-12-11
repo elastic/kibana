@@ -98,16 +98,17 @@ export class UpdateSLO {
       { signal }
     );
 
-    const isEsql = isEsqlSLO(updatedSlo);
-    // without a revision bump the generated query is unchanged, so it is not validated again
-    if (requireRevisionBump && isEsqlSLO(updatedSlo)) {
-      await validateEsqlIndicator(updatedSlo, this.scopedClusterClient.asCurrentUser, { signal });
+    const esqlSlo = isEsqlSLO(updatedSlo) ? updatedSlo : undefined;
+    const isEsql = esqlSlo !== undefined;
+    const newEsqlRevision = requireRevisionBump ? esqlSlo : undefined;
+    if (newEsqlRevision) {
+      await validateEsqlIndicator(newEsqlRevision, this.scopedClusterClient.asCurrentUser, {
+        signal,
+      });
     }
-    // a new revision gets a key for the current caller; it replaces the previous key once the update succeeds
-    const apiKey =
-      requireRevisionBump && isEsql
-        ? await this.esqlExecutionRepository.grantApiKey(updatedSlo.id)
-        : undefined;
+    const apiKey = newEsqlRevision
+      ? await this.esqlExecutionRepository.grantApiKey(newEsqlRevision.id)
+      : undefined;
 
     const rollbackOperations: RollbackOperation[] = [];
     if (apiKey) {
@@ -221,7 +222,6 @@ export class UpdateSLO {
         this.summaryTransformManager.start(updatedSummaryTransformId, { signal }),
       ]);
 
-      // last step of the install: a failure rolls the new revision back instead of leaving it without a key
       if (apiKey) {
         await this.esqlExecutionRepository.create(
           { sloId: updatedSlo.id, revision: updatedSlo.revision, spaceId: this.spaceId },

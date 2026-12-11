@@ -176,7 +176,6 @@ export function createDiscoverLocator({
   const timeFieldName =
     'timestampField' in slo.indicator.params ? slo.indicator.params.timestampField : '@timestamp';
 
-  // ES|QL indicators have neither a KQL filter nor a source index param
   const indicatorFilter =
     'filter' in slo.indicator.params ? slo.indicator.params.filter : undefined;
   const indicatorIndex = 'index' in slo.indicator.params ? slo.indicator.params.index : '';

@@ -64,7 +64,6 @@ describe('EsqlRollupTask', () => {
     });
   };
 
-  /** `executions` lists the SLOs having an execution document, with its progress. */
   const givenSLOs = (
     ids: string[],
     executions: Record<string, Partial<EsqlExecution>> = Object.fromEntries(
@@ -264,7 +263,6 @@ describe('EsqlRollupTask', () => {
 
       await expect(task.runTask(createTaskInstance(), signal)).resolves.toEqual({ state: {} });
 
-      // no checkpoint and no lastSuccessAt: the partial update keeps the stored ones
       expect(progressOf('slo-aaaa')).toEqual([
         { lastAttemptAt: expect.any(String), lastError: 'Unknown index [gone]' },
       ]);

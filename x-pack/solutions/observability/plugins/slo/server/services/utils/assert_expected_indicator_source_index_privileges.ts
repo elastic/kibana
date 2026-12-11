@@ -17,7 +17,6 @@ const getSourceIndexPatterns = (slo: SLODefinition): string[] => {
     return [indicator.params.index];
   }
 
-  // parse the generated query, not only its prefix: the sources checked must be the ones the rollup task reads
   const rollupQuery = buildEsqlRollupQuery({ ...slo, indicator });
   const patterns = getIndexPatternFromESQLQuery(rollupQuery)
     .split(',')

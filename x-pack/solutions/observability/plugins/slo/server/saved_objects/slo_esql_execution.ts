@@ -29,7 +29,6 @@ const sloEsqlExecutionAttributesSchema = {
   checkpoint: schema.maybe(schema.string({ maxLength: 64 })),
   lastAttemptAt: schema.maybe(schema.string({ maxLength: 64 })),
   lastSuccessAt: schema.maybe(schema.string({ maxLength: 64 })),
-  // null clears the error of a previous run through a partial update
   lastError: schema.maybe(
     schema.nullable(schema.string({ maxLength: ESQL_EXECUTION_LAST_ERROR_MAX_LENGTH }))
   ),
@@ -65,6 +64,5 @@ export const sloEsqlExecutionEncryption: EncryptedSavedObjectTypeRegistration = 
   type: SO_SLO_ESQL_EXECUTION_TYPE,
   attributesToEncrypt: new Set(ESQL_EXECUTION_ATTRIBUTES_TO_ENCRYPT),
   attributesToIncludeInAAD: new Set(ESQL_EXECUTION_ATTRIBUTES_INCLUDED_IN_AAD),
-  // one document per SLO revision, addressed by `${sloId}-${revision}`
   enforceRandomId: false,
 };
