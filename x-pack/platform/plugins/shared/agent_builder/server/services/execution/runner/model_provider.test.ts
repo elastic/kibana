@@ -294,7 +294,7 @@ describe('createModelProvider', () => {
           request: deps.request,
           bindTo: expect.objectContaining({
             featureId: 'my_feature',
-            metadata: { connectorTelemetry: MODEL_TELEMETRY_METADATA },
+            metadata: { connectorTelemetry: { ...MODEL_TELEMETRY_METADATA, spaceId: SPACE_ID } },
           }),
         })
       );
@@ -948,14 +948,14 @@ describe('createRuntimeModelProviderFactory', () => {
       expect.objectContaining({
         request: deps.request,
         connectorId: 'override-connector',
-        chatModelOptions: { telemetryMetadata },
+        chatModelOptions: { telemetryMetadata: { ...telemetryMetadata, spaceId: SPACE_ID } },
       })
     );
     expect(deps.inference.getClient).toHaveBeenCalledWith(
       expect.objectContaining({
         bindTo: {
           connectorId: 'override-connector',
-          metadata: { connectorTelemetry: telemetryMetadata },
+          metadata: { connectorTelemetry: { ...telemetryMetadata, spaceId: SPACE_ID } },
         },
       })
     );
@@ -970,7 +970,7 @@ describe('createRuntimeModelProviderFactory', () => {
     expect(deps.inference.getChatModel).toHaveBeenCalledWith(
       expect.objectContaining({
         connectorId: 'default-connector',
-        chatModelOptions: { telemetryMetadata: MODEL_TELEMETRY_METADATA },
+        chatModelOptions: { telemetryMetadata: { ...MODEL_TELEMETRY_METADATA, spaceId: SPACE_ID } },
       })
     );
   });
