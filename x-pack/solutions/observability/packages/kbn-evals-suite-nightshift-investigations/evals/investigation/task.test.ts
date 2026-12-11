@@ -17,7 +17,6 @@ import {
   UNPERSISTED_CONVERSATION_ERROR,
   runInvestigation,
   waitForInvestigationToEnd,
-  resolveInvestigationReasoningLevel,
 } from './task';
 import { ungradedPlaceholder } from './placeholder';
 
@@ -572,13 +571,4 @@ describe('waitForInvestigationToEnd', () => {
 
     await expect(waitForInvestigationToEnd(fetch, 'investigation', 0)).resolves.toBe(false);
   });
-});
-
-it('takes the reasoning level from NIGHTSHIFT_REASONING_LEVEL and rejects an unknown one', () => {
-  expect(resolveInvestigationReasoningLevel({})).toBeUndefined();
-  expect(resolveInvestigationReasoningLevel({ NIGHTSHIFT_REASONING_LEVEL: ' low ' })).toBe('low');
-  // A typo must stop the run, not silently run at the model's default.
-  expect(() => resolveInvestigationReasoningLevel({ NIGHTSHIFT_REASONING_LEVEL: 'lo' })).toThrow(
-    'NIGHTSHIFT_REASONING_LEVEL must be one of'
-  );
 });

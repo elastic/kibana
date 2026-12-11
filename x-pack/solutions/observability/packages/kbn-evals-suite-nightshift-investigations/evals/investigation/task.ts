@@ -11,8 +11,6 @@ import type { HttpHandler } from '@kbn/core/public';
 import { ConversationRoundStatus } from '@kbn/agent-builder-common';
 import type { ConversationRound } from '@kbn/agent-builder-common';
 import type { EvalConnector } from '@kbn/evals';
-import type { ChatCompletionReasoningEffort } from '@kbn/inference-common';
-import { chatCompletionReasoningEfforts } from '@kbn/inference-common';
 import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
 import type { StartInvestigationResponse } from '@kbn/nightshift-investigations-plugin/common';
 import type { Investigation } from '@kbn/agentic-investigations-plugin/common';
@@ -28,28 +26,6 @@ import type {
 
 /** Matches the investigation workflow's `investigate` step timeout. */
 export const INVESTIGATION_TIMEOUT_MS = 30 * 60_000;
-
-/**
- * `NIGHTSHIFT_REASONING_LEVEL`: the reasoning effort every investigation starts with. Unset, the
- * model's default applies. Any other value fails the run before it starts.
- */
-export const resolveInvestigationReasoningLevel = (
-  env: Record<string, string | undefined> = process.env
-): ChatCompletionReasoningEffort | undefined => {
-  const value = env.NIGHTSHIFT_REASONING_LEVEL?.trim();
-  if (!value) return undefined;
-  const level = chatCompletionReasoningEfforts.find((effort) => effort === value);
-  if (!level) {
-    throw new Error(
-      `NIGHTSHIFT_REASONING_LEVEL must be one of ${chatCompletionReasoningEfforts.join(
-        ', '
-      )}; got "${value}"`
-    );
-  }
-  return level;
-};
-
-export const INVESTIGATION_REASONING_LEVEL = resolveInvestigationReasoningLevel();
 /** The execution error of a run that ended without a `verdict`; judges still grade its hypotheses. */
 export { NO_CONCLUSION_ERROR };
 /** Starts the execution error of an investigation that outlived its timeout. */
@@ -284,9 +260,6 @@ export const runInvestigation = async (
           // An example may carry what does not fit in the message, such as an earlier round.
           ...(isRecord(example.input.context) ? { context: example.input.context } : {}),
           connector_id: connector.id,
-          ...(INVESTIGATION_REASONING_LEVEL
-            ? { reasoning_level: INVESTIGATION_REASONING_LEVEL }
-            : {}),
         }),
       }
     );
