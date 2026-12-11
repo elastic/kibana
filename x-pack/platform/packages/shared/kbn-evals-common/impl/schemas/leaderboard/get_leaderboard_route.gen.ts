@@ -53,6 +53,16 @@ export const LeaderboardSliceMean = lazySchema(() =>
 );
 export type LeaderboardSliceMean = z.infer<typeof LeaderboardSliceMean>;
 
+export const LeaderboardDatasetCompletion = lazySchema(() =>
+  z.object({
+    suiteId: z.string(),
+    datasetId: z.string(),
+    completed: z.number().int(),
+    total: z.number().int(),
+  })
+);
+export type LeaderboardDatasetCompletion = z.infer<typeof LeaderboardDatasetCompletion>;
+
 export const LeaderboardDataset = lazySchema(() =>
   z.object({
     suiteId: z.string(),
@@ -183,6 +193,24 @@ export const LeaderboardModel = lazySchema(() =>
     suiteScores: z.array(LeaderboardSuiteScore),
     sliceMeans: z.array(LeaderboardSliceMean),
     evaluatorScores: z.array(LeaderboardEvaluatorScore),
+    /**
+     * Runs (one per example and repetition) that completed, over the suites that record failures; null when none of the selected suites does. A run failed when its `execution_success` score is 0, or, for suites without that evaluator, when no evaluator could score it. Failed runs are left out of every quality evaluator.
+     */
+    completion: z
+      .object({
+        completed: z.number().int(),
+        total: z.number().int(),
+      })
+      .nullable()
+      .describe(
+        'Runs (one per example and repetition) that completed, over the suites that record failures; null when none of the selected suites does. A run failed when its `execution_success` score is 0, or, for suites without that evaluator, when no evaluator could score it. Failed runs are left out of every quality evaluator.'
+      ),
+    /**
+     * Completed and total runs per dataset, for the suites that record failures.
+     */
+    datasetCompletion: z
+      .array(LeaderboardDatasetCompletion)
+      .describe('Completed and total runs per dataset, for the suites that record failures.'),
   })
 );
 export type LeaderboardModel = z.infer<typeof LeaderboardModel>;

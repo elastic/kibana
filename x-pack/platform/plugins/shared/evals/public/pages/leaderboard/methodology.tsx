@@ -94,6 +94,7 @@ export const LeaderboardMethodology: React.FC = () => (
         <li>{i18n.FAIR_RUNS}</li>
         <li>{i18n.FAIR_SHARED}</li>
         <li>{i18n.FAIR_COVERAGE}</li>
+        <li>{i18n.FAIR_FAILED}</li>
         <li>{i18n.FAIR_WEIGHTS}</li>
       </ul>
     </Section>

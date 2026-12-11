@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import type {
-  Direction,
-  LeaderboardEvaluator,
-  LeaderboardModel,
-  LeaderboardSlice,
+import {
+  LEADERBOARD_COMPLETION_EVALUATOR,
+  type Direction,
+  type LeaderboardEvaluator,
+  type LeaderboardModel,
+  type LeaderboardSlice,
 } from '@kbn/evals-common';
 
 export const BY_SUITE = 'by-suite' as const;
@@ -57,8 +58,29 @@ export interface ScorecardColumn {
 export interface ScorecardSection {
   key: string;
   title?: string;
+  /** Set on dataset sections, so completion can be shown for that dataset. */
+  datasetId?: string;
   columns: ScorecardColumn[];
 }
+
+/** Completion rate below which a model's quality scores are flagged as resting on few runs. */
+export const LOW_COMPLETION_RATE = 0.5;
+
+/** A model's completed and total runs, for one dataset or over everything. */
+export const getCompletion = (
+  model: LeaderboardModel,
+  datasetId?: string
+): { completed: number; total: number } | null => {
+  if (datasetId === undefined) {
+    return model.completion;
+  }
+  const entry = model.datasetCompletion.find((dataset) => dataset.datasetId === datasetId);
+  return entry ? { completed: entry.completed, total: entry.total } : null;
+};
+
+/** The synthetic completion evaluator has its own column, so it is not repeated. */
+const isShownAsEvaluator = (evaluatorName: string) =>
+  evaluatorName !== LEADERBOARD_COMPLETION_EVALUATOR;
 
 const compactNumber = new Intl.NumberFormat(undefined, {
   notation: 'compact',
@@ -113,13 +135,17 @@ const buildDatasetSections = (
   slices
     .filter(
       (slice) =>
-        slice.suiteId === suiteId && slice.sharedExamples > 0 && isInView(slice.ranked, view)
+        slice.suiteId === suiteId &&
+        slice.sharedExamples > 0 &&
+        isInView(slice.ranked, view) &&
+        isShownAsEvaluator(slice.evaluatorName)
     )
     .sort(compareDatasets(datasetOrder))
     .forEach((slice) => {
       const section = sections.get(slice.datasetId) ?? {
         key: `dataset:${slice.datasetId}`,
         title: slice.datasetName,
+        datasetId: slice.datasetId,
         columns: [],
       };
       section.columns.push(sliceColumn(slice, view));
@@ -146,7 +172,12 @@ const evaluatorColumns = (
   view: ScorecardView
 ): ScorecardColumn[] =>
   evaluators
-    .filter((evaluator) => evaluator.suiteId === suiteId && isInView(evaluator.ranked, view))
+    .filter(
+      (evaluator) =>
+        evaluator.suiteId === suiteId &&
+        isInView(evaluator.ranked, view) &&
+        isShownAsEvaluator(evaluator.evaluatorName)
+    )
     .map((evaluator) => ({
       key: `evaluator:${evaluator.suiteId}:${evaluator.evaluatorName}`,
       kind: 'evaluator',

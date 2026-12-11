@@ -33,6 +33,8 @@ const makeModel = (overrides: Partial<LeaderboardModel>): LeaderboardModel => ({
   suiteScores: [],
   sliceMeans: [],
   evaluatorScores: [],
+  completion: null,
+  datasetCompletion: [],
   ...overrides,
 });
 
