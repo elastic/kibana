@@ -203,11 +203,9 @@ export const chokePoints = async (
     countedReaching,
     dominatingLinks,
     links: topLinks.indices().map(linkInto),
-    nodes: topNodes
-      .indices()
-      .map((i): ChokeNode => ({
-        nodeId: graph.nameOf(vertex[i]),
-        cutOff: sub[i] - counted[vertex[i]],
-      })),
+    nodes: topNodes.indices().map((i): ChokeNode => ({
+      nodeId: graph.nameOf(vertex[i]),
+      cutOff: sub[i] - counted[vertex[i]],
+    })),
   };
 };
