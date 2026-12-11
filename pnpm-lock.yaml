@@ -371,6 +371,9 @@ importers:
       '@codemirror/view':
         specifier: 6.43.15
         version: 6.43.15
+      '@configcat/sdk':
+        specifier: 1.1.0
+        version: 1.1.0
       '@dagrejs/dagre':
         specifier: 3.1.4
         version: 3.1.4
@@ -4370,6 +4373,12 @@ importers:
       '@moonrepo/cli':
         specifier: 2.6.2
         version: 2.6.2
+      '@openfeature/config-cat-core':
+        specifier: 0.2.2
+        version: 0.2.2(@openfeature/core@1.12.0)
+      '@openfeature/config-cat-provider':
+        specifier: 0.8.0
+        version: 0.8.0(@configcat/sdk@1.1.0)(@openfeature/core@1.12.0)(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))
       '@openfeature/core':
         specifier: 1.12.0
         version: 1.12.0
@@ -4481,6 +4490,9 @@ importers:
       '@smithy/util-utf8':
         specifier: 4.5.2
         version: 4.5.2
+      '@spotify-confidence/openfeature-server-provider-local':
+        specifier: 0.25.0
+        version: 0.25.0(@openfeature/core@1.12.0)(debug@4.4.3(supports-color@10.2.2))(react@18.2.0)
       '@swc/helpers':
         specifier: 0.5.19
         version: 0.5.19
@@ -11180,6 +11192,9 @@ packages:
     resolution: {integrity: sha512-dTmUJzXSuayBK+hZydEaXd2mhx61qWQwkwaBBY6LyEOVx/L9aQU5ac8eFNEsd9nrD1+zb9zvDCphLSe8g1F4Qw==}
     engines: {node: '>=0.1.90'}
 
+  '@configcat/sdk@1.1.0':
+    resolution: {integrity: sha512-oSueg7jIk6in+XreRjnV+U6lQfgu5W2w6TqtO1CjEcyR2zRrVC7fLLZoySHnRlPwExXrvbp4olDYWEbfj1zL0A==}
+
   '@csstools/color-helpers@5.1.0':
     resolution: {integrity: sha512-S11EXWJyy0Mz5SYvRmY8nJYTFFd1LCNV+7cXyAgQtOOuzb4EsgfqDufL+9esx72/eLhsRdGZwaldu/h+E4t4BA==}
     engines: {node: '>=18'}
@@ -12968,6 +12983,17 @@ packages:
   '@open-draft/until@3.0.1':
     resolution: {integrity: sha512-s7/9ELP4aP9YZtW7RJaa0Xf3RISaRH9+EFN18FtykJYRHGNrl8f9ymvoNXzjhrjmftFvkQudtuDU9RYhk0xs3A==}
 
+  '@openfeature/config-cat-core@0.2.2':
+    resolution: {integrity: sha512-J7MrKEy6ByVok+t/hTdi9QXteljZztJ5JXRo730rOp3jji6uYSKj/2SOfBfdipYRqVP7L1lS+0qN81gBo1AwiQ==}
+    peerDependencies:
+      '@openfeature/core': ^1.6.0
+
+  '@openfeature/config-cat-provider@0.8.0':
+    resolution: {integrity: sha512-jZzkONaquZ2Pi/+0Ewv9QFWkrEJ46GsbE/SrhvdPph+jOdIyCddmS4UjBnjgKOHcqRBoFdawnw1eMclMj9K0Pg==}
+    peerDependencies:
+      '@configcat/sdk': ^1.0.1
+      '@openfeature/server-sdk': ^1.13.5
+
   '@openfeature/core@1.12.0':
     resolution: {integrity: sha512-7PCPzyd1OC19begz30+CRknFB0ChtyaZUhk7YWrk+Bov1fpVw0HYkTXtoxxsvPfDZB9P9WsT7uixN+Z8f9+bcA==}
 
@@ -14450,6 +14476,23 @@ packages:
 
   '@socket.io/component-emitter@3.1.2':
     resolution: {integrity: sha512-9BCxFwvbGg/RsZK9tjXd8s4UcwR0MWeFQ1XEKIQVVvAGJyINdrqKMcTRyLoK8Rse1GjzLV9cwjWV1olXRWEXVA==}
+
+  '@spotify-confidence/openfeature-server-provider-local@0.25.0':
+    resolution: {integrity: sha512-RDi2/HiBx3Vgi7ZaXlGXauO+gl+bEmK8Kw2pfDBRLGIHdlm+V35DsZVvkFdjWYLFmTUZEHuCPDZHdP8AjFHQcg==}
+    peerDependencies:
+      '@openfeature/core': ^1.0.0
+      debug: ^4.4.3
+      next: '>=13.0.0'
+      react: ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      '@openfeature/core':
+        optional: true
+      debug:
+        optional: true
+      next:
+        optional: true
+      react:
+        optional: true
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
@@ -26882,6 +26925,8 @@ snapshots:
 
   '@colors/colors@1.6.1': {}
 
+  '@configcat/sdk@1.1.0': {}
+
   '@csstools/color-helpers@5.1.0': {}
 
   '@csstools/css-calc@2.1.4(@csstools/css-parser-algorithms@3.0.5(@csstools/css-tokenizer@3.0.4))(@csstools/css-tokenizer@3.0.4)':
@@ -29143,6 +29188,19 @@ snapshots:
 
   '@open-draft/until@3.0.1': {}
 
+  '@openfeature/config-cat-core@0.2.2(@openfeature/core@1.12.0)':
+    dependencies:
+      '@configcat/sdk': 1.1.0
+      '@openfeature/core': 1.12.0
+
+  '@openfeature/config-cat-provider@0.8.0(@configcat/sdk@1.1.0)(@openfeature/core@1.12.0)(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))':
+    dependencies:
+      '@configcat/sdk': 1.1.0
+      '@openfeature/config-cat-core': 0.2.2(@openfeature/core@1.12.0)
+      '@openfeature/server-sdk': 1.23.0(@openfeature/core@1.12.0)
+    transitivePeerDependencies:
+      - '@openfeature/core'
+
   '@openfeature/core@1.12.0': {}
 
   '@openfeature/ofrep-core@2.3.0(@openfeature/core@1.12.0)':
@@ -30358,6 +30416,14 @@ snapshots:
       text-hex: 1.0.0
 
   '@socket.io/component-emitter@3.1.2': {}
+
+  '@spotify-confidence/openfeature-server-provider-local@0.25.0(@openfeature/core@1.12.0)(debug@4.4.3(supports-color@10.2.2))(react@18.2.0)':
+    dependencies:
+      '@bufbuild/protobuf': 2.5.2
+    optionalDependencies:
+      '@openfeature/core': 1.12.0
+      debug: 4.4.3(supports-color@10.2.2)
+      react: 18.2.0
 
   '@standard-schema/spec@1.1.0': {}
 
