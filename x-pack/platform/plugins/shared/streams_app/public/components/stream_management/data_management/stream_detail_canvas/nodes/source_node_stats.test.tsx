@@ -11,6 +11,10 @@ import {
   STATS_STATUS,
   type SourceStatsView,
 } from '../../../../../services/unit_stats_client/types';
+import {
+  EMPTY_SOURCE_REQUESTS,
+  EMPTY_SOURCE_STATS,
+} from '../../../../../services/unit_stats_client/map_stats_response';
 import { STATS_BATCH_DEBOUNCE_MS } from '../../../../unit_stats/state_management/constants';
 import type { StatsEntry } from '../../../../unit_stats/state_management/types';
 import {
@@ -36,7 +40,31 @@ jest.mock('../activity/use_is_awaiting_activity', () => ({
   useIsAwaitingActivity: (kind: string, key: string) => mockUseIsAwaitingActivity(kind, key),
 }));
 
-const statsWithRate = (acceptedRate: number | null): SourceStatsView => ({ acceptedRate });
+const statsWithRate = (acceptedRate: number | null): SourceStatsView => ({
+  ...EMPTY_SOURCE_STATS,
+  acceptedRate,
+});
+
+const refused = { rate: 0.5, unit: '{request}', percentage: 100 };
+const REFUSING: SourceStatsView['requests'] = {
+  rate: 0.5,
+  failed: {
+    ...EMPTY_SOURCE_REQUESTS.failed,
+    total: refused,
+    authentication: refused,
+    breakdown: [{ statusCode: 401, ...refused }],
+  },
+};
+const THROTTLED: SourceStatsView['requests'] = {
+  rate: 0.5,
+  failed: {
+    ...EMPTY_SOURCE_REQUESTS.failed,
+    total: refused,
+    throttled: refused,
+    breakdown: [{ statusCode: 429, ...refused }],
+  },
+};
+const PARTIAL_ERROR = { code: 'error', reason: 'The source requests query failed.' };
 
 interface Options {
   health?: UnitHealth;
@@ -120,6 +148,95 @@ describe('SourceNodeStats', () => {
 
       expect(text('streamsCanvasSourceRate')).toBe('3.7k/s');
       expect(isShown('streamsCanvasSourceStatus')).toBe(false);
+    });
+  });
+
+  describe('a source whose requests fail', () => {
+    it.each<[string, number | null]>([
+      ['an accepted rate of exactly 0', 0],
+      ['no accepted rate', null],
+    ])('shows 0/s and the auth failures badge, and not Waiting, for %s', (_description, rate) => {
+      renderFooter(
+        { status: STATS_STATUS.ready, stats: { acceptedRate: rate, requests: REFUSING } },
+        { isAwaitingActivity: true }
+      );
+
+      expect(text('streamsCanvasSourceRate')).toBe('0/s');
+      expect(text('streamsCanvasSourceFailures')).toBe('100% Auth failures');
+      expect(isShown('streamsCanvasSourceStatus')).toBe(false);
+    });
+
+    it('shows the badge next to the rate of a source that also accepts items', () => {
+      renderFooter({
+        status: STATS_STATUS.ready,
+        stats: { acceptedRate: 3700, requests: REFUSING },
+      });
+
+      expect(text('streamsCanvasSourceRate')).toBe('3.7k/s');
+      expect(text('streamsCanvasSourceFailures')).toBe('100% Auth failures');
+    });
+
+    it('does not count throttled requests: it shows 0/s with no badge', () => {
+      renderFooter({
+        status: STATS_STATUS.ready,
+        stats: { acceptedRate: 0, requests: THROTTLED },
+      });
+
+      expect(text('streamsCanvasSourceRate')).toBe('0/s');
+      expect(isShown('streamsCanvasSourceFailures')).toBe(false);
+    });
+
+    it('shows Waiting for a new source whose requests are only throttled', () => {
+      renderFooter(
+        { status: STATS_STATUS.ready, stats: { acceptedRate: 0, requests: THROTTLED } },
+        { isAwaitingActivity: true }
+      );
+
+      expect(text('streamsCanvasSourceStatus')).toBe('Waiting for data');
+      expect(isShown('streamsCanvasSourceFailures')).toBe(false);
+    });
+  });
+
+  describe('stats that loaded in part', () => {
+    it('keeps the rate, and adds a partial icon', () => {
+      renderFooter({
+        status: STATS_STATUS.ready,
+        stats: statsWithRate(3700),
+        error: PARTIAL_ERROR,
+      });
+
+      expect(text('streamsCanvasSourceRate')).toBe('3.7k/s');
+      expect(isShown('streamsCanvasSourcePartial')).toBe(true);
+    });
+
+    it('shows the badge and 0/s for a source that rejects, with the partial icon', () => {
+      renderFooter({
+        status: STATS_STATUS.ready,
+        stats: { acceptedRate: 0, requests: REFUSING },
+        error: PARTIAL_ERROR,
+      });
+
+      expect(text('streamsCanvasSourceRate')).toBe('0/s');
+      expect(isShown('streamsCanvasSourceFailures')).toBe(true);
+      expect(isShown('streamsCanvasSourcePartial')).toBe(true);
+    });
+
+    it('shows 0/s with the partial icon when the accepted rate read as zero', () => {
+      renderFooter({ status: STATS_STATUS.ready, stats: statsWithRate(0), error: PARTIAL_ERROR });
+
+      expect(text('streamsCanvasSourceRate')).toBe('0/s');
+      expect(isShown('streamsCanvasSourcePartial')).toBe(true);
+    });
+
+    it('shows Something went wrong when the accepted rate is missing', () => {
+      renderFooter({
+        status: STATS_STATUS.ready,
+        stats: statsWithRate(null),
+        error: PARTIAL_ERROR,
+      });
+
+      expect(isShown('streamsCanvasSourceRate')).toBe(false);
+      expect(text('streamsCanvasSourceStatus')).toBe('Something went wrong.');
     });
   });
 

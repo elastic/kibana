@@ -23,7 +23,7 @@ import { useSlotStats } from '../../../../unit_stats/state_management/use_stats_
 import { ACTIVITY_LINE_VARIANT, ActivityStatusLine } from '../activity/activity_status_line';
 import { COMPONENT_WITH_ACTIVITY_KIND } from '../activity/component_with_activity_kind';
 import { NoDataRate } from '../activity/no_data_rate';
-import { readSlotActivity } from '../activity/node_activity_state';
+import { getSlotActivityState } from '../activity/node_activity_state';
 import { useNodeActivity } from '../activity/use_node_activity';
 import { useCanvasPersistedUnit, useCanvasUnitDefinition } from '../state_management';
 import { StatsProblemIcon } from './stats_problem_icon';
@@ -52,7 +52,7 @@ export function ProcessingNodeStats({ slot }: ProcessingNodeStatsProps) {
   const { status, error, isRunning, isNoData } = useNodeActivity({
     componentKind: COMPONENT_WITH_ACTIVITY_KIND.processing,
     id: processingNodeId(slot),
-    activity: readSlotActivity(stats, processorIds.length > 0),
+    activity: getSlotActivityState(stats, processorIds.length > 0),
   });
   const staleIcon = stats.status === SLOT_STATS_STATUS.stale && (
     <EuiFlexItem grow={false}>

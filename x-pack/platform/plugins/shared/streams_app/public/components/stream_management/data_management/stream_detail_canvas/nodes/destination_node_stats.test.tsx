@@ -395,6 +395,16 @@ describe('DestinationNodeStats', () => {
       expect(isShown('streamsCanvasDestinationPartial')).toBe(false);
     });
 
+    it('shows Something went wrong when the incoming rate is missing', () => {
+      renderFooter({
+        ...PARTIAL,
+        stats: statsWith({ eventsRate: null, latencyAverage: 0.012 }),
+      });
+
+      expect(isShown('streamsCanvasDestinationRate')).toBe(false);
+      expect(isShown('streamsCanvasDestinationStatus')).toBe(true);
+    });
+
     it('shows no partial icon for stats with no error', () => {
       renderFooter({ status: STATS_STATUS.ready, stats: statsWithRate(3700) });
 
