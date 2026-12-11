@@ -692,6 +692,7 @@ describe('cascaded documents helpers utils', () => {
               nodePathMap: {
                 'CATEGORIZE(message)': '.*?GET.+?HTTP/1.1.+?Chrome/11.0.696.50.*?',
               },
+              matchCategorizeTokenOrder: true,
             });
 
             expect(cascadeQuery!.esql).toBe(
@@ -715,10 +716,34 @@ describe('cascaded documents helpers utils', () => {
               nodePathMap: {
                 'CATEGORIZE(message.keyword)': '.*?Failed login for .+? from .+?',
               },
+              matchCategorizeTokenOrder: true,
             });
 
             expect(cascadeQuery!.esql).toBe(
               'FROM kibana_sample_data_logs | WHERE MATCH(message, "Failed login for from", {"auto_generate_synonyms_phrase_query": FALSE, "fuzziness": 0, "operator": "AND"}) | WHERE TO_LOWER(`message.keyword`) RLIKE ".*failed login for .+ from .+"'
+            );
+          });
+
+          it('does not add an RLIKE filter for a CATEGORIZE pattern unless token order matching is requested', () => {
+            const editorQuery: AggregateQuery = {
+              esql: `
+                    FROM kibana_sample_data_logs | STATS var0 = AVG(bytes) BY CATEGORIZE(message)
+                  `,
+            };
+
+            const cascadeQuery = constructCascadeQuery({
+              query: editorQuery,
+              dataView: dataViewMock,
+              esqlVariables: [],
+              nodeType,
+              nodePath: ['CATEGORIZE(message)'],
+              nodePathMap: {
+                'CATEGORIZE(message)': '.*?Failed login for .+? from .+?',
+              },
+            });
+
+            expect(cascadeQuery!.esql).toBe(
+              'FROM kibana_sample_data_logs | WHERE MATCH(message, "Failed login for from", {"auto_generate_synonyms_phrase_query": FALSE, "fuzziness": 0, "operator": "AND"})'
             );
           });
 

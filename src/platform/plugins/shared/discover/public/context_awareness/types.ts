@@ -331,9 +331,9 @@ export interface CellRenderersExtensionParams {
    */
   isDataLoading?: boolean;
   /**
-   * The pattern currently drawn on the histogram, used to color its sparkline.
+   * True when the grid offers a histogram comparison for its rows.
    */
-  histogramComparisonSelection?: Pick<HistogramComparisonSelection, 'column' | 'value'>;
+  histogramComparisonEnabled?: boolean;
 }
 
 /**
@@ -372,24 +372,21 @@ export interface HistogramComparisonSelection {
 export interface HistogramComparisonContext {
   query?: DiscoverAppState['query'];
   esqlVariables?: ESQLControlVariable[];
-  defaultHistogramAvailable: boolean;
+  isHistogramComparisonAvailable: boolean;
 }
 
-/**
- * Generic table selection. The owning profile turns it into a document query.
- * Discover's histogram only receives that query.
- */
-export interface HistogramComparisonTableSelection {
-  label: string;
+/** A table row the owning profile can turn into a document query. */
+export interface HistogramComparisonCandidate {
   column: string;
   value: string;
-  query: AggregateQuery;
   dataView: DataView;
-  esqlVariables?: ESQLControlVariable[];
 }
 
 export interface HistogramComparisonController {
   selection$: Observable<HistogramComparisonSelection | undefined>;
+  /** Stores the row as the compared pattern. The controller's query is the source query. */
+  select: (candidate: HistogramComparisonCandidate) => void;
+  clear: () => void;
 }
 
 /**
@@ -579,11 +576,6 @@ export interface Profile {
   getHistogramComparison: (
     params: HistogramComparisonContext
   ) => HistogramComparisonController | undefined;
-
-  /**
-   * Publishes or clears the table selection used by {@link getHistogramComparison}.
-   */
-  publishHistogramComparison: (params: HistogramComparisonTableSelection | undefined) => void;
 
   /**
    * Data grid

@@ -30,6 +30,7 @@ import { UnifiedHistogramSuggestionType } from '../types';
 import { removeTablesFromLensAttributes } from './lens_vis_from_table';
 
 export const TIMESTAMP_COLUMN = 'timestamp';
+export const HISTOGRAM_TOTAL_COLUMN = 'results';
 // Shared by histogram queries to avoid ES|QL's default 1,000-row limit.
 export const ESQL_HISTOGRAM_RESULT_LIMIT = 10000;
 

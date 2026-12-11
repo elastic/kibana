@@ -66,6 +66,14 @@ jest.mock('@kbn/esql-utils', () => ({
   getESQLStatsQueryMeta: jest.fn(),
 }));
 
+jest.mock('../../../hooks/use_histogram_comparison_state', () => ({
+  useHistogramComparisonState: jest.fn(() => ({
+    controller: { select: jest.fn(), clear: jest.fn() },
+    selection: undefined,
+    isQuerySupported: false,
+  })),
+}));
+
 jest.mock('@kbn/esql-utils/src/utils/cascaded_documents_helpers/utils', () => ({
   getStatsCommandToOperateOn: jest.fn().mockReturnValue(null),
 }));
@@ -85,6 +93,9 @@ jest.mock('@kbn/esql-language', () => {
 });
 
 const mockGetESQLStatsQueryMeta = jest.requireMock('@kbn/esql-utils').getESQLStatsQueryMeta;
+const mockUseHistogramComparisonState = jest.requireMock(
+  '../../../hooks/use_histogram_comparison_state'
+).useHistogramComparisonState as jest.Mock;
 const mockUseEsqlDataCascadeRowHeaderComponents: jest.MockedFunction<
   typeof useEsqlDataCascadeRowHeaderComponents
 > = jest.requireMock('./blocks').useEsqlDataCascadeRowHeaderComponents;
@@ -274,15 +285,23 @@ describe('CascadedDocumentsLayout', () => {
   });
 
   describe('histogram comparison', () => {
-    const patternQueryMeta: ESQLStatsQueryMeta = {
-      groupByFields: [{ field: 'Pattern', type: 'categorize' }],
-      appliedFunctions: [],
-    };
     const lastHistogramComparison = () =>
       mockUseEsqlDataCascadeRowHeaderComponents.mock.lastCall?.[4];
 
-    it('offers a comparison for a single CATEGORIZE group when enabled', async () => {
-      mockGetESQLStatsQueryMeta.mockReturnValue(patternQueryMeta);
+    beforeEach(() => {
+      mockUseHistogramComparisonState.mockReturnValue({
+        controller: { select: jest.fn(), clear: jest.fn() },
+        selection: undefined,
+        isQuerySupported: false,
+      });
+    });
+
+    it('offers a comparison when the histogram and the query both support it', async () => {
+      mockUseHistogramComparisonState.mockReturnValue({
+        controller: { select: jest.fn(), clear: jest.fn() },
+        selection: undefined,
+        isQuerySupported: true,
+      });
       const { Wrapper } = await createWrapper({ histogramComparisonEnabled: true });
 
       render(
@@ -303,8 +322,12 @@ describe('CascadedDocumentsLayout', () => {
       ).toBe(false);
     });
 
-    it('does not offer a comparison when disabled', async () => {
-      mockGetESQLStatsQueryMeta.mockReturnValue(patternQueryMeta);
+    it('does not offer a comparison when the histogram cannot show one', async () => {
+      mockUseHistogramComparisonState.mockReturnValue({
+        controller: { select: jest.fn(), clear: jest.fn() },
+        selection: undefined,
+        isQuerySupported: true,
+      });
       const { Wrapper } = await createWrapper({ histogramComparisonEnabled: false });
 
       render(
@@ -316,7 +339,7 @@ describe('CascadedDocumentsLayout', () => {
       expect(lastHistogramComparison()).toBeUndefined();
     });
 
-    it('does not offer a comparison for a non-CATEGORIZE group', async () => {
+    it('does not offer a comparison when the query is not supported', async () => {
       const { Wrapper } = await createWrapper({ histogramComparisonEnabled: true });
 
       render(

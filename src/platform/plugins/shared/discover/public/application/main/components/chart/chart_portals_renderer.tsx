@@ -204,11 +204,7 @@ const UnifiedHistogramWrapper = ({ panelsToggle }: UnifiedHistogramChartProps) =
   const comparison = useHistogramComparison({
     query: chartProps?.fetchParams.query,
     esqlVariables: chartProps?.fetchParams.esqlVariables,
-    defaultHistogramAvailable: Boolean(
-      chartProps?.isChartAvailable &&
-      chartProps.isHistogramComparisonAvailable &&
-      !chartProps.chart?.hidden
-    ),
+    isHistogramComparisonAvailable: Boolean(chartProps?.isHistogramComparisonAvailable),
   });
 
   if (!unifiedHistogram.isInitialized) {

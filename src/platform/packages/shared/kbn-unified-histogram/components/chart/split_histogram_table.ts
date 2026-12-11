@@ -8,10 +8,17 @@
  */
 
 import type { Datatable } from '@kbn/expressions-plugin/common';
+import { HISTOGRAM_TOTAL_COLUMN } from '../../utils/external_vis_context';
 
 export const HISTOGRAM_OVERLAY_COLUMN = 'overlay';
 export const HISTOGRAM_REMAINDER_COLUMN = 'remainder';
-export const HISTOGRAM_TOTAL_COLUMN = 'results';
+export { HISTOGRAM_TOTAL_COLUMN };
+
+/** True for a table produced by {@link splitHistogramTable}, as opposed to a loaded histogram. */
+export const isHistogramComparisonTable = (table: Datatable | undefined): boolean => {
+  const columnIds = new Set(table?.columns.map((column) => column.id));
+  return columnIds.has(HISTOGRAM_OVERLAY_COLUMN) && columnIds.has(HISTOGRAM_REMAINDER_COLUMN);
+};
 
 export interface HistogramComparisonCount {
   timestamp: string | number;
@@ -30,9 +37,9 @@ export const getHistogramBucket = (
     | undefined;
   if (
     !timeColumn ||
-    typeof bucket?.interval !== 'number' ||
-    typeof bucket.unit !== 'string' ||
-    !/^[a-z]+$/i.test(bucket.unit)
+    Number.isFinite(bucket?.interval) === false ||
+    typeof bucket?.unit !== 'string' ||
+    !/^[a-z]+$/i.test(bucket?.unit)
   ) {
     return undefined;
   }

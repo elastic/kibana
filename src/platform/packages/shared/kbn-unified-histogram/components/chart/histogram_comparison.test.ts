@@ -108,14 +108,32 @@ describe('histogram comparison attributes', () => {
     expect(canApplyHistogramComparison(mismatchedLayer)).toBe(false);
   });
 
-  it('requires both an available chart and a stacked comparison shape', () => {
-    expect(chartSupportsHistogramComparison(true, attributes)).toBe(true);
-    expect(chartSupportsHistogramComparison(false, attributes)).toBe(false);
+  const supportedChart = {
+    isChartAvailable: true,
+    isChartHidden: false,
+    hasBreakdown: false,
+    attributes,
+  };
+
+  it('allows a visible stacked histogram without a breakdown', () => {
+    expect(chartSupportsHistogramComparison(supportedChart)).toBe(true);
+  });
+
+  it('rejects a chart that is unavailable, hidden, broken down, or not a stacked bar', () => {
+    expect(chartSupportsHistogramComparison({ ...supportedChart, isChartAvailable: false })).toBe(
+      false
+    );
+    expect(chartSupportsHistogramComparison({ ...supportedChart, isChartHidden: true })).toBe(
+      false
+    );
+    expect(chartSupportsHistogramComparison({ ...supportedChart, hasBreakdown: true })).toBe(false);
 
     const line = structuredClone(attributes);
     const visualization = line.state.visualization as { layers: Array<{ seriesType: string }> };
     visualization.layers[0].seriesType = 'line';
-    expect(chartSupportsHistogramComparison(true, line)).toBe(false);
-    expect(chartSupportsHistogramComparison(true, undefined)).toBe(false);
+    expect(chartSupportsHistogramComparison({ ...supportedChart, attributes: line })).toBe(false);
+    expect(chartSupportsHistogramComparison({ ...supportedChart, attributes: undefined })).toBe(
+      false
+    );
   });
 });

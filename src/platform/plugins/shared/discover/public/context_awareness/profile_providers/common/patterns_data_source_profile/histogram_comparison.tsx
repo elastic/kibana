@@ -13,9 +13,9 @@ import {
   extractCategorizeTokens,
   getESQLStatsQueryMeta,
 } from '@kbn/esql-utils';
-import { i18n } from '@kbn/i18n';
 import type { RowControlColumn } from '@kbn/discover-utils';
 import React from 'react';
+import type { ComponentProps } from 'react';
 import { distinctUntilChanged, map } from 'rxjs';
 import useObservable from 'react-use/lib/useObservable';
 import {
@@ -25,33 +25,20 @@ import {
 } from '../../../../../common/context_awareness';
 import type { ContextAwarenessToolkit } from '../../../toolkit';
 import type {
+  HistogramComparisonCandidate,
   HistogramComparisonContext,
   HistogramComparisonController,
   HistogramComparisonSelection,
-  HistogramComparisonTableSelection,
   RowControlsExtensionParams,
 } from '../../../types';
 import type { DataSourceProfileProvider } from '../../../profiles';
-
-const compareWithTotalLabel = i18n.translate('discover.patternsProfile.compareWithTotal', {
-  defaultMessage: 'Compare with total',
-});
-
-const stopComparingLabel = i18n.translate('discover.patternsProfile.stopComparingWithTotal', {
-  defaultMessage: 'Stop comparing with total',
-});
-
-const compareWithTotalTooltip = i18n.translate('discover.patternsProfile.compareWithTotalTooltip', {
-  defaultMessage:
-    'Show this pattern on the histogram to compare with total document volume. Counts are approximate and can include messages from other patterns that contain the same words.',
-});
-
-const stopComparingTooltip = i18n.translate(
-  'discover.patternsProfile.stopComparingWithTotalTooltip',
-  {
-    defaultMessage: 'Stop comparing this pattern with total document volume.',
-  }
-);
+import { SparklineCellRenderer } from '../sparkline_data_source_profile/sparkline_cell_renderer';
+import {
+  compareWithTotalLabel,
+  compareWithTotalTooltip,
+  stopComparingWithTotalLabel,
+  stopComparingWithTotalTooltip,
+} from './histogram_comparison_strings';
 
 const variablesFingerprint = (variables: HistogramComparisonContext['esqlVariables']): string =>
   JSON.stringify(variables ?? []);
@@ -77,7 +64,7 @@ const selectionFromState = (
   const column = getComparableCategorizeColumn(esql);
 
   if (
-    !params.defaultHistogramAvailable ||
+    !params.isHistogramComparisonAvailable ||
     !column ||
     !esql ||
     state.column !== column ||
@@ -98,83 +85,72 @@ const selectionFromState = (
   };
 };
 
-const clearComparison = (toolkit: ContextAwarenessToolkit) => {
-  toolkit
-    .getStateAdapter(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEF)
-    .setState(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS);
-};
-
-/** Writes a pattern selection. Returns false when another profile should handle the selection. */
-export const publishPatternsHistogramComparison = (
-  toolkit: ContextAwarenessToolkit,
-  params: HistogramComparisonTableSelection | undefined
-): boolean => {
-  if (!params) {
-    // Clearing is passed to every profile in the chain so each owner drops its selection.
-    clearComparison(toolkit);
-    return false;
-  }
-
-  const column = getComparableCategorizeColumn(params.query.esql);
-  if (!column || column !== params.column) {
-    return false;
-  }
-
-  const sourceVariables = variablesFingerprint(params.esqlVariables);
-  const adapter = toolkit.getStateAdapter(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEF);
-  const current = adapter.getState();
-  if (
-    current.label === params.label &&
-    current.column === params.column &&
-    current.value === params.value &&
-    current.sourceQuery === params.query.esql &&
-    current.sourceVariables === sourceVariables
-  ) {
-    return true;
-  }
-
-  let documentQuery: string | undefined;
-  try {
-    documentQuery = constructCascadeQuery({
-      query: params.query,
-      dataView: params.dataView,
-      esqlVariables: params.esqlVariables,
-      nodeType: 'leaf',
-      nodePath: [params.column],
-      nodePathMap: { [params.column]: params.value },
-    })?.esql;
-  } catch {
-    clearComparison(toolkit);
-    return true;
-  }
-
-  if (!documentQuery || !params.label || !params.value) {
-    clearComparison(toolkit);
-    return true;
-  }
-
-  adapter.setState({
-    label: params.label,
-    column: params.column,
-    value: params.value,
-    documentQuery,
-    sourceQuery: params.query.esql,
-    sourceVariables,
-  });
-  return true;
-};
-
 export const createPatternsHistogramComparison = (
   toolkit: ContextAwarenessToolkit,
   params: HistogramComparisonContext
 ): HistogramComparisonController => {
-  const state$ = toolkit.getStateAdapter(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEF).getState$();
+  const adapter = toolkit.getStateAdapter(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEF);
+  const clear = () => adapter.setState(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS);
+  const select = (candidate: HistogramComparisonCandidate) => {
+    const esql = isOfAggregateQueryType(params.query) ? params.query.esql : undefined;
+    const column = getComparableCategorizeColumn(esql);
+    if (!column || !esql || column !== candidate.column) {
+      return;
+    }
+
+    const sourceVariables = variablesFingerprint(params.esqlVariables);
+    const current = adapter.getState();
+    if (
+      current.column === candidate.column &&
+      current.value === candidate.value &&
+      current.sourceQuery === esql &&
+      current.sourceVariables === sourceVariables
+    ) {
+      return;
+    }
+
+    if (!candidate.value) {
+      clear();
+      return;
+    }
+
+    let documentQuery: string | undefined;
+    try {
+      documentQuery = constructCascadeQuery({
+        query: { esql },
+        dataView: candidate.dataView,
+        esqlVariables: params.esqlVariables,
+        nodeType: 'leaf',
+        nodePath: [candidate.column],
+        nodePathMap: { [candidate.column]: candidate.value },
+        matchCategorizeTokenOrder: true,
+      })?.esql;
+    } catch {
+      clear();
+      return;
+    }
+
+    if (!documentQuery) {
+      clear();
+      return;
+    }
+
+    adapter.setState({
+      column: candidate.column,
+      value: candidate.value,
+      documentQuery,
+      sourceQuery: esql,
+      sourceVariables,
+    });
+  };
 
   return {
-    selection$: state$.pipe(
+    selection$: adapter.getState$().pipe(
       map((state) => selectionFromState(state, params)),
       distinctUntilChanged((previous, current) => previous?.key === current?.key)
     ),
+    select,
+    clear,
   };
 };
 
@@ -196,7 +172,11 @@ export const getPatternsRowAdditionalLeadingControls: DataSourceProfileProvider[
         return additionalControls;
       }
 
-      const query = params.query;
+      const controller = createPatternsHistogramComparison(toolkit, {
+        query: params.query,
+        esqlVariables: params.esqlVariables,
+        isHistogramComparisonAvailable: true,
+      });
       const control: RowControlColumn = {
         id: 'compareWithTotal',
         isAvailable: ({ record }) => formatPatternLabel(record.flattened[column]) !== undefined,
@@ -205,10 +185,8 @@ export const getPatternsRowAdditionalLeadingControls: DataSourceProfileProvider[
             Control={Control}
             column={column}
             value={record.flattened[column]}
-            query={query}
             dataView={params.dataView}
-            esqlVariables={params.esqlVariables}
-            toolkit={toolkit}
+            controller={controller}
           />
         ),
       };
@@ -220,53 +198,51 @@ const CompareWithTotalControl = ({
   Control,
   column,
   value,
-  query,
   dataView,
-  esqlVariables,
-  toolkit,
+  controller,
 }: {
   Control: Parameters<RowControlColumn['render']>[0];
   column: string;
   value: unknown;
-  query: HistogramComparisonTableSelection['query'];
-  dataView: HistogramComparisonTableSelection['dataView'];
-  esqlVariables: HistogramComparisonTableSelection['esqlVariables'];
-  toolkit: ContextAwarenessToolkit;
+  dataView: HistogramComparisonCandidate['dataView'];
+  controller: HistogramComparisonController;
 }) => {
   const label = formatPatternLabel(value);
-  const adapter = toolkit.getStateAdapter(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEF);
-  const state = useObservable(adapter.getState$(), adapter.getState());
+  const selection = useObservable(controller.selection$);
   if (!label) {
     return null;
   }
-  const selected =
-    state.column === column &&
-    state.value === label &&
-    state.sourceQuery === query.esql &&
-    state.sourceVariables === variablesFingerprint(esqlVariables);
+  const selected = selection?.column === column && selection.value === label;
 
   return (
     <Control
       data-test-subj="discoverCompareWithTotal"
       iconType={selected ? 'eyeSlash' : 'eye'}
       color={selected ? 'primary' : 'text'}
-      label={selected ? stopComparingLabel : compareWithTotalLabel}
-      tooltipContent={selected ? stopComparingTooltip : compareWithTotalTooltip}
+      label={selected ? stopComparingWithTotalLabel : compareWithTotalLabel}
+      tooltipContent={selected ? stopComparingWithTotalTooltip : compareWithTotalTooltip}
       onClick={() => {
-        publishPatternsHistogramComparison(
-          toolkit,
-          selected
-            ? undefined
-            : {
-                label,
-                column,
-                value: label,
-                query,
-                dataView,
-                esqlVariables,
-              }
-        );
+        if (selected) {
+          controller.clear();
+          return;
+        }
+        controller.select({ column, value: label, dataView });
       }}
     />
+  );
+};
+
+export const PatternComparisonSparkline = ({
+  controller,
+  row,
+  ...props
+}: Omit<ComponentProps<typeof SparklineCellRenderer>, 'comparison'> & {
+  controller: HistogramComparisonController;
+}) => {
+  const selection = useObservable(controller.selection$);
+  const selected = selection !== undefined && row.flattened[selection.column] === selection.value;
+
+  return (
+    <SparklineCellRenderer {...props} row={row} comparison={selected ? 'selected' : 'unselected'} />
   );
 };

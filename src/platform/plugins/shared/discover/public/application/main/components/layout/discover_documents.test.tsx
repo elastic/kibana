@@ -16,7 +16,6 @@ import { renderWithI18n } from '@kbn/test-jest-helpers';
 import { createDiscoverServicesMock } from '../../../../__mocks__/services';
 import { FetchStatus } from '../../../types';
 import { DiscoverDocuments, onResize } from './discover_documents';
-import * as histogramComparisonState from './histogram_comparison/use_histogram_comparison_state';
 import {
   dataViewMock,
   dataViewMockWithTimeField,
@@ -69,7 +68,6 @@ async function mountComponent({
   toolkit,
   isEsqlMode,
   dataView = dataViewMock,
-  isChartAvailable,
   isHistogramComparisonAvailable,
   error,
   query,
@@ -79,7 +77,6 @@ async function mountComponent({
   toolkit?: InternalStateMockToolkit;
   isEsqlMode?: boolean;
   dataView?: typeof dataViewMock;
-  isChartAvailable?: boolean;
   isHistogramComparisonAvailable?: boolean;
   error?: Error;
   query?: AggregateQuery;
@@ -130,7 +127,6 @@ async function mountComponent({
     dataView,
     onAddFilter: jest.fn(),
     onFieldEdited: jest.fn(),
-    isChartAvailable,
     isHistogramComparisonAvailable,
   };
 
@@ -433,7 +429,6 @@ describe('Discover documents layout', () => {
         hits: esHitsMock,
         toolkit,
         dataView: dataViewMockWithTimeField,
-        isChartAvailable: true,
         isHistogramComparisonAvailable: true,
       });
 
@@ -478,7 +473,7 @@ describe('Discover documents layout', () => {
         hits: esHitsMock,
         toolkit,
         dataView: dataViewMockWithTimeField,
-        isChartAvailable: false,
+        isHistogramComparisonAvailable: false,
       });
 
       expect(discoverGridMock.mock.lastCall?.[0]?.histogramComparisonEnabled).toBe(false);
@@ -493,7 +488,6 @@ describe('Discover documents layout', () => {
         hits: esHitsMock,
         toolkit,
         dataView: dataViewMockWithTimeField,
-        isChartAvailable: true,
         isHistogramComparisonAvailable: false,
       });
 
@@ -518,7 +512,7 @@ describe('Discover documents layout', () => {
       expect(rootProfileProviderMock.profile.getCellRenderers).toHaveBeenCalled();
     });
 
-    it('passes the histogram comparison selection to cell renderers', async () => {
+    it('tells cell renderers when the histogram comparison is offered', async () => {
       const services = createDiscoverServicesMock();
       const { profilesManagerMock, rootProfileProviderMock } = createContextAwarenessMocks();
       const seenParams: CellRenderersExtensionParams[] = [];
@@ -529,31 +523,16 @@ describe('Discover documents layout', () => {
       });
       services.profilesManager = profilesManagerMock;
       await services.profilesManager.resolveRootProfile({ solutionNavId: 'test' });
-      const selection = {
-        key: 'pattern',
-        label: 'Failed login',
-        column: 'Pattern',
-        value: 'Failed login',
-        documentQuery: 'FROM logs',
-      };
-      const spy = jest
-        .spyOn(histogramComparisonState, 'useHistogramComparisonState')
-        .mockReturnValue({ selection });
 
       const { toolkit } = await setup({ services });
       await mountComponent({
         fetchStatus: FetchStatus.COMPLETE,
         hits: esHitsMock,
         toolkit,
-        isChartAvailable: true,
         isHistogramComparisonAvailable: true,
       });
 
-      expect(seenParams.at(-1)?.histogramComparisonSelection).toEqual({
-        column: 'Pattern',
-        value: 'Failed login',
-      });
-      spy.mockRestore();
+      expect(seenParams.at(-1)?.histogramComparisonEnabled).toBe(true);
     });
   });
 });

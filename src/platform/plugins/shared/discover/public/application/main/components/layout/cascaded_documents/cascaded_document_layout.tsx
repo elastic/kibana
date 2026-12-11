@@ -38,8 +38,7 @@ import { useDataCascadeRowExpansionHandlers, useGroupedCascadeData } from './hoo
 import { useCascadedDocumentsContext } from './cascaded_documents_provider';
 import { useCascadedDocumentsTelemetry } from './telemetry';
 import type { GroupHistogramComparison } from './blocks/use_row_header_components';
-import { useProfileAccessor } from '../../../../../context_awareness';
-import { useHistogramComparisonState } from '../histogram_comparison/use_histogram_comparison_state';
+import { useHistogramComparisonState } from '../../../hooks/use_histogram_comparison_state';
 
 export interface ESQLDataCascadeProps extends Pick<
   UnifiedDataTableProps,
@@ -72,16 +71,16 @@ const ESQLDataCascade = React.memo(
       histogramComparisonEnabled,
     } = useCascadedDocumentsContext();
 
-    const canComparePatterns =
-      histogramComparisonEnabled &&
-      queryMeta.groupByFields.length === 1 &&
-      queryMeta.groupByFields[0].type === 'categorize';
-    const publishHistogramComparison = useProfileAccessor('publishHistogramComparison');
-    const { selection: histogramComparisonSelection } = useHistogramComparisonState({
+    const {
+      controller: histogramComparisonController,
+      selection: histogramComparisonSelection,
+      isQuerySupported,
+    } = useHistogramComparisonState({
       query: esqlQuery,
       esqlVariables,
-      defaultHistogramAvailable: canComparePatterns,
+      isHistogramComparisonAvailable: histogramComparisonEnabled,
     });
+    const canComparePatterns = histogramComparisonEnabled && isQuerySupported;
     const histogramComparison = useMemo<GroupHistogramComparison | undefined>(() => {
       if (!canComparePatterns) {
         return undefined;
@@ -93,28 +92,19 @@ const ESQLDataCascade = React.memo(
 
       return {
         isSelected,
-        toggle: (rowData) =>
-          publishHistogramComparison(() => {})(
-            isSelected(rowData)
-              ? undefined
-              : {
-                  label: rowData.groupValue,
-                  column: rowData.groupColumn,
-                  value: rowData.groupValue,
-                  query: esqlQuery,
-                  dataView,
-                  esqlVariables,
-                }
-          ),
+        toggle: (rowData) => {
+          if (isSelected(rowData)) {
+            histogramComparisonController?.clear();
+            return;
+          }
+          histogramComparisonController?.select({
+            column: rowData.groupColumn,
+            value: rowData.groupValue,
+            dataView,
+          });
+        },
       };
-    }, [
-      canComparePatterns,
-      dataView,
-      esqlQuery,
-      esqlVariables,
-      histogramComparisonSelection,
-      publishHistogramComparison,
-    ]);
+    }, [canComparePatterns, dataView, histogramComparisonController, histogramComparisonSelection]);
 
     const { data: cascadeGroupData, columnTypes } = useGroupedCascadeData({
       selectedCascadeGroups,

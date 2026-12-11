@@ -9,17 +9,17 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { Observable } from 'rxjs';
-import { useProfileAccessor } from '../../../../../context_awareness';
+import { useProfileAccessor } from '../../../context_awareness';
 import type {
   HistogramComparisonContext,
   HistogramComparisonController,
   HistogramComparisonSelection,
-} from '../../../../../context_awareness/types';
+} from '../../../context_awareness/types';
 
 export const useHistogramComparisonController = ({
   query,
   esqlVariables,
-  defaultHistogramAvailable,
+  isHistogramComparisonAvailable,
 }: HistogramComparisonContext): HistogramComparisonController | undefined => {
   const getHistogramComparison = useProfileAccessor('getHistogramComparison');
   return useMemo(
@@ -27,9 +27,9 @@ export const useHistogramComparisonController = ({
       getHistogramComparison(() => undefined)({
         query,
         esqlVariables,
-        defaultHistogramAvailable,
+        isHistogramComparisonAvailable,
       }),
-    [defaultHistogramAvailable, esqlVariables, getHistogramComparison, query]
+    [esqlVariables, getHistogramComparison, isHistogramComparisonAvailable, query]
   );
 };
 
@@ -46,9 +46,12 @@ export const useOptionalObservable = <T>(observable: Observable<T> | undefined):
 export const useHistogramComparisonState = (
   context: HistogramComparisonContext
 ): {
+  controller: HistogramComparisonController | undefined;
   selection: HistogramComparisonSelection | undefined;
+  /** True when a profile can compare the current query, whether or not a pattern is selected. */
+  isQuerySupported: boolean;
 } => {
   const controller = useHistogramComparisonController(context);
   const selection = useOptionalObservable(controller?.selection$);
-  return { selection };
+  return { controller, selection, isQuerySupported: controller !== undefined };
 };

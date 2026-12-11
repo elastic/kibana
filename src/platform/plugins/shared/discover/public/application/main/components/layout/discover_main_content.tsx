@@ -180,7 +180,6 @@ export const DiscoverMainContent = ({
               dataView={dataView}
               onAddFilter={onAddFilter}
               onFieldEdited={!isEsqlMode ? onFieldEdited : undefined}
-              isChartAvailable={isChartAvailable}
               isHistogramComparisonAvailable={isHistogramComparisonAvailable}
             />
           ) : null}

@@ -8,7 +8,11 @@
  */
 
 import type { Datatable } from '@kbn/expressions-plugin/common';
-import { getHistogramBucket, splitHistogramTable } from './split_histogram_table';
+import {
+  getHistogramBucket,
+  isHistogramComparisonTable,
+  splitHistogramTable,
+} from './split_histogram_table';
 
 const table = {
   type: 'datatable',
@@ -98,5 +102,15 @@ describe('splitHistogramTable', () => {
 
     expect(split?.table.rows[1]).toEqual({ timestamp: 2, results: 4, overlay: 4, remainder: 0 });
     expect(split?.approximate).toBe(true);
+  });
+});
+
+describe('isHistogramComparisonTable', () => {
+  it('recognizes a split table but not the loaded histogram', () => {
+    const split = splitHistogramTable({ ...splitParams, counts: [] });
+
+    expect(isHistogramComparisonTable(split?.table)).toBe(true);
+    expect(isHistogramComparisonTable(table)).toBe(false);
+    expect(isHistogramComparisonTable(undefined)).toBe(false);
   });
 });

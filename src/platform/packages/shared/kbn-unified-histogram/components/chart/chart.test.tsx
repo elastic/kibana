@@ -601,6 +601,39 @@ describe('Chart', () => {
       expect(visualization.layers[0].accessors).toEqual(['overlay', 'remainder']);
     });
 
+    it('does not report total hits or Inspector adapters for the comparison render', async () => {
+      const comparison = createComparison();
+      const { props, rerender } = await mountHistogramComparison(comparison);
+      const onTotalHitsChange = jest.fn();
+      const onChartLoad = jest.fn();
+      rerender(
+        <I18nProvider>
+          <UnifiedHistogramChart
+            {...props}
+            onTotalHitsChange={onTotalHitsChange}
+            onChartLoad={onChartLoad}
+          />
+        </I18nProvider>
+      );
+      const { onLoad } = lastLensProps();
+
+      await act(async () => {
+        onLoad?.(false, histogramAdapters());
+      });
+      expectComparisonStatus('applied');
+      expect(onChartLoad).toHaveBeenCalledTimes(1);
+      onTotalHitsChange.mockClear();
+      onChartLoad.mockClear();
+
+      await act(async () => {
+        onLoad?.(true, undefined);
+        onLoad?.(false, histogramAdapters());
+      });
+
+      expect(onTotalHitsChange).not.toHaveBeenCalled();
+      expect(onChartLoad).not.toHaveBeenCalled();
+    });
+
     it('does not adopt a comparison table delivered after the comparison is cleared', async () => {
       const comparison = createComparison();
       const { props, rerender } = await mountHistogramComparison(comparison);

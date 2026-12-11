@@ -27,8 +27,8 @@ import {
 jest.mock(
   '../../../../../../context_awareness/profile_providers/common/sparkline_data_source_profile/sparkline_cell_renderer',
   () => ({
-    SparklineRenderer: ({ isSelected }: { isSelected?: boolean }) => (
-      <div data-test-subj="cascadeSparkline" data-selected={String(Boolean(isSelected))} />
+    SparklineRenderer: ({ comparison }: { comparison?: string }) => (
+      <div data-test-subj="cascadeSparkline" data-comparison={comparison ?? 'none'} />
     ),
   })
 );
@@ -214,6 +214,7 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
       expect(
         screen.getByTestId('row-pattern-dscCascadeRowContextActionButton')
       ).toBeInTheDocument();
+      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-comparison', 'none');
     });
 
     it('renders an eye action before the row menu and toggles the row', async () => {
@@ -241,7 +242,10 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
       expect(
         screen.queryByTestId('row-pattern-dscCascadeRowComparingBadge')
       ).not.toBeInTheDocument();
-      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-selected', 'false');
+      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute(
+        'data-comparison',
+        'unselected'
+      );
 
       await userEvent.click(compareButton);
 
@@ -265,7 +269,7 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
       ).toHaveTextContent('Stop comparing this pattern with total document volume.');
       expect(stopButton).toHaveAttribute('data-icon-type', 'eyeSlash');
       expect(stopButton).not.toHaveTextContent('Stop comparing');
-      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-selected', 'true');
+      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-comparison', 'selected');
     });
 
     it('does not offer a comparison on mobile, where the cascade hides actions in a menu', () => {

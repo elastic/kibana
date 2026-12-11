@@ -65,6 +65,7 @@ import {
   injectESQLQueryIntoLensLayers,
   isPreferredEsqlVisCompatibleWithCurrentQuery,
   TIMESTAMP_COLUMN,
+  HISTOGRAM_TOTAL_COLUMN,
   ESQL_HISTOGRAM_RESULT_LIMIT,
 } from '../utils/external_vis_context';
 import { enrichLensAttributesWithTablesData } from '../utils/lens_vis_from_table';
@@ -587,8 +588,8 @@ export class LensVisService {
             },
           },
           {
-            id: 'results',
-            name: 'results',
+            id: HISTOGRAM_TOTAL_COLUMN,
+            name: HISTOGRAM_TOTAL_COLUMN,
             meta: {
               type: 'number',
             },
@@ -643,7 +644,7 @@ export class LensVisService {
               layers: suggestionVisualizationState.layers.map((layer) => {
                 return {
                   ...layer,
-                  accessors: ['results'],
+                  accessors: [HISTOGRAM_TOTAL_COLUMN],
                   splitAccessors: [breakdownColumn.name],
                 };
               }),
@@ -684,7 +685,7 @@ export class LensVisService {
     const timeBuckets = `${TIMESTAMP_COLUMN} = BUCKET(${timeFieldName}, ${queryInterval})`;
     return appendToESQLQuery(
       normalizedQuery,
-      `| STATS results = COUNT(*) BY ${breakdown}${timeBuckets}${sortBy}
+      `| STATS ${HISTOGRAM_TOTAL_COLUMN} = COUNT(*) BY ${breakdown}${timeBuckets}${sortBy}
 | LIMIT ${ESQL_HISTOGRAM_RESULT_LIMIT}`
     );
   };

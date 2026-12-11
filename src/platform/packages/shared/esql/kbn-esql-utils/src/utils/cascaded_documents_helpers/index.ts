@@ -286,6 +286,10 @@ export interface CascadeQueryArgs {
    * Mapping of node paths to their corresponding values, used to populate the query with literal values
    */
   nodePathMap: Record<string, string>;
+  /**
+   * When true, a CATEGORIZE leaf also requires the pattern's tokens to appear in order. Defaults to false.
+   */
+  matchCategorizeTokenOrder?: boolean;
 }
 
 /**
@@ -298,6 +302,7 @@ export const constructCascadeQuery = ({
   nodeType,
   nodePath,
   nodePathMap,
+  matchCategorizeTokenOrder = false,
 }: CascadeQueryArgs): AggregateQuery | undefined => {
   const EditorESQLQuery = EsqlQuery.fromSrc(query.esql);
 
@@ -383,7 +388,8 @@ export const constructCascadeQuery = ({
             operatingStatsCommandIndex,
             groupValue,
             esqlVariables,
-            nodePathMap
+            nodePathMap,
+            matchCategorizeTokenOrder
           );
         }
         default: {
@@ -512,7 +518,8 @@ function handleStatsByCategorizeLeafOperation(
   operatingStatsCommandIndex: number,
   categorizeCommandNode: FieldSummary,
   esqlVariables: ESQLControlVariable[] | undefined,
-  nodePathMap: Record<string, string>
+  nodePathMap: Record<string, string>,
+  matchCategorizeTokenOrder: boolean
 ): AggregateQuery {
   // create a new query to populate with the cascade operation query
   const cascadeOperationQuery = EsqlQuery.fromSrc('');
@@ -598,7 +605,9 @@ function handleStatsByCategorizeLeafOperation(
 
   // MATCH drops the pattern wildcards and matches the words in any order. RLIKE keeps that
   // order. It stays behind MATCH so the regex only runs on the already narrowed documents.
-  const rlikePattern = categorizeRegexToRLikePattern(matchValue);
+  const rlikePattern = matchCategorizeTokenOrder
+    ? categorizeRegexToRLikePattern(matchValue)
+    : undefined;
   if (rlikePattern) {
     const rlikeWhereCommand = Builder.command({
       name: 'where',

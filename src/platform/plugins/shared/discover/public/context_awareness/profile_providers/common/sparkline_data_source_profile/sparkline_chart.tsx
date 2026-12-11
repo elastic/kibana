@@ -17,10 +17,13 @@ import { i18n } from '@kbn/i18n';
 import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import { EuiScreenReaderOnly, useEuiTheme } from '@elastic/eui';
 
+/** Comparison role of a sparkline row. Leave undefined where no comparison is offered. */
+export type SparklineComparison = 'selected' | 'unselected';
+
 interface SparklineChartProps {
   charts: ChartsPluginStart;
   values: Array<number | string>;
-  isSelected?: boolean;
+  comparison?: SparklineComparison;
 }
 
 const miniHistogramChartTheme: PartialTheme = {
@@ -44,12 +47,15 @@ const miniHistogramChartTheme: PartialTheme = {
   },
 };
 
-export const SparklineChart: FC<SparklineChartProps> = ({ values, charts, isSelected = false }) => {
+export const SparklineChart: FC<SparklineChartProps> = ({ values, charts, comparison }) => {
   const chartBaseTheme = charts.theme.useChartsBaseTheme();
   const { euiTheme } = useEuiTheme();
-  const barColor = isSelected
-    ? euiTheme.colors.vis.euiColorVis8
-    : euiTheme.colors.vis.euiColorVisGrey1;
+  const barColors: Record<SparklineComparison | 'default', string> = {
+    default: euiTheme.colors.vis.euiColorVis0,
+    selected: euiTheme.colors.vis.euiColorVis8,
+    unselected: euiTheme.colors.vis.euiColorVisGrey1,
+  };
+  const barColor = barColors[comparison ?? 'default'];
 
   const chartData = useMemo(
     () => values.map((value, index) => ({ key: index, value })) ?? [],

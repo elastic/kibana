@@ -132,10 +132,12 @@ export const useUnifiedHistogram = (props: UseUnifiedHistogramProps): UseUnified
     chart,
     dataSource: fetchParams?.dataSource,
   });
-  const isHistogramComparisonAvailable = chartSupportsHistogramComparison(
+  const isHistogramComparisonAvailable = chartSupportsHistogramComparison({
     isChartAvailable,
-    lensVisServiceState?.visContext?.attributes
-  );
+    isChartHidden: Boolean(chart?.hidden),
+    hasBreakdown: Boolean(fetchParams?.breakdown?.field),
+    attributes: lensVisServiceState?.visContext?.attributes,
+  });
 
   useEffect(() => {
     if (!isChartAvailable) {

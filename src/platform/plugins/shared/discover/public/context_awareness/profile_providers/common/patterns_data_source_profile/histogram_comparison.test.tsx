@@ -8,9 +8,10 @@
  */
 
 import React from 'react';
-import { act, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { BehaviorSubject, firstValueFrom } from 'rxjs';
 import { createStubDataView } from '@kbn/data-views-plugin/common/stubs';
+import * as esqlUtils from '@kbn/esql-utils';
 import {
   PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS,
   type PatternsHistogramComparisonState,
@@ -20,7 +21,6 @@ import {
   createPatternsHistogramComparison,
   getComparableCategorizeColumn,
   getPatternsRowAdditionalLeadingControls,
-  publishPatternsHistogramComparison,
 } from './histogram_comparison';
 
 const dataView = createStubDataView({ spec: {} });
@@ -56,57 +56,73 @@ describe('patterns histogram comparison', () => {
     expect(getComparableCategorizeColumn('FROM logs | STATS count = COUNT(*)')).toBeUndefined();
   });
 
-  it('stores one document query and drops it when the source query changes', async () => {
+  it('stores one document query, replaces it, and hides it when the source query changes', async () => {
     const { toolkit, state$ } = createToolkit();
-    const published = publishPatternsHistogramComparison(toolkit, {
-      label: '.*?Failed login for .+? from .+?',
-      column: 'CATEGORIZE(message)',
-      value: '.*?Failed login for .+? from .+?',
-      query,
-      dataView,
-    });
-
-    expect(published).toBe(true);
-    expect(state$.getValue().documentQuery).toContain('RLIKE');
-    expect(state$.getValue().value).toBe('.*?Failed login for .+? from .+?');
-
     const controller = createPatternsHistogramComparison(toolkit, {
       query,
-      defaultHistogramAvailable: true,
+      isHistogramComparisonAvailable: true,
     });
+    const pattern = '.*?Failed login for .+? from .+?';
+    controller.select({ column: 'CATEGORIZE(message)', value: pattern, dataView });
+
+    expect(state$.getValue().documentQuery).toContain('RLIKE');
+    expect(state$.getValue().value).toBe(pattern);
     const selection = await firstValueFrom(controller.selection$);
     expect(selection?.documentQuery).toContain('MATCH');
     expect(selection?.label).toBe('Failed login for from');
-    expect(selection?.value).toBe('.*?Failed login for .+? from .+?');
+    expect(selection?.value).toBe(pattern);
 
     const storedState = state$.getValue();
-    publishPatternsHistogramComparison(toolkit, {
-      label: '.*?Failed login for .+? from .+?',
-      column: 'CATEGORIZE(message)',
-      value: '.*?Failed login for .+? from .+?',
-      query,
-      dataView,
-    });
+    controller.select({ column: 'CATEGORIZE(message)', value: pattern, dataView });
     expect(state$.getValue()).toBe(storedState);
+
+    controller.select({ column: 'CATEGORIZE(message)', value: '.*?other pattern.*?', dataView });
+    expect(state$.getValue().value).toBe('.*?other pattern.*?');
+    expect(state$.getValue()).not.toBe(storedState);
 
     const stale = createPatternsHistogramComparison(toolkit, {
       query: { esql: 'FROM logs | STATS count = COUNT(*) BY CATEGORIZE(other)' },
-      defaultHistogramAvailable: true,
+      isHistogramComparisonAvailable: true,
     });
     expect(await firstValueFrom(stale.selection$)).toBeUndefined();
+    expect(state$.getValue().value).toBe('.*?other pattern.*?');
   });
 
-  it('clears the selection and lets the next profile handle an empty publication', () => {
+  it('clears this profile when the document query cannot be built', () => {
     const { toolkit, state$ } = createToolkit();
-    publishPatternsHistogramComparison(toolkit, {
-      label: '.*?Failed login.*?',
+    const controller = createPatternsHistogramComparison(toolkit, {
+      query,
+      isHistogramComparisonAvailable: true,
+    });
+    controller.select({
       column: 'CATEGORIZE(message)',
       value: '.*?Failed login.*?',
+      dataView,
+    });
+    expect(state$.getValue().documentQuery).not.toHaveLength(0);
+
+    jest.spyOn(esqlUtils, 'constructCascadeQuery').mockImplementationOnce(() => {
+      throw new Error('Query is malformed');
+    });
+    controller.select({ column: 'CATEGORIZE(message)', value: '.*?other pattern.*?', dataView });
+
+    expect(state$.getValue()).toEqual(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS);
+  });
+
+  it('clears the selection', () => {
+    const { toolkit, state$ } = createToolkit();
+    const controller = createPatternsHistogramComparison(toolkit, {
       query,
+      isHistogramComparisonAvailable: true,
+    });
+    controller.select({
+      column: 'CATEGORIZE(message)',
+      value: '.*?Failed login.*?',
       dataView,
     });
 
-    expect(publishPatternsHistogramComparison(toolkit, undefined)).toBe(false);
+    controller.clear();
+
     expect(state$.getValue()).toEqual(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS);
   });
 
@@ -125,16 +141,18 @@ describe('patterns histogram comparison', () => {
     if (!compareControl) {
       throw new Error('Compare control was not created');
     }
-    const Control = ({
-      label,
-      tooltipContent,
-    }: {
-      label: string;
-      tooltipContent?: React.ReactNode;
-    }) => <button aria-label={label}>{tooltipContent}</button>;
     const record = {
       flattened: { 'CATEGORIZE(message)': '.*?Failed login.*?' },
     } as unknown as Parameters<typeof compareControl.render>[1]['record'];
+    const Control: Parameters<typeof compareControl.render>[0] = ({
+      label,
+      tooltipContent,
+      onClick,
+    }) => (
+      <button aria-label={label} onClick={() => onClick?.({ rowIndex: 0, record })}>
+        {tooltipContent}
+      </button>
+    );
     const renderControl = () => compareControl.render(Control, { record, rowIndex: 0 });
 
     const view = render(renderControl());
@@ -142,19 +160,16 @@ describe('patterns histogram comparison', () => {
       'total document volume'
     );
 
-    act(() => {
-      publishPatternsHistogramComparison(toolkit, {
-        label: '.*?Failed login.*?',
-        column: 'CATEGORIZE(message)',
-        value: '.*?Failed login.*?',
-        query,
-        dataView,
-      });
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'Compare with total' }));
     view.rerender(renderControl());
 
     expect(screen.getByRole('button', { name: 'Stop comparing with total' })).toHaveTextContent(
       'Stop comparing this pattern with total document volume.'
     );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop comparing with total' }));
+    view.rerender(renderControl());
+
+    expect(screen.getByRole('button', { name: 'Compare with total' })).toBeInTheDocument();
   });
 });

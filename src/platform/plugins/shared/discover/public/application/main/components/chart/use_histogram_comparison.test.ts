@@ -14,7 +14,7 @@ import type { HistogramComparisonController } from '../../../../context_awarenes
 import { fetchEsql } from '../../data_fetching/fetch_esql';
 import { useHistogramComparison } from './use_histogram_comparison';
 
-const mockPublish = jest.fn();
+const mockClear = jest.fn();
 const mockUiSettings = { get: jest.fn() };
 const mockController: HistogramComparisonController = {
   selection$: of({
@@ -24,6 +24,8 @@ const mockController: HistogramComparisonController = {
     value: 'user * logged in',
     documentQuery: 'FROM logs | WHERE MATCH(message, "user logged in")',
   }),
+  select: jest.fn(),
+  clear: mockClear,
 };
 
 jest.mock('../../../../hooks/use_discover_services', () => ({
@@ -34,12 +36,8 @@ jest.mock('../../../../components/scoped_services_provider', () => ({
   useScopedServices: () => ({ scopedProfilesManager: {} }),
 }));
 
-jest.mock('../../../../context_awareness', () => ({
-  useProfileAccessor: () => () => mockPublish,
-}));
-
-jest.mock('../layout/histogram_comparison/use_histogram_comparison_state', () => ({
-  ...jest.requireActual('../layout/histogram_comparison/use_histogram_comparison_state'),
+jest.mock('../../hooks/use_histogram_comparison_state', () => ({
+  ...jest.requireActual('../../hooks/use_histogram_comparison_state'),
   useHistogramComparisonController: () => mockController,
 }));
 
@@ -62,7 +60,7 @@ const fetchParams = {
 
 const renderComparison = async () => {
   const { result } = renderHook(() =>
-    useHistogramComparison({ query: { esql: 'FROM logs' }, defaultHistogramAvailable: true })
+    useHistogramComparison({ query: { esql: 'FROM logs' }, isHistogramComparisonAvailable: true })
   );
   await waitFor(() => expect(result.current).toBeDefined());
   return result;
@@ -117,11 +115,11 @@ describe('useHistogramComparison', () => {
     expect(mockFetchEsql.mock.lastCall?.[0].uiSettings).toBe(mockUiSettings);
   });
 
-  it('clears the selection through the profile', async () => {
+  it('clears the selection through the controller', async () => {
     const result = await renderComparison();
 
     result.current?.onClear();
 
-    expect(mockPublish).toHaveBeenCalledWith(undefined);
+    expect(mockClear).toHaveBeenCalledTimes(1);
   });
 });

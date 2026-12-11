@@ -94,8 +94,6 @@ import { isCascadedDocumentsVisible } from './cascaded_documents';
 import { SaveDiscoverTableButton } from './save_discover_table_button';
 import { DiscoverSearchErrorCallout } from './discover_search_error_callout';
 import type { RenderViewModeToggle } from '../../../../components/view_mode_toggle';
-import { useHistogramComparisonState } from './histogram_comparison/use_histogram_comparison_state';
-
 // export needs for testing
 export const onResize = (
   colSettings: { columnId: string; width: number | undefined },
@@ -110,14 +108,12 @@ function DiscoverDocumentsComponent({
   dataView,
   onAddFilter,
   onFieldEdited,
-  isChartAvailable,
   isHistogramComparisonAvailable,
 }: {
   renderViewModeToggle: RenderViewModeToggle;
   dataView: DataView;
   onAddFilter?: DocViewFilterFn;
   onFieldEdited?: (options: { editedDataView: DataView }) => void;
-  isChartAvailable?: boolean;
   isHistogramComparisonAvailable?: boolean;
 }) {
   const [isDataGridFullScreen, setIsDataGridFullScreen] = useState(false);
@@ -133,8 +129,6 @@ function DiscoverDocumentsComponent({
   const [
     dataSource,
     query,
-    hideChart,
-    breakdownField,
     sort,
     rowHeight,
     headerRowHeight,
@@ -149,8 +143,6 @@ function DiscoverDocumentsComponent({
     return [
       state.dataSource,
       state.query,
-      state.hideChart,
-      state.breakdownField,
       state.sort,
       state.rowHeight,
       state.headerRowHeight,
@@ -166,22 +158,7 @@ function DiscoverDocumentsComponent({
   const expandedDoc = useCurrentTabSelector((state) => state.expandedDoc);
   const expandedDocOwner = useCurrentTabSelector((state) => state.expandedDocOwner);
   const isEsqlMode = useIsEsqlMode();
-  const getChartSectionConfiguration = useProfileAccessor('getChartSectionConfiguration');
-  const defaultHistogramAvailable = useMemo(() => {
-    if (!isEsqlMode) {
-      return false;
-    }
-
-    return !getChartSectionConfiguration(() => ({
-      replaceDefaultChart: false,
-    }))().replaceDefaultChart;
-  }, [getChartSectionConfiguration, isEsqlMode]);
-  const histogramComparisonEnabled =
-    Boolean(isChartAvailable) &&
-    Boolean(isHistogramComparisonAvailable) &&
-    defaultHistogramAvailable &&
-    !breakdownField &&
-    !hideChart;
+  const histogramComparisonEnabled = Boolean(isHistogramComparisonAvailable);
   const dataStateContainer = useCurrentTabDataStateContainer();
   const documentState = useDataState(dataStateContainer.data$.documents$);
   const currentDataSource = useCurrentDataSource();
@@ -607,11 +584,6 @@ function DiscoverDocumentsComponent({
   const gridHistogramComparisonEnabled =
     histogramComparisonEnabled &&
     !(cascadedDocumentsContext && cascadedDocumentsContext.selectedCascadeGroups.length > 0);
-  const { selection: histogramComparisonSelection } = useHistogramComparisonState({
-    query,
-    esqlVariables,
-    defaultHistogramAvailable: gridHistogramComparisonEnabled,
-  });
   const cellRendererParams: CellRenderersExtensionParams = useMemo(
     () => ({
       dataView,
@@ -620,18 +592,13 @@ function DiscoverDocumentsComponent({
       searchContext,
       // Spinner while the grid is fetching; warning icon if it finished without context.
       isDataLoading,
-      histogramComparisonSelection: histogramComparisonSelection
-        ? {
-            column: histogramComparisonSelection.column,
-            value: histogramComparisonSelection.value,
-          }
-        : undefined,
+      histogramComparisonEnabled: gridHistogramComparisonEnabled,
     }),
     [
       cellRendererDensity,
       cellRendererRowHeight,
       dataView,
-      histogramComparisonSelection,
+      gridHistogramComparisonEnabled,
       isDataLoading,
       searchContext,
     ]

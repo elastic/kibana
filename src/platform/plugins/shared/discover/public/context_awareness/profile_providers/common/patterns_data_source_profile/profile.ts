@@ -27,7 +27,7 @@ import {
   createPatternsHistogramComparison,
   getComparableCategorizeColumn,
   getPatternsRowAdditionalLeadingControls,
-  publishPatternsHistogramComparison,
+  PatternComparisonSparkline,
 } from './histogram_comparison';
 import { getPatternCellRenderer } from './pattern_cell_renderer';
 import type { ProfileProviderServices } from '../../profile_provider_services';
@@ -75,9 +75,9 @@ export const createPatternsDataSourceProfileProvider = (
         return configuration;
       },
     getCellRenderers:
-      (prev, { context }) =>
+      (prev, { context, toolkit }) =>
       (params) => {
-        const { rowHeight, density, histogramComparisonSelection } = params;
+        const { rowHeight, density, histogramComparisonEnabled, searchContext } = params;
         const { patternColumns, sparklineColumns } = context;
         if (!patternColumns || patternColumns.length === 0) {
           return prev(params);
@@ -95,19 +95,26 @@ export const createPatternsDataSourceProfileProvider = (
           {}
         );
 
+        const comparisonController = histogramComparisonEnabled
+          ? createPatternsHistogramComparison(toolkit, {
+              query: searchContext?.query,
+              esqlVariables: searchContext?.esqlVariables,
+              isHistogramComparisonAvailable: true,
+            })
+          : undefined;
+
         const sparklineRenderers = sparklineColumns.reduce(
           (acc, column) =>
             Object.assign(acc, {
               [column]: (props: DataGridCellValueElementProps) =>
-                createElement(SparklineCellRenderer, {
-                  ...props,
-                  services,
-                  density,
-                  isSelected:
-                    histogramComparisonSelection !== undefined &&
-                    props.row.flattened[histogramComparisonSelection.column] ===
-                      histogramComparisonSelection.value,
-                }),
+                comparisonController
+                  ? createElement(PatternComparisonSparkline, {
+                      ...props,
+                      services,
+                      density,
+                      controller: comparisonController,
+                    })
+                  : createElement(SparklineCellRenderer, { ...props, services, density }),
             }),
           {}
         );
@@ -187,13 +194,6 @@ export const createPatternsDataSourceProfileProvider = (
         }
 
         return createPatternsHistogramComparison(toolkit, params);
-      },
-    publishHistogramComparison:
-      (prev, { toolkit }) =>
-      (params) => {
-        if (!publishPatternsHistogramComparison(toolkit, params)) {
-          prev(params);
-        }
       },
   },
   resolve: (params) => {

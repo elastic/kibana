@@ -13,14 +13,13 @@ import type { UnifiedHistogramChartProps } from '@kbn/unified-histogram';
 import { ESQL_HISTOGRAM_RESULT_LIMIT } from '@kbn/unified-histogram';
 import { appendToESQLQuery, sanitazeESQLInput } from '@kbn/esql-utils';
 import { useScopedServices } from '../../../../components/scoped_services_provider';
-import { useProfileAccessor } from '../../../../context_awareness';
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';
 import { fetchEsql } from '../../data_fetching/fetch_esql';
 import type { HistogramComparisonContext } from '../../../../context_awareness/types';
 import {
   useHistogramComparisonController,
   useOptionalObservable,
-} from '../layout/histogram_comparison/use_histogram_comparison_state';
+} from '../../hooks/use_histogram_comparison_state';
 
 const inspectorTitle = i18n.translate('discover.histogramComparison.inspectorTitle', {
   defaultMessage: 'Pattern comparison',
@@ -41,7 +40,6 @@ export const useHistogramComparison = (
 ): UnifiedHistogramChartProps['comparison'] => {
   const { data, uiSettings } = useDiscoverServices();
   const { scopedProfilesManager } = useScopedServices();
-  const publishHistogramComparison = useProfileAccessor('publishHistogramComparison');
   const controller = useHistogramComparisonController(context);
   const selection = useOptionalObservable(controller?.selection$);
 
@@ -54,7 +52,7 @@ export const useHistogramComparison = (
       label: selectedPatternLabel,
       description: selection.label,
       approximateReason,
-      onClear: () => publishHistogramComparison(() => {})(undefined),
+      onClear: () => controller.clear(),
       loadCounts: async ({ fetchParams, timeField, timeColumn, interval, signal }) => {
         const { dataSource, filters, timeRange, esqlVariables, isApproximate, requestAdapter } =
           fetchParams;
@@ -85,5 +83,5 @@ export const useHistogramComparison = (
         }));
       },
     };
-  }, [controller, data, publishHistogramComparison, scopedProfilesManager, selection, uiSettings]);
+  }, [controller, data, scopedProfilesManager, selection, uiSettings]);
 };

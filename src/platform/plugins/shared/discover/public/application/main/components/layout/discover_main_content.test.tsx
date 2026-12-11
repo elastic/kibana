@@ -210,7 +210,6 @@ describe('Discover main content component', () => {
       await renderComponent({ isChartAvailable: true, isHistogramComparisonAvailable: false });
 
       expect(screen.getByTestId('discoverDocumentsMock')).toBeVisible();
-      expect(jest.mocked(DiscoverDocuments).mock.lastCall?.[0].isChartAvailable).toBe(true);
       expect(jest.mocked(DiscoverDocuments).mock.lastCall?.[0].isHistogramComparisonAvailable).toBe(
         false
       );

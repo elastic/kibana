@@ -13,7 +13,6 @@ import { ProfileStateType } from '../profile_state';
 
 /** Ephemeral, tab-scoped selection for comparing one pattern with the histogram total. */
 export interface PatternsHistogramComparisonState extends SerializableRecord {
-  label: string;
   column: string;
   value: string;
   documentQuery: string;
@@ -22,7 +21,6 @@ export interface PatternsHistogramComparisonState extends SerializableRecord {
 }
 
 export const PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS: PatternsHistogramComparisonState = {
-  label: '',
   column: '',
   value: '',
   documentQuery: '',
@@ -34,7 +32,6 @@ export const PATTERNS_HISTOGRAM_COMPARISON_STATE_DEF: ProfileStateDefinition<Pat
   {
     key: 'patternsHistogramComparison',
     descriptor: {
-      label: { type: ProfileStateType.Ui },
       column: { type: ProfileStateType.Ui },
       value: { type: ProfileStateType.Ui },
       documentQuery: { type: ProfileStateType.Ui },

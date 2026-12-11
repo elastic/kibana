@@ -46,8 +46,15 @@ import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldTerminals } from '@kbn/esql-utils/src/utils/esql_fields_utils';
 import { SparklineRenderer } from '../../../../../../context_awareness/profile_providers/common/sparkline_data_source_profile/sparkline_cell_renderer';
+import type { SparklineComparison } from '../../../../../../context_awareness/profile_providers/common/sparkline_data_source_profile/sparkline_chart';
 import { type UpdateESQLQueryFn } from '../../../../../../context_awareness';
 import { getPatternCellRenderer } from '../../../../../../context_awareness/profile_providers/common/patterns_data_source_profile/pattern_cell_renderer';
+import {
+  compareWithTotalLabel,
+  compareWithTotalTooltip,
+  stopComparingWithTotalLabel,
+  stopComparingWithTotalTooltip,
+} from '../../../../../../context_awareness/profile_providers/common/patterns_data_source_profile/histogram_comparison_strings';
 import type { ESQLDataGroupNode } from './types';
 import type { internalStateActions } from '../../../../state_management/redux';
 import { useDiscoverServices } from '../../../../../../hooks/use_discover_services';
@@ -388,32 +395,6 @@ const NO_VALUE_PLACEHOLDER = i18n.translate('discover.dataCascade.row.action.noV
   defaultMessage: '(blank)',
 });
 
-const compareWithTotalLabel = i18n.translate('discover.dataCascade.row.action.compareWithTotal', {
-  defaultMessage: 'Compare with total',
-});
-
-const stopComparingWithTotalLabel = i18n.translate(
-  'discover.dataCascade.row.action.stopComparingWithTotal',
-  {
-    defaultMessage: 'Stop comparing with total',
-  }
-);
-
-const compareWithTotalTooltip = i18n.translate(
-  'discover.dataCascade.row.action.compareWithTotalTooltip',
-  {
-    defaultMessage:
-      'Show this pattern on the histogram to compare with total document volume. Counts are approximate and can include messages from other patterns that contain the same words.',
-  }
-);
-
-const stopComparingWithTotalTooltip = i18n.translate(
-  'discover.dataCascade.row.action.stopComparingWithTotalTooltip',
-  {
-    defaultMessage: 'Stop comparing this pattern with total document volume.',
-  }
-);
-
 const getArrayBadgeDisplayValue = (value: string | number) =>
   typeof value === 'number' ? value : value || NO_VALUE_PLACEHOLDER;
 
@@ -425,6 +406,16 @@ export interface GroupHistogramComparison {
 
 const isComparableGroup = (rowData: ESQLDataGroupNode) =>
   Boolean(rowData.groupValue) && rowData.groupValue !== GROUP_NOT_SET_VALUE;
+
+const getSparklineComparison = (
+  histogramComparison: GroupHistogramComparison | undefined,
+  rowData: ESQLDataGroupNode
+): SparklineComparison | undefined => {
+  if (!histogramComparison) {
+    return undefined;
+  }
+  return histogramComparison.isSelected(rowData) ? 'selected' : 'unselected';
+};
 
 export function useEsqlDataCascadeRowHeaderComponents(
   editorQueryMeta: ESQLStatsQueryMeta,
@@ -500,7 +491,7 @@ export function useEsqlDataCascadeRowHeaderComponents(
                 <EuiFlexItem grow={false} css={{ width: '100px', minHeight: euiTheme.size.l }}>
                   <SparklineRenderer
                     charts={services.charts}
-                    isSelected={histogramComparison?.isSelected(rowData) ?? false}
+                    comparison={getSparklineComparison(histogramComparison, rowData)}
                     values={aggregatedValue}
                   />
                 </EuiFlexItem>

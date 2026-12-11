@@ -8,7 +8,15 @@
  */
 
 import type { ReactElement } from 'react';
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { IconButtonGroupProps } from '@kbn/shared-ux-button-toolbar';
 import {
   EuiDelayRender,
@@ -69,8 +77,7 @@ import {
 } from './histogram_comparison';
 import {
   getHistogramBucket,
-  HISTOGRAM_OVERLAY_COLUMN,
-  HISTOGRAM_REMAINDER_COLUMN,
+  isHistogramComparisonTable,
   splitHistogramTable,
   type HistogramComparisonCount,
 } from './split_histogram_table';
@@ -325,11 +332,8 @@ export function UnifiedHistogramChart({
 
       if (!isLoading && loadFetchParams === fetchParams) {
         const table = Object.values(adapterTables ?? {})[0];
-        const columnIds = new Set(table?.columns.map((column) => column.id));
         // A comparison completion can arrive after Compare is cleared. Saving it would split it again.
-        const isComparisonTable =
-          columnIds.has(HISTOGRAM_OVERLAY_COLUMN) && columnIds.has(HISTOGRAM_REMAINDER_COLUMN);
-        if (!isComparisonTable) {
+        if (!isHistogramComparisonTable(table)) {
           setLoadedHistogram(table ? { table, fetchParams: loadFetchParams } : undefined);
         }
       }
@@ -354,10 +358,15 @@ export function UnifiedHistogramChart({
     }
     return { ...lensPropsContext.lensProps, attributes: comparisonAttributes.attributes };
   }, [comparison, comparisonAttributes, currentHistogram, lensPropsContext]);
-  renderedLensRef.current = {
-    fetchParams: lensPropsContext?.fetchParams,
-    isComparison: Boolean(comparisonLensProps),
-  };
+  // Layout effects run before Lens applies new attributes in its passive effect, so loads see this render.
+  const renderedFetchParams = lensPropsContext?.fetchParams;
+  const isComparisonRendered = Boolean(comparisonLensProps);
+  useLayoutEffect(() => {
+    renderedLensRef.current = {
+      fetchParams: renderedFetchParams,
+      isComparison: isComparisonRendered,
+    };
+  }, [renderedFetchParams, isComparisonRendered]);
 
   const baseAttributes = lensPropsContext?.lensProps.attributes;
   const overlayColor = euiTheme.colors.vis.euiColorVis8;
@@ -630,8 +639,8 @@ export function UnifiedHistogramChart({
                   visContext={visContext}
                   abortController={abortController}
                   {...histogramProps}
-                  {...lensPropsContext}
-                  {...(comparisonLensProps ? { lensProps: comparisonLensProps } : undefined)}
+                  requestData={lensPropsContext.requestData}
+                  lensProps={comparisonLensProps ?? lensPropsContext.lensProps}
                   onApiAvailable={onApiAvailable}
                 />
               )}

@@ -29,6 +29,7 @@ jest.mock('@elastic/eui', () => ({
     euiTheme: {
       colors: {
         vis: {
+          euiColorVis0: '#default',
           euiColorVisGrey1: '#grey',
           euiColorVis8: '#gold',
         },
@@ -43,19 +44,24 @@ const charts = {
 } as ChartsPluginStart;
 
 describe('SparklineChart', () => {
-  it('uses gray bars by default and gold bars for the compared pattern', () => {
-    const { rerender } = render(<SparklineChart charts={charts} values={[1, 2]} />);
+  const barColor = () =>
+    document.querySelector('[data-test-subj="sparklineBars"]')?.getAttribute('data-color');
 
-    expect(document.querySelector('[data-test-subj="sparklineBars"]')).toHaveAttribute(
-      'data-color',
-      '#grey'
+  it('keeps the default bar color when no comparison is offered', () => {
+    render(<SparklineChart charts={charts} values={[1, 2]} />);
+
+    expect(barColor()).toBe('#default');
+  });
+
+  it('uses gray bars for other rows and gold bars for the compared row', () => {
+    const { rerender } = render(
+      <SparklineChart charts={charts} values={[1, 2]} comparison="unselected" />
     );
 
-    rerender(<SparklineChart charts={charts} values={[1, 2]} isSelected />);
+    expect(barColor()).toBe('#grey');
 
-    expect(document.querySelector('[data-test-subj="sparklineBars"]')).toHaveAttribute(
-      'data-color',
-      '#gold'
-    );
+    rerender(<SparklineChart charts={charts} values={[1, 2]} comparison="selected" />);
+
+    expect(barColor()).toBe('#gold');
   });
 });
