@@ -30,6 +30,8 @@ export const DEFAULT_INVESTIGATION_TRIGGER_TYPE: InvestigationTriggerType = 'man
 export const INVESTIGATION_STARTED_TRIGGER_ID = 'nightshift-investigations.started' as const;
 export const INVESTIGATION_COMPLETED_TRIGGER_ID = 'nightshift-investigations.completed' as const;
 export const INVESTIGATION_FAILED_TRIGGER_ID = 'nightshift-investigations.failed' as const;
+export const INVESTIGATION_ROUND_COMPLETED_TRIGGER_ID =
+  'nightshift-investigations.roundCompleted' as const;
 
 export const EMITTED_INVESTIGATION_STATUSES = ['running', 'completed', 'failed'] as const;
 
@@ -90,14 +92,30 @@ const failedSchema = baseInvestigationSchema.extend({
   completed_at: z.string().describe('When the investigation finished (ISO 8601 timestamp).'),
 });
 
+const roundCompletedSchema = lazySchema(() => z.object({
+  investigation_id: z
+    .string()
+    .min(1)
+    .max(256)
+    .describe('ID of the investigation, which is the id of its Agent Builder conversation.'),
+  round_id: z
+    .string()
+    .min(1)
+    .max(256)
+    .describe('ID of the conversation round the investigation agent just finished.'),
+  completed_at: z.string().describe('When the round finished (ISO 8601 timestamp).'),
+}));
+
 export type InvestigationStartedTriggerPayload = z.infer<typeof startedSchema>;
 export type InvestigationCompletedTriggerPayload = z.infer<typeof completedSchema>;
 export type InvestigationFailedTriggerPayload = z.infer<typeof failedSchema>;
+export type InvestigationRoundCompletedTriggerPayload = z.infer<typeof roundCompletedSchema>;
 
 export interface InvestigationsTriggerPayloadMap {
   [INVESTIGATION_STARTED_TRIGGER_ID]: InvestigationStartedTriggerPayload;
   [INVESTIGATION_COMPLETED_TRIGGER_ID]: InvestigationCompletedTriggerPayload;
   [INVESTIGATION_FAILED_TRIGGER_ID]: InvestigationFailedTriggerPayload;
+  [INVESTIGATION_ROUND_COMPLETED_TRIGGER_ID]: InvestigationRoundCompletedTriggerPayload;
 }
 
 export type InvestigationsTriggerId = keyof InvestigationsTriggerPayloadMap;
@@ -214,8 +232,42 @@ export const investigationFailedTriggerCommonDefinition: CommonTriggerDefinition
   snippets: { condition: 'event.status: "failed"' },
 };
 
+export const investigationRoundCompletedTriggerCommonDefinition: CommonTriggerDefinition = {
+  id: INVESTIGATION_ROUND_COMPLETED_TRIGGER_ID,
+  stability: 'tech_preview',
+  eventSchema: roundCompletedSchema,
+  title: i18n.translate(
+    'xpack.nightshiftInvestigations.workflowTriggers.investigationRoundCompleted.title',
+    {
+      defaultMessage: 'Nightshift investigations - Investigation round completed',
+    }
+  ),
+  description: i18n.translate(
+    'xpack.nightshiftInvestigations.workflowTriggers.investigationRoundCompleted.description',
+    {
+      defaultMessage: 'Emitted when the investigation agent posts a reply.',
+    }
+  ),
+  documentation: {
+    details: i18n.translate(
+      'xpack.nightshiftInvestigations.workflowTriggers.investigationRoundCompleted.documentation.details',
+      {
+        defaultMessage:
+          'Emitted when the investigation agent finishes a round with a reply, including a follow-up typed in the same investigation. Use event.investigation_id and event.round_id to read that round.',
+      }
+    ),
+    examples: [
+      notifyExample(
+        INVESTIGATION_ROUND_COMPLETED_TRIGGER_ID,
+        'Investigation {{event.investigation_id}} finished round {{event.round_id}}'
+      ),
+    ],
+  },
+};
+
 export const investigationsTriggerCommonDefinitions: CommonTriggerDefinition[] = [
   investigationStartedTriggerCommonDefinition,
   investigationCompletedTriggerCommonDefinition,
   investigationFailedTriggerCommonDefinition,
+  investigationRoundCompletedTriggerCommonDefinition,
 ];

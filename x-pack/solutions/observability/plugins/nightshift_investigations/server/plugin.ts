@@ -102,6 +102,7 @@ import {
 } from './telemetry';
 import { getBoundInvestigationWorkflowId } from './lib/service_account/constants';
 import { createTriggerEmitter, type TriggerEmitter } from './workflows/triggers/emit';
+import { registerInvestigationRoundCompletedHook } from './workflows/triggers/emit_round_completed';
 import { registerInvestigationsWorkflowTriggers } from './workflows/triggers/register_triggers';
 import type { NightshiftAgentTypeOptions } from './agents/investigation';
 import { registerInvestigationAgentType } from './agents/investigation';
@@ -482,6 +483,13 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           logger: this.logger.get('findings_recorder'),
         });
       }
+      // Detections learning and anything else subscribed to a finished reply. The workflow
+      // id stays with the subscriber: a workflow that is not installed simply has no listener.
+      registerInvestigationRoundCompletedHook({
+        agentBuilder: plugins.agentBuilder,
+        getWorkflowsExtensions: () => this.workflowsExtensionsStart,
+        logger: this.logger.get('round_completed'),
+      });
       plugins.agentBuilder.tools.register(createTimeConverterTool());
       const sandboxToolAvailability = createSandboxToolAvailability({
         getDeps: () => ({ featureFlags: this.featureFlags, security: this.securityStart }),

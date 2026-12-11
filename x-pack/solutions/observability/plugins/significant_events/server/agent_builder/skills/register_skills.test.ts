@@ -12,6 +12,7 @@ import type { SignificantEventsKIsOnboardingClient } from '../../lib/workflows/o
 import type { SignificantEventsMaintenanceService } from '../../lib/maintenance/maintenance_service';
 import { registerSignificantEventsSkills } from './register_skills';
 import { KI_QUERY_GENERATION_SKILL_ID } from './ki_query_generation';
+import { DETECTIONS_LEARNING_SKILL_ID } from './detections_learning';
 import { knowledgeIndicatorsManagementSkill } from './knowledge_indicators_management';
 import { nightshiftSourcesManagementSkill } from './nightshift_sources_management';
 import { significantEventsManagementSkill } from './significant_events_management';
@@ -30,6 +31,7 @@ const CORE_SKILL_IDS = [
   knowledgeIndicatorsManagementSkill.id,
   nightshiftSourcesManagementSkill.id,
   KI_QUERY_GENERATION_SKILL_ID,
+  DETECTIONS_LEARNING_SKILL_ID,
   significantEventsKIGroundingSkill.id,
   significantEventsManagementSkill.id,
   FEATURE_IDENTIFICATION_SKILL_ID,

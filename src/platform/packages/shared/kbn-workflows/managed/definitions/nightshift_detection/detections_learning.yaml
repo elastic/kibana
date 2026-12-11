@@ -1,0 +1,69 @@
+# Installed per space, bound to the detection engine service account, by the space's setup.
+# A completed investigation round starts it. The round is emitted by the investigation account;
+# this workflow still runs as the detection account, which can read the source data.
+version: "1"
+name: Significant Events Detections Learning
+description: >
+  After the investigation agent posts a reply, compacts that round and asks the
+  detections-learning agent for ES|QL rules that would have caught the same
+  issue earlier. Skips that work when learning is off or the space has no
+  enabled Nightshift source.
+# A first install starts off; the space's setup turns it on after checking the binding. A later
+# install keeps whatever state the installed workflow has.
+enabled: false
+tags:
+  - observability
+  - significant-events
+  - detections-learning
+settings:
+  # Replaced with the bound service account when the workflow is installed in a space.
+  run_as: __SERVICE_ACCOUNT_ID__
+  timeout: "20m"
+  concurrency:
+    key: "significant-events-detections-learning-{{ event.investigation_id }}"
+    strategy: queue
+    max: 1
+triggers:
+  - type: nightshift-investigations.roundCompleted
+steps:
+  - name: refuse_direct_runs
+    type: if
+    condition: 'not execution.triggeredBy : "nightshift-investigations.roundCompleted"'
+    steps:
+      - name: refuse
+        type: workflow.fail
+        with:
+          message: >-
+            This workflow learns detection rules from one completed round of a
+            Nightshift investigation. Only the nightshift-investigations.roundCompleted
+            event may start it. This run was started by {{ execution.triggeredBy }}.
+  - name: check_enabled
+    type: significantEvents.detectionsLearningEnabled
+    with: {}
+  - name: when_enabled
+    type: if
+    condition: "${{ steps.check_enabled.output.enabled == true and steps.check_enabled.output.has_enabled_source == true }}"
+    steps:
+      - name: load_transcript
+        type: significantEvents.loadInvestigationTranscript
+        with:
+          investigation_id: "{{ event.investigation_id }}"
+          round_id: "{{ event.round_id }}"
+      - name: resolve_model
+        type: significantEvents.resolveModel
+        with:
+          step: detectionsLearning
+      - name: learn
+        type: ai.agent
+        agent-id: significant-events.detections-learning
+        connector-id: "{{ steps.resolve_model.output.connector_id }}"
+        reasoning-level: high
+        plugin-id: nightshift_detections_learning
+        aggregate-by: nightshift
+        product-solution: observability
+        product-feature: nightshift
+        create-conversation: true
+        public-conversation: true
+        timeout: "15m"
+        with:
+          message: "${{ steps.load_transcript.output.transcript }}"

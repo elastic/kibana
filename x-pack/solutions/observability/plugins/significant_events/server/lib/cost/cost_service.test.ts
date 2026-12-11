@@ -16,6 +16,7 @@ import {
   NIGHTSHIFT_INVESTIGATION_WIKI_USAGE_ID,
   NIGHTSHIFT_KI_EXTRACTION_USAGE_ID,
   NIGHTSHIFT_KI_QUERY_GENERATION_USAGE_ID,
+  NIGHTSHIFT_DETECTIONS_LEARNING_USAGE_ID,
   NIGHTSHIFT_USAGE_PARENT_ID,
 } from '@kbn/nightshift-shared';
 import { FEATURE_ID_TO_COST_BUDGET_GROUP, type TokenTrackingCoverage } from '../../../common/cost';
@@ -51,6 +52,7 @@ const KNOWN_FEATURE_IDS = [
   NIGHTSHIFT_ALERT_OUTCOMES_USAGE_ID,
   NIGHTSHIFT_KI_EXTRACTION_USAGE_ID,
   NIGHTSHIFT_KI_QUERY_GENERATION_USAGE_ID,
+  NIGHTSHIFT_DETECTIONS_LEARNING_USAGE_ID,
 ] as const;
 
 const modelBucket = ({
@@ -293,7 +295,7 @@ describe('calculateSignificantEventsCost', () => {
       50
     );
     expect(result.today.groups.find((group) => group.group === 'ki_extraction')?.totalTokens).toBe(
-      20
+      30
     );
   });
 

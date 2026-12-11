@@ -17,6 +17,10 @@ export {
 } from './scheduled';
 
 export const SIGNIFICANT_EVENTS_DETECTION_WORKFLOW_ID = 'system-significant-events-detection';
+export {
+  SIGNIFICANT_EVENTS_DETECTIONS_LEARNING_WORKFLOW,
+  SIGNIFICANT_EVENTS_DETECTIONS_LEARNING_WORKFLOW_ID,
+} from '../nightshift_detection/detections_learning';
 export const SIGNIFICANT_EVENTS_DISCOVERY_WORKFLOW_ID = 'system-significant-events-discovery';
 export const SIGNIFICANT_EVENTS_ORCHESTRATOR_WORKFLOW_ID = 'system-significant-events-orchestrator';
 export const SIGNIFICANT_EVENTS_CLEANUP_WORKFLOW_ID = 'system-significant-events-cleanup';

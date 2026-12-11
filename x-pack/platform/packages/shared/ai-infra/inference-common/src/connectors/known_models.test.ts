@@ -63,6 +63,12 @@ describe('getModelDefinition', () => {
       expect(getModelDefinition('.anthropic-claude-5.5-sonnet-chat_completion')!.id).toBe(
         'claude-sonnet-5-5'
       );
+      expect(getModelDefinition('.anthropic-claude-5.5-opus-chat_completion')!.id).toBe(
+        'claude-opus-5-5'
+      );
+      expect(
+        getModelDefinition('.anthropic-claude-5.5-opus-chat_completion')!.contextWindow
+      ).toBe(1_000_000);
     });
 
     it('resolves older Claude-3 API ids via dash-replacement', () => {

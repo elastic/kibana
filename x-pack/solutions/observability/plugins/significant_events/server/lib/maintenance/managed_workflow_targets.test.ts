@@ -10,6 +10,7 @@ import {
   SIGNIFICANT_EVENTS_KI_CONTINUOUS_ONBOARDING_WORKFLOW_ID,
   SIGNIFICANT_EVENTS_KI_SYNC_WORKFLOW_ID,
   SIGNIFICANT_EVENTS_CLEANUP_WORKFLOW_ID,
+  SIGNIFICANT_EVENTS_DETECTIONS_LEARNING_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import {
   ALL_INSTALLABLE_WORKFLOW_IDS,
@@ -33,6 +34,19 @@ describe('managed_workflow_targets registry', () => {
 
   it('keeps Significant Events core and lifecycle workflows in the global maintenance set', () => {
     expect(GLOBAL_MAINTENANCE_WORKFLOW_IDS).toEqual([...GLOBAL_CORE_WORKFLOW_IDS]);
+  });
+
+  it('pauses the per-space detections learning workflow the detection setup installs', () => {
+    expect(GLOBAL_CORE_WORKFLOW_IDS).not.toContain(
+      SIGNIFICANT_EVENTS_DETECTIONS_LEARNING_WORKFLOW_ID
+    );
+    expect(ALL_INSTALLABLE_WORKFLOW_IDS).not.toContain(
+      SIGNIFICANT_EVENTS_DETECTIONS_LEARNING_WORKFLOW_ID
+    );
+    expect(buildDisableTargets([asSpaceId('space-a')])).toContainEqual({
+      id: `${SIGNIFICANT_EVENTS_DETECTIONS_LEARNING_WORKFLOW_ID}-space-a`,
+      spaceId: asSpaceId('space-a'),
+    });
   });
 
   it('tracks continuous onboarding and sync as per-space scheduled workflows', () => {

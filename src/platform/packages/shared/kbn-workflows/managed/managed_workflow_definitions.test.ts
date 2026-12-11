@@ -43,6 +43,7 @@ import {
   NIGHTSHIFT_CONTINUOUS_DETECTION_WORKFLOW_ID,
   NIGHTSHIFT_DETECTION_RECONCILE_WORKFLOW_ID,
   SECURITY_ALERT_ANALYSIS_WORKFLOW_ID,
+  SIGNIFICANT_EVENTS_DETECTIONS_LEARNING_WORKFLOW_ID,
   SIGNIFICANT_EVENTS_SCHEDULED_DETECTION_WORKFLOW_ID,
   SIGNIFICANT_EVENTS_SCHEDULED_REVIEW_WORKFLOW_ID,
 } from './definitions';
@@ -114,6 +115,9 @@ const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
     serviceAccountId: 'kibana/nightshift_detection',
   },
   [NIGHTSHIFT_DETECTION_RECONCILE_WORKFLOW_ID]: {
+    serviceAccountId: 'kibana/nightshift_detection',
+  },
+  [SIGNIFICANT_EVENTS_DETECTIONS_LEARNING_WORKFLOW_ID]: {
     serviceAccountId: 'kibana/nightshift_detection',
   },
   [EXAMPLE_MANAGED_WORKFLOW_ID]: {

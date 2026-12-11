@@ -7,6 +7,8 @@
 
 import type { PublicStepDefinition } from '@kbn/workflows-extensions/public';
 import { classifyDetectionsPublicStepDefinition } from './classify_detections';
+import { detectionsLearningEnabledPublicStepDefinition } from './detections_learning_enabled';
+import { loadInvestigationTranscriptPublicStepDefinition } from './load_investigation_transcript';
 import { resolveModelPublicStepDefinition } from './resolve_model';
 import { resolveWrittenDetectionsPublicStepDefinition } from './resolve_written_detections';
 
@@ -15,4 +17,6 @@ export const significantEventsStepDefinitions: readonly PublicStepDefinition[] =
   resolveModelPublicStepDefinition,
   classifyDetectionsPublicStepDefinition,
   resolveWrittenDetectionsPublicStepDefinition,
+  detectionsLearningEnabledPublicStepDefinition,
+  loadInvestigationTranscriptPublicStepDefinition,
 ];
