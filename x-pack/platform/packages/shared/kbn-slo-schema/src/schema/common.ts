@@ -65,17 +65,25 @@ const errorBudgetSchema = lazySchema(() =>
     .meta({ id: 'SLOErrorBudget', additionalProperties: true })
 );
 
-const statusSchema = z.enum(SLO_STATUS).meta({ id: 'SLOSummaryStatus' });
+const statusSchema = z.enum(SLO_STATUS).meta({
+  id: 'SLOSummaryStatus',
+  description:
+    'The SLO status. `HEALTHY`: The SLI meets or exceeds the target. `DEGRADING`: The SLI is below the target, but some error budget remains. `VIOLATED`: The SLI is below the target, and the error budget is used up. `NO_DATA`: The source has no events in the time window, and `sliValue` is -1.',
+});
 
 const summarySchema = lazySchema(() =>
   z
     .object({
       status: statusSchema,
-      sliValue: z.number(),
+      sliValue: z
+        .number()
+        .describe(
+          'The SLI value over the time window, as a ratio from 0 to 1. The value is -1 when the source has no events in the time window.'
+        ),
       errorBudget: errorBudgetSchema,
-      fiveMinuteBurnRate: z.number(),
-      oneHourBurnRate: z.number(),
-      oneDayBurnRate: z.number(),
+      fiveMinuteBurnRate: z.number().describe('The burn rate over the last 5 minutes.'),
+      oneHourBurnRate: z.number().describe('The burn rate over the last hour.'),
+      oneDayBurnRate: z.number().describe('The burn rate over the last day.'),
       summaryUpdatedAt: z.string().meta({ format: 'date-time' }).nullable().optional(),
     })
     .meta({ id: 'SLOSummary', description: 'The SLO computed data', additionalProperties: true })
