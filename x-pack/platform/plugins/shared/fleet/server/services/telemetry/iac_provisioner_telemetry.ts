@@ -8,14 +8,22 @@
 import type { AnalyticsServiceSetup } from '@kbn/core/server';
 
 import type {
+  IacCallbackIdentityCreatedFields,
+  IacCallbackLaunchedFields,
   IacCallbackReceivedFields,
+  IacCallbackReportJudgedFields,
+  IacCallbackUnavailableFields,
   IacKeyVerificationCompletedFields,
   IacProvisionerRenderCompletedFields,
   IacProvisionerRenderRequestedFields,
   IacUpgradeCheckCompletedFields,
 } from '../../../common/telemetry/iac_provisioner_events';
 import {
+  IAC_PROVISIONER_CALLBACK_IDENTITY_CREATED_EVENT,
+  IAC_PROVISIONER_CALLBACK_LAUNCHED_EVENT,
   IAC_PROVISIONER_CALLBACK_RECEIVED_EVENT,
+  IAC_PROVISIONER_CALLBACK_REPORT_JUDGED_EVENT,
+  IAC_PROVISIONER_CALLBACK_UNAVAILABLE_EVENT,
   IAC_PROVISIONER_KEY_VERIFICATION_COMPLETED_EVENT,
   IAC_PROVISIONER_RENDER_COMPLETED_EVENT,
   IAC_PROVISIONER_RENDER_REQUESTED_EVENT,
@@ -56,4 +64,26 @@ export const reportIacProvisionerUpgradeCheckCompleted = (
 
 export const reportIacProvisionerCallbackReceived = (fields: IacCallbackReceivedFields): void => {
   analytics?.reportEvent(IAC_PROVISIONER_CALLBACK_RECEIVED_EVENT.eventType, fields);
+};
+
+export const reportIacProvisionerCallbackLaunched = (fields: IacCallbackLaunchedFields): void => {
+  analytics?.reportEvent(IAC_PROVISIONER_CALLBACK_LAUNCHED_EVENT.eventType, fields);
+};
+
+export const reportIacProvisionerCallbackUnavailable = (
+  fields: IacCallbackUnavailableFields
+): void => {
+  analytics?.reportEvent(IAC_PROVISIONER_CALLBACK_UNAVAILABLE_EVENT.eventType, fields);
+};
+
+export const reportIacProvisionerCallbackReportJudged = (
+  fields: IacCallbackReportJudgedFields
+): void => {
+  analytics?.reportEvent(IAC_PROVISIONER_CALLBACK_REPORT_JUDGED_EVENT.eventType, fields);
+};
+
+export const reportIacProvisionerCallbackIdentityCreated = (
+  fields: IacCallbackIdentityCreatedFields
+): void => {
+  analytics?.reportEvent(IAC_PROVISIONER_CALLBACK_IDENTITY_CREATED_EVENT.eventType, fields);
 };

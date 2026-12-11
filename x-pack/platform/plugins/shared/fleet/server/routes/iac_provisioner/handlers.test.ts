@@ -24,6 +24,7 @@ import { IAC_FEDERATED_IDENTITY_WORKFLOW } from '../../../common/types/rest_spec
 import { PROVISIONING_CALLBACK_TOKEN_HEADER } from '../../../common/constants';
 import type { CloudConnectorCallback } from '../../../common/types/models/provisioning_callback';
 import {
+  reportIacProvisionerCallbackUnavailable,
   reportIacProvisionerRenderCompleted,
   reportIacProvisionerRenderRequested,
 } from '../../services/telemetry/iac_provisioner_telemetry';
@@ -545,10 +546,39 @@ describe('Provisioning callback handlers', () => {
       });
     });
 
+    it('reports nothing when the callback is available', async () => {
+      await getProvisioningCallbackAvailabilityHandler(
+        buildCallbackContext(),
+        httpServerMock.createKibanaRequest(),
+        response
+      );
+
+      expect(reportIacProvisionerCallbackUnavailable).not.toHaveBeenCalled();
+    });
+
+    it('reports why the callback is not available, by code', async () => {
+      mockedGetAvailability.mockReturnValue({
+        available: false,
+        reasonCode: 'no_public_url',
+        reason: 'Kibana has no public URL: server.publicBaseUrl is not set.',
+      });
+
+      await getProvisioningCallbackAvailabilityHandler(
+        buildCallbackContext(),
+        httpServerMock.createKibanaRequest(),
+        response
+      );
+
+      expect(reportIacProvisionerCallbackUnavailable).toHaveBeenCalledWith({
+        reason: 'no_public_url',
+      });
+    });
+
     it('returns the reason when the callback is not available', async () => {
       mockedGetAvailability.mockReturnValue({
         available: false,
         kibanaUrl: 'http://kb.example.com',
+        reasonCode: 'not_https',
         reason:
           'The public Kibana URL http://kb.example.com is not https. CloudFormation only accepts an https callback URL.',
       });
@@ -645,6 +675,24 @@ describe('Provisioning callback handlers', () => {
         identity: {},
       });
       expect(response.ok).toHaveBeenCalledWith({ body: { item: ITEM, token: 'tok-1' } });
+    });
+
+    it('passes the launch surface to the record, apart from the identity', async () => {
+      getCurrentUser.mockReturnValue(realmUser());
+      mockedService.create.mockResolvedValue({ item: ITEM, token: 'tok-1' });
+      const request = httpServerMock.createKibanaRequest({
+        body: { provider: 'aws', surface: 'package_policy_editor', connector_name: 'my-identity' },
+      });
+
+      await createProvisioningCallbackHandler(buildCallbackContext(), request, response);
+
+      expect(mockedService.create).toHaveBeenCalledWith(soClient, {
+        provider: 'aws',
+        createdBy: 'elastic',
+        spaceId: 'default',
+        surface: 'package_policy_editor',
+        identity: { connector_name: 'my-identity' },
+      });
     });
 
     it('passes the name, account type and template details to the record', async () => {

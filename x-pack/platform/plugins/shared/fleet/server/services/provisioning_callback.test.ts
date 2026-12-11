@@ -27,7 +27,12 @@ import {
 } from './provisioning_callback_token';
 import { verifyCallerIdentity } from './provisioning_callback_providers/aws/caller_identity';
 import { awsProvisioningCallbackProvider } from './provisioning_callback_providers/aws';
-import { reportIacProvisionerCallbackReceived } from './telemetry/iac_provisioner_telemetry';
+import {
+  reportIacProvisionerCallbackIdentityCreated,
+  reportIacProvisionerCallbackLaunched,
+  reportIacProvisionerCallbackReceived,
+  reportIacProvisionerCallbackReportJudged,
+} from './telemetry/iac_provisioner_telemetry';
 
 jest.mock('./app_context');
 jest.mock('./audit_logging');
@@ -42,6 +47,9 @@ jest.mock('uuid', () => ({ v4: () => 'cb-1' }));
 const mockedAudit = jest.mocked(auditLoggingService);
 const mockedVerify = jest.mocked(verifyCallerIdentity);
 const mockedReportReceived = jest.mocked(reportIacProvisionerCallbackReceived);
+const mockedReportLaunched = jest.mocked(reportIacProvisionerCallbackLaunched);
+const mockedReportJudged = jest.mocked(reportIacProvisionerCallbackReportJudged);
+const mockedReportIdentityCreated = jest.mocked(reportIacProvisionerCallbackIdentityCreated);
 
 const ROLE_ARN = 'arn:aws:iam::123456789012:role/ElasticWorkloadIdentity-abc';
 const STACK_ARN = 'arn:aws:cloudformation:us-east-1:123456789012:stack/elastic/uuid-1';
@@ -232,6 +240,46 @@ describe('provisioningCallbackService', () => {
       );
       expect(item).toMatchObject({ connector_name: 'my-identity', iac_key: 'sha256:abc' });
     });
+
+    it('counts the launch, with the surface and what the template details say about it', async () => {
+      await provisioningCallbackService.create(soClient, {
+        provider: 'aws',
+        surface: 'onboarding',
+        identity: {
+          account_type: 'organization-account',
+          iac_key: 'sha256:abc',
+          iac_blueprint_id: 'federated-identity',
+          iac_blueprint_version: '1.5.0',
+        },
+      });
+
+      expect(mockedReportLaunched).toHaveBeenCalledWith({
+        provider: 'aws',
+        surface: 'onboarding',
+        hasRenderedTemplate: true,
+        blueprintId: 'federated-identity',
+        blueprintVersion: '1.5.0',
+        accountType: 'organization-account',
+      });
+      // The surface is for telemetry only; the record does not carry it.
+      expect(soClient.create).toHaveBeenCalledWith(
+        'fleet-provisioning-callback',
+        expect.not.objectContaining({ surface: expect.anything() }),
+        { id: 'cb-1' }
+      );
+    });
+
+    it('counts a launch of the static template as one without a rendered template', async () => {
+      await provisioningCallbackService.create(soClient, {
+        provider: 'aws',
+        identity: { iac_key: null, iac_blueprint_id: null, iac_blueprint_version: null },
+      });
+
+      expect(mockedReportLaunched).toHaveBeenCalledWith({
+        provider: 'aws',
+        hasRenderedTemplate: false,
+      });
+    });
   });
 
   describe('expired record sweep on create', () => {
@@ -400,6 +448,48 @@ describe('provisioningCallbackService', () => {
         { version: 'v2' }
       );
       expect(item).toMatchObject({ status: 'received', cloud_connector_id: 'cc-1', ...PAYLOAD });
+    });
+
+    it('counts the identity the poll makes as recovered by the poll', async () => {
+      soClient.get.mockImplementation(async (type) => {
+        if (type === PROVISIONING_CALLBACK_SAVED_OBJECT_TYPE) {
+          return soWith(CLAIMED);
+        }
+        throw CONNECTOR_NOT_FOUND;
+      });
+      soClient.update.mockResolvedValue({ version: 'v2' } as any);
+
+      await poll();
+
+      expect(mockedReportIdentityCreated).toHaveBeenCalledWith({
+        provider: 'aws',
+        source: 'poll_recovery',
+        success: true,
+        applyLatencyMs: expect.any(Number),
+      });
+    });
+
+    it('counts a recovery whose connector could not be made as a failed identity', async () => {
+      soClient.get.mockImplementation(async (type) => {
+        if (type === PROVISIONING_CALLBACK_SAVED_OBJECT_TYPE) {
+          return soWith(CLAIMED);
+        }
+        throw CONNECTOR_NOT_FOUND;
+      });
+      soClient.update.mockResolvedValue({ version: 'v2' } as any);
+      jest
+        .mocked(cloudConnectorService.create)
+        .mockRejectedValue(new CloudConnectorCreateError('boom'));
+
+      await poll();
+
+      expect(mockedReportIdentityCreated).toHaveBeenCalledWith({
+        provider: 'aws',
+        source: 'poll_recovery',
+        success: false,
+        errorClass: 'cloud_connector_create',
+        applyLatencyMs: expect.any(Number),
+      });
     });
 
     it('hands the record back pending when the stored report cannot be applied', async () => {
@@ -898,6 +988,224 @@ describe('provisioningCallbackService', () => {
       expect(logger.warn).toHaveBeenCalledWith(
         'Provisioning callback report [id=cb-1] caller identity not verified [reason=sts_unreachable] [detail=TimeoutError]'
       );
+    });
+
+    describe('counting every report judged', () => {
+      it('counts an applied report with how it proved itself, how long after the launch it came and the cost of the check', async () => {
+        mockRecord(pendingAttrs());
+        mockedVerify.mockImplementation(async () => {
+          jest.advanceTimersByTime(250);
+          return { verified: true, account: '123456789012', arn: CALLER_ARN };
+        });
+
+        await provisioningCallbackService.receive(soClient, 'cb-1', {
+          token: TOKEN,
+          payload: REPORT,
+        });
+
+        expect(mockedReportJudged).toHaveBeenCalledWith({
+          provider: 'aws',
+          outcome: 'received',
+          originProof: 'verified',
+          secondsSinceLaunch: 60,
+          verifyLatencyMs: 250,
+        });
+        expect(mockedReportIdentityCreated).toHaveBeenCalledWith({
+          provider: 'aws',
+          source: 'report',
+          success: true,
+          applyLatencyMs: expect.any(Number),
+        });
+      });
+
+      it("counts a refused proof with the verifier's reason", async () => {
+        mockRecord(pendingAttrs());
+        mockedVerify.mockResolvedValue({
+          verified: false,
+          reason: 'sts_unreachable',
+          detail: 'TimeoutError',
+        });
+
+        await provisioningCallbackService.receive(soClient, 'cb-1', {
+          token: TOKEN,
+          payload: REPORT,
+        });
+
+        expect(mockedReportJudged).toHaveBeenCalledWith({
+          provider: 'aws',
+          outcome: 'unverified',
+          rejectionReason: 'sts_unreachable',
+          originProof: 'rejected',
+          secondsSinceLaunch: 60,
+          verifyLatencyMs: expect.any(Number),
+        });
+        expect(mockedReportIdentityCreated).not.toHaveBeenCalled();
+      });
+
+      it('counts a report without a proof as missing when accepted and as a required proof when refused', async () => {
+        mockRecord(pendingAttrs());
+        await provisioningCallbackService.receive(soClient, 'cb-1', {
+          token: TOKEN,
+          payload: PAYLOAD,
+        });
+        expect(mockedReportJudged).toHaveBeenLastCalledWith(
+          expect.objectContaining({ outcome: 'received', originProof: 'missing' })
+        );
+        expect(mockedReportJudged).toHaveBeenLastCalledWith(
+          expect.not.objectContaining({ verifyLatencyMs: expect.anything() })
+        );
+
+        mockRecord(
+          pendingAttrs({
+            iac_blueprint_id: 'aws/workload_identity_federation',
+            iac_blueprint_version: '1.5.0',
+          })
+        );
+        await provisioningCallbackService.receive(soClient, 'cb-1', {
+          token: TOKEN,
+          payload: PAYLOAD,
+        });
+        expect(mockedReportJudged).toHaveBeenLastCalledWith({
+          provider: 'aws',
+          outcome: 'invalid',
+          rejectionReason: 'proof_required',
+          originProof: 'rejected',
+          secondsSinceLaunch: 60,
+        });
+      });
+
+      it('counts a report that admitted no record as not_found of an unknown provider', async () => {
+        soClient.get.mockRejectedValue(
+          SavedObjectsErrorHelpers.createGenericNotFoundError(
+            PROVISIONING_CALLBACK_SAVED_OBJECT_TYPE,
+            'nope'
+          )
+        );
+
+        await provisioningCallbackService.receive(soClient, 'nope', {
+          token: TOKEN,
+          payload: REPORT,
+        });
+
+        expect(mockedReportJudged).toHaveBeenCalledWith({
+          provider: 'unknown',
+          outcome: 'not_found',
+        });
+      });
+
+      it('counts a wrong token against the record it was presented for', async () => {
+        mockRecord(pendingAttrs());
+
+        await provisioningCallbackService.receive(soClient, 'cb-1', {
+          token: OTHER_TOKEN,
+          payload: REPORT,
+        });
+
+        expect(mockedReportJudged).toHaveBeenCalledWith({
+          provider: 'aws',
+          outcome: 'not_found',
+          secondsSinceLaunch: 60,
+        });
+      });
+
+      it('counts a malformed report as invalid, by the check that refused it', async () => {
+        mockRecord(pendingAttrs());
+        await provisioningCallbackService.receive(soClient, 'cb-1', {
+          token: TOKEN,
+          payload: { principal_id: 'not-an-aws-report', origin_proof: PROOF } as any,
+        });
+        expect(mockedReportJudged).toHaveBeenLastCalledWith(
+          expect.objectContaining({ outcome: 'invalid', rejectionReason: 'report_shape' })
+        );
+
+        await provisioningCallbackService.receive(soClient, 'cb-1', {
+          token: TOKEN,
+          payload: {
+            ...REPORT,
+            stack_arn: 'arn:aws:cloudformation:us-east-1:999999999999:stack/elastic/uuid-1',
+          },
+        });
+        expect(mockedReportJudged).toHaveBeenLastCalledWith(
+          expect.objectContaining({ outcome: 'invalid', rejectionReason: 'report_values' })
+        );
+
+        mockRecord(pendingAttrs({ provider: 'azure' }));
+        await provisioningCallbackService.receive(soClient, 'cb-1', {
+          token: TOKEN,
+          payload: REPORT,
+        });
+        expect(mockedReportJudged).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            provider: 'azure',
+            outcome: 'invalid',
+            rejectionReason: 'no_receiver',
+          })
+        );
+      });
+
+      it('counts a replay, a report to a gone record, a conflict and a report being applied elsewhere', async () => {
+        mockRecord(pendingAttrs({ status: 'received', received_at: PAST, ...PAYLOAD }));
+        await provisioningCallbackService.receive(soClient, 'cb-1', {
+          token: TOKEN,
+          payload: REPORT,
+        });
+        expect(mockedReportJudged).toHaveBeenLastCalledWith(
+          expect.objectContaining({ outcome: 'replay', originProof: 'verified' })
+        );
+
+        mockRecord(pendingAttrs({ status: 'cancelled' }));
+        await provisioningCallbackService.receive(soClient, 'cb-1', {
+          token: TOKEN,
+          payload: REPORT,
+        });
+        expect(mockedReportJudged).toHaveBeenLastCalledWith(
+          expect.objectContaining({ outcome: 'gone' })
+        );
+
+        mockRecord(CLAIMED);
+        await provisioningCallbackService.receive(soClient, 'cb-1', {
+          token: TOKEN,
+          payload: { ...REPORT, role_arn: 'arn:aws:iam::123456789012:role/another' },
+        });
+        expect(mockedReportJudged).toHaveBeenLastCalledWith(
+          expect.objectContaining({ outcome: 'conflict' })
+        );
+
+        soClient.get.mockResolvedValue(soWith(CLAIMED, FRESH) as any);
+        await provisioningCallbackService.receive(soClient, 'cb-1', {
+          token: TOKEN,
+          payload: REPORT,
+        });
+        expect(mockedReportJudged).toHaveBeenLastCalledWith(
+          expect.objectContaining({ outcome: 'receiving' })
+        );
+        expect(mockedReportIdentityCreated).not.toHaveBeenCalled();
+      });
+
+      it('counts a report whose connector could not be made as failed, with the identity failure', async () => {
+        mockRecord(pendingAttrs());
+        jest
+          .mocked(cloudConnectorService.create)
+          .mockRejectedValue(new CloudConnectorCreateError('boom'));
+
+        await expect(
+          provisioningCallbackService.receive(soClient, 'cb-1', {
+            token: TOKEN,
+            payload: REPORT,
+          })
+        ).rejects.toThrow('boom');
+
+        expect(mockedReportJudged).toHaveBeenCalledWith(
+          expect.objectContaining({ outcome: 'failed', originProof: 'verified' })
+        );
+        expect(mockedReportIdentityCreated).toHaveBeenCalledWith({
+          provider: 'aws',
+          source: 'report',
+          success: false,
+          errorClass: 'cloud_connector_create',
+          applyLatencyMs: expect.any(Number),
+        });
+      });
     });
 
     it('claims the record, creates the connector under its id and audit-logs', async () => {
