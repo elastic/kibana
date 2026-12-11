@@ -258,6 +258,7 @@ export type {
 } from './agent_connectors';
 export type {
   ConnectorSpecDetailInfo,
+  GetSpecDetailOptions,
   ConnectorSpecInfo,
   ConnectorSpecProvider,
   ConnectorSpecSummaryProvider,
@@ -266,7 +267,6 @@ export type {
 } from './connector_spec_provider';
 export {
   createConnectorSpecProvider,
-  createPackageConnectorSpecProvider,
   filterSpecActionsBySelection,
 } from './connector_spec_provider';
 export {

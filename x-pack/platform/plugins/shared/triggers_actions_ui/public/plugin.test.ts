@@ -110,3 +110,61 @@ describe('Plugin getClassicRulesPage', () => {
     expect(React.isValidElement(element)).toBe(true);
   });
 });
+
+describe('Plugin getConnectorTypeIcon', () => {
+  const startPlugin = () => {
+    const plugin = new Plugin(
+      coreMock.createPluginInitializerContext({
+        enableExperimental: [],
+        rules: { enabled: false },
+      })
+    );
+
+    const setup = plugin.setup(coreMock.createSetup(), {
+      security: securityMock.createSetup(),
+      management: managementPluginMock.createSetupContract(),
+      actions: {
+        validateEmailAddresses: jest.fn(),
+        enabledEmailServices: ['*'],
+        isWebhookSslWithPfxEnabled: jest.fn(),
+      } as unknown as ActionsPublicPluginSetup,
+      share: sharePluginMock.createSetupContract(),
+    });
+
+    const coreStart = coreMock.createStart();
+    jest
+      .spyOn(coreStart.http.basePath, 'prepend')
+      .mockImplementation((path: string) => `/base${path}`);
+    return { setup, start: plugin.start(coreStart, createPluginsStart()) };
+  };
+
+  it('prepends the core base path to a relative internal spec icon', () => {
+    const { start } = startPlugin();
+
+    expect(
+      start.getConnectorTypeIcon('.catalog-only', '/internal/actions/icons/catalog-only')
+    ).toBe('/base/internal/actions/icons/catalog-only');
+  });
+
+  it('returns an EUI glyph spec icon as is', () => {
+    const { start } = startPlugin();
+
+    expect(start.getConnectorTypeIcon('.catalog-only', 'key')).toBe('key');
+  });
+
+  it('falls back to the icon of a type registered in the action type registry', () => {
+    const { start } = startPlugin();
+    start.actionTypeRegistry.register({
+      id: '.legacy-registered',
+      iconClass: 'logoEmail',
+    } as unknown as Parameters<typeof start.actionTypeRegistry.register>[0]);
+
+    expect(start.getConnectorTypeIcon('.legacy-registered')).toBe('logoEmail');
+  });
+
+  it('falls back to plugs for an unknown type', () => {
+    const { start } = startPlugin();
+
+    expect(start.getConnectorTypeIcon('.unknown-type')).toBe('plugs');
+  });
+});

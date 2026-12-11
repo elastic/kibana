@@ -182,7 +182,37 @@ const createMockContext = (yaml?: string, options: MockContextOptions = {}) => {
   };
 };
 
-const getActions = () => ({}) as ActionsPluginStart;
+const connectorSummary = (
+  id: string,
+  actions: Array<{ name: string; scope: 'read' | 'write' | 'destroy' }>
+) => ({
+  id,
+  specSummary: {
+    id,
+    displayName: id,
+    description: `${id} connector`,
+    isTechnicalPreview: false,
+    authTypeIds: [],
+    isEarsExperimental: false,
+    actions: actions.map(({ name, scope }) => ({ name, scope, isTool: true })),
+  },
+});
+
+const getActions = () =>
+  ({
+    listTypes: () => [
+      connectorSummary('.slack2', [
+        { name: 'listChannels', scope: 'read' },
+        { name: 'resolveChannelId', scope: 'read' },
+        { name: 'searchMessages', scope: 'read' },
+      ]),
+      connectorSummary('.salesforce', [{ name: 'query', scope: 'read' }]),
+      connectorSummary('.github', [
+        { name: 'searchIssues', scope: 'read' },
+        { name: 'createIssue', scope: 'write' },
+      ]),
+    ],
+  }) as unknown as ActionsPluginStart;
 
 describe('registerWorkflowExecuteStepTool', () => {
   let registeredTool: BuiltinToolDefinition;

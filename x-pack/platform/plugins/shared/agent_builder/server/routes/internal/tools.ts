@@ -6,6 +6,7 @@
  */
 
 import { schema } from '@kbn/config-schema';
+import type { ConnectorSpecDetailInfo, ConnectorSpecInfo } from '@kbn/agent-builder-server';
 import { createConnectorSpecProvider } from '@kbn/agent-builder-server';
 import { listSearchSources } from '@kbn/agent-builder-genai-utils';
 import { CONNECTOR_ID as MCP_CONNECTOR_ID } from '@kbn/connector-schemas/mcp/constants';
@@ -42,7 +43,7 @@ import { internalApiPath } from '../../../common/constants';
 import { AGENT_BUILDER_READ_SECURITY, TOOLS_WRITE_SECURITY } from '../route_security';
 import { getToolTypeInfo, bulkCreateMcpTools } from '../../services/tools/utils';
 import { getMcpToolsHealth, getNotMcpConnectorMessage } from '../../services/tools/tool_types/mcp';
-import { toConnectorItem } from '../utils';
+import { resolveConnectorSpecOrMetadata, toConnectorItem } from '../utils';
 
 const PER_USER_AUTH_MODE = 'per-user';
 
@@ -542,18 +543,41 @@ export function registerInternalToolsRoutes({
 
       const specProvider = createConnectorSpecProvider({
         actionsStart: pluginsStart.actions,
+        actionsClient,
       });
-      const connectors: ConnectorItem[] = filteredConnectors.map((connector) => {
-        const isOAuth = connector.authMode === PER_USER_AUTH_MODE;
-        return toConnectorItem(connector, {
+      // One spec lookup per connector type and pinned version, however many connectors share them.
+      const specLookups = new Map<
+        string,
+        Promise<ConnectorSpecInfo | ConnectorSpecDetailInfo | undefined>
+      >();
+      const lookUpSpec = (actionTypeId: string, specVersion?: string) => {
+        const key = `${actionTypeId}@${specVersion ?? ''}`;
+        const cached = specLookups.get(key);
+        if (cached) return cached;
+        // A version that cannot be resolved lists no sub-actions but keeps the type metadata.
+        const lookup = resolveConnectorSpecOrMetadata(
           specProvider,
-          oauthStatus: isOAuth
-            ? authorizedConnectorIds.has(connector.id)
-              ? OAUTH_STATUS.AUTHORIZED
-              : OAUTH_STATUS.DISCONNECTED
-            : undefined,
-        });
-      });
+          actionTypeId,
+          specVersion,
+          logger
+        );
+        specLookups.set(key, lookup);
+        return lookup;
+      };
+
+      const connectors: ConnectorItem[] = await Promise.all(
+        filteredConnectors.map(async (connector) => {
+          const isOAuth = connector.authMode === PER_USER_AUTH_MODE;
+          return toConnectorItem(connector, {
+            spec: await lookUpSpec(connector.actionTypeId, connector.specVersion),
+            oauthStatus: isOAuth
+              ? authorizedConnectorIds.has(connector.id)
+                ? OAUTH_STATUS.AUTHORIZED
+                : OAUTH_STATUS.DISCONNECTED
+              : undefined,
+          });
+        })
+      );
 
       return response.ok<ListConnectorsResponse>({
         body: {
@@ -593,14 +617,20 @@ export function registerInternalToolsRoutes({
           : OAUTH_STATUS.DISCONNECTED;
       }
 
+      const specProvider = createConnectorSpecProvider({
+        actionsStart: pluginsStart.actions,
+        actionsClient,
+      });
+      const spec = await resolveConnectorSpecOrMetadata(
+        specProvider,
+        connector.actionTypeId,
+        connector.specVersion,
+        logger
+      );
+
       return response.ok<GetConnectorResponse>({
         body: {
-          connector: toConnectorItem(connector, {
-            specProvider: createConnectorSpecProvider({
-              actionsStart: pluginsStart.actions,
-            }),
-            oauthStatus,
-          }),
+          connector: toConnectorItem(connector, { spec, oauthStatus }),
         },
       });
     })

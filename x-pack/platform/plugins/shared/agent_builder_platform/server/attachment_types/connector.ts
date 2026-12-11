@@ -16,6 +16,7 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import type { ComponentsNode } from '@kbn/isomer-components';
 import { i18n } from '@kbn/i18n';
+import type { ConnectorSpecProvider } from '@kbn/agent-builder-server';
 import {
   createConnectorSpecProvider,
   filterSpecActionsBySelection,
@@ -50,12 +51,41 @@ export const createConnectorAttachmentType = ({
   const createSpecProvider = (actionsStart: ActionsPluginStart, request: KibanaRequest) =>
     createConnectorSpecProvider({
       actionsStart,
-      // Created only if the actions-backed provider asks for detail; the package path never does.
+      // Created only when a detail lookup is needed.
       actionsClient: {
         getConnectorSpec: async (options) =>
           (await actionsStart.getActionsClientWithRequest(request)).getConnectorSpec(options),
       },
     });
+
+  // The live pin, so a connector re-pinned after attaching is described by its current version.
+  const readSpecVersion = async (
+    request: KibanaRequest,
+    connectorId: string
+  ): Promise<string | undefined> => {
+    try {
+      const soClient = await getActionSavedObjectsClient(request);
+      const { attributes } = await soClient.get<{ specVersion?: string }>('action', connectorId);
+      return attributes.specVersion || undefined;
+    } catch {
+      // The connector may be gone or unreadable; describe the default spec instead.
+      return undefined;
+    }
+  };
+
+  const getSpecDetailOrDefault = async (
+    specProvider: ConnectorSpecProvider,
+    connectorType: string,
+    specVersion: string | undefined
+  ) => {
+    if (!specVersion) return specProvider.getSpecDetail(connectorType);
+    try {
+      return await specProvider.getSpecDetail(connectorType, { specVersion });
+    } catch {
+      // A pin that no longer resolves must not hide the connector from the agent.
+      return specProvider.getSpecDetail(connectorType);
+    }
+  };
 
   return {
     id: AttachmentType.connector,
@@ -100,7 +130,8 @@ export const createConnectorAttachmentType = ({
         getRepresentation: async () => {
           // Looked up here, not in format(), which tool selection calls for every attachment each turn.
           const specProvider = createSpecProvider(await getActionsStart(), request);
-          const spec = await specProvider.getSpecDetail(connectorType);
+          const specVersion = await readSpecVersion(request, connectorId);
+          const spec = await getSpecDetailOrDefault(specProvider, connectorType, specVersion);
           const subActionEntries = spec
             ? filterSpecActionsBySelection(spec.actions, selectedActions)
             : [];

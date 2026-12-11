@@ -8,17 +8,27 @@
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { AttachmentType } from '@kbn/agent-builder-common/attachments';
 import { AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/management-settings-ids';
-import { getConnectorSpec } from '@kbn/connector-specs';
 import { createConnectorLifecycleHandler } from './connector_lifecycle_handler';
 
-jest.mock('@kbn/connector-specs', () => ({
-  connectorsSpecs: {},
-  getConnectorSpec: jest.fn(),
-  isEarsExperimentalConnector: jest.fn().mockReturnValue(false),
-  resolveActionScope: jest.fn().mockReturnValue('read'),
-}));
+const mockListTypes = jest.fn();
 
-const getConnectorSpecMock = getConnectorSpec as jest.MockedFunction<typeof getConnectorSpec>;
+/** Makes the actions registry serve a spec summary for each given connector type id. */
+const givenSpecTypes = (...ids: string[]) => {
+  mockListTypes.mockReturnValue(
+    ids.map((id) => ({
+      id,
+      specSummary: {
+        id,
+        displayName: id,
+        description: '',
+        isTechnicalPreview: false,
+        authTypeIds: [],
+        isEarsExperimental: false,
+        actions: [],
+      },
+    }))
+  );
+};
 
 const createMockUiSettingsClient = (experimentalEnabled = true) => ({
   get: jest.fn().mockImplementation(async (key: string) => {
@@ -45,7 +55,7 @@ const createMockGetStartServices = (
     {
       spaces: { spacesService: { getSpaceId: jest.fn().mockReturnValue('default') } },
       agentBuilderSml,
-      actions: {},
+      actions: { listTypes: mockListTypes },
     },
     {},
   ]);
@@ -68,11 +78,7 @@ describe('createConnectorLifecycleHandler', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    getConnectorSpecMock.mockReturnValue({
-      metadata: { id: '.test', displayName: 'Test', description: '', minimumLicense: 'basic' },
-      actions: {},
-      test: { handler: jest.fn(), enabled: false },
-    } as never);
+    givenSpecTypes('.test');
   });
 
   describe('onPostCreate', () => {
@@ -89,7 +95,7 @@ describe('createConnectorLifecycleHandler', () => {
     });
 
     it('skips connector types with no way to be called from chat (no spec, not MCP)', async () => {
-      getConnectorSpecMock.mockReturnValue(undefined);
+      givenSpecTypes();
       const agentBuilderSml = createMockAgentBuilderSml();
       const handler = createConnectorLifecycleHandler({
         logger,
@@ -101,8 +107,8 @@ describe('createConnectorLifecycleHandler', () => {
       expect(agentBuilderSml.indexAttachment).not.toHaveBeenCalled();
     });
 
-    it('indexes the MCP connector even though it has no connector-specs entry', async () => {
-      getConnectorSpecMock.mockReturnValue(undefined);
+    it('indexes the MCP connector even though it has no spec', async () => {
+      givenSpecTypes();
       const agentBuilderSml = createMockAgentBuilderSml();
       const handler = createConnectorLifecycleHandler({
         logger,
@@ -110,6 +116,21 @@ describe('createConnectorLifecycleHandler', () => {
       });
 
       await handler.onPostCreate(createBaseParams({ connectorType: '.mcp' }) as any);
+
+      expect(agentBuilderSml.indexAttachment).toHaveBeenCalledWith(
+        expect.objectContaining({ originId: 'connector-abc', action: 'create' })
+      );
+    });
+
+    it('indexes a connector type that only exists in the actions plugin', async () => {
+      givenSpecTypes('.catalog-only');
+      const agentBuilderSml = createMockAgentBuilderSml();
+      const handler = createConnectorLifecycleHandler({
+        logger,
+        getStartServices: createMockGetStartServices(createMockUiSettingsClient(), agentBuilderSml),
+      });
+
+      await handler.onPostCreate(createBaseParams({ connectorType: '.catalog-only' }) as any);
 
       expect(agentBuilderSml.indexAttachment).toHaveBeenCalledWith(
         expect.objectContaining({ originId: 'connector-abc', action: 'create' })
