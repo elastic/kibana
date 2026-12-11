@@ -21,6 +21,7 @@ import {
   EuiButtonEmpty,
 } from '@elastic/eui';
 import styled from '@emotion/styled';
+import { upperFirst } from 'lodash';
 
 import type { ActionStatus } from '../../../../../types';
 
@@ -203,9 +204,13 @@ export const ActivityItem: React.FunctionComponent<{
         <EuiText>
           <FormattedMessage
             id="xpack.fleet.agentActivityFlyout.cancelledTitle"
-            defaultMessage="Agent {cancelledText} cancelled"
+            defaultMessage="{nbAgents, plural, one {Agent {cancelledText} cancelled} other {{cancelledTextCapitalized} of # agents cancelled}}"
             values={{
+              nbAgents: action.nbAgentsActioned,
               cancelledText: getAction(action.type, action.actionId).cancelledText,
+              cancelledTextCapitalized: upperFirst(
+                getAction(action.type, action.actionId).cancelledText
+              ),
             }}
           />
         </EuiText>
