@@ -4387,6 +4387,110 @@ describe('TaskStore', () => {
       await expect(store.get(randomId())).rejects.toThrowErrorMatchingInlineSnapshot(`"Failure"`);
       expect(await firstErrorPromise).toMatchInlineSnapshot(`[Error: Failure]`);
     });
+
+    test('with decryptApiKeys: false, omits the API key fields without decrypting', async () => {
+      store.registerEncryptedSavedObjectsClient(esoClient);
+      const task = {
+        runAt: mockedDate,
+        scheduledAt: mockedDate,
+        startedAt: null,
+        retryAt: null,
+        id: randomId(),
+        params: { hello: 'world' },
+        state: { foo: 'bar' },
+        stateVersion: 1,
+        taskType: 'report',
+        attempts: 3,
+        status: 'idle' as TaskStatus,
+        version: '123',
+        ownerId: null,
+        apiKey: 'encryptedApiKey',
+      };
+
+      savedObjectsClient.get.mockImplementation(async (type: string, objectId: string) => ({
+        id: objectId,
+        type,
+        attributes: {
+          ..._.omit(task, 'id'),
+          ..._.mapValues(_.pick(task, ['params', 'state']), (value) => JSON.stringify(value)),
+        },
+        references: [],
+        version: '123',
+      }));
+
+      const result = await store.get(task.id, { decryptApiKeys: false });
+
+      expect(result).toEqual(_.omit(task, 'apiKey'));
+      expect(result).not.toHaveProperty('apiKey');
+      expect(esoClient.createPointInTimeFinderDecryptedAsInternalUser).not.toHaveBeenCalled();
+    });
+
+    test('without the option (or with it true), still decrypts the task', async () => {
+      const decryptingStore = new TaskStore({
+        logger: mockLogger(),
+        index: 'tasky',
+        taskManagerId: '',
+        serializer,
+        esClient: elasticsearchServiceMock.createClusterClient().asInternalUser,
+        definitions: taskDefinitions,
+        savedObjectsRepository: savedObjectsClient,
+        adHocTaskCounter,
+        allowReadingInvalidState: false,
+        savedObjectsService: coreStart.savedObjects,
+        security: coreStart.security,
+        canEncryptSavedObjects: true,
+        getIsSecurityEnabled: () => true,
+        executionContext: mockExecutionContextStart,
+        apiKeyStrategy: new EsApiKeyStrategy(),
+      });
+      decryptingStore.registerEncryptedSavedObjectsClient(esoClient);
+      const task = {
+        runAt: mockedDate,
+        scheduledAt: mockedDate,
+        startedAt: null,
+        retryAt: null,
+        id: randomId(),
+        params: { hello: 'world' },
+        state: { foo: 'bar' },
+        stateVersion: 1,
+        taskType: 'report',
+        attempts: 3,
+        status: 'idle' as TaskStatus,
+        version: '123',
+        ownerId: null,
+        apiKey: 'encryptedApiKey',
+      };
+
+      savedObjectsClient.get.mockImplementation(async (type: string, objectId: string) => ({
+        id: objectId,
+        type,
+        attributes: {
+          ..._.omit(task, 'id'),
+          ..._.mapValues(_.pick(task, ['params', 'state']), (value) => JSON.stringify(value)),
+        },
+        references: [],
+        version: '123',
+      }));
+
+      esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest.fn().mockResolvedValue({
+        close: jest.fn(),
+        find: function* asyncGenerator() {
+          yield {
+            saved_objects: [
+              {
+                id: task.id,
+                attributes: { ...task, apiKey: 'decryptedApiKey' },
+              },
+            ],
+          };
+        },
+      });
+
+      const result = await decryptingStore.get(task.id, { decryptApiKeys: true });
+
+      expect(result.apiKey).toEqual('decryptedApiKey');
+      expect(esoClient.createPointInTimeFinderDecryptedAsInternalUser).toHaveBeenCalled();
+    });
   });
 
   describe('taskExists', () => {

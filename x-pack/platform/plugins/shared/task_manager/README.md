@@ -622,6 +622,40 @@ export class Plugin {
 }
 ```
 
+#### waitForTaskCompletion
+
+Use `waitForTaskCompletion` to wait for a one-off (non-recurring) task to finish, instead of polling it yourself on a fixed interval. It re-reads the task's own document every 500ms by default (pass `intervalMs`, at least 50, to change it; smaller values make the call reject) and resolves `true` once the task will not run again: its document is gone (the usual outcome, whether the run succeeded or failed) or its status is `failed` or `unrecognized`. It resolves `false` on `timeoutMs` or on abort of the optional `signal`.
+
+```js
+export class Plugin {
+  constructor() {}
+
+  public setup(core: CoreSetup, plugins: { taskManager }) {}
+
+  public start(core: CoreStart, plugins: { taskManager }) {
+    const abortController = new AbortController();
+    const finished = await taskManager.waitForTaskCompletion('91760f10-ba42-de9799', {
+      signal: abortController.signal,
+      timeoutMs: 30_000,
+    });
+    if (finished) {
+      // The task has finished; read your own record to find out whether it succeeded.
+    } else {
+      // Timed out, or the signal was aborted, before the task finished.
+    }
+  }
+}
+```
+
+A few things to keep in mind:
+
+- **It only says "finished", not "succeeded".** A successful run, a final failure, a task claimed with no attempts left, and an explicit `remove` all resolve `true`. Read your own record for the outcome.
+- **Call it after `schedule` (or `ensureScheduled`) resolves.** An id that was never scheduled resolves `true` immediately, since there's nothing to wait for.
+- **A retried task resolves after its last attempt**, not after each individual run.
+- **Recurring tasks are rejected**, except that a recurring task whose document is already gone still resolves `true`.
+- **Reusing a task id can hide a completion.** If the same id is removed and scheduled again between two reads, the wait continues for the new instance rather than resolving for the one that just finished.
+- **A run that outlives its timeout isn't necessarily done.** `true` can arrive before the run actually stops: once its `retryAt` passes, another node may claim and delete the task (for being out of attempts) while the original run is still executing, and the same can happen after the node running it crashes.
+
 #### bulkDisable
 
 Use `bulkDisable` to instruct TaskManger to disable tasks by setting the `enabled` status of specified tasks to `false`.
