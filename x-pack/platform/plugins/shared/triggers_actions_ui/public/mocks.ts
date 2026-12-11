@@ -57,6 +57,7 @@ function createStartMock(): TriggersAndActionsUIPublicPluginStart {
   return {
     actionTypeRegistry,
     ruleTypeRegistry,
+    getConnectorTypeIcon: jest.fn(() => 'plugs'),
     getActionForm: (
       props: Omit<ActionAccordionFormProps, 'actionTypeRegistry' | 'setActions'> & {
         setActions: (actions: RuleAction[]) => void;

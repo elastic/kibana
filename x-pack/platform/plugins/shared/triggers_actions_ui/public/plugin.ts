@@ -13,6 +13,7 @@ import type {
   Plugin as CorePlugin,
 } from '@kbn/core/public';
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core/public';
+import type { IconType } from '@elastic/eui';
 import { from, map, switchMap } from 'rxjs';
 
 import { i18n } from '@kbn/i18n';
@@ -109,6 +110,7 @@ import type { UntrackAlertsModalProps } from './application/sections/common/comp
 import { isRuleSnoozed } from './application/lib';
 import { getNextRuleSnoozeSchedule } from './application/sections/rules_list/components/notify_badge/helpers';
 import { getUntrackModalLazy } from './common/get_untrack_modal';
+import { resolveConnectorTypeIcon } from './common/lib/get_connector_type_icon';
 import { getClassicRulesPageLazy } from './common/get_classic_rules_page';
 import type {
   ClassicRulesPageInternalDeps,
@@ -126,6 +128,11 @@ export interface TriggersAndActionsUIPublicPluginSetup {
 export interface TriggersAndActionsUIPublicPluginStart {
   actionTypeRegistry: TypeRegistry<ActionTypeModel>;
   ruleTypeRegistry: TypeRegistry<RuleTypeModel<any>>;
+  /**
+   * Resolves the icon of a connector type: the icon its spec serves, then the in-tree icon,
+   * then the registered UI type icon, then a generic plug.
+   */
+  getConnectorTypeIcon: (actionTypeId: string, specIcon?: string) => IconType;
   getActionForm: (
     props: Omit<ActionAccordionFormProps, 'actionTypeRegistry' | 'setActions'> & {
       setActions: (actions: RuleAction[]) => void;
@@ -568,6 +575,13 @@ export class Plugin implements CorePlugin<
     return {
       actionTypeRegistry: this.actionTypeRegistry,
       ruleTypeRegistry: this.ruleTypeRegistry,
+      getConnectorTypeIcon: (actionTypeId: string, specIcon?: string) =>
+        resolveConnectorTypeIcon({
+          actionTypeId,
+          specIcon,
+          actionTypeRegistry: this.actionTypeRegistry,
+          basePath: core.http.basePath,
+        }),
       getActionForm: (
         props: Omit<ActionAccordionFormProps, 'actionTypeRegistry' | 'setActions'> & {
           setActions: (actions: RuleAction[]) => void;

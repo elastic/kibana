@@ -23,7 +23,6 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { isEmpty } from 'lodash';
 import { checkActionTypeEnabled } from '@kbn/alerts-ui-shared/src/check_action_type_enabled';
 import { ACTION_TYPE_SOURCES } from '@kbn/actions-types';
-import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import {
   DEPRECATED_CONNECTOR_TOOLTIP_CONTENT,
   DEPRECATED_LABEL,
@@ -36,6 +35,7 @@ import type { ActionType, ActionTypeIndex, ActionTypeRegistryContract } from '..
 import { loadActionTypes } from '../../lib/action_connector_api';
 import { actionTypeCompare } from '../../lib/action_type_compare';
 import { useKibana } from '../../../common/lib/kibana';
+import { resolveConnectorTypeIcon } from '../../../common/lib/get_connector_type_icon';
 import { SectionLoading } from '../../components/section_loading';
 
 interface Props {
@@ -90,15 +90,6 @@ const filterActionTypes = (
     return searchTargets.some((searchTarget) => searchTarget.includes(searchValueLowerCase));
   });
 };
-
-export function getConnectorIcon(id: string): IconType {
-  const lazyIcon = ConnectorIconsMap.get(id);
-  if (lazyIcon) {
-    return lazyIcon;
-  }
-
-  return 'plugs';
-}
 
 export const ActionTypeMenu = ({
   onActionTypeChange,
@@ -182,7 +173,11 @@ export const ActionTypeMenu = ({
     .map(([id, actionType]) => {
       if (actionType.source === ACTION_TYPE_SOURCES.spec) {
         return {
-          iconClass: getConnectorIcon(actionType.id),
+          iconClass: resolveConnectorTypeIcon({
+            actionTypeId: actionType.id,
+            actionTypeRegistry,
+            basePath: http.basePath,
+          }),
           selectMessage: actionType.description ?? '',
           actionType,
           name: actionType.name,
