@@ -1001,46 +1001,40 @@ describe('ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW yaml', () => {
   // used to complete with empty output; it now fails via workflow.fail (asserted below).
   it('analyses the caller-supplied alert set and derives the rule from it', () => {
     // Caller inputs are declared on the manual trigger (AlertRuleTriggerSchema strips inputs).
-    const manualTrigger = (
-      workflow.triggers as Array<{ type: string; inputs?: { properties?: object } }>
-    ).find(({ type }) => type === 'manual');
-    expect(manualTrigger?.inputs?.properties).toHaveProperty('alerts');
-
-    const alertsRef = (
-      manualTrigger?.inputs?.properties as {
-        alerts?: { $ref?: string };
-      }
-    )?.alerts;
-    expect(alertsRef?.$ref).toBe(
-      `#/kibana/definitions/${SECURITY_ALERT_ANALYSIS_CALLER_ALERTS_INPUT_DEFINITION_ID}`
+    const manualTrigger = (workflow.triggers as Array<{ type: string }>).find(
+      ({ type }) => type === 'manual'
     );
+    expect(manualTrigger).toMatchObject({
+      inputs: {
+        properties: {
+          alerts: {
+            $ref: `#/kibana/definitions/${SECURITY_ALERT_ANALYSIS_CALLER_ALERTS_INPUT_DEFINITION_ID}`,
+          },
+        },
+      },
+    });
 
     // Shape lives in the builtin registry (alerting-v2 style), not inline in the YAML.
-    const alertsInput = builtinWorkflowInputDefinitions[
-      SECURITY_ALERT_ANALYSIS_CALLER_ALERTS_INPUT_DEFINITION_ID
-    ] as {
-      items?: {
-        required?: string[];
-        properties?: {
-          '@timestamp'?: { format?: string; maxLength?: number };
-          _index?: { maxLength?: number; pattern?: string };
-        };
-      };
-      maxItems?: number;
-    };
-    expect(alertsInput?.maxItems).toBe(1000);
-    expect(alertsInput?.items?.required).toEqual(
-      expect.arrayContaining(['_id', '_index', '@timestamp', 'kibana'])
-    );
     // Caller _index must still be a Security alerts alias/backing index (schema boundary);
     // related-alert graph search uses the executing-space alias, not this field.
-    expect(alertsInput?.items?.properties?._index?.maxLength).toBe(512);
-    expect(alertsInput?.items?.properties?._index?.pattern).toBe(
-      '^(\\.ds-)?\\.(internal\\.)?(preview\\.)?alerts-security\\.alerts-[a-zA-Z0-9._-]+$'
-    );
-    // Used as an ES date-math enrichment anchor — reject non-dates at the input boundary.
-    expect(alertsInput?.items?.properties?.['@timestamp']?.format).toBe('date-time');
-    expect(alertsInput?.items?.properties?.['@timestamp']?.maxLength).toBe(64);
+    // @timestamp is used as an ES date-math enrichment anchor, so non-dates are rejected
+    // at the input boundary.
+    expect(
+      builtinWorkflowInputDefinitions[SECURITY_ALERT_ANALYSIS_CALLER_ALERTS_INPUT_DEFINITION_ID]
+    ).toMatchObject({
+      maxItems: 1000,
+      items: {
+        required: expect.arrayContaining(['_id', '_index', '@timestamp', 'kibana']),
+        properties: {
+          _index: {
+            maxLength: 512,
+            pattern:
+              '^(\\.ds-)?\\.(internal\\.)?(preview\\.)?alerts-security\\.alerts-[a-zA-Z0-9._-]+$',
+          },
+          '@timestamp': { format: 'date-time', maxLength: 64 },
+        },
+      },
+    });
 
     // A child run has no event.rule — the rule comes from the supplied alert set.
     expect(findStepByName(workflow.steps, 'set_rule_context')).toBeUndefined();
