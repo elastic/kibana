@@ -8,7 +8,7 @@
 import { errors } from '@elastic/elasticsearch';
 import type { DiagnosticResult } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { MAX_AI_INDEX_AUTOMATIONS } from '../../common/constants';
+import { MAX_AI_INDEX_AUTOMATIONS, MAX_AI_INDICES } from '../../common/constants';
 import {
   attachedDreamingWorkflowIdsFor,
   dreamingBatchWorkflowIdFor,
@@ -79,11 +79,12 @@ interface SearchHitInput {
   _primary_term?: number;
 }
 
-const searchResponse = (hits: SearchHitInput[] = []) => ({
+const searchResponse = (hits: SearchHitInput[] = [], total: number = hits.length) => ({
   took: 1,
   timed_out: false,
   _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
   hits: {
+    total: { value: total, relation: 'eq' as const },
     hits: hits.map((hit) => ({
       _index: AI_INDICES_INDEX,
       ...hit,
@@ -139,6 +140,12 @@ describe('AiIndexService', () => {
   const mockSearchHitsOnce = (...hits: SearchHitInput[]) => {
     storageClient.search.mockResolvedValueOnce(
       searchResponse(hits) as Awaited<ReturnType<AiIndexStorageClient['search']>>
+    );
+  };
+
+  const mockSearchPageOnce = (total: number, ...hits: SearchHitInput[]) => {
+    storageClient.search.mockResolvedValueOnce(
+      searchResponse(hits, total) as Awaited<ReturnType<AiIndexStorageClient['search']>>
     );
   };
 
@@ -832,6 +839,25 @@ describe('AiIndexService', () => {
     });
   });
 
+  describe('getSpendTarget', () => {
+    it('returns the attachment periods of the AI index with that id', async () => {
+      mockSearchHits(storedHit(aiIndexDocument));
+
+      await expect(service.getSpendTarget('customer_support', DEFAULT_SPACE)).resolves.toEqual({
+        id: 'customer_support',
+        automations: [{ workflowId: 'nightly-refresh' }],
+      });
+    });
+
+    it('throws AiIndexNotFoundError when the space holds no such AI index', async () => {
+      mockSearchHits();
+
+      await expect(service.getSpendTarget('missing', DEFAULT_SPACE)).rejects.toBeInstanceOf(
+        AiIndexNotFoundError
+      );
+    });
+  });
+
   describe('listSpendTargets', () => {
     it('returns the attachment periods of every AI index in the space', async () => {
       mockSearchHits(
@@ -843,6 +869,19 @@ describe('AiIndexService', () => {
         { id: 'customer_support', automations: [{ workflowId: 'nightly-refresh' }] },
         { id: 'other', automations: [] },
       ]);
+    });
+
+    it('reads the capped set in a fixed id order', async () => {
+      mockSearchHits(storedHit(aiIndexDocument));
+
+      await service.listSpendTargets(DEFAULT_SPACE);
+
+      expect(storageClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          size: MAX_AI_INDICES,
+          sort: [{ id: { order: 'asc', missing: '_last' } }, { _doc: { order: 'asc' } }],
+        })
+      );
     });
 
     it('counts the dreaming workflows of a managed AI index, which are not attached as automations', async () => {
@@ -1859,6 +1898,32 @@ describe('AiIndexService', () => {
   });
 
   describe('list', () => {
+    const fullWindowHits = (): SearchHitInput[] =>
+      Array.from({ length: MAX_AI_INDICES }, (_unused, index) => {
+        const id = `ai_index_${String(index).padStart(3, '0')}`;
+        return storedHit({ ...aiIndexDocument, id }, { id });
+      });
+
+    const createServiceWithManaged = ({
+      ensure,
+      managedIds = ['elastic'],
+      logger = loggingSystemMock.createLogger(),
+    }: {
+      ensure: jest.Mock;
+      managedIds?: string[];
+      logger?: ReturnType<typeof loggingSystemMock.createLogger>;
+    }) =>
+      new AiIndexService({
+        esClient,
+        logger,
+        managedBootstrap: {
+          isManaged: (id) => managedIds.includes(id),
+          getManagedIds: () => managedIds,
+          getRegistration: () => undefined,
+          ensure,
+        },
+      });
+
     it('returns AI indices mapped from search hits, in the order they came back', async () => {
       const billingDocument: AiIndexDocument = {
         ...aiIndexDocument,
@@ -1879,7 +1944,7 @@ describe('AiIndexService', () => {
 
       expect(storageClient.search).toHaveBeenCalledWith({
         size: 100,
-        track_total_hits: false,
+        track_total_hits: true,
         query: createSpaceDslFilter(DEFAULT_SPACE),
         sort: [{ id: { order: 'asc', missing: '_last' } }, { _doc: { order: 'asc' } }],
       });
@@ -1991,6 +2056,162 @@ describe('AiIndexService', () => {
       expect(ensure).toHaveBeenCalledWith('ok', DEFAULT_SPACE);
       expect(ensure).toHaveBeenCalledWith('broken', DEFAULT_SPACE);
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('broken'));
+    });
+
+    it('skips the bootstrap check entirely when no managed AI indices are registered', async () => {
+      mockSearchHits(...fullWindowHits());
+
+      await service.list(DEFAULT_SPACE);
+
+      expect(storageClient.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('trusts an incomplete window, bootstrapping nothing when the managed AI index is in it', async () => {
+      const managedDocument: AiIndexDocument = {
+        ...aiIndexDocument,
+        id: 'elastic',
+        managed: true,
+      };
+      const ensure = jest.fn();
+      mockSearchHits(
+        storedHit(managedDocument, { id: buildManagedAiIndexDocId(DEFAULT_SPACE, 'elastic') })
+      );
+      service = createServiceWithManaged({ ensure });
+
+      await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([toHttpItem(managedDocument)]);
+      expect(ensure).not.toHaveBeenCalled();
+      expect(storageClient.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns a managed AI index that exists but sorts past a full window, without bootstrapping it', async () => {
+      const ensure = jest.fn();
+      const windowHits = fullWindowHits();
+      mockSearchHitsOnce(...windowHits);
+      mockSearchHitsOnce(storedHit({ ...aiIndexDocument, id: 'elastic', managed: true }));
+      service = createServiceWithManaged({ ensure });
+
+      const items = await service.list(DEFAULT_SPACE);
+
+      expect(items).toHaveLength(MAX_AI_INDICES + 1);
+      expect(items[MAX_AI_INDICES].id).toBe('elastic');
+      expect(ensure).not.toHaveBeenCalled();
+      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(storageClient.search).toHaveBeenCalledTimes(2);
+      expect(storageClient.search).toHaveBeenNthCalledWith(2, {
+        size: 1,
+        track_total_hits: false,
+        query: {
+          bool: {
+            filter: [createSpaceDslFilter(DEFAULT_SPACE), { terms: { id: ['elastic'] } }],
+          },
+        },
+      });
+    });
+
+    it('keeps the managed AI index in id order among the window it was merged into', async () => {
+      const ensure = jest.fn();
+      mockSearchHitsOnce(...fullWindowHits());
+      mockSearchHitsOnce(storedHit({ ...aiIndexDocument, id: 'aaa-managed', managed: true }));
+      service = createServiceWithManaged({ ensure, managedIds: ['aaa-managed'] });
+
+      const items = await service.list(DEFAULT_SPACE);
+
+      expect(items[0].id).toBe('aaa-managed');
+      expect(items).toHaveLength(MAX_AI_INDICES + 1);
+    });
+
+    it('bootstraps a managed AI index that is genuinely absent behind a full window', async () => {
+      const managedDocument: AiIndexDocument = {
+        ...aiIndexDocument,
+        id: 'elastic',
+        managed: true,
+      };
+      const ensure = jest.fn().mockResolvedValue(undefined);
+      mockSearchHitsOnce(...fullWindowHits());
+      mockSearchHitsOnce();
+      mockSearchHitsOnce(
+        storedHit(managedDocument, { id: buildManagedAiIndexDocId(DEFAULT_SPACE, 'elastic') })
+      );
+      service = createServiceWithManaged({ ensure });
+
+      const items = await service.list(DEFAULT_SPACE);
+
+      expect(items).toHaveLength(MAX_AI_INDICES + 1);
+      expect(items[MAX_AI_INDICES]).toEqual(toHttpItem(managedDocument));
+      expect(ensure).toHaveBeenCalledWith('elastic', DEFAULT_SPACE);
+      expect(storageClient.search).toHaveBeenCalledTimes(3);
+    });
+
+    it('returns the window and bootstraps nothing when the managed existence lookup fails', async () => {
+      const ensure = jest.fn();
+      const logger = loggingSystemMock.createLogger();
+      mockSearchHitsOnce(...fullWindowHits());
+      storageClient.search.mockRejectedValueOnce(new Error('search_phase_execution_exception'));
+      service = createServiceWithManaged({ ensure, logger });
+
+      const items = await service.list(DEFAULT_SPACE);
+
+      expect(items).toHaveLength(MAX_AI_INDICES);
+      expect(ensure).not.toHaveBeenCalled();
+      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('search_phase_execution_exception')
+      );
+    });
+
+    it('bootstraps only the absent ids when several managed AI indices are registered', async () => {
+      const managedIds = [
+        'nightshift-wiki',
+        'security-investigations',
+        'security-triage-decisions',
+      ];
+      const ensure = jest.fn().mockResolvedValue(undefined);
+      mockSearchHitsOnce(...fullWindowHits());
+      mockSearchHitsOnce(
+        storedHit({ ...aiIndexDocument, id: 'nightshift-wiki', managed: true }),
+        storedHit({ ...aiIndexDocument, id: 'security-investigations', managed: true })
+      );
+      mockSearchHitsOnce(
+        storedHit({ ...aiIndexDocument, id: 'security-triage-decisions', managed: true })
+      );
+      service = createServiceWithManaged({ ensure, managedIds });
+
+      const items = await service.list(DEFAULT_SPACE);
+
+      expect(ensure).toHaveBeenCalledTimes(1);
+      expect(ensure).toHaveBeenCalledWith('security-triage-decisions', DEFAULT_SPACE);
+      expect(items.map(({ id }) => id)).toEqual(expect.arrayContaining(managedIds));
+      expect(storageClient.search).toHaveBeenNthCalledWith(2, {
+        size: managedIds.length,
+        track_total_hits: false,
+        query: {
+          bool: {
+            filter: [createSpaceDslFilter(DEFAULT_SPACE), { terms: { id: managedIds } }],
+          },
+        },
+      });
+    });
+
+    it('reports how many AI indices the space holds, not how many it returned', async () => {
+      mockSearchPageOnce(303, ...fullWindowHits());
+
+      const { items, total } = await service.listWithTotal(DEFAULT_SPACE);
+
+      expect(items).toHaveLength(MAX_AI_INDICES);
+      expect(total).toBe(303);
+    });
+
+    it('counts a managed AI index it had to create behind a full window', async () => {
+      const ensure = jest.fn().mockResolvedValue(undefined);
+      mockSearchPageOnce(303, ...fullWindowHits());
+      mockSearchHitsOnce();
+      mockSearchHitsOnce(storedHit({ ...aiIndexDocument, id: 'elastic', managed: true }));
+      service = createServiceWithManaged({ ensure });
+
+      const { items, total } = await service.listWithTotal(DEFAULT_SPACE);
+
+      expect(items).toHaveLength(MAX_AI_INDICES + 1);
+      expect(total).toBe(304);
     });
 
     it('treats a missing traces field as an empty list', async () => {

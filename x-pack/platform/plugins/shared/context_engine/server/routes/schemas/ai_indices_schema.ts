@@ -775,6 +775,12 @@ export const listAiIndexResponseSchema = () =>
     ai_indices: schema.arrayOf(aiIndexHttpItemResponseSchema(), {
       meta: { description: 'The AI Indices available to the caller in the current space.' },
     }),
+    total: schema.number({
+      meta: {
+        description:
+          'How many AI Indices are registered in the current space. Counted before the response was capped and before AI Indices the caller cannot read were removed, so it is higher than the number of returned entries whenever either applied.',
+      },
+    }),
   });
 
 export const queryAiIndicesResponseSchema = () =>

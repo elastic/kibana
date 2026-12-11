@@ -138,8 +138,8 @@ export const AI_INDEX_INDEX_PREFIX = `${AI_INDEX_DEST_PREFIX}idx-`;
 export const DEFAULT_AI_INDEX_TYPE: AiIndexType = 'index';
 
 /**
- * Hard limit on the number of AI indices returned by the list API.
- * TODO: Remove this limit (or make it configurable) and add pagination support to List API.
+ * The most AI index registry entries one read of a space takes in. A read reports what the cap
+ * left out; managed entries are resolved by id on top of it.
  */
 export const MAX_AI_INDICES = 100;
 
