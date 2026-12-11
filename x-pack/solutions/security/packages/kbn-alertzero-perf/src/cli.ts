@@ -11,8 +11,16 @@ import { RunWithCommands } from '@kbn/dev-cli-runner';
 import { createFlagError } from '@kbn/dev-cli-errors';
 import { KbnClient } from '@kbn/kbn-client';
 import type { ToolingLog } from '@kbn/tooling-log';
+import type { ProjectCredentials } from './cloud_projects';
 import { CloudProjectsClient, withCredentials } from './cloud_projects';
-import { DEFAULTS, ENV, optionalEnv, readResultsStore, requireEnv } from './config';
+import {
+  DEFAULTS,
+  ENV,
+  optionalEnv,
+  readExistingTarget,
+  readResultsStore,
+  requireEnv,
+} from './config';
 import {
   DEFAULT_GENEVE_CHART,
   assertFinishWithin,
@@ -53,6 +61,17 @@ const createKbnClient = (
   credentials: { username: string; password: string }
 ): KbnClient => new KbnClient({ log, url: withCredentials(kibanaUrl, credentials) });
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** Cloud projects get fresh internal credentials; an existing target brings its own. */
+const getCredentials = async (
+  project: RunManifest['project'],
+  getCloud: () => CloudProjectsClient
+): Promise<ProjectCredentials> =>
+  project.kind === 'cloud'
+    ? getCloud().resetCredentials(project.id)
+    : { username: requireEnv(ENV.targetUsername), password: requireEnv(ENV.targetPassword) };
+
 const loadManifest = async (stateDir: string, runId: string | undefined): Promise<RunManifest> => {
   if (!runId) throw createFlagError('--run-id is required');
   return readManifest(stateDir, runId);
@@ -89,6 +108,8 @@ export const runCli = (): Promise<void> =>
           'triggers-per-second',
           'finish-within',
           'geneve-chart',
+          'kibana-url',
+          'es-url',
         ],
         boolean: ['skip-load'],
         help: `
@@ -100,6 +121,8 @@ export const runCli = (): Promise<void> =>
           --finish-within        how long Geneve keeps generating, defaults to ${DEFAULTS.finishWithin}
           --geneve-chart         Geneve chart reference, defaults to ${DEFAULT_GENEVE_CHART}
           --skip-load            set the project up without starting Geneve
+          --kibana-url, --es-url set up this existing stack instead of creating a project; its
+                                 credentials come from ${ENV.targetUsername} and ${ENV.targetPassword}
         `,
       },
       run: async ({ log, flagsReader, stateDir, cloud: getCloud }) => {
@@ -124,27 +147,40 @@ export const runCli = (): Promise<void> =>
               finishWithin: flagsReader.string('finish-within') ?? DEFAULTS.finishWithin,
             };
         if (geneve) assertFinishWithin(geneve.finishWithin);
-
-        const cloud = getCloud();
-        const runId = flagsReader.string('run-id') ?? createRunId();
         const kibanaImage = flagsReader.string('kibana-image');
-        const project = await cloud.create({
-          name: runId,
-          region: DEFAULTS.region,
-          kibanaImage,
-        });
+        const target = readExistingTarget(
+          flagsReader.string('kibana-url'),
+          flagsReader.string('es-url')
+        );
+        if (target && kibanaImage) {
+          throw createFlagError('--kibana-image only applies to projects the runner creates');
+        }
+        if (target && geneve && LOCAL_HOSTS.has(new URL(target.esUrl).hostname)) {
+          throw createFlagError('Geneve cannot reach a local stack, use --skip-load');
+        }
+
+        const runId = flagsReader.string('run-id') ?? createRunId();
+        const createdAt = new Date().toISOString();
+        let project: RunManifest['project'];
+        if (target) {
+          project = target;
+        } else {
+          const cloud = getCloud();
+          const created = await cloud.create({ name: runId, region: DEFAULTS.region, kibanaImage });
+          project = { kind: 'cloud', ...created, kibanaImage };
+        }
         const manifest: RunManifest = {
           runId,
-          createdAt: new Date().toISOString(),
-          project: { ...project, kibanaImage },
+          createdAt,
+          project,
           llm: { mode: llm },
           workers: [...workerIds],
         };
         const manifestPath = await writeManifest(stateDir, manifest);
         log.info(`Run ${runId} recorded in ${manifestPath}`);
 
-        await cloud.waitForInitialized(project.id);
-        const credentials = await cloud.resetCredentials(project.id);
+        if (project.kind === 'cloud') await getCloud().waitForInitialized(project.id);
+        const credentials = await getCredentials(project, getCloud);
         const kbn = createKbnClient(log, project.kibanaUrl, credentials);
         await waitForKibana({ kbn, log });
 
@@ -193,7 +229,7 @@ export const runCli = (): Promise<void> =>
           await writeManifest(stateDir, manifest);
         }
 
-        log.success(`Project ${project.id} is up: ${project.kibanaUrl}`);
+        log.success(`Run ${runId} is set up on ${project.kibanaUrl}`);
         log.info(`Collect with: ${RUN_SCRIPT} collect --run-id ${runId}`);
       },
     })
@@ -209,7 +245,7 @@ export const runCli = (): Promise<void> =>
       },
       run: async ({ log, flagsReader, stateDir, cloud: getCloud }) => {
         const manifest = await loadManifest(stateDir, flagsReader.string('run-id'));
-        const credentials = await getCloud().resetCredentials(manifest.project.id);
+        const credentials = await getCredentials(manifest.project, getCloud);
         const collectedAt = new Date().toISOString();
         const window = {
           from: manifest.load?.startedAt ?? manifest.createdAt,
@@ -243,7 +279,8 @@ export const runCli = (): Promise<void> =>
     })
     .command({
       name: 'down',
-      description: 'Cancel the Geneve execution and delete the run project',
+      description:
+        'Cancel the Geneve execution and delete the run project, if the runner created it',
       flags: {
         string: ['run-id'],
         help: `
@@ -261,7 +298,11 @@ export const runCli = (): Promise<void> =>
             log.warning(`Cancelling Geneve execution ${executionId} failed: ${message}`);
           }
         }
-        await getCloud().delete(manifest.project.id);
+        if (manifest.project.kind === 'cloud') {
+          await getCloud().delete(manifest.project.id);
+        } else {
+          log.info(`Leaving ${manifest.project.kibanaUrl} running, the runner did not create it`);
+        }
         await writeManifest(stateDir, { ...manifest, deletedAt: new Date().toISOString() });
       },
     })

@@ -14,20 +14,31 @@ export type LlmMode = (typeof LLM_MODES)[number];
 
 /**
  * Everything a later `collect` or `down` needs to find the run again. It holds no secrets:
- * project credentials are reset again when needed, so the file can be a CI artifact.
+ * credentials for a cloud project are reset again when needed, and credentials for an existing
+ * target come from the environment, so the file can be a CI artifact.
  */
 export const runManifestSchema = lazySchema(() =>
   z.object({
     runId: z.string().min(1),
     createdAt: z.string(),
-    project: z.object({
-      id: z.string().min(1),
-      name: z.string().min(1),
-      region: z.string().min(1),
-      kibanaUrl: z.string().url(),
-      esUrl: z.string().url(),
-      kibanaImage: z.string().optional(),
-    }),
+    project: z.discriminatedUnion('kind', [
+      /** A project the runner created and deletes in `down`. */
+      z.object({
+        kind: z.literal('cloud'),
+        id: z.string().min(1),
+        name: z.string().min(1),
+        region: z.string().min(1),
+        kibanaUrl: z.string().url(),
+        esUrl: z.string().url(),
+        kibanaImage: z.string().optional(),
+      }),
+      /** A stack the runner did not create, such as a local one; `down` leaves it running. */
+      z.object({
+        kind: z.literal('existing'),
+        kibanaUrl: z.string().url(),
+        esUrl: z.string().url(),
+      }),
+    ]),
     llm: z.object({
       mode: z.enum(LLM_MODES),
       connectorId: z.string().optional(),

@@ -6,6 +6,7 @@
  */
 
 import type { ResultsStore } from './collect/collect';
+import type { RunManifest } from './manifest';
 
 /** Secrets and endpoints come from the environment so the same commands run locally and in CI. */
 export const ENV = {
@@ -20,6 +21,8 @@ export const ENV = {
   resultsUrl: 'ALERTZERO_PERF_RESULTS_ES_URL',
   resultsApiKey: 'ALERTZERO_PERF_RESULTS_API_KEY',
   resultsIndex: 'ALERTZERO_PERF_RESULTS_INDEX',
+  targetUsername: 'ALERTZERO_PERF_TARGET_USERNAME',
+  targetPassword: 'ALERTZERO_PERF_TARGET_PASSWORD',
 } as const;
 
 type EnvName = (typeof ENV)[keyof typeof ENV];
@@ -48,6 +51,21 @@ export const requireEnv = (name: EnvName, env: NodeJS.ProcessEnv = process.env):
   const value = optionalEnv(name, env);
   if (!value) throw new Error(`${name} must be set`);
   return value;
+};
+
+type ExistingTarget = Extract<RunManifest['project'], { kind: 'existing' }>;
+
+/** Reads the `--kibana-url` and `--es-url` pair that points `up` at a stack it did not create. */
+export const readExistingTarget = (
+  kibanaUrl: string | undefined,
+  esUrl: string | undefined
+): ExistingTarget | undefined => {
+  if (!kibanaUrl && !esUrl) return undefined;
+  if (!kibanaUrl || !esUrl) throw new Error('--kibana-url and --es-url must be set together');
+  for (const url of [kibanaUrl, esUrl]) {
+    if (!URL.canParse(url)) throw new Error(`"${url}" is not a URL`);
+  }
+  return { kind: 'existing', kibanaUrl, esUrl };
 };
 
 /** The results store is optional: without it, results are only written to the state dir. */

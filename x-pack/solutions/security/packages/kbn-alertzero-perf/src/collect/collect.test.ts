@@ -13,6 +13,7 @@ const manifest: RunManifest = {
   runId: 'az-perf-20261210-153000',
   createdAt: '2026-12-10T15:30:00.000Z',
   project: {
+    kind: 'cloud',
     id: 'abc123',
     name: 'az-perf-20261210-153000',
     region: 'gcp-us-central1',
@@ -39,6 +40,7 @@ describe('buildRunLabels', () => {
     expect(labels).toEqual({
       '@timestamp': '2026-12-11T16:05:00.000Z',
       run_id: manifest.runId,
+      target_kind: 'cloud',
       project_id: 'abc123',
       region: 'gcp-us-central1',
       kibana_image: null,
