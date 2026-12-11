@@ -63,7 +63,7 @@ const mobileSeriesRoute = <TResponse>(
     logger,
   }: MobileSeriesHandlerResources): Promise<TResponse> => {
     const { osName, release, timeZone } = params.query;
-    const { esClient, serviceName, start, end, environment } = await toApplicationSearch({
+    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
       params,
       context,
       request,
@@ -71,6 +71,7 @@ const mobileSeriesRoute = <TResponse>(
     });
     return fetchSeries({
       esClient,
+      indices,
       filters: { serviceName, osName, release },
       start,
       end,
@@ -120,13 +121,16 @@ const kpisRoute = createDigitalExperienceServerRoute({
     getSessionsServices,
   }): Promise<MobileKpisResponse> => {
     const { osName, release } = params.query;
-    const [{ esClient, serviceName, start, end, environment }, { taskManager }] = await Promise.all(
-      [toApplicationSearch({ params, context, request, logger }), getSessionsServices()]
-    );
-    const summariesFrom = await getMobileComparisonFrom(taskManager, logger, end);
+    const [{ esClient, indices, serviceName, start, end, environment }, { taskManager }] =
+      await Promise.all([
+        toApplicationSearch({ params, context, request, logger }),
+        getSessionsServices(),
+      ]);
+    const summariesFrom = await getMobileComparisonFrom(taskManager, logger, end, indices);
     const [kpis, isPartial] = await Promise.all([
       getMobileKpis({
         esClient,
+        indices,
         filters: { serviceName, osName, release },
         start,
         end,
@@ -137,6 +141,7 @@ const kpisRoute = createDigitalExperienceServerRoute({
         context,
         request,
         logger,
+        // The check covers this cluster's patterns only: the internal user can't resolve remote ones.
         indices: [MOBILE_SESSIONS_READ_PATTERN],
       }),
     ]);

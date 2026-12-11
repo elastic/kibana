@@ -9,7 +9,7 @@ import type { AlertOutcomeSource } from '../types';
 import { elasticV1AlertsAdapter } from './elastic_v1';
 import type { ProviderAdapter } from './types';
 
-export type { AdapterContext, ProviderAdapter } from './types';
+export type { AdapterContext, ProviderAdapter, ReportedCheck } from './types';
 export { ELASTIC_V1_ADAPTER_ID, ELASTICSEARCH_CONNECTOR_TYPE_ID } from './elastic_v1';
 
 const ADAPTER_LIST: readonly ProviderAdapter[] = [elasticV1AlertsAdapter];
