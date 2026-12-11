@@ -8,6 +8,7 @@
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { Logger, ElasticsearchClient } from '@kbn/core/server';
 import type {
+  AssistantResponse,
   ChatEvent,
   ExecutionAbortReason,
   SerializedExecutionError,
@@ -17,6 +18,15 @@ import { AgentExecutionMode, ExecutionStatus } from '@kbn/agent-builder-common';
 import type { AgentExecution, FindExecutionsOptions } from '@kbn/agent-builder-server/execution';
 import type { AgentExecutionProperties, AgentExecutionStorage } from './agent_execution_storage';
 import { agentExecutionIndexName, createStorage } from './agent_execution_storage';
+import type {
+  AgentExecutionBatchProperties,
+  AgentExecutionBatchStorage,
+} from './agent_execution_batch_storage';
+import {
+  agentExecutionBatchId,
+  agentExecutionBatchIndexName,
+  createBatchStorage,
+} from './agent_execution_batch_storage';
 
 const UPDATE_RETRY_ON_CONFLICT = 3;
 
@@ -40,6 +50,18 @@ export interface UpdateExecutionStatusOptions {
   error?: SerializedExecutionError;
   /** Where the abort came from; only meaningful with `aborted`. */
   abortReason?: ExecutionAbortReason;
+  /** The response of the completed round. Only recorded when the status write is accepted. */
+  response?: AssistantResponse;
+  /** The number of event batches created so far. Recorded whatever the status, never lowered. */
+  batchCount?: number;
+}
+
+/** One flush of an execution's events. Its content never changes once a write was attempted. */
+export interface EventBatch {
+  /** Position of the batch within the execution, starting at 0. */
+  sequence: number;
+  timestamp: string;
+  events: ChatEvent[];
 }
 
 /** Lightweight snapshot returned by {@link AgentExecutionClient.peek}, without the events. */
@@ -56,6 +78,21 @@ export interface ExecutionPeek {
   owner?: UserIdAndName;
   runAs?: AgentExecution['runAs'];
 }
+
+interface EsErrorLike {
+  meta?: { statusCode?: number; body?: { error?: { type?: string } } };
+}
+
+const asEsError = (error: unknown): EsErrorLike =>
+  error && typeof error === 'object' ? (error as EsErrorLike) : {};
+
+/** A create-only write refused because the document is already there. */
+const isDocumentAlreadyExistsError = (error: unknown): boolean => {
+  const { meta } = asEsError(error);
+  return meta?.statusCode === 409 && meta.body?.error?.type === 'version_conflict_engine_exception';
+};
+
+const isNotFoundError = (error: unknown): boolean => asEsError(error).meta?.statusCode === 404;
 
 const runAsFromEs = (
   runAs: NonNullable<AgentExecutionProperties['run_as']>
@@ -99,10 +136,10 @@ export interface AgentExecutionClient {
    */
   get(executionId: string, options?: { signal?: AbortSignal }): Promise<AgentExecution | undefined>;
 
-  /** Update the status of an execution, optionally persisting an error. */
   /**
    * Updates the execution status. `aborted` is sticky against a later `failed` or `completed`.
-   * `error` and `abortReason` are recorded when given.
+   * `error`, `abortReason` and `batchCount` are recorded when given; `response` only when the
+   * status is accepted.
    */
   updateStatus(
     executionId: string,
@@ -112,6 +149,18 @@ export interface AgentExecutionClient {
 
   /** Append events to an execution document using a scripted update. */
   appendEvents(executionId: string, events: ChatEvent[]): Promise<void>;
+
+  /**
+   * Creates the document of an event batch, and resolves once it exists. A batch that already
+   * exists is left as it is, so a batch can be retried without storing its events twice.
+   */
+  createEventBatch(executionId: string, batch: EventBatch): Promise<void>;
+
+  /**
+   * Raises the execution's `batch_count` to the given value, never lowering it. Readers rely on
+   * batches `0` to `batchCount - 1` existing.
+   */
+  publishBatchCount(executionId: string, batchCount: number): Promise<void>;
 
   /** Update the execution's `last_heartbeat` to the current time (liveness signal). */
   updateHeartbeat(executionId: string): Promise<void>;
@@ -148,21 +197,28 @@ export const createAgentExecutionClient = ({
   esClient: ElasticsearchClient;
 }): AgentExecutionClient => {
   const storage = createStorage({ logger, esClient });
-  return new AgentExecutionClientImpl({ storage, esClient });
+  const batchStorage = createBatchStorage({ logger, esClient });
+  return new AgentExecutionClientImpl({ storage, batchStorage, esClient });
 };
 
 class AgentExecutionClientImpl implements AgentExecutionClient {
   private readonly storage: AgentExecutionStorage;
+  private readonly batchStorage: AgentExecutionBatchStorage;
   private readonly esClient: ElasticsearchClient;
+  private mappingsReconciliation?: Promise<void>;
+  private batchIndexReady = false;
 
   constructor({
     storage,
+    batchStorage,
     esClient,
   }: {
     storage: AgentExecutionStorage;
+    batchStorage: AgentExecutionBatchStorage;
     esClient: ElasticsearchClient;
   }) {
     this.storage = storage;
+    this.batchStorage = batchStorage;
     this.esClient = esClient;
   }
 
@@ -232,13 +288,18 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
   async updateStatus(
     executionId: string,
     status: ExecutionStatus,
-    { error, abortReason }: UpdateExecutionStatusOptions = {}
+    { error, abortReason, response, batchCount }: UpdateExecutionStatusOptions = {}
   ): Promise<void> {
+    if (response !== undefined || batchCount !== undefined) {
+      await this.ensureMappings();
+    }
     // `aborted` is sticky: once an abort was requested the execution reports it. Neither a later
     // `failed` / `completed` (the graph ending inside the abort-detection window) nor a later
     // `running` (the abort landing between a handler's status read and its write) may overwrite
     // it — otherwise the abort monitor would see `running` and never cancel. The error, when
-    // given, is still recorded.
+    // given, is still recorded, and so is the batch count: the batches exist whatever the status.
+    // The response is only recorded with an accepted status, so that a completion losing to an
+    // abort leaves no response on an aborted execution.
     await this.esClient.update({
       index: agentExecutionIndexName,
       id: executionId,
@@ -250,8 +311,18 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
           if (!keepAborted) { ctx._source.status = params.status; }
           if (params.error != null) { ctx._source.error = params.error; }
           if (params.abort_reason != null) { ctx._source.abort_reason = params.abort_reason; }
+          if (params.batch_count != null && (ctx._source.batch_count == null || ctx._source.batch_count < params.batch_count)) {
+            ctx._source.batch_count = params.batch_count;
+          }
+          if (params.response != null && !keepAborted) { ctx._source.response = params.response; }
         `,
-        params: { status, error: error ?? null, abort_reason: abortReason ?? null },
+        params: {
+          status,
+          error: error ?? null,
+          abort_reason: abortReason ?? null,
+          response: response ?? null,
+          batch_count: batchCount ?? null,
+        },
       },
     });
   }
@@ -271,6 +342,67 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
           ctx._source.event_count = ctx._source.events.size();
         `,
         params: { new_events: events },
+      },
+    });
+  }
+
+  async createEventBatch(
+    executionId: string,
+    { sequence, timestamp, events }: EventBatch
+  ): Promise<void> {
+    const id = agentExecutionBatchId(executionId, sequence);
+    const document: AgentExecutionBatchProperties = {
+      execution_id: executionId,
+      sequence,
+      '@timestamp': timestamp,
+      events,
+    };
+
+    try {
+      if (this.batchIndexReady) {
+        // Written directly: the storage adapter puts the index template and reads the index back
+        // before every write, which a write happening several times a second cannot afford.
+        await this.esClient.create({
+          index: agentExecutionBatchIndexName,
+          id,
+          refresh: false,
+          require_alias: true,
+          document,
+        });
+      } else {
+        // The storage adapter creates the index and its template when they are missing.
+        await this.batchStorage
+          .getClient()
+          .index({ id, op_type: 'create', refresh: false, document });
+      }
+    } catch (error) {
+      // An earlier attempt landed without its acknowledgement reaching us.
+      if (!isDocumentAlreadyExistsError(error)) {
+        if (isNotFoundError(error)) {
+          this.batchIndexReady = false;
+        }
+        throw error;
+      }
+    }
+    this.batchIndexReady = true;
+  }
+
+  async publishBatchCount(executionId: string, batchCount: number): Promise<void> {
+    await this.ensureMappings();
+    await this.esClient.update({
+      index: agentExecutionIndexName,
+      id: executionId,
+      retry_on_conflict: UPDATE_RETRY_ON_CONFLICT,
+      script: {
+        lang: 'painless',
+        source: `
+          if (ctx._source.batch_count == null || ctx._source.batch_count < params.batch_count) {
+            ctx._source.batch_count = params.batch_count;
+          } else {
+            ctx.op = 'noop';
+          }
+        `,
+        params: { batch_count: batchCount },
       },
     });
   }
@@ -407,6 +539,23 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
       }
       throw err;
     }
+  }
+
+  /**
+   * Adds the fields this version writes to the mapping of an index created by an earlier one. The
+   * mapping is strict and scripted updates bypass the storage adapter, which would otherwise do it.
+   */
+  private ensureMappings(): Promise<void> {
+    if (!this.mappingsReconciliation) {
+      this.mappingsReconciliation = this.storage
+        .getClient()
+        .reconcileMappings()
+        .catch((error) => {
+          this.mappingsReconciliation = undefined;
+          throw error;
+        });
+    }
+    return this.mappingsReconciliation;
   }
 
   /**

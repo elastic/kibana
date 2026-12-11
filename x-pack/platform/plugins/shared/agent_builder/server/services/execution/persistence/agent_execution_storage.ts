@@ -10,6 +10,7 @@ import type { IndexStorageSettings } from '@kbn/storage-adapter';
 import { StorageIndexAdapter, types } from '@kbn/storage-adapter';
 import { chatSystemIndex } from '@kbn/agent-builder-server';
 import type {
+  AssistantResponse,
   ChatEvent,
   ExecutionStatus,
   InteractivityConfig,
@@ -75,8 +76,11 @@ const storageSettings = {
           source: types.keyword({}),
         },
       }),
+      // Inline event storage, read for executions written before events moved to batch documents.
       event_count: types.long({}),
       events: types.object({ dynamic: false, properties: {} }),
+      batch_count: types.long({}),
+      response: types.object({ dynamic: false, properties: {} }),
       metadata: types.flattened(),
     },
   },
@@ -99,6 +103,10 @@ export interface AgentExecutionProperties {
   abort_reason?: ExecutionAbortReason;
   event_count?: number;
   events?: ChatEvent[];
+  /** Number of event batches written. Its presence marks an execution stored in batches. */
+  batch_count?: number;
+  /** The response of the completed round. */
+  response?: AssistantResponse;
   metadata?: Record<string, string>;
 }
 

@@ -58,6 +58,8 @@ const mockExecutionClient: jest.Mocked<AgentExecutionClient> = {
   get: jest.fn(),
   updateStatus: jest.fn(),
   appendEvents: jest.fn(),
+  createEventBatch: jest.fn(),
+  publishBatchCount: jest.fn(),
   updateHeartbeat: jest.fn(),
   peek: jest.fn(),
   delete: jest.fn(),
