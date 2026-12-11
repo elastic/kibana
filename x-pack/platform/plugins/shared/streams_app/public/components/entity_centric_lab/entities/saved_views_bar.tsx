@@ -256,7 +256,7 @@ export const SavedViewsBar = ({ currentState, onApplyView, savedViews }: Props) 
             panelPaddingSize="none"
             button={
               <EuiButtonEmpty
-                iconType="arrowDown"
+                iconType="chevronSingleDown"
                 iconSide="right"
                 size="s"
                 onClick={() => setLoadOpen((open) => !open)}
@@ -369,7 +369,7 @@ export const SavedViewsBar = ({ currentState, onApplyView, savedViews }: Props) 
         <EuiFlexItem grow={false}>
           <EuiButtonEmpty
             size="s"
-            iconType="plusInCircle"
+            iconType="plusCircle"
             onClick={openSaveModal}
             data-test-subj="entityCentricLabSavedViewsSave"
           >
@@ -586,7 +586,7 @@ const SavedViewRow = ({
           panelPaddingSize="none"
           button={
             <EuiButtonIcon
-              iconType="boxesHorizontal"
+              iconType="ellipsis"
               color="text"
               onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
                 event.stopPropagation();

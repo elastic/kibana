@@ -67,7 +67,7 @@ export const SubsetsStep = ({ draft, onChange, onAddSubset, onEditSubset }: Prop
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiButton
-            iconType="plusInCircleFilled"
+            iconType="plusCircle"
             onClick={onAddSubset}
             data-test-subj="entityCentricLabEditFlyoutSubsetsAddButton"
           >
@@ -102,7 +102,7 @@ export const SubsetsStep = ({ draft, onChange, onAddSubset, onEditSubset }: Prop
             }
             actions={
               <EuiButton
-                iconType="plusInCircleFilled"
+                iconType="plusCircle"
                 onClick={onAddSubset}
                 data-test-subj="entityCentricLabEditFlyoutSubsetsEmptyAddButton"
               >

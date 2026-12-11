@@ -1089,7 +1089,7 @@ const MetricTileTooltip = ({
           disabled={!onOpenEntity}
           data-test-subj="entityCentricLabHealthTileTooltipOpenFlyout"
         >
-          <EuiIcon type="expand" size="m" color="text" aria-hidden />
+          <EuiIcon type="maximize" size="m" color="text" aria-hidden />
           {i18n.translate('xpack.streams.entityCentricLab.entities.tileTooltip.openFlyout', {
             defaultMessage: 'See details',
           })}
@@ -1109,7 +1109,7 @@ const MetricTileTooltip = ({
           disabled={!onFilterFor}
           data-test-subj="entityCentricLabHealthTileTooltipFilterFor"
         >
-          <EuiIcon type="plusInCircle" size="m" color="text" aria-hidden />
+          <EuiIcon type="plusCircle" size="m" color="text" aria-hidden />
           {i18n.translate('xpack.streams.entityCentricLab.entities.tileTooltip.filterFor', {
             defaultMessage: 'Filter for',
           })}
@@ -1243,7 +1243,7 @@ const MetricTileTooltip = ({
                 }
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
-                  <EuiIcon type="arrowRight" size="m" color="text" aria-hidden />
+                  <EuiIcon type="chevronSingleRight" size="m" color="text" aria-hidden />
                   <span style={{ flex: 1, minWidth: 0 }}>{action.label}</span>
                 </span>
                 <RelatedActionInventoryBadge
@@ -2374,7 +2374,7 @@ const ColorByPopover = ({
                 <EuiFlexItem grow={false}>
                   <EuiButtonEmpty
                     size="xs"
-                    iconType="plusInCircle"
+                    iconType="plusCircle"
                     onClick={() => {
                       resetDraft();
                       setMode('add');
@@ -2392,7 +2392,7 @@ const ColorByPopover = ({
             <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
               <EuiFlexItem grow={false}>
                 <EuiButtonIcon
-                  iconType="arrowLeft"
+                  iconType="sortLeft"
                   aria-label="Back"
                   size="xs"
                   onClick={() => {
@@ -3381,7 +3381,7 @@ const SubTypeRow = ({ bucketKey, label, icon, entities, onSelectEntity }: SubTyp
       <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
         <EuiFlexItem grow={false}>
           <EuiButtonIcon
-            iconType={isOpen ? 'arrowDown' : 'arrowRight'}
+            iconType={isOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
             onClick={() => setIsOpen((v) => !v)}
             aria-label={isOpen ? 'Collapse group' : 'Expand group'}
             size="xs"
@@ -3618,7 +3618,7 @@ const KubernetesCard = ({
       <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
         <EuiFlexItem grow={false}>
           <EuiButtonIcon
-            iconType={isOpen ? 'arrowDown' : 'arrowRight'}
+            iconType={isOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
             onClick={() => setIsOpen((v) => !v)}
             aria-label={isOpen ? 'Collapse group' : 'Expand group'}
             size="xs"
@@ -3706,7 +3706,7 @@ const MultiTypeCategoryCard = ({
       <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
         <EuiFlexItem grow={false}>
           <EuiButtonIcon
-            iconType={isOpen ? 'arrowDown' : 'arrowRight'}
+            iconType={isOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
             onClick={() => setIsOpen((v) => !v)}
             aria-label={isOpen ? 'Collapse group' : 'Expand group'}
             size="xs"
@@ -3814,7 +3814,7 @@ const CloudProviderCard = ({
       <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
         <EuiFlexItem grow={false}>
           <EuiButtonIcon
-            iconType={isOpen ? 'arrowDown' : 'arrowRight'}
+            iconType={isOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
             onClick={() => setIsOpen((v) => !v)}
             aria-label={isOpen ? 'Collapse group' : 'Expand group'}
             size="xs"
@@ -3961,7 +3961,7 @@ const CloudGroupedCards = ({
         <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
           <EuiFlexItem grow={false}>
             <EuiButtonIcon
-              iconType={isOpen ? 'arrowDown' : 'arrowRight'}
+              iconType={isOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
               onClick={() => setIsOpen((v) => !v)}
               aria-label={isOpen ? 'Collapse group' : 'Expand group'}
               size="xs"
@@ -4170,7 +4170,7 @@ const CategoryCardInner = ({
     <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
       <EuiFlexItem grow={false}>
         <EuiButtonIcon
-          iconType={isOpen ? 'arrowDown' : 'arrowRight'}
+          iconType={isOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
           onClick={() => setIsOpen((v) => !v)}
           aria-label={isOpen ? 'Collapse group' : 'Expand group'}
           size="xs"
@@ -4626,7 +4626,7 @@ const CustomGroupCard = ({
           <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
             <EuiFlexItem grow={false}>
               <EuiButtonIcon
-                iconType={isOpen ? 'arrowDown' : 'arrowRight'}
+                iconType={isOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
                 onClick={() => setIsOpen((v) => !v)}
                 aria-label={isOpen ? 'Collapse group' : 'Expand group'}
                 size="xs"
@@ -4688,7 +4688,7 @@ const CollapsibleBucketContent = ({
       <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
         <EuiFlexItem grow={false}>
           <EuiButtonIcon
-            iconType={isOpen ? 'arrowDown' : 'arrowRight'}
+            iconType={isOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
             onClick={() => setIsOpen((v) => !v)}
             aria-label={isOpen ? 'Collapse group' : 'Expand group'}
             size="xs"

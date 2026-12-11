@@ -73,10 +73,10 @@ export const ENTITY_CATEGORIES: readonly EntityCategoryDescriptor[] = [
   { id: 'kubernetes', label: 'Kubernetes', icon: 'logoKubernetes' },
   { id: 'databases', label: 'Databases', icon: 'database' },
   { id: 'storage', label: 'Storage', icon: 'folderOpen' },
-  { id: 'functions', label: 'Functions', icon: 'function' },
+  { id: 'functions', label: 'Functions', icon: 'tokenFunction' },
   { id: 'networking', label: 'Networking', icon: 'globe' },
   { id: 'services', label: 'APM Services', icon: 'apmApp' },
-  { id: 'middlewares', label: 'Messaging', icon: 'logstashIf' },
+  { id: 'middlewares', label: 'Messaging', icon: 'queue' },
   { id: 'llms', label: 'AI/ML', icon: 'sparkles' },
   // Catch-all bucket — rendered as a nav section so user-typed
   // categories aren't invisible, but never offered as a dropdown

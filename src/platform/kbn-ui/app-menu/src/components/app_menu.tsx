@@ -64,6 +64,8 @@ export const AppMenuComponent = ({
 
   const primaryActionItem = config?.primaryActionItem;
   const switchConfig = config?.switch;
+  const switchRendersInline = Boolean(switchConfig) && !switchConfig?.overflow;
+  const overflowSwitchConfig = switchConfig?.overflow ? switchConfig : undefined;
   const historyConfig = config?.historyConfig;
   const showMoreButtonId = 'show-more';
   const processedStaticItems = processStaticItems(staticItems);
@@ -108,12 +110,15 @@ export const AppMenuComponent = ({
   const renderInlineContent = (inlineItemLimit: number) => {
     const inlineItems = displayedItems.slice(0, inlineItemLimit);
     const responsiveOverflowItems = [...displayedItems.slice(inlineItemLimit), ...overflowItems];
-    const shouldShowOverflow = responsiveOverflowItems.length > 0 || hasStaticItems;
+    const shouldShowOverflow =
+      responsiveOverflowItems.length > 0 || hasStaticItems || Boolean(overflowSwitchConfig);
 
     return (
       <>
         {historyConfig && <AppMenuHistoryComponent historyConfig={historyConfig} />}
-        {switchConfig && <AppMenuSwitchComponent switchConfig={switchConfig} />}
+        {switchRendersInline && switchConfig ? (
+          <AppMenuSwitchComponent switchConfig={switchConfig} />
+        ) : null}
         {inlineItems.map((menuItem) => (
           <AppMenuItem
             key={menuItem.id}
@@ -129,6 +134,7 @@ export const AppMenuComponent = ({
             items={responsiveOverflowItems}
             staticItems={processedStaticItems}
             isPopoverOpen={openPopoverId === showMoreButtonId}
+            switchConfig={overflowSwitchConfig}
             onPopoverToggle={() => handlePopoverToggle(showMoreButtonId)}
             onPopoverClose={handleOnPopoverClose}
           />

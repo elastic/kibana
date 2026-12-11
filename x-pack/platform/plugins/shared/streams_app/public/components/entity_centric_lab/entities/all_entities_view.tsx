@@ -16,17 +16,12 @@ import {
   EuiButtonGroup,
   EuiButtonIcon,
   EuiComboBox,
-  EuiContextMenuItem,
-  EuiContextMenuPanel,
   EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
   EuiHorizontalRule,
-  EuiIcon,
-  EuiPopover,
   EuiSpacer,
   EuiSuperDatePicker,
-  EuiSwitch,
   EuiText,
   EuiTitle,
   EuiTourStep,
@@ -35,6 +30,7 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import moment from 'moment';
+import type { AppHeaderBadge, AppHeaderMenu, AppHeaderTab } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 
 // The Streams page body is a column flex container with `height: 100%`.
@@ -111,7 +107,7 @@ const findEntityTypeIdByName = (typeName: string | undefined): string | undefine
   const lower = typeName.toLowerCase();
   return FAKE_ENTITY_TYPES.find((entityType) => entityType.name.toLowerCase() === lower)?.id;
 };
-import { StreamsAppPageTemplate } from '../../streams_app_page_template';
+import { StreamsAppHeader, StreamsAppPageTemplate } from '../../streams_app_page_template';
 import { useStreamsAppRouter } from '../../../hooks/use_streams_app_router';
 import { useKibana } from '../../../hooks/use_kibana';
 import datemath from '@kbn/datemath';
@@ -688,7 +684,7 @@ const VIEW_MODE_OPTIONS = [
     label: i18n.translate('xpack.streams.entityCentricLab.entities.viewMode.geomap', {
       defaultMessage: 'Geomap',
     }),
-    iconType: 'visMapRegion',
+    iconType: 'map',
   },
 ];
 
@@ -829,7 +825,7 @@ const AddObservabilityDataEmptyPrompt = ({
         </p>
       }
       actions={[
-        <EuiButton fill iconType="plusInCircle" key="add-data" href={addDataHref}>
+        <EuiButton fill iconType="plusCircle" key="add-data" href={addDataHref}>
           {i18n.translate('xpack.streams.entityCentricLab.entities.emptyState.addData', {
             defaultMessage: 'Add data',
           })}
@@ -884,129 +880,6 @@ const HAS_REVERTED_TO_CLASSIC_SESSION_KEY = 'elasticOn_hasRevertedToClassic';
 const PENDING_TRANSITION_MODAL_SESSION_KEY = 'elasticOn_pendingTransitionModal';
 
 const ADVANCED_SETTINGS_NEW_INFRA_PATH = '/app/management/kibana/settings?query=newInfraExperience';
-
-const MoreActionsMenu = ({
-  onPlayTour,
-  newExperienceEnabled,
-  onToggleNewExperience,
-}: {
-  onPlayTour: () => void;
-  /** Current state of the new-experience toggle (undefined = hide toggle). */
-  newExperienceEnabled?: boolean;
-  /** Callback when the user flips the toggle. */
-  onToggleNewExperience?: (enabled: boolean) => void;
-}) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const button = (
-    <EuiButtonIcon
-      iconType="boxesVertical"
-      aria-label={i18n.translate('xpack.streams.entityCentricLab.entities.moreActions', {
-        defaultMessage: 'More actions',
-      })}
-      color="text"
-      display="base"
-      size="s"
-      onClick={() => setIsOpen(!isOpen)}
-      data-test-subj="entityCentricLabMoreActions"
-    />
-  );
-  return (
-    <EuiPopover
-      button={button}
-      isOpen={isOpen}
-      closePopover={() => setIsOpen(false)}
-      anchorPosition="downRight"
-      panelPaddingSize="none"
-    >
-      <EuiContextMenuPanel
-        size="s"
-        items={[
-          <EuiContextMenuItem
-            key="play-tour"
-            icon="play"
-            onClick={() => {
-              setIsOpen(false);
-              onPlayTour();
-            }}
-            data-test-subj="entityCentricLabMoreActionsPlayTour"
-          >
-            {i18n.translate('xpack.streams.entityCentricLab.entities.moreActions.playTour', {
-              defaultMessage: 'Play feature tour',
-            })}
-          </EuiContextMenuItem>,
-          ...(newExperienceEnabled !== undefined && onToggleNewExperience
-            ? [
-                <EuiContextMenuItem
-                  key="new-experience-toggle"
-                  icon="visGauge"
-                  onClick={() => {
-                    onToggleNewExperience(!newExperienceEnabled);
-                    setIsOpen(false);
-                  }}
-                  css={css`
-                    cursor: pointer;
-                  `}
-                  data-test-subj="entityCentricLabMoreActionsNewExperience"
-                >
-                  <EuiFlexGroup
-                    alignItems="center"
-                    justifyContent="spaceBetween"
-                    gutterSize="s"
-                    responsive={false}
-                  >
-                    <EuiFlexItem grow={false}>
-                      {i18n.translate(
-                        'xpack.streams.entityCentricLab.entities.moreActions.newExperience',
-                        { defaultMessage: 'New experience' }
-                      )}
-                    </EuiFlexItem>
-                    <EuiFlexItem grow={false}>
-                      <EuiSwitch
-                        label=""
-                        showLabel={false}
-                        checked={newExperienceEnabled}
-                        onChange={(e) => {
-                          onToggleNewExperience(e.target.checked);
-                          setIsOpen(false);
-                        }}
-                        compressed
-                        data-test-subj="entityCentricLabNewExperienceSwitch"
-                      />
-                    </EuiFlexItem>
-                  </EuiFlexGroup>
-                </EuiContextMenuItem>,
-                <EuiHorizontalRule key="new-experience-hr" margin="none" />,
-              ]
-            : []),
-          <EuiContextMenuItem
-            key="documentation"
-            icon="documentation"
-            onClick={() => {
-              setIsOpen(false);
-              window.open('https://ela.st/entity-centric-docs', '_blank');
-            }}
-          >
-            {i18n.translate('xpack.streams.entityCentricLab.entities.moreActions.documentation', {
-              defaultMessage: 'View documentation',
-            })}
-          </EuiContextMenuItem>,
-          <EuiContextMenuItem
-            key="feedback"
-            icon="editorComment"
-            onClick={() => {
-              setIsOpen(false);
-              window.open('https://ela.st/entity-centric-feedback', '_blank');
-            }}
-          >
-            {i18n.translate('xpack.streams.entityCentricLab.entities.moreActions.feedback', {
-              defaultMessage: 'Feedback',
-            })}
-          </EuiContextMenuItem>,
-        ]}
-      />
-    </EuiPopover>
-  );
-};
 
 const AllEntitiesViewInner = ({
   categoryScope,
@@ -1286,6 +1159,7 @@ const AllEntitiesViewInner = ({
 
   // Feature tour state: auto-starts after transition switch
   const [tourStep, setTourStep] = useState(0);
+  const [saveViewRequest, setSaveViewRequest] = useState(0);
   const [isTourActive, setIsTourActive] = useState(false);
   const tourStepCount = 5;
 
@@ -1557,7 +1431,6 @@ const AllEntitiesViewInner = ({
     cloudProviderScope && cloudServiceScope
       ? getCloudService(cloudProviderScope, cloudServiceScope)
       : undefined;
-  const headerIcon = cloudProvider?.icon ?? categoryDescriptor?.icon;
   const headerLabel = cloudService
     ? `${cloudProvider?.label ?? ''} · ${cloudService.label}`
     : cloudProvider?.label ?? categoryDescriptor?.label;
@@ -3363,6 +3236,125 @@ const AllEntitiesViewInner = ({
     : VIEW_MODE_OPTIONS;
   const effectiveViewMode: ViewMode = isElasticOn && viewMode === 'geomap' ? 'grid' : viewMode;
 
+  const inventoryTitle =
+    headerLabel ??
+    (isElasticOn
+      ? i18n.translate('xpack.streams.entityCentricLab.entities.titleResources', {
+          defaultMessage: 'All entities',
+        })
+      : i18n.translate('xpack.streams.entityCentricLab.entities.title', {
+          defaultMessage: 'All entities',
+        }));
+
+  const inventoryTabs = useMemo<AppHeaderTab[] | undefined>(() => {
+    if (isLatest) return undefined;
+    return [
+      {
+        id: 'inventory',
+        label: i18n.translate('xpack.streams.entityCentricLab.entities.tabs.inventory', {
+          defaultMessage: 'Inventory ({count})',
+          values: { count: scopedEntities.length.toLocaleString() },
+        }),
+        isSelected: categoryTab === 'inventory',
+        onClick: () => setCategoryTab('inventory'),
+        'data-test-subj': 'entityCentricLabInventoryTab',
+      },
+      {
+        id: 'monitoring',
+        label: i18n.translate('xpack.streams.entityCentricLab.entities.tabs.monitoringAssets', {
+          defaultMessage: 'Monitoring',
+        }),
+        isSelected: categoryTab === 'monitoring',
+        onClick: () => setCategoryTab('monitoring'),
+        'data-test-subj': 'entityCentricLabMonitoringAssetsTab',
+      },
+    ];
+  }, [categoryTab, isLatest, scopedEntities.length]);
+
+  const inventoryBadges = useMemo<AppHeaderBadge[] | undefined>(() => {
+    if (!isElasticOn || !loadedView || !isLoadedViewModified) return undefined;
+    return [
+      {
+        label: i18n.translate('xpack.streams.entityCentricLab.savedViews.saveViewButton.unsaved', {
+          defaultMessage: 'Unsaved changes',
+        }),
+        color: 'warning',
+        'data-test-subj': 'entityCentricLabSaveViewUnsavedBadge',
+      },
+    ];
+  }, [isElasticOn, isLoadedViewModified, loadedView]);
+
+  const inventoryMenu = useMemo<AppHeaderMenu | undefined>(() => {
+    if (isInfraShortTerm) return undefined;
+    const items: NonNullable<AppHeaderMenu['items']> = [];
+    if (isElasticOn) {
+      items.push(
+        {
+          id: 'saveView',
+          order: 1,
+          label: i18n.translate('xpack.streams.entityCentricLab.savedViews.saveViewButton.label', {
+            defaultMessage: 'Save view',
+          }),
+          iconType: 'save',
+          run: () => setSaveViewRequest((current) => current + 1),
+          disableButton: isCategoryEmptyState,
+          testId: 'entityCentricLabSaveViewButton',
+        },
+        {
+          id: 'playTour',
+          order: 2,
+          label: i18n.translate('xpack.streams.entityCentricLab.entities.moreActions.playTour', {
+            defaultMessage: 'Play feature tour',
+          }),
+          iconType: 'play',
+          overflow: true,
+          run: () => startScenarioTour(),
+          testId: 'entityCentricLabMoreActionsPlayTour',
+        }
+      );
+    }
+    const menu: AppHeaderMenu = {};
+    if (items.length > 0) menu.items = items;
+    if (!isPhase1) {
+      menu.primaryActionItem = {
+        id: 'manageEntityTypes',
+        label: i18n.translate('xpack.streams.entityCentricLab.entities.manageButton', {
+          defaultMessage: 'Manage {thing} types',
+          values: { thing: labThing(isElasticOn) },
+        }),
+        iconType: 'gear',
+        run: () => {
+          router.push('/manage-entity-types', { path: {}, query: {} });
+        },
+        testId: 'entityCentricLabManageEntityTypesButton',
+      };
+    }
+    if (isElasticOn && canRevertToClassicUx) {
+      menu.switch = {
+        id: 'newExperience',
+        label: i18n.translate('xpack.streams.entityCentricLab.entities.moreActions.newExperience', {
+          defaultMessage: 'New experience',
+        }),
+        checked: newInfraEnabled,
+        onChange: handleToggleNewExperience,
+        overflow: true,
+        'data-test-subj': 'entityCentricLabNewExperienceSwitch',
+      };
+    }
+    if (!menu.items && !menu.primaryActionItem && !menu.switch) return undefined;
+    return menu;
+  }, [
+    canRevertToClassicUx,
+    handleToggleNewExperience,
+    isCategoryEmptyState,
+    isElasticOn,
+    isInfraShortTerm,
+    isPhase1,
+    newInfraEnabled,
+    router,
+    startScenarioTour,
+  ]);
+
   if (showOldExperiencePage) {
     return (
       <>
@@ -3377,196 +3369,139 @@ const AllEntitiesViewInner = ({
     );
   }
 
+  const inventoryHeaderNode = (
+    <StreamsAppHeader
+      title={inventoryTitle}
+      tabs={inventoryTabs}
+      badges={inventoryBadges}
+      menu={inventoryMenu}
+      docLink={isElasticOn ? 'https://ela.st/entity-centric-docs' : undefined}
+    />
+  );
+  const inventoryHeader =
+    isElasticOn && isTourActive && tourStep === 4 ? (
+      <EuiTourStep
+        step={4}
+        stepsTotal={tourStepCount}
+        isStepOpen
+        subtitle="New infrastructure inventory"
+        title="Save and share views"
+        content={
+          <p>
+            Capture your current filters, grouping, and layout as a saved view. Access it from the
+            left nav or share the link with your team.
+          </p>
+        }
+        onFinish={closeTour}
+        footerAction={
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty size="s" onClick={closeTour}>
+                Close tour
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButton size="s" onClick={advanceTour}>
+                Next
+              </EuiButton>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        }
+        anchorPosition="downRight"
+      >
+        <span
+          css={css`
+            display: block;
+            width: 32px;
+            height: 32px;
+          `}
+        />
+      </EuiTourStep>
+    ) : isElasticOn && isTourActive && tourStep === 5 ? (
+      <EuiTourStep
+        step={5}
+        stepsTotal={tourStepCount}
+        isStepOpen
+        subtitle="New infrastructure inventory"
+        title="Help us improve"
+        content={
+          <p>
+            Have feedback? Found something that could work better? Let us know — your input shapes
+            what comes next.
+            {scenarioVariation !== 'banner-user' ? (
+              <>
+                {' '}
+                You can switch back to the classic view anytime from{' '}
+                <strong>Advanced Settings &gt; Observability</strong>.
+              </>
+            ) : null}
+          </p>
+        }
+        onFinish={closeTour}
+        footerAction={
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty size="s" onClick={closeTour}>
+                Close tour
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButton size="s" onClick={closeTour}>
+                Done
+              </EuiButton>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        }
+        anchorPosition="downRight"
+      >
+        <span
+          css={css`
+            display: block;
+            width: 32px;
+            height: 32px;
+          `}
+        />
+      </EuiTourStep>
+    ) : null;
+
   return (
     <>
       <div css={inventoryPushShellCss} data-test-subj="entityCentricLabInventoryPushShell">
-        <StreamsAppPageTemplate.Header
-          pageTitle={
-            <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-              {headerIcon ? (
-                <EuiFlexItem grow={false}>
-                  <EuiIcon type={headerIcon} size="l" aria-hidden />
-                </EuiFlexItem>
-              ) : null}
-              <EuiFlexItem grow={false}>
-                {/*
-                Titles intentionally omit an entity count — the Inventory
-                tab label already renders "Inventory ({count})" for both
-                the per-category and cross-category pages, so duplicating
-                it in the page title just noise.
-              */}
-                {headerLabel
-                  ? headerLabel
-                  : isElasticOn
-                  ? i18n.translate('xpack.streams.entityCentricLab.entities.titleResources', {
-                      defaultMessage: 'All entities',
-                    })
-                  : i18n.translate('xpack.streams.entityCentricLab.entities.title', {
-                      defaultMessage: 'All entities',
-                    })}
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          }
-          tabs={
-            // Latest drops the Inventory/Monitoring tab strip entirely — the
-            // Monitoring assets surface is gone, so there's only the Inventory
-            // surface below and nothing to switch between. Every other mode keeps
-            // the two tabs unchanged.
-            isLatest
-              ? undefined
-              : [
-                  {
-                    label: i18n.translate(
-                      'xpack.streams.entityCentricLab.entities.tabs.inventory',
-                      {
-                        defaultMessage: 'Inventory ({count})',
-                        // Cross-category inventory covers the full dataset; per-
-                        // category inventory is scoped to the current category.
-                        // The button count reflects the same set the tab body
-                        // renders, so `scopedEntities` is the right source either
-                        // way.
-                        values: { count: scopedEntities.length.toLocaleString() },
-                      }
-                    ),
-                    isSelected: categoryTab === 'inventory',
-                    onClick: () => setCategoryTab('inventory'),
-                    'data-test-subj': 'entityCentricLabInventoryTab',
-                  },
-                  {
-                    label: i18n.translate(
-                      'xpack.streams.entityCentricLab.entities.tabs.monitoringAssets',
-                      {
-                        defaultMessage: 'Monitoring',
-                      }
-                    ),
-                    isSelected: categoryTab === 'monitoring',
-                    onClick: () => setCategoryTab('monitoring'),
-                    'data-test-subj': 'entityCentricLabMonitoringAssetsTab',
-                  },
-                ]
-          }
-          rightSideItems={
-            isInfraShortTerm
-              ? []
-              : [
-                  ...(isPhase1
-                    ? []
-                    : [
-                        <EuiButton
-                          key="manage"
-                          iconType="gear"
-                          size={isElasticOn ? 's' : 'm'}
-                          color={isElasticOn ? 'text' : 'primary'}
-                          onClick={() => {
-                            router.push('/manage-entity-types', { path: {}, query: {} });
-                          }}
-                          data-test-subj="entityCentricLabManageEntityTypesButton"
-                        >
-                          {i18n.translate('xpack.streams.entityCentricLab.entities.manageButton', {
-                            defaultMessage: 'Manage {thing} types',
-                            values: { thing: labThing(isElasticOn) },
-                          })}
-                        </EuiButton>,
-                      ]),
-                  ...(isElasticOn
-                    ? [
-                        <EuiTourStep
-                          key="save-view-tour"
-                          step={4}
-                          stepsTotal={tourStepCount}
-                          isStepOpen={isTourActive && tourStep === 4}
-                          subtitle="New infrastructure inventory"
-                          title="Save and share views"
-                          content={
-                            <p>
-                              Capture your current filters, grouping, and layout as a saved view.
-                              Access it from the left nav or share the link with your team.
-                            </p>
-                          }
-                          onFinish={closeTour}
-                          footerAction={
-                            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-                              <EuiFlexItem grow={false}>
-                                <EuiButtonEmpty size="s" onClick={closeTour}>
-                                  Close tour
-                                </EuiButtonEmpty>
-                              </EuiFlexItem>
-                              <EuiFlexItem grow={false}>
-                                <EuiButton size="s" onClick={advanceTour}>
-                                  Next
-                                </EuiButton>
-                              </EuiFlexItem>
-                            </EuiFlexGroup>
-                          }
-                          anchorPosition="downRight"
-                        >
-                          <SaveViewButton
-                            currentState={currentViewState}
-                            loadedView={loadedView}
-                            isModified={isLoadedViewModified}
-                            onUpdate={handleUpdateLoadedView}
-                            onSaveAsNew={handleSaveAsNewView}
-                            showMakeDefault
-                            isLoadedViewDefault={
-                              Boolean(loadedView) && savedViewsApi.defaultViewId === loadedView?.id
-                            }
-                            compact
-                            neutral
-                            disabled={isCategoryEmptyState}
-                          />
-                        </EuiTourStep>,
-                        <EuiTourStep
-                          key="more-actions-tour"
-                          step={5}
-                          stepsTotal={tourStepCount}
-                          isStepOpen={isTourActive && tourStep === 5}
-                          subtitle="New infrastructure inventory"
-                          title="Help us improve"
-                          content={
-                            <p>
-                              Have feedback? Found something that could work better? Let us know —
-                              your input shapes what comes next.
-                              {scenarioVariation !== 'banner-user' ? (
-                                <>
-                                  {' '}
-                                  You can switch back to the classic view anytime from{' '}
-                                  <strong>Advanced Settings &gt; Observability</strong>.
-                                </>
-                              ) : null}
-                            </p>
-                          }
-                          onFinish={closeTour}
-                          footerAction={
-                            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-                              <EuiFlexItem grow={false}>
-                                <EuiButtonEmpty size="s" onClick={closeTour}>
-                                  Close tour
-                                </EuiButtonEmpty>
-                              </EuiFlexItem>
-                              <EuiFlexItem grow={false}>
-                                <EuiButton size="s" onClick={closeTour}>
-                                  Done
-                                </EuiButton>
-                              </EuiFlexItem>
-                            </EuiFlexGroup>
-                          }
-                          anchorPosition="downRight"
-                        >
-                          <MoreActionsMenu
-                            onPlayTour={startScenarioTour}
-                            newExperienceEnabled={
-                              canRevertToClassicUx ? newInfraEnabled : undefined
-                            }
-                            onToggleNewExperience={
-                              canRevertToClassicUx ? handleToggleNewExperience : undefined
-                            }
-                          />
-                        </EuiTourStep>,
-                      ]
-                    : []),
-                ]
-          }
-        />
+        <div
+          css={css`
+            position: relative;
+          `}
+        >
+          {inventoryHeaderNode}
+          {inventoryHeader ? (
+            <div
+              css={css`
+                position: absolute;
+                top: 8px;
+                right: 12px;
+                z-index: 2;
+              `}
+            >
+              {inventoryHeader}
+            </div>
+          ) : null}
+        </div>
+        {isElasticOn ? (
+          <SaveViewButton
+            hideButton
+            openRequest={saveViewRequest}
+            currentState={currentViewState}
+            loadedView={loadedView}
+            isModified={isLoadedViewModified}
+            onUpdate={handleUpdateLoadedView}
+            onSaveAsNew={handleSaveAsNewView}
+            showMakeDefault
+            isLoadedViewDefault={
+              Boolean(loadedView) && savedViewsApi.defaultViewId === loadedView?.id
+            }
+            disabled={isCategoryEmptyState}
+          />
+        ) : null}
         <StreamsAppPageTemplate.Body css={inventoryPushActive ? inventoryPushBodyCss : undefined}>
           {dataset.totalBeforeTruncation && filteredEntities.length >= dataset.totalEntities ? (
             <>

@@ -272,7 +272,7 @@ export const SubsetEditorBody = ({ entityType, subset, onChange }: SubsetEditorB
         </EuiFlexGroup>
         <EuiSpacer size="s" />
         <EuiButtonEmpty
-          iconType="plusInCircle"
+          iconType="plusCircle"
           onClick={addCondition}
           data-test-subj="entityCentricLabEditFlyoutSubsetEditorAddCondition"
         >

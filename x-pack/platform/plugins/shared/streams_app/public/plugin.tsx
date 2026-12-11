@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AppMountParameters, AppUpdater } from '@kbn/core/public';
+import type { AppDeepLinkLocations, AppMountParameters, AppUpdater } from '@kbn/core/public';
 import {
   APP_WRAPPER_CLASS,
   DEFAULT_APP_CATEGORIES,
@@ -48,6 +48,11 @@ const StreamsApplication = dynamic(() =>
 
 const toPascalCase = (value: string): string => value.charAt(0).toUpperCase() + value.slice(1);
 
+// Chrome removes a solution-nav node whose deep link omits `projectSideNav`,
+// even when the Observability tree references it. The lab links stay out of
+// classic nav and global search; they only render where that tree places them.
+const labNavVisibleIn: AppDeepLinkLocations[] = ['projectSideNav'];
+
 /**
  * Deep links for the nested Cloud hierarchy, derived from the
  * {@link CLOUD_PROVIDERS} taxonomy so provider/service additions only
@@ -63,13 +68,13 @@ const cloudEntityDeepLinks = CLOUD_PROVIDERS.flatMap((provider) => {
       id: providerId,
       title: provider.label,
       path: `/entities/cloud/${provider.id}`,
-      visibleIn: [] as [],
+      visibleIn: labNavVisibleIn,
     },
     ...provider.services.map((service) => ({
       id: `${providerId}${toPascalCase(service.id)}`,
       title: service.label,
       path: `/entities/cloud/${provider.id}/${service.id}`,
-      visibleIn: [] as [],
+      visibleIn: labNavVisibleIn,
     })),
   ];
 });
@@ -84,7 +89,7 @@ const integrationDeepLinks = INSTALLED_INTEGRATIONS.map((integration) => ({
   id: getIntegrationDeepLinkId(integration.id),
   title: integration.name,
   path: `/integrations/${integration.id}`,
-  visibleIn: [] as [],
+  visibleIn: labNavVisibleIn,
 }));
 
 export const renderApp = ({
@@ -161,10 +166,8 @@ export class StreamsAppPlugin implements Plugin<
             defaultMessage: 'Manage entity types',
           }),
           path: '/manage-entity-types',
-          // Hidden from the global side nav / search by default; the
-          // Observability solution nav tree explicitly references it when the
-          // entity-centric lab is enabled.
-          visibleIn: [],
+          // Shown only where the Observability solution nav references it.
+          visibleIn: labNavVisibleIn,
         },
         {
           id: 'significantEvents',
@@ -172,7 +175,7 @@ export class StreamsAppPlugin implements Plugin<
             defaultMessage: 'Significant events',
           }),
           path: '/significant-events',
-          visibleIn: [],
+          visibleIn: labNavVisibleIn,
         },
         {
           id: 'entities',
@@ -180,7 +183,7 @@ export class StreamsAppPlugin implements Plugin<
             defaultMessage: 'Entities',
           }),
           path: '/entities',
-          visibleIn: [],
+          visibleIn: labNavVisibleIn,
         },
         {
           id: 'entitiesAll',
@@ -188,7 +191,7 @@ export class StreamsAppPlugin implements Plugin<
             defaultMessage: 'All entities',
           }),
           path: '/entities',
-          visibleIn: [],
+          visibleIn: labNavVisibleIn,
         },
         {
           id: 'entitiesHosts',
@@ -196,7 +199,7 @@ export class StreamsAppPlugin implements Plugin<
             defaultMessage: 'Hosts',
           }),
           path: '/entities/hosts',
-          visibleIn: [],
+          visibleIn: labNavVisibleIn,
         },
         {
           id: 'entitiesKubernetes',
@@ -204,7 +207,7 @@ export class StreamsAppPlugin implements Plugin<
             defaultMessage: 'Kubernetes',
           }),
           path: '/entities/kubernetes',
-          visibleIn: [],
+          visibleIn: labNavVisibleIn,
         },
         {
           id: 'entitiesDatabases',
@@ -212,7 +215,7 @@ export class StreamsAppPlugin implements Plugin<
             defaultMessage: 'Databases',
           }),
           path: '/entities/databases',
-          visibleIn: [],
+          visibleIn: labNavVisibleIn,
         },
         {
           id: 'entitiesServices',
@@ -220,7 +223,7 @@ export class StreamsAppPlugin implements Plugin<
             defaultMessage: 'APM Services',
           }),
           path: '/entities/services',
-          visibleIn: [],
+          visibleIn: labNavVisibleIn,
         },
         {
           id: 'entitiesFunctions',
@@ -228,7 +231,7 @@ export class StreamsAppPlugin implements Plugin<
             defaultMessage: 'Functions',
           }),
           path: '/entities/functions',
-          visibleIn: [],
+          visibleIn: labNavVisibleIn,
         },
         {
           id: 'entitiesStorage',
@@ -236,7 +239,7 @@ export class StreamsAppPlugin implements Plugin<
             defaultMessage: 'Storage',
           }),
           path: '/entities/storage',
-          visibleIn: [],
+          visibleIn: labNavVisibleIn,
         },
         // Cloud deep links kept for backward-compat with bookmarks /
         // saved views; the "Cloud" category is no longer surfaced in
@@ -248,7 +251,7 @@ export class StreamsAppPlugin implements Plugin<
             defaultMessage: 'Cloud',
           }),
           path: '/entities/cloud',
-          visibleIn: [],
+          visibleIn: labNavVisibleIn,
         },
         ...cloudEntityDeepLinks,
         {
@@ -257,7 +260,7 @@ export class StreamsAppPlugin implements Plugin<
             defaultMessage: 'Networking',
           }),
           path: '/entities/networking',
-          visibleIn: [],
+          visibleIn: labNavVisibleIn,
         },
         {
           id: 'entitiesMiddlewares',
@@ -265,7 +268,7 @@ export class StreamsAppPlugin implements Plugin<
             defaultMessage: 'Messaging',
           }),
           path: '/entities/middlewares',
-          visibleIn: [],
+          visibleIn: labNavVisibleIn,
         },
         {
           id: 'entitiesLlms',
@@ -273,7 +276,7 @@ export class StreamsAppPlugin implements Plugin<
             defaultMessage: 'AI/ML',
           }),
           path: '/entities/llms',
-          visibleIn: [],
+          visibleIn: labNavVisibleIn,
         },
         {
           // Catch-all bucket for entity types whose `category` field
@@ -285,7 +288,7 @@ export class StreamsAppPlugin implements Plugin<
             defaultMessage: 'Other',
           }),
           path: '/entities/other',
-          visibleIn: [],
+          visibleIn: labNavVisibleIn,
         },
         {
           // Super-short-term lab: integrations content hub (starred Overview).
@@ -296,7 +299,7 @@ export class StreamsAppPlugin implements Plugin<
             defaultMessage: 'Integrations',
           }),
           path: '/integrations',
-          visibleIn: [],
+          visibleIn: labNavVisibleIn,
         },
         ...integrationDeepLinks,
       ],

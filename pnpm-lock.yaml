@@ -2117,6 +2117,9 @@ importers:
       '@kbn/entity-access-control-ui':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-entity-access-control-ui
+      '@kbn/entity-centric-lab-flyout':
+        specifier: workspace:*
+        version: link:src/platform/packages/shared/kbn-entity-centric-lab-flyout
       '@kbn/entity-inventory-app-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/observability/plugins/entity_inventory_app
@@ -8257,6 +8260,8 @@ importers:
   src/platform/packages/shared/kbn-entity-access-control: {}
 
   src/platform/packages/shared/kbn-entity-access-control-ui: {}
+
+  src/platform/packages/shared/kbn-entity-centric-lab-flyout: {}
 
   src/platform/packages/shared/kbn-es: {}
 

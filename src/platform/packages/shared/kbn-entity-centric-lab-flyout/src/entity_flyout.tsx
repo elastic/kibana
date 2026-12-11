@@ -379,13 +379,13 @@ const KIND_CATEGORY_ICON: Record<EntityKind, string> = {
   service: 'apmApp',
   database: 'database',
   cloud: 'cloud',
-  middleware: 'logstashIf',
+  middleware: 'queue',
   llm: 'sparkles',
 };
 
 /**
  * Resolve the flyout header icon from the entity type string. Cloud entities
- * map to their functional category (Functions → `function`, Storage →
+ * map to their functional category (Functions → `tokenFunction`, Storage →
  * `folderOpen`, Networking → `globe`) instead of the generic cloud icon.
  */
 const resolveEntityIcon = (
@@ -398,7 +398,7 @@ const resolveEntityIcon = (
   if (kind === 'cloud' && entityType) {
     const t = entityType.toLowerCase();
     if (t.includes('lambda') || t.includes('function') || t.includes('cloud function'))
-      return 'function';
+      return 'tokenFunction';
     if (t.includes('s3') || t.includes('blob') || t.includes('storage') || t.includes('bucket'))
       return 'folderOpen';
     if (
@@ -1337,7 +1337,7 @@ export const EntityFlyout = ({
             <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false} css={css`margin-bottom: -4px;`}>
               <EuiFlexItem grow={false}>
                 <EuiButtonEmpty
-                  iconType="editorUndo"
+                  iconType="undo"
                   size="xs"
                   flush="left"
                   color="text"
@@ -1373,7 +1373,7 @@ export const EntityFlyout = ({
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiButtonEmpty
-                  iconType="popout"
+                  iconType="external"
                   size="xs"
                   href={dashboardPreview.href}
                   target="_blank"
@@ -1594,7 +1594,7 @@ export const EntityFlyout = ({
           {agentBuilder?.openChat ? (
             <EuiFlexItem grow={false}>
               <EuiButtonEmpty
-                iconType="productRobot"
+                iconType="addToChat"
                 data-test-subj="entityCentricLabFlyoutAddToChat"
                 onClick={handleAddToChat}
               >
@@ -1609,7 +1609,7 @@ export const EntityFlyout = ({
               button={
                 <EuiButton
                   fill
-                  iconType="arrowDown"
+                  iconType="chevronSingleDown"
                   iconSide="right"
                   data-test-subj="entityCentricLabFlyoutTakeAction"
                   onClick={() => setIsActionMenuOpen((open) => !open)}
@@ -1687,7 +1687,7 @@ const TabContent = ({
   // copy and i18n key.
   const placeholder = (
     <EuiEmptyPrompt
-      iconType="documentEdit"
+      iconType="document"
       title={<h2>{activeTabLabel}</h2>}
       body={
         <EuiText size="s" color="subdued">

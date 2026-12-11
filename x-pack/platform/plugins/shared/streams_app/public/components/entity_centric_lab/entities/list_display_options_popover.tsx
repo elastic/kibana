@@ -24,21 +24,21 @@ const DENSITY_OPTIONS = [
     label: i18n.translate('xpack.streams.entityCentricLab.entities.listDensity.compact', {
       defaultMessage: 'Compact',
     }),
-    iconType: 'tableDensityCompact',
+    iconType: 'tableDensityHigh',
   },
   {
     id: 'normal' as const,
     label: i18n.translate('xpack.streams.entityCentricLab.entities.listDensity.normal', {
       defaultMessage: 'Normal',
     }),
-    iconType: 'tableDensityNormal',
+    iconType: 'table',
   },
   {
     id: 'expanded' as const,
     label: i18n.translate('xpack.streams.entityCentricLab.entities.listDensity.expanded', {
       defaultMessage: 'Expanded',
     }),
-    iconType: 'tableDensityExpanded',
+    iconType: 'tableDensityLow',
   },
 ];
 

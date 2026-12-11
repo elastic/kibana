@@ -403,7 +403,7 @@ const ActiveAlertsSection = ({
       extraAction={
         <EuiButtonEmpty
           size="xs"
-          iconType="popout"
+          iconType="external"
           href={prependBasePath('/app/observability/alerts')}
           data-test-subj="entityCentricLabCategoryOverviewAlertsOpen"
         >
@@ -420,7 +420,7 @@ const ActiveAlertsSection = ({
         // visually consistent across the three empty states in the
         // overview.
         <EuiEmptyPrompt
-          iconType="checkInCircleFilled"
+          iconType="checkCircleFill"
           iconColor="success"
           titleSize="xxs"
           title={
@@ -588,7 +588,7 @@ const BreachingSlosSection = ({
       extraAction={
         <EuiButtonEmpty
           size="xs"
-          iconType="popout"
+          iconType="external"
           href={prependBasePath('/app/slo')}
           data-test-subj="entityCentricLabCategoryOverviewSlosOpen"
         >
@@ -604,7 +604,7 @@ const BreachingSlosSection = ({
         // (Alerts, SLOs, Recommended) on the same green filled check so
         // they don't read as three different levels of "OK".
         <EuiEmptyPrompt
-          iconType="checkInCircleFilled"
+          iconType="checkCircleFill"
           iconColor="success"
           titleSize="xxs"
           title={
@@ -747,7 +747,7 @@ const DataStreamsSection = ({
       extraAction={
         <EuiButtonEmpty
           size="xs"
-          iconType="popout"
+          iconType="external"
           href={prependBasePath('/app/management/data/data_quality')}
           data-test-subj="entityCentricLabCategoryOverviewStreamsOpen"
         >
@@ -893,7 +893,7 @@ const RecommendedAssetsSection = ({
     <EuiSpacer size="s" />
     {assets.length === 0 ? (
       <EuiEmptyPrompt
-        iconType="checkInCircleFilled"
+        iconType="checkCircleFill"
         iconColor="success"
         titleSize="xxs"
         title={
@@ -928,7 +928,7 @@ const RecommendedAssetsSection = ({
               footer={
                 <EuiButton
                   size="s"
-                  iconType="plusInCircle"
+                  iconType="plusCircle"
                   data-test-subj={`entityCentricLabMonitoringAssetsInstall-${asset.id}`}
                 >
                   {i18n.translate(

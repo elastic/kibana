@@ -73,7 +73,7 @@ export const ProfilingTab = () => (
         </EuiFlexGroup>
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <EuiIcon type="node" size="xxl" color="subdued" />
+        <EuiIcon type="searchProfilerApp" size="xxl" color="subdued" />
       </EuiFlexItem>
     </EuiFlexGroup>
   </EuiPanel>

@@ -73,7 +73,7 @@ const TYPE_LOGOS: Readonly<Record<string, EntityTypeIcon>> = {
   // No product mark ships in EUI for these types. Closest glyphs so every
   // type still has an icon in the list, the hex map, and the flyout.
   vault: 'lock',
-  jenkins: 'console',
+  jenkins: 'consoleApp',
   'custom worker': 'wrench',
 };
 

@@ -18,10 +18,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useHistory } from 'react-router-dom';
 import {
   EuiBadge,
-  EuiButton,
   EuiButtonEmpty,
   EuiButtonIcon,
-  EuiContextMenu,
   EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
@@ -29,10 +27,7 @@ import {
   EuiFlyoutBody,
   EuiFlyoutHeader,
   EuiHorizontalRule,
-  EuiIcon,
-  EuiNotificationBadge,
   EuiPanel,
-  EuiPopover,
   EuiSpacer,
   EuiSuperDatePicker,
   EuiText,
@@ -79,7 +74,8 @@ import {
 } from '@kbn/entity-centric-lab-flyout';
 import { StreamsFlyoutChartPanel } from './flyout_chart_panel';
 
-import { StreamsAppPageTemplate } from '../../streams_app_page_template';
+import type { AppHeaderBadge, AppHeaderMenu, AppHeaderTab } from '@kbn/app-header';
+import { StreamsAppHeader, StreamsAppPageTemplate } from '../../streams_app_page_template';
 import { useStreamsAppParams } from '../../../hooks/use_streams_app_params';
 import { useStreamsAppRouter } from '../../../hooks/use_streams_app_router';
 import { useKibana } from '../../../hooks/use_kibana';
@@ -108,7 +104,6 @@ import { buildFakeEntities, getCategoryDescriptor } from './fake_entities';
 import { inventoryHeaderBadges } from './cloud_providers';
 import { entityTypeLogo } from './entity_type_logo';
 import { entityAlertBadgePresentation, entityInMaintenanceCount } from './entity_alert_badge';
-import { AlertStatusBadge } from './alert_status_badge';
 import { VariationProvider, useVariation } from './variation_context';
 import { VariationSwitcher } from './variation_switcher';
 import type { DataVariation } from './variation_registry';
@@ -179,7 +174,18 @@ const isBuiltInTabId = (id: string): id is BuiltInTabId =>
 const FULL_TAB_IDS: readonly string[] = [...BUILT_IN_TAB_IDS];
 
 /** Matches the flyout: show up to 4 badges inline, collapse the rest into "+N". */
-const VISIBLE_TAG_COUNT_PHASE1 = 4;
+const APP_HEADER_BADGE_COLORS = new Set([
+  'hollow',
+  'default',
+  'primary',
+  'success',
+  'warning',
+  'danger',
+  'accent',
+]);
+
+const toAppHeaderBadgeColor = (color: string): AppHeaderBadge['color'] =>
+  APP_HEADER_BADGE_COLORS.has(color) ? (color as AppHeaderBadge['color']) : 'default';
 const PREFERRED_TAB_KEY = 'entityCentricLab_activeTab';
 
 // ---------------------------------------------------------------------------
@@ -226,7 +232,7 @@ const PageTabContent = ({
 
   const placeholder = (
     <EuiEmptyPrompt
-      iconType="documentEdit"
+      iconType="document"
       title={<h2>{activeTabLabel}</h2>}
       body={
         <EuiText size="s" color="subdued">
@@ -496,13 +502,23 @@ const EntityDetailPageInner = () => {
     return [sourceTags[healthIndex], ...rest];
   }, [overview.tags, isPhase1, entity, headerBadgeLabels]);
 
-  const visibleTagCount = isPhase1 ? VISIBLE_TAG_COUNT_PHASE1 : orderedTags.length;
-  const visibleTags = orderedTags.slice(0, visibleTagCount);
-  const overflowTags = orderedTags.slice(visibleTagCount);
-  const overflowCount = overflowTags.length;
-  const [isOverflowPopoverOpen, setIsOverflowPopoverOpen] = useState(false);
-
   const podPhaseBadge = useMemo(() => podPhaseBadgeForEntity(entity), [entity]);
+
+  const headerBadges = useMemo<AppHeaderBadge[]>(() => {
+    const badges = orderedTags.map((tag) => ({
+      label: tag.label,
+      color: toAppHeaderBadgeColor(tag.color),
+      ...('tooltip' in tag && tag.tooltip ? { tooltip: tag.tooltip } : {}),
+    }));
+    if (podPhaseBadge) {
+      badges.push({
+        label: podPhaseBadge.label,
+        color: toAppHeaderBadgeColor(podPhaseBadge.color),
+        'data-test-subj': 'entityDetailPagePodPhaseBadge',
+      });
+    }
+    return badges;
+  }, [orderedTags, podPhaseBadge]);
 
   // Tab template override (wizard customisations)
   const entityTypeId = useMemo(
@@ -685,6 +701,22 @@ const EntityDetailPageInner = () => {
       syncDetailTabParam(tab);
     },
     [rememberTab, syncDetailTabParam]
+  );
+
+  const detailTabs = useMemo<AppHeaderTab[]>(
+    () =>
+      visibleTabs.map((tab) => ({
+        id: tab.id,
+        label: tab.label,
+        isSelected: tab.id === activeTab,
+        onClick: () => {
+          selectDetailTab(tab.id);
+          setDashboardPreview(null);
+        },
+        'data-test-subj': `entityDetailPageTab-${tab.id}`,
+        ...(tab.appendBadge !== undefined ? { badge: tab.appendBadge } : {}),
+      })),
+    [activeTab, selectDetailTab, visibleTabs]
   );
 
   // Ensure a shared/opened detail URL always carries `tab` once we know it.
@@ -944,6 +976,34 @@ const EntityDetailPageInner = () => {
     history.push({ pathname: basePath, search: `?${params.toString()}` });
   }, [entity, entityName, detailVariation, history, activeTab, rememberTab]);
 
+  const detailBack = useMemo(() => {
+    const label = entity?.category
+      ? getCategoryDescriptor(entity.category)?.label ??
+        i18n.translate('xpack.streams.entityCentricLab.entities.title', {
+          defaultMessage: 'All entities',
+        })
+      : i18n.translate('xpack.streams.entityCentricLab.entities.title', {
+          defaultMessage: 'All entities',
+        });
+    const path = entity?.category
+      ? router.link('/entities/{category}', { path: { category: entity.category } })
+      : router.link('/entities', { path: {}, query: {} });
+    const params = new URLSearchParams();
+    params.set('entity', entityName);
+    params.set('tab', activeTab);
+    return {
+      href: `${path}?${params.toString()}`,
+      label,
+      onClick: (event: React.MouseEvent) => {
+        rememberTab(activeTab);
+        if (detailVariation === 'flyoutExpandable' && cameFromApp.current) {
+          event.preventDefault();
+          history.goBack();
+        }
+      },
+    };
+  }, [activeTab, detailVariation, entity, entityName, history, rememberTab, router]);
+
   // "Add to filter" — stashes the entity's K8s context in sessionStorage
   // and navigates back to the inventory so the main page can apply filters.
   const isK8sEntity = entity?.category === 'kubernetes';
@@ -980,13 +1040,8 @@ const EntityDetailPageInner = () => {
     });
   }, [entity, router]);
 
-  // "Take action" popover (mirrors flyout footer)
-  const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
-  const closeActionMenu = useCallback(() => setIsActionMenuOpen(false), []);
-
   const handleActionClick = useCallback(
     (actionLabel: string) => {
-      closeActionMenu();
       notifications.toasts.addSuccess({
         title: i18n.translate('xpack.streams.entityCentricLab.detailPage.actionToast', {
           defaultMessage: '{actionLabel} — coming soon',
@@ -994,7 +1049,7 @@ const EntityDetailPageInner = () => {
         }),
       });
     },
-    [closeActionMenu, notifications]
+    [notifications]
   );
 
   // Manage entity type — moved before actionPanels to avoid TDZ.
@@ -1012,126 +1067,6 @@ const EntityDetailPageInner = () => {
     }
   }, [entityType, router]);
 
-  const actionPanels = useMemo(() => {
-    const items: Array<{ name?: string; icon?: string; onClick?: () => void; isSeparator?: boolean; key?: string }> = [
-      {
-        name: i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.viewInApm', {
-          defaultMessage: 'View in APM',
-        }),
-        icon: 'apmApp',
-        onClick: () =>
-          handleActionClick(
-            i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.viewInApm', {
-              defaultMessage: 'View in APM',
-            })
-          ),
-      },
-      {
-        name: i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.viewMetrics', {
-          defaultMessage: 'View metrics in Discover',
-        }),
-        icon: 'discoverApp',
-        onClick: () =>
-          handleActionClick(
-            i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.viewMetrics', {
-              defaultMessage: 'View metrics in Discover',
-            })
-          ),
-      },
-      {
-        name: i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.viewLogs', {
-          defaultMessage: 'View logs in Discover',
-        }),
-        icon: 'discoverApp',
-        onClick: () =>
-          handleActionClick(
-            i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.viewLogs', {
-              defaultMessage: 'View logs in Discover',
-            })
-          ),
-      },
-      {
-        name: i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.viewTraces', {
-          defaultMessage: 'View traces in Discover',
-        }),
-        icon: 'discoverApp',
-        onClick: () =>
-          handleActionClick(
-            i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.viewTraces', {
-              defaultMessage: 'View traces in Discover',
-            })
-          ),
-      },
-      {
-        name: i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.viewInIntegrations', {
-          defaultMessage: 'View in Integrations',
-        }),
-        icon: 'package',
-        onClick: () =>
-          handleActionClick(
-            i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.viewInIntegrations', {
-              defaultMessage: 'View in Integrations',
-            })
-          ),
-      },
-      { isSeparator: true, key: 'sep-manage' },
-    ];
-
-    if (isK8sEntity) {
-      items.push({
-        name: i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.addToFilter', {
-          defaultMessage: 'Add to filter',
-        }),
-        icon: 'filter',
-        onClick: () => {
-          closeActionMenu();
-          handleAddToFilter();
-        },
-      });
-    }
-
-    items.push(
-      {
-        name: i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.addToCase', {
-          defaultMessage: 'Add to case',
-        }),
-        icon: 'casesApp',
-        onClick: () =>
-          handleActionClick(
-            i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.addToCase', {
-              defaultMessage: 'Add to case',
-            })
-          ),
-      },
-      {
-        name: i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.createAlertRule', {
-          defaultMessage: 'Create alert rule',
-        }),
-        icon: 'bell',
-        onClick: () =>
-          handleActionClick(
-            i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.createAlertRule', {
-              defaultMessage: 'Create alert rule',
-            })
-          ),
-      },
-      {
-        name: i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.createSlo', {
-          defaultMessage: 'Create SLO',
-        }),
-        icon: 'visGauge',
-        onClick: () =>
-          handleActionClick(
-            i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.createSlo', {
-              defaultMessage: 'Create SLO',
-            })
-          ),
-      },
-    );
-
-    return [{ id: 0, items }];
-  }, [handleActionClick, isK8sEntity, handleAddToFilter, closeActionMenu]);
-
   const handleAddToChat = useCallback(() => {
     if (!agentBuilder?.openChat) return;
     agentBuilder.openChat({
@@ -1144,29 +1079,130 @@ const EntityDetailPageInner = () => {
     });
   }, [agentBuilder, entityName]);
 
+  const detailMenu = useMemo<AppHeaderMenu>(() => {
+    const viewInApm = i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.viewInApm', {
+      defaultMessage: 'View in APM',
+    });
+    const viewMetrics = i18n.translate(
+      'xpack.streams.entityCentricLab.detailPage.actions.viewMetrics',
+      { defaultMessage: 'View metrics in Discover' }
+    );
+    const viewLogs = i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.viewLogs', {
+      defaultMessage: 'View logs in Discover',
+    });
+    const viewTraces = i18n.translate(
+      'xpack.streams.entityCentricLab.detailPage.actions.viewTraces',
+      { defaultMessage: 'View traces in Discover' }
+    );
+    const viewInIntegrations = i18n.translate(
+      'xpack.streams.entityCentricLab.detailPage.actions.viewInIntegrations',
+      { defaultMessage: 'View in Integrations' }
+    );
+    const addToFilter = i18n.translate(
+      'xpack.streams.entityCentricLab.detailPage.actions.addToFilter',
+      { defaultMessage: 'Add to filter' }
+    );
+    const addToCase = i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.addToCase', {
+      defaultMessage: 'Add to case',
+    });
+    const createAlertRule = i18n.translate(
+      'xpack.streams.entityCentricLab.detailPage.actions.createAlertRule',
+      { defaultMessage: 'Create alert rule' }
+    );
+    const createSlo = i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.createSlo', {
+      defaultMessage: 'Create SLO',
+    });
+    const takeActionItems: NonNullable<
+      NonNullable<AppHeaderMenu['primaryActionItem']>['items']
+    > = [
+      { id: 'viewInApm', label: viewInApm, iconType: 'apmApp', run: () => handleActionClick(viewInApm) },
+      {
+        id: 'viewMetrics',
+        label: viewMetrics,
+        iconType: 'discoverApp',
+        run: () => handleActionClick(viewMetrics),
+      },
+      { id: 'viewLogs', label: viewLogs, iconType: 'discoverApp', run: () => handleActionClick(viewLogs) },
+      {
+        id: 'viewTraces',
+        label: viewTraces,
+        iconType: 'discoverApp',
+        run: () => handleActionClick(viewTraces),
+      },
+      {
+        id: 'viewInIntegrations',
+        label: viewInIntegrations,
+        iconType: 'package',
+        run: () => handleActionClick(viewInIntegrations),
+      },
+    ];
+    if (isK8sEntity) {
+      takeActionItems.push({
+        id: 'addToFilter',
+        label: addToFilter,
+        iconType: 'filter',
+        separator: 'above',
+        run: () => handleAddToFilter(),
+      });
+    }
+    takeActionItems.push(
+      {
+        id: 'addToCase',
+        label: addToCase,
+        iconType: 'casesApp',
+        ...(isK8sEntity ? {} : { separator: 'above' as const }),
+        run: () => handleActionClick(addToCase),
+      },
+      {
+        id: 'createAlertRule',
+        label: createAlertRule,
+        iconType: 'bell',
+        run: () => handleActionClick(createAlertRule),
+      },
+      {
+        id: 'createSlo',
+        label: createSlo,
+        iconType: 'visGauge',
+        run: () => handleActionClick(createSlo),
+      }
+    );
+    const addToChatLabel = i18n.translate('xpack.streams.entityCentricLab.detailPage.addToChat', {
+      defaultMessage: 'Add to chat',
+    });
+    return {
+      ...(agentBuilder?.openChat
+        ? {
+            items: [
+              {
+                id: 'addToChat',
+                label: addToChatLabel,
+                iconType: 'addToChat' as const,
+                run: () => handleAddToChat(),
+                testId: 'entityDetailPageAddToChat',
+              },
+            ],
+          }
+        : {}),
+      primaryActionItem: {
+        id: 'takeAction',
+        label: i18n.translate('xpack.streams.entityCentricLab.detailPage.takeAction', {
+          defaultMessage: 'Take action',
+        }),
+        iconType: 'wrench',
+        testId: 'entityDetailPageTakeAction',
+        popoverTestId: 'entityDetailPageTakeActionMenu',
+        items: takeActionItems,
+      },
+    };
+  }, [agentBuilder?.openChat, handleActionClick, handleAddToChat, handleAddToFilter, isK8sEntity]);
+
+
   // Manage entity type
   // Unknown entity
   if (!entity) {
     return (
       <StreamsAppPageTemplate>
-        <StreamsAppPageTemplate.Header
-          pageTitle={
-            <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiButtonIcon
-                  iconType="arrowLeft"
-                  aria-label="Back to inventory"
-                  color="text"
-                  display="empty"
-                  size="s"
-                  onClick={handleBack}
-                  data-test-subj="entityDetailBackButton"
-                />
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>{entityName}</EuiFlexItem>
-            </EuiFlexGroup>
-          }
-        />
+        <StreamsAppHeader title={entityName} back={detailBack} />
         <StreamsAppPageTemplate.Body>
           <EuiEmptyPrompt
             iconType="alert"
@@ -1193,7 +1229,7 @@ const EntityDetailPageInner = () => {
               </EuiText>
             }
             actions={
-              <EuiButtonEmpty iconType="arrowLeft" onClick={handleBack}>
+              <EuiButtonEmpty iconType="sortLeft" onClick={handleBack}>
                 {i18n.translate(
                   'xpack.streams.entityCentricLab.detailPage.unknownEntity.backButton',
                   { defaultMessage: 'Back to inventory' }
@@ -1210,165 +1246,13 @@ const EntityDetailPageInner = () => {
     <EntityFlyoutServicesProvider services={flyoutServices}>
       <div css={detailPushShellCss} data-test-subj="entityCentricLabDetailPushShell">
       <StreamsAppPageTemplate>
-        <StreamsAppPageTemplate.Header
-          pageTitle={
-            <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiButtonIcon
-                  iconType="arrowLeft"
-                  aria-label="Back to inventory"
-                  color="text"
-                  display="empty"
-                  size="xs"
-                  onClick={handleBack}
-                  data-test-subj="entityDetailBackButton"
-                />
-              </EuiFlexItem>
-              {entity?.category ? (
-                <EuiFlexItem grow={false}>
-                  <EuiIcon
-                    type={
-                      entityTypeLogo(entity.type) ??
-                      getCategoryDescriptor(entity.category)?.icon ??
-                      'package'
-                    }
-                    size="l"
-                  />
-                </EuiFlexItem>
-              ) : null}
-              <EuiFlexItem grow={false}>{displayName}</EuiFlexItem>
-            </EuiFlexGroup>
-          }
-          rightSideItems={[
-            <EuiPopover
-              key="actions"
-              button={
-                <EuiButton
-                  fill
-                  iconType="arrowDown"
-                  iconSide="right"
-                  data-test-subj="entityDetailPageTakeAction"
-                  onClick={() => setIsActionMenuOpen((open) => !open)}
-                >
-                  {i18n.translate('xpack.streams.entityCentricLab.detailPage.takeAction', {
-                    defaultMessage: 'Take action',
-                  })}
-                </EuiButton>
-              }
-              isOpen={isActionMenuOpen}
-              closePopover={closeActionMenu}
-              panelPaddingSize="none"
-              anchorPosition="downRight"
-            >
-              <EuiContextMenu initialPanelId={0} panels={actionPanels} size="s" />
-            </EuiPopover>,
-            ...(agentBuilder?.openChat
-              ? [
-                  <EuiButtonEmpty
-                    key="add-to-chat"
-                    iconType="productRobot"
-                    data-test-subj="entityDetailPageAddToChat"
-                    onClick={handleAddToChat}
-                  >
-                    {i18n.translate('xpack.streams.entityCentricLab.detailPage.addToChat', {
-                      defaultMessage: 'Add to chat',
-                    })}
-                  </EuiButtonEmpty>,
-                ]
-              : []),
-          ]}
-          tabs={visibleTabs.map((tab) => ({
-            label: tab.label,
-            isSelected: tab.id === activeTab,
-            onClick: () => {
-              selectDetailTab(tab.id);
-              setDashboardPreview(null);
-            },
-            'data-test-subj': `entityDetailPageTab-${tab.id}`,
-            append:
-              tab.appendBadge !== undefined ? (
-                <EuiNotificationBadge color="accent" size="s">
-                  {tab.appendBadge}
-                </EuiNotificationBadge>
-              ) : undefined,
-          }))}
-        >
-          <EuiFlexGroup alignItems="center" gutterSize="s" wrap responsive={false}>
-            {visibleTags.map((tag) => (
-              <EuiFlexItem grow={false} key={tag.label}>
-                {'tooltip' in tag && tag.tooltip ? (
-                  <AlertStatusBadge
-                    color={tag.color}
-                    label={tag.label}
-                    tooltip={tag.tooltip}
-                    showMaintenanceIcon={'showMaintenanceIcon' in tag && tag.showMaintenanceIcon}
-                  />
-                ) : (
-                  <EuiBadge color={tag.color}>{tag.label}</EuiBadge>
-                )}
-              </EuiFlexItem>
-            ))}
-            {podPhaseBadge ? (
-              <EuiFlexItem grow={false}>
-                <EuiBadge color={podPhaseBadge.color} data-test-subj="entityDetailPagePodPhaseBadge">
-                  {podPhaseBadge.label}
-                </EuiBadge>
-              </EuiFlexItem>
-            ) : null}
-            {overflowCount > 0 ? (
-              <EuiFlexItem grow={false}>
-                <EuiPopover
-                  button={
-                    <EuiBadge
-                      color="hollow"
-                      onClick={() => setIsOverflowPopoverOpen((prev) => !prev)}
-                      onClickAriaLabel={i18n.translate(
-                        'xpack.streams.entityCentricLab.detailPage.showMoreTags',
-                        {
-                          defaultMessage: 'Show {count} more tags',
-                          values: { count: overflowCount },
-                        }
-                      )}
-                      data-test-subj="entityDetailPageShowMoreTags"
-                    >
-                      {`+${overflowCount}`}
-                    </EuiBadge>
-                  }
-                  isOpen={isOverflowPopoverOpen}
-                  closePopover={() => setIsOverflowPopoverOpen(false)}
-                  panelPaddingSize="s"
-                  anchorPosition="downLeft"
-                >
-                  <EuiFlexGroup
-                    gutterSize="xs"
-                    wrap
-                    responsive={false}
-                    css={css`
-                      max-width: 300px;
-                    `}
-                  >
-                    {overflowTags.map((tag) => (
-                      <EuiFlexItem grow={false} key={tag.label}>
-                        {'tooltip' in tag && tag.tooltip ? (
-                          <AlertStatusBadge
-                            color={tag.color}
-                            label={tag.label}
-                            tooltip={tag.tooltip}
-                            showMaintenanceIcon={
-                              'showMaintenanceIcon' in tag && tag.showMaintenanceIcon
-                            }
-                          />
-                        ) : (
-                          <EuiBadge color={tag.color}>{tag.label}</EuiBadge>
-                        )}
-                      </EuiFlexItem>
-                    ))}
-                  </EuiFlexGroup>
-                </EuiPopover>
-              </EuiFlexItem>
-            ) : null}
-          </EuiFlexGroup>
-        </StreamsAppPageTemplate.Header>
+        <StreamsAppHeader
+          title={displayName}
+          back={detailBack}
+          badges={headerBadges}
+          tabs={detailTabs}
+          menu={detailMenu}
+        />
         <StreamsAppPageTemplate.Body css={detailPushActive ? inventoryPushBodyCss : undefined}>
           <EuiPanel hasBorder={false} hasShadow={false} paddingSize="none">
             {activeTab === 'dashboards' &&
@@ -1467,7 +1351,7 @@ const EntityDetailPageInner = () => {
             <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false} css={css`margin-bottom: -4px;`}>
               <EuiFlexItem grow={false}>
                 <EuiButtonEmpty
-                  iconType="editorUndo"
+                  iconType="undo"
                   size="xs"
                   flush="left"
                   color="text"
@@ -1503,7 +1387,7 @@ const EntityDetailPageInner = () => {
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiButtonEmpty
-                  iconType="popout"
+                  iconType="external"
                   size="xs"
                   href={dashboardPreview.href}
                   target="_blank"

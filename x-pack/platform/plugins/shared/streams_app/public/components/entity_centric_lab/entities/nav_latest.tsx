@@ -267,7 +267,7 @@ export const SavedViewsSectionAction = ({
             <EuiButtonEmpty
               size="xs"
               flush="both"
-              iconType={expanded ? 'minusInCircle' : 'plusInCircle'}
+              iconType={expanded ? 'minusCircle' : 'plusCircle'}
               onClick={() => setSavedViewsExpanded(!expanded)}
               data-test-subj="entityCentricLabSavedViewsExpandToggle"
             >
@@ -685,7 +685,7 @@ const ManageSavedViewRow = ({
             `}
             data-test-subj={`entityCentricLabManageSavedViewDrag-${view.id}`}
           >
-            <EuiIcon type="grab" aria-hidden={true} />
+            <EuiIcon type="drag" aria-hidden={true} />
           </span>
         </EuiFlexItem>
       ) : null}
@@ -745,7 +745,7 @@ const ManageSavedViewRow = ({
             panelPaddingSize="none"
             button={
               <EuiButtonIcon
-                iconType="boxesHorizontal"
+                iconType="ellipsis"
                 color="text"
                 size="xs"
                 aria-label={i18n.translate(

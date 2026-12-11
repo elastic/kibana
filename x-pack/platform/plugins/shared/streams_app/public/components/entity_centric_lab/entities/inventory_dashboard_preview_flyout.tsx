@@ -118,7 +118,7 @@ export const InventoryDashboardPreviewFlyout = ({
         >
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty
-              iconType="editorUndo"
+              iconType="undo"
               size="xs"
               flush="left"
               color="text"
@@ -157,7 +157,7 @@ export const InventoryDashboardPreviewFlyout = ({
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty
-              iconType="popout"
+              iconType="external"
               size="xs"
               href={preview.href}
               target="_blank"

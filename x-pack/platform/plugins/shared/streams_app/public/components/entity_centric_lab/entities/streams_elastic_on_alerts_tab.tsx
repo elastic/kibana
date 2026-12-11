@@ -97,7 +97,7 @@ export const StreamsElasticOnAlertsTab = ({
             })}
           >
             <EuiButtonIcon
-              iconType="expand"
+              iconType="maximize"
               color="text"
               size="xs"
               aria-label={i18n.translate(

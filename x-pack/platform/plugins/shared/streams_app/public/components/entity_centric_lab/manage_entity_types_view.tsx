@@ -9,7 +9,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   EuiBadge,
   EuiBasicTable,
-  EuiButton,
   EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
@@ -23,7 +22,8 @@ import {
 import { i18n } from '@kbn/i18n';
 import useObservable from 'react-use/lib/useObservable';
 import { setEntityTypeEnabled, useEntityTypeEnabled } from '@kbn/entity-centric-lab-flyout';
-import { StreamsAppPageTemplate } from '../streams_app_page_template';
+import type { AppHeaderMenu } from '@kbn/app-header';
+import { StreamsAppHeader, StreamsAppPageTemplate } from '../streams_app_page_template';
 import { CreateEntityTypeFlyout } from './create_entity_type_flyout';
 import { EditEntityTypeFlyout } from './edit_entity_type_flyout';
 import type { FakeEntityType } from './fake_entity_types';
@@ -223,32 +223,31 @@ export const ManageEntityTypesView = () => {
     [isElasticOn]
   );
 
+  const createLabel = i18n.translate('xpack.streams.entityCentricLab.manage.createButton', {
+    defaultMessage: 'Create new {thing} type',
+    values: { thing: labThing(isElasticOn) },
+  });
+  const menu = useMemo<AppHeaderMenu>(
+    () => ({
+      primaryActionItem: {
+        id: 'createEntityType',
+        label: createLabel,
+        iconType: 'plus',
+        run: () => setFlyout({ kind: 'create' }),
+        testId: 'entityCentricLabCreateEntityTypeButton',
+      },
+    }),
+    [createLabel]
+  );
+
   return (
     <>
-      <StreamsAppPageTemplate.Header
-        pageTitle={
-          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-            <EuiFlexItem grow={false}>
-              {i18n.translate('xpack.streams.entityCentricLab.manage.title', {
-                defaultMessage: 'Manage {thing} types',
-                values: { thing: labThing(isElasticOn) },
-              })}
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        }
-        rightSideItems={[
-          <EuiButton
-            key="create"
-            iconType="plusInCircleFilled"
-            onClick={() => setFlyout({ kind: 'create' })}
-            data-test-subj="entityCentricLabCreateEntityTypeButton"
-          >
-            {i18n.translate('xpack.streams.entityCentricLab.manage.createButton', {
-              defaultMessage: 'Create new {thing} type',
-              values: { thing: labThing(isElasticOn) },
-            })}
-          </EuiButton>,
-        ]}
+      <StreamsAppHeader
+        title={i18n.translate('xpack.streams.entityCentricLab.manage.title', {
+          defaultMessage: 'Manage {thing} types',
+          values: { thing: labThing(isElasticOn) },
+        })}
+        menu={menu}
       />
       <StreamsAppPageTemplate.Body>
         <EuiText color="subdued" size="s">

@@ -220,7 +220,7 @@ export const LogDocumentFlyout = ({
             <EuiFlexGroup gutterSize="xs" responsive={false} alignItems="center">
               <EuiFlexItem grow={false}>
                 <EuiButtonIcon
-                  iconType="arrowLeft"
+                  iconType="sortLeft"
                   color="text"
                   aria-label="Previous document"
                   onClick={handlePrev}
@@ -240,7 +240,7 @@ export const LogDocumentFlyout = ({
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiButtonIcon
-                  iconType="arrowRight"
+                  iconType="sortRight"
                   color="text"
                   aria-label="Next document"
                   onClick={handleNext}
@@ -260,7 +260,7 @@ export const LogDocumentFlyout = ({
                 <EuiCopy textToCopy={jsonDoc}>
                   {(copy) => (
                     <EuiButtonIcon
-                      iconType="copyClipboard"
+                      iconType="copy"
                       color="text"
                       aria-label="Copy document"
                       onClick={copy}
@@ -407,7 +407,7 @@ export const LogDocumentFlyout = ({
                 </EuiFlexItem>
                 <EuiFlexItem grow={false}>
                   <EuiButtonIcon
-                    iconType={aiExpanded ? 'arrowDown' : 'arrowRight'}
+                    iconType={aiExpanded ? 'chevronSingleDown' : 'chevronSingleRight'}
                     color="text"
                     aria-label="Expand AI explanation"
                   />
@@ -483,7 +483,7 @@ export const LogDocumentFlyout = ({
                     </EuiFlexItem>
                     <EuiFlexItem />
                     <EuiFlexItem grow={false}>
-                      <EuiButtonEmpty size="xs" iconType="discuss">
+                      <EuiButtonEmpty size="xs" iconType="comment">
                         Start conversation
                       </EuiButtonEmpty>
                     </EuiFlexItem>

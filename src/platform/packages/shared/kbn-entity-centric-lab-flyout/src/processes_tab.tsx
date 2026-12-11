@@ -279,7 +279,7 @@ export const ProcessesTab = ({ entityName }: ProcessesTabProps) => {
         name: '',
         render: (item: FakeProcess) => (
           <EuiButtonIcon
-            iconType={expandedIds.has(item.id) ? 'arrowDown' : 'arrowRight'}
+            iconType={expandedIds.has(item.id) ? 'chevronSingleDown' : 'chevronSingleRight'}
             onClick={() => toggleExpand(item)}
             aria-label={expandedIds.has(item.id) ? 'Collapse' : 'Expand'}
             color="text"

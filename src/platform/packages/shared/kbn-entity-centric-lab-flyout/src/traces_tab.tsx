@@ -199,7 +199,7 @@ export const TracesTab = ({ traces }: TracesTabProps) => {
       <EuiFlexGroup justifyContent="flexEnd" responsive={false} gutterSize="none">
         <EuiFlexItem grow={false}>
           <EuiButtonEmpty
-            iconType="popout"
+            iconType="external"
             iconSide="right"
             size="s"
             // No-op handler — matches the lab's other "View in <app>"
@@ -369,7 +369,7 @@ const SpanRow = ({
         >
           {childCount > 0 ? (
             <EuiButtonIcon
-              iconType={isCollapsed ? 'arrowRight' : 'arrowDown'}
+              iconType={isCollapsed ? 'chevronSingleRight' : 'chevronSingleDown'}
               size="xs"
               color="text"
               onClick={() => onToggleCollapse(span.id)}
@@ -510,7 +510,7 @@ const iconForSpanType = (type: TraceSpanType): string => {
     case 'db':
       return 'database';
     case 'render':
-      return 'visText';
+      return 'text';
     case 'asset':
       return 'document';
     case 'event':

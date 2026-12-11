@@ -337,7 +337,7 @@ export const AlertsNotConfiguredPrompt = () => (
         color="primary"
         href={kibanaAppHref(`/app/rules/create/${encodeURIComponent(CREATE_ALERT_RULE_TYPE_ID)}`)}
         target="_blank"
-        iconType="popout"
+        iconType="external"
         iconSide="right"
         data-test-subj="entityCentricLabAlertsCreateButton"
       >
@@ -451,7 +451,7 @@ export const AlertsTab = ({ alerts, entityName }: AlertsTabProps) => {
             })}
           >
             <EuiButtonIcon
-              iconType="expand"
+              iconType="maximize"
               color="text"
               size="xs"
               aria-label={i18n.translate(

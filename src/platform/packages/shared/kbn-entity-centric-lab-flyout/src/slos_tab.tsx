@@ -73,7 +73,7 @@ export const SlosTab = ({ slos }: SlosTabProps) => {
             `}
             onClick={() => {}}
           >
-            {name} <EuiIcon type="popout" size="s" aria-hidden={true} />
+            {name} <EuiIcon type="external" size="s" aria-hidden={true} />
           </a>
         ),
       },
@@ -147,7 +147,7 @@ export const SlosTab = ({ slos }: SlosTabProps) => {
             color="primary"
             href={kibanaAppHref('/app/slos/create')}
             target="_blank"
-            iconType="popout"
+            iconType="external"
             iconSide="right"
             data-test-subj="entityCentricLabSlosCreateButton"
           >

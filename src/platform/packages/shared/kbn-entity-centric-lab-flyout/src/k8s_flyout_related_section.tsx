@@ -160,7 +160,7 @@ const RelatedResourceRow = ({
       })}
     >
       <span css={css`display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;`}>
-        <EuiIcon type="arrowRight" size="m" color="text" aria-hidden />
+        <EuiIcon type="chevronSingleRight" size="m" color="text" aria-hidden />
         <EuiText size="s" css={css`flex: 1; min-width: 0;`}>
           {resource.actionLabel}
         </EuiText>

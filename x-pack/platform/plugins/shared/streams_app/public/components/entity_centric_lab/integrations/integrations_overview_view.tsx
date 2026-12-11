@@ -18,14 +18,14 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useFavoritesState } from '@kbn/entity-centric-lab-flyout';
-import { StreamsAppPageTemplate } from '../../streams_app_page_template';
+import { StreamsAppHeader, StreamsAppPageTemplate } from '../../streams_app_page_template';
 import { useStreamsAppParams } from '../../../hooks/use_streams_app_params';
 import { useStreamsAppRouter } from '../../../hooks/use_streams_app_router';
 import { getFakeIntegrations, type FakeIntegration } from './fake_integrations';
 import {
   BrowseMoreIntegrationsBanner,
   IntegrationStatRow,
-  LabBadge,
+  labHeaderBadge,
   StarToggleButton,
 } from './integration_shared';
 
@@ -114,16 +114,7 @@ export const IntegrationsOverviewView = ({ groupId }: { groupId?: string } = {})
 
   return (
     <>
-      <StreamsAppPageTemplate.Header
-        pageTitle={
-          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-            <EuiFlexItem grow={false}>{title}</EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <LabBadge />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        }
-      />
+      <StreamsAppHeader title={title} badges={[labHeaderBadge()]} />
       <StreamsAppPageTemplate.Body>
         <EuiFlexGroup direction="column" gutterSize="l">
           {installedIntegrations.map((integration) => (

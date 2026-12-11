@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   EuiBadge,
   EuiButton,
@@ -81,6 +81,13 @@ interface Props {
   /** Use the neutral (grey) button style instead of the default primary blue. */
   readonly neutral?: boolean;
   readonly disabled?: boolean;
+  /**
+   * Hide the toolbar button and render only the save modal. The page header
+   * opens it by bumping `openRequest`.
+   */
+  readonly hideButton?: boolean;
+  /** Increment to open the modal. Ignored until it changes to a value above 0. */
+  readonly openRequest?: number;
 }
 
 export const SaveViewButton = ({
@@ -94,6 +101,8 @@ export const SaveViewButton = ({
   compact = false,
   neutral = false,
   disabled = false,
+  hideButton = false,
+  openRequest = 0,
 }: Props) => {
   const [isOpen, setIsOpen] = useState(false);
   // When a view is loaded the modal opens on the update/new choice; default to
@@ -117,6 +126,13 @@ export const SaveViewButton = ({
     setStoreTime(Boolean(loadedView?.state.storeTime));
     setIsOpen(true);
   }, [loadedView, isLoadedViewDefault]);
+
+  const openRequestRef = useRef(openRequest);
+  useEffect(() => {
+    if (openRequest === openRequestRef.current) return;
+    openRequestRef.current = openRequest;
+    if (openRequest > 0) openModal();
+  }, [openModal, openRequest]);
 
   const closeModal = useCallback(() => setIsOpen(false), []);
 
@@ -159,6 +175,7 @@ export const SaveViewButton = ({
 
   return (
     <>
+      {hideButton ? null : (
       <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
         {loadedView && isModified ? (
           <EuiFlexItem grow={false}>
@@ -184,6 +201,7 @@ export const SaveViewButton = ({
           </EuiButton>
         </EuiFlexItem>
       </EuiFlexGroup>
+      )}
 
       {isOpen ? (
         <EuiModal

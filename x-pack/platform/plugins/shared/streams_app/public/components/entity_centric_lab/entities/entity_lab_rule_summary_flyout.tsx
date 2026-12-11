@@ -416,7 +416,7 @@ export const EntityLabRuleSummaryFlyout = ({ request, onClose }: EntityLabRuleSu
             <EuiPopover
               button={
                 <EuiButtonIcon
-                  iconType="boxesHorizontal"
+                  iconType="ellipsis"
                   color="text"
                   aria-label={i18n.translate(
                     'xpack.streams.entityCentricLab.ruleSummaryFlyout.moreActions',

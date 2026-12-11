@@ -457,7 +457,7 @@ const SeedDemoDataButton = () => {
         <EuiButton
           size="s"
           fullWidth
-          iconType="importAction"
+          iconType="download"
           isLoading={status === 'loading'}
           color={status === 'success' ? 'success' : 'primary'}
           onClick={handleSeed}
@@ -617,7 +617,7 @@ export const VariationSwitcher = () => {
       <EuiPopover
         button={
           <EuiButtonIcon
-            iconType="beaker"
+            iconType="flask"
             aria-label="Prototype variations"
             display={hasNonDefault ? 'fill' : 'base'}
             color={hasNonDefault ? 'accent' : 'text'}

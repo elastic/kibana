@@ -358,7 +358,7 @@ export const ServicesTab = ({ entityName, hostedApmServiceNames }: ServicesTabPr
             `}
             onClick={() => {}}
           >
-            {name} <EuiIcon type="popout" size="s" />
+            {name} <EuiIcon type="external" size="s" />
           </a>
         ),
       },

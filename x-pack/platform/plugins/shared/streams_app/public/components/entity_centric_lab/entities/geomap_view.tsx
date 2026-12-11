@@ -818,7 +818,7 @@ export const GeomapView = ({ entities, onSelectEntity, onSelectRegion }: Props) 
   if (buckets.length === 0) {
     return (
       <EuiEmptyPrompt
-        iconType="visMapRegion"
+        iconType="map"
         title={
           <h2>
             {i18n.translate('xpack.streams.entityCentricLab.entities.geomap.empty.title', {

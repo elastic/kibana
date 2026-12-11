@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   EuiBadge,
   EuiButton,
@@ -22,6 +22,7 @@ import {
   EuiTitle,
   useEuiTheme,
 } from '@elastic/eui';
+import type { AppHeaderBadge, AppHeaderFavoriteAction } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import {
   isFavoriteIntegration,
@@ -38,13 +39,61 @@ import { AddToFavoritesModal } from './favorites_group_modals';
  * Hollow "LAB" badge (with a flask glyph) marking every super-short-term
  * integrations hub page as an experimental lab surface.
  */
+const labBadgeLabel = () =>
+  i18n.translate('xpack.streams.entityCentricLab.integrations.labBadge', {
+    defaultMessage: 'LAB',
+  });
+
 export const LabBadge = () => (
   <EuiBadge color="hollow" iconType="flask" data-test-subj="entityCentricLabIntegrationLabBadge">
-    {i18n.translate('xpack.streams.entityCentricLab.integrations.labBadge', {
-      defaultMessage: 'LAB',
-    })}
+    {labBadgeLabel()}
   </EuiBadge>
 );
+
+/** Structured lab badge for `AppHeader`. The header badge has no icon slot. */
+export const labHeaderBadge = (): AppHeaderBadge => ({
+  label: labBadgeLabel(),
+  color: 'hollow',
+  'data-test-subj': 'entityCentricLabIntegrationLabBadge',
+});
+
+/**
+ * Star / unstar an integration. Grouped favorites open a modal instead of
+ * toggling immediately. Shared by the card star and the page-header favorite.
+ */
+export const useIntegrationFavorite = (
+  integrationId: string
+): {
+  favorite: AppHeaderFavoriteAction;
+  modal: React.ReactNode;
+} => {
+  useFavoriteIntegrations();
+  const nestedNavEnabled = useNestedNavEnabled();
+  const isFavorite = isFavoriteIntegration(integrationId);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  const onToggle = useCallback(() => {
+    if (isFavorite) {
+      removeFavoriteIntegration(integrationId);
+      return;
+    }
+    if (nestedNavEnabled) {
+      setIsModalOpen(true);
+      return;
+    }
+    setFavoriteIntegration(integrationId, true);
+  }, [integrationId, isFavorite, nestedNavEnabled]);
+
+  return {
+    favorite: {
+      status: isFavorite ? 'favorited' : 'unfavorited',
+      onToggle,
+    },
+    modal: isModalOpen ? (
+      <AddToFavoritesModal integrationId={integrationId} onClose={() => setIsModalOpen(false)} />
+    ) : null,
+  };
+};
 
 /**
  * Every recommended asset id for an integration (alert rules + SLO templates) —
@@ -96,31 +145,17 @@ export const StarToggleButton = ({
   integrationId: string;
   size?: 'xs' | 's' | 'm';
 }) => {
-  useFavoriteIntegrations();
-  const nestedNavEnabled = useNestedNavEnabled();
-  const favorite = isFavoriteIntegration(integrationId);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-
-  const onClick = () => {
-    if (favorite) {
-      removeFavoriteIntegration(integrationId);
-      return;
-    }
-    if (nestedNavEnabled) {
-      setIsModalOpen(true);
-      return;
-    }
-    setFavoriteIntegration(integrationId, true);
-  };
+  const { favorite, modal } = useIntegrationFavorite(integrationId);
+  const isFavorite = favorite.status === 'favorited';
 
   return (
     <>
       <EuiButtonIcon
-        iconType={favorite ? 'starFilled' : 'starEmpty'}
-        color={favorite ? 'primary' : 'text'}
+        iconType={isFavorite ? 'starFilled' : 'starEmpty'}
+        color={isFavorite ? 'primary' : 'text'}
         size={size}
         aria-label={
-          favorite
+          isFavorite
             ? i18n.translate('xpack.streams.entityCentricLab.integrations.unstar', {
                 defaultMessage: 'Remove from starred',
               })
@@ -128,12 +163,10 @@ export const StarToggleButton = ({
                 defaultMessage: 'Add to starred',
               })
         }
-        onClick={onClick}
+        onClick={favorite.onToggle}
         data-test-subj={`entityCentricLabIntegrationStar-${integrationId}`}
       />
-      {isModalOpen ? (
-        <AddToFavoritesModal integrationId={integrationId} onClose={() => setIsModalOpen(false)} />
-      ) : null}
+      {modal}
     </>
   );
 };
@@ -267,7 +300,7 @@ export const BrowseMoreIntegrationsBanner = ({ onRemindLater }: { onRemindLater?
     >
       <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
         <EuiFlexItem grow={false}>
-          <EuiIcon type="launch" size="l" color={euiTheme.colors.primary} />
+          <EuiIcon type="external" size="l" color={euiTheme.colors.primary} />
         </EuiFlexItem>
         <EuiFlexItem>
           <EuiText size="s">
@@ -298,7 +331,7 @@ export const BrowseMoreIntegrationsBanner = ({ onRemindLater }: { onRemindLater?
             size="s"
             href={BROWSE_INTEGRATIONS_URL}
             target="_blank"
-            iconType="popout"
+            iconType="external"
             iconSide="right"
           >
             {i18n.translate('xpack.streams.entityCentricLab.integrations.browse.cta', {

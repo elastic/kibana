@@ -566,7 +566,7 @@ const NameCell = ({
       data-test-subj={`entityCentricLabEntityRow-${entity.id}`}
       onClick={() => onSelectEntity(entity.name)}
     >
-      <EuiIcon type="expand" size="s" style={{ marginRight: 4 }} />
+      <EuiIcon type="maximize" size="s" style={{ marginRight: 4 }} />
       {displayName}
     </EuiLink>
   );
@@ -1244,7 +1244,7 @@ export const EntityDataGridSection = ({
               <EuiButtonEmpty
                 size="xs"
                 color="text"
-                iconType="editorUndo"
+                iconType="undo"
                 onClick={reset}
                 data-test-subj={`entityCentricLabGridResetColumns-${bucketKey}`}
               >

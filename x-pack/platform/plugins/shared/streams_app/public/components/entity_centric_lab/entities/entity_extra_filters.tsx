@@ -70,7 +70,7 @@ const ExtraFilterPopover = ({
       panelStyle={{ minWidth: 260 }}
       button={
         <EuiFilterButton
-          iconType="arrowDown"
+          iconType="chevronSingleDown"
           iconSide="right"
           isSelected={isOpen}
           numFilters={options.length}

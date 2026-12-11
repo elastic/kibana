@@ -202,7 +202,7 @@ export const EntityGroupByControls = ({
               css={linkTriggerCss}
             >
               {`${prefix}: ${selectionText} `}
-              <EuiIcon type="arrowDown" size="s" />
+              <EuiIcon type="chevronSingleDown" size="s" />
             </EuiLink>
             <GroupByInfoTip />
           </span>
@@ -234,7 +234,7 @@ export const EntityGroupByControls = ({
         button={
           <span css={css`display: inline-flex; align-items: center;`}>
             <EuiFilterButton
-              iconType="arrowDown"
+              iconType="chevronSingleDown"
               iconSide="right"
               isSelected={isOpen}
               hasActiveFilters={groupBy.length > 0}

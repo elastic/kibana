@@ -258,7 +258,7 @@ const FlyoutTabRow = ({
             `}
             data-test-subj={`${testSubjPrefix}Handle-${tab.id}`}
           >
-            <EuiIcon type="grab" aria-hidden={true} />
+            <EuiIcon type="drag" aria-hidden={true} />
           </span>
         </EuiFlexItem>
         <EuiFlexItem>
@@ -539,7 +539,7 @@ const CustomLinksEditor = ({ links, onChange, testSubjPrefix }: CustomLinksEdito
       ))}
       <EuiSpacer size="s" />
       <EuiButtonEmpty
-        iconType="plusInCircle"
+        iconType="plusCircle"
         onClick={handleAdd}
         data-test-subj={`${testSubjPrefix}Add`}
       >

@@ -120,7 +120,7 @@ const ContextActionRow = ({
       )}
     >
       <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
-        <EuiIcon type="arrowRight" size="m" color="text" aria-hidden />
+        <EuiIcon type="chevronSingleRight" size="m" color="text" aria-hidden />
         <span style={{ flex: 1, minWidth: 0 }}>{actionLabel}</span>
       </span>
       <AlertStatusBadge

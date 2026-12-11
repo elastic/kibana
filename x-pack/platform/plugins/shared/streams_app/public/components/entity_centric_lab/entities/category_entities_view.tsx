@@ -9,7 +9,7 @@ import React, { useEffect } from 'react';
 import { EuiButtonEmpty, EuiEmptyPrompt } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import useObservable from 'react-use/lib/useObservable';
-import { StreamsAppPageTemplate } from '../../streams_app_page_template';
+import { StreamsAppHeader, StreamsAppPageTemplate } from '../../streams_app_page_template';
 import { useStreamsAppParams } from '../../../hooks/use_streams_app_params';
 import { useStreamsAppRouter } from '../../../hooks/use_streams_app_router';
 import { useKibana } from '../../../hooks/use_kibana';
@@ -118,14 +118,20 @@ const UnknownEntitiesScope = ({ label }: { label: string }) => {
   const isElasticOn = labMode === 'elasticOn';
   return (
     <>
-      <StreamsAppPageTemplate.Header
-        pageTitle={i18n.translate('xpack.streams.entityCentricLab.entities.category.unknownTitle', {
+      <StreamsAppHeader
+        title={i18n.translate('xpack.streams.entityCentricLab.entities.category.unknownTitle', {
           defaultMessage: 'Unknown category',
         })}
+        back={{
+          href: router.link('/entities', { path: {}, query: {} }),
+          label: i18n.translate('xpack.streams.entityCentricLab.entities.title', {
+            defaultMessage: 'All entities',
+          }),
+        }}
       />
       <StreamsAppPageTemplate.Body>
         <EuiEmptyPrompt
-          iconType="questionInCircle"
+          iconType="question"
           title={
             <h2>
               {i18n.translate(
@@ -158,7 +164,7 @@ const UnknownEntitiesScope = ({ label }: { label: string }) => {
           }
           actions={
             <EuiButtonEmpty
-              iconType="arrowLeft"
+              iconType="sortLeft"
               onClick={() => {
                 router.push('/entities', { path: {}, query: {} });
               }}

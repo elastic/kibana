@@ -32,7 +32,7 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
-import { StreamsAppPageTemplate } from '../../streams_app_page_template';
+import { StreamsAppHeader, StreamsAppPageTemplate } from '../../streams_app_page_template';
 import { useStreamsAppParams } from '../../../hooks/use_streams_app_params';
 import { useStreamsAppRouter } from '../../../hooks/use_streams_app_router';
 import { useKibana } from '../../../hooks/use_kibana';
@@ -55,8 +55,8 @@ import {
 import {
   BrowseMoreIntegrationsBanner,
   IntegrationStatRow,
-  LabBadge,
-  StarToggleButton,
+  labHeaderBadge,
+  useIntegrationFavorite,
   useUsedTemplateCount,
 } from './integration_shared';
 import {
@@ -102,7 +102,7 @@ const RESOURCE_TYPE_LABEL: Record<ResourceType, string> = {
 };
 
 const RESOURCE_TYPE_ICON: Record<ResourceType, string> = {
-  blog: 'documentEdit',
+  blog: 'document',
   video: 'playFilled',
   event: 'calendar',
   documentation: 'documentation',
@@ -154,7 +154,7 @@ const SectionPanel = ({
                     <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
                       <EuiFlexItem grow={false}>{action.label}</EuiFlexItem>
                       <EuiFlexItem grow={false}>
-                        <EuiIcon type="popout" size="s" />
+                        <EuiIcon type="external" size="s" />
                       </EuiFlexItem>
                     </EuiFlexGroup>
                   </EuiLink>
@@ -309,7 +309,7 @@ const useEnabledRecommendedTabs = (initialTab: AssetTab = 'enabled') => {
 
 const EnabledAssetsEmptyState = () => (
   <EuiEmptyPrompt
-    iconType="minusInCircle"
+    iconType="minusCircle"
     titleSize="xs"
     title={
       <h3>
@@ -764,7 +764,7 @@ const ResourcesSection = ({ integration }: { integration: FakeIntegration }) => 
             description={resource.description}
             betaBadgeProps={{ label: RESOURCE_TYPE_LABEL[resource.type] }}
             footer={
-              <EuiButtonEmpty size="s" iconType="popout" iconSide="right">
+              <EuiButtonEmpty size="s" iconType="external" iconSide="right">
                 {resource.ctaLabel}
               </EuiButtonEmpty>
             }
@@ -832,6 +832,14 @@ export const IntegrationDetailView = () => {
   } = useKibana();
 
   const integration = getFakeIntegration(integrationId);
+  const { favorite, modal } = useIntegrationFavorite(integrationId);
+  const overviewLabel = i18n.translate('xpack.streams.entityCentricLab.integrations.overviewTitle', {
+    defaultMessage: 'Overview',
+  });
+  const overviewBack = {
+    href: router.link('/integrations', { path: {}, query: {} }),
+    label: overviewLabel,
+  };
 
   const openApp = useCallback(
     (appPath: string) => application.navigateToUrl(basePath.prepend(appPath)),
@@ -845,14 +853,15 @@ export const IntegrationDetailView = () => {
   if (!integration) {
     return (
       <>
-        <StreamsAppPageTemplate.Header
-          pageTitle={i18n.translate('xpack.streams.entityCentricLab.integrations.notFoundTitle', {
+        <StreamsAppHeader
+          title={i18n.translate('xpack.streams.entityCentricLab.integrations.notFoundTitle', {
             defaultMessage: 'Unknown integration',
           })}
+          back={overviewBack}
         />
         <StreamsAppPageTemplate.Body>
           <EuiEmptyPrompt
-            iconType="questionInCircle"
+            iconType="question"
             title={
               <h2>
                 {i18n.translate('xpack.streams.entityCentricLab.integrations.notFoundPromptTitle', {
@@ -863,7 +872,7 @@ export const IntegrationDetailView = () => {
             }
             actions={
               <EuiButtonEmpty
-                iconType="arrowLeft"
+                iconType="sortLeft"
                 onClick={() => router.push('/integrations', { path: {}, query: {} })}
               >
                 {i18n.translate('xpack.streams.entityCentricLab.integrations.backToOverview', {
@@ -880,28 +889,20 @@ export const IntegrationDetailView = () => {
   return (
     <>
       <IntegrationChatContext integration={integration} />
-      <StreamsAppPageTemplate.Header
-        pageTitle={
-          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-            <EuiFlexItem grow={false}>
-              <EuiIcon type={integration.icon} size="xl" />
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>{integration.name}</EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <LabBadge />
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <StarToggleButton integrationId={integration.id} />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        }
-        rightSideItems={[
-          <EuiText key="version" size="xs" color="subdued">
-            {i18n.translate('xpack.streams.entityCentricLab.integrations.version', {
+      {modal}
+      <StreamsAppHeader
+        title={integration.name}
+        back={overviewBack}
+        badges={[labHeaderBadge()]}
+        favorite={favorite}
+        metadata={[
+          {
+            type: 'text',
+            label: i18n.translate('xpack.streams.entityCentricLab.integrations.version', {
               defaultMessage: 'v{version}',
               values: { version: integration.version },
-            })}
-          </EuiText>,
+            }),
+          },
         ]}
       />
       <StreamsAppPageTemplate.Body>

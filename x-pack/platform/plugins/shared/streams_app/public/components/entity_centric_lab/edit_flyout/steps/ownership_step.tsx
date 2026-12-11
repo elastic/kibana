@@ -334,7 +334,7 @@ export const OwnershipForm = ({
         </EuiFlexGroup>
         <EuiSpacer size="m" />
         <EuiButtonEmpty
-          iconType="plusInCircle"
+          iconType="plusCircle"
           onClick={addOwner}
           data-test-subj={`${testSubjPrefix}AddOwner`}
         >

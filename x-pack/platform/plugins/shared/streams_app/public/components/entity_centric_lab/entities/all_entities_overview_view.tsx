@@ -365,7 +365,7 @@ const CategorySummaryRow = ({
   const viewDetails = (
     <EuiButtonEmpty
       size="xs"
-      iconType="popout"
+      iconType="external"
       onClick={() => onNavigate(categoryId)}
       data-test-subj={`entityCentricLabAllEntitiesOverviewViewDetails-${categoryId}`}
     >

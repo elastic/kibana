@@ -207,7 +207,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
               <EuiFlexItem grow={false}>
                 <EuiToolTip content="View details">
                   <EuiButtonIcon
-                    iconType="expand"
+                    iconType="maximize"
                     color="text"
                     size="xs"
                     aria-label="View details"
@@ -217,7 +217,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiToolTip content="Copy value">
-                  <EuiButtonIcon iconType="copyClipboard" color="text" size="xs" aria-label="Copy" />
+                  <EuiButtonIcon iconType="copy" color="text" size="xs" aria-label="Copy" />
                 </EuiToolTip>
               </EuiFlexItem>
             </EuiFlexGroup>
@@ -322,7 +322,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
           />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiButtonEmpty size="s" iconType="popout" iconSide="right" flush="both">
+          <EuiButtonEmpty size="s" iconType="external" iconSide="right" flush="both">
             {i18n.translate('entityCentricLabFlyout.flyout.logs.openInDiscover', {
               defaultMessage: 'Open in Discover',
             })}
@@ -353,7 +353,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                       color="primary"
                       onClick={() => setIsSelectionPopoverOpen((prev) => !prev)}
                       onClickAriaLabel="Selection actions"
-                      iconType="arrowDown"
+                      iconType="chevronSingleDown"
                       iconSide="right"
                     >
                       {i18n.translate('entityCentricLabFlyout.flyout.logs.selected', {
@@ -391,7 +391,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                               'entityCentricLabFlyout.flyout.logs.actions.copyText',
                               { defaultMessage: 'Copy selection as text' }
                             ),
-                            icon: 'copyClipboard',
+                            icon: 'copy',
                             onClick: () => setIsSelectionPopoverOpen(false),
                           },
                           {
@@ -399,7 +399,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                               'entityCentricLabFlyout.flyout.logs.actions.copyMarkdown',
                               { defaultMessage: 'Copy selection as Markdown' }
                             ),
-                            icon: 'copyClipboard',
+                            icon: 'copy',
                             onClick: () => setIsSelectionPopoverOpen(false),
                           },
                           {
@@ -407,7 +407,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                               'entityCentricLabFlyout.flyout.logs.actions.copyJson',
                               { defaultMessage: 'Copy documents as JSON' }
                             ),
-                            icon: 'copyClipboard',
+                            icon: 'copy',
                             onClick: () => setIsSelectionPopoverOpen(false),
                           },
                           {
@@ -454,7 +454,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                 button={
                   <EuiButtonEmpty
                     size="xs"
-                    iconType="tableDensityExpanded"
+                    iconType="tableDensityLow"
                     onClick={() => setIsColumnsPopoverOpen((prev) => !prev)}
                   >
                     {i18n.translate('entityCentricLabFlyout.flyout.logs.columns', {
@@ -511,7 +511,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                     >
                       <EuiFlexItem grow={false}>
                         <EuiButtonIcon
-                          iconType="grab"
+                          iconType="drag"
                           color="subdued"
                           size="xs"
                           aria-label={`Drag ${col}`}
@@ -687,7 +687,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                 button={
                   <EuiToolTip content="Display options">
                     <EuiButtonIcon
-                      iconType="controlsHorizontal"
+                      iconType="controls"
                       color="text"
                       size="xs"
                       aria-label="Display options"
@@ -902,7 +902,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
               <EuiFlexGroup gutterSize="none" responsive={false}>
                 <EuiFlexItem grow={false}>
                   <EuiButtonIcon
-                    iconType="arrowUp"
+                    iconType="chevronSingleUp"
                     color="text"
                     size="xs"
                     aria-label="Previous match"
@@ -916,7 +916,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                 </EuiFlexItem>
                 <EuiFlexItem grow={false}>
                   <EuiButtonIcon
-                    iconType="arrowDown"
+                    iconType="chevronSingleDown"
                     color="text"
                     size="xs"
                     aria-label="Next match"

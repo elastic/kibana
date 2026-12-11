@@ -89,6 +89,12 @@ const metricTileChrome = css`
   }
 `;
 
+// PresentationPanel reads `componentInternalApi.setVisibility` while rendering.
+// These lab charts are not fetch-on-visible embeddables, so visibility is a no-op.
+const chartPanelInternalApi = {
+  setVisibility: () => {},
+};
+
 const panelApi = (
   id: string,
   title: string,
@@ -127,7 +133,8 @@ const action = (
   },
 });
 
-const esqlString = (value: string): string => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+const esqlString = (value: string): string =>
+  `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 interface ChartRow {
   readonly time: string;
@@ -361,10 +368,7 @@ export const StreamsFlyoutChartPanel = ({
     }
     const csv = [
       'time,value,series',
-      ...rows.map(
-        (row) =>
-          `${row.time},${row.value},"${row.series.replace(/"/g, '""')}"`
-      ),
+      ...rows.map((row) => `${row.time},${row.value},"${row.series.replace(/"/g, '""')}"`),
     ].join('\n');
     const url = URL.createObjectURL(new Blob([`${csv}\n`], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
@@ -386,7 +390,7 @@ export const StreamsFlyoutChartPanel = ({
         action(
           COPY_TO_DASHBOARD,
           20,
-          'exit',
+          'addToDashboard',
           i18n.translate('xpack.streams.entityCentricLab.chartActions.copyToDashboard', {
             defaultMessage: 'Copy to dashboard',
           }),
@@ -395,7 +399,7 @@ export const StreamsFlyoutChartPanel = ({
         action(
           DOWNLOAD_CSV,
           10,
-          'upload',
+          'download',
           i18n.translate('xpack.streams.entityCentricLab.chartActions.downloadCsv', {
             defaultMessage: 'Download CSV',
           }),
@@ -411,13 +415,12 @@ export const StreamsFlyoutChartPanel = ({
       css={[chartPanelLayout, metricTile ? metricTileChrome : undefined]}
       data-test-subj={`entityCentricLabChartPanel-${id}`}
     >
-      <EmbeddableRendererContext.Provider
-        value={{ quickActions: { view: [] } }}
-      >
+      <EmbeddableRendererContext.Provider value={{ quickActions: { view: [] } }}>
         <PresentationPanel
           Component={ChartSlot}
           componentProps={{ children }}
           componentApi={api}
+          componentInternalApi={chartPanelInternalApi}
           getActions={getActions}
           hideHeader={metricTile}
           showBorder={!metricTile}
@@ -446,9 +449,7 @@ export const StreamsFlyoutChartPanel = ({
               core.application.navigateToApp,
               core.application.currentAppId$
             );
-            const path = dashboardId
-              ? `#/view/${dashboardId}?_a=(viewMode:edit)`
-              : '#/create';
+            const path = dashboardId ? `#/view/${dashboardId}?_a=(viewMode:edit)` : '#/create';
             try {
               await transfer.navigateToWithEmbeddablePackages('dashboards', {
                 path,
@@ -486,7 +487,12 @@ const AddToDashboardModal = ({
   const titleId = 'entityCentricLabAddToDashboardTitle';
 
   return (
-    <EuiModal onClose={onClose} maxWidth={400} data-test-subj="entityCentricLabAddToDashboardModal">
+    <EuiModal
+      onClose={onClose}
+      maxWidth={400}
+      aria-labelledby={titleId}
+      data-test-subj="entityCentricLabAddToDashboardModal"
+    >
       <EuiModalHeader>
         <EuiModalHeaderTitle id={titleId}>
           {i18n.translate('xpack.streams.entityCentricLab.chartActions.addToDashboardTitle', {
@@ -507,9 +513,12 @@ const AddToDashboardModal = ({
               checked={dashboardOption === 'existing'}
               id={`${titleId}-existing`}
               name={`${titleId}-option`}
-              label={i18n.translate('xpack.streams.entityCentricLab.chartActions.existingDashboard', {
-                defaultMessage: 'Existing dashboard',
-              })}
+              label={i18n.translate(
+                'xpack.streams.entityCentricLab.chartActions.existingDashboard',
+                {
+                  defaultMessage: 'Existing dashboard',
+                }
+              )}
               onChange={() => setDashboardOption('existing')}
             />
             <EuiSpacer size="s" />

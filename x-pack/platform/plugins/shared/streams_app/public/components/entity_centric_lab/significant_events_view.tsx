@@ -6,23 +6,17 @@
  */
 
 import React from 'react';
-import { EuiCallOut, EuiFlexGroup, EuiFlexItem, EuiText } from '@elastic/eui';
+import { EuiCallOut, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { StreamsAppPageTemplate } from '../streams_app_page_template';
+import { StreamsAppHeader, StreamsAppPageTemplate } from '../streams_app_page_template';
 
 export const SignificantEventsView = () => {
   return (
     <>
-      <StreamsAppPageTemplate.Header
-        pageTitle={
-          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-            <EuiFlexItem grow={false}>
-              {i18n.translate('xpack.streams.entityCentricLab.significantEvents.title', {
-                defaultMessage: 'Significant events',
-              })}
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        }
+      <StreamsAppHeader
+        title={i18n.translate('xpack.streams.entityCentricLab.significantEvents.title', {
+          defaultMessage: 'Significant events',
+        })}
       />
       <StreamsAppPageTemplate.Body>
         <EuiCallOut
