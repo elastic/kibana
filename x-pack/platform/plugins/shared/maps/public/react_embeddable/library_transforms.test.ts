@@ -17,7 +17,7 @@ jest.mock('../kibana_services', () => ({
   getCore: jest.fn(),
 }));
 
-jest.mock('../content_management', () => ({
+jest.mock('../library/has_library_item_with_title', () => ({
   hasLibraryItemWithTitle: jest.fn(),
 }));
 

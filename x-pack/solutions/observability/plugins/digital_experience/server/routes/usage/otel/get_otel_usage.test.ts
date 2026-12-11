@@ -6,6 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
+import { SESSIONS_LOOKBACK_DAYS } from '../../../../common/sessions';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -99,7 +100,12 @@ describe('getOtelUsage', () => {
       start: NOW - 2 * DAY,
       end: NOW - DAY,
       withSegments: true,
-      summaries: { until: NOW - 2 * MINUTE, lagThresholdMs: 5 * MINUTE },
+      summaries: {
+        until: NOW - 2 * MINUTE,
+        lagThresholdMs: 5 * MINUTE,
+        from: NOW - SESSIONS_LOOKBACK_DAYS * DAY,
+        summarizedFrom: null,
+      },
     };
 
     /** A row of a breakdown, `crossing` of its page loads from the sessions crossing the edges. */

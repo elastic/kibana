@@ -561,6 +561,12 @@ export function useWorkflowLayout({
     const { allBypassLaneIds, nodeById, allEdges, mergeNodeIds, fallbackNodesByOwner } =
       topologyMeta;
     const { traversedForkEdgeIds, traversedBypassIds } = branchTraversal;
+    // Regular step cards with a failure route mount named continuation handles.
+    const nodesWithFailureHandle = new Set(
+      allEdges
+        .filter((e) => e.isFailure && nodeById.get(e.source)?.type === 'step')
+        .map((e) => e.source)
+    );
     const getExec = (nodeId: string): WorkflowStepExecutionDto | undefined => {
       const label = nodeLabel(nodeById.get(nodeId));
       return (label ? stepExecutionMap?.[label] : undefined) ?? stepExecutionMap?.[nodeId];
@@ -592,13 +598,21 @@ export function useWorkflowLayout({
             : undefined);
         traversed = sourceExec?.status === ExecutionStatus.COMPLETED;
       }
+      let sourceHandle: string | undefined;
+      if (isFailure) {
+        sourceHandle = 'fallback';
+      } else if (e.branchType === 'then' || e.branchType === 'else') {
+        sourceHandle = e.branchType;
+      } else if (nodesWithFailureHandle.has(e.source)) {
+        sourceHandle = 'step';
+      }
       return {
         id: e.id,
         source: e.source,
         target: e.target,
         // Failure edges exit via the dedicated bottom-right handle so React Flow
         // hands computeEdgePath the correct sourceX (right edge, not centre).
-        sourceHandle: isFailure ? 'fallback' : undefined,
+        sourceHandle,
         type: 'workflowEdge',
         data: {
           label: e.label,

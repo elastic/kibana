@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { FS, LiquidOptions } from 'liquidjs';
-import { Liquid } from 'liquidjs';
+import type { SafeLiquidEngine, SafeLiquidEngineOptions } from '@kbn/liquid-engine';
+import { createSafeLiquidEngine } from '@kbn/liquid-engine';
 import { pickObjectFields } from '../pick_object_fields/pick_object_fields';
 
 /**
@@ -35,60 +35,22 @@ export const LIQUID_ALLOWED_TAGS = new Set([
 ]);
 
 /**
- * A no-op filesystem implementation for the LiquidJS engine.
- * Workflow templates do not support file operations.
- */
-const noopFs: FS = {
-  exists: async () => false,
-  existsSync: () => false,
-  readFile: async (filepath: string) => {
-    throw new Error(
-      `File reading is not supported in workflow templates. Attempted to read: ${filepath}`
-    );
-  },
-  readFileSync: (filepath: string) => {
-    throw new Error(
-      `File reading is not supported in workflow templates. Attempted to read: ${filepath}`
-    );
-  },
-  resolve: (_dir: string, file: string, _ext: string) => file,
-  contains: async () => false,
-};
-
-/**
- * Removes unsupported tags from a LiquidJS engine instance.
- * Any tag not in {@link LIQUID_ALLOWED_TAGS} is deleted, causing
- * LiquidJS to treat it as an unknown tag (parse error).
- */
-const removeDisallowedLiquidTags = (engine: Liquid): void => {
-  for (const tagName of Object.keys(engine.tags)) {
-    if (!LIQUID_ALLOWED_TAGS.has(tagName)) {
-      delete engine.tags[tagName];
-    }
-  }
-};
-
-/**
  * Creates a LiquidJS engine configured for workflow templates.
- * Uses an in-memory filesystem, restricts tags to the supported set,
- * and enables ownPropertyOnly.
+ * Built on {@link createSafeLiquidEngine}: no file loading, tags restricted to
+ * {@link LIQUID_ALLOWED_TAGS}, and ownPropertyOnly enabled.
  *
- * Callers can pass additional {@link LiquidOptions} (e.g. `strictFilters`)
- * which are merged with the enforced defaults.
+ * Callers can pass additional options (e.g. `strictFilters`) which are merged
+ * with the enforced defaults. The options that control file loading and the
+ * tag allowlist are fixed and cannot be passed.
  */
-export const createWorkflowLiquidEngine = (options?: LiquidOptions): Liquid => {
+export const createWorkflowLiquidEngine = (
+  options?: Omit<SafeLiquidEngineOptions, 'allowedTags'>
+): SafeLiquidEngine => {
   const { parseLimit = 150_000, renderLimit = 1_000, memoryLimit = 15_000_000 } = options ?? {};
 
-  const engine = new Liquid({
+  const engine = createSafeLiquidEngine({
     ...options,
-    // Only expose own properties of objects in templates (no prototype chain access)
-    ownPropertyOnly: true,
-    // Use a no-op filesystem as files are not supported in workflow templates
-    fs: noopFs,
-    // Disable relative references since file operations are not supported
-    relativeReference: false,
-    // Use an empty in-memory template store
-    templates: {},
+    allowedTags: LIQUID_ALLOWED_TAGS,
     // Default max total characters allowed in a single parse() call
     parseLimit,
     // Default max time in ms allowed for a single render() call
@@ -98,7 +60,6 @@ export const createWorkflowLiquidEngine = (options?: LiquidOptions): Liquid => {
     // Enables grouped expressions (e.g. {% if a and (b or c) %})
     groupedExpressions: true,
   });
-  removeDisallowedLiquidTags(engine);
   registerWorkflowLiquidFilters(engine);
   return engine;
 };
@@ -111,7 +72,7 @@ export const createWorkflowLiquidEngine = (options?: LiquidOptions): Liquid => {
  * YAML validation, editor evaluation) uses identical filter implementations and
  * eliminates the risk of divergence (e.g. a no-op stub instead of the real function).
  */
-export const registerWorkflowLiquidFilters = (engine: Liquid): void => {
+export const registerWorkflowLiquidFilters = (engine: SafeLiquidEngine): void => {
   // Decodes Base64 without interpreting binary data as UTF-8 text.
   engine.registerFilter('base64_decode_bytes', function (value: unknown): Uint8Array {
     const encoded = String(value ?? '');

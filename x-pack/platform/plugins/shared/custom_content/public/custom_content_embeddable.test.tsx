@@ -35,6 +35,7 @@ let capturedComponentProps:
       esqlQueries?: readonly string[];
       esqlVariables?: ESQLControlVariable[];
       isFetchContextReady?: boolean;
+      isAiAvailable?: boolean;
       generationVersion?: number;
       searchSessionId?: string;
       services?: { getNow?: () => Date };
@@ -838,6 +839,67 @@ describe('customContentEmbeddableFactory', () => {
       });
     });
 
+    describe('generating with AI before the dashboard publishes its control values', () => {
+      const region = { key: 'region', value: 'All', type: ESQLVariableType.VALUES };
+      const flush = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      const withRegion = expect.objectContaining({
+        attachments: [
+          expect.objectContaining({ data: expect.objectContaining({ esql_variables: [region] }) }),
+        ],
+      });
+
+      const setUp = async () => {
+        const openChat = jest.fn();
+        mockAgentBuilder = {
+          openChat,
+          events: {
+            ui: { activeConversation$: new BehaviorSubject(null) },
+            getChatEvents$: jest.fn(() => new Subject()),
+          },
+        };
+        const isFetchPaused$ = new BehaviorSubject(true);
+        const { embeddable } = await buildEmbeddable(
+          { ...baseState, template: undefined },
+          { isFetchPaused$, esqlVariables$: new BehaviorSubject([region]) }
+        );
+        await act(async () => render(<embeddable.Component />));
+        await flush();
+        return { embeddable, openChat, isFetchPaused$ };
+      };
+
+      it('keeps the button on the empty panel, and opens the chat with the controls once they load', async () => {
+        const { openChat, isFetchPaused$ } = await setUp();
+        expect(capturedComponentProps?.isAiAvailable).toBe(true);
+
+        act(() => {
+          capturedComponentProps?.onGenerateWithChat?.();
+        });
+        await flush();
+        expect(openChat).not.toHaveBeenCalled();
+
+        await act(async () => isFetchPaused$.next(false));
+
+        await waitFor(() => expect(openChat).toHaveBeenCalledWith(withRegion));
+        expect(openChat).toHaveBeenCalledTimes(1);
+      });
+
+      it('waits for the controls when the chat is opened from the edit flyout', async () => {
+        const { embeddable, openChat, isFetchPaused$ } = await setUp();
+        await act(async () => embeddable.api.onEdit({ isNewPanel: true }));
+        await renderFlyoutContent();
+
+        act(() => {
+          capturedFlyoutProps?.onGenerateWithChat?.('<p>draft</p>', ['FROM logs']);
+        });
+        await flush();
+        expect(openChat).not.toHaveBeenCalled();
+
+        await act(async () => isFetchPaused$.next(false));
+
+        await waitFor(() => expect(openChat).toHaveBeenCalledWith(withRegion));
+      });
+    });
+
     it('counts a visible panel waiting for the dashboard controls as loading, so exports wait for it', async () => {
       const { embeddable } = await buildEmbeddable(baseState, {
         isFetchPaused$: new BehaviorSubject(true),
@@ -914,6 +976,17 @@ describe('customContentEmbeddableFactory', () => {
   });
 
   describe('flyout integration', () => {
+    it('reports a template of only whitespace as no template when the flyout opens', async () => {
+      const { embeddable } = await buildEmbeddable({ ...baseState, template: ' \n ' });
+      await act(async () => render(<embeddable.Component />));
+
+      await act(async () => embeddable.api.onEdit());
+
+      expect(mockTelemetry.trackEditFlyoutOpened).toHaveBeenCalledWith(
+        expect.objectContaining({ hasTemplate: false })
+      );
+    });
+
     it('`onEdit` calls openLazyFlyout with focusedPanelId and renders the flyout', async () => {
       const { embeddable } = await buildEmbeddable(baseState);
       await act(async () => render(<embeddable.Component />));

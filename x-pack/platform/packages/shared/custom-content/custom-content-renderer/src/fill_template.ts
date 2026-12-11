@@ -14,20 +14,22 @@ import type { ESQLColumn } from '@kbn/es-types';
 import { registerEscapedTags } from './escaped_tags';
 
 /**
- * Loaded on demand so liquidjs ships in its own chunk instead of being embedded in every
- * chunk that renders custom content — a static import lands it in the shared `vendors`
- * chunk once three chunks use it, which is far wider than this feature.
+ * Loaded on demand, so liquidjs is only fetched where custom content renders once nothing else
+ * imports it statically. Today other shared code still imports it, so it ships in the shared
+ * `vendors` chunk regardless.
  */
 const getEngine = async () => {
-  const { Liquid, Tag } = await import('liquidjs');
-  const liquid = new Liquid(CUSTOM_CONTENT_LIQUID_OPTIONS);
+  const { createSafeLiquidEngine } = await import('@kbn/liquid-engine');
+  // No file loading and only the allowed tags: any other tag, `include` and `render` among them,
+  // is a parse error.
+  const liquid = createSafeLiquidEngine(CUSTOM_CONTENT_LIQUID_OPTIONS);
   // A panel saved through the API never met the server's check, so the engine itself must keep
   // escaping: a forbidden filter becomes the identity, and the output is escaped as for any value.
   CUSTOM_CONTENT_FORBIDDEN_FILTERS.forEach((name) => liquid.registerFilter(name, (value) => value));
   // Only `{{ }}` escapes. `echo` (also inside `liquid`) and `cycle` would write a value as markup, so
   // they are made to escape it too, and a panel that already uses one keeps rendering (markup it
   // wrote itself shows as text: the engine cannot tell the author's literal from data).
-  registerEscapedTags(liquid, Tag, CUSTOM_CONTENT_UNESCAPED_TAGS);
+  registerEscapedTags(liquid, CUSTOM_CONTENT_UNESCAPED_TAGS);
   return liquid;
 };
 
