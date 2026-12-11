@@ -36,6 +36,9 @@ const SCOPE = {
   objectType: DISCOVER_SESSION_HISTORY_OBJECT_TYPE,
 };
 
+// `unsavedChanges` is off on purpose: restoring replaces every tab of the open session, including
+// changes that were not saved, without a warning. Enabling it needs `getPendingChange` on the adapter,
+// which requires serializing the current tabs as the snapshot of an "unsaved changes" row.
 const FEATURES = { compare: true, restore: true, unsavedChanges: false };
 
 const renderBadge: ChangeHistoryBadgeRenderFn = ({ item }) => (
@@ -96,12 +99,27 @@ export const DiscoverChangeHistoryProvider = ({
 
   const dispatch = useInternalStateDispatch();
 
-  // the restore happened on the server: reset the tabs to the restored session. Reloading the page
-  // wouldn't show it, as the URL and local tab state take priority over the persisted tabs
-  const onRestored = useCallback(
-    () => dispatch(internalStateActions.restoreDiscoverSession()).unwrap(),
-    [dispatch]
-  );
+  // The restore already happened on the server, so a failure to load it in the app must not be reported
+  // as a failed restore: the history would not refresh and retrying would create a duplicate version.
+  // Reloading the page wouldn't show it either, as the URL and local tab state take priority over
+  // the persisted tabs.
+  const onRestored = useCallback(async () => {
+    try {
+      await dispatch(internalStateActions.restoreDiscoverSession()).unwrap();
+    } catch (error) {
+      core.notifications.toasts.addError(
+        error instanceof Error ? error : new Error(String(error)),
+        {
+          title: i18n.translate('discover.changeHistory.restoreReloadErrorTitle', {
+            defaultMessage: 'The session was restored, but Discover could not load it',
+          }),
+          toastMessage: i18n.translate('discover.changeHistory.restoreReloadErrorMessage', {
+            defaultMessage: 'Reload the page to see the restored version.',
+          }),
+        }
+      );
+    }
+  }, [dispatch, core.notifications.toasts]);
 
   const adapter = useMemo(
     () => createDiscoverChangeHistoryAdapter({ http, canRestore, onRestored }),

@@ -21,7 +21,18 @@ import {
 
 // the session and its history live in the worker's space
 const spacePrefix = (spaceId: string) => `/s/${spaceId}`;
-const TITLES = ['History v1', 'History v2'];
+
+// the versions differ in the query too, which is what the open session shows once restored
+const VERSIONS = [
+  { title: 'History v1', query: 'FROM logstash-* | LIMIT 10' },
+  { title: 'History v2', query: 'FROM logstash-* | LIMIT 5' },
+] as const;
+const [OLDER_VERSION, LATEST_VERSION] = VERSIONS;
+
+const buildVersion = ({ title, query }: (typeof VERSIONS)[number]) => ({
+  ...buildSession(title),
+  tabs: [{ id: 'main', label: 'Main', data_source: { type: 'esql', query } }],
+});
 
 test.describe('Discover session history', { tag: HISTORY_TEST_TAGS }, () => {
   let sessionId: string;
@@ -35,20 +46,20 @@ test.describe('Discover session history', { tag: HISTORY_TEST_TAGS }, () => {
     sessionId = createId('discover-history-ui');
 
     // every update of the session is recorded as a version of its history
-    for (const title of TITLES) {
+    for (const version of VERSIONS) {
       await kbnClient.request({
         method: 'PUT',
         path: `${spacePrefix(
           scoutSpace.id
         )}${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/${sessionId}`,
         headers: { ...BASE_HEADERS, 'elastic-api-version': '1' },
-        body: buildSession(title),
+        body: buildVersion(version),
       });
     }
     await getDiscoverSessionHistoryService({
       esClient,
       config,
-    }).waitForAtLeast(sessionId, TITLES.length, scoutSpace.id);
+    }).waitForAtLeast(sessionId, VERSIONS.length, scoutSpace.id);
 
     await browserAuth.loginAsPrivilegedUser();
   });
@@ -81,17 +92,19 @@ test.describe('Discover session history', { tag: HISTORY_TEST_TAGS }, () => {
     await test.step('lists the versions of the session', async () => {
       await discover.goto({ queryMode: 'esql', savedSearchId: sessionId });
       await discover.waitUntilTabIsLoaded();
+      await expect.poll(() => discover.getEsqlQueryValue()).toContain(LATEST_VERSION.query);
+
       await discover.clickAppMenuItem('discoverHistoryButton');
 
       await expect(modal).toBeVisible();
-      await expect(versions).toHaveCount(TITLES.length);
+      await expect(versions).toHaveCount(VERSIONS.length);
     });
 
     await test.step('previews the JSON of an older version', async () => {
       await versions.filter({ hasText: 'v1' }).click();
 
       await expect(preview).toBeVisible();
-      await expect(preview).toContainText(TITLES[0]);
+      await expect(preview).toContainText(OLDER_VERSION.title);
     });
 
     await test.step('restores the older version', async () => {
@@ -101,7 +114,7 @@ test.describe('Discover session history', { tag: HISTORY_TEST_TAGS }, () => {
 
       // the confirmation closes, and restoring adds a new version to the history
       await expect(page.testSubj.locator('changeHistoryRestoreConfirmModal')).toBeHidden();
-      await expect(versions).toHaveCount(TITLES.length + 1);
+      await expect(versions).toHaveCount(VERSIONS.length + 1);
 
       const { data } = await kbnClient.request<{ data: { title: string } }>({
         method: 'GET',
@@ -110,16 +123,26 @@ test.describe('Discover session history', { tag: HISTORY_TEST_TAGS }, () => {
         )}${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/${sessionId}`,
         headers: { ...BASE_HEADERS, 'elastic-api-version': '1' },
       });
-      expect(data.data.title).toBe(TITLES[0]);
+      expect(data.data.title).toBe(OLDER_VERSION.title);
+    });
+
+    await test.step('shows the restored version in the open session', async () => {
+      await page.keyboard.press('Escape');
+      await expect(modal).toBeHidden();
+
+      // no reload: the open session is reset to the restored version
+      await expect.poll(() => discover.getEsqlQueryValue()).toContain(OLDER_VERSION.query);
     });
   });
 
-  test('hides the history entry for a session that is not saved', async ({ pageObjects, page }) => {
-    const { discover } = pageObjects;
+  test('hides the history entry for a session that is not saved', async ({ pageObjects }) => {
+    const { discover, appMenu } = pageObjects;
 
     await discover.goto({ queryMode: 'esql' });
     await discover.waitUntilTabIsLoaded();
 
-    await expect(page.testSubj.locator('discoverHistoryButton')).toBeHidden();
+    // `hasItem` also looks inside the overflow popover, where the entry would be if it was registered
+    expect(await appMenu.hasItem('openInspectorButton')).toBe(true);
+    expect(await appMenu.hasItem('discoverHistoryButton')).toBe(false);
   });
 });

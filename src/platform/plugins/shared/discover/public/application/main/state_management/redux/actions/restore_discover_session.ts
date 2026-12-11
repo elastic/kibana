@@ -14,7 +14,8 @@ import { resetDiscoverSession } from './reset_discover_session';
  * Loads the stored version of the open Discover session, which a restore from the change history
  * has just replaced on the server, and resets every tab to it. The session is handled like one
  * that was just saved, so the previous query, columns and filters don't come back as unsaved
- * changes from the URL or the local tab state.
+ * changes from the URL or the local tab state. Every tab is invalidated, as the restored version
+ * can differ in tabs that aren't selected and hold results cached from the newer version.
  */
 export const restoreDiscoverSession = createInternalStateAsyncThunk(
   'internalState/restoreDiscoverSession',
@@ -27,6 +28,8 @@ export const restoreDiscoverSession = createInternalStateAsyncThunk(
 
     const { session } = await services.discoverSessionService.get(persistedDiscoverSession.id);
 
-    await dispatch(resetDiscoverSession({ updatedDiscoverSession: session })).unwrap();
+    await dispatch(
+      resetDiscoverSession({ updatedDiscoverSession: session, invalidateAllTabs: true })
+    ).unwrap();
   }
 );
