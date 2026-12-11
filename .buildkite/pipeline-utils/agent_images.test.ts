@@ -141,10 +141,8 @@ describe('agent_images', () => {
       );
     });
 
-    it('limits the spot queues to the asia-south2 and northamerica-northeast2 zones', () => {
+    it('limits the spot queues to asia-south2-c and the northamerica-northeast2 zones', () => {
       const spotZones = [
-        'asia-south2-a',
-        'asia-south2-b',
         'asia-south2-c',
         'northamerica-northeast2-a',
         'northamerica-northeast2-b',

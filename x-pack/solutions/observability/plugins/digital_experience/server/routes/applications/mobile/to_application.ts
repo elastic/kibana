@@ -27,16 +27,12 @@ export interface MobileApplicationRow {
   [RESULT_COLUMNS.crashedUsers]?: number;
   [RESULT_COLUMNS.platforms]: ValuesColumn;
   [RESULT_COLUMNS.environments]?: ValuesColumn;
-  [RESULT_COLUMNS.environmentNames]?: ValuesColumn;
   [RESULT_COLUMNS.lastSeen]: string | null;
 }
 
-/** The environments of both fields, up to `MAX_ENVIRONMENTS_PER_APPLICATION` as the web rows. */
-const toApplicationEnvironments = (...columns: Array<ValuesColumn | undefined>): string[] =>
-  uniq(columns.flatMap((values) => castArray(values ?? []))).slice(
-    0,
-    MAX_ENVIRONMENTS_PER_APPLICATION
-  );
+/** The environments, once each, up to `MAX_ENVIRONMENTS_PER_APPLICATION` as the web rows. */
+const toApplicationEnvironments = (values: ValuesColumn | undefined): string[] =>
+  uniq(castArray(values ?? [])).slice(0, MAX_ENVIRONMENTS_PER_APPLICATION);
 
 /** One row of `applicationsQuery` as an application of the list. */
 export const toApplication = (
@@ -52,7 +48,6 @@ export const toApplication = (
     [RESULT_COLUMNS.crashedSessions]: crashedSessions = 0,
     [RESULT_COLUMNS.platforms]: platforms,
     [RESULT_COLUMNS.environments]: environments,
-    [RESULT_COLUMNS.environmentNames]: environmentNames,
     [RESULT_COLUMNS.lastSeen]: lastSeen,
   } = row;
   return {
@@ -60,7 +55,7 @@ export const toApplication = (
     source: APPLICATION_SOURCE.otel,
     applicationType: APPLICATION_TYPE.mobile,
     platforms: toPlatforms(platforms),
-    environments: toApplicationEnvironments(environments, environmentNames),
+    environments: toApplicationEnvironments(environments),
     latestRelease: toRelease(latestRelease),
     sessions: { count: sessions },
     users: { count: users },

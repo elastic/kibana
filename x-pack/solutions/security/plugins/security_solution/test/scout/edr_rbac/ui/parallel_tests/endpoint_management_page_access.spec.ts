@@ -14,7 +14,7 @@ spaceTest.describe(
   { tag: ['@local-serverless-security_complete'] },
   () => {
     spaceTest.beforeEach(async ({ browserAuth }) => {
-      await browserAuth.loginAsSecurityRole('endpoint_operations_analyst');
+      await browserAuth.loginAsEndpointOperationsAnalyst();
     });
 
     for (const area of ENDPOINT_MANAGEMENT_AREAS) {
