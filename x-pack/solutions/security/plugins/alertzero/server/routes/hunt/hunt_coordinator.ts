@@ -45,7 +45,13 @@ export const HUNT_COORDINATOR_URL = `${HUNT_INTERNAL_ROUTE_BASE}/hunt_coordinato
 /** Prefix of failed envelopes; the kind of error follows, and the message is logged only. */
 const FAILED_MESSAGE = 'Hunt coordinator failed';
 
-const failedMessage = (err: unknown): string => `${FAILED_MESSAGE}: ${describeErrorKind(err)}`;
+const failedPrefix = (elapsedMs?: number): string =>
+  elapsedMs === undefined
+    ? FAILED_MESSAGE
+    : `${FAILED_MESSAGE} after ${Number((elapsedMs / 1000).toFixed(1))}s`;
+
+const failedMessage = (err: unknown, elapsedMs?: number): string =>
+  `${failedPrefix(elapsedMs)}: ${describeErrorKind(err)}`;
 
 /** Detached Tier 1 + Tier 2 run; writes only the hidden result attachment. */
 const runHuntCoordinatorJob = async ({
@@ -69,6 +75,8 @@ const runHuntCoordinatorJob = async ({
   const logMeta = (state: HuntCoordinatorResultTerminalAttachment['state']) =>
     `run_id=${runId} report_id=${reportId ?? '-'} space_id=${spaceId} state=${state}`;
 
+  const startedAt = Date.now();
+
   let envelope: HuntCoordinatorResultTerminalAttachment;
   try {
     const result = await huntCoordinator(clients, models, logger, params);
@@ -86,7 +94,10 @@ const runHuntCoordinatorJob = async ({
     envelope = { ...envelopeBase(runId, reportId), state: 'completed', result: body };
   } catch (err) {
     // InvalidHuntWindowError is safe to surface; everything else names its kind only.
-    const message = err instanceof InvalidHuntWindowError ? err.message : failedMessage(err);
+    const message =
+      err instanceof InvalidHuntWindowError
+        ? err.message
+        : failedMessage(err, Date.now() - startedAt);
     logger.error(
       `hunt_coordinator: pipeline failed (${logMeta('failed')}): ${(err as Error).message}`
     );
@@ -137,7 +148,7 @@ const runHuntCoordinatorJob = async ({
           ...envelopeBase(runId, reportId),
           state: 'failed',
           error: {
-            message: `${FAILED_MESSAGE}: the result could not be stored (${describeErrorKind(err)})`,
+            message: `${failedPrefix(Date.now() - startedAt)}: the result could not be stored (${describeErrorKind(err)})`,
           },
         },
       });

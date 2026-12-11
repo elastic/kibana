@@ -100,6 +100,37 @@ describe('describeErrorKind', () => {
       expect(describeErrorKind(error)).toBe('ResponseError (status 403, security_exception)');
     });
 
+    it('lists every distinct root cause, shard failure and nested cause type', () => {
+      const error = responseError(400, {
+        type: 'search_phase_execution_exception',
+        root_cause: [{ type: 'parse_exception' }, { type: 'query_shard_exception' }],
+        failed_shards: [
+          { reason: { type: 'query_shard_exception' } },
+          { reason: { type: 'illegal_argument_exception', reason: 'index [logs-app] is closed' } },
+        ],
+        caused_by: {
+          type: 'x_content_parse_exception',
+          caused_by: { type: 'json_parse_exception' },
+        },
+      });
+
+      expect(describeErrorKind(error)).toBe(
+        'ResponseError (status 400, search_phase_execution_exception, parse_exception, query_shard_exception, illegal_argument_exception, x_content_parse_exception)'
+      );
+    });
+
+    it('keeps at most five Elasticsearch types', () => {
+      const error = responseError(400, {
+        type: 'a_type',
+        root_cause: [{ type: 'b_type' }, { type: 'c_type' }, { type: 'd_type' }],
+        failed_shards: [{ reason: { type: 'e_type' } }, { reason: { type: 'f_type' } }],
+      });
+
+      expect(describeErrorKind(error)).toBe(
+        'ResponseError (status 400, a_type, b_type, c_type, d_type, e_type)'
+      );
+    });
+
     it('keeps the status alone when the body names no error type', () => {
       const error = new errors.ResponseError({
         statusCode: 502,
@@ -145,6 +176,49 @@ describe('describeErrorKind', () => {
 
       expect(describeErrorKind(error)).toBe('Error (status 400, attachmentInvalid)');
     });
+  });
+
+  describe('wrapped errors', () => {
+    it('names the classes of the errors it wraps, outermost first, never their messages', () => {
+      const timeout = new errors.TimeoutError('Request timed out', {
+        statusCode: 0,
+        body: null,
+        headers: {},
+        warnings: null,
+        meta: {} as never,
+      });
+      const error = Object.assign(new Error('index [logs-app] failed'), {
+        cause: Object.assign(new Error('x'), { cause: timeout }),
+      });
+
+      expect(describeErrorKind(error)).toBe('Error (caused by Error > TimeoutError)');
+    });
+
+    it('follows at most two levels of causes', () => {
+      const error = Object.assign(new Error('a'), {
+        cause: Object.assign(new Error('b'), {
+          cause: Object.assign(new TypeError('c'), { cause: new RangeError('d') }),
+        }),
+      });
+
+      expect(describeErrorKind(error)).toBe('Error (caused by Error > TypeError)');
+    });
+  });
+
+  it('stays well inside the 1024 characters a failed result allows, whatever the error carries', () => {
+    const long = (prefix: string) => `${prefix}${'a'.repeat(63 - prefix.length)}`;
+    const wrapped = Object.assign(new Error('x'), { code: long('C') });
+    wrapped.name = long('N');
+    const error = Object.assign(
+      responseError(400, {
+        type: long('t'),
+        root_cause: ['u', 'v', 'w'].map((prefix) => ({ type: long(prefix) })),
+        failed_shards: ['x', 'y', 'z'].map((prefix) => ({ reason: { type: long(prefix) } })),
+      }),
+      { code: long('C'), name: long('N'), cause: Object.assign(wrapped, { cause: wrapped }) }
+    );
+
+    expect(describeErrorKind(error).length).toBeLessThan(700);
   });
 
   describe('values that are not a closed vocabulary', () => {

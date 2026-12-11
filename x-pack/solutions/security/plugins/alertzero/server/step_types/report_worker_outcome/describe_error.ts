@@ -31,32 +31,71 @@ const elasticsearchErrorOf = (meta: unknown): Record<string, unknown> | undefine
 export const describeError = (error: unknown): string =>
   error instanceof Error ? `${error.name}: ${error.message}` : `non-error ${typeof error}`;
 
+const MAX_ELASTICSEARCH_TYPES = 5;
+const MAX_NESTED = 3;
+const MAX_CAUSES = 2;
+
+const typeOf = (value: unknown): string | undefined =>
+  isRecord(value) ? matching(value.type, ELASTICSEARCH_TYPE) : undefined;
+
+const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+/** The error type, then its root causes, shard failures and `caused_by` chain, deduplicated. */
+const elasticsearchTypesOf = (error: Record<string, unknown> | undefined): string[] => {
+  if (error === undefined) {
+    return [];
+  }
+  const causedBy: unknown[] = [];
+  for (let next = error.caused_by; isRecord(next) && causedBy.length < MAX_NESTED;) {
+    causedBy.push(next);
+    next = next.caused_by;
+  }
+  const candidates = [
+    error,
+    ...listOf(error.root_cause).slice(0, MAX_NESTED),
+    ...listOf(error.failed_shards)
+      .slice(0, MAX_NESTED)
+      .map((shard) => (isRecord(shard) ? shard.reason : undefined)),
+    ...causedBy,
+  ];
+  const types = candidates.map(typeOf).filter((type): type is string => type !== undefined);
+  return [...new Set(types)].slice(0, MAX_ELASTICSEARCH_TYPES);
+};
+
+const nameOf = (error: Error): string => matching(error.name, IDENTIFIER) ?? 'Error';
+
+/** The class names of the errors this one wraps, outermost first. */
+const causeNamesOf = (error: Error): string[] => {
+  const names: string[] = [];
+  for (
+    let next = (error as Error & { cause?: unknown }).cause;
+    next instanceof Error && names.length < MAX_CAUSES;
+    next = (next as Error & { cause?: unknown }).cause
+  ) {
+    names.push(nameOf(next));
+  }
+  return names;
+};
+
 /**
- * An error's class, HTTP status, Elasticsearch error types and error code, each checked against
- * a closed vocabulary. Safe for results and warn logs: it never carries the message, which may
- * name indices, users or ids.
+ * An error's class, HTTP status, Elasticsearch error types (the type, root causes, shard
+ * failures and nested causes), error code and the class names of the errors it wraps, each
+ * checked against a closed vocabulary. Safe for results and warn logs: it never carries the
+ * message, which may name indices, users or ids.
  */
 export const describeErrorKind = (error: unknown): string => {
   if (!(error instanceof Error)) {
     return `non-error ${typeof error}`;
   }
   const { meta, code } = error as Error & { meta?: unknown; code?: unknown };
-  const elasticsearchError = elasticsearchErrorOf(meta);
-  const type = matching(elasticsearchError?.type, ELASTICSEARCH_TYPE);
-  const rootCause = Array.isArray(elasticsearchError?.root_cause)
-    ? elasticsearchError.root_cause[0]
-    : undefined;
-  const rootCauseType = matching(
-    isRecord(rootCause) ? rootCause.type : undefined,
-    ELASTICSEARCH_TYPE
-  );
   const status = httpStatusOf(meta);
+  const causes = causeNamesOf(error);
   const details = [
     status === undefined ? undefined : `status ${status}`,
-    type,
-    rootCauseType === type ? undefined : rootCauseType,
+    ...elasticsearchTypesOf(elasticsearchErrorOf(meta)),
     matching(code, IDENTIFIER),
+    causes.length === 0 ? undefined : `caused by ${causes.join(' > ')}`,
   ].filter((detail): detail is string => detail !== undefined);
-  const name = matching(error.name, IDENTIFIER) ?? 'Error';
+  const name = nameOf(error);
   return details.length === 0 ? name : `${name} (${details.join(', ')})`;
 };

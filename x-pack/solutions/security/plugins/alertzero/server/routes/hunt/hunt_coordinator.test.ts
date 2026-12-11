@@ -208,6 +208,20 @@ const deferred = <T>() => {
 };
 
 describe('registerHuntCoordinatorRoute', () => {
+  // Moves the clock while the coordinator runs, so a failure reads as having taken 31.4 seconds.
+  const runForMs = (elapsedMs: number, outcome: () => HuntCoordinatorResult) => {
+    let now = 1_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    huntCoordinatorMock.mockImplementation(async () => {
+      now += elapsedMs;
+      return outcome();
+    });
+  };
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   beforeEach(() => {
     resolveScopedModelMock.mockReset().mockResolvedValue({ ok: true, model });
     huntCoordinatorMock.mockReset().mockResolvedValue(coordinatorResult);
@@ -520,7 +534,9 @@ describe('registerHuntCoordinatorRoute', () => {
         meta: {} as never,
       });
       rejection.message = reason;
-      huntCoordinatorMock.mockRejectedValue(rejection);
+      runForMs(31_400, () => {
+        throw rejection;
+      });
       const { handler, context, logger, attachmentsClient } = makeDeps();
       const response = httpServerMock.createResponseFactory();
 
@@ -534,7 +550,8 @@ describe('registerHuntCoordinatorRoute', () => {
         report_id: 'report-1',
         state: 'failed',
         error: {
-          message: 'Hunt coordinator failed: ResponseError (status 403, security_exception)',
+          message:
+            'Hunt coordinator failed after 31.4s: ResponseError (status 403, security_exception)',
         },
       });
       expect(JSON.stringify(envelopeOf(attachmentsClient))).not.toMatch(/logs-app|analyst_1/);
@@ -566,6 +583,7 @@ describe('registerHuntCoordinatorRoute', () => {
     });
 
     it('falls back to a failed envelope when the completed result is rejected, naming validation as the likely cause', async () => {
+      runForMs(31_400, () => coordinatorResult);
       const { handler, context, logger, attachmentsClient } = makeDeps();
       attachmentsClient.update.mockRejectedValueOnce(
         createAttachmentInvalidError(
@@ -586,7 +604,7 @@ describe('registerHuntCoordinatorRoute', () => {
         state: 'failed',
         error: {
           message:
-            'Hunt coordinator failed: the result could not be stored (Error (status 400, attachmentInvalid))',
+            'Hunt coordinator failed after 31.4s: the result could not be stored (Error (status 400, attachmentInvalid))',
         },
       });
       expect(logger.error).toHaveBeenCalledTimes(1);
