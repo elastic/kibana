@@ -1270,7 +1270,7 @@ steps:
   # (`approved` / `dismissed`, absent until someone decides) and `status` is how far
   # the proposal got (`succeeded` once the action ran, `no_action` when a dismissal
   # left nothing to run, `expired` when nobody answered by the deadline, `aborted` when the
-  # gate stopped before it; both take the expired arm). Read separately, because
+  # gate stopped before it; both take the expired arm, and only telemetry tells them apart). Read separately, because
   # the pair is what distinguishes a decline from a lapse — a single field cannot,
   # which is why this used to need `decidedBy` as a tiebreaker.
   #
@@ -1303,6 +1303,8 @@ steps:
         approved
         {%- elsif steps.record_decision.output.declined == true -%}
         dismissed
+        {%- elsif steps.escalation_gate.output.status == 'aborted' -%}
+        aborted
         {%- elsif steps.record_decision.output.expired == true -%}
         expired
         {%- elsif steps.escalation_gate.output.decision == 'approved' -%}

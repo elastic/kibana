@@ -3710,6 +3710,12 @@ describe('Attack Discovery worker chain', () => {
           { status: 'expired' },
         ],
         [
+          'aborted',
+          'a proposal whose gate stopped before the deadline',
+          { approved: false, declined: false, expired: true },
+          { status: 'aborted' },
+        ],
+        [
           'approved_action_failed',
           'an approved handoff whose action failed',
           { approved: false, declined: false, expired: false },
