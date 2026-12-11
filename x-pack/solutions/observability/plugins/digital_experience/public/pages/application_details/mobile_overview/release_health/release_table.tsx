@@ -13,6 +13,7 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { MAX_RELEASE_LENGTH } from '../../../../../common/filter_lengths';
+import { FILTER_LIMIT_TEXT } from '../../../../components/filter_limit_note';
 import { FREEZE_REPORTS_LOOKBACK_MS } from '../../../../../common/mobile/freezes';
 import { MIN_RELEASE_SESSIONS } from '../../../../../common/mobile/releases';
 import type { MobileReleaseRow } from '../../../../../common/types/mobile';
@@ -181,12 +182,14 @@ const releaseColumns = ({
   totalSessions,
   selectedReleases,
   onToggleRelease,
+  canAddRelease,
 }: {
   colors: ReadonlyMap<string, string>;
   formatters: Formatters;
   totalSessions: number | undefined;
   selectedReleases: readonly string[];
   onToggleRelease: (release: string) => void;
+  canAddRelease: boolean;
 }): Array<EuiBasicTableColumn<MobileReleaseRow>> => [
   {
     field: 'release',
@@ -218,6 +221,17 @@ const releaseColumns = ({
             >
               {release}
             </EuiBadge>
+          </EuiHealth>
+        );
+      }
+      if (!canAddRelease) {
+        return (
+          <EuiHealth color={colors.get(release)}>
+            <EuiToolTip content={FILTER_LIMIT_TEXT}>
+              <span tabIndex={0} data-test-subj="digitalExperienceMobileReleaseFilterFull">
+                {release}
+              </span>
+            </EuiToolTip>
           </EuiHealth>
         );
       }
@@ -360,6 +374,7 @@ export function ReleaseTable({
   colors,
   selectedReleases,
   onToggleRelease,
+  canAddRelease,
   sort,
   onSort,
 }: {
@@ -368,6 +383,8 @@ export function ReleaseTable({
   /** The releases the page's filter includes. */
   selectedReleases: readonly string[];
   onToggleRelease: (release: string) => void;
+  /** Whether the release filter takes another value; a full one only lets releases off. */
+  canAddRelease: boolean;
   sort: ReleaseSort;
   onSort: (sort: ReleaseSort) => void;
 }) {
@@ -396,6 +413,7 @@ export function ReleaseTable({
           totalSessions,
           selectedReleases,
           onToggleRelease,
+          canAddRelease,
         })}
         sorting={{ sort }}
         onChange={onChange}

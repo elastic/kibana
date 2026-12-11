@@ -36,6 +36,9 @@ import {
   SUMMARIES_CRASH_OFFSETS_MS,
   SUMMARIES_ENVIRONMENT,
   SUMMARIES_EXPECTED,
+  SUMMARIES_FILTERS_APP,
+  SUMMARIES_FILTERS_DEVICE,
+  SUMMARIES_FILTERS_RELEASE,
   SUMMARIES_FINGERPRINTS_APP,
   SUMMARIES_IOS_CRASH_SESSION,
   SUMMARIES_SERVICES,
@@ -90,9 +93,10 @@ apiTest.describe(
     const getKpis = async (
       apiClient: ApiClientFixture,
       cookieHeader: Record<string, string>,
-      query: Record<string, string>
+      query: Record<string, string>,
+      serviceName: string = SUMMARIES_APP
     ) => {
-      const response = await apiClient.get(mobileKpisPath(SUMMARIES_APP, query), {
+      const response = await apiClient.get(mobileKpisPath(serviceName, query), {
         headers: { ...COMMON_HEADERS, ...cookieHeader },
         responseType: 'json',
       });
@@ -103,9 +107,10 @@ apiTest.describe(
     const getFilterOptions = async (
       apiClient: ApiClientFixture,
       cookieHeader: Record<string, string>,
-      query: Record<string, string>
+      query: Record<string, string>,
+      serviceName: string = SUMMARIES_APP
     ) => {
-      const response = await apiClient.get(mobileFilterOptionsPath(SUMMARIES_APP, query), {
+      const response = await apiClient.get(mobileFilterOptionsPath(serviceName, query), {
         headers: { ...COMMON_HEADERS, ...cookieHeader },
         responseType: 'json',
       });
@@ -231,6 +236,54 @@ apiTest.describe(
             mobileFilters({ os: ['Android'], network: ['cell'] }, { release: ['1.0.0'] })
           )
         ).toBe(1);
+      }
+    );
+
+    apiTest(
+      'narrows the KPIs by the OS major and by each condition of the filters, on sessions that tell them apart',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const sessionsOf = async (filters: string) =>
+          (
+            await getKpis(
+              apiClient,
+              cookieHeader,
+              { ...rangeQuery(1), filters },
+              SUMMARIES_FILTERS_APP
+            )
+          ).sessions.value;
+
+        // iOS 17 and iOS 18, one session each
+        expect(await sessionsOf(mobileFilters({ os: ['iOS'] }))).toBe(2);
+        expect(await sessionsOf(mobileFilters({ osVersion: ['iOS 18'] }))).toBe(1);
+        expect(await sessionsOf(mobileFilters({ osVersion: ['iOS 17'] }))).toBe(1);
+        // On cell: iOS 18, Android 14, and Android 15 by its last event, a span
+        expect(await sessionsOf(mobileFilters({ network: ['cell'] }))).toBe(3);
+        expect(await sessionsOf(mobileFilters({ osVersion: ['Android 15'] }))).toBe(2);
+        expect(
+          await sessionsOf(mobileFilters({ osVersion: ['Android 15'], network: ['cell'] }))
+        ).toBe(1);
+      }
+    );
+
+    apiTest(
+      'lists the OS versions of two majors of the same OS apart',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { osVersion } = await getFilterOptions(
+          apiClient,
+          cookieHeader,
+          rangeQuery(1),
+          SUMMARIES_FILTERS_APP
+        );
+
+        expect([...osVersion].sort((a, b) => a.key.localeCompare(b.key))).toStrictEqual([
+          { key: 'Android 14', count: 1 },
+          { key: 'Android 15', count: 2 },
+          { key: 'iOS 17', count: 1 },
+          { key: 'iOS 18', count: 1 },
+        ]);
       }
     );
 
@@ -454,9 +507,10 @@ apiTest.describe(
     const getCrashGroups = async (
       apiClient: ApiClientFixture,
       cookieHeader: Record<string, string>,
-      query: Record<string, string>
+      query: Record<string, string>,
+      serviceName: string = SUMMARIES_APP
     ) => {
-      const response = await apiClient.get(mobileCrashGroupsPath(SUMMARIES_APP, query), {
+      const response = await apiClient.get(mobileCrashGroupsPath(serviceName, query), {
         headers: { ...COMMON_HEADERS, ...cookieHeader },
         responseType: 'json',
       });
@@ -625,10 +679,11 @@ apiTest.describe(
       apiClient: ApiClientFixture,
       cookieHeader: Record<string, string>,
       fingerprint: string,
-      query: Record<string, string>
+      query: Record<string, string>,
+      serviceName: string = SUMMARIES_APP
     ) => {
       const response = await apiClient.get(
-        mobileCrashGroupsPath(SUMMARIES_APP, { ...query, fingerprint }),
+        mobileCrashGroupsPath(serviceName, { ...query, fingerprint }),
         { headers: { ...COMMON_HEADERS, ...cookieHeader }, responseType: 'json' }
       );
       expect(response).toHaveStatusCode(200);
@@ -686,6 +741,42 @@ apiTest.describe(
         });
         expect(androidDetail.deviceModels).toStrictEqual({
           top: [{ key: SUMMARIES_ANDROID_DEVICE_MODEL, count: 1 }],
+          other: 0,
+        });
+      }
+    );
+
+    apiTest(
+      'sums repeated crashes in one stored group and keeps the device name apart from its filter id',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const query = rangeQuery(1);
+        const response = await getCrashGroups(
+          apiClient,
+          cookieHeader,
+          query,
+          SUMMARIES_FILTERS_APP
+        );
+        const repeated = response.crashGroups.find(
+          ({ type }) => type === 'java.lang.IllegalStateException'
+        );
+
+        expect(repeated).toMatchObject({ users: 1, sessions: 1, events: 2 });
+        expect(response.filterOptions).toMatchObject({
+          release: [{ key: SUMMARIES_FILTERS_RELEASE, count: 3 }],
+          device: [{ key: SUMMARIES_FILTERS_DEVICE.identifier, count: 3 }],
+          network: [{ key: 'cell', count: 3 }],
+        });
+
+        const detail = await getCrashGroupDetail(
+          apiClient,
+          cookieHeader,
+          repeated?.fingerprint ?? '',
+          query,
+          SUMMARIES_FILTERS_APP
+        );
+        expect(detail.deviceModels).toStrictEqual({
+          top: [{ key: SUMMARIES_FILTERS_DEVICE.name, count: 2 }],
           other: 0,
         });
       }

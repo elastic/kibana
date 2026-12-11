@@ -40,6 +40,10 @@ import {
   previousPeriodInSummaries,
 } from './summary_queries';
 import { VERSION_PATTERN } from './queries';
+import {
+  MOBILE_FILTER_MAX_LENGTHS,
+  OS_MAJOR_VERSION_PATTERN,
+} from '../../../common/mobile/mobile_filters';
 import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -347,6 +351,22 @@ describe('mobile summaries queries', () => {
     );
   });
 
+  it('leaves out the values the filter cannot take before counting, so none pushes one out', () => {
+    const queryOf = (name: 'device' | 'osVersion') =>
+      mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), name, {
+        fields: SESSION_FILTER_FIELDS,
+        count: 'COUNT(*)',
+      }).toRequest().query;
+
+    expect(queryOf('device')).toContain(
+      `WHERE LENGTH(value) <= ${MOBILE_FILTER_MAX_LENGTHS.device} | STATS count`
+    );
+    expect(queryOf('device')).not.toContain('RLIKE');
+    expect(queryOf('osVersion')).toContain(
+      `WHERE LENGTH(value) <= ${MOBILE_FILTER_MAX_LENGTHS.osVersion} | WHERE value RLIKE "${OS_MAJOR_VERSION_PATTERN}" | STATS count`
+    );
+  });
+
   it('lists the options of the other filters most counted first', () => {
     const { query } = mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'device', {
       fields: SESSION_FILTER_FIELDS,
@@ -507,6 +527,7 @@ describe('withCrashesIn', () => {
       'ios_report',
       '`os.version`',
       '`device.model`',
+      '`device.model_name`',
       '`os.name`',
       '`network.connection_type`',
       '`geo.country_iso`',
@@ -531,6 +552,15 @@ describe('mobileCrashGroupBreakdownQuery', () => {
     expect(inlineStats).toBeGreaterThan(stats);
     expect(sort).toBeGreaterThan(inlineStats);
     expect(limit).toBeGreaterThan(sort);
+  });
+
+  it('breaks the devices down by the name shown, not the identifier the device filter matches', () => {
+    const { query } = mobileCrashGroupBreakdownQuery(LOCAL_INDICES, 'abc', 'deviceModels', {
+      start,
+      end,
+    }).toRequest();
+
+    expect(query).toContain('| STATS count = SUM(count) BY value = `device.model_name`');
   });
 });
 

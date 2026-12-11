@@ -8,7 +8,11 @@
 import { useCallback, useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import { FILTER_VALUE_CAP, type FilterValue } from '../../common/filter_values';
-import type { FilterSelection, FiltersParamCodec } from '../../common/filters_param';
+import {
+  FILTERS_PARAM_MAX_LENGTH,
+  type FilterSelection,
+  type FiltersParamCodec,
+} from '../../common/filters_param';
 import { useKibanaServices } from './use_kibana_services';
 import { useUpdateUrlQuery } from './use_update_url_query';
 
@@ -54,17 +58,25 @@ export const useFiltersParam = <TName extends string>(
 
   const filters = useMemo(() => codec.read(raw), [codec, raw]);
 
-  // Written out from the values read, so a request gets the same param for the same filters.
-  const param = useMemo(() => codec.encode(filters), [codec, filters]);
+  // Written out from the values read, so a request gets the same param for the same filters, but
+  // for a valid URL param the written one would make too long, e.g. without the optional `meta`.
+  const param = useMemo(() => {
+    const encoded = codec.encode(filters);
+    return encoded !== undefined && encoded.length > FILTERS_PARAM_MAX_LENGTH ? raw : encoded;
+  }, [codec, filters, raw]);
 
   /**
    * Sets the values of the filters in `patch` at once, and removes a filter given none. A selection
    * the param cannot hold, e.g. a value past its limit, is left out with a warning: the router
-   * would drop the whole param, and every other filter with it.
+   * would drop the whole param, and every other filter with it. A change that leaves the filters
+   * as they are writes nothing, so it adds no history entry.
    */
   const setFilters = useCallback(
     (patch: FilterSelection<TName>) => {
       const next = codec.encode({ ...filters, ...patch });
+      if (next === codec.encode(filters)) {
+        return;
+      }
       if (next !== undefined && codec.issue(next) !== undefined) {
         const hasTooManyValues = Object.values<FilterValue[] | undefined>(patch).some(
           (values) => (values?.length ?? 0) > FILTER_VALUE_CAP

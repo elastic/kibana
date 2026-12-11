@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { escapeRegExp } from 'lodash';
+import { Parser, Walker, isBinaryExpression, isColumn, isStringLiteral } from '@elastic/esql';
+import type { ESQLCommand } from '@elastic/esql/types';
 import qs from 'query-string';
 import {
   getBreachEsqlQuery,
@@ -66,19 +67,49 @@ const MIN_SAMPLES_PATTERN = /\bWHERE\s+samples\s*>=\s*(\d+)\s+(?:AND|OR)\s+value
 const LIMIT_PATTERN = /\|\s*LIMIT\s+(\d+)/gi;
 const RECOVERY_PATTERN = new RegExp(`\\|\\s*WHERE\\s+value\\s*(<=|>=)\\s*${NUMBER}\\s*$`, 'i');
 
-/** A mobile rule's condition on `field`, as `mobileDocumentConditions` writes its OS and release. */
-const mobileScopePattern = (field: string): RegExp =>
-  new RegExp(`(?<![\\w.])${escapeRegExp(field)}\\s*==\\s*${STRING}`);
-const OS_NAME_PATTERN = mobileScopePattern(MOBILE_FIELDS.osName);
-const RELEASE_PATTERN = mobileScopePattern(MOBILE_FIELDS.serviceVersion);
+/**
+ * The first `field == "value"` among `expressions`, as `mobileDocumentConditions` writes it.
+ */
+const readStringEquality = (
+  expressions: ReadonlyArray<unknown>,
+  field: string
+): string | undefined => {
+  for (const expression of expressions) {
+    if (!isBinaryExpression(expression) || expression.name !== '==') {
+      continue;
+    }
+    const [left, right] = expression.args;
+    if (isColumn(left) && left.name === field && isStringLiteral(right)) {
+      return right.valueUnquoted;
+    }
+  }
+};
+
+interface MobileScope {
+  osName?: string;
+  release?: string;
+}
+
+/** A mobile rule's OS and release, read from its parsed `WHERE` conditions. */
+const readMobileScope = (query: string): MobileScope => {
+  const { root, errors } = Parser.parse(query);
+  if (errors.length > 0) {
+    return {};
+  }
+  const whereCommands = Walker.matchAll(root, {
+    type: 'command',
+    name: 'where',
+  }) as ESQLCommand[];
+  const equalities = whereCommands.flatMap((command) =>
+    Walker.matchAll(command, { type: 'function', name: '==' })
+  );
+  const osName = readStringEquality(equalities, MOBILE_FIELDS.osName);
+  const release = readStringEquality(equalities, MOBILE_FIELDS.serviceVersion);
+  return { ...(osName ? { osName } : {}), ...(release ? { release } : {}) };
+};
 
 const lastMatch = (query: string, pattern: RegExp): string | undefined =>
   [...query.matchAll(pattern)].at(-1)?.[1];
-
-const stringMatch = (query: string, pattern: RegExp): string | undefined => {
-  const match = pattern.exec(query)?.[1];
-  return match === undefined ? undefined : unescapeEsqlString(match);
-};
 
 const toNumber = (value: string | undefined): number | undefined => {
   if (value === undefined) {
@@ -183,12 +214,7 @@ export const parseAlertRuleQuery = (
   const withFilters = Object.keys(filters).length > 0 ? { filters } : {};
   // From the query rather than the view link, whose filters a rule grouped by release builds in
   // its ES|QL.
-  const osName = stringMatch(query, OS_NAME_PATTERN);
-  const release = stringMatch(query, RELEASE_PATTERN);
-  const mobileScope = {
-    ...(osName ? { osName } : {}),
-    ...(release ? { release } : {}),
-  };
+  const mobileScope = readMobileScope(query);
 
   switch (templateId) {
     case 'web_vital': {

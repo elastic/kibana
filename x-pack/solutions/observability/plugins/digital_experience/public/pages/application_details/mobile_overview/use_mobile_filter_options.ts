@@ -14,6 +14,8 @@ export interface MobileFilterOptionsState {
   /** The last options, kept while new filters load, so the pickers don't empty on each change. */
   options: MobileFilterOptions | undefined;
   isLoading: boolean;
+  /** Why the options didn't load, which also clears the last ones: they'd be of other filters. */
+  error?: Error;
   refresh: () => void;
 }
 
@@ -22,7 +24,7 @@ export const useMobileFilterOptions = (serviceName: string): MobileFilterOptions
   const apiClient = useApiClient();
   const { toQuery } = useMobileFiltersQuery();
 
-  const { value, loading, refresh } = useAbortableAsync(
+  const { value, loading, error, refresh } = useAbortableAsync(
     async ({ signal }) =>
       apiClient.fetch(
         'GET /internal/digital_experience/mobile_applications/{serviceName}/filter_options',
@@ -31,5 +33,5 @@ export const useMobileFilterOptions = (serviceName: string): MobileFilterOptions
     [apiClient, serviceName, toQuery],
     { unsetValueOnError: true }
   );
-  return { options: value?.options, isLoading: loading, refresh };
+  return { options: value?.options, isLoading: loading, error, refresh };
 };

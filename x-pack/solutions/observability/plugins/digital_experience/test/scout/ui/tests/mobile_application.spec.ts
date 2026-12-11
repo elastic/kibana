@@ -12,6 +12,8 @@ import {
   SUMMARIES_BUSY_APP,
   SUMMARIES_BUSY_RELEASE,
   SUMMARIES_EXPECTED,
+  SUMMARIES_FILTERS_APP,
+  SUMMARIES_FILTERS_RELEASE,
   SUMMARIES_TIME_RANGE,
 } from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -101,8 +103,13 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       expect(violations).toHaveLength(0);
     });
 
-    await test.step('narrows the KPIs to an OS, kept in the URL, without moving the page', async () => {
-      const kpisBefore = await digitalExperience.mobileKpis.boundingBox();
+    await test.step('narrows the KPIs to an OS, kept in the URL, without moving the toolbar', async () => {
+      // The filter after the OS one would move if picking a value widened the OS button.
+      const nextFilter = page.getByTestId('digitalExperienceMobileOsVersionFilter');
+      const [osBefore, nextBefore] = await Promise.all([
+        digitalExperience.mobileOsFilter.boundingBox(),
+        nextFilter.boundingBox(),
+      ]);
 
       await digitalExperience.selectMobileOs('iOS');
       await expect
@@ -111,9 +118,11 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
           os: include('iOS'),
         });
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('2');
+      await expect(digitalExperience.mobilePill('os')).toBeVisible();
 
-      // The picked OS lives in its capped button, so the toolbar keeps its height.
-      expect((await digitalExperience.mobileKpis.boundingBox())?.y).toBe(kpisBefore?.y);
+      // The picked OS lives in its capped button; the pills row below the toolbar moves the KPIs.
+      expect(await digitalExperience.mobileOsFilter.boundingBox()).toStrictEqual(osBefore);
+      expect(await nextFilter.boundingBox()).toStrictEqual(nextBefore);
     });
 
     await test.step('explains a missing comparison only with Compare on, kept across a reload', async () => {
@@ -314,20 +323,26 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     page,
     pageObjects: { digitalExperience },
   }) => {
-    await digitalExperience.gotoApplication(SUMMARIES_APP, {
+    await digitalExperience.gotoApplication(SUMMARIES_FILTERS_APP, {
       ...SUMMARIES_TIME_RANGE,
       source: 'otel',
       applicationType: 'mobile',
     });
-    const allSessions = String(SUMMARIES_EXPECTED.sessions);
+    const allSessions = '5';
     await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
 
     await test.step('narrows the page to an OS version, then to a network too', async () => {
       await digitalExperience.selectMobileFilterValue('OsVersion', 'Android 15');
-      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('3');
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('2');
 
       await digitalExperience.selectMobileFilterValue('Network', 'cell');
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('1');
+      const releaseRow = digitalExperience.mobileReleaseTable
+        .getByRole('row')
+        .filter({ hasText: SUMMARIES_FILTERS_RELEASE });
+      await expect(releaseRow.getByTestId('digitalExperienceMobileReleaseSessions')).toHaveText(
+        '1'
+      );
       await expect
         .poll(() => digitalExperience.mobileFiltersInUrl())
         .toStrictEqual({
@@ -346,7 +361,7 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
 
     await test.step('restores the previous filters with Back', async () => {
       await page.goBack();
-      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('3');
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('2');
       await expect(digitalExperience.mobilePill('network')).toBeHidden();
       await expect
         .poll(() => digitalExperience.mobileFiltersInUrl())

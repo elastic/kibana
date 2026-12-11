@@ -26,7 +26,7 @@ import {
 } from '../../../ebt_constants';
 import { MobileOnboardingPrompt } from '../../../components/mobile_onboarding_prompt';
 import { MobileUnreadableDataPrompt } from '../../../components/mobile_unreadable_data_prompt';
-import { LoadErrorPrompt } from '../../../components/load_error_prompt';
+import { LoadErrorPrompt, RETRY_LABEL } from '../../../components/load_error_prompt';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useDateRange } from '../../../hooks/use_date_range';
 import { useFormatters, type Formatters } from '../../../hooks/use_formatters';
@@ -45,7 +45,11 @@ import { ComparedKpiPanel } from '../../../components/compared_kpi_panel';
 import { ApplicationSloChips } from '../../slos/application_slo_chips';
 import { useApplicationSlos } from '../../slos/use_application_slos';
 import type { ComparedKpiPanelProps } from '../../../components/compared_kpi_panel';
-import { partitionFilterValues, toggleFilterValue } from '../../../../common/filter_values';
+import {
+  FILTER_VALUE_CAP,
+  partitionFilterValues,
+  toggleFilterValue,
+} from '../../../../common/filter_values';
 import { START_TYPE_LIST, type StartType } from '../../../../common/mobile/app_starts';
 import { toMobileAlertScope } from '../../../../common/mobile/mobile_filters';
 import type { MobileKpisResponse } from '../../../../common/types/mobile';
@@ -205,6 +209,11 @@ const LOAD_ERROR_TITLE = i18n.translate('xpack.digitalExperience.mobile.loadErro
   defaultMessage: 'Could not load the mobile application',
 });
 
+const FILTER_OPTIONS_ERROR_TITLE = i18n.translate(
+  'xpack.digitalExperience.mobile.filterOptionsError',
+  { defaultMessage: "Couldn't load the values to filter by, so the filters have none to pick" }
+);
+
 const PARTIAL_ACCESS_TITLE = i18n.translate('xpack.digitalExperience.mobile.partialAccess', {
   defaultMessage:
     "You can't read all of the mobile indices, so these values may be missing some data. Ask an administrator for read access to them.",
@@ -262,6 +271,7 @@ export function MobileOverview({
   const {
     options: filterOptions,
     isLoading: areFilterOptionsLoading,
+    error: filterOptionsError,
     refresh: refreshFilterOptions,
   } = useMobileFilterOptions(serviceName);
   const { status: summariesStatus, refresh: refreshSummariesStatus } = useMobileSummariesReady();
@@ -304,6 +314,7 @@ export function MobileOverview({
       setFilter('release', toggleFilterValue(releaseValues ?? [], release, false)),
     [releaseValues, setFilter]
   );
+  const canAddRelease = (releaseValues?.length ?? 0) < FILTER_VALUE_CAP;
 
   const hasNoData = currentKpis !== undefined && !currentKpis.hasData;
   const areSummariesReady =
@@ -340,6 +351,24 @@ export function MobileOverview({
         rangeStart={rangeStart}
         hasNoComparison={isComparing && currentKpis?.sessions.previous === null}
       />
+      {!errorPrompt && filterOptionsError && !areFilterOptionsLoading && (
+        <>
+          <KbnWarningCallout
+            data-test-subj="digitalExperienceMobileFilterOptionsError"
+            size="s"
+            title={FILTER_OPTIONS_ERROR_TITLE}
+            text={filterOptionsError.message}
+            actionProps={{
+              primary: {
+                children: RETRY_LABEL,
+                onClick: refreshFilterOptions,
+                'data-test-subj': 'digitalExperienceMobileFilterOptionsRetry',
+              },
+            }}
+          />
+          <EuiSpacer size="m" />
+        </>
+      )}
       {!errorPrompt && !hasNoData && currentKpis?.isPartial && (
         <>
           <KbnWarningCallout
@@ -437,6 +466,7 @@ export function MobileOverview({
               releasesState={releasesState}
               selectedReleases={selectedReleases}
               onToggleRelease={onToggleRelease}
+              canAddRelease={canAddRelease}
               rankedReleases={rankedReleases}
             />
             <EuiSpacer size="l" />

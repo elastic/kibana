@@ -40,7 +40,11 @@ export interface MobileCrashGroupDocument {
   /** The latest crash's release and OS version: the ones that crashed. */
   release: string | null;
   os: { name: string | null; version: string | null };
-  device: { model: string | null };
+  /**
+   * The latest crash's device: its `model` identifier, the one the device filter matches as in the
+   * session summaries, and its `model_name`, the name shown, else the identifier.
+   */
+  device: { model: string | null; model_name: string | null };
   /** The session's, as its summary has them, so the network and country filters apply alike. */
   network: { connection_type: string | null };
   geo: { country_iso: string | null };
@@ -66,7 +70,7 @@ export const mobileCrashGroupsIndexMappings = {
     times: { type: 'date' },
     release: keyword,
     os: { properties: { name: keyword, version: keyword } },
-    device: { properties: { model: keyword } },
+    device: { properties: { model: keyword, model_name: keyword } },
     network: { properties: { connection_type: keyword } },
     geo: { properties: { country_iso: keyword } },
     app: { properties: { installation_id: keyword } },

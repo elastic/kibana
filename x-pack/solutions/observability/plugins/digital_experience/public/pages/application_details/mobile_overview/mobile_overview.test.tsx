@@ -494,20 +494,50 @@ describe('MobileOverview', () => {
     });
   });
 
-  it('puts the picked values in the URL, and removes the param when none are left', async () => {
+  it('says the filters have no values when their options fail, with a retry for them alone', async () => {
+    mockFilterOptions({ options: undefined, error: new Error('Request timed out') });
     renderPage();
     await screen.findByTestId('digitalExperienceMobileKpis');
 
-    const props = filterProps('digitalExperienceMobileReleaseFilter');
-    props?.onChange([...include('2.0.0'), { value: '1.9.0', exclude: true }]);
-    props?.onChange([]);
+    const callout = screen.getByTestId('digitalExperienceMobileFilterOptionsError');
+    expect(callout).toHaveTextContent("Couldn't load the values to filter by");
+    expect(callout).toHaveTextContent('Request timed out');
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileFilterOptionsRetry'));
+    expect(refreshFilterOptions).toHaveBeenCalledTimes(1);
+    expect(RELEASES_STATE.refresh).not.toHaveBeenCalled();
+  });
 
-    expect(updateUrlQuery).toHaveBeenNthCalledWith(1, {
-      mobileFilters: mobileFiltersParam.encode({
-        release: [...include('2.0.0'), { value: '1.9.0', exclude: true }],
-      }),
+  it('shows no options error while the options load again', async () => {
+    mockFilterOptions({
+      options: undefined,
+      isLoading: true,
+      error: new Error('Request timed out'),
     });
-    expect(updateUrlQuery).toHaveBeenNthCalledWith(2, { mobileFilters: undefined });
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    expect(
+      screen.queryByTestId('digitalExperienceMobileFilterOptionsError')
+    ).not.toBeInTheDocument();
+  });
+
+  it('puts the picked values in the URL, and removes the param when none are left', async () => {
+    const picked = [...include('2.0.0'), { value: '1.9.0', exclude: true }];
+    const { unmount } = renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    filterProps('digitalExperienceMobileReleaseFilter')?.onChange(picked);
+    expect(updateUrlQuery).toHaveBeenLastCalledWith({
+      mobileFilters: mobileFiltersParam.encode({ release: picked }),
+    });
+    unmount();
+
+    mockParams({ filters: { release: picked } });
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    filterProps('digitalExperienceMobileReleaseFilter')?.onChange([]);
+    expect(updateUrlQuery).toHaveBeenLastCalledWith({ mobileFilters: undefined });
   });
 
   it('keeps the other filters when one changes', async () => {
@@ -620,6 +650,22 @@ describe('MobileOverview', () => {
     expect(updateUrlQuery).toHaveBeenCalledWith({
       mobileFilters: mobileFiltersParam.encode({ release: include('1.9.0') }),
     });
+  });
+
+  it('lets the release health add no release once the release filter is full', async () => {
+    const excluded = Array.from({ length: 10 }, (_, index) => ({
+      value: `1.${index}.0`,
+      exclude: true,
+    }));
+    mockParams({ filters: { release: excluded } });
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    const props = jest.mocked(ReleaseHealth).mock.calls.at(-1)?.[0];
+    expect(props?.canAddRelease).toBe(false);
+    // Nothing changes, so the URL isn't written and Back doesn't land on the same filters.
+    props?.onToggleRelease('2.0.0');
+    expect(updateUrlQuery).not.toHaveBeenCalled();
   });
 
   it('shows no change nor previous period with Compare off, its default', async () => {

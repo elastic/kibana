@@ -35,7 +35,9 @@ import {
 } from '../../../common/mobile/freezes';
 import { getPreviousPeriod } from '../../../common/mobile/kpis';
 import {
+  MOBILE_FILTER_MAX_LENGTHS,
   MOBILE_FILTER_NAMES,
+  OS_MAJOR_VERSION_PATTERN,
   omitMobileFilters,
   parseOsMajorVersion,
   type MobileFilterName,
@@ -322,18 +324,32 @@ const newestVersionFirst = (query: ComposerQuery): ComposerQuery =>
   query.pipe`SORT CASE(${resultColumn('value')} RLIKE ${VERSION_PATTERN}, TO_VERSION(${resultColumn('value')}), NULL) DESC NULLS LAST, ${resultColumn('value')} DESC`;
 
 /**
- * The values of filter `name` in the summaries of `source`, each with its `count` (an aggregation,
- * e.g. `COUNT(*)`): the most counted, the releases then listed newest first and the other filters'
- * most counted first.
+ * The values of filter `name` its param takes: not longer than its limit, and an OS version with a
+ * numeric major. Left out before the count, so a value the filter can't take never pushes one it
+ * can out of the options.
+ */
+const withSelectableValues = (query: ComposerQuery, name: MobileFilterName): ComposerQuery => {
+  const value = resultColumn('value');
+  const short = query.pipe`WHERE LENGTH(${value}) <= ${MOBILE_FILTER_MAX_LENGTHS[name]}`;
+  return name === 'osVersion'
+    ? short.pipe`WHERE ${value} RLIKE ${OS_MAJOR_VERSION_PATTERN}`
+    : short;
+};
+
+/**
+ * The values of filter `name` in the summaries of `source` its param takes, each with its `count`
+ * (an aggregation, e.g. `COUNT(*)`): the most counted, the releases then listed newest first and
+ * the other filters' most counted first.
  */
 export const mobileFilterOptionsQuery = (
   source: ComposerQuery,
   name: MobileFilterName,
   { fields, count }: { fields: MobileFilterFields; count: string }
 ): ComposerQuery => {
-  const mostCounted = source
+  const values = source
     .pipe(`EVAL ${col('value')} = ${filterOptionValue(name, fields)}`)
-    .pipe(`WHERE ${col('value')} IS NOT NULL AND ${col('value')} != ""`)
+    .pipe(`WHERE ${col('value')} IS NOT NULL AND ${col('value')} != ""`);
+  const mostCounted = withSelectableValues(values, name)
     .pipe(`STATS ${col('count')} = ${count} BY ${col('value')}`)
     .pipe(`SORT ${col('count')} DESC, ${col('value')} DESC`)
     .pipe(`LIMIT ${FILTER_OPTION_ROWS[name]}`);
@@ -386,6 +402,7 @@ const CARRIED_FIELDS = [
   'ios_report',
   '`os.version`',
   '`device.model`',
+  '`device.model_name`',
   '`os.name`',
   '`network.connection_type`',
   '`geo.country_iso`',
@@ -488,7 +505,7 @@ export const mobileCrashGroupHistoryQuery = (
 const BREAKDOWN_FIELDS: Readonly<Record<CrashBreakdownName, string>> = {
   releases: 'release',
   osVersions: '`os.version`',
-  deviceModels: '`device.model`',
+  deviceModels: '`device.model_name`',
 };
 
 const withFingerprint = (

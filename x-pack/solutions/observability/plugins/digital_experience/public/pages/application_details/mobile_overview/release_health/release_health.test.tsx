@@ -79,6 +79,7 @@ const sectionOf = (state: Partial<MobileReleasesState>) => (
     }}
     selectedReleases={SELECTED_RELEASES}
     onToggleRelease={onToggleRelease}
+    canAddRelease
     rankedReleases={RANKED_RELEASES}
   />
 );

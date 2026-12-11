@@ -8,6 +8,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import { EuiPageSection } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import { AppHeader } from '@kbn/app-header';
 import type { AppHeaderBadge } from '@kbn/app-header';
 import { APPLICATION_SOURCE } from '../../../../common/application_source';
@@ -42,6 +43,14 @@ import { useMobileSummariesReady } from './use_mobile_summaries_ready';
 
 /** Mobile applications are EDOT data. */
 const SOURCE = APPLICATION_SOURCE.otel;
+
+const DISCOVER_EVENTS_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.openInDiscoverEventsTooltip',
+  {
+    defaultMessage:
+      "Discover filters each event by its own network and country, while this page filters each session by its last ones, so Discover can list a session's events in part.",
+  }
+);
 
 /** The platforms the application reported on, as the header's badges. */
 const platformBadges = (platforms: MobilePlatform[]): AppHeaderBadge[] =>
@@ -139,6 +148,8 @@ export function MobileApplicationPage({
                     label: OPEN_IN_DISCOVER_LABEL,
                     iconType: 'discoverApp',
                     href: discoverHref,
+                    tooltipContent:
+                      filters.network || filters.country ? DISCOVER_EVENTS_TOOLTIP : undefined,
                     testId: 'digitalExperienceMobileOpenInDiscover',
                     ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_IN_DISCOVER },
                   },

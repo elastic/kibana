@@ -46,10 +46,25 @@ export const MOBILE_FILTER_MAX_LENGTHS = {
   country: MAX_COUNTRY_LENGTH,
 } as const satisfies Record<MobileFilterName, number>;
 
+/**
+ * An OS version filter value, e.g. `iOS 18`: an OS name and a numeric major. Lucene's `RLIKE` and
+ * JS (with the `s` flag) read it alike, so the options query and the param take the same values.
+ */
+export const OS_MAJOR_VERSION_PATTERN = '(.+) ([0-9]+)';
+
+const OS_MAJOR_VERSION = new RegExp(`^${OS_MAJOR_VERSION_PATTERN}$`, 's');
+
 /** The mobile page's filters as one param, Kibana filters as rison (see `filters_param.ts`). */
 export const mobileFiltersParam = createFiltersParam({
   names: MOBILE_FILTER_NAMES,
   maxLengths: MOBILE_FILTER_MAX_LENGTHS,
+  // An OS version without a numeric major matches no summary, while Discover would match its text.
+  valueRules: {
+    osVersion: {
+      isValid: (value) => OS_MAJOR_VERSION.test(value),
+      shape: 'an OS name and a numeric major, e.g. iOS 18',
+    },
+  },
   pageName: 'mobile application',
 });
 
@@ -86,9 +101,6 @@ export const toMobileAlertScope = (
     ),
   };
 };
-
-/** An OS version filter value, e.g. `iOS 18`: an OS name and a numeric major. */
-const OS_MAJOR_VERSION = /^(.+) ([0-9]+)$/;
 
 /** The OS name and major of an OS version filter value, or `undefined` when it has no numeric major. */
 export const parseOsMajorVersion = (

@@ -32,7 +32,8 @@ import {
 } from '../../../common/otel_source_fields';
 import {
   MOBILE_SESSION_ATTRIBUTE_FIELDS,
-  mobileSessionLogEvents,
+  MOBILE_SESSION_ATTRIBUTE_GROUPS,
+  mobileSessionEvents,
   sessionIdVariants,
 } from './mobile_summary_queries';
 import {
@@ -49,16 +50,18 @@ const PAGE_KEY_SEPARATOR = '\n';
 const SESSION_KEY = 'session_key';
 
 /**
- * The session's network and country, as its summary reads them: from its latest log record that
- * has them, a crash ranked below every other one, as it's sent with the next launch's.
+ * The session's network and country, as its summary reads them: from its latest log record or span
+ * with any field of their group, a crash ranked below every other one, as it's sent with the next
+ * launch's.
  */
+const { network, geo } = MOBILE_SESSION_ATTRIBUTE_GROUPS;
 const {
   seenEvals: SESSION_SEEN_EVALS,
   stats: SESSION_STATS,
   evals: SESSION_EVALS,
 } = attributeQueryParts(
-  pick(MOBILE_SESSION_ATTRIBUTE_FIELDS, ['networkConnectionType', 'countryIso']),
-  { network: ['networkConnectionType'], geo: ['countryIso'] },
+  pick(MOBILE_SESSION_ATTRIBUTE_FIELDS, [...network, ...geo]),
+  { network, geo },
   'attribute_rank'
 );
 
@@ -81,7 +84,7 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
   const crashOsVersion = resultColumn('crashOsVersion');
   const kind = resultColumn('kind');
   const records = esql(
-    `${mobileSessionLogEvents('rebuild_from', 'changed_to')}
+    `${mobileSessionEvents('rebuild_from', 'changed_to')}
   AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIdVariants(sessionIds))})`
   ).pipe`EVAL attribute_rank = CASE(COALESCE(${inValues(
     'eventName',
@@ -131,7 +134,8 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
       os_name = LAST(${mobileColumn('osName')}, ${crashTime}),
       sdk_name = LAST(${esql.col(resourceAttributeField(TELEMETRY_SDK_NAME))}, ${crashTime}),
       os_version = LAST(${crashOsVersion}, ${crashTime}),
-      device_model = LAST(${deviceModelOf()}, ${crashTime}),
+      device_model = LAST(${nonEmpty(mobileColumn('deviceModelIdentifier'))}, ${crashTime}),
+      device_model_name = LAST(${deviceModelOf()}, ${crashTime}),
       network_type = LAST(${esql.col(attributeColumn('networkConnectionType'))}, ${crashTime}),
       country_iso = LAST(${esql.col(attributeColumn('countryIso'))}, ${crashTime}),
       installation_id = LAST(${nonEmpty(mobileColumn('installationId'))}, ${crashTime}),

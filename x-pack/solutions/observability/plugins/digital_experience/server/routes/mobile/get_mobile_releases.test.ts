@@ -649,6 +649,16 @@ describe('getMobileReleases', () => {
       expect(markers.map(({ release }) => release)).toEqual(['1.9', '1.10']);
     });
 
+    it('marks a release with a ten-digit number the version type still takes: 1.1000000000', async () => {
+      const { markers } = await markersOf([
+        ['1.0', appFirst],
+        ['1.9', appFirst + 2 * DAY],
+        ['1.1000000000', appFirst + 4 * DAY],
+      ]);
+
+      expect(markers.map(({ release }) => release)).toEqual(['1.9', '1.1000000000']);
+    });
+
     it('marks no release that is not numeric, nor lets it block the next', async () => {
       const { markers } = await markersOf([
         ['1.0', appFirst],

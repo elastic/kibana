@@ -58,6 +58,22 @@ describe('mobileFiltersParam', () => {
     expect(tooLong({ country: include('x'.repeat(65)) })).toBeDefined();
   });
 
+  it('takes an OS version only as an OS name and a numeric major, as the summaries match it', () => {
+    const issueOf = (osVersion: string) =>
+      mobileFiltersParam.issue(mobileFiltersParam.encode({ osVersion: include(osVersion) }) ?? '');
+
+    expect(issueOf('iOS 18')).toBeUndefined();
+    expect(issueOf('Android TV 12')).toBeUndefined();
+    expect(issueOf('Android 16-beta')).toBe(
+      'A value of osVersion must be an OS name and a numeric major, e.g. iOS 18'
+    );
+    expect(issueOf('iOS 18.1')).toBeDefined();
+    expect(issueOf('iOS')).toBeDefined();
+    expect(
+      mobileFiltersParam.read(mobileFiltersParam.encode({ osVersion: exclude('iOS beta') }))
+    ).toEqual({});
+  });
+
   it('takes the device and country filters', () => {
     const filters: MobileFilters = { device: include('Pixel 8'), country: exclude('ES') };
 

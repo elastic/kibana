@@ -6,6 +6,8 @@
  */
 
 import { renderHook } from '@testing-library/react';
+import { encode } from '@kbn/rison';
+import { FILTERS_PARAM_MAX_LENGTH } from '../../common/filters_param';
 import { mobileFiltersParam, type MobileFilters } from '../../common/mobile/mobile_filters';
 import { useDigitalExperienceParams } from './use_digital_experience_params';
 import { useKibanaServices } from './use_kibana_services';
@@ -65,6 +67,41 @@ describe('useMobileFilters', () => {
     expect(addWarning).toHaveBeenCalledWith(
       expect.objectContaining({ title: "The filters weren't changed" })
     );
+  });
+
+  it('sends a valid URL param as it is when writing it out would make it too long for the routes', () => {
+    // `meta` without the optional `negate`, `disabled` and `alias`, which the written param has.
+    const compact = (last: string) =>
+      encode([
+        {
+          meta: {
+            key: 'release',
+            type: 'phrases',
+            params: [...Array.from({ length: 8 }, (_, index) => `${index}`.repeat(1000)), last],
+          },
+        },
+      ]);
+    const raw = compact('8'.repeat(FILTERS_PARAM_MAX_LENGTH - compact('').length - 10));
+    mockQuery({ mobileFilters: raw });
+
+    const { result } = renderHook(() => useMobileFilters());
+
+    expect(raw.length).toBeLessThanOrEqual(FILTERS_PARAM_MAX_LENGTH);
+    expect(mobileFiltersParam.encode(result.current.filters)?.length).toBeGreaterThan(
+      FILTERS_PARAM_MAX_LENGTH
+    );
+    expect(result.current.filters.release).toHaveLength(9);
+    expect(result.current.param).toBe(raw);
+  });
+
+  it('writes nothing when a change leaves the filters as they are, so Back never repeats them', () => {
+    mockQuery({ mobileFilters: mobileFiltersParam.encode({ os: include('iOS') }) });
+    const { result } = renderHook(() => useMobileFilters());
+
+    result.current.setFilter('os', include('iOS'));
+    result.current.setFilter('release', []);
+
+    expect(updateUrlQuery).not.toHaveBeenCalled();
   });
 
   it('warns that a filter takes at most 10 values, rather than that it is too long', () => {

@@ -627,6 +627,16 @@ export const SUMMARIES_FINGERPRINTS_APP = 'dx-mobile-summaries-fingerprints-app'
 export const summariesFingerprintSession = (name: string): string =>
   `dx-summaries-case-${name.toLowerCase()}`;
 
+/**
+ * An app of `indexMobileSummariesFixture` whose sessions tell each filter's conditions apart: two
+ * iOS majors, a cellular session on Android 14 and one on Android 15, whose last network is a
+ * span's, and a Wi-Fi one on Android 15. The Android 14 session crashes twice in one group.
+ */
+export const SUMMARIES_FILTERS_APP = 'dx-mobile-summaries-filters-app';
+export const SUMMARIES_FILTERS_RELEASE = '3.1.0';
+/** The device of the crashing sessions of `SUMMARIES_FILTERS_APP`, a name apart from its id. */
+export const SUMMARIES_FILTERS_DEVICE = { identifier: 'husky', name: 'Pixel 8 Pro' } as const;
+
 /** Where the summaries of `indexMobileSummariesFixture` are, kept in the URL as the app keeps it. */
 export const SUMMARIES_TIME_RANGE = { rangeFrom: 'now-24h', rangeTo: 'now' };
 
@@ -712,7 +722,8 @@ const summariesResource = (
   platform: 'ios' | 'android',
   release: string,
   installation: string,
-  service: string = SUMMARIES_APP
+  service: string = SUMMARIES_APP,
+  overrides: Record<string, string> = {}
 ) => ({
   attributes: {
     'service.name': service,
@@ -726,8 +737,46 @@ const summariesResource = (
     ...(platform === 'android'
       ? { 'device.model.identifier': SUMMARIES_ANDROID_DEVICE_MODEL }
       : {}),
+    ...overrides,
   },
 });
+
+const filtersResource = (
+  platform: 'ios' | 'android',
+  installation: string,
+  overrides: Record<string, string> = {}
+) =>
+  summariesResource(
+    platform,
+    SUMMARIES_FILTERS_RELEASE,
+    `dx-summaries-filters-install-${installation}`,
+    SUMMARIES_FILTERS_APP,
+    overrides
+  );
+
+const SUMMARIES_FILTERS_DEVICE_FIELDS = {
+  'device.model.identifier': SUMMARIES_FILTERS_DEVICE.identifier,
+  'device.model.name': SUMMARIES_FILTERS_DEVICE.name,
+};
+
+const SUMMARIES_FILTERS_RESOURCES = {
+  ios17: filtersResource('ios', 'ios-17', { 'os.version': '17.5' }),
+  ios18: filtersResource('ios', 'ios-18', { 'os.version': '18.2' }),
+  android14: filtersResource('android', 'android-14', {
+    'os.version': '14',
+    ...SUMMARIES_FILTERS_DEVICE_FIELDS,
+  }),
+  android15: filtersResource('android', 'android-15', SUMMARIES_FILTERS_DEVICE_FIELDS),
+  android15Wifi: filtersResource('android', 'android-15-wifi'),
+};
+
+const SUMMARIES_FILTERS_SESSIONS = {
+  ios17: 'dx-summaries-filters-ios-17',
+  ios18: 'dx-summaries-filters-ios-18',
+  android14: 'dx-summaries-filters-android-14',
+  android15: 'dx-summaries-filters-android-15',
+  android15Wifi: 'dx-summaries-filters-android-15-wifi',
+};
 
 const SUMMARIES_IOS_RELEASE = '1.0.0';
 
@@ -754,6 +803,7 @@ const SUMMARIES_NPE_REQUEST_OFFSET_MS = 15 * SECOND_MS;
 /** When the busy app's sessions and the fingerprint cases start, before the iOS report is sent. */
 const SUMMARIES_BUSY_OFFSET_MS = MINUTE_MS;
 const SUMMARIES_FINGERPRINTS_OFFSET_MS = 3 * MINUTE_MS;
+const SUMMARIES_FILTERS_OFFSET_MS = 5 * MINUTE_MS;
 
 /**
  * The raw log records, `startMs` on. Of `SUMMARIES_APP`: an iOS session of 3 events with a native
@@ -764,6 +814,7 @@ const SUMMARIES_FINGERPRINTS_OFFSET_MS = 3 * MINUTE_MS;
  * and the first Android crash's in `SUMMARIES_COUNTRY`.
  * Of `SUMMARIES_BUSY_APP`: sessions in one minute with an exception in every tenth, and two cold
  * and two warm starts. Of `SUMMARIES_FINGERPRINTS_APP`: a crash or freeze per fingerprint case.
+ * Of `SUMMARIES_FILTERS_APP`: a tap per session, on its network, and the crashes.
  */
 const summariesEvents = (startMs: number) => {
   const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
@@ -899,11 +950,63 @@ const summariesEvents = (startMs: number) => {
         );
       }
     ),
+    ...(
+      [
+        ['ios17', 'wifi'],
+        ['ios18', 'cell'],
+        ['android14', 'cell'],
+        ['android15', 'wifi'],
+        ['android15Wifi', 'wifi'],
+      ] as const
+    ).map(([name, network]) =>
+      log(
+        SUMMARIES_FILTERS_RESOURCES[name],
+        SUMMARIES_FILTERS_SESSIONS[name],
+        SUMMARIES_FILTERS_OFFSET_MS,
+        'app.widget.click',
+        { 'network.connection.type': network }
+      )
+    ),
+    ...[10, 20].map((seconds) =>
+      log(
+        SUMMARIES_FILTERS_RESOURCES.android14,
+        SUMMARIES_FILTERS_SESSIONS.android14,
+        SUMMARIES_FILTERS_OFFSET_MS + seconds * SECOND_MS,
+        'app.crash',
+        ANDROID_CRASH_A
+      )
+    ),
+    log(
+      SUMMARIES_FILTERS_RESOURCES.android15,
+      SUMMARIES_FILTERS_SESSIONS.android15,
+      SUMMARIES_FILTERS_OFFSET_MS + 20 * SECOND_MS,
+      'app.crash',
+      ANDROID_CRASH_B
+    ),
   ];
 };
 
-/** The request span of `SUMMARIES_NPE_SESSION`, before its crash. */
+/**
+ * The request span of `SUMMARIES_NPE_SESSION`, before its crash, and one of
+ * `SUMMARIES_FILTERS_APP`'s Android 15 session on cell, after its tap on Wi-Fi.
+ */
 const summariesSpans = (startMs: number) => [
+  {
+    '@timestamp': new Date(startMs + SUMMARIES_FILTERS_OFFSET_MS + 10 * SECOND_MS).toISOString(),
+    name: 'GET',
+    kind: 'Client',
+    trace_id: 'e'.repeat(32),
+    span_id: 'e'.repeat(16),
+    duration: 80_000_000,
+    resource: SUMMARIES_FILTERS_RESOURCES.android15,
+    attributes: {
+      'session.id': SUMMARIES_FILTERS_SESSIONS.android15,
+      'network.connection.type': 'cell',
+      'http.request.method': 'GET',
+      'url.full': 'https://api.example.com/feed',
+      'http.response.status_code': 200,
+    },
+  },
   {
     '@timestamp': new Date(startMs + SUMMARIES_NPE_REQUEST_OFFSET_MS).toISOString(),
     name: 'GET',
@@ -922,7 +1025,12 @@ const summariesSpans = (startMs: number) => [
 ];
 
 /** Every application of `indexMobileSummariesFixture`. */
-export const SUMMARIES_SERVICES = [SUMMARIES_APP, SUMMARIES_BUSY_APP, SUMMARIES_FINGERPRINTS_APP];
+export const SUMMARIES_SERVICES = [
+  SUMMARIES_APP,
+  SUMMARIES_BUSY_APP,
+  SUMMARIES_FINGERPRINTS_APP,
+  SUMMARIES_FILTERS_APP,
+];
 
 /** Removes the raw events `indexMobileSummariesFixture` writes. */
 export const deleteMobileSummariesEvents = async (esClient: EsClient): Promise<void> => {
