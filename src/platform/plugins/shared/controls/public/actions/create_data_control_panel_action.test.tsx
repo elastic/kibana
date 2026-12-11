@@ -9,8 +9,12 @@
 
 import { BehaviorSubject } from 'rxjs';
 
+import { ControlValuesSource, OPTIONS_LIST_CONTROL } from '@kbn/controls-constants';
 import type { FilterableSource } from '@kbn/data-source';
-import { getFirstPersistedDataViewId } from './create_data_control_panel_action';
+import {
+  createDataControlOfType,
+  getFirstPersistedDataViewId,
+} from './create_data_control_panel_action';
 
 const getSource = (id: string, isPersisted: boolean) =>
   ({ id, isPersisted: () => isPersisted }) as unknown as FilterableSource;
@@ -60,5 +64,79 @@ describe('getFirstPersistedDataViewId', () => {
 
   test('returns undefined when the embeddable does not publish data sources', () => {
     expect(getFirstPersistedDataViewId({})).toBeUndefined();
+  });
+});
+
+describe('createDataControlOfType', () => {
+  const state = {
+    values_source: ControlValuesSource.FIELD,
+    data_view_id: 'myDataViewId',
+    field_name: 'myFieldName',
+    title: 'Custom title',
+  };
+  const newControl = { panelType: OPTIONS_LIST_CONTROL, serializedState: state };
+
+  const getContainer = () => ({
+    children$: new BehaviorSubject({}),
+    addNewPanel: jest.fn(),
+    removePanel: jest.fn(),
+    replacePanel: jest.fn(),
+    getChildApi: jest.fn(),
+  });
+  const getContainerWithPinning = () => ({
+    ...getContainer(),
+    addPinnedPanel: jest.fn(),
+    pinPanel: jest.fn(),
+    unpinPanel: jest.fn(),
+    panelIsPinned: jest.fn(),
+  });
+
+  test('adds a new control as a pinned panel when the parent can pin panels', () => {
+    const embeddable = getContainerWithPinning();
+
+    createDataControlOfType(OPTIONS_LIST_CONTROL, { embeddable, state });
+
+    expect(embeddable.addPinnedPanel).toHaveBeenCalledWith(newControl);
+    expect(embeddable.addNewPanel).not.toHaveBeenCalled();
+    expect(embeddable.replacePanel).not.toHaveBeenCalled();
+  });
+
+  test('adds a new control as a regular panel when the parent cannot pin panels', () => {
+    const embeddable = getContainer();
+
+    createDataControlOfType(OPTIONS_LIST_CONTROL, { embeddable, state });
+
+    expect(embeddable.addNewPanel).toHaveBeenCalledWith(newControl, {
+      displaySuccessMessage: true,
+    });
+    expect(embeddable.replacePanel).not.toHaveBeenCalled();
+  });
+
+  test('replaces the existing control, keeping its state, when given the id of a control', () => {
+    const embeddable = getContainerWithPinning();
+
+    createDataControlOfType(OPTIONS_LIST_CONTROL, { embeddable, state, controlId: 'control1' });
+
+    expect(embeddable.replacePanel).toHaveBeenCalledWith('control1', newControl);
+    expect(embeddable.addPinnedPanel).not.toHaveBeenCalled();
+    expect(embeddable.addNewPanel).not.toHaveBeenCalled();
+  });
+
+  test('throws when the parent is not a container', () => {
+    expect(() =>
+      createDataControlOfType(OPTIONS_LIST_CONTROL, { embeddable: {}, state })
+    ).toThrow();
+  });
+
+  test('throws when the data view or the field of a field control is missing', () => {
+    const embeddable = getContainerWithPinning();
+
+    expect(() =>
+      createDataControlOfType(OPTIONS_LIST_CONTROL, {
+        embeddable,
+        state: { ...state, field_name: undefined },
+      })
+    ).toThrow('Both the data view and the field must be defined in order to create a control.');
+    expect(embeddable.addPinnedPanel).not.toHaveBeenCalled();
   });
 });
