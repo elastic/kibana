@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
@@ -12,7 +13,9 @@ import type { ScopedModel } from '@kbn/agent-builder-server';
 import { agentBuilderMocks } from '@kbn/agent-builder-plugin/server/mocks';
 import {
   createAttachmentAlreadyExistsError,
+  createAttachmentInvalidError,
   createAttachmentNotFoundError,
+  createConversationNotFoundError,
 } from '@kbn/agent-builder-common';
 import {
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
@@ -506,8 +509,23 @@ describe('registerHuntCoordinatorRoute', () => {
       expect(envelopeOf(attachmentsClient, 1).state).toBe('completed');
     });
 
-    it('writes a failed envelope with the generic message when the coordinator throws, and logs the real error', async () => {
-      huntCoordinatorMock.mockRejectedValue(new Error('tier1 search failed'));
+    it('writes a failed envelope naming the kind of error, never its message, and logs the real error', async () => {
+      huntCoordinatorMock.mockRejectedValue(
+        new errors.ResponseError({
+          statusCode: 403,
+          body: {
+            error: {
+              type: 'security_exception',
+              reason:
+                'action [indices:data/read/search] is unauthorized for user [analyst_1] on indices [logs-app]',
+            },
+            status: 403,
+          },
+          headers: {},
+          warnings: null,
+          meta: {} as never,
+        })
+      );
       const { handler, context, logger, attachmentsClient } = makeDeps();
       const response = httpServerMock.createResponseFactory();
 
@@ -520,9 +538,12 @@ describe('registerHuntCoordinatorRoute', () => {
         run_id: 'run-1',
         report_id: 'report-1',
         state: 'failed',
-        error: { message: 'Hunt coordinator failed' },
+        error: {
+          message: 'Hunt coordinator failed: ResponseError (status 403, security_exception)',
+        },
       });
-      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('tier1 search failed'));
+      expect(JSON.stringify(envelopeOf(attachmentsClient))).not.toMatch(/logs-app|analyst_1/);
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('logs-app'));
       expect(logger.error).toHaveBeenCalledWith(
         expect.stringContaining('run_id=run-1 report_id=report-1 space_id=default state=failed')
       );
@@ -552,7 +573,9 @@ describe('registerHuntCoordinatorRoute', () => {
     it('falls back to a failed envelope when the completed result is rejected, naming validation as the likely cause', async () => {
       const { handler, context, logger, attachmentsClient } = makeDeps();
       attachmentsClient.update.mockRejectedValueOnce(
-        new Error('Invalid attachment data for type "security.hunt_coordinator_result": too big')
+        createAttachmentInvalidError(
+          'Invalid attachment data for type "security.hunt_coordinator_result": too big'
+        )
       );
       const response = httpServerMock.createResponseFactory();
 
@@ -566,7 +589,10 @@ describe('registerHuntCoordinatorRoute', () => {
         run_id: 'run-1',
         report_id: 'report-1',
         state: 'failed',
-        error: { message: 'Hunt coordinator failed' },
+        error: {
+          message:
+            'Hunt coordinator failed: the result could not be stored (Error (status 400, attachmentInvalid))',
+        },
       });
       expect(logger.error).toHaveBeenCalledTimes(1);
       expect(logger.error).toHaveBeenCalledWith(
@@ -648,7 +674,7 @@ describe('registerHuntCoordinatorRoute', () => {
   });
 
   describe('before the run detaches', () => {
-    it('returns a generic 500 and starts nothing when Agent Builder has not started', async () => {
+    it('returns a 500 naming the kind of error and starts nothing when Agent Builder has not started', async () => {
       const { handler, context, logger, attachmentsClient } = makeDeps({
         agentBuilderStarted: false,
       });
@@ -658,7 +684,7 @@ describe('registerHuntCoordinatorRoute', () => {
 
       expect(response.customError).toHaveBeenCalledWith({
         statusCode: 500,
-        body: { message: 'Hunt coordinator failed' },
+        body: { message: 'Hunt coordinator failed: Error' },
       });
       expect(logger.error).toHaveBeenCalledWith(
         expect.stringContaining('agentBuilder.attachments is not available')
@@ -667,16 +693,21 @@ describe('registerHuntCoordinatorRoute', () => {
       expect(huntCoordinatorMock).not.toHaveBeenCalled();
     });
 
-    it('returns a generic 500 and starts nothing when the placeholder cannot be created', async () => {
+    it('returns a 500 naming the kind of error and starts nothing when the placeholder cannot be created', async () => {
       const { handler, context, logger, attachmentsClient } = makeDeps();
-      attachmentsClient.create.mockRejectedValue(new Error("Conversation 'conv-1' not found"));
+      attachmentsClient.create.mockRejectedValue(
+        createConversationNotFoundError({
+          conversationId: 'conv-1',
+          customMessage: "Conversation 'conv-1' not found",
+        })
+      );
       const response = httpServerMock.createResponseFactory();
 
       await handler(context, requestFor(), response);
 
       expect(response.customError).toHaveBeenCalledWith({
         statusCode: 500,
-        body: { message: 'Hunt coordinator failed' },
+        body: { message: 'Hunt coordinator failed: Error (status 404, conversationNotFound)' },
       });
       expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("'conv-1' not found"));
       expect(response.ok).not.toHaveBeenCalled();
