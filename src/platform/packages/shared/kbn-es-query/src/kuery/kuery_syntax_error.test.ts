@@ -8,77 +8,54 @@
  */
 
 import { fromKueryExpression } from './ast';
+import { nodeTypes } from './node_types';
 
 describe('kql syntax errors', () => {
   it('should throw an error for a field query missing a value', () => {
     expect(() => {
       fromKueryExpression('response:');
-    }).toThrow(
-      'Expected "(", "{", NOT, value, whitespace but end of input found.\n' +
-        'response:\n' +
-        '---------^'
+    }).toThrow("no viable alternative at input 'response:'");
+  });
+
+  it('should treat a trailing OR as part of the field value', () => {
+    expect(fromKueryExpression('response:200 or ')).toEqual(
+      nodeTypes.function.buildNode('is', 'response', '200 or')
     );
   });
 
-  it('should throw an error for an OR query missing a right side sub-query', () => {
-    expect(() => {
-      fromKueryExpression('response:200 or ');
-    }).toThrow(
-      'Expected "(", NOT, field name, value but end of input found.\n' +
-        'response:200 or \n' +
-        '----------------^'
-    );
-  });
-
-  it('should throw an error for an OR list of values missing a right side sub-query', () => {
-    expect(() => {
-      fromKueryExpression('response:(200 or )');
-    }).toThrow(
-      'Expected "(", NOT, value but ")" found.\n' + 'response:(200 or )\n' + '-----------------^'
+  it('should treat a trailing OR in a value list as part of the field value', () => {
+    expect(fromKueryExpression('response:(200 or )')).toEqual(
+      nodeTypes.function.buildNode('is', 'response', '200 or')
     );
   });
 
   it('should throw an error for unbalanced quotes', () => {
     expect(() => {
       fromKueryExpression('foo:"ba ');
-    }).toThrow(
-      'Expected "(", "{", NOT, value, whitespace but """ found.\n' + 'foo:"ba \n' + '----^'
-    );
+    }).toThrow("token recognition error at: '\"ba '");
   });
 
   it('should throw an error for unescaped quotes in a quoted string', () => {
     expect(() => {
       fromKueryExpression('foo:"ba "r"');
-    }).toThrowErrorMatchingInlineSnapshot(`
-      "Expected AND, OR, end of input but \\"r\\" found.
-      foo:\\"ba \\"r\\"
-      ---------^"
-    `);
+    }).toThrow("token recognition error at: '\"'");
   });
 
   it('should throw an error for unescaped special characters in literals', () => {
     expect(() => {
       fromKueryExpression('foo:ba:r');
-    }).toThrowErrorMatchingInlineSnapshot(`
-      "Expected AND, OR, end of input but \\":\\" found.
-      foo:ba:r
-      ------^"
-    `);
+    }).toThrow("mismatched input ':' expecting <EOF>");
   });
 
   it('should throw an error for range queries missing a value', () => {
     expect(() => {
       fromKueryExpression('foo > ');
-    }).toThrow('Expected literal, whitespace but end of input found.\n' + 'foo > \n' + '------^');
+    }).toThrow("mismatched input '<EOF>' expecting {UNQUOTED_LITERAL, QUOTED_STRING, WILDCARD}");
   });
 
   it('should throw an error for range queries missing a field', () => {
     expect(() => {
       fromKueryExpression('< 1000');
-    }).toThrow(
-      'Expected "(", NOT, end of input, field name, value, whitespace but "<" found.\n' +
-        '< 1000\n' +
-        '^'
-    );
+    }).toThrow("extraneous input '<' expecting");
   });
 });

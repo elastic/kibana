@@ -75,6 +75,7 @@ describe('escapeKuery', () => {
     const expected = 'This\\nhas\\tnewlines\\r\\nwith\\ttabs';
 
     expect(escapeKuery(value)).toBe(expected);
+    expect(escapeKuery('line\nother')).toBe('line\\u000aother');
   });
 
   test('should escape a standalone "not" as a unicode sequence so it is not read as a newline escape', () => {
