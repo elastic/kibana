@@ -14,7 +14,7 @@ import { DefaultSLOGlobalSettingsRepository } from './slo_global_settings_reposi
 
 const UPDATED_AT = '2026-11-24T10:00:00.000Z';
 
-const aSavedObject = (attributes: StoredSLOGlobalSettings) => ({
+const aSavedObject = (attributes: StoredSLOGlobalSettings & { internal?: object }) => ({
   id: 'slo-global-settings-singleton',
   type: 'slo-global-settings',
   references: [],
@@ -58,6 +58,25 @@ describe('DefaultSLOGlobalSettingsRepository', () => {
       });
     });
 
+    it('returns the stored SLI index rounding', async () => {
+      soClient.get.mockResolvedValueOnce(
+        aSavedObject({ sliIndexRounding: { rounding: 'daily', updatedAt: UPDATED_AT } })
+      );
+
+      await expect(repository.get()).resolves.toEqual({
+        sliIndexRounding: { rounding: 'daily', updatedAt: new Date(UPDATED_AT) },
+      });
+    });
+
+    it('returns no settings when the stored rounding is unknown', async () => {
+      soClient.get.mockResolvedValueOnce({
+        ...aSavedObject({}),
+        attributes: { sliIndexRounding: { rounding: 'hourly', updatedAt: UPDATED_AT } },
+      });
+
+      await expect(repository.get()).resolves.toEqual({});
+    });
+
     it('returns a stored value outside the current input bounds', async () => {
       soClient.get.mockResolvedValueOnce(
         aSavedObject({ sliRetention: { enabled: true, periodDays: 30, updatedAt: UPDATED_AT } })
@@ -86,6 +105,65 @@ describe('DefaultSLOGlobalSettingsRepository', () => {
     });
   });
 
+  describe('getInstalledRounding', () => {
+    const roundingSchedule = [
+      { from: null, rounding: 'legacy' },
+      { from: '2027-01-01T00:00:00.000Z', rounding: 'M' },
+    ];
+
+    it('returns the stored default rounding and rounding schedule', async () => {
+      soClient.get.mockResolvedValueOnce(
+        aSavedObject({ internal: { defaultRounding: 'w', roundingSchedule } })
+      );
+
+      await expect(repository.getInstalledRounding()).resolves.toEqual({
+        defaultRounding: 'w',
+        schedule: roundingSchedule,
+      });
+    });
+
+    it('returns nothing when the saved object does not exist', async () => {
+      soClient.get.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          'slo-global-settings',
+          'slo-global-settings-singleton'
+        )
+      );
+
+      await expect(repository.getInstalledRounding()).resolves.toEqual({});
+    });
+
+    it('returns no schedule and logs a warning when the stored schedule is invalid', async () => {
+      soClient.get.mockResolvedValueOnce(
+        aSavedObject({
+          internal: { defaultRounding: 'd', roundingSchedule: [{ from: 'x', rounding: 'M' }] },
+        })
+      );
+
+      await expect(repository.getInstalledRounding()).resolves.toEqual({
+        defaultRounding: 'd',
+        schedule: undefined,
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Invalid stored SLI index rounding schedule')
+      );
+    });
+
+    it('returns no default rounding and logs a warning when it is invalid', async () => {
+      soClient.get.mockResolvedValueOnce(
+        aSavedObject({ internal: { defaultRounding: 'y', roundingSchedule } })
+      );
+
+      await expect(repository.getInstalledRounding()).resolves.toEqual({
+        defaultRounding: undefined,
+        schedule: roundingSchedule,
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Invalid stored default SLI index rounding')
+      );
+    });
+  });
+
   describe('save', () => {
     beforeEach(() => {
       jest.useFakeTimers().setSystemTime(new Date(UPDATED_AT));
@@ -103,6 +181,42 @@ describe('DefaultSLOGlobalSettingsRepository', () => {
         repository.save({ sliRetention: { enabled: true, periodDays: 200 } })
       ).resolves.toEqual({
         sliRetention: { enabled: true, periodDays: 200, updatedAt: new Date(UPDATED_AT) },
+      });
+
+      expect(soClient.update).toHaveBeenCalledWith(
+        'slo-global-settings',
+        'slo-global-settings-singleton',
+        expected,
+        { upsert: expected }
+      );
+    });
+
+    it('writes only the SLI index rounding block when it is the only one given', async () => {
+      const expected = { sliIndexRounding: { rounding: 'weekly' as const, updatedAt: UPDATED_AT } };
+      soClient.update.mockResolvedValueOnce(aSavedObject(expected));
+
+      await expect(repository.save({ sliIndexRounding: { rounding: 'weekly' } })).resolves.toEqual({
+        sliIndexRounding: { rounding: 'weekly', updatedAt: new Date(UPDATED_AT) },
+      });
+
+      expect(soClient.update).toHaveBeenCalledWith(
+        'slo-global-settings',
+        'slo-global-settings-singleton',
+        expected,
+        { upsert: expected }
+      );
+    });
+
+    it('writes both blocks with the same date', async () => {
+      const expected = {
+        sliRetention: { enabled: false, periodDays: 365, updatedAt: UPDATED_AT },
+        sliIndexRounding: { rounding: 'monthly' as const, updatedAt: UPDATED_AT },
+      };
+      soClient.update.mockResolvedValueOnce(aSavedObject(expected));
+
+      await repository.save({
+        sliRetention: { enabled: false, periodDays: 365 },
+        sliIndexRounding: { rounding: 'monthly' },
       });
 
       expect(soClient.update).toHaveBeenCalledWith(

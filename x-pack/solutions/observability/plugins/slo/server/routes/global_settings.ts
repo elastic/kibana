@@ -47,6 +47,7 @@ export const getSLOGlobalSettingsRoute = createSloServerRoute({
     return toGlobalSettingsResponse({
       stored: await globalSettingsRepository.get(),
       override: config.sliRetention,
+      ...(await globalSettingsRepository.getInstalledRounding()),
     });
   },
 });
@@ -56,7 +57,7 @@ export const updateSLOGlobalSettingsRoute = createSloServerRoute({
   options: {
     access: 'public',
     summary: 'Update the global SLO settings',
-    description: `${GLOBAL_ADMIN_DESCRIPTION} You must also have the \`delete_index\` index privilege on \`.slo-observability.sli-*\`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is replaced as a whole. When \`xpack.slo.sliRetention\` is set in \`kibana.yml\`, the request still saves the value, and the \`kibana.yml\` value stays effective until it is removed.`,
+    description: `${GLOBAL_ADMIN_DESCRIPTION} To update \`sliRetention\`, you must also have the \`delete_index\` index privilege on \`.slo-observability.sli-*\`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is optional and replaced as a whole; send at least one. When \`xpack.slo.sliRetention\` is set in \`kibana.yml\`, the request still saves the value, and the \`kibana.yml\` value stays effective until it is removed. A change of \`sliIndexRounding\` applies to SLI data from the next UTC day.`,
     operationId: 'updateSloGlobalSettingsOp',
     availability: AVAILABILITY,
     oasOperationObject: () => path.join(__dirname, 'examples/put_global_settings.yaml'),
@@ -75,12 +76,14 @@ export const updateSLOGlobalSettingsRoute = createSloServerRoute({
     await assertSloGlobalAdmin({
       authz: plugins.security.setup.authz,
       request,
-      requireSliIndexDeletion: true,
+      requireSliIndexDeletion: params.body.sliRetention !== undefined,
     });
     const { globalSettingsRepository } = await getScopedClients({ request, logger });
 
     return updateGlobalSettings({
       repository: globalSettingsRepository,
+      taskManager: await plugins.taskManager.start(),
+      logger,
       override: config.sliRetention,
       settings: params.body,
     });

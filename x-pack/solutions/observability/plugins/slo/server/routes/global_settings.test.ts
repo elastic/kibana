@@ -14,7 +14,14 @@ const SLI_RETENTION_OVERRIDE = { enabled: true, periodDays: 200 };
 
 describe('global SLO settings routes', () => {
   const createResources = () => {
-    const globalSettingsRepository = { get: jest.fn().mockResolvedValue({}), save: jest.fn() };
+    const globalSettingsRepository = {
+      get: jest.fn().mockResolvedValue({}),
+      getInstalledRounding: jest
+        .fn()
+        .mockResolvedValue({ defaultRounding: 'w', schedule: [{ from: null, rounding: 'M' }] }),
+      save: jest.fn(),
+    };
+    const taskManager = { runSoon: jest.fn().mockResolvedValue({ id: 'task' }) };
     const resources = {
       request: {},
       logger: {},
@@ -28,10 +35,11 @@ describe('global SLO settings routes', () => {
         security: {
           setup: { authz: { mode: { useRbacForRequest: () => false } } },
         },
+        taskManager: { start: jest.fn().mockResolvedValue(taskManager) },
       },
       getScopedClients: jest.fn().mockResolvedValue({ globalSettingsRepository }),
     };
-    return { globalSettingsRepository, resources };
+    return { globalSettingsRepository, resources, taskManager };
   };
 
   it('GET resolves the effective settings from the kibana.yml override', async () => {
@@ -39,15 +47,23 @@ describe('global SLO settings routes', () => {
 
     const response = await getSLOGlobalSettingsRoute[GET_ENDPOINT].handler(resources as never);
 
-    expect(response).toEqual({
-      sliRetention: expect.objectContaining({
-        effective: { ...SLI_RETENTION_OVERRIDE, source: 'config' },
-      }),
-    });
+    expect(response).toEqual(
+      expect.objectContaining({
+        sliRetention: expect.objectContaining({
+          effective: { ...SLI_RETENTION_OVERRIDE, source: 'config' },
+        }),
+        sliIndexRounding: {
+          rounding: 'weekly',
+          source: 'default',
+          updatedAt: null,
+          schedule: [{ from: null, rounding: 'monthly' }],
+        },
+      })
+    );
   });
 
-  it('PUT requires the SLI index deletion privilege, GET does not', async () => {
-    const { globalSettingsRepository, resources } = createResources();
+  const createRbacResources = () => {
+    const { globalSettingsRepository, resources, taskManager } = createResources();
     const { authz } = securityMock.createSetup();
     authz.mode.useRbacForRequest.mockReturnValue(true);
     const globally = jest.fn().mockImplementation(async ({ elasticsearch }) => ({
@@ -63,6 +79,11 @@ describe('global SLO settings routes', () => {
       ...resources,
       plugins: { ...resources.plugins, security: { setup: { authz } } },
     };
+    return { globalSettingsRepository, rbacResources, taskManager };
+  };
+
+  it('PUT of the SLI retention requires the SLI index deletion privilege, GET does not', async () => {
+    const { globalSettingsRepository, rbacResources } = createRbacResources();
 
     await expect(
       getSLOGlobalSettingsRoute[GET_ENDPOINT].handler(rbacResources as never)
@@ -74,6 +95,20 @@ describe('global SLO settings routes', () => {
       } as never)
     ).rejects.toMatchObject({ output: { statusCode: 403 } });
     expect(globalSettingsRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('PUT of the SLI index rounding alone does not require the SLI index deletion privilege', async () => {
+    const { globalSettingsRepository, rbacResources, taskManager } = createRbacResources();
+    const sliIndexRounding = { rounding: 'daily' };
+
+    await expect(
+      updateSLOGlobalSettingsRoute[PUT_ENDPOINT].handler({
+        ...rbacResources,
+        params: { body: { sliIndexRounding } },
+      } as never)
+    ).resolves.toBeDefined();
+    expect(globalSettingsRepository.save).toHaveBeenCalledWith({ sliIndexRounding });
+    expect(taskManager.runSoon).toHaveBeenCalledWith('slo:resources-reconcile-task:1.0.0');
   });
 
   it('PUT saves and resolves the effective settings from the kibana.yml override', async () => {
@@ -89,11 +124,13 @@ describe('global SLO settings routes', () => {
     } as never);
 
     expect(globalSettingsRepository.save).toHaveBeenCalledWith({ sliRetention });
-    expect(response).toEqual({
-      sliRetention: expect.objectContaining({
-        ...sliRetention,
-        effective: { ...SLI_RETENTION_OVERRIDE, source: 'config' },
-      }),
-    });
+    expect(response).toEqual(
+      expect.objectContaining({
+        sliRetention: expect.objectContaining({
+          ...sliRetention,
+          effective: { ...SLI_RETENTION_OVERRIDE, source: 'config' },
+        }),
+      })
+    );
   });
 });
