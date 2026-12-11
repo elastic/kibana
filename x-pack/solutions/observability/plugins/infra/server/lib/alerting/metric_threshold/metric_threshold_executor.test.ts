@@ -3440,8 +3440,7 @@ describe('The metric threshold rule type', () => {
           ],
           sourceId: 'default',
           filterQuery: '',
-          filterQueryText:
-            'host.name:(look.there.is.no.space.after.these.parentheses)and uh.oh: "wow that is bad"',
+          filterQueryText: 'host.name:(look.there.is.no.space.after.these.parentheses',
         },
       });
 
@@ -3454,7 +3453,7 @@ describe('The metric threshold rule type', () => {
         actionGroup: FIRED_ACTIONS.id,
         alertState: 'ERROR',
         reason:
-          'Alert is using a malformed KQL query: host.name:(look.there.is.no.space.after.these.parentheses)and uh.oh: "wow that is bad"',
+          'Alert is using a malformed KQL query: host.name:(look.there.is.no.space.after.these.parentheses',
       });
     });
   });

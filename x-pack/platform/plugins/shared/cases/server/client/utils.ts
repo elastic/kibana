@@ -197,14 +197,12 @@ export const buildRangeFilter = ({
   }
 
   try {
-    const fromKQL =
-      from != null
-        ? `${escapeKuery(savedObjectType)}.attributes.${escapeKuery(field)} >= ${escapeKuery(from)}`
-        : undefined;
-    const toKQL =
-      to != null
-        ? `${escapeKuery(savedObjectType)}.attributes.${escapeKuery(field)} <= ${escapeKuery(to)}`
-        : undefined;
+    const fieldName = `${savedObjectType}.attributes.${field}`;
+    const fieldKQL = /\s/.test(fieldName)
+      ? `"${escapeQuotes(fieldName)}"`
+      : `${escapeKuery(savedObjectType)}.attributes.${escapeKuery(field)}`;
+    const fromKQL = from != null ? `${fieldKQL} >= ${escapeKuery(from)}` : undefined;
+    const toKQL = to != null ? `${fieldKQL} <= ${escapeKuery(to)}` : undefined;
 
     const rangeKQLQuery = `${fromKQL != null ? fromKQL : ''} ${
       fromKQL != null && toKQL != null ? 'and' : ''
