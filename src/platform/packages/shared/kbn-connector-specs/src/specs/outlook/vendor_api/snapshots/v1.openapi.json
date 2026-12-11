@@ -502,13 +502,9 @@
         "discriminator": {
           "mapping": {
             "#microsoft.graph.attachment": "#/components/schemas/microsoft.graph.attachment",
-            "#microsoft.graph.extension": "#/components/schemas/microsoft.graph.extension",
             "#microsoft.graph.mailFolder": "#/components/schemas/microsoft.graph.mailFolder",
             "#microsoft.graph.message": "#/components/schemas/microsoft.graph.message",
-            "#microsoft.graph.messageRule": "#/components/schemas/microsoft.graph.messageRule",
-            "#microsoft.graph.multiValueLegacyExtendedProperty": "#/components/schemas/microsoft.graph.multiValueLegacyExtendedProperty",
-            "#microsoft.graph.outlookItem": "#/components/schemas/microsoft.graph.outlookItem",
-            "#microsoft.graph.singleValueLegacyExtendedProperty": "#/components/schemas/microsoft.graph.singleValueLegacyExtendedProperty"
+            "#microsoft.graph.outlookItem": "#/components/schemas/microsoft.graph.outlookItem"
           },
           "propertyName": "@odata.type"
         },
@@ -544,28 +540,6 @@
         ],
         "title": "entityType",
         "type": "string"
-      },
-      "microsoft.graph.extension": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/microsoft.graph.entity"
-          },
-          {
-            "discriminator": {
-              "propertyName": "@odata.type"
-            },
-            "properties": {
-              "@odata.type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "@odata.type"
-            ],
-            "title": "extension",
-            "type": "object"
-          }
-        ]
       },
       "microsoft.graph.followupFlag": {
         "properties": {
@@ -716,12 +690,6 @@
                 "nullable": true,
                 "type": "number"
               },
-              "childFolders": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.mailFolder"
-                },
-                "type": "array"
-              },
               "displayName": {
                 "nullable": true,
                 "type": "string"
@@ -730,33 +698,9 @@
                 "nullable": true,
                 "type": "boolean"
               },
-              "messageRules": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.messageRule"
-                },
-                "type": "array"
-              },
-              "messages": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.message"
-                },
-                "type": "array"
-              },
-              "multiValueExtendedProperties": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.multiValueLegacyExtendedProperty"
-                },
-                "type": "array"
-              },
               "parentFolderId": {
                 "nullable": true,
                 "type": "string"
-              },
-              "singleValueExtendedProperties": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.singleValueLegacyExtendedProperty"
-                },
-                "type": "array"
               },
               "totalItemCount": {
                 "format": "int32",
@@ -815,12 +759,6 @@
                 "default": "#microsoft.graph.message",
                 "type": "string"
               },
-              "attachments": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.attachment"
-                },
-                "type": "array"
-              },
               "bccRecipients": {
                 "items": {
                   "$ref": "#/components/schemas/microsoft.graph.recipient"
@@ -856,12 +794,6 @@
                 "format": "base64url",
                 "nullable": true,
                 "type": "string"
-              },
-              "extensions": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.extension"
-                },
-                "type": "array"
               },
               "flag": {
                 "anyOf": [
@@ -937,12 +869,6 @@
                 "nullable": true,
                 "type": "boolean"
               },
-              "multiValueExtendedProperties": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.multiValueLegacyExtendedProperty"
-                },
-                "type": "array"
-              },
               "parentFolderId": {
                 "nullable": true,
                 "type": "string"
@@ -975,12 +901,6 @@
                 "nullable": true,
                 "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
                 "type": "string"
-              },
-              "singleValueExtendedProperties": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.singleValueLegacyExtendedProperty"
-                },
-                "type": "array"
               },
               "subject": {
                 "nullable": true,
@@ -1016,23 +936,6 @@
           }
         ]
       },
-      "microsoft.graph.messageActionFlag": {
-        "enum": [
-          "any",
-          "call",
-          "doNotForward",
-          "followUp",
-          "fyi",
-          "forward",
-          "noResponseNecessary",
-          "read",
-          "reply",
-          "replyToAll",
-          "review"
-        ],
-        "title": "messageActionFlag",
-        "type": "string"
-      },
       "microsoft.graph.messageCollectionResponse": {
         "allOf": [
           {
@@ -1052,364 +955,6 @@
         ],
         "title": "Collection of message",
         "type": "object"
-      },
-      "microsoft.graph.messageRule": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/microsoft.graph.entity"
-          },
-          {
-            "properties": {
-              "@odata.type": {
-                "type": "string"
-              },
-              "actions": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/microsoft.graph.messageRuleActions"
-                  },
-                  {
-                    "nullable": true,
-                    "type": "object"
-                  }
-                ]
-              },
-              "conditions": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/microsoft.graph.messageRulePredicates"
-                  },
-                  {
-                    "nullable": true,
-                    "type": "object"
-                  }
-                ]
-              },
-              "displayName": {
-                "nullable": true,
-                "type": "string"
-              },
-              "exceptions": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/microsoft.graph.messageRulePredicates"
-                  },
-                  {
-                    "nullable": true,
-                    "type": "object"
-                  }
-                ]
-              },
-              "hasError": {
-                "nullable": true,
-                "type": "boolean"
-              },
-              "isEnabled": {
-                "nullable": true,
-                "type": "boolean"
-              },
-              "isReadOnly": {
-                "nullable": true,
-                "type": "boolean"
-              },
-              "sequence": {
-                "format": "int32",
-                "maximum": 2147483647,
-                "minimum": -2147483648,
-                "nullable": true,
-                "type": "number"
-              }
-            },
-            "required": [
-              "@odata.type"
-            ],
-            "title": "messageRule",
-            "type": "object"
-          }
-        ]
-      },
-      "microsoft.graph.messageRuleActions": {
-        "properties": {
-          "@odata.type": {
-            "type": "string"
-          },
-          "assignCategories": {
-            "items": {
-              "nullable": true,
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "copyToFolder": {
-            "nullable": true,
-            "type": "string"
-          },
-          "delete": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "forwardAsAttachmentTo": {
-            "items": {
-              "$ref": "#/components/schemas/microsoft.graph.recipient"
-            },
-            "type": "array"
-          },
-          "forwardTo": {
-            "items": {
-              "$ref": "#/components/schemas/microsoft.graph.recipient"
-            },
-            "type": "array"
-          },
-          "markAsRead": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "markImportance": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/microsoft.graph.importance"
-              },
-              {
-                "nullable": true,
-                "type": "object"
-              }
-            ]
-          },
-          "moveToFolder": {
-            "nullable": true,
-            "type": "string"
-          },
-          "permanentDelete": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "redirectTo": {
-            "items": {
-              "$ref": "#/components/schemas/microsoft.graph.recipient"
-            },
-            "type": "array"
-          },
-          "stopProcessingRules": {
-            "nullable": true,
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "@odata.type"
-        ],
-        "title": "messageRuleActions",
-        "type": "object"
-      },
-      "microsoft.graph.messageRulePredicates": {
-        "properties": {
-          "@odata.type": {
-            "type": "string"
-          },
-          "bodyContains": {
-            "items": {
-              "nullable": true,
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "bodyOrSubjectContains": {
-            "items": {
-              "nullable": true,
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "categories": {
-            "items": {
-              "nullable": true,
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "fromAddresses": {
-            "items": {
-              "$ref": "#/components/schemas/microsoft.graph.recipient"
-            },
-            "type": "array"
-          },
-          "hasAttachments": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "headerContains": {
-            "items": {
-              "nullable": true,
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "importance": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/microsoft.graph.importance"
-              },
-              {
-                "nullable": true,
-                "type": "object"
-              }
-            ]
-          },
-          "isApprovalRequest": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "isAutomaticForward": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "isAutomaticReply": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "isEncrypted": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "isMeetingRequest": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "isMeetingResponse": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "isNonDeliveryReport": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "isPermissionControlled": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "isReadReceipt": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "isSigned": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "isVoicemail": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "messageActionFlag": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/microsoft.graph.messageActionFlag"
-              },
-              {
-                "nullable": true,
-                "type": "object"
-              }
-            ]
-          },
-          "notSentToMe": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "recipientContains": {
-            "items": {
-              "nullable": true,
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "senderContains": {
-            "items": {
-              "nullable": true,
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "sensitivity": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/microsoft.graph.sensitivity"
-              },
-              {
-                "nullable": true,
-                "type": "object"
-              }
-            ]
-          },
-          "sentCcMe": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "sentOnlyToMe": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "sentToAddresses": {
-            "items": {
-              "$ref": "#/components/schemas/microsoft.graph.recipient"
-            },
-            "type": "array"
-          },
-          "sentToMe": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "sentToOrCcMe": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "subjectContains": {
-            "items": {
-              "nullable": true,
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "withinSizeRange": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/microsoft.graph.sizeRange"
-              },
-              {
-                "nullable": true,
-                "type": "object"
-              }
-            ]
-          }
-        },
-        "required": [
-          "@odata.type"
-        ],
-        "title": "messageRulePredicates",
-        "type": "object"
-      },
-      "microsoft.graph.multiValueLegacyExtendedProperty": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/microsoft.graph.entity"
-          },
-          {
-            "properties": {
-              "@odata.type": {
-                "type": "string"
-              },
-              "value": {
-                "items": {
-                  "nullable": true,
-                  "type": "string"
-                },
-                "type": "array"
-              }
-            },
-            "required": [
-              "@odata.type"
-            ],
-            "title": "multiValueLegacyExtendedProperty",
-            "type": "object"
-          }
-        ]
       },
       "microsoft.graph.outlookItem": {
         "allOf": [
@@ -1657,17 +1202,6 @@
             "nullable": true,
             "type": "number"
           },
-          "resource": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/microsoft.graph.entity"
-              },
-              {
-                "nullable": true,
-                "type": "object"
-              }
-            ]
-          },
           "resultTemplateId": {
             "nullable": true,
             "type": "string"
@@ -1905,16 +1439,6 @@
         "title": "searchResponse",
         "type": "object"
       },
-      "microsoft.graph.sensitivity": {
-        "enum": [
-          "normal",
-          "personal",
-          "private",
-          "confidential"
-        ],
-        "title": "sensitivity",
-        "type": "string"
-      },
       "microsoft.graph.sharePointOneDriveOptions": {
         "properties": {
           "@odata.type": {
@@ -1936,55 +1460,6 @@
           "@odata.type"
         ],
         "title": "sharePointOneDriveOptions",
-        "type": "object"
-      },
-      "microsoft.graph.singleValueLegacyExtendedProperty": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/microsoft.graph.entity"
-          },
-          {
-            "properties": {
-              "@odata.type": {
-                "type": "string"
-              },
-              "value": {
-                "nullable": true,
-                "type": "string"
-              }
-            },
-            "required": [
-              "@odata.type"
-            ],
-            "title": "singleValueLegacyExtendedProperty",
-            "type": "object"
-          }
-        ]
-      },
-      "microsoft.graph.sizeRange": {
-        "properties": {
-          "@odata.type": {
-            "type": "string"
-          },
-          "maximumSize": {
-            "format": "int32",
-            "maximum": 2147483647,
-            "minimum": -2147483648,
-            "nullable": true,
-            "type": "number"
-          },
-          "minimumSize": {
-            "format": "int32",
-            "maximum": 2147483647,
-            "minimum": -2147483648,
-            "nullable": true,
-            "type": "number"
-          }
-        },
-        "required": [
-          "@odata.type"
-        ],
-        "title": "sizeRange",
         "type": "object"
       },
       "microsoft.graph.sortProperty": {

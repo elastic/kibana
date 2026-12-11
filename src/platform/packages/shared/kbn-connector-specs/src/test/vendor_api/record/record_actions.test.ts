@@ -113,6 +113,28 @@ describe('recordActions', () => {
     });
   });
 
+  it('records the properties requests expand, by source', async () => {
+    const { expanded } = await recordActions({
+      connector: {
+        ...connector,
+        actions: {
+          getItem: action(
+            z.object({ id: z.string() }),
+            async ({ client }, { id }) =>
+              (
+                await client.get(`${V1}/items/${id}`, {
+                  params: { $expand: 'owner($select=id;$expand=manager),tags/label' },
+                })
+              ).data
+          ),
+        },
+      },
+      specs,
+    });
+
+    expect(expanded).toEqual({ v1: ['label', 'manager', 'owner', 'tags'] });
+  });
+
   it('records requests that match no operation, and the handler errors they cause', async () => {
     const { unmatched, findings } = await recordActions({ connector, specs });
 
