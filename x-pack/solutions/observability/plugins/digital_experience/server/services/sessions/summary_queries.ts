@@ -135,6 +135,23 @@ const windowParams = ({ changedFrom, changedTo }: ChangedWindow): estypes.EsqlNa
   { changed_to: changedTo },
 ];
 
+/** One event of the window, if it has any: `LIMIT 1` stops at the first, so it reads next to nothing. */
+export const anyEventQuery = (window: ChangedWindow, events: SessionEvents): SummaryQuery => ({
+  query: `${NULLIFY_UNMAPPED_FIELDS}
+${events('changed_from', 'changed_to')}
+| KEEP @timestamp
+| LIMIT 1`,
+  params: windowParams(window),
+});
+
+/** The newest event's time in the window, `null` without one. */
+export const newestEventQuery = (window: ChangedWindow, events: SessionEvents): SummaryQuery => ({
+  query: `${NULLIFY_UNMAPPED_FIELDS}
+${events('changed_from', 'changed_to')}
+| STATS newest = MAX(@timestamp)`,
+  params: windowParams(window),
+});
+
 /** How many sessions have an event in the window, to size the hash ranges. */
 export const changedSessionsCountQuery = (
   window: ChangedWindow,
@@ -465,4 +482,26 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
 | DROP ${RAW_PREFIX}*
 | LIMIT ${maxRows}`,
   params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
+});
+
+const MINUTE_MS = 60 * 1000;
+
+/** Formats a bucket width in ms as an ES|QL time span literal. */
+const esqlBucketInterval = (bucketMs: number): string =>
+  bucketMs % MINUTE_MS === 0
+    ? `${bucketMs / MINUTE_MS} minutes`
+    : `${Math.max(1, Math.round(bucketMs / 1000))} seconds`;
+
+/** Per-bucket raw event counts over `[changedFrom, changedTo)` using the platform's exact filter. */
+export const bucketEventCountsQuery = (
+  window: ChangedWindow,
+  events: SessionEvents,
+  bucketMs: number,
+  maxRows: number = ESQL_MAX_ROWS
+): SummaryQuery => ({
+  query: `${NULLIFY_UNMAPPED_FIELDS}
+${events('changed_from', 'changed_to')}
+| STATS events = COUNT(*) BY bucket = BUCKET(@timestamp, ${esqlBucketInterval(bucketMs)})
+| LIMIT ${maxRows}`,
+  params: windowParams(window),
 });

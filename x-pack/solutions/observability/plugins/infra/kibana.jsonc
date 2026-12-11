@@ -60,7 +60,6 @@
     "requiredBundles": [
       "observability",
       "licenseManagement",
-      "kibanaUtils",
       "kibanaReact",
       "ml",
       "fleet",

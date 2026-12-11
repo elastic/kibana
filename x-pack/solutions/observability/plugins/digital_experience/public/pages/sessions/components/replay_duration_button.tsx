@@ -58,11 +58,13 @@ const previewSize = { width: PREVIEW_WIDTH_PX, height: PREVIEW_HEIGHT_PX };
 function ReplayPreview({
   serviceName,
   sessionId,
+  cluster,
   loaded,
   onLoaded,
 }: {
   serviceName: string;
   sessionId: string;
+  cluster?: string | null;
   /** What an earlier hover already read; `null` when the recording has no first frame. */
   loaded: ReplayThumbnailSnapshot | null | undefined;
   onLoaded: (snapshot: ReplayThumbnailSnapshot | null) => void;
@@ -83,11 +85,17 @@ function ReplayPreview({
       }
       const page = await apiClient.fetch(
         'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/replay/events',
-        { signal, params: { path: { serviceName, sessionId } } }
+        {
+          signal,
+          params: {
+            path: { serviceName, sessionId },
+            query: cluster ? { cluster } : undefined,
+          },
+        }
       );
       onLoaded(extractThumbnailSnapshot(parseReplayEvents(page.events)) ?? null);
     },
-    [apiClient, serviceName, sessionId, intended, onLoaded]
+    [apiClient, serviceName, sessionId, cluster, intended, onLoaded]
   );
 
   return (
@@ -127,6 +135,7 @@ function ReplayPreview({
 export function ReplayDurationButton({
   serviceName,
   sessionId,
+  cluster,
   duration,
   href,
   compact = false,
@@ -134,6 +143,8 @@ export function ReplayDurationButton({
 }: {
   serviceName: string;
   sessionId: string;
+  /** The remote cluster the session lives on, whose records the preview is read from. */
+  cluster?: string | null;
   /** The formatted duration. */
   duration: string;
   /** The session's page, with the player in focus. */
@@ -175,6 +186,7 @@ export function ReplayDurationButton({
         <ReplayPreview
           serviceName={serviceName}
           sessionId={sessionId}
+          cluster={cluster}
           loaded={snapshot}
           onLoaded={onLoaded}
         />

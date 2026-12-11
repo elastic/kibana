@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { ENVIRONMENT_ALL_VALUE, ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
@@ -28,6 +29,7 @@ import {
 } from './list_sessions';
 
 const baseParams: ListSessionsParams = {
+  indices: LOCAL_INDICES,
   serviceName: 'checkout-web',
   start: '2026-10-20T00:00:00.000Z',
   end: '2026-10-21T00:00:00.000Z',
@@ -79,6 +81,17 @@ const searchResponse = <TAggs = ListSessionsAggs>(
 });
 
 describe('buildListSessionsRequest', () => {
+  it('reads the summaries of the remote clusters of the settings too', () => {
+    const request = buildListSessionsRequest({
+      ...baseParams,
+      indices: resolveIndices(['eu-west']),
+    });
+
+    expect(request.index).toBe(
+      'digital-experience-sessions-browser-*,eu-west:digital-experience-sessions-browser-*'
+    );
+  });
+
   it('scopes to the application, all its environments and sessions overlapping the range', () => {
     const request = buildListSessionsRequest(baseParams);
     expect(request).toEqual(
@@ -489,11 +502,30 @@ describe('toSessionSummary', () => {
       frustrationPages: [],
       environment: 'production',
       release: null,
+      cluster: null,
+      kibanaUrl: null,
       user: 'jane@example.com',
       userAgent: { browser: 'Chrome', browserVersion: '130', os: 'macOS', device: null },
       geo: { countryIso: 'NL', region: 'North Holland', city: 'Amsterdam' },
       webVitals: { lcp: 1800, inp: null, cls: 0.05, fcp: null, ttfb: null },
     });
+  });
+
+  it('names the remote cluster a summary was found on, and the Kibana that built it', () => {
+    expect(
+      toSessionSummary(
+        { ...sessionDoc, kibana_url: 'https://kibana.eu.example.com' },
+        'eu-west:digital-experience-sessions-browser-1-2026.12.07'
+      )
+    ).toEqual(
+      expect.objectContaining({ cluster: 'eu-west', kibanaUrl: 'https://kibana.eu.example.com' })
+    );
+  });
+
+  it("has no cluster for a summary of this cluster's own", () => {
+    expect(
+      toSessionSummary(sessionDoc, 'digital-experience-sessions-browser-1-2026.12.07')
+    ).toEqual(expect.objectContaining({ cluster: null, kibanaUrl: null }));
   });
 
   it('maps the frustration counts', () => {
@@ -542,6 +574,8 @@ describe('toSessionSummary', () => {
       frustrationPages: [],
       environment: null,
       release: null,
+      cluster: null,
+      kibanaUrl: null,
       user: null,
       userAgent: { browser: null, browserVersion: null, os: null, device: null },
       geo: { countryIso: null, region: null, city: null },

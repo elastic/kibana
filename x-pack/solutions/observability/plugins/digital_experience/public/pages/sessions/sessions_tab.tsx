@@ -21,6 +21,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { KbnInfoCallout } from '@kbn/ui-callout';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import { getDateISORange } from '@kbn/timerange';
 import { SESSIONS_LOOKBACK_DAYS, type SessionsStatus } from '../../../common/sessions';
@@ -32,7 +33,10 @@ import { useApplicationLinks } from '../../hooks/use_application_links';
 import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
 import { useEnvironment } from '../../hooks/use_environment';
 import { useFormatters } from '../../hooks/use_formatters';
+import { useClustersWithSummaries } from '../../hooks/use_clusters_with_summaries';
+import { useIndices } from '../../hooks/use_indices';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
+import { useRemoteClustersStatusState } from '../../hooks/use_remote_clusters_status';
 import { useTimeRange, type TimeRange } from '../../hooks/use_time_range';
 import { useVisibleColumns } from '../../hooks/use_visible_columns';
 import { EDOT_BROWSER_DOCS_URL } from '../../utils/doc_links';
@@ -41,6 +45,7 @@ import { SessionsHistogram } from './components/sessions_histogram';
 import { SessionsKpis } from './components/sessions_kpis';
 import { SessionsUpdatedAt } from './components/sessions_updated_at';
 import {
+  EnableError,
   EnableSessionsPrompt,
   SessionsRetentionCallout,
   SessionsRetentionErrorCallout,
@@ -443,6 +448,14 @@ export function SessionsTab({
   onOpenSettings?: () => void;
 }) {
   const { status, error, refresh, enable, enabling, enableError } = useSessionsStatus();
+  // Sessions this cluster doesn't build can still be read from the remote clusters that do.
+  const { clusters: remoteStatus, isLoading: isRemoteStatusLoading } =
+    useRemoteClustersStatusState();
+  const clustersWithSummaries = useClustersWithSummaries(remoteStatus);
+  // Under cross-project search the linked projects' summaries are read by routing, and there is no
+  // list of clusters to ask which have them: the list can't be told empty before it is read.
+  const { isCrossProjectSearch, isLoading: isIndicesLoading } = useIndices();
+  const readsOtherSummaries = clustersWithSummaries.length > 0 || isCrossProjectSearch;
   const canManage = status?.canManage === true;
   const enableProps = {
     canEnable: status?.canEnable === true,
@@ -470,14 +483,67 @@ export function SessionsTab({
   if (!status) {
     return statusLoadingPrompt;
   }
-  if (!status.installed) {
+  // Not the prompt for a moment while the remote clusters' status is on its way.
+  if (!status.installed && !readsOtherSummaries && (isRemoteStatusLoading || isIndicesLoading)) {
+    return statusLoadingPrompt;
+  }
+  if (!status.installed && !readsOtherSummaries) {
     return <EnableSessionsPrompt {...enableProps} setUpBlocker={status.setUpBlocker} />;
   }
   return (
     <>
       {/* Clears the page header's tabs. */}
       <EuiSpacer size="m" />
-      <SessionsStatusCallout status={status} {...enableProps} onOpenSettings={onOpenSettings} />
+      {status.installed ? (
+        <SessionsStatusCallout status={status} {...enableProps} onOpenSettings={onOpenSettings} />
+      ) : (
+        <KbnInfoCallout
+          data-test-subj="digitalExperienceSessionsRemoteOnly"
+          size="s"
+          title={
+            isCrossProjectSearch
+              ? i18n.translate('xpack.digitalExperience.sessions.linkedProjectsOnlyTitle', {
+                  defaultMessage: 'This project builds no sessions of its own',
+                })
+              : i18n.translate('xpack.digitalExperience.sessions.remoteOnlyTitle', {
+                  defaultMessage: 'This cluster builds no sessions of its own',
+                })
+          }
+          text={
+            isCrossProjectSearch
+              ? i18n.translate('xpack.digitalExperience.sessions.linkedProjectsOnlyText', {
+                  defaultMessage: 'Showing the sessions of the linked projects.',
+                })
+              : i18n.translate('xpack.digitalExperience.sessions.remoteOnlyText', {
+                  defaultMessage:
+                    'Showing the sessions of {count, plural, one {the remote cluster} other {the remote clusters}} {clusters}.',
+                  values: {
+                    count: clustersWithSummaries.length,
+                    clusters: clustersWithSummaries.join(', '),
+                  },
+                })
+          }
+          actionProps={
+            enableProps.canEnable
+              ? {
+                  primary: {
+                    children: i18n.translate('xpack.digitalExperience.sessions.remoteOnlyEnable', {
+                      defaultMessage: 'Turn on sessions here',
+                    }),
+                    isLoading: enabling,
+                    onClick: enable,
+                    'data-test-subj': 'digitalExperienceSessionsRemoteOnlyEnable',
+                    ...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.ENABLE_SESSIONS,
+                      element: SESSIONS_EBT_ELEMENTS.ENABLE,
+                    }),
+                  },
+                }
+              : undefined
+          }
+        />
+      )}
+      {!status.installed && enableError && <EnableError error={enableError} />}
       <SessionsList
         serviceName={serviceName}
         source={source}

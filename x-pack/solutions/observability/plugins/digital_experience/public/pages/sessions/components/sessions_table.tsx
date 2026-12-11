@@ -541,6 +541,7 @@ export function SessionsTable({
                   <ReplayDurationButton
                     serviceName={session.serviceName}
                     sessionId={session.sessionId}
+                    cluster={session.cluster}
                     duration={formatSessionDuration(session.durationMs)}
                     href={sessionHref(session.sessionId, 'replay')}
                     iconOnly

@@ -19,14 +19,18 @@ import {
   mobileKpiQuery,
   mobileOsNamesQuery,
   mobileReleasesQuery,
+  mobileSessionSummaries,
   mobileSummariesScopeQuery,
   previousPeriodInSummaries,
+  type MobileSummaryIndices,
 } from '../../lib/mobile/summary_queries';
 import { toEnvironments, toOsNames, toPlatforms, toReleases } from '../../lib/mobile/rows';
 import type { EnvironmentRow, OsRow, ReleaseRow } from '../../lib/mobile/rows';
 
 export interface GetMobileKpisParams {
   esClient: TracedElasticsearchClient;
+  /** The mobile summaries the KPIs read, remote clusters' included. */
+  indices: MobileSummaryIndices;
   filters: MobilePanelFilters;
   start: number;
   end: number;
@@ -78,6 +82,7 @@ const comparedAppStart = (
  */
 export const getMobileKpis = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -94,33 +99,33 @@ export const getMobileKpis = async ({
     runEsql<KpiRow>(
       esClient,
       'get_mobile_kpis',
-      mobileKpiQuery(),
+      mobileKpiQuery(indices),
       mobileSummariesScopeQuery({ ...scope, osName, release, environment })
     ),
     previous
       ? runEsql<KpiRow>(
           esClient,
           'get_mobile_kpis_previous',
-          mobileKpiQuery(),
+          mobileKpiQuery(indices),
           mobileSummariesScopeQuery({ ...scope, ...previous, osName, release, environment })
         )
       : Promise.resolve([]),
     runEsql<ReleaseRow>(
       esClient,
       'get_mobile_releases',
-      mobileReleasesQuery(),
+      mobileReleasesQuery(indices),
       mobileSummariesScopeQuery({ ...scope, osName, environment })
     ),
     runEsql<OsRow>(
       esClient,
       'get_mobile_os_names',
-      mobileOsNamesQuery(),
+      mobileOsNamesQuery(indices),
       mobileSummariesScopeQuery({ ...scope, environment })
     ),
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_application_environments',
-      mobileEnvironmentsQuery(),
+      mobileEnvironmentsQuery(mobileSessionSummaries(indices)),
       mobileSummariesScopeQuery(scope)
     ),
   ]);

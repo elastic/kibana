@@ -125,6 +125,11 @@ export interface SessionDocument {
   exit_page: string | null;
   journey: string[];
   environment: string | null;
+  /**
+   * The public base URL of the Kibana that built the summary, when it has one: where the session is
+   * opened from another cluster, which searches this one's summaries.
+   */
+  kibana_url?: string;
   user: { key: string | null };
   user_agent: {
     browser: string | null;
@@ -185,6 +190,7 @@ export const sessionsIndexMappings = {
     exit_page: keyword,
     journey: keyword,
     environment: keyword,
+    kibana_url: keyword,
     user: { properties: { key: keyword } },
     user_agent: {
       properties: { browser: keyword, browser_version: keyword, os: keyword, device: keyword },
