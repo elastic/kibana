@@ -10,8 +10,12 @@ import useLocalStorage from 'react-use/lib/useLocalStorage';
 import {
   EuiBadge,
   EuiBasicTable,
+  EuiButton,
   EuiButtonGroup,
   EuiComboBox,
+  EuiPopover,
+  EuiPopoverTitle,
+  useGeneratedHtmlId,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIconTip,
@@ -44,6 +48,9 @@ import * as i18n from './translations';
 
 /** Per suite, the datasets to show first when grouping by dataset, in order. */
 const PINNED_DATASETS_STORAGE_KEY = 'evals.leaderboard.pinnedDatasets';
+const GROUP_BY_DATASET_STORAGE_KEY = 'evals.leaderboard.groupByDataset';
+const SHOW_FIRST_BUTTON_WIDTH = 480;
+const SHOW_FIRST_POPOVER_WIDTH = 480;
 const ROW_HEIGHT = 52;
 const HEADER_HEIGHT = 20;
 const MODEL_COLUMN_MIN_WIDTH = 240;
@@ -324,6 +331,67 @@ const ScoreTable: React.FC<{
   );
 };
 
+/**
+ * A one-line button summarising the pinned datasets, truncated with an ellipsis, that opens
+ * the picker in a popover where the selection can wrap freely.
+ */
+const ShowFirstPicker: React.FC<{
+  options: Array<EuiComboBoxOptionOption<string>>;
+  selected: string[];
+  onChange: (datasetIds: string[]) => void;
+}> = ({ options, selected, onChange }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const titleId = useGeneratedHtmlId();
+  const selectedOptions = selected.flatMap((datasetId) => {
+    const option = options.find(({ value }) => value === datasetId);
+    return option ? [option] : [];
+  });
+  const summary =
+    selectedOptions.length > 0
+      ? selectedOptions.map(({ label }) => label).join(', ')
+      : i18n.SHOW_FIRST_NONE;
+
+  return (
+    <EuiPopover
+      isOpen={isOpen}
+      closePopover={() => setIsOpen(false)}
+      anchorPosition="downLeft"
+      aria-labelledby={titleId}
+      button={
+        <EuiButton
+          size="s"
+          color="text"
+          iconType="chevronSingleDown"
+          iconSide="right"
+          onClick={() => setIsOpen((open) => !open)}
+          css={{ width: SHOW_FIRST_BUTTON_WIDTH }}
+          contentProps={{ css: { justifyContent: 'space-between' } }}
+          textProps={{
+            css: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+          }}
+          title={summary}
+          data-test-subj="evalsLeaderboardShowFirst"
+        >
+          {i18n.getShowFirstSummary(summary)}
+        </EuiButton>
+      }
+    >
+      <EuiPopoverTitle id={titleId}>{i18n.SHOW_FIRST_LABEL}</EuiPopoverTitle>
+      <div css={{ width: SHOW_FIRST_POPOVER_WIDTH }}>
+        <EuiComboBox
+          fullWidth
+          aria-labelledby={titleId}
+          placeholder={i18n.SHOW_FIRST_PLACEHOLDER}
+          options={options}
+          selectedOptions={selectedOptions}
+          onChange={(picked) => onChange(picked.flatMap(({ value }) => (value ? [value] : [])))}
+          data-test-subj="evalsLeaderboardShowFirstPicker"
+        />
+      </div>
+    </EuiPopover>
+  );
+};
+
 const VIEW_OPTIONS: Array<{ id: ScorecardView; label: string }> = [
   { id: 'quality', label: i18n.VIEW_QUALITY },
   { id: 'efficiency', label: i18n.VIEW_EFFICIENCY },
@@ -346,7 +414,10 @@ export const LeaderboardScorecard: React.FC<{
   isLoading: boolean;
 }> = ({ models, evaluators, slices, suites, breakdown, onBreakdownChange, isLoading }) => {
   const [view, setView] = useState<ScorecardView>('quality');
-  const [groupByDataset, setGroupByDataset] = useState(false);
+  const [groupByDataset = false, setGroupByDataset] = useLocalStorage<boolean>(
+    GROUP_BY_DATASET_STORAGE_KEY,
+    false
+  );
   const [pinnedBySuite = {}, setPinnedBySuite] = useLocalStorage<Record<string, string[]>>(
     PINNED_DATASETS_STORAGE_KEY,
     {}
@@ -427,25 +498,13 @@ export const LeaderboardScorecard: React.FC<{
           </EuiFlexItem>
         )}
         {isGrouped && (
-          <EuiFlexItem grow={false} css={{ width: 420 }}>
-            <EuiComboBox
-              compressed
-              fullWidth
-              prepend={i18n.SHOW_FIRST_LABEL}
-              aria-label={i18n.SHOW_FIRST_LABEL}
-              placeholder={i18n.SHOW_FIRST_PLACEHOLDER}
+          <EuiFlexItem grow={false}>
+            <ShowFirstPicker
               options={datasetOptions}
-              selectedOptions={datasetOrder.flatMap((datasetId) => {
-                const option = datasetOptions.find(({ value }) => value === datasetId);
-                return option ? [option] : [];
-              })}
-              onChange={(selected) =>
-                setPinnedBySuite({
-                  ...pinnedBySuite,
-                  [breakdown]: selected.flatMap(({ value }) => (value ? [value] : [])),
-                })
+              selected={datasetOrder}
+              onChange={(datasetIds) =>
+                setPinnedBySuite({ ...pinnedBySuite, [breakdown]: datasetIds })
               }
-              data-test-subj="evalsLeaderboardShowFirst"
             />
           </EuiFlexItem>
         )}
