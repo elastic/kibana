@@ -128,18 +128,22 @@ first and at most `--max-new-issues` per run (default 10). The issue is titled
 `elastic/kibana` only). The teams are the file's owners in CODEOWNERS on `main`, where the report
 runs and where the `failed-test-label` triage script reads them from. The owners the report
 recorded, on the branch each test failed on, are only used for a file without an owner on `main`.
-The body opens with how many days of the report window the suite's tests
-failed on and how many pipelines, branches and PRs they failed on, then a row per flaky test: a
-Kibana logo button that opens its
-[Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history), the
-branch it qualified on, and a square per day of the window, oldest first: 🟥 for a day it failed
-on, 🟩 for one it only passed on, ⬜ for one it didn't run on. The days are counted on the branches
-it is flaky on, back from the end of the window, from `byBranch[].failedDaysAgo` and
-`byBranch[].ranDaysAgo` in the report; reports written before those were recorded get neither.
-A line names the owners and the config. Then come the suite's distinct errors with their share of
-the failures and a line on where each was last seen, the status by branch (⏭️ marks the branches
-every setup skips it on) and by Scout target, the failures by pipeline when it failed on more than
-one, and issues that mention the same file as possibly related.
+The body opens with a short note on how badly the suite hurts: the rank of its worst test among
+the report's flaky tests by failed builds on `main` (when in the top 10), the pull requests its
+tests failed in and the branch builds they failed, naming the branch with the most. It names the
+test and links the suite's file (or lists the tests, each with its
+[Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history)),
+then a table of where it failed: a row per branch (and per pipeline judged on its own) the report
+looked at, then a row per pipeline outside the report scope the file failed on, pull requests
+included, with the runs it failed in, its latest failing build, and a square per day of the
+window, oldest first: 🟥 for a day it failed on every attempt, retries included, 🟨 for a day
+every failure passed on a retry, 🟩 for one it only passed on, ⬜ for one it didn't run on. The
+days come from `failedDaysAgo`, `ranDaysAgo` and `unrecoveredDaysAgo` in the report's
+`byBranch[]` and `files[].byPipeline[]`; reports written before those were recorded get no
+squares, or no 🟨. The branches it ran on without failing are in a collapsed table under it. Then
+come the suite's most common error in full and the next ones collapsed, each with its share of the
+failed runs and its latest build, the owners, how to skip the test, and issues that mention the
+same file as possibly related.
 
 ### High impact suites
 
@@ -156,10 +160,10 @@ other `failed-test` issues: when the issue is filed, or by the first daily repor
 suite high impact after that. That report comments right away, even when no comment is due, as a
 label alone notifies nobody.
 
-Either way the issue says why, with the numbers that got it the label, in its body when it is
-filed with it and at the end of the comment otherwise: "Adding the `impact:high` label because,
-in the past 7 days, a test failed 42 builds on `main` (threshold: 40) and the suite failed in 107
-pull requests (threshold: 100)."
+A refresh that adds it says why at the end of its comment, with the numbers that got it the
+label: "Adding the `impact:high` label because, in the past 7 days, a test failed 42 builds on
+`main` (threshold: 40) and the suite failed in 107 pull requests (threshold: 100)." A new issue
+says how many pull requests and builds it failed in, in its opening note.
 
 The label is added once (`report.highImpactAt` in the metadata records the report that did). It is
 not removed when the suite fails less, and not added again when someone removes it.
@@ -170,8 +174,8 @@ not removed when the suite fails less, and not added again when someone removes 
   about the suite, or about the whole file.
 - A closed one, as long as the test has not failed since it was closed, or only within
   `--reopen-grace-hours` of the close (below). Once it fails again the closed issue stops
-  counting, and the new suite issue names it next to its test, in the tests table's "Previously
-  tracked in" column (`supersedes` in the summary). Without this, a closed issue would keep the
+  counting, and the new suite issue names it in a "Previously tracked in #N" line
+  (`supersedes` in the summary). Without this, a closed issue would keep the
   suite silent for up to `--closed-since-days`: once `report_failed_tests` stops writing, its per-test issues get no
   new comments and the stale sweep closes them. The suite's own issue is the exception: it is
   reopened instead (below).
@@ -180,10 +184,8 @@ not removed when the suite fails less, and not added again when someone removes 
 With `--replace-per-test-issues` (`FLAKY_TESTS_REPLACE_PER_TEST_ISSUES=true` in the pipeline),
 for when CI no longer updates per-test issues, an open per-test issue doesn't count: the suite gets
 its issue anyway. Once that issue is filed or refreshed, the open per-test issues of its flaky
-tests are closed as its duplicates (`replaced` in the summary). A new issue names each next to
-its test, in the tests table's "Previously tracked in" column, or in a "Previously tracked in #N"
-line for the tests the table has no room for. An existing issue lists them in that line, at the
-end of its text (`suite.previousIssues` in its hidden data), and the comment of the refresh names
+tests are closed as its duplicates (`replaced` in the summary). An issue lists them in a
+"Previously tracked in #N" line at the end of its text (`suite.previousIssues` in its hidden data), and the comment of the refresh names
 them: one is posted for them even when `--comment-cooldown-days` isn't up. Each per-test issue
 gets a comment: "Now tracked in #M, together with the other tests of its suite. New failures will
 be reported there, so this issue is closed as a duplicate." It is

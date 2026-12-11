@@ -922,6 +922,69 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
     );
   });
 
+  it('records the days no retry rescued on the branches of the tests checked for breakages', async () => {
+    jest
+      .spyOn(queries, 'fetchFailingFiles')
+      .mockResolvedValue([{ framework: 'jest', filePath: 'a.test.ts' }]);
+    jest
+      .spyOn(queries, 'fetchTestStats')
+      .mockResolvedValue([
+        statsRow({ testId: 'flaky' }),
+        statsRow({ testId: 'never-passed', runs: 20, fails: 20, builds: 20, failedBuilds: 20 }),
+      ]);
+    jest
+      .spyOn(queries, 'fetchBranchCounts')
+      .mockResolvedValue(activeCounts(['flaky', 'never-passed']));
+    jest.spyOn(queries, 'fetchTestMetadata').mockResolvedValue(new Map());
+    const build = (buildNumber: number, outcome: BuildOutcome, failedAt: string) => ({
+      buildId: `build-${buildNumber}`,
+      buildNumber,
+      outcome,
+      ranAt: new Date(failedAt),
+      failedAt: new Date(failedAt),
+    });
+    jest.spyOn(queries, 'fetchSetupBuilds').mockResolvedValue({
+      byTest: new Map([
+        [
+          'flaky',
+          [
+            {
+              branch: 'main',
+              setup: 'kibana-on-merge a.config.ts stateful-classic local',
+              builds: [
+                build(1, 'failed', '2026-09-06T10:00:00.000Z'),
+                build(2, 'recovered', '2026-09-04T10:00:00.000Z'),
+              ],
+            },
+          ],
+        ],
+      ]),
+      truncated: [],
+    });
+    jest.spyOn(queries, 'fetchBranchStats').mockResolvedValue(
+      new Map([
+        ['flaky', [activeBranch(), activeBranch({ branch: '9.5' })]],
+        ['never-passed', [activeBranch()]],
+      ])
+    );
+    jest.spyOn(queries, 'fetchTargetStats').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchTestErrors').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchSampleFailures').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchFilePipelineStats').mockResolvedValue(new Map());
+
+    const { data: report } = await ScoutFlakyTests.fromElasticsearch(es, options, log);
+
+    expect(
+      report.flaky[0].byBranch.map(({ branch, unrecoveredDaysAgo }) => [branch, unrecoveredDaysAgo])
+    ).toEqual([
+      ['main', [0]],
+      // no setup failed it there, so no failure went unrescued
+      ['9.5', []],
+    ]);
+    // only flaky tests are checked for breakages; for the others it is unknown
+    expect(report.consistentlyFailing[0].byBranch[0].unrecoveredDaysAgo).toBeUndefined();
+  });
+
   it('counts and ranks a flaky test kept despite a past breakage without the builds of it', async () => {
     jest
       .spyOn(queries, 'fetchFailingFiles')

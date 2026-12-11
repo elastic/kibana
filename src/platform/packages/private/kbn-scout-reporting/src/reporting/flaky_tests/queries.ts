@@ -96,6 +96,10 @@ const scopeClauses = (scope: FlakyTestQueryScope): string[] => {
   return clauses;
 };
 
+/** Whole days from `field` to the window's end: 0 is its last 24 hours. */
+const daysAgo = (field: string, to: Date): string =>
+  `DATE_DIFF("day", ${field}, TO_DATETIME(${quoteEsqlString(to.toISOString())}))`;
+
 /**
  * What a test is judged by in the per-branch queries: the branch, and with `judgedTogether` set,
  * `judged_pipeline`, empty for a run of a pipeline judged together and the run's pipeline
@@ -200,9 +204,7 @@ export const buildBranchStatsQuery = (
       `is_execution = CASE(${model.executionFilter}, 1, 0)`,
       `failed = CASE(is_execution == 1 AND ${model.failedExpression} == 1, 1, 0)`,
       `status = ${RUN_STATUS}`,
-      `days_ago = DATE_DIFF("day", @timestamp, TO_DATETIME(${quoteEsqlString(
-        scope.to.toISOString()
-      )}))`,
+      `days_ago = ${daysAgo('@timestamp', scope.to)}`,
       ...judged.eval,
     ].join(', ')}`,
     'STATS builds = COUNT_DISTINCT(CASE(is_execution == 1, buildkite.build.id, NULL)),' +
@@ -1018,17 +1020,53 @@ export const buildFilePipelineStatsQuery = (
       model.executionFilter,
       `test.id IN (${inList(testIds)})`,
     ].join(' AND ')}`,
-    `EVAL failed = ${model.failedExpression}`,
+    `EVAL failed = ${model.failedExpression}, days_ago = ${daysAgo('@timestamp', window.to)}`,
     'STATS builds = COUNT_DISTINCT(buildkite.build.id),' +
       ' failed_builds = COUNT_DISTINCT(CASE(failed == 1, buildkite.build.id, NULL)),' +
       ' failed_branches = COUNT_DISTINCT(CASE(failed == 1, buildkite.branch, NULL)),' +
       ' failed_branch_names = VALUES(CASE(failed == 1, buildkite.branch, NULL)),' +
+      ' failed_days_ago = VALUES(CASE(failed == 1, days_ago, NULL)),' +
+      ' ran_days_ago = VALUES(days_ago),' +
       ' last_failed_at = MAX(CASE(failed == 1, @timestamp, NULL)),' +
       ' last_failed_build_url = LAST(buildkite.build.url, @timestamp) WHERE failed == 1,' +
       ' last_failed_job_id = LAST(buildkite.job_id, @timestamp) WHERE failed == 1,' +
       ' last_failed_step_label = LAST(buildkite.step.label, @timestamp) WHERE failed == 1' +
       ' BY test.file.path, reporter.type, buildkite.pipeline.slug',
     'WHERE failed_builds > 0',
+    'RENAME test.file.path AS file_path, reporter.type AS framework, buildkite.pipeline.slug AS pipeline',
+    `LIMIT ${ESQL_ROW_LIMIT}`,
+  ].join(' | ');
+};
+
+/**
+ * Per file and pipeline, over the same builds as `buildFilePipelineStatsQuery`, the days with a
+ * build where a test of the file failed every attempt in a setup, a Buildkite retry of the job
+ * included: the failures no retry rescued. Grouped by test first, so that one test passing does
+ * not hide another failing.
+ */
+export const buildFileUnrecoveredDaysQuery = (
+  window: Pick<FlakyTestQueryScope, 'from' | 'to'>,
+  frameworks: readonly TestFramework[],
+  testIds: readonly string[]
+): string => {
+  const [model] = buildExecutionModels(frameworks);
+
+  return [
+    `FROM ${SCOUT_TEST_EVENTS_INDEX_PATTERN}`,
+    `WHERE ${[
+      ...scopeClauses({ ...window, pipelines: [], branches: [] }),
+      model.executionFilter,
+      `test.id IN (${inList(testIds)})`,
+    ].join(' AND ')}`,
+    `EVAL failed = ${model.failedExpression}, passed = ${model.passedExpression},` +
+      ` setup = ${SETUP_EXPRESSION}`,
+    'STATS failed = MAX(failed), passed = MAX(passed),' +
+      ' failed_at = MAX(CASE(failed == 1, @timestamp, NULL))' +
+      ' BY test.id, test.file.path, reporter.type, buildkite.pipeline.slug, setup, buildkite.build.id',
+    'WHERE failed == 1 AND passed == 0',
+    `EVAL days_ago = ${daysAgo('failed_at', window.to)}`,
+    'STATS unrecovered_days_ago = VALUES(days_ago)' +
+      ' BY test.file.path, reporter.type, buildkite.pipeline.slug',
     'RENAME test.file.path AS file_path, reporter.type AS framework, buildkite.pipeline.slug AS pipeline',
     `LIMIT ${ESQL_ROW_LIMIT}`,
   ].join(' | ');
@@ -1048,23 +1086,49 @@ export const fetchFilePipelineStats = async (
     return new Map();
   }
 
-  const results = await Promise.all(
-    groupByExecutionModel(tests).map(({ frameworks, testIds }) =>
-      runEsql<{
-        file_path: string | null;
-        framework: TestFramework;
-        pipeline: string | null;
-        builds: number;
-        failed_builds: number;
-        failed_branches: number;
-        failed_branch_names: string | string[] | null;
-        last_failed_at: string | null;
-        last_failed_build_url: string | null;
-        last_failed_job_id: string | null;
-        last_failed_step_label: string | null;
-      }>(es, buildFilePipelineStatsQuery(window, frameworks, testIds))
-    )
-  );
+  const groups = groupByExecutionModel(tests);
+  const [results, unrecoveredResults] = await Promise.all([
+    Promise.all(
+      groups.map(({ frameworks, testIds }) =>
+        runEsql<{
+          file_path: string | null;
+          framework: TestFramework;
+          pipeline: string | null;
+          builds: number;
+          failed_builds: number;
+          failed_branches: number;
+          failed_branch_names: string | string[] | null;
+          failed_days_ago?: number | number[] | null;
+          ran_days_ago?: number | number[] | null;
+          last_failed_at: string | null;
+          last_failed_build_url: string | null;
+          last_failed_job_id: string | null;
+          last_failed_step_label: string | null;
+        }>(es, buildFilePipelineStatsQuery(window, frameworks, testIds))
+      )
+    ),
+    Promise.all(
+      groups.map(({ frameworks, testIds }) =>
+        runEsql<{
+          file_path: string | null;
+          framework: TestFramework;
+          pipeline: string | null;
+          unrecovered_days_ago: number | number[] | null;
+        }>(es, buildFileUnrecoveredDaysQuery(window, frameworks, testIds))
+      )
+    ),
+  ]);
+
+  const pipelineKey = (framework: TestFramework, filePath: string, pipeline: string) =>
+    `${fileStatsKey(framework, filePath)}\n${pipeline}`;
+  const unrecovered = new Map<string, number[]>();
+  for (const record of unrecoveredResults.flat()) {
+    if (record.file_path === null || record.pipeline === null) continue;
+    unrecovered.set(
+      pipelineKey(record.framework, record.file_path, record.pipeline),
+      sortedDays(record.unrecovered_days_ago) ?? []
+    );
+  }
 
   const byFile = new Map<string, FlakyTestPipelineStats[]>();
   for (const record of results.flat()) {
@@ -1082,6 +1146,10 @@ export const fetchFilePipelineStats = async (
       lastFailedBuildUrl: record.last_failed_build_url || undefined,
       lastFailedJobId: record.last_failed_job_id || undefined,
       lastFailedStepLabel: record.last_failed_step_label || undefined,
+      failedDaysAgo: sortedDays(record.failed_days_ago),
+      ranDaysAgo: sortedDays(record.ran_days_ago),
+      unrecoveredDaysAgo:
+        unrecovered.get(pipelineKey(record.framework, record.file_path, record.pipeline)) ?? [],
     });
     byFile.set(key, stats);
   }

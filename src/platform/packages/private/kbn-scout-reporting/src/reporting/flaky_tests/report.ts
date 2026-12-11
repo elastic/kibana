@@ -15,6 +15,7 @@ import {
   branchCountsWithout,
   describeBreakage,
   findBreakages,
+  unrecoveredDaysByScope,
   type Breakage,
   type SetupBuilds,
 } from './breakages';
@@ -403,9 +404,17 @@ const buildReport = async (
   const leftOut = new Set<string>();
   const dropped: Record<DropCause, number> = { broken: 0, breakages: 0, fixed: 0 };
   const keptWithBreakages = new Map<string, Extract<FlakyTestCheck, { outcome: 'kept' }>>();
+  // Per test checked for breakages, the days no retry rescued, by `scopeKey`
+  const unrecoveredDays = new Map<string, Map<string, number[]>>();
   if (flakyRows.length > 0) {
     startedAt = performance.now();
     const { byTest, truncated } = await fetchSetupBuilds(es, scope, flakyRows);
+    const unchecked = new Set(truncated);
+    for (const row of flakyRows) {
+      if (!unchecked.has(row.testId)) {
+        unrecoveredDays.set(row.testId, unrecoveredDaysByScope(byTest.get(row.testId) ?? [], to));
+      }
+    }
     if (truncated.length > 0) {
       log.warning(
         `Setup builds query hit the ${ESQL_ROW_LIMIT} row limit; ` +
@@ -501,10 +510,18 @@ const buildReport = async (
     ]);
   }
 
+  const withUnrecoveredDays = (testId: string): FlakyTestBranchStats[] => {
+    const rows = branchStats.get(testId) ?? [];
+    const days = unrecoveredDays.get(testId);
+    return days
+      ? rows.map((row) => ({ ...row, unrecoveredDaysAgo: days.get(scopeKey(row)) ?? [] }))
+      : rows;
+  };
+
   const decorate = (entry: AggregatedEntry): FlakyTestEntry => ({
     ...entry,
     latestRun: latestRunAcrossBranches(branchStats.get(entry.testId)),
-    byBranch: branchStats.get(entry.testId) ?? [],
+    byBranch: withUnrecoveredDays(entry.testId),
     byTarget: targetStats.get(entry.testId) ?? [],
     sampleFailures: samples.get(entry.testId) ?? [],
     errors: errors.get(entry.testId) ?? [],

@@ -427,8 +427,7 @@ describe('reportFlakySuiteIssues', () => {
 
       expect(github.createIssue).toHaveBeenCalledTimes(1);
       const [, body] = github.createIssue.mock.calls[0];
-      expect(body).toContain('| Previously tracked in |');
-      expect(body).toContain('| #43 |');
+      expect(body).toContain('\n\nPreviously tracked in #43.');
       expect(body).not.toContain('Possibly related');
       expect(summary.actions).toEqual([
         {
@@ -486,7 +485,7 @@ describe('reportFlakySuiteIssues', () => {
         supersedes: [expect.objectContaining({ number: 44 })],
       });
       const [, body] = github.createIssue.mock.calls[0];
-      expect(body).toMatch(/\| another test \|.*\| #44 \|\n/);
+      expect(body).toContain('\n\nPreviously tracked in #44.');
       expect(body).toContain('Possibly related: #43.');
     });
 
@@ -608,7 +607,7 @@ describe('reportFlakySuiteIssues', () => {
       const summary = await run(github, { report: flakyReport([trackedTest()]), ...replacing });
 
       const [, body] = github.createIssue.mock.calls[0];
-      expect(body).toContain('| #43 |');
+      expect(body).toContain('\n\nPreviously tracked in #43.');
       expect(body).toContain('Possibly related: #7.');
       expect(github.closeAsDuplicate).toHaveBeenCalledTimes(1);
       expect(github.closeAsDuplicate).toHaveBeenCalledWith(43, 1900);
@@ -734,7 +733,7 @@ describe('reportFlakySuiteIssues', () => {
 
       const [title, body] = github.createIssue.mock.calls[0];
       expect(title).toBe('Flaky Cypress suite: Timeline');
-      expect(body).toContain('| #43 |');
+      expect(body).toContain('\n\nPreviously tracked in #43.');
       // the hook's issue is about another failure: it stays open
       expect(body).toContain('Possibly related: #44.');
       expect(github.closeAsDuplicate.mock.calls).toEqual([[43, 1900]]);

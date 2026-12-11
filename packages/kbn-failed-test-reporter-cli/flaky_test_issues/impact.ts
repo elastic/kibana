@@ -26,7 +26,7 @@ const MIN_PULL_REQUESTS = 100;
  * Pull requests a test of the suite failed in, on any pipeline: those its errors were seen on.
  * The per-branch counts don't cover them, as the report scope leaves the pull request pipeline out.
  */
-const failedPullRequests = ({ tests }: Pick<FlakySuite, 'tests'>): number =>
+export const failedPullRequests = ({ tests }: Pick<FlakySuite, 'tests'>): number =>
   new Set(
     tests
       .flatMap(({ errors }) => errors.flatMap(({ branches }) => branches))
@@ -79,9 +79,8 @@ export const isHighImpact = (suite: Pick<FlakySuite, 'tests'>): boolean =>
   highImpactReasons(suite).length > 0;
 
 /**
- * Why the label is added, with the numbers that got the suite it: for the body of an issue filed
- * with the label, and the comment of the refresh that adds it. Undefined for a suite that is not
- * high impact.
+ * Why the label is added, with the numbers that got the suite it, for the comment of the refresh
+ * that adds it. Undefined for a suite that is not high impact.
  */
 export const highImpactNote = (
   suite: Pick<FlakySuite, 'tests'>,
