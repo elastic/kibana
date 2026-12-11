@@ -49,7 +49,7 @@ describe('bulkCreateAlertNotesStepDefinition', () => {
       method: 'POST',
       path: BULK_CREATE_ALERT_NOTES_URL,
       headers: { 'elastic-api-version': '1' },
-      body: { alert_ids: ['a', 'b'], note: 'Triaged' },
+      body: { notes: [{ alert_ids: ['a', 'b'], note: 'Triaged' }] },
     });
     expect(result.output).toEqual({
       success: true,
@@ -94,7 +94,7 @@ describe('bulkCreateAlertNotesStepDefinition', () => {
     await bulkCreateAlertNotesStepDefinition.handler(context);
 
     expect(callKibanaApi).toHaveBeenCalledTimes(1);
-    expect(callKibanaApi.mock.calls[0][0].body.alert_ids).toEqual(alertIds);
+    expect(callKibanaApi.mock.calls[0][0].body.notes[0].alert_ids).toEqual(alertIds);
   });
 
   it('fails the step when the route rejects the request', async () => {
