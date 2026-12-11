@@ -8,7 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import type { ActionTypeRegistry } from '../../action_type_registry';
 import { getErrorMessage } from './get_error_message';
-import { CATALOG_START_LOAD_TIMEOUT_MS } from './constants';
+import { CATALOG_START_LOAD_TIMEOUT_MS, CATALOG_START_SYNC_TIMEOUT_MS } from './constants';
 import { loadCatalogConnectorTypes } from './load_catalog_connector_types';
 import type { CatalogActionType, ConnectorCatalogStorage, StoredCatalogDefinition } from './types';
 
@@ -27,7 +27,8 @@ interface StartConnectorCatalogDeps {
   buildType: (definition: StoredCatalogDefinition) => CatalogActionType;
   logger: Logger;
   timeoutMs?: number;
-  /** Runs once before the load, which still runs if sync fails. */
+  syncTimeoutMs?: number;
+  /** Runs once before the load, which still runs if sync fails or times out. */
   sync?: (signal: AbortSignal) => Promise<void>;
 }
 
@@ -38,6 +39,7 @@ export const startConnectorCatalog = ({
   buildType,
   logger,
   timeoutMs = CATALOG_START_LOAD_TIMEOUT_MS,
+  syncTimeoutMs = CATALOG_START_SYNC_TIMEOUT_MS,
   sync,
 }: StartConnectorCatalogDeps): ConnectorCatalogHandle => {
   if (!isEnabled) {
@@ -68,15 +70,32 @@ export const startConnectorCatalog = ({
 
   const run = async (): Promise<void> => {
     if (sync) {
+      // The sync has its own deadline, so a timed-out sync leaves the load's signal untouched.
+      const syncController = new AbortController();
+      const { signal: syncSignal } = syncController;
+      const abortSync = () => syncController.abort();
+      signal.addEventListener('abort', abortSync, { once: true });
+      const syncEnded = new Promise<void>((resolve) => {
+        syncSignal.addEventListener('abort', () => resolve(), { once: true });
+      });
+      const syncDeadline = setTimeout(abortSync, syncTimeoutMs);
       try {
-        await Promise.race([sync(signal), aborted]);
+        await Promise.race([sync(syncSignal), syncEnded]);
       } catch (error) {
-        if (!signal.aborted) {
+        if (!syncSignal.aborted) {
           logger.warn(`The connector catalog sync failed: ${getErrorMessage(error)}`);
         }
+      } finally {
+        clearTimeout(syncDeadline);
+        signal.removeEventListener('abort', abortSync);
       }
       if (signal.aborted) {
         return;
+      }
+      if (syncSignal.aborted) {
+        logger.warn(
+          `The connector catalog sync timed out after ${syncTimeoutMs} ms. Loading the stored catalog.`
+        );
       }
     }
 

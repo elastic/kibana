@@ -197,6 +197,49 @@ describe('startConnectorCatalog', () => {
       expect(actionTypeRegistry.register).not.toHaveBeenCalled();
     });
 
+    it('times out a hung sync, warns, and still loads the stored catalog', async () => {
+      jest.useFakeTimers();
+      const sync = jest.fn((_signal: AbortSignal) => new Promise<void>(() => {}));
+      const { ready } = startCatalog({ sync, syncTimeoutMs: 100, timeoutMs: 1000 });
+
+      await jest.advanceTimersByTimeAsync(99);
+      expect(storage.getManifest).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(1);
+      await ready;
+
+      const [[syncSignal]] = sync.mock.calls;
+      expect(syncSignal.aborted).toBe(true);
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'The connector catalog sync timed out after 100 ms. Loading the stored catalog.'
+      );
+      const [{ signal: loadSignal }] = storage.getManifest.mock.calls[0] as [
+        { signal: AbortSignal },
+      ];
+      expect(loadSignal.aborted).toBe(false);
+      expect(actionTypeRegistry.register).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it('does not warn about a timeout when the sync rejects on abort at the deadline', async () => {
+      jest.useFakeTimers();
+      const sync = jest.fn(
+        (signal: AbortSignal) =>
+          new Promise<void>((_resolve, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+          })
+      );
+      const { ready } = startCatalog({ sync, syncTimeoutMs: 100 });
+
+      await jest.advanceTimersByTimeAsync(100);
+      await ready;
+
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('sync timed out'));
+      expect(actionTypeRegistry.register).toHaveBeenCalledTimes(1);
+    });
+
     it('does not run sync when the catalog is disabled', async () => {
       const sync = jest.fn();
 

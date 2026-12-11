@@ -10,7 +10,7 @@ Syncs the connector catalog from an Elastic Package Registry (EPR) package. It d
 4. The package registry checks the Kibana version against that range again in the signed package, and refuses a package without a valid range. It does not rely on EPR's filtering alone.
 5. The catalog sits in the package's `catalog/` folder, in the same layout as the remote catalog: `manifest.json`, the definitions, and the icons. The manifest `catalogVersion` must equal the package version.
 6. The actions plugin checks each definition and icon against its sha256 in the manifest, and stores the catalog in `.kibana_connector_type_catalog`.
-7. At start, the load trusts the stored catalog, as Fleet trusts an installed package. Kibana starts when the sync fails.
+7. At start, the load trusts the stored catalog, as Fleet trusts an installed package. Kibana starts when the sync fails. A sync at start that runs longer than 5 minutes is stopped, and the stored catalog loads as after a failure.
 
 A catalog update must never change a saved connector. Elastic does not upgrade a connector on the user's behalf, not even for a non-breaking change. The sync refuses a manifest, and writes nothing, when:
 
