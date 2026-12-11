@@ -87,6 +87,8 @@ describe('useObservabilityEpisodeHeaderMenuItems', () => {
     const investigateItem = {
       id: 'OBSERVABILITY_ALERTING_INVESTIGATION_HEADER',
       label: 'Investigate',
+      iconType: 'inspect' as const,
+      run: jest.fn(),
     };
     mockUseInvestigate.mockReturnValue([investigateItem]);
     const episode = {

@@ -7,6 +7,7 @@
 
 import { injectable } from 'inversify';
 import type { RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
+import { ALERTING_LOG_CODES } from '../errors/error_codes';
 import type { LoggerServiceContract } from '../services/logger_service/logger_service';
 import type { RuleTemplateProvider, RuleTemplateProviderContext } from './types';
 
@@ -46,7 +47,11 @@ export class RuleTemplateProviderRegistry {
       if (outcome.status === 'fulfilled') {
         resolved.push(...outcome.value.templates);
       } else {
-        logger?.warn(`Failed to resolve rule templates from provider: ${String(outcome.reason)}`);
+        logger?.warn({
+          code: ALERTING_LOG_CODES.RULE_TEMPLATE_PROVIDER_FAILED,
+          message: 'Failed to resolve rule templates from provider',
+          error: outcome.reason,
+        });
       }
     }
     return resolved;

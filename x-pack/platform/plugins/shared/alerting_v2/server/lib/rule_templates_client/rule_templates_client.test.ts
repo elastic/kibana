@@ -520,6 +520,7 @@ describe('RuleTemplatesClient', () => {
       registry.register({ id: 'apm', getTemplates });
       return {
         ...createClient(savedObjectsClient, registry),
+        savedObjectsClient,
         getTemplates,
       };
     };
@@ -533,6 +534,7 @@ describe('RuleTemplatesClient', () => {
             type: RULE_TEMPLATE_SAVED_OBJECT_TYPE,
             attributes: validTemplateAttributes,
             references: [],
+            score: 0,
           },
         ],
         total: 1,

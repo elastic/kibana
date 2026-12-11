@@ -47,8 +47,7 @@ export const buildApmEpisodeUrl = (
   const environment = getStringField(data, 'service.environment') ?? ENVIRONMENT_ALL;
   const transactionType = getStringField(data, 'transaction.type');
   const dependencyResource = getStringField(data, 'span.destination.service.resource');
-  const hasErrorsContext =
-    getValueByFieldPath(data, 'errors') !== undefined || episode.tags?.includes('errors') === true;
+  const hasErrorsContext = getValueByFieldPath(data, 'errors') !== undefined;
 
   const encodedService = encodeURIComponent(serviceName);
   const params = new URLSearchParams({ environment });
@@ -80,7 +79,7 @@ export const createOpenInApmAction = ({ http }: OpenInApmActionDeps): EpisodeAct
   enforcesOwnPrivileges: true,
   isCompatible: ({ episodes }) =>
     episodes.length === 1 && buildApmEpisodeUrl(episodes[0], http.basePath.prepend) !== undefined,
-  execute: ({ episodes }) => {
+  execute: async ({ episodes }) => {
     if (episodes.length !== 1) return;
     const url = buildApmEpisodeUrl(episodes[0], http.basePath.prepend);
     if (!url) return;
