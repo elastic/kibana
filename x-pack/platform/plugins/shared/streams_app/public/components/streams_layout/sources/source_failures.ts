@@ -30,11 +30,15 @@ const sumOrNull = (a: number | null, b: number | null): number | null =>
 export const getSourceAuthFailure = ({
   authentication,
   authorization,
-}: SourceFailedView): FailureRateView => ({
-  rate: sumOrNull(authentication.rate, authorization.rate),
-  unit: authentication.unit,
-  percentage: sumOrNull(authentication.percentage, authorization.percentage),
-});
+}: SourceFailedView): FailureRateView => {
+  const percentage = sumOrNull(authentication.percentage, authorization.percentage);
+  return {
+    rate: sumOrNull(authentication.rate, authorization.rate),
+    unit: authentication.unit,
+    // Shares like 66.66666666666666 and 33.33333333333333 add up to 99.99999999999999, not 100.
+    percentage: percentage === null ? null : Number(percentage.toPrecision(12)),
+  };
+};
 
 export const getOtherFailureStatuses = ({
   breakdown,
