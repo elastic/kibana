@@ -104,6 +104,12 @@ describe('RangeSliderControlApi', () => {
             type: 'number',
             toSpec: jest.fn(),
           },
+          {
+            displayName: 'My other field name',
+            name: 'myOtherFieldName',
+            type: 'number',
+            toSpec: jest.fn(),
+          },
         ].find((field) => fieldName === field.name);
       },
       getFormatterForField: () => {
@@ -517,6 +523,105 @@ describe('RangeSliderControlApi', () => {
       });
       const hasUnsavedChanges = await firstValueFrom(embeddable.api.hasUnsavedChanges$);
       expect(hasUnsavedChanges).toBe(false);
+    });
+  });
+
+  describe('selected range', () => {
+    const savedState = rangeSliderControlSchema.parse({
+      values_source: ControlValuesSource.FIELD,
+      data_view_id: 'myDataViewId',
+      field_name: 'myFieldName',
+    });
+
+    const buildWithSelection = () =>
+      factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState: { ...savedState, value: ['5', '10'] } as RangeSliderControlState,
+        finalizeApi,
+        uuid,
+        parentApi: {
+          ...parentApi,
+          lastSavedStateForChild$: () => of(savedState),
+          getLastSavedStateForChild: () => savedState,
+        },
+      });
+
+    test('should have unsaved changes when only the selected range changes', async () => {
+      const { api } = await buildWithSelection();
+      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(true);
+    });
+
+    test('should drop the selected range and its filter when reset to the last saved state', async () => {
+      const { api } = await buildWithSelection();
+      await waitFor(() => expect(api.appliedFilters$.value).toBeDefined());
+
+      api.applySerializedState(savedState);
+
+      expect(api.serializeState().value).toBeUndefined();
+      await waitFor(() => expect(api.appliedFilters$.value).toBeUndefined());
+      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(false);
+    });
+
+    test('should remove the selected range and its filter when the selections are cleared', async () => {
+      const { api } = await buildWithSelection();
+      await waitFor(() => expect(api.appliedFilters$.value).toBeDefined());
+      expect(api.hasSelections$.value).toBe(true);
+
+      api.clearSelections();
+
+      expect(api.serializeState().value).toBeUndefined();
+      expect(api.hasSelections$.value).toBe(false);
+      await waitFor(() => expect(api.appliedFilters$.value).toBeUndefined());
+    });
+  });
+
+  describe('editing', () => {
+    const initialState = {
+      ...DEFAULT_RANGE_SLIDER_STATE,
+      data_view_id: 'myDataViewId',
+      field_name: 'myFieldName',
+      step: 100,
+      value: ['200', '1000'],
+    } as RangeSliderControlState;
+
+    /** Opens the editor of a control, and returns the callback that the editor saves with */
+    const buildAndEdit = async () => {
+      mockOpenDataControlEditor.mockClear();
+      const { api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState,
+        finalizeApi,
+        uuid,
+        parentApi,
+      });
+      await api.onEdit();
+      const { initialState: editorState, onUpdate } = getEditorParams();
+      return { api, editorState, onUpdate };
+    };
+
+    test('should keep the selected range when only the title changes', async () => {
+      const { api, editorState, onUpdate } = await buildAndEdit();
+
+      onUpdate({ ...editorState, title: 'Average ticket price' });
+
+      expect(api.serializeState()).toEqual(
+        expect.objectContaining({
+          title: 'Average ticket price',
+          field_name: 'myFieldName',
+          step: 100,
+          value: ['200', '1000'],
+        })
+      );
+    });
+
+    test('should clear the selected range when the field changes', async () => {
+      const { api, editorState, onUpdate } = await buildAndEdit();
+
+      onUpdate({ ...editorState, field_name: 'myOtherFieldName' });
+
+      expect(api.serializeState().field_name).toBe('myOtherFieldName');
+      expect(api.serializeState().value).toBeUndefined();
+      await waitFor(() => expect(api.appliedFilters$.value).toBeUndefined());
     });
   });
 
