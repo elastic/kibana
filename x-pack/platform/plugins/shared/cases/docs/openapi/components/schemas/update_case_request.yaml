@@ -84,7 +84,12 @@ properties:
         status:
           $ref: 'case_status.yaml'
         tags:
-          $ref: 'case_tags.yaml'
+          description: >
+            The words and phrases that help categorize the case. The array replaces all of the
+            case's existing tags. To add a tag, send the current tags with the new one. To keep the
+            current tags, omit this property.
+          allOf:
+            - $ref: 'case_tags.yaml'
         title:
           $ref: 'case_title.yaml'
         closeReason:

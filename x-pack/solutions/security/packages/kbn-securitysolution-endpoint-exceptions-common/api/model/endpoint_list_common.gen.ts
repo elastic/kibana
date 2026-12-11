@@ -15,6 +15,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import { isNonEmptyString } from '@kbn/zod-helpers/v4';
 
 import {
   ExceptionList,
@@ -26,3 +27,16 @@ export type EndpointList = z.infer<typeof EndpointList>;
 
 export const EndpointListItem = lazySchema(() => ExceptionListItem);
 export type EndpointListItem = z.infer<typeof EndpointListItem>;
+
+/**
+  * Words and phrases that help categorize the exception item. Two kinds of tags also set which Elastic Defend integration policies the exception applies to:
+* `policy:all`: The exception applies to all Elastic Defend integration policies.
+* `policy:<policy_id>`: The exception applies only to the Elastic Defend integration policy with this ID. Add one tag for each policy.
+
+Policy tags take effect only when per-policy Endpoint exceptions are turned on. New deployments have them on. Deployments upgraded from an earlier version must opt in first. Until then, every Endpoint exception applies to all policies.
+
+  */
+export const EndpointListItemTags = lazySchema(() =>
+  z.array(z.string().min(1).superRefine(isNonEmptyString))
+);
+export type EndpointListItemTags = z.infer<typeof EndpointListItemTags>;
