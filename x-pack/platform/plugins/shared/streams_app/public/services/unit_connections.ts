@@ -1835,7 +1835,9 @@ const routeRuleLine = (
   if (
     !pipeline ||
     !pipelineUsesRoutes(pipeline.config) ||
-    !isEqual(targets, [{ kind: LINE_TARGET_KIND.destination, id: destinationId }])
+    !targets?.some(
+      (target) => target.kind === LINE_TARGET_KIND.destination && target.id === destinationId
+    )
   ) {
     return unit;
   }
@@ -1892,19 +1894,31 @@ export const getNewRoutingRules = (
   { origin, destinationId }: UnitRoutableLine
 ): RouteRule[] => {
   const from = lineOrigin(origin);
-  const pipeline =
-    from.kind === GRAPH_ENDPOINT_KIND.processing
-      ? unit.unit.pipelines[findWirableProcessingPipelineIndex(unit, from.ref)]
-      : undefined;
-  const others = pipeline
-    ? readEntryIds(pipeline.config, PIPELINE_ENTRY.destinations).filter(
-        (id) => id !== destinationId
-      )
-    : [];
-  return [
-    ...(others.length > 0 ? [{ action: 'copy' as const, destinations: others }] : []),
-    { destinations: [destinationId] },
-  ];
+
+  const siblings: string[] = [];
+
+  switch (from.kind) {
+    case GRAPH_ENDPOINT_KIND.processing: {
+      const pipeline = unit.unit.pipelines[findWirableProcessingPipelineIndex(unit, from.ref)];
+
+      if (pipeline) {
+        siblings.push(...readEntryIds(pipeline.config, PIPELINE_ENTRY.destinations));
+      }
+      break;
+    }
+
+    case GRAPH_ENDPOINT_KIND.rule:
+      siblings.push(
+        ...(findRuleTargets(unit, from.rule)?.targets ?? [])
+          .filter(({ kind }) => kind === LINE_TARGET_KIND.destination)
+          .map(({ id }) => id)
+      );
+      break;
+  }
+
+  const routes = new Set([destinationId, ...siblings]);
+
+  return [{ destinations: [...routes] }];
 };
 
 /** Whether {@link routeLine} can put a routing node on the line. */

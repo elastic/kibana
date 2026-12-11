@@ -143,6 +143,32 @@ describe('BundleProductDocArtifacts', () => {
     }
   });
 
+  it('bundles the encrypted Security Labs artifact of the newest version when one is published', async () => {
+    const encryptedKeys = [
+      `security-labs-encrypted-2026.11.20-165833${JINA_SUFFIX}.zip`,
+      'security-labs-encrypted-2026.11.20-165833.zip',
+    ];
+    mockDownloads(
+      listingXml([
+        ...PRODUCT_KEYS.map((key) => contents(key, '2026-10-12T20:25:34.000Z')),
+        ...NEWEST_SECURITY_LABS_KEYS.map((key) => contents(key, '2026-07-28T05:25:00.000Z')),
+        contents(`security-labs-2026.11.20-165833${JINA_SUFFIX}.zip`, '2026-11-20T21:51:05.000Z'),
+        contents('security-labs-2026.11.20-165833.zip', '2026-11-20T21:51:05.000Z'),
+        ...encryptedKeys.map((key) => contents(key, '2026-11-20T21:51:05.000Z')),
+      ])
+    );
+
+    await BundleProductDocArtifacts.run(config, log, build);
+
+    const urls = mockedDownloadToDisk.mock.calls.map(([{ url }]) => url);
+    expect(urls).toEqual([
+      LISTING_URL,
+      ...[...PRODUCT_KEYS, ...encryptedKeys].map(
+        (key) => `${PRODUCT_DOC_ARTIFACTS_BUCKET_URL}/${key}`
+      ),
+    ]);
+  });
+
   it('fails when a product documentation artifact is missing from the bucket', async () => {
     mockDownloads(
       listingXml([

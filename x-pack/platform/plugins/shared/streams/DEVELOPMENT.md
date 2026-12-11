@@ -550,7 +550,7 @@ Scout specs for V2 live in `test/scout_streams_v2/` (`streams` for API, `streams
 
 ## Preview APIs
 
-The preview shows the records that reach a processing node and what the node's processors do to them. Both calls go to the pipeline preview service (`streams-pipeline-preview`), which runs next to the distributor. The contract is the streams-spec decision [Pipeline preview API and execution](https://github.com/elastic/streams-spec/blob/main/docs/decisions/2026-11-17-pipeline-preview-api-and-execution.md). No UI calls these routes yet.
+The preview shows the records that reach a processing node and what the node's processors do to them. Both calls go to the pipeline preview service (`streams-pipeline-preview`), which runs next to the distributor. The contract is the streams-spec decision [Pipeline preview API and execution](https://github.com/elastic/streams-spec/blob/main/docs/decisions/2026-11-17-pipeline-preview-api-and-execution.md). The processing flyout of the Map calls `_sample` for its preview pane (`streams_app/public/components/stream_processing_flyout/preview`); while the service cannot sample, the pane is built and tested on a fixture client (`streams_app/public/services/unit_preview_client/fixture_unit_preview_client.ts`, Storybook `streams/processing/SamplePreviewPane`). No UI calls `_simulate` yet.
 
 ```
 POST kbn:/internal/streams/unit/{id}/_sample
@@ -578,6 +578,8 @@ The service is configured with `xpack.streams.preview.url`. The client presents 
 | `502` | The service could not be reached, rejected Kibana's client certificate (`401` or `403`), answered `5xx`, or returned a result Kibana cannot read. |
 | `503` | `xpack.streams.preview.url` is not set. A `503` of the service itself is answered as `502`. |
 
+Until `xpack.streams.preview.url` is set everywhere, the processing flyout hides the preview pane when `_sample` answers `503`: the first flyout of a page load opens with the pane and drops it when the answer arrives, and later ones open without it and do not call. This is a workaround to remove once the setting is rolled out (`hasPreview` in `streams_app/public/components/stream_processing_flyout/index.tsx`).
+
 A `413` of the service keeps its status. Any other `4xx` of the service (for example `405` or `422`) is answered as `502`.
 
 What the service says in an error can quote the draft or a record, and every error message of a Streams route is reported to analytics. So the message of these errors only names the call and the service's status, and the service's own text is in `attributes.data.detail`, which is not reported.
@@ -586,7 +588,7 @@ The service has no API spec yet, so the mapping assumes the distributor's conven
 
 ## Managed `_bulk` sources and the docs signal
 
-A Managed `_bulk` source (`async_bulk`) carries documents only. The UI saves it with `supported_telemetry: [docs]` and no `config`. Its endpoints are `<managed input url>/inputs/elasticsearch/<source_id>/_bulk` and `.../<source_id>/<target>/_bulk`, where `<target>` is the fallback `_index`.
+A Managed `_bulk` source (`async_bulk`) carries documents only. The UI saves it with `supported_telemetry: [docs]` and no `config`. Its endpoints are `<managed input url>/sources/elasticsearch/<source_id>/_bulk` and `.../<source_id>/<target>/_bulk`, where `<target>` is the fallback `_index`.
 
 The ingress takes `create` actions only. Each document's `_index` must start with `logs-`, `metrics-` or `traces-`, otherwise that document gets a 403 inside an HTTP 200. A 201 means queued, not indexed.
 

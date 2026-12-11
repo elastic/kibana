@@ -128,16 +128,22 @@ export class WorkflowExecutionService<TInput extends object = {}> {
     workflowId: string;
   }): SignificantEventsWorkflowStatusResult {
     const status = WorkflowExecutionService.classifyExecutionStatus(execution.status);
+    const { id: executionId, finishedAt } = execution;
 
     if (status === SignificantEventsWorkflowStatus.Failed) {
       return {
         status: SignificantEventsWorkflowStatus.Failed,
-        executionId: execution.id,
+        executionId,
+        finishedAt,
         error: WorkflowExecutionService.getFailureMessage({ execution, workflowId }),
       };
     }
 
-    return { status, executionId: execution.id };
+    if (status === SignificantEventsWorkflowStatus.InProgress) {
+      return { status, executionId };
+    }
+
+    return { status, executionId, finishedAt };
   }
 
   async getStatus({

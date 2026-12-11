@@ -5,14 +5,25 @@
  * 2.0.
  */
 
+import { accessPatternAttributes, renderContent } from '../dreaming/access_patterns';
 import { kindOf, type DreamedKi } from '../dreaming/dreamed_ki';
 import { gatherMaintenance, type GatherOptions } from './gather';
-import type { ChangedPage, MaintenanceReader } from './reader';
+import type { ChangeCursor, ChangedPage, MaintenanceReader } from './reader';
 
 const WRITER = 'workflow://system-context-engine-maintenance-a';
 const deleted = { lifecycle: { status: 'deleted' as const } };
 const derivedFrom = (...ids: string[]) =>
   ids.map((id) => ({ uri: `ki://${id}`, relation: 'derived_from' as const }));
+const derivedFromSessionMemories = (...ids: string[]) =>
+  ids.map((id) => ({ uri: `session-memory://${id}`, relation: 'derived_from' as const }));
+
+const sessionMemory = (id: string, overrides: Partial<DreamedKi> = {}): DreamedKi => ({
+  id: `session-memory:${id}`,
+  type: 'memory.session',
+  title: `Session memory ${id}`,
+  content: `What ${id} says.`,
+  ...overrides,
+});
 
 const memory = (id: string, overrides: Partial<DreamedKi> = {}): DreamedKi => ({
   id,
@@ -66,20 +77,27 @@ const fakeReader = (
     changed = [],
     resume,
     similar = {},
+    forgotten = [],
+    forgottenCursors = forgotten.map((id) => ({ from: '2026-11-01T12:00:00.000Z', afterId: id })),
+    forgottenResume,
   }: Partial<Omit<ChangedPage, 'cursors'>> & {
     changed?: DreamedKi[];
     similar?: Record<string, string[]>;
+    forgotten?: string[];
+    forgottenCursors?: ChangeCursor[];
+    forgottenResume?: ChangeCursor;
   } = {}
 ): MaintenanceReader => {
   const byId = new Map(stored.map((ki) => [ki.id, ki]));
+  const byIds = async (ids: readonly string[]) =>
+    new Map(ids.flatMap((id) => (byId.has(id) ? [[id, byId.get(id)!] as const] : [])));
   return {
     changedSince: async () => ({
       kis: changed,
       cursors: changed.map((_, position) => cursorAt(position)),
       ...(resume && { resume }),
     }),
-    latestByIds: async (ids) =>
-      new Map(ids.flatMap((id) => (byId.has(id) ? [[id, byId.get(id)!] as const] : []))),
+    latestByIds: byIds,
     citing: async (uris, kind) =>
       stored.filter(
         (ki) =>
@@ -93,6 +111,12 @@ const fakeReader = (
         .slice(0, size),
     similar: async (items) =>
       new Map(items.map((ki) => [ki.id, (similar[ki.id] ?? []).map((id) => byId.get(id)!)])),
+    forgottenSessionMemories: async () => ({
+      memoryIds: forgotten,
+      cursors: forgottenCursors,
+      ...(forgottenResume && { resume: forgottenResume }),
+    }),
+    sessionMemories: byIds,
   };
 };
 
@@ -183,6 +207,32 @@ describe('gatherMaintenance', () => {
     expect(output.batches[0].neighbors).toEqual([]);
   });
 
+  it('never shows an item the run rewrites as a neighbor, nor neighbors of it', async () => {
+    const stored = [
+      memory('m-1'),
+      memory('m-gone', { governance: deleted }),
+      fact('fact-a'),
+      fact('fact-partial', { references: derivedFrom('m-1', 'm-gone') }),
+      fact('fact-b'),
+    ];
+
+    const output = await gatherMaintenance(
+      fakeReader(stored, {
+        changed: [stored[1], stored[2]],
+        similar: { 'fact-a': ['fact-partial'], 'fact-partial': ['fact-a', 'fact-b'] },
+      }),
+      options
+    );
+
+    const items = output.batches.flatMap((batch) => batch.items);
+    expect(items.map(({ id }) => id)).toEqual(['fact-a', 'fact-partial']);
+    expect(items.map(({ neighbor_ids: neighborIds }) => neighborIds)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    expect(output.batches.flatMap(({ neighbors }) => neighbors)).toEqual([]);
+  });
+
   it('leaves out items and relationships that belong to one user, even broken ones', async () => {
     const stored = [
       memory('m-1'),
@@ -236,6 +286,122 @@ describe('gatherMaintenance', () => {
       about_facts_changed: 0,
       sweep: 0,
     });
+  });
+
+  it('tombstones items whose session memories were all forgotten, and rewrites those that lost some', async () => {
+    const stored = [
+      sessionMemory('sm-1', { governance: deleted, content: undefined }),
+      sessionMemory('sm-2'),
+      fact('fact-lost', { references: derivedFromSessionMemories('sm-1') }),
+      fact('fact-partial', { references: derivedFromSessionMemories('sm-1', 'sm-2') }),
+    ];
+
+    const output = await gatherMaintenance(
+      fakeReader(stored, { forgotten: ['session-memory:sm-1'] }),
+      options
+    );
+
+    expect(output.fixes).toEqual([
+      { id: 'fact-lost', change: 'tombstoned', reason: 'Every memory it came from was deleted.' },
+    ]);
+    expect(output.batches[0].items).toEqual([
+      expect.objectContaining({
+        id: 'fact-partial',
+        reasons: ['lost_sources'],
+        lost_source_ids: ['session-memory:sm-1'],
+        remaining_memories: [
+          { id: 'session-memory:sm-2', title: 'Session memory sm-2', content: 'What sm-2 says.' },
+        ],
+      }),
+    ]);
+    expect(output.counts.lost_sources).toBe(1);
+    expect(output.resume_from).toBe('');
+  });
+
+  it('resumes after the last forget read when more were forgotten than one read takes', async () => {
+    const stored = [
+      sessionMemory('sm-1', { governance: deleted, content: undefined }),
+      fact('fact-lost', { references: derivedFromSessionMemories('sm-1') }),
+    ];
+    const forgottenResume = { from: '2026-11-01T12:00:00.000Z', afterId: 'sm-1' };
+
+    const output = await gatherMaintenance(
+      fakeReader(stored, { forgotten: ['session-memory:sm-1'], forgottenResume }),
+      options
+    );
+
+    expect(output.fixes).toEqual([
+      { id: 'fact-lost', change: 'tombstoned', reason: 'Every memory it came from was deleted.' },
+    ]);
+    expect(output.resume_from).toBe(forgottenResume.from);
+    expect(output.resume_after_id).toBe(forgottenResume.afterId);
+  });
+
+  it.each([
+    [
+      'the forgets stop first',
+      { from: '2026-11-02T00:00:00.001Z', afterId: 'sm-9' },
+      { from: '2026-11-02T00:00:00.001Z', afterId: 'sm-9' },
+    ],
+    ['the changes stop first', { from: '2026-11-02T00:00:00.005Z', afterId: 'sm-9' }, cursorAt(3)],
+    [
+      'both stop at the same time',
+      { from: cursorAt(3).from, afterId: 'a-0' },
+      { from: cursorAt(3).from, afterId: 'a-0' },
+    ],
+  ])(
+    'resumes at the earlier of the changes and the forgets when %s',
+    async (_, forgottenResume, expected) => {
+      const output = await gatherMaintenance(
+        fakeReader([], { resume: cursorAt(3), forgottenResume }),
+        options
+      );
+
+      expect(output.resume_from).toBe(expected.from);
+      expect(output.resume_after_id).toBe(expected.afterId);
+    }
+  );
+
+  it.each([
+    [
+      'before the forget behind an item that does not fit',
+      { from: cursorAt(50).from, afterId: 'sm-1' },
+      cursorAt(50),
+    ],
+    [
+      'past that forget when it was the first read',
+      { from: '2026-11-01T12:00:00.000Z', afterId: 'sm-1' },
+      { from: '2026-11-01T12:00:00.000Z', afterId: 'sm-1' },
+    ],
+  ])('resumes %s', async (_name, forgetCursor, expected) => {
+    const changed = Array.from({ length: 100 }, (_, index) =>
+      fact(`fact-${String(index).padStart(3, '0')}`, { permissions: restrictedTo(`r${index}`) })
+    );
+    const leftOut = entity('entity-left-out', {
+      permissions: restrictedTo('r-left-out'),
+      references: derivedFromSessionMemories('sm-1', 'sm-2'),
+    });
+    const stored = [
+      memory('m-1'),
+      sessionMemory('sm-1', { governance: deleted, content: undefined }),
+      sessionMemory('sm-2'),
+      leftOut,
+      ...changed,
+    ];
+
+    const output = await gatherMaintenance(
+      fakeReader(stored, {
+        changed,
+        forgotten: ['session-memory:sm-1'],
+        forgottenCursors: [forgetCursor],
+      }),
+      options
+    );
+
+    expect(output.batches).toHaveLength(100);
+    expect(output.counts.lost_sources).toBe(0);
+    expect(output.resume_from).toBe(expected.from);
+    expect(output.resume_after_id).toBe(expected.afterId);
   });
 
   it('lists for review items that lost memories but also came from traces', async () => {
@@ -467,6 +633,45 @@ describe('gatherMaintenance', () => {
     expect(output.resume_after_id).toBe('fact-b');
   });
 
+  it('shows two similar items together in one batch only, so a change is proposed once', async () => {
+    const facts = Array.from({ length: 21 }, (_, index) =>
+      fact(`fact-${String(index).padStart(3, '0')}`)
+    );
+
+    const output = await gatherMaintenance(
+      fakeReader([memory('m-1'), ...facts], {
+        changed: facts,
+        similar: { 'fact-000': ['fact-020'], 'fact-020': ['fact-000'] },
+      }),
+      options
+    );
+
+    const [first, second] = output.batches;
+    expect(first.items[0].neighbor_ids).toEqual(['fact-020']);
+    expect(first.neighbors.map(({ id }) => id)).toEqual(['fact-020']);
+    expect(second.items.map(({ id }) => id)).toEqual(['fact-020']);
+    expect(second.items[0].neighbor_ids).toBeUndefined();
+    expect(second.neighbors).toEqual([]);
+  });
+
+  it('tells apart pairs of items whose ids contain spaces', async () => {
+    const fillers = Array.from({ length: 19 }, (_, index) => fact(`filler-${index}`));
+    const [first, last] = [fact('a'), fact('c')];
+
+    const output = await gatherMaintenance(
+      fakeReader([memory('m-1'), first, ...fillers, last, fact('b c'), fact('a b')], {
+        changed: [first, ...fillers, last],
+        similar: { a: ['b c'], c: ['a b'] },
+      }),
+      options
+    );
+
+    expect(output.batches.map(({ neighbors }) => neighbors.map(({ id }) => id))).toEqual([
+      ['b c'],
+      ['a b'],
+    ]);
+  });
+
   it('marks person-edited items', async () => {
     const stored = [
       memory('m-1'),
@@ -478,6 +683,30 @@ describe('gatherMaintenance', () => {
     const output = await gatherMaintenance(fakeReader(stored, { changed: [stored[1]] }), options);
 
     expect(output.batches[0].items[0].person_edited).toBe(true);
+  });
+
+  it('shows the access patterns of items apart from their content', async () => {
+    const patterns = [
+      {
+        question_type: 'preference',
+        esql_template: 'FROM prefs | WHERE user == ?',
+        esql_example: 'FROM prefs | WHERE user == "Bob"',
+        returns: 'Bob prefers tea',
+      },
+    ];
+    const stored = [
+      memory('m-1'),
+      fact('fact-a', {
+        content: renderContent('Bob prefers tea.', patterns),
+        attributes: accessPatternAttributes(patterns),
+      }),
+    ];
+
+    const output = await gatherMaintenance(fakeReader(stored, { changed: [stored[1]] }), options);
+
+    expect(output.batches[0].items[0]).toEqual(
+      expect.objectContaining({ content: 'Bob prefers tea.', access_patterns: patterns })
+    );
   });
 
   it('never shows an entity the facts about it that its audience cannot see', async () => {

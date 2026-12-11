@@ -11,7 +11,7 @@ import {
   streamsUnitStatsRequestSchema,
 } from '@kbn/streams-schema';
 import { STATS_FIXTURE_RESPONSES } from './fixture_unit_stats_client';
-import { STATS_REQUEST_FAILED_ERROR_CODE } from './map_stats_response';
+import { EMPTY_SOURCE_STATS, STATS_REQUEST_FAILED_ERROR_CODE } from './map_stats_response';
 import { buildStatsRequestBody, createUnitStatsClient, toFailureReason } from './unit_stats_client';
 
 const UNIT_ID = 'unit-under-test';
@@ -223,7 +223,7 @@ describe('createUnitStatsClient', () => {
         expect(sizesOfCalls(fetch)).toEqual([MAX_STREAMS_UNIT_STATS_COMPONENTS, 1]);
         expect(result.sources['otlp-input']).toEqual({
           status: 'ready',
-          stats: { acceptedRate: 3700 },
+          stats: { ...EMPTY_SOURCE_STATS, acceptedRate: 3700 },
         });
         expect(result.destinations['destination-0'].status).toBe('noData');
       });

@@ -11,6 +11,10 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { SourceDetailsFlyout } from './source_details_flyout';
 import type { SourceViewModel } from './types';
 
+jest.mock('./source_requests_section', () => ({
+  SourceRequestsSection: () => <div data-test-subj="streamsSourceRequestsSection" />,
+}));
+
 const BULK_ENDPOINT = 'https://cluster.ingest.elastic.cloud/inputs/elasticsearch/orders/_bulk';
 
 const source: SourceViewModel = {
@@ -49,6 +53,7 @@ describe('SourceDetailsFlyout', () => {
     const { rerender } = render(flyout(false));
 
     expect(screen.queryByTestId('streamsSourceUnsavedHint')).not.toBeInTheDocument();
+    expect(screen.getByTestId('streamsSourceRequestsSection')).toBeInTheDocument();
     expect(screen.getByText('Bulk endpoint')).toBeInTheDocument();
     expect(screen.getByTestId('streamsSourceSetupNotes')).toBeInTheDocument();
     expect(screen.getByText('API key')).toBeInTheDocument();
@@ -59,6 +64,7 @@ describe('SourceDetailsFlyout', () => {
     expect(screen.getByTestId('streamsSourceUnsavedHint')).toHaveTextContent(
       "Save the map to see this source's endpoint and generate an API key."
     );
+    expect(screen.queryByTestId('streamsSourceRequestsSection')).not.toBeInTheDocument();
     expect(screen.queryByTestId('streamsSourceSetupNotes')).not.toBeInTheDocument();
     expect(screen.queryByText('Bulk endpoint')).not.toBeInTheDocument();
     expect(screen.queryByText('API key')).not.toBeInTheDocument();
