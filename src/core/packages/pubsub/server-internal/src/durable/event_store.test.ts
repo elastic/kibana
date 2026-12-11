@@ -107,6 +107,38 @@ describe('EventStore.append', () => {
     ).resolves.toEqual({ acceptedAt: '2026-12-11T09:00:00.000Z' });
   });
 
+  it('resolves with the stored acceptedAt when a write lands in Elasticsearch but times out in Kibana', async () => {
+    const client = createClientWithStoredEvent({ total: 10 }, '2026-12-11T09:00:00.000Z');
+    client.create
+      .mockReset()
+      .mockRejectedValueOnce(new esErrors.TimeoutError('Request timed out'))
+      .mockRejectedValueOnce(conflict());
+
+    await expect(
+      createEventStore(client, loggerMock.create(), stateful).append(
+        event({ total: 10 }, '2026-12-11T09:00:00.000Z')
+      )
+    ).resolves.toEqual({ acceptedAt: '2026-12-11T09:00:00.000Z' });
+    expect(client.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects at once, without retrying, when the write fails with a non-transient error', async () => {
+    const client = elasticsearchClientMock.createElasticsearchClient();
+    client.create.mockRejectedValue(
+      new esErrors.ResponseError(
+        elasticsearchClientMock.createApiResponse({
+          statusCode: 404,
+          body: { error: { type: 'index_not_found_exception' } },
+        })
+      )
+    );
+
+    await expect(
+      createEventStore(client, loggerMock.create(), stateful).append(event({ total: 10 }))
+    ).rejects.toThrow();
+    expect(client.create).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects a republish of the same id with different data', async () => {
     const client = createClientWithStoredEvent({ lines: [1, 2] }, '2026-12-11T09:00:00.000Z');
 
