@@ -10,10 +10,10 @@
 import { parse } from 'yaml';
 import { evaluateKql, parseKqlTemplate } from '@kbn/eval-kql';
 import { NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW, NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID } from '.';
-import { NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW } from '../onboarding_suggestions';
 import { createWorkflowLiquidEngine } from '../../../../common/utils/create_workflow_liquid_engine/create_workflow_liquid_engine';
 import { convertToWorkflowGraph } from '../../../../graph/build_execution_graph/build_execution_graph';
 import type { WorkflowYaml } from '../../../../spec/schema';
+import { NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW } from '../onboarding_suggestions';
 
 const workflow = parse(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW.yaml) as {
   name: string;
@@ -49,10 +49,9 @@ describe('nightshift agent optimize workflow', () => {
     const conversationIdTemplate = onboarding.steps.find((step) => step.name === 'suggest')?.with
       ?.conversation_id;
     if (!conversationIdTemplate) throw new Error('Onboarding conversation ID is missing');
-    const conversationId = createWorkflowLiquidEngine().parseAndRenderSync(
-      conversationIdTemplate,
-      { execution: { id: 'execution-123' } }
-    );
+    const conversationId = createWorkflowLiquidEngine().parseAndRenderSync(conversationIdTemplate, {
+      execution: { id: 'execution-123' },
+    });
     const gate = workflow.steps[0];
     expect(gate.type).toBe('if');
     expect(gate.steps?.[0].type).toBe('workflow.output');
