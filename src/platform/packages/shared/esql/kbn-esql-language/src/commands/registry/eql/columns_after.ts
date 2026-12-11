@@ -12,9 +12,16 @@ import type { ESQLColumnData } from '../types';
 import type { IAdditionalFields } from '../registry';
 import { EQL_SEQUENCE_COLUMNS, isSequenceOrSampleQuery } from './options';
 
-/** Whether the EQL command returns the sequence columns, which a query parameter cannot tell. */
-export const hasSequenceColumns = ({ query }: ESQLAstEqlCommand): boolean =>
-  Boolean(query && isStringLiteral(query) && isSequenceOrSampleQuery(query.valueUnquoted));
+/**
+ * Whether the EQL command can return the sequence columns. A query parameter can hold a
+ * `sequence` or `sample` query, so its columns are kept rather than reported as unknown.
+ */
+export const hasSequenceColumns = ({ query }: ESQLAstEqlCommand): boolean => {
+  if (!query) {
+    return false;
+  }
+  return isStringLiteral(query) ? isSequenceOrSampleQuery(query.valueUnquoted) : true;
+};
 
 /**
  * The columns are those `FROM` returns for the same targets and metadata, as Elasticsearch

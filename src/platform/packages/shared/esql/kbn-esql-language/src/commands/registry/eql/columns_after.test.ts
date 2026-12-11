@@ -68,10 +68,22 @@ describe('EQL > columnsAfter', () => {
     ]);
   });
 
-  it('adds no match columns for a query parameter', async () => {
-    const { columns } = await getColumns('EQL logs ?eql_query');
+  it('adds no match columns for an event query', async () => {
+    const { columns } = await getColumns('EQL logs "process where true"');
 
     expect(columns.map(([name]) => name)).toEqual(['@timestamp', 'process.name', 'join_keys']);
+  });
+
+  it('keeps the match columns for a query parameter, which can hold a sequence query', async () => {
+    const { columns } = await getColumns('EQL logs ?eql_query');
+
+    expect(columns.map(([name]) => name)).toEqual([
+      '_sequence',
+      '_sequence_stage',
+      'join_keys',
+      '@timestamp',
+      'process.name',
+    ]);
   });
 
   it('fetches nothing without a target', async () => {
