@@ -21,4 +21,31 @@ describe('PutSpaceSettingsRequestSchema', () => {
       })
     ).toThrowErrorMatchingInlineSnapshot(`"[allowed_namespace_prefixes.1]: Must not contain -"`);
   });
+
+  it.each(['test_prefix', 'prefix.with.dots', 'team1', 'a'])(
+    'should accept the valid prefix %s',
+    (prefix) => {
+      expect(() =>
+        PutSpaceSettingsRequestSchema.body.validate({ allowed_namespace_prefixes: [prefix] })
+      ).not.toThrow();
+    }
+  );
+
+  it.each([
+    ['test+Test', 'Namespace must be lowercase'],
+    ['Test', 'Namespace must be lowercase'],
+    ['test*', 'Namespace contains invalid characters'],
+    ['te st', 'Namespace contains invalid characters'],
+    ['test/', 'Namespace contains invalid characters'],
+    ['test,other', 'Namespace contains invalid characters'],
+    ['test:', 'Namespace contains invalid characters'],
+    ['test#', 'Namespace contains invalid characters'],
+    ['', 'Namespace is required'],
+    [' ', 'Namespace is required'],
+    ['a'.repeat(101), 'Namespace cannot be more than 100 bytes'],
+  ])('should not accept the invalid prefix "%s"', (prefix, message) => {
+    expect(() =>
+      PutSpaceSettingsRequestSchema.body.validate({ allowed_namespace_prefixes: ['ok', prefix] })
+    ).toThrow(`[allowed_namespace_prefixes.1]: ${message}`);
+  });
 });
