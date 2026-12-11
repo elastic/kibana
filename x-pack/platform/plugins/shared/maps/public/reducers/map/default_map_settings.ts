@@ -28,7 +28,7 @@ export function getDefaultMapSettings(): MapSettings {
     show_scale_control: false,
     show_spatial_filters: true,
     show_timeslider_toggle_button: true,
-    spatial_filters_alpa: 0.3,
+    spatial_filters_alpha: 0.3,
     spatial_filters_fill_color: '#DA8B45',
     spatial_filters_line_color: '#DA8B45',
   };

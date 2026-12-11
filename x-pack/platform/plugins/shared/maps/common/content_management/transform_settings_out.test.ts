@@ -70,7 +70,7 @@ describe('transformSettingsOut', () => {
       show_scale_control: true,
       show_spatial_filters: false,
       show_timeslider_toggle_button: false,
-      spatial_filters_alpa: 0.5,
+      spatial_filters_alpha: 0.5,
       spatial_filters_fill_color: '#000',
       spatial_filters_line_color: '#111',
     });
@@ -83,6 +83,20 @@ describe('transformSettingsOut', () => {
         hideLayerControl: false,
       } as MaybeLegacyCamelCased<MapSettings>)
     ).toEqual({ hide_layer_control: true });
+  });
+
+  test('should read spatial filters alpha from legacy keys', () => {
+    // "spatialFiltersAlpa" is a typo that was persisted in saved objects
+    expect(
+      transformSettingsOut({
+        spatialFiltersAlpa: 0.4,
+      } as unknown as MaybeLegacyCamelCased<MapSettings>)
+    ).toEqual({ spatial_filters_alpha: 0.4 });
+    expect(
+      transformSettingsOut({
+        spatialFiltersAlpha: 0.6,
+      } as unknown as MaybeLegacyCamelCased<MapSettings>)
+    ).toEqual({ spatial_filters_alpha: 0.6 });
   });
 
   test('should drop unknown keys and not add default values', () => {

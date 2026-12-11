@@ -300,7 +300,7 @@ export const getSpatialFiltersLayer = createSelector(
       layerDescriptor: GeoJsonVectorLayer.createDescriptor({
         id: SPATIAL_FILTERS_LAYER_ID,
         visible: settings.show_spatial_filters,
-        alpha: settings.spatial_filters_alpa,
+        alpha: settings.spatial_filters_alpha,
         __dataRequests: [
           {
             dataId: SOURCE_DATA_REQUEST_ID,

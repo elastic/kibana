@@ -116,7 +116,7 @@ export const settingsSchema = lazySchema(() =>
       show_timeslider_toggle_button: z.boolean().optional().meta({
         description: 'Set to true to display the button that toggles the time slider.',
       }),
-      spatial_filters_alpa: z.number().min(0).max(1).optional().meta({
+      spatial_filters_alpha: z.number().min(0).max(1).optional().meta({
         description: 'Opacity of spatial filter shapes, between 0 and 1.',
       }),
       spatial_filters_fill_color: z.string().optional().meta({

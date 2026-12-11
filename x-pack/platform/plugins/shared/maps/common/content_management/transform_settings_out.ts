@@ -36,7 +36,11 @@ export function transformSettingsOut(
   const showSpatialFilters = settings.show_spatial_filters ?? settings.showSpatialFilters;
   const showTimesliderToggleButton =
     settings.show_timeslider_toggle_button ?? settings.showTimesliderToggleButton;
-  const spatialFiltersAlpa = settings.spatial_filters_alpa ?? settings.spatialFiltersAlpa;
+  // Saved objects created before the key typo was fixed store the alpha as "spatialFiltersAlpa"
+  const spatialFiltersAlpha =
+    settings.spatial_filters_alpha ??
+    settings.spatialFiltersAlpha ??
+    (settings as { spatialFiltersAlpa?: number }).spatialFiltersAlpa;
   const spatialFiltersFillColor =
     settings.spatial_filters_fill_color ?? settings.spatialFiltersFillColor;
   const spatialFiltersLineColor =
@@ -71,7 +75,7 @@ export function transformSettingsOut(
     ...(showTimesliderToggleButton !== undefined && {
       show_timeslider_toggle_button: showTimesliderToggleButton,
     }),
-    ...(spatialFiltersAlpa !== undefined && { spatial_filters_alpa: spatialFiltersAlpa }),
+    ...(spatialFiltersAlpha !== undefined && { spatial_filters_alpha: spatialFiltersAlpha }),
     ...(spatialFiltersFillColor !== undefined && {
       spatial_filters_fill_color: spatialFiltersFillColor,
     }),

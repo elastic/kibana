@@ -24,7 +24,7 @@ interface Props {
 
 export function SpatialFiltersPanel({ settings, updateMapSetting }: Props) {
   const onAlphaChange = (alpha: number) => {
-    updateMapSetting('spatial_filters_alpa', alpha);
+    updateMapSetting('spatial_filters_alpha', alpha);
   };
 
   const onFillColorChange = (color: string) => {
@@ -46,7 +46,7 @@ export function SpatialFiltersPanel({ settings, updateMapSetting }: Props) {
 
     return (
       <>
-        <AlphaSlider alpha={settings.spatial_filters_alpa} onChange={onAlphaChange} />
+        <AlphaSlider alpha={settings.spatial_filters_alpha} onChange={onAlphaChange} />
 
         <EuiFormRow
           label={i18n.translate('xpack.maps.mapSettingsPanel.spatialFiltersFillColorLabel', {
