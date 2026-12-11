@@ -303,3 +303,6 @@ export const ECS_OS_TYPE_FIELDS = Object.freeze([
   'host.os.name',
   'host.os.platform',
 ]);
+
+/** Days until a response action request expires */
+export const RESPONSE_ACTION_REQUEST_EXPIRATION_DAYS = 14;
