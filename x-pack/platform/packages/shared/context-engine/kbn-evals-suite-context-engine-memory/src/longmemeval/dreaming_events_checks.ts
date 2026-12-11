@@ -26,6 +26,8 @@ export interface DreamingRunAssessment {
   knowledgeCount: number;
   persistedScored: number;
   erroredIds: string[];
+  /** Questions that needed more than one attempt, which a green run would otherwise hide. */
+  retriedIds: string[];
   problems: string[];
 }
 
@@ -55,6 +57,7 @@ export const assessDreamingRun = ({
 }): DreamingRunAssessment => {
   const problems: string[] = [];
   const erroredIds: string[] = [];
+  const retriedIds: string[] = [];
   const runsById = new Map(
     runs.flatMap((run) => {
       const id = exampleIdOf(run);
@@ -69,6 +72,9 @@ export const assessDreamingRun = ({
       erroredIds.push(id);
       problems.push(`${id}: missing task output`);
       continue;
+    }
+    if ((output.attempts ?? 1) > 1) {
+      retriedIds.push(id);
     }
     if (output.taskStatus !== 'ok') {
       erroredIds.push(id);
@@ -116,5 +122,5 @@ export const assessDreamingRun = ({
     );
   }
 
-  return { knowledgeCount, persistedScored, erroredIds, problems };
+  return { knowledgeCount, persistedScored, erroredIds, retriedIds, problems };
 };

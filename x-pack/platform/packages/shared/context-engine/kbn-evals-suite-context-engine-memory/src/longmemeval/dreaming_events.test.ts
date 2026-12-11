@@ -155,6 +155,8 @@ describe('cost evaluators', () => {
     answeringSpend: spend({ inputTokens: 81_482, outputTokens: 209, costUsd: 0.37 }),
     dreamingDurationMs: 90_000,
     priceTableVersion: '2026-11-11',
+    attempts: 2,
+    discardedCostUsd: 0.4,
   });
 
   it('scores only the cost of each stage and of both, lower being better', async () => {
@@ -189,6 +191,8 @@ describe('cost evaluators', () => {
     expect(answering.metadata).toMatchObject({ inputTokens: 81_482, outputTokens: 209 });
     expect((await evaluateWith(byName('total-cost-usd'), withSpend)).metadata).toEqual({
       priceTableVersion: '2026-11-11',
+      attempts: 2,
+      discardedCostUsd: 0.4,
     });
   });
 

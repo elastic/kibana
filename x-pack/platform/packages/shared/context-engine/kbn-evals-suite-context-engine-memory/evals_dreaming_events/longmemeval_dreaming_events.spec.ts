@@ -25,6 +25,7 @@ import {
   cleanupDreamingEventsExample,
   createDreamingEventsTask,
   dreamingEventsIds,
+  MAX_ATTEMPTS,
 } from '../src/longmemeval/dreaming_events_task';
 import { createLongMemEvalAnswerAccuracyEvaluator } from '../src/longmemeval/evaluators';
 import type { PersistedScoreLike } from '../src/longmemeval/run_checks';
@@ -65,14 +66,16 @@ evaluate.describe(
     });
 
     evaluate.afterAll(async ({ kbnClient, esClient, log }) => {
-      // Each question cleans up after itself, so this only catches what a stopped run left.
+      // Each attempt cleans up after itself, so this only catches what a stopped run left.
       for (const questionId of QUESTION_IDS) {
-        await cleanupDreamingEventsExample({
-          kbnClient,
-          esClient,
-          ids: dreamingEventsIds(RUN_ID, questionId),
-          log,
-        });
+        for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+          await cleanupDreamingEventsExample({
+            kbnClient,
+            esClient,
+            ids: dreamingEventsIds(RUN_ID, questionId, attempt),
+            log,
+          });
+        }
       }
       await kbnClient.uiSettings.update({
         [CONTEXT_ENGINE_ENABLED_SETTING_ID]: initialEnabledSetting ?? false,
@@ -153,6 +156,11 @@ evaluate.describe(
         log.info(
           `Dreaming events: ${QUESTION_IDS.length} questions, ${assessment.knowledgeCount} knowledge indicators, ${assessment.persistedScored} persisted scores; experiment ${result.id}`
         );
+        if (assessment.retriedIds.length > 0) {
+          log.warning(
+            `${assessment.retriedIds.length} of ${QUESTION_IDS.length} questions needed another attempt: ${assessment.retriedIds.join(', ')}`
+          );
+        }
 
         expect(assessment.problems).toEqual([]);
       }

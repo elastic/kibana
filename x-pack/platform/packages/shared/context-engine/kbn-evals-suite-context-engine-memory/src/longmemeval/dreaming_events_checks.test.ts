@@ -50,8 +50,18 @@ describe('assessDreamingRun', () => {
       knowledgeCount: 2,
       persistedScored: 8,
       erroredIds: [],
+      retriedIds: [],
       problems: [],
     });
+  });
+
+  it('names the questions that needed another attempt, without calling that a problem', () => {
+    const result = assess({
+      runs: [run('q1', okOutput({ attempts: 2 })), run('q2', okOutput({ attempts: 1 }))],
+    });
+
+    expect(result.retriedIds).toEqual(['q1']);
+    expect(result.problems).toEqual([]);
   });
 
   it('names the question whose task failed, and does not ask for its scores', () => {

@@ -7,7 +7,15 @@
 
 import type { Client } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
-import { cleanupDreamingEventsExample, dreamingEventsIds, inSpace } from './dreaming_events_task';
+import {
+  cleanupDreamingEventsExample,
+  discardedCostUsd,
+  dreamingEventsIds,
+  inSpace,
+  runWithRetries,
+} from './dreaming_events_task';
+import type { DreamingEventsOutput } from './dreaming_events';
+import type { StageSpend } from './spend';
 import type { DreamingKbnClient } from './dreaming_events_task';
 
 describe('dreamingEventsIds', () => {
@@ -26,6 +34,17 @@ describe('dreamingEventsIds', () => {
 
   it('keeps two runs of the same question apart', () => {
     expect(dreamingEventsIds('run1', 'q').spaceId).not.toBe(dreamingEventsIds('run2', 'q').spaceId);
+  });
+
+  it('gives a new attempt new ids, since the events of the one before stay behind', () => {
+    const first = dreamingEventsIds('run1', 'q', 0);
+    const second = dreamingEventsIds('run1', 'q', 1);
+
+    expect(first.aiIndexId).toBe(dreamingEventsIds('run1', 'q').aiIndexId);
+    expect(second.aiIndexId).toBe(`${first.aiIndexId}-a1`);
+    expect(second.spaceId).not.toBe(first.spaceId);
+    expect(second.backingIndex).not.toBe(first.backingIndex);
+    expect(second.answerAgentId).not.toBe(first.answerAgentId);
   });
 
   it('makes a space id Kibana accepts: lowercase letters, digits and hyphens', () => {
@@ -113,5 +132,90 @@ describe('cleanupDreamingEventsExample', () => {
     await cleanupDreamingEventsExample({ kbnClient, esClient, ids, log });
 
     expect(log.warning).not.toHaveBeenCalled();
+  });
+});
+
+const spendOf = (costUsd: number | null): StageSpend => ({
+  inputTokens: 1,
+  outputTokens: 1,
+  cachedTokens: 0,
+  costUsd,
+  unpricedTokens: costUsd === null ? 1 : 0,
+  models: [],
+});
+
+const failed = (overrides: Partial<DreamingEventsOutput> = {}): DreamingEventsOutput => ({
+  finalResponse: null,
+  taskStatus: 'error',
+  errorMessage: 'Transcript dreaming ended failed',
+  retryable: true,
+  ...overrides,
+});
+
+const ok = (overrides: Partial<DreamingEventsOutput> = {}): DreamingEventsOutput => ({
+  finalResponse: 'answer',
+  taskStatus: 'ok',
+  dreamingSpend: spendOf(1.1),
+  ...overrides,
+});
+
+describe('discardedCostUsd', () => {
+  it('adds up what the failed attempts cost, counting an attempt with no spend as nothing', () => {
+    expect(discardedCostUsd([])).toBe(0);
+    expect(
+      discardedCostUsd([
+        failed({ dreamingSpend: spendOf(0.5) }),
+        failed(),
+        failed({ dreamingSpend: spendOf(0.25) }),
+      ])
+    ).toBeCloseTo(0.75, 6);
+  });
+
+  it('is unknown, not zero, when an attempt could not be priced', () => {
+    expect(discardedCostUsd([failed({ dreamingSpend: spendOf(null) })])).toBeNull();
+  });
+});
+
+describe('runWithRetries', () => {
+  it('returns the first attempt when it works, with nothing discarded', async () => {
+    const run = jest.fn().mockResolvedValue(ok());
+
+    const output = await runWithRetries({ run });
+
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(output).toMatchObject({ taskStatus: 'ok', attempts: 1, discardedCostUsd: 0 });
+  });
+
+  it('tries again after a failure that can pass, and scores only the last attempt', async () => {
+    const run = jest
+      .fn()
+      .mockResolvedValueOnce(failed({ dreamingSpend: spendOf(0.6) }))
+      .mockResolvedValueOnce(ok({ dreamingSpend: spendOf(1.1) }));
+    const onRetry = jest.fn();
+
+    const output = await runWithRetries({ run, onRetry });
+
+    expect(run.mock.calls.map(([attempt]) => attempt)).toEqual([0, 1]);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(output.dreamingSpend?.costUsd).toBe(1.1);
+    expect(output).toMatchObject({ taskStatus: 'ok', attempts: 2, discardedCostUsd: 0.6 });
+  });
+
+  it('does not try again after a failure the code caused', async () => {
+    const run = jest.fn().mockResolvedValue(failed({ retryable: false }));
+
+    const output = await runWithRetries({ run });
+
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(output).toMatchObject({ taskStatus: 'error', attempts: 1 });
+  });
+
+  it('stops at the most attempts, and keeps the last failure', async () => {
+    const run = jest.fn().mockResolvedValue(failed({ dreamingSpend: spendOf(0.5) }));
+
+    const output = await runWithRetries({ run, maxAttempts: 2 });
+
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(output).toMatchObject({ taskStatus: 'error', attempts: 2, discardedCostUsd: 0.5 });
   });
 });

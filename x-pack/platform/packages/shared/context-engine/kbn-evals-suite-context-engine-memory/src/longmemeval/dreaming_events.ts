@@ -41,6 +41,11 @@ export interface DreamingEventsOutput extends LongMemEvalTaskOutput {
   dreamingSpend?: StageSpend;
   answeringSpend?: StageSpend;
   priceTableVersion?: string;
+  /** Set on a failure that another attempt can get past, such as the embeddings service going down. */
+  retryable?: boolean;
+  attempts?: number;
+  /** What the attempts before the last one cost, `null` when any of it could not be priced. */
+  discardedCostUsd?: number | null;
 }
 
 export type DreamingEventsExample = LongMemEvalExample;
@@ -188,7 +193,11 @@ export const createCostEvaluators = (): DreamingEventsEvaluator[] => [
   createCostEvaluator({
     name: DREAMING_EVENTS_TOTAL_COST_EVALUATOR,
     pick: totalCostUsd,
-    details: ({ priceTableVersion }) => ({ priceTableVersion }),
+    details: ({ priceTableVersion, attempts, discardedCostUsd }) => ({
+      priceTableVersion,
+      attempts,
+      discardedCostUsd,
+    }),
   }),
 ];
 

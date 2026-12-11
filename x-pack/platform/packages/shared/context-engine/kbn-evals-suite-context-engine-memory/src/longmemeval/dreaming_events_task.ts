@@ -45,6 +45,7 @@ const DREAMING_TIMEOUT_MS = 40 * 60_000;
 const POLL_INTERVAL_MS = 15_000;
 const MAX_KNOWLEDGE = 200;
 const MAX_ERROR_MESSAGE_LENGTH = 500;
+export const MAX_ATTEMPTS = 2;
 const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled', 'skipped', 'timed_out']);
 
 const FACT_INSTRUCTIONS =
@@ -85,9 +86,17 @@ export interface DreamingEventsIds {
   answerAgentId: string;
 }
 
-/** The ids of one example's AI index, agent and sessions, unique to the run and the question. */
-export const dreamingEventsIds = (runId: string, exampleId: string): DreamingEventsIds => {
-  const aiIndexId = `lme-ev-${runId}-${exampleId.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+/**
+ * The ids of one example's AI index, agent and sessions, unique to the run, the question and the
+ * attempt. A new attempt gets new ids, because the events of the one before cannot be deleted.
+ */
+export const dreamingEventsIds = (
+  runId: string,
+  exampleId: string,
+  attempt = 0
+): DreamingEventsIds => {
+  const retry = attempt > 0 ? `-a${attempt}` : '';
+  const aiIndexId = `lme-ev-${runId}-${exampleId.toLowerCase().replace(/[^a-z0-9]+/g, '-')}${retry}`;
   return {
     spaceId: aiIndexId,
     aiIndexId,
@@ -96,6 +105,9 @@ export const dreamingEventsIds = (runId: string, exampleId: string): DreamingEve
     sessionPrefix: `${aiIndexId}-s`,
   };
 };
+
+/** A failure another attempt can get past, as opposed to one the code or the setup caused. */
+class TransientRunError extends Error {}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -159,7 +171,7 @@ const createExampleTask = ({
       }
     }
     if (visible < eventCount) {
-      throw new Error(`Only ${visible} of ${eventCount} events became visible`);
+      throw new TransientRunError(`Only ${visible} of ${eventCount} events became visible`);
     }
   };
 
@@ -264,6 +276,7 @@ const createExampleTask = ({
           taskStatus: 'error',
           errorMessage: `Transcript dreaming ended ${transcriptStatus}`,
           dreamingSpend,
+          retryable: true,
         };
       }
 
@@ -302,7 +315,12 @@ const createExampleTask = ({
         knowledge,
       };
     } catch (error) {
-      return { finalResponse: null, taskStatus: 'error', errorMessage: boundedMessage(error) };
+      return {
+        finalResponse: null,
+        taskStatus: 'error',
+        errorMessage: boundedMessage(error),
+        retryable: error instanceof TransientRunError,
+      };
     }
   };
 };
@@ -353,6 +371,79 @@ export const cleanupDreamingEventsExample = async ({
   }
 };
 
+/** One attempt at a question, then cleanup of everything the attempt created. */
+const runAttempt = async ({
+  kbnClient,
+  example,
+  history,
+  ids,
+  ...exampleOptions
+}: {
+  kbnClient: DreamingKbnClient & DreamingSpaceClient;
+  esClient: Client;
+  connectorId: string;
+  modelId: string;
+  example: DreamingEventsExample;
+  history: LongMemEvalHistory;
+  ids: DreamingEventsIds;
+  log: ToolingLog;
+}): Promise<DreamingEventsOutput> => {
+  try {
+    await kbnClient.spaces.create({ id: ids.spaceId, name: `LongMemEval ${example.id}` });
+    // A stack that already forces the setting on refuses the change, and that is fine.
+    await kbnClient.uiSettings
+      .update({ [CONTEXT_ENGINE_ENABLED_SETTING_ID]: true }, { space: ids.spaceId })
+      .catch((error) =>
+        exampleOptions.log.warning(
+          `Could not enable Context Engine in ${ids.spaceId}: ${String(error)}`
+        )
+      );
+    await kbnClient.uiSettings.waitForEventualCacheRefresh();
+    return await createExampleTask({
+      ...exampleOptions,
+      kbnClient: inSpace(kbnClient, ids.spaceId),
+      history,
+      ids,
+    })(example);
+  } catch (error) {
+    return { finalResponse: null, taskStatus: 'error', errorMessage: boundedMessage(error) };
+  } finally {
+    await cleanupDreamingEventsExample({ ...exampleOptions, kbnClient, ids });
+  }
+};
+
+/** What the failed attempts cost, as far as it could be measured. `null` when any was unpriced. */
+export const discardedCostUsd = (failed: readonly DreamingEventsOutput[]): number | null =>
+  failed.some(({ dreamingSpend }) => dreamingSpend?.costUsd === null)
+    ? null
+    : failed.reduce((sum, { dreamingSpend }) => sum + (dreamingSpend?.costUsd ?? 0), 0);
+
+/**
+ * Runs a question again after a failure that is not the code's, up to `maxAttempts` times. Only
+ * the last attempt is returned, so only its spend is scored. What the others cost is kept apart.
+ */
+export const runWithRetries = async ({
+  run,
+  maxAttempts = MAX_ATTEMPTS,
+  onRetry,
+}: {
+  run: (attempt: number) => Promise<DreamingEventsOutput>;
+  maxAttempts?: number;
+  onRetry?: (attempt: number, failed: DreamingEventsOutput) => void;
+}): Promise<DreamingEventsOutput> => {
+  const failed: DreamingEventsOutput[] = [];
+  for (let attempt = 0; ; attempt++) {
+    const output = await run(attempt);
+    const retry =
+      output.taskStatus !== 'ok' && output.retryable === true && attempt + 1 < maxAttempts;
+    if (!retry) {
+      return { ...output, attempts: attempt + 1, discardedCostUsd: discardedCostUsd(failed) };
+    }
+    onRetry?.(attempt, output);
+    failed.push(output);
+  }
+};
+
 /** Builds the task of the experiment: each example is one question, run in a space of its own. */
 export const createDreamingEventsTask = ({
   kbnClient,
@@ -377,28 +468,19 @@ export const createDreamingEventsTask = ({
         errorMessage: `No history loaded for ${example.id}`,
       };
     }
-    const ids = dreamingEventsIds(runId, example.id);
-    try {
-      await kbnClient.spaces.create({ id: ids.spaceId, name: `LongMemEval ${example.id}` });
-      // A stack that already forces the setting on refuses the change, and that is fine.
-      await kbnClient.uiSettings
-        .update({ [CONTEXT_ENGINE_ENABLED_SETTING_ID]: true }, { space: ids.spaceId })
-        .catch((error) =>
-          exampleOptions.log.warning(
-            `Could not enable Context Engine in ${ids.spaceId}: ${String(error)}`
-          )
-        );
-      await kbnClient.uiSettings.waitForEventualCacheRefresh();
-      return await createExampleTask({
-        ...exampleOptions,
-        kbnClient: inSpace(kbnClient, ids.spaceId),
-        history,
-        ids,
-      })(example);
-    } catch (error) {
-      return { finalResponse: null, taskStatus: 'error', errorMessage: boundedMessage(error) };
-    } finally {
-      await cleanupDreamingEventsExample({ ...exampleOptions, kbnClient, ids });
-    }
+    return runWithRetries({
+      run: (attempt) =>
+        runAttempt({
+          ...exampleOptions,
+          kbnClient,
+          example,
+          history,
+          ids: dreamingEventsIds(runId, example.id, attempt),
+        }),
+      onRetry: (attempt, { errorMessage }) =>
+        exampleOptions.log.warning(
+          `${example.id}: attempt ${attempt + 1} failed (${errorMessage}), trying again in a new space`
+        ),
+    });
   };
 };
