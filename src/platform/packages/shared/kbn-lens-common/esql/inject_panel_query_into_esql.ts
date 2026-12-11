@@ -23,7 +23,7 @@ export type PanelQueryInjectionFailureReason =
   | 'data_view_only_field_not_supported';
 
 export type InjectPanelQueryIntoEsqlResult =
-  | { success: true; esql: string; untranslatableFilters: Filter[] }
+  | { success: true; esql: string }
   | { success: false; reason: PanelQueryInjectionFailureReason };
 
 /** True when the chart-scoped query has a non-empty body to inline. */
@@ -92,12 +92,11 @@ export const injectPanelQueryIntoEsql = ({
   }
 
   if (expressions.length === 0) {
-    return { success: true, esql, untranslatableFilters };
+    return { success: true, esql };
   }
 
   return {
     success: true,
     esql: injectWhereClauseAfterSourceCommand(esql, expressions.join(' AND ')),
-    untranslatableFilters,
   };
 };
