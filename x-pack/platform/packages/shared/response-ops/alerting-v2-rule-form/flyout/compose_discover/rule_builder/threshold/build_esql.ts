@@ -30,6 +30,20 @@ const AGG_FN_NAME: Record<Aggregation, string> = {
   [Aggregation.P99]: 'PERCENTILE',
 };
 
+const parseHeaderCommands = (headerSrc?: string) => {
+  const trimmed = headerSrc?.trim();
+  if (!trimmed) return undefined;
+  try {
+    const { root, errors } = Parser.parse(`${trimmed} FROM _`);
+    if (errors.length === 0 && root.header && root.header.length > 0) {
+      return root.header;
+    }
+  } catch {
+    // malformed header
+  }
+  return undefined;
+};
+
 const parseFragment = (src: string): ESQLSingleAstItem | null => {
   try {
     const { root, errors } = Parser.parse(`ROW x = 1 | WHERE ${src}`);
@@ -47,8 +61,8 @@ const parseFragment = (src: string): ESQLSingleAstItem | null => {
 const buildAggFragment = (stat: StatDefinition): string => {
   const fnName = AGG_FN_NAME[stat.aggregation] ?? 'COUNT';
   let arg = '*';
-  if (stat.aggregation !== Aggregation.COUNT && stat.field) {
-    arg = escapeField(stat.field);
+  if (stat.field) {
+    arg = stat.cast ? `${escapeField(stat.field)}::${stat.cast}` : escapeField(stat.field);
   }
 
   let expr: string;
@@ -148,6 +162,16 @@ const buildSeverityEvalRhs = (
   return `CASE(${branches.join(', ')})`;
 };
 
+/**
+ * A form index pattern may name several sources, as APM does to cover classic and OTel data at
+ * once. `FROM` takes them as separate arguments.
+ */
+export const splitIndexPatterns = (indexPattern: string): string[] =>
+  indexPattern
+    .split(',')
+    .map((pattern) => pattern.trim())
+    .filter(Boolean);
+
 const isStatValid = (stat: StatDefinition): boolean => {
   if (!stat.label) return false;
   if (AGGREGATIONS_REQUIRING_FIELD.includes(stat.aggregation) && !stat.field) return false;
@@ -177,7 +201,9 @@ export const buildThresholdEsql = (values: ThresholdFormValues): string => {
   commands.push(
     Builder.command({
       name: 'from',
-      args: [Builder.expression.source.index(values.indexPattern)],
+      args: splitIndexPatterns(values.indexPattern).map((pattern) =>
+        Builder.expression.source.index(pattern)
+      ),
     })
   );
 
@@ -242,7 +268,9 @@ export const buildThresholdEsql = (values: ThresholdFormValues): string => {
     }
   }
 
-  const root = Builder.expression.query(commands);
+  const queryNode = Builder.expression.query(commands);
+  const header = parseHeaderCommands(values.queryHeader);
+  const root = header ? { ...queryNode, header } : queryNode;
   return BasicPrettyPrinter.multiline(root, { pipeTab: '  ' });
 };
 

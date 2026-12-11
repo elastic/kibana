@@ -116,9 +116,19 @@ export const RuleBuilderAlertConditionStep: React.FC<RuleBuilderStepProps<Thresh
     () =>
       Object.values(fieldMap)
         .filter((f) =>
-          ['integer', 'long', 'float', 'double', 'number', 'half_float', 'scaled_float'].includes(
-            f.type
-          )
+          [
+            'integer',
+            'long',
+            'float',
+            'double',
+            'number',
+            'half_float',
+            'scaled_float',
+            'histogram',
+            'exponential_histogram',
+            'tdigest',
+            'aggregate_metric_double',
+          ].includes(f.type)
         )
         .map((f) => f.name)
         .sort(),
@@ -661,18 +671,18 @@ export const RuleBuilderAlertConditionStep: React.FC<RuleBuilderStepProps<Thresh
                       compressed
                       options={AGGREGATION_OPTIONS}
                       value={stat.aggregation}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const nextAgg = e.target.value as Aggregation;
                         updateStat(idx, {
-                          aggregation: e.target.value as Aggregation,
-                          field:
-                            (e.target.value as Aggregation) === 'count' ? undefined : stat.field,
-                        })
-                      }
+                          aggregation: nextAgg,
+                          ...(nextAgg === 'count' ? { field: undefined, cast: undefined } : {}),
+                        });
+                      }}
                       data-test-subj={`ruleBuilderStatAgg-${idx}`}
                     />
                   </EuiFormRow>
                 </EuiFlexItem>
-                {statRequiresField && (
+                {(statRequiresField || Boolean(stat.field)) && (
                   <EuiFlexItem grow={3}>
                     <EuiFormRow
                       label={i18n.translate('xpack.alertingV2.ruleBuilder.stats.fieldLabel', {
@@ -687,7 +697,15 @@ export const RuleBuilderAlertConditionStep: React.FC<RuleBuilderStepProps<Thresh
                         singleSelection={{ asPlainText: true }}
                         options={numericFields.map((name) => ({ label: name }))}
                         selectedOptions={stat.field ? [{ label: stat.field }] : []}
-                        onChange={(opts) => updateStat(idx, { field: opts[0]?.label })}
+                        onChange={(opts) => {
+                          const nextField = opts[0]?.label;
+                          const fieldType = nextField ? fieldMap[nextField]?.type : undefined;
+                          updateStat(idx, {
+                            field: nextField,
+                            cast:
+                              fieldType === 'histogram' ? 'exponential_histogram' : undefined,
+                          });
+                        }}
                         placeholder={i18n.translate(
                           'xpack.alertingV2.ruleBuilder.stats.fieldPlaceholder',
                           { defaultMessage: 'Select field' }

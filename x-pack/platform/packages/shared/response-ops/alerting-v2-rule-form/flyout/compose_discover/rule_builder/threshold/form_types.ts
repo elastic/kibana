@@ -35,6 +35,8 @@ export interface StatDefinition {
   label: string;
   aggregation: Aggregation;
   field?: string;
+  /** Optional inline ES|QL type cast on `field`, e.g. `exponential_histogram` or `tdigest`. */
+  cast?: string;
   filter?: string;
 }
 
@@ -82,6 +84,8 @@ export interface SeverityConfig {
 }
 
 export interface ThresholdFormValues {
+  /** Optional ES|QL header statements preserved ahead of `FROM`, e.g. `SET unmapped_fields = "nullify";`. */
+  queryHeader?: string;
   indexPattern: string;
   timeField: string;
   filterQuery?: string;
