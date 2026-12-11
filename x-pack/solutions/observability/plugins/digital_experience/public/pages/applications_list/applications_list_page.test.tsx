@@ -40,6 +40,12 @@ import { useSessionsStatus } from '../../application/sessions_status_provider';
 import type { SessionsStatusState } from '../sessions/hooks/use_sessions_status';
 
 jest.mock('../../application/sessions_status_provider');
+jest.mock('../../hooks/use_remote_clusters_settings_menu', () => ({
+  useRemoteClustersSettingsMenu: () => ({ menuItem: undefined, flyout: null }),
+}));
+jest.mock('../../components/remote_clusters/remote_clusters_callout', () => ({
+  RemoteClustersCallout: () => null,
+}));
 jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_time_range');
 jest.mock('../../hooks/use_environment');

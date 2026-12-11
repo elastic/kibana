@@ -183,15 +183,25 @@ export const FlyoutWrapper = ({
         </EuiFlyoutHeader>
       )}
       {isInlineFlyoutVisible && isReadOnly ? (
-        <EuiCallOut
-          announceOnMount={false}
-          title={i18n.translate('xpack.lens.config.readOnly', {
-            defaultMessage: 'Read-only: Changes will be reverted on close',
+        <div
+          // Same inline inset as the flyout header so the callout aligns with it
+          css={css({
+            padding: euiTheme.size.base,
+            paddingBlockEnd: 0,
+            pointerEvents: 'auto',
+            backgroundColor: euiTheme.colors.emptyShade,
           })}
-          color="warning"
-          iconType="warning"
-          size="s"
-        />
+        >
+          <EuiCallOut
+            announceOnMount={false}
+            title={i18n.translate('xpack.lens.config.readOnly', {
+              defaultMessage: 'Read-only: Changes will be reverted on close',
+            })}
+            color="warning"
+            iconType="warning"
+            size="s"
+          />
+        </div>
       ) : null}
 
       <EuiFlyoutBody
@@ -222,7 +232,8 @@ export const FlyoutWrapper = ({
               pointer-events: auto;
             }
           }
-          .euiFlyoutBody__overflowContent {
+          // && outranks the host flyout's paddingSize rule, which can be inserted after this one
+          && .euiFlyoutBody__overflowContent {
             background-color: ${euiTheme.colors.emptyShade};
             padding: 0;
           }
