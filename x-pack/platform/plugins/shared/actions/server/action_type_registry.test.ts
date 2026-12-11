@@ -588,6 +588,58 @@ describe('actionTypeRegistry', () => {
       ).toThrowErrorMatchingInlineSnapshot(`"Action type \\"plain-id\\" is already registered."`);
       expect(actionTypeRegistry.getSpec('plain-id', '1.0')).toEqual({ spec: 'v1' });
     });
+
+    describe('isVersioned() and hasVersion()', () => {
+      test('both return false for an unregistered id', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+
+        expect(actionTypeRegistry.isVersioned('missing')).toBe(false);
+        expect(actionTypeRegistry.hasVersion('missing', '1.0')).toBe(false);
+      });
+
+      test('both return false for a plain register() type, with or without specs', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.register(getConnectorType({ id: 'plain-id' }));
+        actionTypeRegistry.register(
+          getConnectorType({
+            id: 'plain-with-specs',
+            specs: new Map([['1.0', { spec: 'v1' } as unknown as ConnectorSpec]]),
+          })
+        );
+
+        expect(actionTypeRegistry.has('plain-id')).toBe(true);
+        expect(actionTypeRegistry.isVersioned('plain-id')).toBe(false);
+        expect(actionTypeRegistry.hasVersion('plain-id', '1.0')).toBe(false);
+        expect(actionTypeRegistry.isVersioned('plain-with-specs')).toBe(false);
+        expect(actionTypeRegistry.hasVersion('plain-with-specs', '1.0')).toBe(false);
+      });
+
+      test('reports each loaded version of a versioned type', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0');
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '2.0'), '2.0');
+
+        expect(actionTypeRegistry.isVersioned('catalog-type')).toBe(true);
+        expect(actionTypeRegistry.hasVersion('catalog-type', '1.0')).toBe(true);
+        expect(actionTypeRegistry.hasVersion('catalog-type', '2.0')).toBe(true);
+        expect(actionTypeRegistry.hasVersion('catalog-type', '1.1')).toBe(false);
+      });
+
+      test('an unbuildable mark does not count as versioned or loaded', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.markUnbuildableVersion('marked-only', '1.0');
+
+        expect(actionTypeRegistry.isVersioned('marked-only')).toBe(false);
+        expect(actionTypeRegistry.hasVersion('marked-only', '1.0')).toBe(false);
+
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.1');
+
+        expect(actionTypeRegistry.isVersioned('catalog-type')).toBe(true);
+        expect(actionTypeRegistry.hasVersion('catalog-type', '1.0')).toBe(true);
+        expect(actionTypeRegistry.hasVersion('catalog-type', '1.1')).toBe(false);
+      });
+    });
   });
 
   describe('get()', () => {

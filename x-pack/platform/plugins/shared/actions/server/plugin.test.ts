@@ -835,7 +835,7 @@ describe('Actions Plugin', () => {
           const catalogRead = Promise.withResolvers<object>();
           getEsClient().get.mockReturnValue(catalogRead.promise);
           await setupPlugin();
-          const registerSpy = jest.spyOn(ActionTypeRegistry.prototype, 'register');
+          const registerSpy = jest.spyOn(ActionTypeRegistry.prototype, 'registerNewVersion');
 
           const pluginStart = plugin.start(coreStart, pluginsStart);
           await flush();
@@ -848,7 +848,10 @@ describe('Actions Plugin', () => {
           catalogRead.resolve(manifestDoc);
           await pluginStart.whenCatalogReady();
 
-          expect(registerSpy).toHaveBeenCalledWith(expect.objectContaining({ id: SPEC_TYPE_ID }));
+          expect(registerSpy).toHaveBeenCalledWith(
+            expect.objectContaining({ id: SPEC_TYPE_ID }),
+            expect.any(String)
+          );
           expect(getTypeIds(pluginStart)).toContain(SPEC_TYPE_ID);
           expect(() => pluginStart.isActionTypeEnabled(SPEC_TYPE_ID)).not.toThrow();
           registerSpy.mockRestore();

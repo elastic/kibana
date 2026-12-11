@@ -345,6 +345,20 @@ export class ActionTypeRegistry {
   }
 
   /**
+   * Returns true when the id was registered through `registerNewVersion`.
+   */
+  public isVersioned(id: string): boolean {
+    return this.actionTypeVersions.has(id);
+  }
+
+  /**
+   * Returns true when the given spec version of a versioned type is loaded.
+   */
+  public hasVersion(id: string, version: string): boolean {
+    return this.actionTypeVersions.get(id)?.has(version) ?? false;
+  }
+
+  /**
    * Records a stored spec version that this node could not build.
    * A built version registered via `registerNewVersion` always wins over a mark.
    */
