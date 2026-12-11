@@ -38,6 +38,8 @@
     "@kbn/esql-language",
     "@kbn/cps",
     "@kbn/discover-session-constants",
-    "@kbn/kibana-utils-browser"
+    "@kbn/kibana-utils-browser",
+    "@kbn/esql-controls-utils",
+    "@kbn/presentation-publishing"
   ]
 }

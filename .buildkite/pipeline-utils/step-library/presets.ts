@@ -63,24 +63,16 @@ export const usZones = [
   'us-west1-c',
 ] as const satisfies readonly Zone[];
 
+// Temporarily omit asia-south2-a and asia-south2-b during the outage.
 export const spotZones = {
   allUS: usZones,
   n2: [
-    'asia-south2-a',
-    'asia-south2-b',
     'asia-south2-c',
     'northamerica-northeast2-a',
     'northamerica-northeast2-b',
     'northamerica-northeast2-c',
   ],
-  n4: [
-    'asia-south2-a',
-    'asia-south2-b',
-    'asia-south2-c',
-    'southamerica-east1-a',
-    'southamerica-east1-b',
-    'southamerica-east1-c',
-  ],
+  n4: ['asia-south2-c', 'southamerica-east1-a', 'southamerica-east1-b', 'southamerica-east1-c'],
 } as const satisfies Record<string, readonly Zone[]>;
 
 // Exit statuses are integers or '*', the forms Buildkite's schema allows.
