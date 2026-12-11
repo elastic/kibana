@@ -249,6 +249,16 @@ type PanelState =
     };
 
 /** First item of a snippet sequence (`- type: …`) as a standalone mapping fragment. */
+/** A write of a step under another name, with the references to the step following it in the same write. */
+const withRenamedReferences = (
+  result: MutationResult,
+  fromName: string,
+  toName: string
+): MutationResult =>
+  result.success && fromName !== toName
+    ? { ...result, yaml: rewriteStepReferences(result.yaml, fromName, toName) }
+    : result;
+
 const triggerFragmentFor = (triggerType: string): string => {
   const definition = triggerSchemas.getTriggerDefinition(triggerType);
   const snippet = generateTriggerSnippet(triggerType, {
@@ -402,6 +412,9 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   /** Full YAML immediately after this session's last own write — lets Remove node
    * tell "nothing else touched the YAML since" from "something else did". */
   const lastAppliedYamlRef = useRef<string | null>(null);
+  /** Whether the YAML changed from outside the open panel since it opened (an undo, the settings
+   * flyout, the YAML tab): Remove node then deletes its step instead of restoring a snapshot. */
+  const externalEditInSessionRef = useRef(false);
   /** Counter backing each step panel's `sessionId` (see PanelState). */
   const nextStepPanelSessionIdRef = useRef(0);
   /** The open step as the YAML last had it after a change from outside the panel, for its session. */
@@ -701,6 +714,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
       if (!result.success) return;
       lastAppliedStepFragmentRef.current = fragment;
       lastAppliedYamlRef.current = result.yaml;
+      externalEditInSessionRef.current = false;
       setPanel({
         mode: 'edit',
         origin: 'insert',
@@ -741,13 +755,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
       const isStructural = isStructuralFragmentChange(lastAppliedStepFragmentRef.current, fragment);
       const replaced = replaceStepFragment(yamlStringRef.current, current.stepName, fragment);
       // A renamed step keeps the references to it, in the same write.
-      const result =
-        isRename && replaced.success
-          ? {
-              ...replaced,
-              yaml: rewriteStepReferences(replaced.yaml, current.stepName, newName),
-            }
-          : replaced;
+      const result = withRenamedReferences(replaced, current.stepName, newName);
       // Node ids follow step names — a rename must recompute in this same tick so nodeRefs
       // carries the new id (the selection effect below would otherwise miss the step for
       // the rest of the 250ms computation debounce window).
@@ -769,10 +777,22 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   );
 
   // The YAML changed under the open step (an undo, an edit in the YAML tab): hand the panel the
-  // step as it now is, so its next edit builds on that instead of writing its old draft back.
+  // step as it now is, so its next edit builds on that instead of writing its old draft back. When
+  // the step is gone (the insert was undone, it was renamed or deleted elsewhere) there is nothing
+  // to edit, so the panel closes. The store's YAML is read here, not the rendered one: it is what
+  // this session's own writes are compared with.
   useEffect(() => {
     const current = panelRef.current;
     if (current?.mode !== 'edit') return;
+    const latestYaml = selectYamlString(store.getState()) ?? '';
+    if (latestYaml !== lastAppliedYamlRef.current) {
+      externalEditInSessionRef.current = true;
+      if (getStepFragment(latestYaml, current.stepName) === undefined) {
+        setPanel(null);
+        setSelectedStep(null);
+        return;
+      }
+    }
     const fragment = resolveExternalStepFragment({
       editorYaml: yamlString,
       stepName: current.stepName,
@@ -784,7 +804,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
     lastAppliedStepFragmentRef.current = fragment;
     lastAppliedYamlRef.current = yamlString;
     setSyncedStepFragment({ sessionId: current.sessionId, fragment });
-  }, [yamlString]);
+  }, [yamlString, store, setSelectedStep]);
 
   /**
    * Footer button: undoes the insert, restoring the pre-flyout graph (origin
@@ -797,16 +817,27 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
       // Safe only when nothing besides our own live-apply writes touched the
       // YAML since the insert — otherwise fall back to a plain delete so we
       // don't clobber unrelated edits (e.g. made from the YAML tab) that
-      // landed while the flyout was open.
+      // landed while the flyout was open, even ones the step's later edits built on.
       const safeToRestoreSnapshot =
-        lastAppliedYamlRef.current != null && yamlStringRef.current === lastAppliedYamlRef.current;
+        !externalEditInSessionRef.current &&
+        lastAppliedYamlRef.current != null &&
+        yamlStringRef.current === lastAppliedYamlRef.current;
       if (safeToRestoreSnapshot) {
         applyMutation({ success: true, yaml: current.yamlBeforeOpen });
       } else {
         applyMutation(deleteStepByName(yamlStringRef.current, current.stepName));
       }
     } else {
-      applyMutation(replaceStepFragment(yamlStringRef.current, current.stepName, current.fragment));
+      // A renamed step gets its first name back, and the references to it follow in the same write.
+      const nameValue = parseDocument(current.fragment).get('name');
+      const openedName = typeof nameValue === 'string' ? nameValue.trim() : current.stepName;
+      applyMutation(
+        withRenamedReferences(
+          replaceStepFragment(yamlStringRef.current, current.stepName, current.fragment),
+          current.stepName,
+          openedName
+        )
+      );
     }
     setPanel(null);
     setSelectedStep(null);
@@ -903,6 +934,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
       // the panel's first onFragmentChange (its own mount value) is a no-op.
       lastAppliedStepFragmentRef.current = fragment;
       lastAppliedYamlRef.current = yamlStringRef.current;
+      externalEditInSessionRef.current = false;
       setPanel({
         mode: 'edit',
         origin: 'edit',
