@@ -82,7 +82,10 @@ describe('CreateDatasetWizardPage', () => {
                 services={{
                   docLinks: docLinksMock,
                   datasetsClient: { add },
-                  dataSourcesClient: { add: jest.fn() },
+                  dataSourcesClient: {
+                    add: jest.fn(),
+                    isTestConnectionSupported: jest.fn().mockResolvedValue(false),
+                  },
                   reportUiCounter,
                 }}
               >
@@ -118,7 +121,10 @@ describe('CreateDatasetWizardPage', () => {
                 services={{
                   docLinks: docLinksMock,
                   datasetsClient: { add, delete: remove },
-                  dataSourcesClient: { add: jest.fn() },
+                  dataSourcesClient: {
+                    add: jest.fn(),
+                    isTestConnectionSupported: jest.fn().mockResolvedValue(false),
+                  },
                   reportUiCounter,
                 }}
               >
@@ -157,7 +163,10 @@ describe('CreateDatasetWizardPage', () => {
                 services={{
                   docLinks: docLinksMock,
                   datasetsClient: { add },
-                  dataSourcesClient: { add: jest.fn() },
+                  dataSourcesClient: {
+                    add: jest.fn(),
+                    isTestConnectionSupported: jest.fn().mockResolvedValue(false),
+                  },
                   reportUiCounter,
                 }}
               >
@@ -540,7 +549,10 @@ describe('CreateDatasetWizardPage', () => {
                 services={{
                   docLinks: docLinksMock,
                   datasetsClient: { add, delete: jest.fn() },
-                  dataSourcesClient: { add: jest.fn() },
+                  dataSourcesClient: {
+                    add: jest.fn(),
+                    isTestConnectionSupported: jest.fn().mockResolvedValue(false),
+                  },
                   toasts: { addDanger },
                 }}
               >

@@ -66,7 +66,10 @@ function Harness({
   return (
     <KibanaContextProvider
       services={{
-        dataSourcesClient: { add },
+        dataSourcesClient: {
+          add,
+          isTestConnectionSupported: jest.fn().mockResolvedValue(false),
+        },
         docLinks: docLinksMock,
       }}
     >

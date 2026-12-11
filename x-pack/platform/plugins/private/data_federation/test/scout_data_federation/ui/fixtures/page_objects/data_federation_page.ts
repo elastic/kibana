@@ -24,6 +24,9 @@ export class DataFederationPage {
   readonly createDataSourceFlyoutS3SecretKey;
   readonly createDataSourceFlyoutSubmit;
   readonly createDataSourceFlyoutSaveError;
+  readonly createDataSourceFlyoutAuthentication;
+  readonly createDataSourceFlyoutTestConnection;
+  readonly createDataSourceFlyoutTestConnectionUntestable;
   readonly editDataSourceFlyout;
 
   readonly createDatasetWizard;
@@ -62,6 +65,15 @@ export class DataFederationPage {
     );
     this.createDataSourceFlyoutSubmit = page.testSubj.locator('createDataSourceFlyoutSubmit');
     this.createDataSourceFlyoutSaveError = page.testSubj.locator('createDataSourceFlyoutSaveError');
+    this.createDataSourceFlyoutAuthentication = page.components.superSelect(
+      'createDataSourceFlyoutAuthentication'
+    );
+    this.createDataSourceFlyoutTestConnection = page.testSubj.locator(
+      'createDataSourceFlyoutTestConnection'
+    );
+    this.createDataSourceFlyoutTestConnectionUntestable = page.testSubj.locator(
+      'createDataSourceFlyoutTestConnectionUntestable'
+    );
     this.editDataSourceFlyout = page.testSubj.locator('editDataSourceFlyout');
 
     this.createDatasetWizard = page.testSubj.locator('createDatasetWizard');

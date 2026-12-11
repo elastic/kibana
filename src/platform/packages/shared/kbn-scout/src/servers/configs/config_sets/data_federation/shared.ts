@@ -10,15 +10,26 @@
 import type { ScoutServerConfig } from '../../../../types';
 
 /**
+ * Elasticsearch feature flag (a JVM system property) that exposes `POST /_query/data_source/_test`.
+ * Snapshot builds turn it on by default, release builds (like serverless) turn it off.
+ */
+export const DATA_SOURCE_TEST_CONNECTION_FEATURE_FLAG =
+  'es.esql_data_source_test_connection_feature_flag_enabled';
+
+/**
  * Layers data federation settings over a serverless base config. Serverless ES already ships cluster
  * state encryption secrets, but as a release build it keeps ES|QL federation (data source and dataset
- * APIs) off unless explicitly enabled.
+ * APIs) and the data source connection test API off unless explicitly enabled.
  */
 export const withServerlessDataFederation = (baseConfig: ScoutServerConfig): ScoutServerConfig => ({
   ...baseConfig,
   esTestCluster: {
     ...baseConfig.esTestCluster,
-    serverArgs: [...baseConfig.esTestCluster.serverArgs, 'esql.federation.enabled=true'],
+    serverArgs: [
+      ...baseConfig.esTestCluster.serverArgs,
+      'esql.federation.enabled=true',
+      `${DATA_SOURCE_TEST_CONNECTION_FEATURE_FLAG}=true`,
+    ],
   },
   kbnTestServer: {
     ...baseConfig.kbnTestServer,
