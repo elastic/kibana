@@ -607,7 +607,8 @@ export const updateVendorApi = async ({
             projectSpec(
               raw[name],
               used.flatMap((call) => (isNamedCall(call) ? [] : [call])),
-              overlayRefs
+              overlayRefs,
+              recording.expanded[name]
             )
           );
     const unchanged = (await read(file)) === files[file];

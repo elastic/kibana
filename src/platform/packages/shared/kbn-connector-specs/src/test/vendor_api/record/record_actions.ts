@@ -143,6 +143,8 @@ export interface ActionsRecording {
   readonly namedTypes: Record<string, string[]>;
   /** Per source, the root fields GraphQL requests' documents mention, likewise. */
   readonly namedRootFields: Record<string, string[]>;
+  /** Per source, the properties requests named in an OData `$expand`, which its snapshot keeps. */
+  readonly expanded: Record<string, string[]>;
   readonly findings: RecordingFinding[];
   /**
    * With `invalidSchemas: 'skip'`: the operations the mock left out, as their schemas are broken,
@@ -205,6 +207,20 @@ const isNamedOperation = (
   'name' in matched &&
   (source === undefined || source === matched.source) &&
   name === matched.name;
+
+// The properties an OData `$expand` query parameter names, as `alerts`, `a,b`, `a/b`, or
+// `a($select=id;$expand=b)`, where options other than a nested `$expand` are left out.
+const expandedNamesOf = (request: RequestInfo | URL): string[] => {
+  const url =
+    request instanceof URL ? request : new URL(typeof request === 'string' ? request : request.url);
+  const expand = url.searchParams.get('$expand') ?? '';
+  return (
+    expand
+      .replace(/\$(?!expand=)\w+=[^;)]*/g, '')
+      .match(/\$?[A-Za-z_][\w.]*/g)
+      ?.filter((name) => !name.startsWith('$')) ?? []
+  );
+};
 
 // GraphQL and MCP go over POST whatever they do, so a call counts as read-only by what it called:
 // a query or a tool annotated as read-only. Messages such as MCP's `initialize` call nothing.
@@ -317,6 +333,7 @@ export const recordActions = async ({
   const unmatched: ActionsRecording['unmatched'] = {};
   const namedTypes = new Map<string, Set<string>>();
   const namedRootFields = new Map<string, Set<string>>();
+  const expanded = new Map<string, Set<string>>();
   const addNamed = (names: Map<string, Set<string>>, source: string, items: readonly string[]) => {
     if (items.length > 0) {
       names.set(source, new Set([...(names.get(source) ?? []), ...items]));
@@ -349,6 +366,13 @@ export const recordActions = async ({
         const contextFor = (tracked: boolean) =>
           createContractContext({
             ...contextOptions,
+            onCall: (call, request) => {
+              contextOptions.onCall?.(call, request);
+              const source = call.matched?.source;
+              if (source !== undefined && !call.token) {
+                addNamed(expanded, source, expandedNamesOf(request));
+              }
+            },
             checkScopes,
             connector,
             authType: id,
@@ -533,6 +557,7 @@ export const recordActions = async ({
     invalidOperations: [...invalidOperations.values()],
     namedTypes: toSortedRecord(namedTypes),
     namedRootFields: toSortedRecord(namedRootFields),
+    expanded: toSortedRecord(expanded),
     ...(trackFields
       ? {
           fieldUse: Object.fromEntries(
@@ -552,9 +577,7 @@ export const recordActions = async ({
                     ...(use.occurrences.size > 0
                       ? { occurrences: sortedList(use.occurrences) }
                       : {}),
-                    ...(use.conditions.size > 0
-                      ? { conditions: sortedList(use.conditions) }
-                      : {}),
+                    ...(use.conditions.size > 0 ? { conditions: sortedList(use.conditions) } : {}),
                   },
                 ])
               ),
