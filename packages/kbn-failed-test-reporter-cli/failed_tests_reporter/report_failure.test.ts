@@ -172,6 +172,55 @@ describe('redactSensitiveGithubFailureText()', () => {
     expect(out).toBe('{"authorization":"<redacted>"}');
     expect(out).not.toContain('fake-password');
   });
+
+  it('redacts the username and password embedded in a URL', () => {
+    expect(
+      redactSensitiveGithubFailureText(
+        'request to https://fake-user:fake-password@example.com:9200/_search failed'
+      )
+    ).toBe('request to https://<redacted>@example.com:9200/_search failed');
+  });
+
+  it('redacts URL credentials on a host that is itself redacted', () => {
+    const out = redactSensitiveGithubFailureText(
+      'Request cannot be constructed from a URL that includes credentials: https://fake-user:fake-password@fixture-depl-abc123.kb.eu-west-1.aws.qa.elastic.cloud/api/status'
+    );
+
+    expect(out).toBe(
+      'Request cannot be constructed from a URL that includes credentials: https://<redacted>@<redacted>.qa.elastic.cloud'
+    );
+  });
+
+  it('redacts URL credentials that are a lone token or contain an @', () => {
+    expect(redactSensitiveGithubFailureText('clone https://fake-token@example.com/repo.git')).toBe(
+      'clone https://<redacted>@example.com/repo.git'
+    );
+    expect(redactSensitiveGithubFailureText('http://fake-user:fake@pass@localhost:5620/')).toBe(
+      'http://<redacted>@localhost:5620/'
+    );
+  });
+
+  it('redacts URL credentials whatever the scheme', () => {
+    expect(
+      redactSensitiveGithubFailureText('postgres://fake-user:fake-password@db.internal:5432/app')
+    ).toBe('postgres://<redacted>@db.internal:5432/app');
+  });
+
+  it('leaves a URL without credentials alone, even when an @ follows the host', () => {
+    const inPath = 'GET https://example.com/users/@me?contact=someone@example.com';
+    const inJson = '{"url":"https://example.com","contact":"someone@example.com"}';
+
+    expect(redactSensitiveGithubFailureText(inPath)).toBe(inPath);
+    expect(redactSensitiveGithubFailureText(inJson)).toBe(inJson);
+  });
+
+  it('gives the same result when URL credentials are redacted a second time', () => {
+    const once = redactSensitiveGithubFailureText(
+      'https://fake-user:fake-password@example.com/api'
+    );
+
+    expect(redactSensitiveGithubFailureText(once)).toBe(once);
+  });
 });
 
 describe('createFailureIssue()', () => {
