@@ -17,19 +17,14 @@ import type {
   LeaderboardUnrankedReason,
 } from '../schemas/leaderboard/get_leaderboard_route.gen';
 import { resolveDirection } from './pairing';
+import {
+  prepareObservations,
+  type LeaderboardObservation,
+  type PreparedObservations,
+  type ScoredObservation,
+} from './completion';
 
-/** One model's valid repetition scores for one example and evaluator in one run. */
-export interface LeaderboardObservation {
-  suiteId: string;
-  datasetId: string;
-  exampleId: string;
-  evaluatorName: string;
-  modelId: string;
-  executionId: string;
-  timestamp: number;
-  meanScore: number;
-  scoreCount: number;
-}
+export type { LeaderboardObservation } from './completion';
 
 export interface LeaderboardSliceMetadata {
   datasetName?: string;
@@ -132,10 +127,10 @@ const interval = (values: number[]): [number, number] | undefined => {
  * equally whatever its repetition count. How often an example ran never changes its weight.
  */
 const reducePerExample = (
-  observations: LeaderboardObservation[],
+  observations: ScoredObservation[],
   latestRunsPerExample: number | undefined
 ): Slice[] => {
-  const runsByCell = new Map<string, LeaderboardObservation[]>();
+  const runsByCell = new Map<string, ScoredObservation[]>();
   for (const observation of observations) {
     const { suiteId, datasetId, evaluatorName, exampleId, modelId } = observation;
     const key = [suiteId, datasetId, evaluatorName, exampleId, modelId].join('\0');
@@ -523,6 +518,14 @@ const evaluatorScores = (
     };
   });
 
+const completionFields = (
+  { byModel, byDataset }: PreparedObservations,
+  modelId: string
+): Pick<LeaderboardModel, 'completion' | 'datasetCompletion'> => ({
+  completion: byModel.get(modelId) ?? null,
+  datasetCompletion: [...(byDataset.get(modelId)?.values() ?? [])],
+});
+
 const compareModels = (a: LeaderboardModel, b: LeaderboardModel): number => {
   if (a.status !== b.status) {
     return a.status === 'ranked' ? -1 : 1;
@@ -542,10 +545,20 @@ const compareModels = (a: LeaderboardModel, b: LeaderboardModel): number => {
  * rest are listed as provisional with only their own slice means.
  */
 export const buildLeaderboard = (
-  observations: LeaderboardObservation[],
+  rawObservations: LeaderboardObservation[],
   metadata: Map<string, LeaderboardSliceMetadata>,
   options: LeaderboardOptions
 ): LeaderboardResult => {
+  const completion = prepareObservations(rawObservations);
+  const { observations } = completion;
+  const datasetNames = new Map<string, string>();
+  for (const [sliceId, { datasetName }] of metadata) {
+    const [suiteId, datasetId] = sliceId.split('|');
+    if (datasetName) {
+      datasetNames.set(`${suiteId}|${datasetId}`, datasetName);
+    }
+  }
+
   const slices = reducePerExample(observations, options.latestRunsPerExample);
   const sliceInfos = slices.map(({ sliceId, suiteId, datasetId, evaluatorName, bounded }) => {
     const sliceMetadata = metadata.get(sliceId);
@@ -554,7 +567,8 @@ export const buildLeaderboard = (
       sliceId,
       suiteId,
       datasetId,
-      datasetName: sliceMetadata?.datasetName ?? datasetId,
+      datasetName:
+        sliceMetadata?.datasetName ?? datasetNames.get(`${suiteId}|${datasetId}`) ?? datasetId,
       evaluatorName,
       direction,
       unrankedReason: getUnrankedReason(direction, bounded),
@@ -611,7 +625,7 @@ export const buildLeaderboard = (
     ? bootstrap(rankedSlices, modelCount, options.bootstrapSamples, options.seed ?? DEFAULT_SEED)
     : undefined;
   const tiers = overall && resampled ? assignTiers(overall, resampled.scores) : undefined;
-  const runSummaries = summarizeRuns(observations);
+  const runSummaries = summarizeRuns(rawObservations);
   const suiteIds = [...new Set(slices.map(({ suiteId }) => suiteId))].sort();
   const evaluatorGroups = groupEvaluators(slicesOut);
 
@@ -656,6 +670,7 @@ export const buildLeaderboard = (
       }),
       sliceMeans: modelSliceMeans,
       evaluatorScores: evaluatorScores(evaluatorGroups, modelSliceMeans),
+      ...completionFields(completion, modelId),
     };
   });
 

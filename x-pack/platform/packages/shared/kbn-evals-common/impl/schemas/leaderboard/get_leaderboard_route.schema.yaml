@@ -238,6 +238,23 @@ components:
         - mean
         - examples
 
+    LeaderboardDatasetCompletion:
+      type: object
+      properties:
+        suiteId:
+          type: string
+        datasetId:
+          type: string
+        completed:
+          type: integer
+        total:
+          type: integer
+      required:
+        - suiteId
+        - datasetId
+        - completed
+        - total
+
     LeaderboardDataset:
       type: object
       properties:
@@ -370,7 +387,31 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LeaderboardEvaluatorScore'
+        completion:
+          type: object
+          nullable: true
+          description: >-
+            Runs (one per example and repetition) that completed, over the suites
+            that record failures; null when none of the selected suites does. A run
+            failed when its `execution_success` score is 0, or, for suites without
+            that evaluator, when no evaluator could score it. Failed runs are left
+            out of every quality evaluator.
+          properties:
+            completed:
+              type: integer
+            total:
+              type: integer
+          required:
+            - completed
+            - total
+        datasetCompletion:
+          type: array
+          description: Completed and total runs per dataset, for the suites that record failures.
+          items:
+            $ref: '#/components/schemas/LeaderboardDatasetCompletion'
       required:
+        - completion
+        - datasetCompletion
         - modelId
         - status
         - tier

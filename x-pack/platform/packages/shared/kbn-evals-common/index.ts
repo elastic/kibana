@@ -66,6 +66,7 @@ export {
   buildLeaderboard,
   buildLeaderboardSliceId,
   DEFAULT_LEADERBOARD_BOOTSTRAP_SAMPLES,
+  LEADERBOARD_COMPLETION_EVALUATOR,
 } from './impl/statistics';
 export type {
   LeaderboardObservation,

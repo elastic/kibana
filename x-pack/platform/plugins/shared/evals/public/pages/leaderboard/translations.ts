@@ -349,6 +349,31 @@ export const getModelDetailsTooltip = (partialRuns: number) =>
     values: { partialRuns },
   });
 
+export const COLUMN_COMPLETED = i18n.translate('xpack.evals.leaderboard.columns.completed', {
+  defaultMessage: 'Completed',
+});
+
+export const COLUMN_COMPLETED_TOOLTIP = i18n.translate(
+  'xpack.evals.leaderboard.columns.completedTooltip',
+  {
+    defaultMessage:
+      'Runs that finished, out of all runs (one per example and repetition). A run failed when execution_success is 0, or when no evaluator could score it. Failed runs are left out of every quality column, and the completion rate counts once in Overall.',
+  }
+);
+
+export const getCompletionValue = (completed: number, total: number, rate: string) =>
+  i18n.translate('xpack.evals.leaderboard.completionValue', {
+    defaultMessage: '{completed}/{total} · {rate}',
+    values: { completed, total, rate },
+  });
+
+export const getLowCompletionTooltip = (completed: number) =>
+  i18n.translate('xpack.evals.leaderboard.lowCompletionTooltip', {
+    defaultMessage:
+      'Fewer than half of the runs completed, so the quality columns rest on only {completed} completed {completed, plural, one {run} other {runs}}.',
+    values: { completed },
+  });
+
 export const COLUMN_OVERALL = i18n.translate('xpack.evals.leaderboard.columns.overall', {
   defaultMessage: 'Overall',
 });

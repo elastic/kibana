@@ -122,7 +122,7 @@ export const buildLeaderboardFilterQuery = ({
   return { bool: { filter } };
 };
 
-/** One bucket per (suite, model, dataset, evaluator, example, run), averaging its repetitions. */
+/** One bucket per (suite, model, dataset, evaluator, example, run, repetition). */
 export const buildLeaderboardObservationsAggregation = (
   afterKey?: CompositeAfterKey
 ): Record<string, AggregationsAggregationContainer> => ({
@@ -136,6 +136,7 @@ export const buildLeaderboardObservationsAggregation = (
         { evaluator_name: { terms: { field: 'evaluator.name' } } },
         { example_id: { terms: { field: 'example.id' } } },
         { execution_id: { terms: { field: 'metadata.execution_id' } } },
+        { repetition_index: { terms: { field: 'task.repetition_index', missing_bucket: true } } },
       ],
       ...(afterKey && { after: afterKey }),
     },
@@ -222,26 +223,22 @@ export const parseLeaderboardObservations = (
   bucketCount: number;
 } => {
   const { buckets, afterKey } = readComposite<ObservationBucketAggs>(aggregations, 'observations');
-  const observations = buckets.flatMap((bucket): LeaderboardObservation[] => {
+  // Buckets without a score are kept: a run whose evaluators could score nothing has failed.
+  const observations = buckets.map((bucket): LeaderboardObservation => {
     const { key } = bucket;
-    const meanScore = bucket.avg_score?.value;
     const scoreCount = bucket.score_count?.value ?? 0;
-    if (meanScore === null || meanScore === undefined || scoreCount === 0) {
-      return [];
-    }
-    return [
-      {
-        suiteId: keyString(key, 'suite_id'),
-        modelId: keyString(key, 'model_id'),
-        datasetId: keyString(key, 'dataset_id'),
-        evaluatorName: keyString(key, 'evaluator_name'),
-        exampleId: keyString(key, 'example_id'),
-        executionId: keyString(key, 'execution_id'),
-        timestamp: bucket.latest?.value ?? 0,
-        meanScore,
-        scoreCount,
-      },
-    ];
+    return {
+      suiteId: keyString(key, 'suite_id'),
+      modelId: keyString(key, 'model_id'),
+      datasetId: keyString(key, 'dataset_id'),
+      evaluatorName: keyString(key, 'evaluator_name'),
+      exampleId: keyString(key, 'example_id'),
+      executionId: keyString(key, 'execution_id'),
+      repetitionIndex: Number(key.repetition_index ?? 0),
+      timestamp: bucket.latest?.value ?? 0,
+      meanScore: scoreCount > 0 ? (bucket.avg_score?.value ?? null) : null,
+      scoreCount,
+    };
   });
   return { observations, afterKey, bucketCount: buckets.length };
 };

@@ -30,6 +30,8 @@ import {
   formatPercent,
   formatScorecardValue,
   getCellIntensity,
+  getCompletion,
+  LOW_COMPLETION_RATE,
   type ScorecardColumn,
   type ScorecardSection,
   type ScorecardView,
@@ -114,6 +116,33 @@ const TierBadge: React.FC<{ model: LeaderboardModel }> = ({ model }) => {
   );
 };
 
+const CompletionCell: React.FC<{ completion: { completed: number; total: number } | null }> = ({
+  completion,
+}) => {
+  if (!completion || completion.total === 0) {
+    return <span>—</span>;
+  }
+  const { completed, total } = completion;
+  const rate = completed / total;
+  return (
+    <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+      {rate < LOW_COMPLETION_RATE && (
+        <EuiFlexItem grow={false}>
+          <EuiIconTip
+            type="warning"
+            color="warning"
+            size="s"
+            content={i18n.getLowCompletionTooltip(completed)}
+          />
+        </EuiFlexItem>
+      )}
+      <EuiFlexItem grow={false} css={{ whiteSpace: 'nowrap' }}>
+        {i18n.getCompletionValue(completed, total, formatPercent(rate))}
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+};
+
 const ScoreCell: React.FC<{
   column: ScorecardColumn;
   models: LeaderboardModel[];
@@ -169,6 +198,7 @@ const ScoreTable: React.FC<{
   section: ScorecardSection;
   isLoading: boolean;
 }> = ({ models, section, isLoading }) => {
+  const showCompletion = models.some((model) => getCompletion(model, section.datasetId) !== null);
   const fixedColumns = useMemo(
     (): Array<EuiBasicTableColumn<LeaderboardModel>> => [
       {
@@ -203,6 +233,26 @@ const ScoreTable: React.FC<{
           </FixedHeight>
         ),
       },
+      ...(showCompletion
+        ? [
+            {
+              name: (
+                <FixedHeight height={HEADER_HEIGHT} alignEnd>
+                  <HeaderWithTip
+                    label={i18n.COLUMN_COMPLETED}
+                    tip={i18n.COLUMN_COMPLETED_TOOLTIP}
+                  />
+                </FixedHeight>
+              ),
+              align: 'right' as const,
+              render: (model: LeaderboardModel) => (
+                <FixedHeight height={ROW_HEIGHT} alignEnd>
+                  <CompletionCell completion={getCompletion(model, section.datasetId)} />
+                </FixedHeight>
+              ),
+            },
+          ]
+        : []),
       {
         name: (
           <FixedHeight height={HEADER_HEIGHT} alignEnd>
@@ -217,7 +267,7 @@ const ScoreTable: React.FC<{
         ),
       },
     ],
-    []
+    [showCompletion, section.datasetId]
   );
 
   const scoreColumns = useMemo(

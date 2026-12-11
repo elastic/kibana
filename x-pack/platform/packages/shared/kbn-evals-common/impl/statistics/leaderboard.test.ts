@@ -181,6 +181,79 @@ describe('buildLeaderboard', () => {
     ]);
   });
 
+  describe('failed runs', () => {
+    const ids = examples(3);
+    const executionSuccess = (modelId: string, failed: string[]) =>
+      observe({
+        modelId,
+        evaluatorName: 'execution_success',
+        exampleIds: ids,
+        score: (id) => (failed.includes(id) ? 0 : 1),
+      });
+
+    it('leaves failed runs out of quality scores and counts completion once', () => {
+      const observations = [
+        ...executionSuccess('a', ['ex-2']),
+        ...observe({
+          modelId: 'a',
+          evaluatorName: 'goal_pass',
+          exampleIds: ids,
+          score: (id) => (id === 'ex-2' ? 0 : 0.8),
+        }),
+        ...executionSuccess('b', []),
+        ...observe({ modelId: 'b', evaluatorName: 'goal_pass', exampleIds: ids, score: 0.6 }),
+      ];
+
+      const { models, evaluators } = buildLeaderboard(observations, new Map(), OPTIONS);
+
+      expect(evaluators.map(({ evaluatorName, ranked }) => [evaluatorName, ranked])).toEqual([
+        ['Completed runs', true],
+        ['goal_pass', true],
+      ]);
+      expect(byId(models, 'a')).toMatchObject({
+        completion: { completed: 2, total: 3 },
+        datasetCompletion: [{ suiteId: 'suite-a', datasetId: 'dataset-1', completed: 2, total: 3 }],
+      });
+      // The failed run's 0 is not averaged into goal_pass.
+      const goalPass = byId(models, 'a').evaluatorScores.find(
+        ({ evaluatorName }) => evaluatorName === 'goal_pass'
+      );
+      expect(goalPass?.mean).toBeCloseTo(0.8);
+      expect(byId(models, 'b').completion).toEqual({ completed: 3, total: 3 });
+    });
+
+    it('treats a run no evaluator could score as failed when the suite has no execution_success', () => {
+      const observations = [
+        ...observe({ modelId: 'a', exampleIds: ids, score: 0.7 }),
+        ...observe({ modelId: 'b', exampleIds: ids.slice(0, 2), score: 0.9 }),
+        {
+          ...observe({ modelId: 'b', exampleIds: ['ex-2'], score: 0 })[0],
+          meanScore: null,
+          scoreCount: 0,
+        },
+      ];
+
+      const { models } = buildLeaderboard(observations, new Map(), OPTIONS);
+
+      expect(byId(models, 'b').completion).toEqual({ completed: 2, total: 3 });
+      expect(byId(models, 'a').completion).toEqual({ completed: 3, total: 3 });
+    });
+
+    it('reports no completion for suites that record no failures', () => {
+      const { models, evaluators } = buildLeaderboard(
+        [
+          ...observe({ modelId: 'a', exampleIds: ids, score: 0.7 }),
+          ...observe({ modelId: 'b', exampleIds: ids, score: 0.5 }),
+        ],
+        new Map(),
+        OPTIONS
+      );
+
+      expect(models[0].completion).toBeNull();
+      expect(evaluators.map(({ evaluatorName }) => evaluatorName)).toEqual(['correctness']);
+    });
+  });
+
   it('ranks on the examples every ranked model ran and lists low coverage as provisional', () => {
     const ids = examples(10);
     const observations = [

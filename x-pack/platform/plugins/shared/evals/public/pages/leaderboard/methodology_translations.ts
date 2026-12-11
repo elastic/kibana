@@ -112,6 +112,11 @@ export const FAIR_COVERAGE = i18n.translate('xpack.evals.leaderboard.methodology
     'Models that ran less of the test set than the minimum coverage (80% by default) are marked Not enough data instead of being ranked.',
 });
 
+export const FAIR_FAILED = i18n.translate('xpack.evals.leaderboard.methodology.fairFailed', {
+  defaultMessage:
+    'A run that failed (execution_success is 0, or no evaluator could score it) has no answer to judge, so it is left out of every quality column instead of counting as a score of 0. The Completed column shows how many runs finished, and that completion rate counts once in Overall, so a model that fails often is still ranked lower for it.',
+});
+
 export const FAIR_WEIGHTS = i18n.translate('xpack.evals.leaderboard.methodology.fairWeights', {
   defaultMessage:
     'Every evaluator, dataset and suite counts the same, however many examples it has, so one large dataset does not decide the ranking.',
