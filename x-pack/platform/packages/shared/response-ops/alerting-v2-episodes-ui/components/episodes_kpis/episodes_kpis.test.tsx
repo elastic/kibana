@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { TimeRange } from '@kbn/es-query';
 import type { EpisodesFilterState } from '@kbn/alerting-v2-common-queries';
 import { useEpisodesKpisQuery } from '../../hooks/use_episodes_kpis_query';
@@ -19,6 +20,36 @@ const mockUseEpisodesKpisQuery = jest.mocked(useEpisodesKpisQuery);
 const mockServices = {} as React.ComponentProps<typeof EpisodesKpis>['services'];
 const mockFilterState: EpisodesFilterState = {};
 const mockTimeRange: TimeRange = { from: 'now-24h', to: 'now' };
+const mockRefetch = jest.fn();
+
+const mockKpisData = {
+  alertsCount: 2,
+  firingRules: 2,
+  assignedToMe: 0,
+  unassigned: 2,
+  acknowledged: 0,
+  snoozed: 0,
+};
+
+const mockQueryResult = (
+  overrides: Partial<ReturnType<typeof useEpisodesKpisQuery>> = {}
+): ReturnType<typeof useEpisodesKpisQuery> => ({
+  data: undefined,
+  isLoading: false,
+  isError: false,
+  error: undefined,
+  sourceErrors: [],
+  refetch: mockRefetch,
+  ...overrides,
+});
+
+const mockHttpError = (status: number, message: string) =>
+  Object.assign(new Error(message), { response: { status } });
+
+const renderKpis = () =>
+  render(
+    <EpisodesKpis services={mockServices} filterState={mockFilterState} timeRange={mockTimeRange} />
+  );
 
 describe('EpisodesKpis', () => {
   it('renders loading state with skeleton stats', () => {
@@ -27,6 +58,8 @@ describe('EpisodesKpis', () => {
       isLoading: true,
       isError: false,
       sourceErrors: [],
+      error: undefined,
+      refetch: mockRefetch,
     });
 
     render(
@@ -63,6 +96,8 @@ describe('EpisodesKpis', () => {
       isLoading: false,
       isError: false,
       sourceErrors: [],
+      error: undefined,
+      refetch: mockRefetch,
     });
 
     render(
@@ -81,27 +116,66 @@ describe('EpisodesKpis', () => {
     expect(screen.getByText('2')).toBeInTheDocument();
   });
 
-  it('renders an error message when the query fails', () => {
-    mockUseEpisodesKpisQuery.mockReturnValue({
-      data: undefined,
-      isLoading: false,
-      isError: true,
-      sourceErrors: [],
-    });
-
-    render(
-      <EpisodesKpis
-        services={mockServices}
-        filterState={mockFilterState}
-        timeRange={mockTimeRange}
-      />
+  it('replaces the stats with an error callout when the query fails without data', () => {
+    mockUseEpisodesKpisQuery.mockReturnValue(
+      mockQueryResult({ isError: true, error: new Error('failed') })
     );
 
-    expect(
-      screen.getByText(
-        'An error occurred while fetching the alert statistics. Try refreshing the page.'
-      )
-    ).toBeInTheDocument();
+    renderKpis();
+
+    expect(screen.getByTestId('episodesKpisError')).toHaveTextContent(
+      'Unable to load alert statistics'
+    );
+    expect(screen.queryByTestId('episodesKpisAlertsPanel')).not.toBeInTheDocument();
+  });
+
+  it('shows the error callout above the stats when a source fails', () => {
+    mockUseEpisodesKpisQuery.mockReturnValue(
+      mockQueryResult({
+        data: mockKpisData,
+        sourceErrors: [{ sourceId: 'v1', error: mockHttpError(500, 'classic failed') }],
+      })
+    );
+
+    renderKpis();
+
+    expect(screen.getByTestId('episodesKpisError')).toBeInTheDocument();
+    expect(screen.getByTestId('episodesKpisAlertsPanel')).toBeInTheDocument();
+  });
+
+  it('keeps the previous stats when a refetch fails', () => {
+    mockUseEpisodesKpisQuery.mockReturnValue(
+      mockQueryResult({ data: mockKpisData, isError: true, error: new Error('failed') })
+    );
+
+    renderKpis();
+
+    expect(screen.getByTestId('episodesKpisError')).toBeInTheDocument();
+    expect(screen.getByTestId('episodesKpisAlertsPanel')).toBeInTheDocument();
+  });
+
+  it('does not show the error callout for swallowed source errors', () => {
+    mockUseEpisodesKpisQuery.mockReturnValue(
+      mockQueryResult({
+        data: mockKpisData,
+        sourceErrors: [{ sourceId: 'v1', error: mockHttpError(403, 'Forbidden') }],
+      })
+    );
+
+    renderKpis();
+
+    expect(screen.queryByTestId('episodesKpisError')).not.toBeInTheDocument();
+  });
+
+  it('refetches when clicking retry', async () => {
+    mockUseEpisodesKpisQuery.mockReturnValue(
+      mockQueryResult({ isError: true, error: new Error('failed') })
+    );
+
+    renderKpis();
+    await userEvent.click(screen.getByTestId('episodesKpisError-retry'));
+
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
   });
 
   it('passes filterState and timeRange to the hook', () => {
@@ -110,6 +184,8 @@ describe('EpisodesKpis', () => {
       isLoading: false,
       isError: false,
       sourceErrors: [],
+      error: undefined,
+      refetch: mockRefetch,
     });
 
     const specificTimeRange: TimeRange = { from: 'now-7d', to: 'now' };

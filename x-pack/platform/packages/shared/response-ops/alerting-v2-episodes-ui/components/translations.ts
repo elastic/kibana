@@ -104,9 +104,14 @@ export const EPISODES_HISTOGRAM_QUERY_ERROR = i18n.translate(
   { defaultMessage: 'Failed to load histogram data.' }
 );
 
-export const EPISODES_HISTOGRAM_RETRY = i18n.translate(
-  'xpack.alertingV2EpisodesUi.episodesHistogram.retry',
+export const EPISODES_FETCH_ERROR_RETRY = i18n.translate(
+  'xpack.alertingV2EpisodesUi.fetchError.retry',
   { defaultMessage: 'Retry' }
+);
+
+export const EPISODES_LIST_FETCH_ERROR = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodesList.fetchError',
+  { defaultMessage: 'Unable to load alerts' }
 );
 
 /** --- Episodes KPIs --- */
@@ -156,10 +161,6 @@ export const EPISODES_KPIS_ERROR_TITLE = i18n.translate(
     defaultMessage: 'Unable to load alert statistics',
   }
 );
-
-export const EPISODES_KPIS_ERROR = i18n.translate('xpack.alertingV2EpisodesUi.episodesKpis.error', {
-  defaultMessage: 'An error occurred while fetching the alert statistics. Try refreshing the page.',
-});
 
 /** --- Classic alert details flyout --- */
 export const CLASSIC_ALERT_DETAILS_CLOSE = i18n.translate(

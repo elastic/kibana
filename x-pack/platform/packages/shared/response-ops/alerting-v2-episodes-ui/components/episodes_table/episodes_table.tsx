@@ -88,6 +88,8 @@ import { useEpisodesBulkActions } from '../../hooks/use_episodes_bulk_actions';
 import { useAlertHost, type CachedRule } from '../../context/alert_host_context';
 import { resolveTableHeight, TABLE_ROW_LINE_HEIGHT_PX } from '../../utils/resolve_table_height';
 import { useFetchAlertingEpisodesQuery } from '../../hooks/use_fetch_alerting_episodes_query';
+import { hasFetchError } from '../../utils/should_swallow_fetch_error';
+import { EpisodesFetchErrorCallOut } from '../episodes_fetch_error_callout';
 import { useInvalidateEpisodeQueries } from '../../hooks/use_invalidate_episode_queries';
 import { alertEpisodeToDataTableRecord } from '../../utils/alert_episode_to_data_table_record';
 import { dataTableRecordToEpisode } from '../../utils/data_table_record_to_episode';
@@ -115,6 +117,7 @@ import {
   EPISODES_LIST_COLUMN_SUPPRESSED,
   EPISODES_LIST_COLUMN_RULE_TAGS,
   EPISODES_LIST_COLUMN_SOURCE,
+  EPISODES_LIST_FETCH_ERROR,
   EPISODES_LIST_ITEM_COUNT,
   EPISODES_LIST_ITEM_COUNT_CAPPED,
   EPISODES_LIST_ITEM_COUNT_CAPPED_TOOLTIP,
@@ -370,6 +373,9 @@ export const EpisodesTable = ({
     data: episodesData,
     dataView,
     isLoading,
+    error: episodesError,
+    sourceErrors: episodesSourceErrors,
+    refetch: refetchEpisodes,
   } = useFetchAlertingEpisodesQuery({
     pageSize: fetchSize,
     services,
@@ -711,6 +717,13 @@ export const EpisodesTable = ({
       <EuiScreenReaderOnly>
         <span id={ariaLabelId}>{EPISODES_LIST_TABLE_ARIA_LABEL}</span>
       </EuiScreenReaderOnly>
+      {hasFetchError(episodesError, episodesSourceErrors) && (
+        <EpisodesFetchErrorCallOut
+          title={EPISODES_LIST_FETCH_ERROR}
+          onRetry={refetchEpisodes}
+          data-test-subj="alertingV2EpisodesListFetchError"
+        />
+      )}
       {!dataView ? (
         <EuiLoadingSpinner data-test-subj="alertingV2EpisodesListTable-loading" />
       ) : (

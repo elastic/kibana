@@ -754,26 +754,17 @@ describe('AlertsListPage fetch errors', () => {
     mockHttp.post.mockResolvedValue({ rules: [] });
   });
 
-  it('toasts when classic alerts return 500', async () => {
+  it('shows an inline error instead of a toast when classic alerts return 500', async () => {
     jest
       .mocked(fetchClassicAlertsAsEpisodes)
       .mockRejectedValue(httpError(500, 'classic alerts failed'));
 
     renderPage();
 
-    await waitFor(() => {
-      expect(mockServices.notifications.toasts.addError).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'classic alerts failed' }),
-        expect.objectContaining({
-          title: 'Failed to fetch alerts for Classic Alerting',
-        })
-      );
-    });
-    expect(screen.queryByText('Unable to load some alerts')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('alertingV2EpisodesListFetchError')).not.toBeInTheDocument();
-    expect(
-      screen.queryByText('Failed to fetch alerts for Classic Alerting')
-    ).not.toBeInTheDocument();
+    expect(await screen.findByTestId('alertingV2EpisodesListFetchError')).toHaveTextContent(
+      'Unable to load alerts'
+    );
+    expect(mockServices.notifications.toasts.addError).not.toHaveBeenCalled();
   });
 
   it.each([403, 503])('does not toast when classic alerts return %s', async (status) => {
@@ -794,22 +785,14 @@ describe('AlertsListPage fetch errors', () => {
     expect(screen.queryByText(`classic ${status}`)).not.toBeInTheDocument();
   });
 
-  it('toasts and still shows classic rows when v2 returns 500', async () => {
+  it('shows an inline error and still shows classic rows when v2 returns 500', async () => {
     jest.mocked(fetchAlertingEpisodes).mockRejectedValue(httpError(500, 'v2 episodes failed'));
     jest.mocked(fetchClassicAlertsAsEpisodes).mockResolvedValue(classicEpisodes as any);
 
     renderPage();
 
-    await waitFor(() => {
-      expect(mockServices.notifications.toasts.addError).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'v2 episodes failed' }),
-        expect.objectContaining({
-          title: 'Failed to fetch alerts for Universal Alerting',
-        })
-      );
-    });
-    expect(screen.queryByText('Unable to load some alerts')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('alertingV2EpisodesListFetchError')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('alertingV2EpisodesListFetchError')).toBeInTheDocument();
+    expect(mockServices.notifications.toasts.addError).not.toHaveBeenCalled();
 
     await waitFor(() => {
       const lastCall = mockUnifiedDataTable.mock.calls.at(-1)?.[0];
