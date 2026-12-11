@@ -2,14 +2,14 @@
 
 set -euo pipefail
 
-# Generate KIBANA_TESTING_INFERENCE_ENDPOINTS from OpenRouter (when needed).
+# Generate KIBANA_TESTING_INFERENCE_ENDPOINTS from the LLM Gateway (when needed).
 #
 # This script is sourced by run_suite.sh after the pre-command hook has
 # exported KBN_EVALS_CONFIG_B64 and EVAL_CONNECTOR_ID.
 #
 # When EVAL_MODEL_GROUPS contains only EIS models (eis/...) and the judge
-# connector is also EIS-backed (or unset), OpenRouter connector generation is
-# skipped entirely. This avoids failing eval runs when OpenRouter is
+# connector is also EIS-backed (or unset), LLM Gateway connector generation is
+# skipped entirely. This avoids failing eval runs when the LLM Gateway is
 # unavailable but the eval doesn't need it at all.
 
 if [[ -z "${KBN_EVALS_CONFIG_B64:-}" ]]; then
@@ -19,12 +19,13 @@ fi
 
 KBN_EVALS_CONFIG_JSON="$(printf '%s' "$KBN_EVALS_CONFIG_B64" | base64 -d)"
 
-OPENROUTER_BASE_URL="$(jq -r '.openrouter.baseUrl // empty' <<<"$KBN_EVALS_CONFIG_JSON")"
-OPENROUTER_API_KEY="$(jq -r '.openrouter.apiKey // empty' <<<"$KBN_EVALS_CONFIG_JSON")"
+GATEWAY_BASE_URL="$(jq -r '.llmGateway.baseUrl // empty' <<<"$KBN_EVALS_CONFIG_JSON")"
+# The gateway model ids these evals support, comma-separated.
+LLM_GATEWAY_MODELS="$(jq -r '(.llmGateway.models // []) | join(",")' <<<"$KBN_EVALS_CONFIG_JSON")"
 
-NEED_OPENROUTER_CONNECTORS="true"
+NEED_LLM_GATEWAY_CONNECTORS="true"
 
-# Check 1: If EVAL_MODEL_GROUPS only contains EIS models, OpenRouter is not needed.
+# Check 1: If EVAL_MODEL_GROUPS only contains EIS models, the LLM Gateway is not needed.
 if [[ -n "${EVAL_MODEL_GROUPS:-}" ]]; then
   _all_eis="true"
   IFS=',' read -ra _model_groups <<< "$EVAL_MODEL_GROUPS"
@@ -36,33 +37,45 @@ if [[ -n "${EVAL_MODEL_GROUPS:-}" ]]; then
     fi
   done
   if [[ "$_all_eis" == "true" ]]; then
-    NEED_OPENROUTER_CONNECTORS="false"
+    NEED_LLM_GATEWAY_CONNECTORS="false"
   fi
 fi
 
 # Check 2: Fanout child steps set EVAL_PROJECT to a connector id.
 # If the project is EIS-backed, this step only needs EIS connectors.
 if [[ -n "${EVAL_PROJECT:-}" ]] && [[ "${EVAL_PROJECT}" == eis-* ]]; then
-  NEED_OPENROUTER_CONNECTORS="false"
+  NEED_LLM_GATEWAY_CONNECTORS="false"
 fi
 
-# Override: if the judge connector is OpenRouter-backed, we always need OpenRouter.
-if [[ -n "${EVAL_CONNECTOR_ID:-}" ]] && [[ "${EVAL_CONNECTOR_ID}" == openrouter-* ]]; then
-  NEED_OPENROUTER_CONNECTORS="true"
+# Override: if the judge connector is LLM Gateway-backed, we always need the LLM Gateway.
+if [[ -n "${EVAL_CONNECTOR_ID:-}" ]] && [[ "${EVAL_CONNECTOR_ID}" == llm-gateway-* ]]; then
+  NEED_LLM_GATEWAY_CONNECTORS="true"
 fi
 
-if [[ "$NEED_OPENROUTER_CONNECTORS" == "true" ]]; then
-  echo "--- Generating OpenRouter connectors"
+if [[ "$NEED_LLM_GATEWAY_CONNECTORS" == "true" ]]; then
+  echo "--- Generating LLM Gateway connectors"
 
-  if [[ -z "$OPENROUTER_BASE_URL" || -z "$OPENROUTER_API_KEY" ]]; then
-    echo "ERROR: Missing openrouter.baseUrl or openrouter.apiKey in KBN_EVALS_CONFIG_JSON"
+  if [[ -z "$GATEWAY_BASE_URL" ]]; then
+    echo "ERROR: Missing llmGateway.baseUrl in KBN_EVALS_CONFIG_JSON"
+    exit 1
+  fi
+
+  if [[ -z "$LLM_GATEWAY_MODELS" ]]; then
+    echo "ERROR: Missing llmGateway.models in KBN_EVALS_CONFIG_JSON: the gateway model ids these evals support."
+    exit 1
+  fi
+
+  # The gateway needs a token to list its models. This gets one from the Buildkite identity of the build.
+  source .buildkite/scripts/common/llm_gateway_token.sh
+  if ! export_llm_gateway_token; then
+    echo "ERROR: Could not get an LLM Gateway token, which the gateway needs to list its models."
     exit 1
   fi
 
   KIBANA_TESTING_INFERENCE_ENDPOINTS="$(
-    node x-pack/platform/packages/shared/kbn-evals/scripts/ci/generate_openrouter_connectors.js \
-      --base-url "$OPENROUTER_BASE_URL" \
-      --api-key "$OPENROUTER_API_KEY"
+    node x-pack/platform/packages/shared/kbn-evals/scripts/ci/generate_llm_gateway_connectors.js \
+      --base-url "$GATEWAY_BASE_URL" \
+      --allowed-models "$LLM_GATEWAY_MODELS"
   )"
   export KIBANA_TESTING_INFERENCE_ENDPOINTS
 
@@ -71,7 +84,7 @@ if [[ "$NEED_OPENROUTER_CONNECTORS" == "true" ]]; then
     exit 1
   fi
 
-  if [[ -n "${EVAL_CONNECTOR_ID:-}" ]] && [[ "${EVAL_CONNECTOR_ID}" == openrouter-* ]]; then
+  if [[ -n "${EVAL_CONNECTOR_ID:-}" ]] && [[ "${EVAL_CONNECTOR_ID}" == llm-gateway-* ]]; then
     if ! node -e "const b=process.env.KIBANA_TESTING_INFERENCE_ENDPOINTS||'';const s=Buffer.from(b,'base64').toString('utf8');const o=JSON.parse(s);const id=process.env.EVAL_CONNECTOR_ID;process.exit(Object.prototype.hasOwnProperty.call(o,id)?0:1);" ; then
       echo "ERROR: EVAL_CONNECTOR_ID ($EVAL_CONNECTOR_ID) is not present in generated connectors."
       echo "Sample generated connector ids:"
@@ -80,7 +93,7 @@ if [[ "$NEED_OPENROUTER_CONNECTORS" == "true" ]]; then
     fi
   fi
 else
-  echo "--- Skipping OpenRouter connector generation (only EIS models requested)"
+  echo "--- Skipping LLM Gateway connector generation (only EIS models requested)"
   KIBANA_TESTING_INFERENCE_ENDPOINTS="$(printf '{}' | base64)"
   export KIBANA_TESTING_INFERENCE_ENDPOINTS
 fi

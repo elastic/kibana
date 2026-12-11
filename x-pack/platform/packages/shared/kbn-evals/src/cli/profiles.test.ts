@@ -30,7 +30,7 @@ jest.mock('./utils', () => ({
 const mockedSafeExec = jest.mocked(safeExec);
 
 const VALID_CONFIG = {
-  openrouter: { baseUrl: 'https://openrouter.example', apiKey: 'or-key' },
+  llmGateway: { baseUrl: 'https://llm-gateway.example' },
   evaluationConnectorId: 'judge',
   evaluationsEs: { url: 'https://es.example', apiKey: 'es-key' },
   sandbox: { apiKey: 'sandbox-secret' },
@@ -79,7 +79,7 @@ describe('readVaultConfigFromDevVault', () => {
   const loggedOutput = () => stderr.mock.calls.map(([line]) => String(line)).join('');
 
   it('logs a schema-invalid config without printing its contents', () => {
-    mockedSafeExec.mockReturnValue(encode({ openrouter: { apiKey: 'leaked-secret' } }));
+    mockedSafeExec.mockReturnValue(encode({ evaluationsEs: { apiKey: 'leaked-secret' } }));
 
     expect(readVaultConfigFromDevVault()).toBeUndefined();
     expect(loggedOutput()).toContain('does not match the evals config schema');

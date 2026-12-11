@@ -51,31 +51,30 @@ function parseVaultConfig() {
   }
 }
 
-// CI notify triage uses this OpenRouter model.
-// Model must support OpenAI-style tool calling with `tool_choice` on OpenRouter.
-const TRIAGE_OPENROUTER_MODEL = 'google/gemini-3.7-flash';
+// CI notify triage uses this LLM Gateway model. Use the gateway's own model name (see `els models`),
+// It must support OpenAI-style tool calling with `tool_choice`.
+const TRIAGE_LLM_GATEWAY_MODEL = 'gemini-3.7-flash';
 
 /**
- * Build the CI-notification triage connector from vault/env OpenRouter credentials.
+ * Build the CI-notification triage connector. The base URL comes from `llmGateway.baseUrl` in the
+ * vault config (KBN_EVALS_CONFIG_B64), and the token from LLM_GATEWAY_TOKEN.
  */
-function buildOpenrouterConnectorFromVault() {
+function buildLlmGatewayConnector() {
   const config = parseVaultConfig();
-  const openrouter = config?.openrouter;
+  const llmGateway = config?.llmGateway;
   const baseUrl = (
-    process.env.OPENROUTER_BASE_URL ||
-    (openrouter && typeof openrouter === 'object' && typeof openrouter.baseUrl === 'string'
-      ? openrouter.baseUrl
-      : '')
+    llmGateway && typeof llmGateway === 'object' && typeof llmGateway.baseUrl === 'string'
+      ? llmGateway.baseUrl
+      : ''
   ).replace(/\/+$/, '');
-  const apiKey =
-    process.env.OPENROUTER_API_KEY ||
-    (openrouter && typeof openrouter === 'object' && typeof openrouter.apiKey === 'string'
-      ? openrouter.apiKey
-      : '');
-  if (!baseUrl || !apiKey) {
+  const token = process.env.LLM_GATEWAY_TOKEN || '';
+  if (!baseUrl) {
     throw new Error(
-      'OpenRouter credentials are missing (set OPENROUTER_BASE_URL/OPENROUTER_API_KEY or KBN_EVALS_CONFIG_B64)'
+      'LLM Gateway base URL is missing (set llmGateway.baseUrl in KBN_EVALS_CONFIG_B64)'
     );
+  }
+  if (!token) {
+    throw new Error('LLM Gateway token is missing (set LLM_GATEWAY_TOKEN)');
   }
 
   return {
@@ -83,17 +82,17 @@ function buildOpenrouterConnectorFromVault() {
       provider: 'openai',
       taskType: 'chat_completion',
       providerConfig: {
-        model_id: TRIAGE_OPENROUTER_MODEL,
+        model_id: TRIAGE_LLM_GATEWAY_MODEL,
         url: `${baseUrl}/chat/completions`,
       },
     },
-    secrets: { providerSecrets: { api_key: apiKey } },
+    secrets: { providerSecrets: { api_key: token } },
   };
 }
 
 module.exports = {
   parseMaybeBase64Json,
   parseVaultConfig,
-  TRIAGE_OPENROUTER_MODEL,
-  buildOpenrouterConnectorFromVault,
+  TRIAGE_LLM_GATEWAY_MODEL,
+  buildLlmGatewayConnector,
 };
