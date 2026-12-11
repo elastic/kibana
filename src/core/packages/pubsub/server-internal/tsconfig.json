@@ -15,6 +15,7 @@
     "@kbn/core-elasticsearch-server-utils",
     "@kbn/core-pubsub-server",
     "@kbn/logging",
-    "@kbn/logging-mocks"
+    "@kbn/logging-mocks",
+    "@kbn/std"
   ]
 }

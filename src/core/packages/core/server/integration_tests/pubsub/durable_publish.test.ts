@@ -98,14 +98,14 @@ describe('durable pubsub topics on Elasticsearch', () => {
     expect(mappings[EVENTS_CONCRETE_INDEX].mappings.dynamic).toBe('strict');
   });
 
-  it('restores the alias of an events index that lost it', async () => {
+  it('refuses to start, without restoring it, on an events index that lost its alias', async () => {
     await startPubSub();
     await client.indices.deleteAlias({ index: EVENTS_CONCRETE_INDEX, name: EVENTS_INDEX });
 
-    const { publish } = await startPubSub();
-    await publish('ordersPlugin', ordersTopic, { id: 'order-1', data: { total: 10 } });
-
-    expect(await storedEvents()).toHaveLength(1);
+    await expect(startPubSub()).rejects.toThrow(
+      `Index "${EVENTS_CONCRETE_INDEX}" exists without its alias "${EVENTS_INDEX}"`
+    );
+    expect(await client.indices.existsAlias({ name: EVENTS_INDEX })).toBe(false);
   });
 
   it('rejects publishes, instead of re-creating the index, once the events index is deleted', async () => {

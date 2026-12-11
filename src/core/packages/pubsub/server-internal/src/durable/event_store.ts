@@ -15,7 +15,7 @@ import type {
 } from '@kbn/core-elasticsearch-server';
 import { retryTransientEsErrors } from '@kbn/core-elasticsearch-server-utils';
 import type { Logger } from '@kbn/logging';
-import { toCanonicalJson } from './canonical_json';
+import { stableStringify } from '@kbn/std';
 import {
   EVENT_SCHEMA_VERSION,
   EVENTS_CONCRETE_INDEX,
@@ -61,6 +61,10 @@ const isConflict = (error: Error): boolean => isResponseError(error) && error.st
 const isAlreadyExists = (error: Error): boolean =>
   isResponseError(error) && error.body?.error?.type === 'resource_already_exists_exception';
 
+/** Compares two serialized JSON values, regardless of the order of object keys. */
+const sameData = (serialized: string, other: string): boolean =>
+  stableStringify(JSON.parse(serialized)) === stableStringify(JSON.parse(other));
+
 export const createEventStore = (
   client: ElasticsearchClient,
   logger: Logger,
@@ -83,11 +87,16 @@ export const createEventStore = (
     }
   };
 
-  /** Restores the alias of an index that lost it, e.g. one restored from a snapshot without it. */
-  const ensureAlias = async (): Promise<void> => {
+  /**
+   * Kibana creates the index and its alias together, and restoring the feature state restores both.
+   * An index without its alias was tampered with, so its contents can not be trusted.
+   */
+  const assertAlias = async (): Promise<void> => {
     const exists = await client.indices.existsAlias({ name: EVENTS_INDEX });
     if (!exists) {
-      await client.indices.putAlias({ index: EVENTS_CONCRETE_INDEX, name: EVENTS_INDEX });
+      throw new Error(
+        `Index "${EVENTS_CONCRETE_INDEX}" exists without its alias "${EVENTS_INDEX}". Restore the Kibana feature state from a snapshot, or delete the index.`
+      );
     }
   };
 
@@ -125,13 +134,38 @@ export const createEventStore = (
     if (created) {
       return;
     }
-    await ensureAlias();
+    await assertAlias();
     await assertSingleShard();
     await updateOlderMappings();
   };
 
   const ensureIndex = (): Promise<void> =>
     retryTransientEsErrors(prepareIndex, { logger, operation: `Preparing index ${EVENTS_INDEX}` });
+
+  /**
+   * Called when the document id is taken. The same data is a republish of the stored event, and
+   * resolves with its `acceptedAt`; different data is a reused id, and rejects.
+   */
+  const checkConflict = async (
+    id: string,
+    event: EventToStore
+  ): Promise<{ readonly acceptedAt: string }> => {
+    const { found, _source: stored } = await client.get<EventDocument>(
+      { index: EVENTS_INDEX, id, _source_includes: ['accepted_at', 'data'] },
+      { ignore: [404] }
+    );
+    if (!found || !stored) {
+      throw new Error(
+        `Pubsub event "${event.id}" on topic "${event.topic}" was deleted while it was published again. Retry the publish.`
+      );
+    }
+    if (sameData(stored.data, event.serializedData)) {
+      return { acceptedAt: stored.accepted_at };
+    }
+    throw new Error(
+      `Pubsub event "${event.id}" was already published by "${event.publisher}" on topic "${event.topic}" with different data.`
+    );
+  };
 
   const append = async (event: EventToStore): Promise<{ readonly acceptedAt: string }> => {
     const id = documentId(event);
@@ -157,24 +191,8 @@ export const createEventStore = (
       if (!isConflict(error)) {
         throw error;
       }
+      return checkConflict(id, event);
     }
-
-    const { found, _source: stored } = await client.get<EventDocument>(
-      { index: EVENTS_INDEX, id, _source_includes: ['accepted_at', 'data'] },
-      { ignore: [404] }
-    );
-    if (!found || !stored) {
-      throw new Error(
-        `Pubsub event "${event.id}" on topic "${event.topic}" was deleted while it was published again. Retry the publish.`
-      );
-    }
-    if (toCanonicalJson(stored.data) !== toCanonicalJson(event.serializedData)) {
-      throw new Error(
-        `Pubsub event "${event.id}" was already published by "${event.publisher}" on topic "${event.topic}" with different data.`
-      );
-    }
-
-    return { acceptedAt: stored.accepted_at };
   };
 
   return { ensureIndex, append };

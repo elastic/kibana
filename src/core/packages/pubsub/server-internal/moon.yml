@@ -26,6 +26,7 @@ dependsOn:
   - '@kbn/core-pubsub-server'
   - '@kbn/logging'
   - '@kbn/logging-mocks'
+  - '@kbn/std'
 tags:
   - shared-server
   - package
