@@ -18,12 +18,20 @@ interface YamlStep {
 
 const { steps } = parse(ALERTZERO_RULE_PREVIEW_WORKFLOW.yaml) as { steps: YamlStep[] };
 
-const renderErrorText = (collectStep: string, previewStep: string, logs: unknown[]): string => {
+const renderField = (
+  collectStep: string,
+  previewStep: string,
+  field: string,
+  logs: unknown[]
+): string => {
   const { with: params } = steps.find(({ name }) => name === collectStep) ?? {};
-  return createWorkflowLiquidEngine().parseAndRenderSync(String(params?.error_text), {
+  return createWorkflowLiquidEngine().parseAndRenderSync(String(params?.[field]), {
     steps: { [previewStep]: { output: { logs } } },
   });
 };
+
+const renderErrorText = (collectStep: string, previewStep: string, logs: unknown[]): string =>
+  renderField(collectStep, previewStep, 'error_text', logs);
 
 describe('rule preview workflow', () => {
   // Every simulated run reports the same failure again, so each distinct error is
@@ -48,5 +56,45 @@ describe('rule preview workflow', () => {
       'first failure; Unable to find matching indices; second failure; '
     );
     expect(renderErrorText(collectStep, previewStep, [{ warnings: ['noise'] }])).toBe('');
+  });
+
+  // A skipped cluster or unsearched shards leave the reachable data counted, so the
+  // count is a floor: flagged as partial data, never as an error.
+  it.each([
+    ['collect_errors', 'preview_rule'],
+    ['collect_proposed_errors', 'preview_proposed'],
+  ])('%s reports skipped clusters as partial data, not an error', (collectStep, previewStep) => {
+    const skipped = (alias: string) =>
+      `Cluster "${alias}" is "skipped" and its data is missing from this rule run (indices: "logs-*").`;
+    const logs = [
+      { errors: [], warnings: [skipped('remote_lab'), skipped('remote_eu')] },
+      { errors: [], warnings: [skipped('remote_lab')] },
+    ];
+
+    expect(renderField(collectStep, previewStep, 'partial_data', logs)).toBe('true');
+    expect(renderField(collectStep, previewStep, 'skipped_clusters', logs)).toBe(
+      'remote_lab, remote_eu'
+    );
+    expect(renderErrorText(collectStep, previewStep, logs)).toBe('');
+  });
+
+  it.each([
+    ['collect_errors', 'preview_rule'],
+    ['collect_proposed_errors', 'preview_proposed'],
+  ])('%s reports unsearched shards as partial data with no cluster', (collectStep, previewStep) => {
+    const logs = [
+      {
+        errors: [],
+        warnings: [
+          'The ES|QL event query was only executed on the available shards. The query failed to run successfully on the following shards: x',
+        ],
+      },
+    ];
+
+    expect(renderField(collectStep, previewStep, 'partial_data', logs)).toBe('true');
+    expect(renderField(collectStep, previewStep, 'skipped_clusters', logs)).toBe('');
+    expect(renderField(collectStep, previewStep, 'partial_data', [{ warnings: ['noise'] }])).toBe(
+      'false'
+    );
   });
 });

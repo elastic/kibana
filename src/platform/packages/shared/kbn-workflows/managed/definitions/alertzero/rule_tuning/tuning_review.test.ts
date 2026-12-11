@@ -649,6 +649,49 @@ describe('tuning_review proposal text', () => {
     );
   });
 
+  // A skipped cluster leaves the reachable data counted, so the count is a floor and the
+  // comparison is incomplete; the proposal names the cluster rather than present it as full.
+  it('marks a count that missed data as "at least" and names the skipped cluster', () => {
+    const outcome = (partial: Record<string, unknown>) => ({
+      record_preview_outcome: {
+        output: {
+          current_succeeded: true,
+          current_is_aborted: false,
+          current_alert_count: 5,
+          proposed_succeeded: true,
+          proposed_is_aborted: false,
+          proposed_alert_count: 3,
+          current_error_text: '',
+          proposed_error_text: '',
+          ...partial,
+        },
+      },
+    });
+    const render = (partial: Record<string, unknown>) =>
+      backtest(
+        renderComment(
+          { change_type: 'query', proposed_query: 'b' },
+          { query: 'a' },
+          outcome(partial)
+        )
+      );
+
+    const skipped = render({ current_partial: true, skipped_clusters: 'remote_lab' });
+    expect(skipped).toContain('Alerts with the current rule: at least 5');
+    expect(skipped).toContain('Alerts with the proposed change: 3');
+    expect(skipped).toContain(
+      'Some of the rule\'s data could not be searched (skipped clusters: `remote_lab`), so a count marked "at least" may be higher and the comparison is incomplete.'
+    );
+
+    const shards = render({ proposed_partial: true, skipped_clusters: '' });
+    expect(shards).toContain('Alerts with the proposed change: at least 3');
+    expect(shards).toContain(
+      'Some of the rule\'s data could not be searched, so a count marked "at least" may be higher'
+    );
+
+    expect(render({})).not.toContain('could not be searched');
+  });
+
   it("gives each schedule's own backtest window", () => {
     const comment = renderComment(
       { change_type: 'schedule', proposed_interval: '10m', proposed_from: 'now-11m' },
