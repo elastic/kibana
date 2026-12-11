@@ -170,6 +170,28 @@ describe('useEsqlConversionCheck', () => {
     } as unknown as LensPluginStartDependencies,
   };
 
+  const servicesWithRuntimeField = () => {
+    const runtimeField = { name: 'runtime_host', type: 'string', runtime: true };
+    return {
+      ...hookServices,
+      framePublicAPI: {
+        ...framePublicAPI,
+        dataViews: {
+          indexPatterns: {
+            dv1: {
+              id: 'dv1',
+              title: 'index',
+              name: 'index',
+              fields: [runtimeField],
+              getFieldByName: (name: string) =>
+                name === 'runtime_host' ? runtimeField : undefined,
+            },
+          },
+        },
+      } as unknown as FramePublicAPI,
+    };
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockStoreState = {
@@ -289,25 +311,7 @@ describe('useEsqlConversionCheck', () => {
   it('disables conversion when the panel query references a runtime field', () => {
     generateEsqlQueryMock.mockReturnValue(esqlSuccess);
     mockStoreState.lens.query = { query: 'runtime_host : "web-1"', language: 'kuery' };
-    const runtimeField = { name: 'runtime_host', type: 'string', runtime: true };
-    const services = {
-      ...hookServices,
-      framePublicAPI: {
-        ...framePublicAPI,
-        dataViews: {
-          indexPatterns: {
-            dv1: {
-              id: 'dv1',
-              title: 'index',
-              name: 'index',
-              fields: [runtimeField],
-              getFieldByName: (name: string) =>
-                name === 'runtime_host' ? runtimeField : undefined,
-            },
-          },
-        },
-      } as unknown as FramePublicAPI,
-    };
+    const services = servicesWithRuntimeField();
 
     const { result } = renderHook(() => useEsqlConversionCheck(true, hookParams, services));
 
@@ -335,6 +339,28 @@ describe('useEsqlConversionCheck', () => {
     expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
     expect(result.current.convertToEsqlButtonTooltip).toBe(
       getFailureTooltipText('panel_filters_not_convertible')
+    );
+    expect(convertFormBasedToTextBasedLayer).not.toHaveBeenCalled();
+  });
+
+  it('disables conversion when a panel filter pill uses a runtime field', () => {
+    generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+    mockStoreState.lens.query = { query: '', language: 'kuery' };
+    const attributes = attributesWithFilters([
+      {
+        meta: { index: 'dv1', key: 'runtime_host', type: 'phrase', disabled: false },
+        query: { match_phrase: { runtime_host: 'web-1' } },
+      },
+    ]);
+    const services = servicesWithRuntimeField();
+
+    const { result } = renderHook(() =>
+      useEsqlConversionCheck(true, { ...hookParams, attributes }, services)
+    );
+
+    expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
+    expect(result.current.convertToEsqlButtonTooltip).toBe(
+      getFailureTooltipText('panel_filters_data_view_only_field_not_supported')
     );
     expect(convertFormBasedToTextBasedLayer).not.toHaveBeenCalled();
   });

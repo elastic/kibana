@@ -40,6 +40,23 @@ const customFilter = {
 const withDisabled = (filter: Filter): Filter =>
   ({ ...filter, meta: { ...filter.meta, disabled: true } }) as Filter;
 
+const runtimeField = {
+  name: 'runtime_host',
+  type: 'string',
+  runtime: true,
+} as IndexPatternField;
+
+const scriptedField = {
+  name: 'scripted_host',
+  type: 'string',
+  scripted: true,
+} as IndexPatternField;
+
+const runtimePhraseFilter = {
+  meta: { index: 'logs', key: 'runtime_host', type: 'phrase', disabled: false },
+  query: { match_phrase: { runtime_host: 'web-1' } },
+} as Filter;
+
 describe('injectPanelQueryIntoEsql', () => {
   it('returns the ES|QL unchanged when the panel query is missing', () => {
     expect(
@@ -134,6 +151,83 @@ describe('injectPanelQueryIntoEsql', () => {
     ).toEqual({ success: false, reason: 'filters_not_convertible' });
   });
 
+  it('rejects a phrase filter pill on a runtime field', () => {
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: undefined,
+        filters: [runtimePhraseFilter],
+        indexPattern: createIndexPattern({ fields: [runtimeField] }),
+      })
+    ).toEqual({ success: false, reason: 'filters_data_view_only_field_not_supported' });
+  });
+
+  it('rejects an exists filter pill on a scripted field', () => {
+    const existsFilter = {
+      meta: { index: 'logs', type: 'exists', disabled: false },
+      query: { exists: { field: 'scripted_host' } },
+    } as Filter;
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: undefined,
+        filters: [existsFilter],
+        indexPattern: createIndexPattern({ fields: [scriptedField] }),
+      })
+    ).toEqual({ success: false, reason: 'filters_data_view_only_field_not_supported' });
+  });
+
+  it('rejects a combined filter pill containing a pill on a runtime field', () => {
+    const combinedFilter = {
+      meta: {
+        index: 'logs',
+        type: 'combined',
+        disabled: false,
+        relation: 'AND',
+        params: [
+          {
+            meta: { index: 'logs', key: 'runtime_host', type: 'phrase' },
+            query: { match_phrase: { runtime_host: 'web-1' } },
+          },
+        ],
+      },
+      query: { bool: { filter: [{ match_phrase: { runtime_host: 'web-1' } }] } },
+    } as Filter;
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: undefined,
+        filters: [combinedFilter],
+        indexPattern: createIndexPattern({ fields: [runtimeField] }),
+      })
+    ).toEqual({ success: false, reason: 'filters_data_view_only_field_not_supported' });
+  });
+
+  it('does not block on a disabled filter pill on a runtime field', () => {
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: undefined,
+        filters: [withDisabled(runtimePhraseFilter)],
+        indexPattern: createIndexPattern({ fields: [runtimeField] }),
+      })
+    ).toEqual({ success: true, esql: baseQuery });
+  });
+
+  it('injects a filter pill on a mapped field when the data view has unrelated runtime fields', () => {
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: undefined,
+        filters: [phraseFilter],
+        indexPattern: createIndexPattern({ fields: [runtimeField] }),
+      })
+    ).toEqual({
+      success: true,
+      esql: 'FROM logs-*\n| WHERE `host.name` : "web-1" | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS count = COUNT(*)',
+    });
+  });
+
   it('does not block on disabled filter pills, which are never inlined', () => {
     expect(
       injectPanelQueryIntoEsql({
@@ -167,11 +261,6 @@ describe('injectPanelQueryIntoEsql', () => {
   });
 
   it('rejects a KQL panel query that references a runtime field', () => {
-    const runtimeField = {
-      name: 'runtime_host',
-      type: 'string',
-      runtime: true,
-    } as IndexPatternField;
     expect(
       injectPanelQueryIntoEsql({
         esql: baseQuery,
@@ -182,11 +271,6 @@ describe('injectPanelQueryIntoEsql', () => {
   });
 
   it('rejects a Lucene panel query that references a scripted field', () => {
-    const scriptedField = {
-      name: 'scripted_host',
-      type: 'string',
-      scripted: true,
-    } as IndexPatternField;
     expect(
       injectPanelQueryIntoEsql({
         esql: baseQuery,
