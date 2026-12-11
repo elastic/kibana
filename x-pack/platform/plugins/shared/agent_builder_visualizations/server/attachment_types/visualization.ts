@@ -148,8 +148,7 @@ export const createVisualizationAttachmentType = (): AttachmentTypeDefinition<
 
     getAgentDescription: () => {
       return `A visualization attachment contains a shared visualization payload and a renderer discriminator (lens, vega, custom_content, or embeddable). Vega specs live at visualization.spec; custom content HTML templates live at visualization.template; an embeddable is any other Kibana panel, stored as visualization.type and visualization.config. Time range can be controlled by configuring a time_range property directly on the attachment.data with from and to fields. Rendering it inline displays the visualization as a dynamic, interactive chart component in the conversation UI. Visualization attachments can also be added to dashboard compositions through dashboard panel-ingestion operations.
-Only visualizations backed by ES|QL, and custom content, can be edited. You cannot edit the others (a copy of another panel type such as a map or saved search, or a Lens chart built on a data view): answer questions about them, and before recreating one as an ES|QL chart to apply a change, ask the user to confirm.
-In earlier turns, attachments.read results appear as short summaries because their full content is removed from history. This does not mean you never read the attachment, so do not retract earlier answers about it. Read it again if you need its details.`;
+Only visualizations backed by ES|QL, and custom content, can be edited. You cannot edit the others (a copy of another panel type such as a map or saved search, or a Lens chart built on a data view): answer questions about them, and before recreating one as an ES|QL chart to apply a change, ask the user to confirm.`;
     },
 
     getTools: () => [],
