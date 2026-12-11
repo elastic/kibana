@@ -7,15 +7,16 @@
 
 import type { InboundRateLimitDecision } from '@kbn/inbound-rate-limiter';
 import type { PageTrigger } from '@kbn/workflows';
+import { PAGE_INPUT_REQUIRED_MESSAGE } from '@kbn/workflows/spec/lib/page_inputs';
 import {
-  getPageForm,
+  getPageDefinition,
+  getPageShell,
   isPageRequestVerified,
-  notFoundPage,
-  PAGE_PHISHING_NOTICE,
-  PAGE_SUBMITTED_QUERY,
-  rateLimitedPage,
+  PAGE_NOT_FOUND_HTML,
+  PAGE_RATE_LIMITED_HTML,
+  pageRateLimited,
   submitPage,
-  validatePageSubmission,
+  toPageDefinition,
 } from './page_submission';
 import type { PageSubmissionDeps } from './page_submission';
 import type { ResolveWorkflowPageResult } from '../lib/resolve_workflow_page';
@@ -27,95 +28,205 @@ const trigger = {
   type: 'page',
   id: 'default',
   title: 'Report a bug',
+  description: 'Tell us what broke',
   inputs: {
     type: 'object',
-    properties: { summary: { type: 'string', minLength: 3 }, count: { type: 'number' } },
+    properties: {
+      summary: { type: 'string', minLength: 3 },
+      count: { type: 'number' },
+      kind: { type: 'string', enum: ['ui', 'api'] },
+    },
     required: ['summary'],
   },
+  ui: { summary: { 'ui:widget': 'textarea' } },
 } as unknown as PageTrigger;
 
 const workflow = {
   name: 'Bug intake',
   enabled: true,
-  definition: { triggers: [trigger] },
+  definition: {
+    triggers: [trigger, { type: 'manual' }],
+    steps: [{ name: 'secret-step', type: 'console', with: { message: 'internal' } }],
+  },
+  yaml: 'name: Bug intake',
 } as unknown as WorkflowProperties;
 
-const setup = (overrides: Partial<PageSubmissionDeps> = {}) => {
-  const deps = {
-    arePagesEnabled: jest.fn(async () => true),
-    resolveWorkflowPage: jest.fn(async (): Promise<ResolveWorkflowPageResult> => ({ workflow })),
-    executeWorkflowAsServiceAccount: jest.fn(async () => ({ workflowExecutionId: 'exec-1' })),
-    consumeSubmitBudget: jest.fn((): InboundRateLimitDecision => ({ allowed: true })),
-    ...overrides,
-  };
-  return deps;
-};
+const missingPage = () => ({
+  resolveWorkflowPage: jest.fn(async () => ({ reason: 'secret_mismatch' as const })),
+});
 
-describe('getPageForm', () => {
-  it('renders the form with its title and the phishing notice', async () => {
-    const result = await getPageForm(setup(), request);
+const setup = (overrides: Partial<PageSubmissionDeps> = {}) => ({
+  arePagesEnabled: jest.fn(async () => true),
+  resolveWorkflowPage: jest.fn(async (): Promise<ResolveWorkflowPageResult> => ({ workflow })),
+  executeWorkflowAsServiceAccount: jest.fn(async () => ({ workflowExecutionId: 'exec-1' })),
+  consumeSubmitBudget: jest.fn((): InboundRateLimitDecision => ({ allowed: true })),
+  ...overrides,
+});
 
-    expect(result.statusCode).toBe(200);
-    expect(result.outcome).toBe('served');
-    expect(result.html).toContain('Report a bug');
-    expect(result.html).toContain('<form method="POST"');
-    expect(result.html).toContain(PAGE_PHISHING_NOTICE);
-    // The URL holds the secret, so no request from the page may send it as a referrer.
-    expect(result.html).toContain('<meta name="referrer" content="no-referrer" />');
+describe('getPageShell', () => {
+  it('serves the shell when the secret matches', async () => {
+    await expect(getPageShell(setup(), request)).resolves.toEqual({
+      status: 'shell',
+      outcome: 'served',
+    });
   });
 
-  it('renders the confirmation, not the form, after the redirect from a submit', async () => {
-    const result = await getPageForm(setup(), request, { submitted: true });
-
-    expect(result.statusCode).toBe(200);
-    expect(result.html).toContain('submission was received');
-    expect(result.html).not.toContain('<form');
-  });
-
-  it('returns the 404 page when the page does not resolve', async () => {
-    const result = await getPageForm(
-      setup({ resolveWorkflowPage: jest.fn(async () => ({ reason: 'secret_mismatch' as const })) }),
-      request
+  it('returns the 404 when the page does not resolve', async () => {
+    await expect(getPageShell(setup(missingPage()), request)).resolves.toEqual(
+      expect.objectContaining({ status: 'not_found', outcome: 'not_found' })
     );
-    expect(result).toEqual(expect.objectContaining({ statusCode: 404, outcome: 'not_found' }));
   });
 
-  it('returns the 404 page without a lookup when the kill switch is off', async () => {
+  it('returns the 404 without a lookup when the kill switch is off', async () => {
     const deps = setup({ arePagesEnabled: jest.fn(async () => false) });
 
-    await expect(getPageForm(deps, request)).resolves.toEqual(
-      expect.objectContaining({ statusCode: 404 })
+    await expect(getPageShell(deps, request)).resolves.toEqual(
+      expect.objectContaining({ status: 'not_found', reason: 'pages_disabled' })
     );
     expect(deps.resolveWorkflowPage).not.toHaveBeenCalled();
   });
+});
 
-  it('never spends the submit budget, also for the confirmation', async () => {
+describe('page reads', () => {
+  it('never spend the submit budget', async () => {
     const deps = setup({
       consumeSubmitBudget: jest.fn(() => ({ allowed: false, retryAfterSeconds: 12 })),
     });
 
-    expect((await getPageForm(deps, request)).statusCode).toBe(200);
-    expect((await getPageForm(deps, request, { submitted: true })).statusCode).toBe(200);
+    expect((await getPageShell(deps, request)).status).toBe('shell');
+    expect((await getPageDefinition(deps, request)).status).toBe('definition');
     expect(deps.consumeSubmitBudget).not.toHaveBeenCalled();
   });
 });
 
-describe('submitPage', () => {
-  const body = { summary: 'Login fails', count: '2' };
+describe('getPageDefinition', () => {
+  it('returns only the title, description, inputs, and ui of the page trigger', async () => {
+    const result = await getPageDefinition(setup(), request);
 
-  it('runs the workflow with the values as page.inputs and redirects to the confirmation', async () => {
+    expect(result).toEqual({
+      status: 'definition',
+      outcome: 'served',
+      definition: {
+        title: 'Report a bug',
+        description: 'Tell us what broke',
+        inputs: trigger.inputs,
+        ui: trigger.ui,
+      },
+    });
+    // Never the steps, the YAML, or the other triggers.
+    expect(JSON.stringify(result)).not.toContain('secret-step');
+    expect(JSON.stringify(result)).not.toContain('manual');
+  });
+
+  it('returns the 404 when the page does not resolve', async () => {
+    await expect(getPageDefinition(setup(missingPage()), request)).resolves.toEqual(
+      expect.objectContaining({ status: 'not_found' })
+    );
+  });
+});
+
+describe('toPageDefinition', () => {
+  it('never sends a password default, at any depth', () => {
+    const definition = toPageDefinition({
+      type: 'page',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        properties: {
+          token: { type: 'string', format: 'password', default: 'server-secret' },
+          default: { type: 'string', format: 'password', default: 'named-default' },
+          name: { type: 'string', default: 'Ada' },
+          creds: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { pin: { type: 'string', format: 'password', default: '1234' } },
+            },
+          },
+        },
+      },
+    } as PageTrigger);
+
+    const json = JSON.stringify(definition);
+    expect(json).not.toContain('server-secret');
+    expect(json).not.toContain('named-default');
+    expect(json).not.toContain('1234');
+    expect(definition.inputs?.properties?.name).toEqual({ type: 'string', default: 'Ada' });
+  });
+
+  it('follows a ref for a password default and its required entry', () => {
+    const definition = toPageDefinition({
+      type: 'page',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        $defs: { p: { type: 'string', format: 'password', default: 'kek' } },
+        properties: { pass: { $ref: '#/$defs/p' }, name: { type: 'string' } },
+        required: ['pass', 'name'],
+      },
+    } as unknown as PageTrigger);
+
+    expect(JSON.stringify(definition)).not.toContain('kek');
+    expect(definition.inputs?.required).toEqual(['name']);
+  });
+
+  it('drops a password default that sits next to a ref', () => {
+    const definition = toPageDefinition({
+      type: 'page',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        $defs: { secret: { type: 'string', format: 'password' }, text: { type: 'string' } },
+        properties: {
+          a: { $ref: '#/$defs/secret', default: 'hunter2' },
+          b: { $ref: '#/$defs/text', format: 'password', default: 'hunter3' },
+        },
+      },
+    } as unknown as PageTrigger);
+
+    const json = JSON.stringify(definition);
+    expect(json).not.toContain('hunter2');
+    expect(json).not.toContain('hunter3');
+  });
+
+  it('keeps data in defaults as it is, and makes a defaulted password optional', () => {
+    const schemaDoc = { type: 'string', format: 'password', default: 'data' };
+    const definition = toPageDefinition({
+      type: 'page',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        properties: {
+          doc: { type: 'object', additionalProperties: true, default: schemaDoc },
+          token: { type: 'string', format: 'password', default: 'server-secret' },
+          pin: { type: 'string', format: 'password' },
+        },
+        required: ['token', 'pin'],
+      },
+    } as PageTrigger);
+
+    expect(definition.inputs?.properties?.doc).toHaveProperty('default', schemaDoc);
+    expect(definition.inputs?.required).toEqual(['pin']);
+  });
+
+  it('leaves out the optional keys the trigger does not set', () => {
+    expect(toPageDefinition({ type: 'page', id: 'default', title: 'Only a title' })).toEqual({
+      title: 'Only a title',
+    });
+  });
+});
+
+describe('submitPage', () => {
+  it('runs the workflow with the values as page.inputs', async () => {
     const deps = setup();
 
-    const result = await submitPage(deps, request, body);
+    const result = await submitPage(deps, request, { summary: 'Login fails', count: 2 });
 
-    expect(result).toEqual(
-      expect.objectContaining({
-        statusCode: 303,
-        location: `?${PAGE_SUBMITTED_QUERY}=1`,
-        outcome: 'submitted',
-        executionId: 'exec-1',
-      })
-    );
+    expect(result).toEqual({ status: 'submitted', outcome: 'submitted', executionId: 'exec-1' });
     expect(deps.executeWorkflowAsServiceAccount).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'wf-1', name: 'Bug intake' }),
       {
@@ -128,92 +239,138 @@ describe('submitPage', () => {
     );
   });
 
-  it.each([
-    [
-      'the page does not resolve',
-      body,
-      { resolveWorkflowPage: jest.fn(async () => ({ reason: 'secret_mismatch' as const })) },
-    ],
-    ['the kill switch is off', body, { arePagesEnabled: jest.fn(async () => false) }],
-  ])('returns the 404 page and starts no run when %s', async (_, submitted, overrides) => {
-    const deps = setup(overrides);
+  it('drops the values of unknown fields', async () => {
+    const deps = setup();
 
-    const result = await submitPage(deps, request, submitted);
+    await submitPage(deps, request, { summary: 'Login fails', kind: 'ui', injected: 'x' });
 
-    expect(result).toEqual(expect.objectContaining({ statusCode: 404, outcome: 'not_found' }));
+    expect(deps.executeWorkflowAsServiceAccount).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ page: { inputs: { summary: 'Login fails', kind: 'ui' } } })
+    );
+  });
+
+  it('returns every field issue and starts no run on invalid input', async () => {
+    const deps = setup();
+
+    const result = await submitPage(deps, request, { summary: 'ab', count: 'many' });
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        status: 'invalid',
+        issues: [
+          expect.objectContaining({ path: ['summary'] }),
+          expect.objectContaining({ path: ['count'] }),
+        ],
+      })
+    );
     expect(deps.executeWorkflowAsServiceAccount).not.toHaveBeenCalled();
   });
 
-  it('returns the 404 page with a verified reason when the run fails to start', async () => {
-    const error = new Error('mint failed');
-    const deps = setup({ executeWorkflowAsServiceAccount: jest.fn().mockRejectedValue(error) });
-
-    const result = await submitPage(deps, request, body);
+  it('keeps a field named like an object method', async () => {
+    const result = await submitPage(
+      setup({
+        resolveWorkflowPage: jest.fn(async () => ({
+          workflow: {
+            ...workflow,
+            definition: {
+              triggers: [
+                {
+                  ...trigger,
+                  inputs: {
+                    type: 'object',
+                    properties: { toString: { type: 'string', minLength: 3 } },
+                    required: ['toString'],
+                  },
+                },
+              ],
+            },
+          } as unknown as WorkflowProperties,
+        })),
+      }),
+      request,
+      {}
+    );
 
     expect(result).toEqual(
-      expect.objectContaining({ statusCode: 404, outcome: 'error', reason: 'run_failed', error })
+      expect.objectContaining({
+        issues: [{ path: ['toString'], message: PAGE_INPUT_REQUIRED_MESSAGE }],
+      })
     );
-    expect(isPageRequestVerified(result)).toBe(true);
   });
 
-  it('answers 429 with the retry delay and starts no run when the submit budget is spent', async () => {
+  it.each([
+    ['the page does not resolve', missingPage()],
+    ['the kill switch is off', { arePagesEnabled: jest.fn(async () => false) }],
+  ])('returns the 404 and starts no run when %s', async (_, overrides) => {
+    const deps = setup(overrides);
+
+    const result = await submitPage(deps, request, { summary: 'Login fails' });
+
+    expect(result).toEqual(expect.objectContaining({ status: 'not_found', outcome: 'not_found' }));
+    expect(deps.executeWorkflowAsServiceAccount).not.toHaveBeenCalled();
+  });
+
+  it('returns the 429 with the retry delay and starts no run when the submit budget is spent', async () => {
     const deps = setup({
       consumeSubmitBudget: jest.fn(() => ({ allowed: false, retryAfterSeconds: 5 })),
     });
 
-    const result = await submitPage(deps, request, body);
-
-    expect(result).toEqual(
-      expect.objectContaining({
-        statusCode: 429,
-        outcome: 'rate_limited',
-        reason: 'submit_rate_limited',
-        retryAfterSeconds: 5,
-      })
-    );
-    expect(result.html).toContain('Too many requests');
+    await expect(submitPage(deps, request, { summary: 'Login fails' })).resolves.toEqual({
+      status: 'rate_limited',
+      outcome: 'rate_limited',
+      reason: 'submit_rate_limited',
+      retryAfterSeconds: 5,
+    });
     expect(deps.executeWorkflowAsServiceAccount).not.toHaveBeenCalled();
   });
 
   it('spends the submit budget only once the secret matched, also for an invalid form', async () => {
-    const mismatch = setup({
-      resolveWorkflowPage: jest.fn(async () => ({ reason: 'secret_mismatch' as const })),
-    });
-    await submitPage(mismatch, request, body);
+    const mismatch = setup(missingPage());
+    await submitPage(mismatch, request, { summary: 'Login fails' });
     expect(mismatch.consumeSubmitBudget).not.toHaveBeenCalled();
 
     const invalid = setup();
-    expect((await submitPage(invalid, request, { summary: 'x' })).statusCode).toBe(400);
+    expect((await submitPage(invalid, request, { summary: 'x' })).status).toBe('invalid');
     expect(invalid.consumeSubmitBudget).toHaveBeenCalledWith(
-      expect.objectContaining({ workflowId: 'wf-1', pageId: 'default', spaceId: 'default' })
+      expect.objectContaining({ workflowId: request.workflowId, pageId: request.pageId })
     );
   });
 
-  it('returns the form with the errors and the values on invalid input, and starts no run', async () => {
-    const deps = setup();
+  it('returns the 404 with a verified reason when the run fails to start', async () => {
+    const error = new Error('mint failed');
+    const deps = setup({ executeWorkflowAsServiceAccount: jest.fn().mockRejectedValue(error) });
 
-    const result = await submitPage(deps, request, { summary: 'ab' });
+    const result = await submitPage(deps, request, { summary: 'Login fails' });
 
-    expect(result.statusCode).toBe(400);
-    expect(result.outcome).toBe('invalid_input');
-    expect(deps.executeWorkflowAsServiceAccount).not.toHaveBeenCalled();
-    expect(result.html).toContain('role="alert"');
-    expect(result.html).toContain('value="ab"');
+    expect(result).toEqual({
+      status: 'not_found',
+      outcome: 'error',
+      reason: 'run_failed',
+      error,
+    });
+    expect(isPageRequestVerified(result)).toBe(true);
   });
 });
 
-describe('notFoundPage', () => {
-  it('renders the same body for every miss reason', () => {
-    const reasons = ['secret_mismatch', 'page_offline', 'pages_disabled', 'run_failed'] as const;
-    const bodies = new Set(reasons.map((reason) => notFoundPage(reason).html));
-    expect(bodies.size).toBe(1);
+describe('PAGE_NOT_FOUND_HTML', () => {
+  it('keeps the page URL out of the referrer', () => {
+    // The URL holds the secret, so no request from the page may send it as a referrer.
+    expect(PAGE_NOT_FOUND_HTML).toContain('<meta name="referrer" content="no-referrer" />');
   });
 });
 
-describe('rateLimitedPage', () => {
+describe('PAGE_RATE_LIMITED_HTML', () => {
+  it('names the limit and keeps the page URL out of the referrer', () => {
+    expect(PAGE_RATE_LIMITED_HTML).toContain('Too many requests');
+    expect(PAGE_RATE_LIMITED_HTML).toContain('<meta name="referrer" content="no-referrer" />');
+  });
+});
+
+describe('pageRateLimited', () => {
   it('keeps the in-flight denial unverified and the submit budget denial verified', () => {
-    expect(isPageRequestVerified(rateLimitedPage('in_flight_limit', 1))).toBe(false);
-    expect(isPageRequestVerified(rateLimitedPage('submit_rate_limited', 1))).toBe(true);
+    expect(isPageRequestVerified(pageRateLimited('in_flight_limit', 1))).toBe(false);
+    expect(isPageRequestVerified(pageRateLimited('submit_rate_limited', 1))).toBe(true);
   });
 });
 
@@ -229,30 +386,5 @@ describe('isPageRequestVerified', () => {
     ['an unexpected error', 'unexpected_error', false],
   ] as const)('is %p for %s', (_, reason, verified) => {
     expect(isPageRequestVerified({ reason })).toBe(verified);
-  });
-});
-
-describe('validatePageSubmission', () => {
-  it('keeps the schema error of a field named like an object method', () => {
-    const result = validatePageSubmission({ toString: 'ab' }, {
-      type: 'object',
-      properties: { toString: { type: 'string', minLength: 3 } },
-    } as PageTrigger['inputs']);
-    expect(result).toEqual({ errors: [expect.stringContaining('toString')] });
-  });
-
-  it('returns parse errors and schema errors together', () => {
-    const result = validatePageSubmission({ count: 'many' }, trigger.inputs);
-    expect(result).toEqual({
-      errors: [expect.stringContaining('count'), expect.stringContaining('summary')],
-    });
-  });
-
-  it('returns errors for each invalid field', () => {
-    const result = validatePageSubmission({}, {
-      ...trigger.inputs,
-      required: ['summary', 'count'],
-    } as PageTrigger['inputs']);
-    expect('errors' in result && result.errors).toHaveLength(2);
   });
 });

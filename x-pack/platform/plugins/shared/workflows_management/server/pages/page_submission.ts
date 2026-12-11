@@ -14,49 +14,50 @@ import {
   toWorkflowExecutionEngineModel,
 } from '@kbn/workflows';
 import type { PageTrigger } from '@kbn/workflows';
-import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
-import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
+import { resolveRef } from '@kbn/workflows/spec/lib/field_conversion';
+import type { PageInputIssue } from '@kbn/workflows/spec/lib/page_inputs';
+import { validatePageInputs } from '@kbn/workflows/spec/lib/page_inputs';
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
+import type { WorkflowPageDefinition } from '@kbn/workflows-pages-plugin/common';
 import type { WorkflowPageRef } from './page_secret';
 import type { WorkflowPageMissReason } from './types';
-import {
-  buildExternalResumeFormFieldsHtml,
-  parseExternalResumeFormFields,
-} from '../api/external_resume/external_resume_form_fields';
-import {
-  renderExternalResumeErrorPage,
-  renderExternalResumeFormPage,
-  renderExternalResumeSuccessPage,
-} from '../api/external_resume/render_external_resume_page';
+import { renderExternalResumeErrorPage } from '../api/external_resume/render_external_resume_page';
 import type { WorkflowPageRequestOutcome } from '../api/routes/utils/workflow_audit_logging';
 import type { ResolveWorkflowPageResult } from '../lib/resolve_workflow_page';
 import type { WorkflowProperties } from '../storage/workflow_storage';
-
-export const PAGE_PHISHING_NOTICE = i18n.translate('workflows.pages.phishingNotice', {
-  defaultMessage:
-    'A user of this Elastic deployment made this form, not Elastic. Do not use it to send passwords or sensitive personal information.',
-});
-
-const PAGE_SUBMITTED_MESSAGE = i18n.translate('workflows.pages.submittedMessage', {
-  defaultMessage: 'Your submission was received. You can close this window.',
-});
 
 const PAGE_NOT_FOUND_TITLE = i18n.translate('workflows.pages.notFoundTitle', {
   defaultMessage: 'Page not available',
 });
 
-const PAGE_NOT_FOUND_MESSAGE = i18n.translate('workflows.pages.notFoundMessage', {
+export const PAGE_NOT_FOUND_MESSAGE = i18n.translate('workflows.pages.notFoundMessage', {
   defaultMessage:
     'This page does not exist or is offline. Ask the person who shared the link for a new one.',
 });
+
+export const PAGE_INVALID_INPUT_MESSAGE = i18n.translate('workflows.pages.invalidInputMessage', {
+  defaultMessage: 'Some fields are not valid. Fix them and submit again.',
+});
+
+/** The 404 page for a page URL that does not serve. The same for every reason. */
+export const PAGE_NOT_FOUND_HTML = renderExternalResumeErrorPage(
+  PAGE_NOT_FOUND_MESSAGE,
+  PAGE_NOT_FOUND_TITLE
+);
 
 const PAGE_RATE_LIMITED_TITLE = i18n.translate('workflows.pages.rateLimitedTitle', {
   defaultMessage: 'Too many requests',
 });
 
-const PAGE_RATE_LIMITED_MESSAGE = i18n.translate('workflows.pages.rateLimitedMessage', {
+export const PAGE_RATE_LIMITED_MESSAGE = i18n.translate('workflows.pages.rateLimitedMessage', {
   defaultMessage: 'This page has too many requests now. Wait a moment, then try again.',
 });
+
+/** The 429 page for a page URL that is over its rate limits. */
+export const PAGE_RATE_LIMITED_HTML = renderExternalResumeErrorPage(
+  PAGE_RATE_LIMITED_MESSAGE,
+  PAGE_RATE_LIMITED_TITLE
+);
 
 export type PageRequest = WorkflowPageRef & { secret: string };
 
@@ -68,6 +69,8 @@ export type PageMissReason =
   | 'unexpected_error'
   | 'in_flight_limit'
   | 'submit_rate_limited';
+
+type RateLimitReason = Extract<PageMissReason, 'in_flight_limit' | 'submit_rate_limited'>;
 
 // Misses decided before the secret matched. The URL's workflow and page ids are only a claim.
 // `page_offline` is decided after the secret matched: it means a real link to an offline page.
@@ -81,7 +84,7 @@ const UNVERIFIED_REASONS: ReadonlySet<PageMissReason> = new Set<PageMissReason>(
 ]);
 
 /** True when the secret matched the page, so the ids in the URL are real. */
-export const isPageRequestVerified = ({ reason }: Pick<PageResponse, 'reason'>): boolean =>
+export const isPageRequestVerified = ({ reason }: Pick<PageResult, 'reason'>): boolean =>
   reason === undefined || !UNVERIFIED_REASONS.has(reason);
 
 interface ServablePage {
@@ -97,166 +100,213 @@ export interface PageSubmissionDeps {
   consumeSubmitBudget: (ref: WorkflowPageRef) => InboundRateLimitDecision;
 }
 
-/** The query a successful submit redirects to, so a refresh does not submit again. */
-export const PAGE_SUBMITTED_QUERY = 'submitted';
+/** The result of one page request, and what to audit about it. The route turns it into a response. */
+export type PageResult =
+  | { status: 'shell'; outcome: 'served'; reason?: undefined }
+  | {
+      status: 'definition';
+      definition: WorkflowPageDefinition;
+      outcome: 'served';
+      reason?: undefined;
+    }
+  | { status: 'submitted'; outcome: 'submitted'; executionId: string; reason?: undefined }
+  | { status: 'invalid'; outcome: 'invalid_input'; issues: PageInputIssue[]; reason?: undefined }
+  | {
+      status: 'rate_limited';
+      outcome: 'rate_limited';
+      reason: RateLimitReason;
+      /** The `Retry-After` of the 429, in seconds. */
+      retryAfterSeconds: number;
+    }
+  | {
+      status: 'not_found';
+      outcome: Extract<WorkflowPageRequestOutcome, 'not_found' | 'error'>;
+      reason: PageMissReason;
+      /** The error behind an `error` outcome, for the audit log. */
+      error?: unknown;
+    };
 
-/** The response to one page request, and what to audit about it. */
-export interface PageResponse {
-  statusCode: 200 | 303 | 400 | 404 | 429;
-  /** The page body. Empty for the redirect after a submit. */
-  html: string;
-  /** Where a 303 sends the browser. */
-  location?: string;
-  outcome: WorkflowPageRequestOutcome;
-  reason?: PageMissReason;
-  executionId?: string;
-  /** The `Retry-After` of a 429, in seconds. */
-  retryAfterSeconds?: number;
-  /** The error behind an `error` outcome, for the audit log. */
-  error?: unknown;
-}
-
-/** Every miss looks the same: a bad secret, an offline page, a disabled kill switch. */
-export const notFoundPage = (reason: PageMissReason): PageResponse => ({
-  statusCode: 404,
-  html: renderExternalResumeErrorPage(PAGE_NOT_FOUND_MESSAGE, PAGE_NOT_FOUND_TITLE),
-  outcome: 'not_found',
+/** Every miss looks the same to the visitor: a bad secret, an offline page, a disabled kill switch. */
+export const pageNotFound = (reason: PageMissReason, error?: unknown): PageResult => ({
+  status: 'not_found',
+  outcome: error === undefined ? 'not_found' : 'error',
   reason,
+  ...(error === undefined ? {} : { error }),
 });
 
 /** A 429 with `Retry-After`. Only a verified submit or the in-flight cap answers with it. */
-export const rateLimitedPage = (
-  reason: Extract<PageMissReason, 'in_flight_limit' | 'submit_rate_limited'>,
+export const pageRateLimited = (
+  reason: RateLimitReason,
   retryAfterSeconds: number
-): PageResponse => ({
-  statusCode: 429,
-  html: renderExternalResumeErrorPage(PAGE_RATE_LIMITED_MESSAGE, PAGE_RATE_LIMITED_TITLE),
-  outcome: 'rate_limited',
-  reason,
-  retryAfterSeconds,
-});
+): PageResult => ({ status: 'rate_limited', outcome: 'rate_limited', reason, retryAfterSeconds });
 
 const resolvePage = async (
   deps: PageSubmissionDeps,
   { secret, ...ref }: PageRequest
-): Promise<ServablePage | PageResponse> => {
+): Promise<ServablePage | { reason: PageMissReason }> => {
   if (!(await deps.arePagesEnabled())) {
-    return notFoundPage('pages_disabled');
+    return { reason: 'pages_disabled' };
   }
   const result = await deps.resolveWorkflowPage(ref, secret);
   if ('reason' in result) {
-    return notFoundPage(result.reason);
+    return result;
   }
   // Resolving checked that the workflow has this page trigger.
   const trigger = result.workflow.definition?.triggers.find(
     (candidate): candidate is PageTrigger =>
       isPageTrigger(candidate) && getPageTriggerId(candidate) === ref.pageId
   );
-  return trigger ? { workflow: result.workflow, trigger } : notFoundPage('trigger_missing');
+  return trigger ? { workflow: result.workflow, trigger } : { reason: 'trigger_missing' };
 };
 
-const renderForm = (
-  { trigger }: ServablePage,
-  { values, errors }: { values?: Record<string, unknown>; errors?: string[] } = {}
-): string =>
-  renderExternalResumeFormPage({
-    title: trigger.title,
-    message: trigger.description,
-    // An empty action posts back to the page URL, so the form needs no base path or space.
-    formActionUrl: '',
-    fieldsHtml: buildExternalResumeFormFieldsHtml(trigger.inputs, values),
-    notice: PAGE_PHISHING_NOTICE,
-    errors,
-  });
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Checks the form values against the page inputs. Returns every error, not only the first. */
-export const validatePageSubmission = (
-  body: Record<string, unknown>,
-  schema: JsonModelSchemaType | undefined
-): { inputs: Record<string, unknown> } | { errors: string[] } => {
-  const { input, errors: parseErrors } = parseExternalResumeFormFields(body, schema);
-  const result = buildFieldsZodValidator(schema).safeParse(input);
-  if (result.success && Object.keys(parseErrors).length === 0) {
-    return { inputs: result.data };
+const SCHEMA_MAP_KEYS = ['properties', 'patternProperties', '$defs', 'definitions'] as const;
+const SCHEMA_KEYS = ['items', 'additionalProperties', 'not'] as const;
+const SCHEMA_LIST_KEYS = ['anyOf', 'oneOf', 'allOf', 'prefixItems'] as const;
+
+type RootSchema = Parameters<typeof resolveRef>[1];
+
+/** Follows `$ref` to the field schema. Stops on a ref that points back to itself. */
+const resolveField = (schema: unknown, root: RootSchema, seen = new Set<string>()): unknown => {
+  if (!isRecord(schema) || typeof schema.$ref !== 'string' || seen.has(schema.$ref)) {
+    return schema;
   }
-  // A field that failed to parse already has its error. Skip the schema error for the same field.
-  const schemaErrors = result.success
-    ? []
-    : result.error.issues
-        .filter(({ path }) => !Object.hasOwn(parseErrors, String(path[0])))
-        .map(({ path, message }) => (path.length > 0 ? `${path.join('.')}: ${message}` : message));
-  return { errors: [...Object.values(parseErrors), ...schemaErrors] };
+  const { $ref: ref, ...siblings } = schema;
+  const target = resolveRef(ref, root);
+  return target ? resolveField({ ...target, ...siblings }, root, new Set([...seen, ref])) : schema;
 };
 
-/** GET: renders the form, or the confirmation after the redirect from a successful submit. */
-export const getPageForm = async (
-  deps: PageSubmissionDeps,
-  request: PageRequest,
-  { submitted = false }: { submitted?: boolean } = {}
-): Promise<PageResponse> => {
-  const page = await resolvePage(deps, request);
-  if (!('workflow' in page)) {
-    return page;
+const isPasswordWithDefault = (schema: unknown): boolean =>
+  isRecord(schema) &&
+  schema.type === 'string' &&
+  schema.format === 'password' &&
+  schema.default !== undefined;
+
+/**
+ * Removes the `default` of every password field. The run still applies it, so a required field
+ * with a default leaves `required`: the visitor may leave it empty. Only keywords that hold
+ * schemas are walked, so data in `default`, `enum`, or `const` stays as it is.
+ */
+const omitPasswordDefaults = (schema: unknown, root: RootSchema): unknown => {
+  if (!isRecord(schema)) {
+    return schema;
   }
-  const html = submitted
-    ? renderExternalResumeSuccessPage(PAGE_SUBMITTED_MESSAGE)
-    : renderForm(page);
-  return { statusCode: 200, html, outcome: 'served' };
+  const { default: defaultValue, ...rest } = schema;
+  const result: Record<string, unknown> = isPasswordWithDefault(resolveField(schema, root))
+    ? rest
+    : { ...rest, ...(defaultValue === undefined ? {} : { default: defaultValue }) };
+  for (const key of SCHEMA_MAP_KEYS) {
+    const map = schema[key];
+    if (isRecord(map)) {
+      result[key] = Object.fromEntries(
+        Object.entries(map).map(([name, child]) => [name, omitPasswordDefaults(child, root)])
+      );
+    }
+  }
+  for (const key of SCHEMA_KEYS) {
+    const child = schema[key];
+    if (child !== undefined) {
+      result[key] = Array.isArray(child)
+        ? child.map((item) => omitPasswordDefaults(item, root))
+        : omitPasswordDefaults(child, root);
+    }
+  }
+  for (const key of SCHEMA_LIST_KEYS) {
+    const list = schema[key];
+    if (Array.isArray(list)) {
+      result[key] = list.map((item) => omitPasswordDefaults(item, root));
+    }
+  }
+  const { properties, required } = schema;
+  if (isRecord(properties) && Array.isArray(required)) {
+    result.required = required.filter(
+      (name) => !isPasswordWithDefault(resolveField(properties[name], root))
+    );
+  }
+  return result;
 };
 
 /**
- * POST: validates the values and starts the run as the page's service account. A 400 shows the
- * form again with every error and the visitor's values. A success redirects to a GET, so a
- * refresh or Back does not submit again (Post/Redirect/Get).
+ * Only what the visitor needs to fill the form. Never the steps, the YAML, other triggers, or a
+ * password default.
+ */
+export const toPageDefinition = ({
+  title,
+  description,
+  inputs,
+  ui,
+}: PageTrigger): WorkflowPageDefinition => ({
+  title,
+  ...(description === undefined ? {} : { description }),
+  ...(inputs === undefined
+    ? {}
+    : { inputs: omitPasswordDefaults(inputs, inputs as RootSchema) as typeof inputs }),
+  ...(ui === undefined ? {} : { ui }),
+});
+
+/** GET of the page URL: checks the secret before the app shell renders. */
+export const getPageShell = async (
+  deps: PageSubmissionDeps,
+  request: PageRequest
+): Promise<PageResult> => {
+  const page = await resolvePage(deps, request);
+  return 'reason' in page ? pageNotFound(page.reason) : { status: 'shell', outcome: 'served' };
+};
+
+/** GET of the page API: returns the form definition. */
+export const getPageDefinition = async (
+  deps: PageSubmissionDeps,
+  request: PageRequest
+): Promise<PageResult> => {
+  const page = await resolvePage(deps, request);
+  if ('reason' in page) {
+    return pageNotFound(page.reason);
+  }
+  return { status: 'definition', definition: toPageDefinition(page.trigger), outcome: 'served' };
+};
+
+/**
+ * POST of the page API: validates the values and starts the run as the page's service account.
+ * The values of undeclared fields are dropped.
  */
 export const submitPage = async (
   deps: PageSubmissionDeps,
   request: PageRequest,
   body: Record<string, unknown>
-): Promise<PageResponse> => {
+): Promise<PageResult> => {
   const page = await resolvePage(deps, request);
-  if (!('workflow' in page)) {
-    return page;
+  if ('reason' in page) {
+    return pageNotFound(page.reason);
   }
   // Only a submit counts, and only once the secret matched, so a 429 does not show that the page
   // exists. An invalid form counts too: it reads the page as much as a valid one.
   const decision = deps.consumeSubmitBudget(request);
   if (!decision.allowed) {
-    return rateLimitedPage('submit_rate_limited', decision.retryAfterSeconds);
+    return pageRateLimited('submit_rate_limited', decision.retryAfterSeconds);
   }
 
-  const validation = validatePageSubmission(body, page.trigger.inputs);
-  if ('errors' in validation) {
-    return {
-      statusCode: 400,
-      html: renderForm(page, { values: body, errors: validation.errors }),
-      outcome: 'invalid_input',
-    };
+  const validation = validatePageInputs(page.trigger.inputs, body);
+  if (!validation.success) {
+    return { status: 'invalid', outcome: 'invalid_input', issues: validation.issues };
   }
 
-  let workflowExecutionId: string;
   try {
-    ({ workflowExecutionId } = await deps.executeWorkflowAsServiceAccount(
+    const { workflowExecutionId } = await deps.executeWorkflowAsServiceAccount(
       toWorkflowExecutionEngineModel({ ...page.workflow, id: request.workflowId }),
       {
         spaceId: request.spaceId,
         // Steps read a submission as `page.inputs`. `inputs` holds only manual, API, and child values.
         inputs: {},
-        page: { inputs: validation.inputs },
+        page: { inputs: validation.data },
         triggeredBy: PAGE_TRIGGER_SOURCE,
         metadata: { pageId: request.pageId },
       }
-    ));
+    );
+    return { status: 'submitted', outcome: 'submitted', executionId: workflowExecutionId };
   } catch (error) {
     // The secret matched, so the audit keeps the ids as verified.
-    return { ...notFoundPage('run_failed'), outcome: 'error', error };
+    return pageNotFound('run_failed', error);
   }
-  return {
-    statusCode: 303,
-    html: '',
-    // A relative reference resolves against the page URL, so it needs no base path or space.
-    location: `?${PAGE_SUBMITTED_QUERY}=1`,
-    outcome: 'submitted',
-    executionId: workflowExecutionId,
-  };
 };

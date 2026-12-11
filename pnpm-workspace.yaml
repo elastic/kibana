@@ -1577,6 +1577,7 @@ packages:
   - 'x-pack/platform/plugins/shared/workflows_execution_engine'
   - 'x-pack/platform/plugins/shared/workflows_extensions'
   - 'x-pack/platform/plugins/shared/workflows_management'
+  - 'x-pack/platform/plugins/shared/workflows_pages'
   - 'x-pack/platform/test'
   - 'x-pack/platform/test_plugins/agent_builder_sml_test_types'
   - 'x-pack/platform/test_plugins/cloud_integration/saml_provider'

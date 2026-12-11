@@ -695,6 +695,7 @@ describe('Route privilege/ES-operation consistency', () => {
 
     const deps: RouteDependencies = {
       router: mockRouter,
+      httpResources: coreMock.createSetup().http.resources,
       api,
       workflowsService,
       logger: mockLogger,

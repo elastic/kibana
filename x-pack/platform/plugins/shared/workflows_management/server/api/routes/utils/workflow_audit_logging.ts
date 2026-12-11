@@ -64,6 +64,12 @@ export type WorkflowPageRequestOutcome =
   | 'rate_limited'
   | 'error';
 
+const PAGE_REQUEST_VERBS = {
+  view: 'opened',
+  load: 'loaded the form of',
+  submit: 'submitted',
+} as const;
+
 type WorkflowAuditEventType = 'access' | 'change' | 'creation' | 'deletion';
 
 export interface WorkflowAuditFields {
@@ -631,7 +637,11 @@ export class WorkflowManagementAuditLog implements WorkflowPageAuditLog {
   logPageRequest(
     request: KibanaRequest,
     params: {
-      kind: 'view' | 'submit';
+      /**
+       * `view` opens the page URL (audited only when it fails), `load` reads the form
+       * definition, `submit` posts it.
+       */
+      kind: 'view' | 'load' | 'submit';
       workflowId: string;
       pageId: string;
       spaceId: string;
@@ -653,13 +663,11 @@ export class WorkflowManagementAuditLog implements WorkflowPageAuditLog {
     const executionPart = executionId ? ` [executionId=${executionId}]` : '';
     const reasonPart = reason ? ` [reason=${reason}]` : '';
     const event = createEvent(
-      kind === 'view'
-        ? WorkflowManagementAuditActions.PAGE_VIEW
-        : WorkflowManagementAuditActions.PAGE_SUBMIT,
-      kind === 'view' ? 'access' : 'creation',
-      `Anonymous visitor ${
-        kind === 'view' ? 'opened' : 'submitted'
-      } workflow page ${ids} [space=${spaceId}] [outcome=${outcome}]${reasonPart}${executionPart}`,
+      kind === 'submit'
+        ? WorkflowManagementAuditActions.PAGE_SUBMIT
+        : WorkflowManagementAuditActions.PAGE_VIEW,
+      kind === 'submit' ? 'creation' : 'access',
+      `Anonymous visitor ${PAGE_REQUEST_VERBS[kind]} workflow page ${ids} [space=${spaceId}] [outcome=${outcome}]${reasonPart}${executionPart}`,
       error
     );
     const userAgent = request.headers['user-agent'];

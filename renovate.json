@@ -1065,6 +1065,15 @@
       "enabled": true
     },
     {
+      "groupName": "react-jsonschema-form",
+      "matchDepNames": ["@rjsf/core", "@rjsf/utils"],
+      "reviewers": ["team:workflows-eng"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:One Workflow"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
       "groupName": "workflow-yaml",
       "matchDepNames": [
         "@hey-api/openapi-ts",

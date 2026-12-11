@@ -6,7 +6,9 @@
  */
 
 import { schema } from '@kbn/config-schema';
-import type { KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
+import type { IKibanaResponse, KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
+import type { WorkflowPageSubmitErrorAttributes } from '@kbn/workflows-pages-plugin/common';
+import { WORKFLOW_PAGE_API_PATH, WORKFLOW_PAGE_PATH } from '@kbn/workflows-pages-plugin/common';
 import { registerPageManagementRoutes } from './page_management_routes';
 import { isLicenseValid } from '../../../availability/is_license_valid';
 import {
@@ -14,26 +16,25 @@ import {
   getPageKey,
   limitPageRequest,
 } from '../../../pages/page_rate_limits';
-import type { PageRequest, PageResponse, PageSubmissionDeps } from '../../../pages/page_submission';
+import type { PageRequest, PageResult, PageSubmissionDeps } from '../../../pages/page_submission';
 import {
-  getPageForm,
+  getPageDefinition,
+  getPageShell,
   isPageRequestVerified,
-  notFoundPage,
-  PAGE_SUBMITTED_QUERY,
+  PAGE_INVALID_INPUT_MESSAGE,
+  PAGE_NOT_FOUND_HTML,
+  PAGE_NOT_FOUND_MESSAGE,
+  PAGE_RATE_LIMITED_HTML,
+  PAGE_RATE_LIMITED_MESSAGE,
+  pageNotFound,
   submitPage,
 } from '../../../pages/page_submission';
 import type { WorkflowsRequestHandlerContext } from '../../../types';
 import { EXTERNAL_RESUME_HTML_HEADERS } from '../executions/external_resume_route_helpers';
 import type { RouteDependencies } from '../types';
 
-/**
- * The page URL. The space prefix (`/s/{space}`) comes before it, and there is room for a later
- * `/{runId}`. The page id comes before the secret, so the secret is checked against the page
- * alone before the workflow is read.
- */
-export const WORKFLOW_PAGE_PATH = '/pages/{workflowId}/{pageId}/k/{secret}';
-
 const PAGE_BODY_MAX_BYTES = 64 * 1024;
+const PAGE_FIELD_NAME_MAX_LENGTH = 256;
 
 const pageParamsSchema = schema.object({
   workflowId: schema.string({ minLength: 1, maxLength: 255 }),
@@ -41,8 +42,10 @@ const pageParamsSchema = schema.object({
   secret: schema.string({ minLength: 1, maxLength: 64 }),
 });
 
+type PageParams = typeof pageParamsSchema.type;
+
 // The secret in the URL is the credential. Kibana answers a 401 with a login redirect, so the
-// route never asks for a session and answers every miss with the same 404.
+// routes never ask for a session, ignore one, and answer every miss with the same 404.
 const PAGE_SECURITY = {
   authc: {
     enabled: false,
@@ -54,20 +57,8 @@ const PAGE_SECURITY = {
   },
 } as const;
 
-const respond = (
-  response: KibanaResponseFactory,
-  { statusCode, html, location, retryAfterSeconds }: PageResponse
-) =>
-  response.custom({
-    statusCode,
-    bypassErrorFormat: true,
-    body: html,
-    headers: {
-      ...EXTERNAL_RESUME_HTML_HEADERS,
-      ...(location ? { location } : {}),
-      ...(retryAfterSeconds !== undefined ? { 'retry-after': String(retryAfterSeconds) } : {}),
-    },
-  });
+// The visitor's answers and the form definition must not stay in a shared cache.
+const JSON_NO_STORE_HEADERS = { 'cache-control': 'no-store' };
 
 // The license and offering gate of the other workflow routes. A page answers it with the same 404.
 const isAvailable = async (context: WorkflowsRequestHandlerContext): Promise<boolean> => {
@@ -78,9 +69,38 @@ const isAvailable = async (context: WorkflowsRequestHandlerContext): Promise<boo
   return isWorkflowsAvailable && license.isAvailable && license.isActive && isLicenseValid(license);
 };
 
+/** Turns a page result into a JSON response. Every miss gets the same 404 body. */
+const respondJson = (response: KibanaResponseFactory, result: PageResult): IKibanaResponse => {
+  switch (result.status) {
+    case 'definition':
+      return response.ok({ body: result.definition, headers: JSON_NO_STORE_HEADERS });
+    case 'submitted':
+      // The visitor gets no execution id: it names a run they cannot see.
+      return response.ok({ body: { submitted: true }, headers: JSON_NO_STORE_HEADERS });
+    case 'invalid': {
+      const attributes: WorkflowPageSubmitErrorAttributes = { issues: result.issues };
+      return response.badRequest({
+        body: { message: PAGE_INVALID_INPUT_MESSAGE, attributes },
+        headers: JSON_NO_STORE_HEADERS,
+      });
+    }
+    case 'rate_limited':
+      return response.customError({
+        statusCode: 429,
+        body: { message: PAGE_RATE_LIMITED_MESSAGE },
+        headers: { ...JSON_NO_STORE_HEADERS, 'retry-after': String(result.retryAfterSeconds) },
+      });
+    default:
+      return response.notFound({
+        body: { message: PAGE_NOT_FOUND_MESSAGE },
+        headers: JSON_NO_STORE_HEADERS,
+      });
+  }
+};
+
 /** Registers the page routes. Only with `workflowsManagement.pages.enabled`. */
 export function registerPageRoutes(routeDeps: RouteDependencies) {
-  const { router, workflowsService, spaces, audit, logger, config } = routeDeps;
+  const { router, httpResources, workflowsService, spaces, audit, logger, config } = routeDeps;
   registerPageManagementRoutes(routeDeps);
 
   const limits = createPageRateLimits(config.pages);
@@ -96,24 +116,31 @@ export function registerPageRoutes(routeDeps: RouteDependencies) {
     consumeSubmitBudget: (ref) => limits.limiter.consume('submissions', getPageKey(ref)),
   };
 
+  /** Resolves one page request, fails closed, and audits it. */
   const handle = async (
-    kind: 'view' | 'submit',
+    kind: 'view' | 'load' | 'submit',
     context: WorkflowsRequestHandlerContext,
-    request: KibanaRequest<{ workflowId: string; pageId: string; secret: string }>,
-    response: KibanaResponseFactory,
-    run: (pageRequest: PageRequest) => Promise<PageResponse>
-  ) => {
+    request: KibanaRequest<PageParams, unknown, unknown>,
+    run: (pageRequest: PageRequest) => Promise<PageResult>
+  ): Promise<PageResult> => {
     const { workflowId, pageId, secret } = request.params;
     const spaceId = spaces.getSpaceId(request);
     const ref = { workflowId, pageId, spaceId };
+    // Fails closed: an unexpected error looks like any other miss to the visitor.
     const result = await limitPageRequest({
       limits,
       ref,
       run: async () =>
-        (await isAvailable(context)) ? run({ ...ref, secret }) : notFoundPage('pages_disabled'),
+        (await isAvailable(context)) ? run({ ...ref, secret }) : pageNotFound('pages_disabled'),
     });
-    if (result.error) {
-      logger.warn(`Workflow page request failed [workflowId=${workflowId}]: ${result.error}`);
+    const error = result.status === 'not_found' ? result.error : undefined;
+    if (error) {
+      logger.warn(`Workflow page request failed [workflowId=${workflowId}]: ${error}`);
+    }
+    // One audit event per visit: the form load and the submit. Opening the page URL is audited
+    // only when it fails, so a wrong link still shows. The shell itself holds no form data.
+    if (kind === 'view' && result.status === 'shell') {
+      return result;
     }
     audit.logPageRequest(request, {
       kind,
@@ -123,53 +150,89 @@ export function registerPageRoutes(routeDeps: RouteDependencies) {
       outcome: result.outcome,
       reason: result.reason,
       verified: isPageRequestVerified(result),
-      executionId: result.executionId,
-      error: result.error,
+      executionId: result.status === 'submitted' ? result.executionId : undefined,
+      error,
     });
-    return respond(response, result);
+    return result;
   };
 
-  router.get(
+  // The page URL serves the app shell. The secret is checked first, so a wrong URL gets the
+  // 404 page at once and never loads the app.
+  httpResources.register<PageParams, unknown, unknown, WorkflowsRequestHandlerContext>(
     {
       path: WORKFLOW_PAGE_PATH,
       security: PAGE_SECURITY,
       options: { access: 'public', excludeFromOAS: true },
-      validate: {
-        params: pageParamsSchema,
-        query: schema.object(
-          { [PAGE_SUBMITTED_QUERY]: schema.maybe(schema.literal('1')) },
-          { unknowns: 'ignore' }
-        ),
-      },
+      validate: { params: pageParamsSchema },
     },
-    (context, request, response) =>
-      handle('view', context, request, response, (pageRequest) =>
-        getPageForm(deps, pageRequest, {
-          submitted: request.query[PAGE_SUBMITTED_QUERY] === '1',
-        })
+    async (context, request, response) => {
+      const result = await handle('view', context, request, (pageRequest) =>
+        getPageShell(deps, pageRequest)
+      );
+      if (result.status === 'shell') {
+        // No session is read here, so every visitor gets the anonymous app, also a Kibana user.
+        return response.renderAnonymousCoreApp();
+      }
+      if (result.status === 'rate_limited') {
+        return response.custom({
+          statusCode: 429,
+          bypassErrorFormat: true,
+          body: PAGE_RATE_LIMITED_HTML,
+          headers: {
+            ...EXTERNAL_RESUME_HTML_HEADERS,
+            'retry-after': String(result.retryAfterSeconds),
+          },
+        });
+      }
+      return response.custom({
+        statusCode: 404,
+        bypassErrorFormat: true,
+        body: PAGE_NOT_FOUND_HTML,
+        headers: EXTERNAL_RESUME_HTML_HEADERS,
+      });
+    }
+  );
+
+  router.get(
+    {
+      path: WORKFLOW_PAGE_API_PATH,
+      security: PAGE_SECURITY,
+      options: { access: 'internal', excludeFromOAS: true },
+      validate: { params: pageParamsSchema },
+    },
+    async (context, request, response) =>
+      respondJson(
+        response,
+        await handle('load', context, request, (pageRequest) =>
+          getPageDefinition(deps, pageRequest)
+        )
       )
   );
 
   router.post(
     {
-      path: WORKFLOW_PAGE_PATH,
+      path: WORKFLOW_PAGE_API_PATH,
       security: PAGE_SECURITY,
       options: {
-        access: 'public',
+        access: 'internal',
         excludeFromOAS: true,
-        // A plain HTML form post has no kbn-xsrf header, and there is no session to protect:
-        // the secret in the URL authorizes the request.
-        xsrfRequired: false,
-        body: { maxBytes: PAGE_BODY_MAX_BYTES, accepts: ['application/x-www-form-urlencoded'] },
+        body: { maxBytes: PAGE_BODY_MAX_BYTES, accepts: ['application/json'] },
       },
       validate: {
         params: pageParamsSchema,
-        body: schema.recordOf(schema.string({ maxLength: 256 }), schema.any()),
+        // The page inputs check each value. This only bounds the field names.
+        body: schema.recordOf(
+          schema.string({ maxLength: PAGE_FIELD_NAME_MAX_LENGTH }),
+          schema.any()
+        ),
       },
     },
-    (context, request, response) =>
-      handle('submit', context, request, response, (pageRequest) =>
-        submitPage(deps, pageRequest, request.body)
+    async (context, request, response) =>
+      respondJson(
+        response,
+        await handle('submit', context, request, (pageRequest) =>
+          submitPage(deps, pageRequest, request.body)
+        )
       )
   );
 }
