@@ -54,7 +54,7 @@ export const LayerTabsWrapper = memo(function LayerTabsWrapper(props: LayerTabsP
   ) : null;
 });
 
-export function LayerTabs({
+function LayerTabs({
   activeVisualization,
   coreStart,
   framePublicAPI,
@@ -239,48 +239,51 @@ export function LayerTabs({
     visualization,
   ]);
 
+  if (managedItems.length <= 1) {
+    return null;
+  }
+
   return (
     <div
       css={css`
         pointer-events: auto;
         background-color: ${euiTheme.colors.emptyShade};
+        padding-top: ${euiTheme.size.s};
       `}
     >
-      {managedItems.length > 1 ? (
-        <UnifiedTabs
-          items={managedItems}
-          selectedItemId={selectedLayerId ?? undefined}
-          recentlyClosedItems={[]}
-          onClearRecentlyClosed={() => {}}
-          maxItemsCount={25}
-          services={{
-            core: { chrome: coreStart.chrome },
-          }}
-          onChanged={(updatedState) => {
-            // Create a set of the updated item ids for easy lookup
-            const updatedItemIds = new Set(updatedState.items.map((item) => item.id));
+      <UnifiedTabs
+        items={managedItems}
+        selectedItemId={selectedLayerId ?? undefined}
+        recentlyClosedItems={[]}
+        onClearRecentlyClosed={() => {}}
+        maxItemsCount={25}
+        services={{
+          core: { chrome: coreStart.chrome },
+        }}
+        onChanged={(updatedState) => {
+          // Create a set of the updated item ids for easy lookup
+          const updatedItemIds = new Set(updatedState.items.map((item) => item.id));
 
-            // Handle removed layers
-            managedItems
-              .filter((item) => !updatedItemIds.has(item.id))
-              .forEach((item) => {
-                onRemoveLayer(item.id);
-              });
+          // Handle removed layers
+          managedItems
+            .filter((item) => !updatedItemIds.has(item.id))
+            .forEach((item) => {
+              onRemoveLayer(item.id);
+            });
 
-            // Update selected layer
-            dispatchLens(setSelectedLayerId({ layerId: updatedState.selectedItem?.id ?? null }));
-          }}
-          onEBTEvent={() => {}}
-          // we render the custom "Add layer" button in the flyout header toolbar
-          customNewTabButton={<></>}
-          createItem={() => ({ id: '', label: '' })}
-          tabContentIdOverride={LENS_LAYER_TABS_CONTENT_ID}
-          disableInlineLabelEditing
-          disableDragAndDrop
-          disableTabsBarMenu
-          disableCloseButton
-        />
-      ) : null}
+          // Update selected layer
+          dispatchLens(setSelectedLayerId({ layerId: updatedState.selectedItem?.id ?? null }));
+        }}
+        onEBTEvent={() => {}}
+        // we render the custom "Add layer" button in the flyout header toolbar
+        customNewTabButton={<></>}
+        createItem={() => ({ id: '', label: '' })}
+        tabContentIdOverride={LENS_LAYER_TABS_CONTENT_ID}
+        disableInlineLabelEditing
+        disableDragAndDrop
+        disableTabsBarMenu
+        disableCloseButton
+      />
       <div ref={layerActionsFlyoutRef} />
     </div>
   );

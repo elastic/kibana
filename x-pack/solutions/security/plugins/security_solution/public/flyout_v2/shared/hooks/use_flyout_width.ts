@@ -6,7 +6,7 @@
  */
 
 import { useCallback } from 'react';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { useSystemFlyoutSize } from '@kbn/core-overlays-browser';
 import { useKibana } from '../../../common/lib/kibana';
 import { FLYOUT_WIDTH_LOCAL_STORAGE } from '../constants/local_storage';

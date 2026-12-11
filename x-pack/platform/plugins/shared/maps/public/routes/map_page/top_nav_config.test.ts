@@ -19,7 +19,7 @@ jest.mock('./saved_map', () => ({
   unsavedChangesTitle: 'Unsaved changes',
   unsavedChangesWarning: 'You have unsaved changes',
 }));
-jest.mock('../../content_management', () => ({
+jest.mock('../../library/has_library_item_with_title', () => ({
   hasLibraryItemWithTitle: jest.fn(),
 }));
 

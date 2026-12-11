@@ -11,6 +11,7 @@ import type * as estypes from '@elastic/elasticsearch/lib/api/types';
 import Boom from '@hapi/boom';
 import { flatMap, get, isEmpty } from 'lodash';
 import type { AggregateEventsBySavedObjectResult } from '@kbn/event-log-plugin/server';
+import { getEventLogDataView } from '@kbn/event-log-plugin/server';
 import { fromKueryExpression, toElasticsearchQuery } from '@kbn/es-query';
 import { TIMESTAMP } from '@kbn/rule-data-utils';
 import { parseDuration } from '.';
@@ -541,7 +542,9 @@ export const getExecutionSummaryAggregation = () => ({
 function buildDslFilterQuery(filter: IExecutionLogAggOptions['filter']) {
   try {
     const filterKueryNode = typeof filter === 'string' ? fromKueryExpression(filter) : filter;
-    return filterKueryNode ? toElasticsearchQuery(filterKueryNode) : undefined;
+    return filterKueryNode
+      ? toElasticsearchQuery(filterKueryNode, getEventLogDataView())
+      : undefined;
   } catch (err) {
     throw Boom.badRequest(`Invalid kuery syntax for filter ${filter}`);
   }

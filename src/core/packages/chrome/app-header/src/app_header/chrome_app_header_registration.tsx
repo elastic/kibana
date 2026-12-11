@@ -58,6 +58,7 @@ export const ChromeAppHeaderRegistration = React.memo<ChromeAppHeaderConfig>((pr
     experimentalDashboardAiAction,
     description,
     metadata,
+    statusSummary,
     spacing,
   } = props;
 
@@ -71,7 +72,13 @@ export const ChromeAppHeaderRegistration = React.memo<ChromeAppHeaderConfig>((pr
       favorite,
       share,
       experimentalDashboardAiAction,
-      ...(description ? { description } : { metadata }),
+      ...(description
+        ? { description }
+        : metadata?.length
+          ? { metadata }
+          : statusSummary
+            ? { statusSummary }
+            : {}),
       spacing,
     }),
     [
@@ -85,6 +92,7 @@ export const ChromeAppHeaderRegistration = React.memo<ChromeAppHeaderConfig>((pr
       experimentalDashboardAiAction,
       description,
       metadata,
+      statusSummary,
       spacing,
     ]
   );

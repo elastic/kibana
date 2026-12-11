@@ -12,6 +12,7 @@
     ".storybook/**/*"
   ],
   "kbn_references": [
+    "@kbn/agent-builder-visualizations-common",
     "@kbn/search-sessions-management-plugin",
     "@kbn/core",
     "@kbn/charts-plugin",
@@ -40,6 +41,7 @@
     "@kbn/analytics",
     "@kbn/saved-objects-management-plugin",
     "@kbn/lens-plugin",
+    "@kbn/lens-embeddable-utils",
     "@kbn/es-query",
     "@kbn/utility-types",
     "@kbn/i18n",
@@ -168,6 +170,7 @@
     "@kbn/use-observable",
     "@kbn/core-security-server",
     "@kbn/change-history",
+    "@kbn/change-history-ui",
     "@kbn/test-es-server",
     "@kbn/es",
     "@kbn/core-http-server",

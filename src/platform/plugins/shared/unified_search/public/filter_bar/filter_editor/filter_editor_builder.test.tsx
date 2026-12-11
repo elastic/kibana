@@ -19,7 +19,7 @@ import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import { createNestedDataView } from './lib/nested_data_view.mock';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import type { FilterableSource } from '@kbn/data-source';
 
 const getStorage = (v: string) => {

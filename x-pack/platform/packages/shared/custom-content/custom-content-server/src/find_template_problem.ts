@@ -5,10 +5,13 @@
  * 2.0.
  */
 
-import { Liquid, TokenKind, type Template } from 'liquidjs';
+import { TokenKind, type Template } from 'liquidjs';
+import { createSafeLiquidEngine } from '@kbn/liquid-engine';
 import { CUSTOM_CONTENT_LIQUID_OPTIONS } from '@kbn/custom-content-common';
 
-const liquid = new Liquid(CUSTOM_CONTENT_LIQUID_OPTIONS);
+// The renderer's engine: a tag it does not have, `include` or `render` among them, fails to parse
+// here too, so the author is told before the template is stored.
+const liquid = createSafeLiquidEngine(CUSTOM_CONTENT_LIQUID_OPTIONS);
 
 /** The query position a `queries` index names: Liquid reads `queries["1"]` as `queries[1]`. */
 const toPosition = (index: unknown): number | undefined => {
@@ -19,7 +22,7 @@ const toPosition = (index: unknown): number | undefined => {
 
 /** The positions of the `queries[n]` a template reads that the panel does not have. */
 const readMissingQueries = (templates: Template[], queryCount: number): number[] => {
-  // Only the template itself: following an include would look the partial up on the server.
+  // Only the template itself. The engine has no partials, so there is nothing else to follow.
   const { globals } = liquid.analyzeSync(templates, { partials: false });
   const positions = (globals.queries ?? []).map(({ segments: [, index] }) => toPosition(index));
   return [

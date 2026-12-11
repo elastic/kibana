@@ -13,6 +13,7 @@ import {
   EuiDescriptionList,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIcon,
   EuiSpacer,
   EuiText,
   euiPaletteColorBlind,
@@ -27,6 +28,7 @@ import type {
 } from '../../../../common/sessions';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { formatBytes } from '../../../utils/format_bytes';
+import { NOT_IN_APM_REASON, NO_BACKEND_REASONS } from '../../../utils/trace_messages';
 import { formatElapsed } from '../utils/visit_activity';
 
 const PHASES: ReadonlyArray<{ id: keyof SessionRequestPhases; label: string }> = [
@@ -91,6 +93,24 @@ const NOT_TIMED_NOTE = i18n.translate(
 const VIEW_TRACE_LABEL = i18n.translate(
   'xpack.digitalExperience.sessionDetail.request.viewTraceLabel',
   { defaultMessage: 'View trace' }
+);
+
+const viewTraceWithBackendLabel = (backendSpanCount: number) =>
+  i18n.translate('xpack.digitalExperience.sessionDetail.request.viewTraceWithBackendLabel', {
+    defaultMessage: 'View trace ({count} backend {count, plural, one {span} other {spans}})',
+    values: { count: backendSpanCount },
+  });
+
+const viewSpansInDiscoverLabel = (backendSpanCount: number) =>
+  i18n.translate('xpack.digitalExperience.sessionDetail.request.viewSpansInDiscoverLabel', {
+    defaultMessage:
+      'View spans in Discover ({count} backend {count, plural, one {span} other {spans}})',
+    values: { count: backendSpanCount },
+  });
+
+const NO_BACKEND_SPANS_LABEL = i18n.translate(
+  'xpack.digitalExperience.sessionDetail.request.noBackendSpansLabel',
+  { defaultMessage: 'No backend spans in its trace.' }
 );
 
 const YES = i18n.translate('xpack.digitalExperience.sessionDetail.request.yes', {
@@ -166,11 +186,14 @@ export function RequestDetails({
   offsetMs,
   typeLabel,
   traceHref,
+  discoverTraceHref,
 }: {
   request: SessionRequest;
   offsetMs: number;
   typeLabel: string;
   traceHref: string | undefined;
+  /** Where to read the spans of the trace when APM can't open it; none where Discover is not. */
+  discoverTraceHref?: string;
 }) {
   const { euiTheme } = useEuiTheme();
   const note = request.cached
@@ -276,19 +299,77 @@ export function RequestDetails({
           </EuiText>
         </>
       )}
-      <TraceLink href={traceHref} data-test-subj="digitalExperienceRequestTraceLink" />
+      <TraceLink
+        href={traceHref}
+        discoverHref={discoverTraceHref}
+        backendSpanCount={request.backendSpanCount}
+        openableInApm={request.openableInApm}
+        data-test-subj="digitalExperienceRequestTraceLink"
+      />
     </div>
   );
 }
 
-/** The link to the trace of a request or an event, when there is one to open. */
+/**
+ * The link to the trace of a request or an event, when there is one to open. A request whose trace
+ * has no span of a backend service has nothing to open: it says so, and why, instead of linking to
+ * a page of browser spans only. One whose backend has no transaction, which APM opens a trace by,
+ * links to its spans in Discover. One whose spans were not counted links to APM, as does an event.
+ */
 function TraceLink({
   href,
+  discoverHref,
+  backendSpanCount,
+  openableInApm,
   'data-test-subj': dataTestSubj,
 }: {
   href: string | undefined;
+  /** Where to read the spans of a trace APM can't open. */
+  discoverHref?: string;
+  /** The spans of other services in the trace, when they were counted. */
+  backendSpanCount?: number;
+  /** Whether APM can open the trace, when the spans were counted. */
+  openableInApm?: boolean;
   'data-test-subj': string;
 }) {
+  if (backendSpanCount === 0) {
+    if (!href) {
+      return null;
+    }
+    return (
+      <>
+        <EuiSpacer size="s" />
+        <EuiText size="xs" color="subdued" data-test-subj={`${dataTestSubj}NoBackend`}>
+          <EuiIcon type="minusCircle" size="s" aria-hidden={true} /> {NO_BACKEND_SPANS_LABEL}{' '}
+          {NO_BACKEND_REASONS}
+        </EuiText>
+      </>
+    );
+  }
+  if (backendSpanCount !== undefined && openableInApm === false) {
+    if (!discoverHref) {
+      return null;
+    }
+    return (
+      <>
+        <EuiSpacer size="s" />
+        <EuiButtonEmpty
+          size="xs"
+          iconType="productDiscover"
+          href={discoverHref}
+          flush="left"
+          title={NOT_IN_APM_REASON}
+          data-test-subj={`${dataTestSubj}Discover`}
+          {...getEbtProps({
+            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_IN_DISCOVER,
+            element: SESSIONS_EBT_ELEMENTS.TRACE_DISCOVER_LINK,
+          })}
+        >
+          {viewSpansInDiscoverLabel(backendSpanCount)}
+        </EuiButtonEmpty>
+      </>
+    );
+  }
   if (!href) {
     return null;
   }
@@ -306,7 +387,9 @@ function TraceLink({
           element: SESSIONS_EBT_ELEMENTS.TRACE_LINK,
         })}
       >
-        {VIEW_TRACE_LABEL}
+        {backendSpanCount === undefined
+          ? VIEW_TRACE_LABEL
+          : viewTraceWithBackendLabel(backendSpanCount)}
       </EuiButtonEmpty>
     </>
   );

@@ -187,6 +187,8 @@ export interface SearchWorkflowExecutionsParams {
   startedBefore?: string;
   /** Opaque `search_after` sort values from a prior page. */
   searchAfter?: estypes.FieldValue[];
+  /** Leaves out managed executions, for callers without the managed execution read privilege. */
+  excludeManagedExecutions?: boolean;
 }
 
 export class WorkflowsService {
@@ -310,7 +312,7 @@ export class WorkflowsService {
       pagesEnabled: this.pagesService !== undefined,
     });
 
-    const { workflowExecutionsDataClient, stepExecutionsDataClient } =
+    const { workflowExecutionsDataClient, stepExecutionsDataClient, executionsIoDataClient } =
       this.workflowsExecutionEngine.__internalStorage;
     this.workflowExecutionsDataClient = workflowExecutionsDataClient;
 
@@ -319,6 +321,7 @@ export class WorkflowsService {
       esClient: this.esClient,
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
       stepExecutionsDataClient,
+      executionsIoDataClient,
       workflowEventLoggerService: this.workflowsExecutionEngine.workflowEventLoggerService,
     });
 
@@ -327,6 +330,7 @@ export class WorkflowsService {
       workflowStorage: this.workflowStorage,
       esClient: this.esClient,
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
+      userProfile: coreStart.userProfile,
     });
 
     await this.initializeChangeHistoryService(coreStart);

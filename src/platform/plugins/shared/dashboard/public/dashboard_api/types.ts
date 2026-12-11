@@ -37,6 +37,7 @@ import type {
   PublishesHideBorder,
   PublishesProjectRouting,
   PublishesReload,
+  PublishesResolvedTimeRange,
   PublishesSavedObjectId,
   PublishesSearchSession,
   PublishesSettings,
@@ -184,6 +185,7 @@ export type DashboardApi = CanExpandPanels &
   PublishesHideBorder &
   Pick<PublishesTitle, 'title$' | 'hideTitle$'> &
   PublishesReload &
+  PublishesResolvedTimeRange &
   PublishesSavedObjectId &
   PublishesESQLVariables &
   PublishesSearchSession &
@@ -302,6 +304,8 @@ export type DashboardInternalApi = ReturnType<
     /** IDs of the pinned panels that are required to output a filter; `undefined` until every pinned panel has mounted */
     requiredChildIds$: PublishingSubject<string[] | undefined>;
     publishedEsqlVariables$: PublishingSubject<ESQLControlVariable[]>;
+    /** When the replayed session's responses were fetched; undefined unless the load is a replay. */
+    replayCacheLastFetched$: BehaviorSubject<string | undefined>;
     unpublishedEsqlVariables$: PublishingSubject<ESQLControlVariable[]>;
     publishVariables: () => void;
   };

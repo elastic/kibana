@@ -73,16 +73,21 @@ export const buildCoverageTitle = ({
 /** One sentence naming the outcome and what Detection is asked to review. */
 export const buildCoverageDescription = ({
   hasConfirmedHit,
+  huntUnfinished = false,
   techniqueId,
   techniqueName,
 }: {
   hasConfirmedHit: boolean;
+  /** The hunt recorded no result, so the outcome is unknown rather than "no hit". */
+  huntUnfinished?: boolean;
   techniqueId?: string;
   techniqueName?: string;
 }): string => {
   const outcome = hasConfirmedHit
     ? 'Confirmed in environment.'
-    : 'No environment hit in the hunt window.';
+    : huntUnfinished
+      ? 'Hunt did not finish, so it is unknown whether the environment has a hit.'
+      : 'No environment hit in the hunt window.';
   const subject = techniqueId
     ? `${techniqueLabel(techniqueId, techniqueName)}`
     : 'the reported behavior';

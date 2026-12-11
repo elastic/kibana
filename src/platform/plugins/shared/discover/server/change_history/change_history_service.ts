@@ -8,20 +8,28 @@
  */
 
 import type { ChangeHistoryClient } from '@kbn/change-history';
-import type { CoreStart, ElasticsearchClient, Logger } from '@kbn/core/server';
+import type {
+  CoreStart,
+  ElasticsearchClient,
+  Logger,
+  UserProfileServiceStart,
+} from '@kbn/core/server';
 
 let changeHistoryClient: ChangeHistoryClient | undefined;
 let esClient: ElasticsearchClient;
+let userProfileService: UserProfileServiceStart;
 let logger: Logger | undefined;
 let initPromise: Promise<void> | undefined;
 
 const initialize = (): Promise<void> => {
   if (!changeHistoryClient) return Promise.reject(new Error('ChangeHistoryClient is not started.'));
-  const promise: Promise<void> = changeHistoryClient.initialize(esClient).catch((cause) => {
-    // Clear so the next request retries, unless the service was restarted in the meantime
-    if (initPromise === promise) initPromise = undefined;
-    throw new Error('Unable to initialize Discover session change history', { cause });
-  });
+  const promise: Promise<void> = changeHistoryClient
+    .initialize(esClient, { userProfileService })
+    .catch((cause) => {
+      // Clear so the next request retries, unless the service was restarted in the meantime
+      if (initPromise === promise) initPromise = undefined;
+      throw new Error('Unable to initialize Discover session change history', { cause });
+    });
   initPromise = promise;
   return promise;
 };
@@ -33,6 +41,8 @@ export const startChangeHistoryClient = (
 ): void => {
   changeHistoryClient = client;
   esClient = core.elasticsearch.client.asInternalUser;
+  // Resolves `user.full_name` when history is read; a failed lookup never fails the read
+  userProfileService = core.userProfile;
   logger = pluginLogger;
   initPromise = undefined;
   // Warm up eagerly; a failure is retried lazily by the next getChangeHistoryClient call

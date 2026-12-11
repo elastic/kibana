@@ -7,10 +7,11 @@
 
 import { Parser } from '@elastic/esql';
 import { sessionsTrendQuery } from './sessions_trend_esql';
+import { LOCAL_INDICES, resolveIndices } from './indices';
 
 describe('sessionsTrendQuery', () => {
   it('counts the distinct sessions of the application per bucket of the range', () => {
-    const query = sessionsTrendQuery({ serviceName: 'shop' });
+    const query = sessionsTrendQuery({ serviceName: 'shop', indices: LOCAL_INDICES });
 
     // Replay records carry no sampling rate, so they would count a sampled session once more.
     expect(query).toContain('FROM logs-*.otel-*,-logs-rum.replay.otel-*, traces-*.otel-*');
@@ -21,7 +22,7 @@ describe('sessionsTrendQuery', () => {
   });
 
   it('adds the sessions of each rate up, each standing for 1 / rate times as many', () => {
-    const query = sessionsTrendQuery({ serviceName: 'shop' });
+    const query = sessionsTrendQuery({ serviceName: 'shop', indices: LOCAL_INDICES });
 
     expect(query).toContain('attributes.session.sampling_rate');
     expect(query).toContain('STATS sessions = ROUND(SUM(sessions / session_rate)) BY time');
@@ -32,13 +33,15 @@ describe('sessionsTrendQuery', () => {
   });
 
   it('reads unmapped attributes as null, so a filter on one no index maps does not fail', () => {
-    expect(sessionsTrendQuery({ serviceName: 'shop' })).toMatch(
+    expect(sessionsTrendQuery({ serviceName: 'shop', indices: LOCAL_INDICES })).toMatch(
       /^SET unmapped_fields = "NULLIFY";\nFROM /
     );
   });
 
   it('keeps one environment', () => {
-    expect(sessionsTrendQuery({ serviceName: 'shop', environment: 'production' })).toContain(
+    expect(
+      sessionsTrendQuery({ serviceName: 'shop', indices: LOCAL_INDICES, environment: 'production' })
+    ).toContain(
       '(service.environment == "production" OR resource.attributes.deployment.environment.name == "production")'
     );
   });
@@ -46,6 +49,7 @@ describe('sessionsTrendQuery', () => {
   it('narrows every document with the filters, and the logs only with the page, as the KPIs do', () => {
     const query = sessionsTrendQuery({
       serviceName: 'shop',
+      indices: LOCAL_INDICES,
       filters: {
         browser: [{ value: 'Chrome', exclude: false }],
         pageUrl: [{ value: '/products/{slug}', exclude: false }],
@@ -63,6 +67,7 @@ describe('sessionsTrendQuery', () => {
     const { errors } = Parser.parse(
       sessionsTrendQuery({
         serviceName: 'shop',
+        indices: LOCAL_INDICES,
         environment: 'production',
         filters: {
           device: [{ value: 'Mobile', exclude: false }],
@@ -71,5 +76,16 @@ describe('sessionsTrendQuery', () => {
       })
     );
     expect(errors).toEqual([]);
+  });
+
+  it('reads the telemetry logs and traces of the remote clusters too, replay records apart', () => {
+    const query = sessionsTrendQuery({
+      serviceName: 'shop',
+      indices: resolveIndices(['eu-west']),
+    });
+
+    expect(query).toContain(
+      'FROM logs-*.otel-*,eu-west:logs-*.otel-*,-logs-rum.replay.otel-*,-eu-west:logs-rum.replay.otel-*, traces-*.otel-*,eu-west:traces-*.otel-*'
+    );
   });
 });
