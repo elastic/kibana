@@ -7,10 +7,12 @@
 
 import { schema } from '@kbn/config-schema';
 import {
+  DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION,
   DEFAULT_MAINTENANCE_INTERVAL,
   DEFAULT_MAINTENANCE_NEIGHBORS,
   DEFAULT_MAINTENANCE_SWEEP_SIZE,
   DREAMING_TYPE_PATTERN,
+  MAINTENANCE_CONFLICT_RESOLUTIONS,
   MAINTENANCE_MODES,
   MAX_MAINTENANCE_NEIGHBORS,
   MAX_MAINTENANCE_SWEEP_SIZE,
@@ -113,6 +115,21 @@ const maintenanceSchema = schema.object(
           description: `How many unchanged items each run also reviews, so every item is reviewed in time. Defaults to ${DEFAULT_MAINTENANCE_SWEEP_SIZE}.`,
         },
       })
+    ),
+    conflict_resolution: schema.maybe(
+      schema.oneOf(
+        [
+          schema.literal(MAINTENANCE_CONFLICT_RESOLUTIONS[0]),
+          schema.literal(MAINTENANCE_CONFLICT_RESOLUTIONS[1]),
+          schema.literal(MAINTENANCE_CONFLICT_RESOLUTIONS[2]),
+          schema.literal(MAINTENANCE_CONFLICT_RESOLUTIONS[3]),
+        ],
+        {
+          meta: {
+            description: `How aggressively maintenance resolves contradicting facts on its own, from \`review_all\` (every contradiction goes to \`needs_review\`) to \`auto\` (settle all contradictions). Defaults to \`${DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION}\`.`,
+          },
+        }
+      )
     ),
   },
   {

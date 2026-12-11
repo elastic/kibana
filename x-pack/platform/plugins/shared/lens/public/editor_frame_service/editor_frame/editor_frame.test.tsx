@@ -19,6 +19,7 @@ import type {
   LensAppState,
 } from '@kbn/lens-common';
 import { coreMock } from '@kbn/core/public/mocks';
+import { MockChromeContextProvider } from '@kbn/core-chrome-browser-context-mocks';
 import type { DatasourceMock } from '../../mocks';
 import {
   createMockVisualization,
@@ -133,9 +134,14 @@ describe('editor_frame', () => {
     }
   ) => {
     const { store, ...rtlRender } = renderWithReduxStore(
-      <EditorFrameServiceProvider visualizationMap={visualizationMap} datasourceMap={datasourceMap}>
-        <EditorFrame {...getDefaultProps()} {...propsOverrides} />
-      </EditorFrameServiceProvider>,
+      <MockChromeContextProvider>
+        <EditorFrameServiceProvider
+          visualizationMap={visualizationMap}
+          datasourceMap={datasourceMap}
+        >
+          <EditorFrame {...getDefaultProps()} {...propsOverrides} />
+        </EditorFrameServiceProvider>
+      </MockChromeContextProvider>,
 
       {},
       {
@@ -165,6 +171,7 @@ describe('editor_frame', () => {
     const queryDataPanel = () => screen.queryByTestId('lnsDataPanelWrapper');
 
     const queryVisualizationToolbar = () => screen.queryByTestId('lnsVisualizationToolbar');
+    const queryVisualizationToolbarArea = () => screen.queryByTestId('lnsVisualizationToolbarArea');
 
     return {
       ...rtlRender,
@@ -173,6 +180,7 @@ describe('editor_frame', () => {
       queryWorkspacePanel,
       queryDataPanel,
       queryVisualizationToolbar,
+      queryVisualizationToolbarArea,
       simulateLoadingDatasource: () =>
         store.dispatch(
           setState({
@@ -236,6 +244,27 @@ describe('editor_frame', () => {
       expect(screen.getByTestId('lnsExpressionRenderer')).toHaveTextContent(
         'datasource_expression | testVis'
       );
+    });
+
+    it('should not render the toolbar area when the visualization has no toolbar or add-layer button', () => {
+      visualizationMap = {
+        testVis: mockVisualization2,
+      };
+      const { queryVisualizationToolbar, queryVisualizationToolbarArea } = renderEditorFrame(
+        undefined,
+        {
+          preloadedStateOverrides: {
+            visualization: {
+              activeId: mockVisualization2.id,
+              state: 'initialState',
+              selectedLayerId: 'layer1',
+            },
+          },
+        }
+      );
+
+      expect(queryVisualizationToolbarArea()).not.toBeInTheDocument();
+      expect(queryVisualizationToolbar()).not.toBeInTheDocument();
     });
   });
 

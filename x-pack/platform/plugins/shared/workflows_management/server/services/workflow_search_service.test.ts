@@ -6,7 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock, userProfileServiceMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
   getManagedWorkflowSelectorVisibilityContext,
@@ -15,6 +15,7 @@ import {
 import { buildWorkflowFilters } from '@kbn/workflows/server';
 
 import type { WorkflowSearchDeps } from './types';
+import { CREATOR_SUB_AGGS } from './workflow_creator_labels';
 import { WorkflowSearchService } from './workflow_search_service';
 import type { WorkflowProperties } from '../storage/workflow_storage';
 
@@ -42,22 +43,26 @@ const makeDeps = (): {
   esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
   workflowExecutionsDataClient: { search: jest.Mock };
   logger: ReturnType<typeof loggerMock.create>;
+  userProfile: ReturnType<typeof userProfileServiceMock.createStart>;
 } => {
   const storageClient = { search: jest.fn() };
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const workflowExecutionsDataClient = { search: jest.fn() };
   const logger = loggerMock.create();
+  const userProfile = userProfileServiceMock.createStart();
   return {
     deps: {
       logger,
       workflowStorage: { getClient: () => storageClient } as any,
       esClient,
       workflowExecutionsDataClient: workflowExecutionsDataClient as any,
+      userProfile,
     },
     storageClient,
     esClient,
     workflowExecutionsDataClient,
     logger,
+    userProfile,
   };
 };
 
@@ -581,6 +586,55 @@ describe('WorkflowSearchService', () => {
         managed: 'unmanaged',
       });
       expect(storageClient.search.mock.calls[0][0].query.bool).toEqual(expectedDefaultFilter);
+    });
+
+    it('requests the owner of each creator and labels createdBy buckets with their name', async () => {
+      const { deps, storageClient, userProfile } = makeDeps();
+      storageClient.search.mockResolvedValue({
+        aggregations: {
+          createdBy: {
+            buckets: [
+              { key: '1142639743', doc_count: 2, owner_id: { buckets: [{ key: 'u_jane' }] } },
+            ],
+          },
+        },
+      });
+      userProfile.bulkGet.mockResolvedValue([
+        {
+          uid: 'u_jane',
+          enabled: true,
+          data: {},
+          user: { username: '1142639743', full_name: 'Jane Doe' },
+        },
+      ]);
+
+      const service = new WorkflowSearchService(deps);
+      const result = await service.getWorkflowAggs(['createdBy'], 'default');
+
+      expect(storageClient.search.mock.calls[0][0].aggs.createdBy.aggs).toEqual(CREATOR_SUB_AGGS);
+      expect(result.createdBy).toStrictEqual([
+        { key: '1142639743', label: 'Jane Doe', doc_count: 2 },
+      ]);
+    });
+
+    it('labels creators once when createdBy is requested more than once', async () => {
+      const { deps, storageClient, userProfile } = makeDeps();
+      storageClient.search.mockResolvedValue({
+        aggregations: {
+          createdBy: {
+            buckets: [
+              { key: '1142639743', doc_count: 1, owner_id: { buckets: [{ key: 'u_jane' }] } },
+            ],
+          },
+        },
+      });
+      userProfile.bulkGet.mockResolvedValue([]);
+
+      const service = new WorkflowSearchService(deps);
+      const result = await service.getWorkflowAggs(['createdBy', 'createdBy'], 'default');
+
+      expect(userProfile.bulkGet).toHaveBeenCalledTimes(1);
+      expect(Object.keys(result)).toEqual(['createdBy']);
     });
 
     it('passes managed filter into the aggregation query', async () => {

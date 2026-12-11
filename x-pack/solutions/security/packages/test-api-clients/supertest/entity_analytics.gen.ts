@@ -460,21 +460,6 @@ Get an entity source configuration by ID.
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
   },
   /**
-   * Returns the installation and ML module setup status of the privileged access detection package, along with the state of each associated ML job.
-   */
-  getPrivilegedAccessDetectionPackageStatus(kibanaSpace: string = 'default') {
-    return supertest
-      .get(
-        getRouteUrlForSpace(
-          '/api/entity_analytics/privileged_user_monitoring/pad/status',
-          kibanaSpace
-        )
-      )
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
-  },
-  /**
    * Returns time-ordered historical risk score entries from the risk score time-series index for a given entity.
    */
   getRiskScoreHistory(props: GetRiskScoreHistoryProps, kibanaSpace: string = 'default') {
@@ -516,26 +501,11 @@ Get an entity source configuration by ID.
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
   },
   /**
-   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine.
+   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
    */
   initMonitoringEngine(kibanaSpace: string = 'default') {
     return supertest
       .post(getRouteUrlForSpace('/api/entity_analytics/monitoring/engine/init', kibanaSpace))
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
-  },
-  /**
-   * Installs the privileged access detection integration package and sets up the associated ML modules required for the Entity Analytics privileged user monitoring experience.
-   */
-  installPrivilegedAccessDetectionPackage(kibanaSpace: string = 'default') {
-    return supertest
-      .post(
-        getRouteUrlForSpace(
-          '/api/entity_analytics/privileged_user_monitoring/pad/install',
-          kibanaSpace
-        )
-      )
       .set('kbn-xsrf', 'true')
       .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
@@ -683,7 +653,7 @@ Check if the current user has all required permissions for Privilege Monitoring.
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
   },
   /**
-   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle.
+   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
    */
   scheduleMonitoringEngine(kibanaSpace: string = 'default') {
     return supertest
@@ -800,6 +770,9 @@ Updates the details of an existing monitored privileged user by their document I
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
       .send(props.body as object);
   },
+  /**
+   * Update an index or store entity source. Managed entity sources and entity analytics integration sources are maintained by the system: a request that updates one, or that changes the type of a source to `entity_analytics_integration`, is rejected with a 400 and changes nothing.
+   */
   updateWatchlistEntitySource(
     props: UpdateWatchlistEntitySourceProps,
     kibanaSpace: string = 'default'

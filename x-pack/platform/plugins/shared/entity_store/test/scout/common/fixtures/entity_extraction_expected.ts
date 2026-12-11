@@ -8,9 +8,41 @@
 import { expect } from '@kbn/scout/api';
 import type { SearchHitsMetadata } from '@elastic/elasticsearch/lib/api/types';
 import { getLatestEntitiesIndexName } from '../../../../common/domain/entity_index';
+import { STALENESS_MS } from '../../../../server/domain/logs_extraction/change_detection';
 
 const LATEST_INDEX = getLatestEntitiesIndexName('default');
 type Hits = SearchHitsMetadata<unknown>['hits'];
+
+interface TimestampedSource {
+  '@timestamp'?: string;
+  entity?: { lifecycle?: { last_seen?: string } };
+}
+
+// Change detection does not rewrite an unchanged entity for a newer timestamp until it is
+// `STALENESS_MS` old, so the stored `@timestamp` and `last_seen` may lag the newest log by up to
+// that much. A stored value that is behind the expected one by less than the window counts as
+// correct; one that is ahead, older than the window or missing is left as it is and fails the match.
+const withTimestampsWithinWindow = (actual: Hits[number], expected: Hits[number]): Hits[number] => {
+  const actualSource = structuredClone(actual._source ?? {}) as TimestampedSource;
+  const expectedSource = (expected._source ?? {}) as TimestampedSource;
+
+  const lagMs = (expectedValue?: string, actualValue?: string) =>
+    Date.parse(expectedValue ?? '') - Date.parse(actualValue ?? '');
+  const isWithinWindow = (expectedValue?: string, actualValue?: string) => {
+    const lag = lagMs(expectedValue, actualValue);
+    return lag >= 0 && lag < STALENESS_MS;
+  };
+
+  if (isWithinWindow(expectedSource['@timestamp'], actualSource['@timestamp'])) {
+    actualSource['@timestamp'] = expectedSource['@timestamp'];
+  }
+  const expectedLastSeen = expectedSource.entity?.lifecycle?.last_seen;
+  const actualLifecycle = actualSource.entity?.lifecycle;
+  if (actualLifecycle && isWithinWindow(expectedLastSeen, actualLifecycle.last_seen)) {
+    actualLifecycle.last_seen = expectedLastSeen;
+  }
+  return { ...actual, _source: actualSource };
+};
 
 // Takes non sorted hits and compares them by _id, also prints rich information about missing entities
 export function assertEntitiesEqual(
@@ -58,7 +90,8 @@ export function assertEntitiesEqual(
   for (const expectedHit of expected) {
     const actualHit = actual.find((h) => h._id === expectedHit._id);
     expect(actualHit, `Could not find hit with id ${expectedHit._id}`).toBeDefined();
-    expect(actualHit).toMatchObject(expectedHit);
+    if (actualHit === undefined) continue;
+    expect(withTimestampsWithinWindow(actualHit, expectedHit)).toMatchObject(expectedHit);
   }
 }
 

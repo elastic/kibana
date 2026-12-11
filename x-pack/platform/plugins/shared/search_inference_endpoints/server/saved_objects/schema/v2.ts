@@ -64,7 +64,7 @@ export const inferenceEndpointsSchemaV2 = schema.arrayOf(
     maxSize: 30,
     meta: {
       description:
-        'The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.',
+        'The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. A request with an empty list is rejected.',
     },
   }
 );

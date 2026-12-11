@@ -29,6 +29,9 @@ import type { Filter, AggregateQuery, TimeRange } from '@kbn/es-query';
 import type { RangeSliderControlApi } from './types';
 import { EsqlSource } from '@kbn/data-source';
 import type { DataView } from '@kbn/data-views-plugin/common';
+import type { ISearchOptions } from '@kbn/search-types';
+
+const mockSearchSourceFetch = jest.fn();
 
 interface EditorParams {
   initialState: Partial<DataControlState>;
@@ -73,7 +76,9 @@ describe('RangeSliderControlApi', () => {
           isAggsRequest = true;
         }
       },
-      fetch$: () => {
+      fetch$: (options: ISearchOptions) => {
+        mockSearchSourceFetch(options);
+
         return isAggsRequest
           ? of({
               rawResponse: { aggregations: { minAgg: { value: min }, maxAgg: { value: max } } },
@@ -96,6 +101,12 @@ describe('RangeSliderControlApi', () => {
           {
             displayName: 'My field name',
             name: 'myFieldName',
+            type: 'number',
+            toSpec: jest.fn(),
+          },
+          {
+            displayName: 'My other field name',
+            name: 'myOtherFieldName',
             type: 'number',
             toSpec: jest.fn(),
           },
@@ -123,9 +134,46 @@ describe('RangeSliderControlApi', () => {
   } as unknown as EsqlSource);
 
   beforeEach(() => {
+    mockSearchSourceFetch.mockClear();
     totalResults = DEFAULT_TOTAL_RESULTS;
     min = DEFAULT_MIN;
     max = DEFAULT_MAX;
+  });
+
+  test('passes updated routing to min/max and validation searches in the same session', async () => {
+    const projectRouting$ = new BehaviorSubject<string | undefined>('_alias:project-a');
+    const routedParentApi = {
+      ...parentApi,
+      projectRouting$,
+      searchSessionId$: new BehaviorSubject<string | undefined>('slider-session'),
+    };
+    await factory.buildEmbeddable({
+      initializeDrilldownsManager: jest.fn(),
+      initialState: {
+        ...DEFAULT_RANGE_SLIDER_STATE,
+        data_view_id: 'myDataViewId',
+        field_name: 'myFieldName',
+        value: ['5', '10'],
+      } as RangeSliderControlState,
+      finalizeApi: getMockedFinalizeApi(uuid, factory, routedParentApi),
+      uuid,
+      parentApi: routedParentApi,
+    });
+
+    const expectSearchesWith = (projectRouting: string) =>
+      waitFor(() => {
+        const options = {
+          abortSignal: expect.anything(),
+          sessionId: 'slider-session',
+          projectRouting,
+        };
+        expect(mockSearchSourceFetch).toHaveBeenCalledWith(options);
+        expect(mockSearchSourceFetch).toHaveBeenCalledWith({ ...options, legacyHitsTotal: false });
+      });
+
+    await expectSearchesWith('_alias:project-a');
+    projectRouting$.next('_alias:project-b');
+    await expectSearchesWith('_alias:project-b');
   });
 
   describe('appliedFilters$', () => {
@@ -362,6 +410,11 @@ describe('RangeSliderControlApi', () => {
         },
       });
 
+      const routedParentApi = {
+        ...parentApi,
+        projectRouting$: new BehaviorSubject<string | undefined>('_alias:project-a'),
+        searchSessionId$: new BehaviorSubject<string | undefined>('esql-session'),
+      };
       const { Component } = await factory.buildEmbeddable({
         initializeDrilldownsManager: jest.fn(),
         initialState: {
@@ -369,9 +422,9 @@ describe('RangeSliderControlApi', () => {
           values_source: ControlValuesSource.ESQL,
           esql_query: 'FROM bytes-* | KEEP bytes',
         } as RangeSliderControlState,
-        finalizeApi,
+        finalizeApi: getMockedFinalizeApi(uuid, factory, routedParentApi),
         uuid,
-        parentApi,
+        parentApi: routedParentApi,
       });
       const { findByTestId } = render(<Component />);
       await waitFor(async () => {
@@ -384,6 +437,10 @@ describe('RangeSliderControlApi', () => {
           '1024'
         );
       });
+      expect(dataService.search.esql).toHaveBeenCalledWith(
+        expect.objectContaining({ projectRouting: '_alias:project-a' }),
+        expect.objectContaining({ sessionId: 'esql-session' })
+      );
     });
   });
 
@@ -466,6 +523,105 @@ describe('RangeSliderControlApi', () => {
       });
       const hasUnsavedChanges = await firstValueFrom(embeddable.api.hasUnsavedChanges$);
       expect(hasUnsavedChanges).toBe(false);
+    });
+  });
+
+  describe('selected range', () => {
+    const savedState = rangeSliderControlSchema.parse({
+      values_source: ControlValuesSource.FIELD,
+      data_view_id: 'myDataViewId',
+      field_name: 'myFieldName',
+    });
+
+    const buildWithSelection = () =>
+      factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState: { ...savedState, value: ['5', '10'] } as RangeSliderControlState,
+        finalizeApi,
+        uuid,
+        parentApi: {
+          ...parentApi,
+          lastSavedStateForChild$: () => of(savedState),
+          getLastSavedStateForChild: () => savedState,
+        },
+      });
+
+    test('should have unsaved changes when only the selected range changes', async () => {
+      const { api } = await buildWithSelection();
+      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(true);
+    });
+
+    test('should drop the selected range and its filter when reset to the last saved state', async () => {
+      const { api } = await buildWithSelection();
+      await waitFor(() => expect(api.appliedFilters$.value).toBeDefined());
+
+      api.applySerializedState(savedState);
+
+      expect(api.serializeState().value).toBeUndefined();
+      await waitFor(() => expect(api.appliedFilters$.value).toBeUndefined());
+      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(false);
+    });
+
+    test('should remove the selected range and its filter when the selections are cleared', async () => {
+      const { api } = await buildWithSelection();
+      await waitFor(() => expect(api.appliedFilters$.value).toBeDefined());
+      expect(api.hasSelections$.value).toBe(true);
+
+      api.clearSelections();
+
+      expect(api.serializeState().value).toBeUndefined();
+      expect(api.hasSelections$.value).toBe(false);
+      await waitFor(() => expect(api.appliedFilters$.value).toBeUndefined());
+    });
+  });
+
+  describe('editing', () => {
+    const initialState = {
+      ...DEFAULT_RANGE_SLIDER_STATE,
+      data_view_id: 'myDataViewId',
+      field_name: 'myFieldName',
+      step: 100,
+      value: ['200', '1000'],
+    } as RangeSliderControlState;
+
+    /** Opens the editor of a control, and returns the callback that the editor saves with */
+    const buildAndEdit = async () => {
+      mockOpenDataControlEditor.mockClear();
+      const { api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState,
+        finalizeApi,
+        uuid,
+        parentApi,
+      });
+      await api.onEdit();
+      const { initialState: editorState, onUpdate } = getEditorParams();
+      return { api, editorState, onUpdate };
+    };
+
+    test('should keep the selected range when only the title changes', async () => {
+      const { api, editorState, onUpdate } = await buildAndEdit();
+
+      onUpdate({ ...editorState, title: 'Average ticket price' });
+
+      expect(api.serializeState()).toEqual(
+        expect.objectContaining({
+          title: 'Average ticket price',
+          field_name: 'myFieldName',
+          step: 100,
+          value: ['200', '1000'],
+        })
+      );
+    });
+
+    test('should clear the selected range when the field changes', async () => {
+      const { api, editorState, onUpdate } = await buildAndEdit();
+
+      onUpdate({ ...editorState, field_name: 'myOtherFieldName' });
+
+      expect(api.serializeState().field_name).toBe('myOtherFieldName');
+      expect(api.serializeState().value).toBeUndefined();
+      await waitFor(() => expect(api.appliedFilters$.value).toBeUndefined());
     });
   });
 
