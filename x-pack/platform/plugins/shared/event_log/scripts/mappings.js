@@ -381,6 +381,10 @@ exports.EcsCustomPropertyMappings = {
             type: 'keyword',
             ignore_above: 1024,
           },
+          spec_version: {
+            type: 'keyword',
+            ignore_above: 1024,
+          },
           execution: {
             properties: {
               source: {

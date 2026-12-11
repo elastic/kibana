@@ -40,6 +40,7 @@ interface CreateActionEventLogRecordParams {
   isInMemory?: boolean;
   source?: ActionExecutionSource<unknown>;
   actionTypeId: string;
+  specVersion?: string;
 }
 
 export function createActionEventLogRecordObject(params: CreateActionEventLogRecordParams): Event {
@@ -58,6 +59,7 @@ export function createActionEventLogRecordObject(params: CreateActionEventLogRec
     actionId,
     source,
     actionTypeId,
+    specVersion,
   } = params;
 
   let ruleId: undefined | string;
@@ -100,6 +102,7 @@ export function createActionEventLogRecordObject(params: CreateActionEventLogRec
         ...(name ? { name } : {}),
         id: actionId,
         type_id: actionTypeId,
+        ...(specVersion ? { spec_version: specVersion } : {}),
         execution: {
           uuid: actionExecutionId,
         },
