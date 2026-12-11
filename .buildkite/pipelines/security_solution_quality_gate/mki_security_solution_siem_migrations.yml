@@ -1,10 +1,4 @@
-notify:
-  - slack:
-      channels:
-        - '#security-serverless-test-alerts'
-      message: ':rotating_light: *Security Solution MKI Quality Gate - SIEM Migrations* failed in QA, ahead of Kibana serverless release promotion. <${BUILDKITE_BUILD_URL}|Build #${BUILDKITE_BUILD_NUMBER}>'
-    if: build.env("KIBANA_MKI_QUALITY_GATE") == "1" && build.state == "failed"
-
+# Periodic only: these tests do not gate Kibana serverless release promotion.
 steps:
   - command: .buildkite/scripts/pipelines/security_solution_quality_gate/upload_image_metadata.sh
     label: "Upload runtime info"
@@ -22,10 +16,5 @@ steps:
         - exit_status: "*"
           limit: 1
 
-  - command: "cat .buildkite/pipelines/security_solution_quality_gate/mki_quality_gate/mki_quality_gate_siem_migrations.yml | buildkite-agent pipeline upload"
-    label: 'Upload Serverless Release SIEM Migrations pipeline'
-    if: "build.env('KIBANA_MKI_QUALITY_GATE') == '1'"
-
   - command: "cat .buildkite/pipelines/security_solution_quality_gate/mki_periodic/mki_periodic_siem_migrations.yml | buildkite-agent pipeline upload"
     label: 'Upload Serverless Periodic SIEM Migrations Pipeline'
-    if: "build.env('KIBANA_MKI_QUALITY_GATE') != '1'"
