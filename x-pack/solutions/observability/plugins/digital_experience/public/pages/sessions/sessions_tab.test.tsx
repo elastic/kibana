@@ -26,7 +26,13 @@ import { useDigitalExperienceRouter } from '../../hooks/use_digital_experience_r
 import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../../route_definitions';
 import { createUiSettingsMock } from '../../test_utils/ui_settings_mock';
 import { SessionsStatusProvider } from '../../application/sessions_status_provider';
+import { STATUS_REFRESH_MS } from './hooks/use_sessions_status';
 import { SessionsTab } from './sessions_tab';
+import { RUN_FOLLOW_UP_MS } from './hooks/use_check_for_sessions';
+import {
+  EMPTY_LIST_CHECK_BUDGET_MS,
+  EMPTY_LIST_CHECK_STEPS_MS,
+} from './hooks/use_empty_list_check';
 
 jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_time_range');
@@ -40,6 +46,7 @@ jest.mock('@kbn/server-route-repository-client', () => ({
 
 const STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
 const ENABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/enable';
+const RUN_ENDPOINT = 'POST /internal/digital_experience/sessions/run';
 const LIST_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/sessions';
 const CLUSTERS_ENDPOINT = 'GET /internal/digital_experience/settings/clusters';
 const SETTINGS_ENDPOINT = 'GET /internal/digital_experience/settings';
@@ -56,6 +63,7 @@ const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   summarizedUntil: '2026-10-20T10:05:00.000Z',
   lastRunAt: '2026-10-20T10:06:00.000Z',
   lastSuccessAt: '2026-10-20T10:06:00.000Z',
+  lastWriteAt: null,
   lastError: null,
   enabledBy: 'elastic',
   retentionDays: 30,
@@ -76,6 +84,7 @@ const notSetUp = (): SessionsStatus =>
     summarizedUntil: null,
     lastRunAt: null,
     lastSuccessAt: null,
+    lastWriteAt: null,
     enabledBy: null,
   });
 
@@ -167,6 +176,9 @@ const respondWith = ({
     if (endpoint === ENABLE_ENDPOINT) {
       return status();
     }
+    if (endpoint === RUN_ENDPOINT) {
+      return { started: true };
+    }
     if (list instanceof Error) {
       throw list;
     }
@@ -222,9 +234,9 @@ const renderTab = ({
 const searchParams = (history: MemoryHistory) =>
   Object.fromEntries(new URLSearchParams(history.location.search));
 
-const mockTimeRange = (rangeFrom: string) =>
+const mockTimeRange = (rangeFrom: string, rangeTo = 'now') =>
   jest.mocked(useTimeRange).mockReturnValue({
-    timeRange: { rangeFrom, rangeTo: 'now' },
+    timeRange: { rangeFrom, rangeTo },
     isTimeRangeInUrl: true,
     setTimeRange: jest.fn(),
   });
@@ -600,7 +612,7 @@ describe('SessionsTab', () => {
       expect(screen.queryByTestId(callout)).not.toBeInTheDocument();
     }
     // Nothing is rebuilding, so the status isn't checked again.
-    expect(setIntervalSpy.mock.calls.some(([, delay]) => delay === 30_000)).toBe(false);
+    expect(setIntervalSpy.mock.calls.some(([, delay]) => delay === STATUS_REFRESH_MS)).toBe(false);
     expect(fetchesOf(STATUS_ENDPOINT)).toHaveLength(1);
     setIntervalSpy.mockRestore();
   });
@@ -620,7 +632,7 @@ describe('SessionsTab', () => {
     expect(await screen.findByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
     // Older sessions are still missing while they rebuild.
     expect(screen.queryByTestId('digitalExperienceSessionsFreshness')).not.toBeInTheDocument();
-    const [poll] = setIntervalSpy.mock.calls.find(([, delay]) => delay === 30_000) ?? [];
+    const [poll] = setIntervalSpy.mock.calls.find(([, delay]) => delay === STATUS_REFRESH_MS) ?? [];
     expect(poll).toBeDefined();
 
     respondWith({ sessionsStatus: status({ rebuilding: false }) });
@@ -638,7 +650,7 @@ describe('SessionsTab', () => {
     renderTab();
     expect(await screen.findByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
     const fetchedBefore = listRequests().length;
-    const [poll] = setIntervalSpy.mock.calls.find(([, delay]) => delay === 30_000) ?? [];
+    const [poll] = setIntervalSpy.mock.calls.find(([, delay]) => delay === STATUS_REFRESH_MS) ?? [];
     expect(poll).toBeDefined();
 
     respondWith({ sessionsStatus: status() });
@@ -646,6 +658,183 @@ describe('SessionsTab', () => {
 
     await waitFor(() => expect(listRequests()).toHaveLength(fetchedBefore + 1));
     setIntervalSpy.mockRestore();
+  });
+
+  it('lists the sessions again each time a run writes some while sessions rebuild', async () => {
+    const setIntervalSpy = jest.spyOn(window, 'setInterval');
+    respondWith({ sessionsStatus: status({ rebuilding: true }) });
+    renderTab();
+    expect(await screen.findByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
+    const fetchedBefore = listRequests().length;
+    const [poll] = setIntervalSpy.mock.calls.find(([, delay]) => delay === STATUS_REFRESH_MS) ?? [];
+
+    // Still rebuilding, but a run wrote sessions since.
+    respondWith({
+      sessionsStatus: status({ rebuilding: true, lastWriteAt: '2026-10-20T10:06:00.000Z' }),
+    });
+    await act(async () => (poll as () => void)());
+
+    await waitFor(() => expect(listRequests()).toHaveLength(fetchedBefore + 1));
+    setIntervalSpy.mockRestore();
+  });
+
+  it('does not list the sessions again for a run that wrote none, though the summaries moved', async () => {
+    const setIntervalSpy = jest.spyOn(window, 'setInterval');
+    respondWith({ sessionsStatus: status({ rebuilding: true }) });
+    renderTab();
+    expect(await screen.findByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
+    const fetchedBefore = listRequests().length;
+    const [poll] = setIntervalSpy.mock.calls.find(([, delay]) => delay === STATUS_REFRESH_MS) ?? [];
+
+    // The summaries moved, and nothing was written.
+    respondWith({
+      sessionsStatus: status({ rebuilding: true, summarizedUntil: '2026-10-20T10:06:00.000Z' }),
+    });
+    await act(async () => (poll as () => void)());
+
+    await waitFor(() => expect(fetchesOf(STATUS_ENDPOINT)).toHaveLength(2));
+    expect(listRequests()).toHaveLength(fetchedBefore);
+    setIntervalSpy.mockRestore();
+  });
+
+  describe('with no sessions yet', () => {
+    const emptyList = listResponse({ sessions: [], total: 0 });
+
+    /** The check the tab has waiting for an empty list, the first one by default. */
+    const waitingCheck = (
+      setTimeoutSpy: jest.SpyInstance,
+      wait: number = EMPTY_LIST_CHECK_STEPS_MS[0]
+    ) => setTimeoutSpy.mock.calls.filter(([, delay]) => delay === wait).at(-1)?.[0] as () => void;
+
+    it('asks the summaries to run and checks the status, and lists again only once they moved', async () => {
+      const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+      respondWith({ list: emptyList });
+      renderTab();
+      expect(await screen.findByTestId('digitalExperienceSessionsEmpty')).toBeInTheDocument();
+      const listed = listRequests().length;
+      const check = waitingCheck(setTimeoutSpy);
+      expect(check).toBeDefined();
+
+      // The run answered, and the first sessions are there.
+      respondWith({
+        sessionsStatus: status({ lastWriteAt: '2026-10-20T10:06:00.000Z' }),
+        list: listResponse(),
+      });
+      await act(async () => check());
+      expect(fetchesOf(RUN_ENDPOINT)).toHaveLength(1);
+
+      expect(
+        await screen.findByTestId('digitalExperienceSessionRow-session-1')
+      ).toBeInTheDocument();
+      // The check itself fetched no list: it came once, with the status that said they were built.
+      expect(listRequests()).toHaveLength(listed + 1);
+      setTimeoutSpy.mockRestore();
+    });
+
+    it('looks at the status once more shortly after a run started, not at the next check', async () => {
+      const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+      respondWith({ list: emptyList });
+      renderTab();
+      await screen.findByTestId('digitalExperienceSessionsEmpty');
+      const statusChecks = fetchesOf(STATUS_ENDPOINT).length;
+
+      await act(async () => waitingCheck(setTimeoutSpy)());
+      await waitFor(() =>
+        expect(setTimeoutSpy.mock.calls.some(([, delay]) => delay === RUN_FOLLOW_UP_MS)).toBe(true)
+      );
+      const followUp = setTimeoutSpy.mock.calls.find(([, delay]) => delay === RUN_FOLLOW_UP_MS);
+      await waitFor(() => expect(fetchesOf(STATUS_ENDPOINT)).toHaveLength(statusChecks + 1));
+
+      await act(async () => (followUp?.[0] as () => void)());
+      await waitFor(() => expect(fetchesOf(STATUS_ENDPOINT)).toHaveLength(statusChecks + 2));
+      setTimeoutSpy.mockRestore();
+    });
+
+    it('does not fetch the list again for a check that moved nothing', async () => {
+      const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+      respondWith({ list: emptyList });
+      renderTab();
+      await screen.findByTestId('digitalExperienceSessionsEmpty');
+      const listed = listRequests().length;
+      const statusChecks = fetchesOf(STATUS_ENDPOINT).length;
+
+      await act(async () => waitingCheck(setTimeoutSpy)());
+
+      await waitFor(() => expect(fetchesOf(STATUS_ENDPOINT)).toHaveLength(statusChecks + 1));
+      expect(fetchesOf(RUN_ENDPOINT)).toHaveLength(1);
+      expect(listRequests()).toHaveLength(listed);
+      setTimeoutSpy.mockRestore();
+    });
+
+    it('waits longer for each check, and stops after a while', async () => {
+      const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+      const now = jest.spyOn(Date, 'now');
+      respondWith({ list: emptyList });
+      renderTab();
+      await screen.findByTestId('digitalExperienceSessionsEmpty');
+
+      for (const wait of EMPTY_LIST_CHECK_STEPS_MS.slice(0, 3)) {
+        await act(async () => waitingCheck(setTimeoutSpy, wait)());
+      }
+      // The next wait is a longer one.
+      await waitFor(() =>
+        expect(waitingCheck(setTimeoutSpy, EMPTY_LIST_CHECK_STEPS_MS[3])).toBeDefined()
+      );
+
+      // Past the budget the checks do not go on.
+      const real = Date.now();
+      now.mockReturnValue(real + EMPTY_LIST_CHECK_BUDGET_MS + 1);
+      const scheduled = setTimeoutSpy.mock.calls.length;
+      await act(async () => waitingCheck(setTimeoutSpy, EMPTY_LIST_CHECK_STEPS_MS[3])());
+      await waitFor(() => expect(fetchesOf(RUN_ENDPOINT)).toHaveLength(4));
+      expect(
+        setTimeoutSpy.mock.calls
+          .slice(scheduled)
+          .some(([, delay]) => EMPTY_LIST_CHECK_STEPS_MS.some((wait) => wait === delay))
+      ).toBe(false);
+      now.mockRestore();
+      setTimeoutSpy.mockRestore();
+    });
+
+    it.each([
+      [
+        'another application already had sessions written',
+        status({ lastWriteAt: '2026-10-20T10:06:00.000Z' }),
+      ],
+      ['the summaries are degraded', status({ health: 'degraded' })],
+    ])('does not check while %s', async (_, sessionsStatus) => {
+      const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+      respondWith({ sessionsStatus, list: emptyList });
+      renderTab();
+      await screen.findByTestId('digitalExperienceSessionsEmpty');
+
+      expect(waitingCheck(setTimeoutSpy)).toBeUndefined();
+      expect(fetchesOf(RUN_ENDPOINT)).toHaveLength(0);
+      setTimeoutSpy.mockRestore();
+    });
+
+    it('does not check for a range that ended in the past, which no new session can reach', async () => {
+      const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+      respondWith({ list: emptyList });
+      mockTimeRange('now-2d', 'now-1d');
+      renderTab();
+      await screen.findByTestId('digitalExperienceSessionsEmpty');
+
+      expect(waitingCheck(setTimeoutSpy)).toBeUndefined();
+      expect(fetchesOf(RUN_ENDPOINT)).toHaveLength(0);
+      setTimeoutSpy.mockRestore();
+    });
+
+    it('leaves a filtered list alone, as the filters may be what matches nothing', async () => {
+      const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+      respondWith({ list: emptyList });
+      renderTab({ search: '&browser=Chrome' });
+      await screen.findByTestId('digitalExperienceSessionsNoMatches');
+
+      expect(waitingCheck(setTimeoutSpy)).toBeUndefined();
+      expect(fetchesOf(RUN_ENDPOINT)).toHaveLength(0);
+      setTimeoutSpy.mockRestore();
+    });
   });
 
   it('retries a failed status check', async () => {
