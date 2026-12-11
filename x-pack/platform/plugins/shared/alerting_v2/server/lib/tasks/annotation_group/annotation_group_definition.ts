@@ -44,9 +44,9 @@ export const buildAnnotationGroup = (spaceId: string): AnnotationGroup => {
   const { episode, started, ended } = EPISODE_ANNOTATIONS;
   return {
     attributes: {
-      title: 'Alerting v2 alerts',
+      title: 'Universal Alerts',
       description:
-        'Shows each alerting v2 alert episode of this space: a range while it is active, and markers where it started and ended. Managed by the alerting v2 annotation group task: edits are overwritten.',
+        'Shows each alerting v2 alert episode of this space: a range while it is active, and markers where it started and ended. Managed by alerting v2, which reinstalls it on start: edits are overwritten.',
       // Dashboard filters and queries target the chart's data, not the rule events stream.
       ignoreGlobalFilters: true,
       annotations: [

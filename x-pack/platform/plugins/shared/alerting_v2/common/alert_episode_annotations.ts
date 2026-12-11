@@ -24,6 +24,13 @@ export const ALERT_EPISODES_GROUP_ID_PREFIX = 'alerting-v2-alert-episodes-' as c
 export const getAlertEpisodesGroupId = (spaceId: string): string =>
   `${ALERT_EPISODES_GROUP_ID_PREFIX}${spaceId}`;
 
+/**
+ * Layer choice of the group (its `params`): the ids of the rules whose episodes the layer shows.
+ * Written for a linked dashboard's layer by the server, which keeps it in step with the rules
+ * linking the dashboard; a layer without it shows every rule.
+ */
+export const ALERT_EPISODES_RULE_IDS_PARAM = 'ruleIds' as const;
+
 /** Columns of the alerts table's episodes query, and the one the annotations add. */
 /** The episode's first event in the chart's time range. */
 export const EPISODE_START_COLUMN = 'first_timestamp' as const;

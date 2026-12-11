@@ -17,8 +17,7 @@ import { INVALIDATE_API_KEYS_TASK_ID } from '../lib/tasks/invalidate_pending_api
 import { ConfigService } from '../lib/services/config_service/config_service';
 import type { AlertingServerStartDependencies } from '../types';
 import { scheduleAlertActionsCleanupTask } from '../lib/tasks/alert_actions_cleanup/schedule_task';
-import { scheduleAnnotationGroupTask } from '../lib/tasks/annotation_group/schedule_task';
-import { ANNOTATION_GROUP_TASK_ID } from '../lib/tasks/annotation_group/constants';
+import { installAnnotationGroups } from '../lib/tasks/annotation_group/install_annotation_groups';
 import { ALERT_ACTIONS_CLEANUP_TASK_ID } from '../lib/tasks/alert_actions_cleanup/constants';
 import { scheduleDispatcherTask } from '../lib/dispatcher/schedule_task';
 import { scheduleTelemetryTask } from '../lib/usage/schedule_task';
@@ -40,7 +39,8 @@ export function bindOnStart({ bind }: ContainerModuleLoadOptions) {
       userProfileService,
       taskManager,
       configService,
-      workflowsExtensions
+      workflowsExtensions,
+      savedObjects
     ) =>
       async (container) => {
         const tasksLogger = loggerService.forSubsystem('tasks');
@@ -104,14 +104,14 @@ export function bindOnStart({ bind }: ContainerModuleLoadOptions) {
           });
         });
 
-        scheduleAnnotationGroupTask({
+        installAnnotationGroups({
           logger: tasksLogger,
           taskManager,
+          savedObjects,
         }).catch((error) => {
           tasksLogger.error({
             error,
-            code: ALERTING_LOG_CODES.TASKS_SCHEDULE_FAILED,
-            labels: { task_id: ANNOTATION_GROUP_TASK_ID },
+            code: ALERTING_LOG_CODES.TASKS_ANNOTATION_GROUP_RUN_FAILED,
           });
         });
 
@@ -136,6 +136,7 @@ export function bindOnStart({ bind }: ContainerModuleLoadOptions) {
       PluginStart<AlertingServerStartDependencies['taskManager']>('taskManager'),
       ConfigService,
       PluginStart<AlertingServerStartDependencies['workflowsExtensions']>('workflowsExtensions'),
+      CoreStart('savedObjects'),
     ]
   );
 }

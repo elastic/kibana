@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-export const ANNOTATION_GROUP_TASK_TYPE = 'alerting_v2:annotation_group' as const;
-export const ANNOTATION_GROUP_TASK_ID = 'alerting_v2:annotation_group:1.0.11' as const;
-export const ANNOTATION_GROUP_TASK_INTERVAL = '30m';
-export const ANNOTATION_GROUP_TASK_TIMEOUT = '5m';
+/**
+ * Id of the task that used to keep the annotation groups up to date. The groups are now installed
+ * once on start; the task is only removed if an earlier start scheduled it.
+ */
+export const LEGACY_ANNOTATION_GROUP_TASK_ID = 'alerting_v2:annotation_group:1.0.11' as const;
 
 /** Saved object type of an annotation library group, registered by the event annotation plugin. */
 export const EVENT_ANNOTATION_GROUP_SAVED_OBJECT_TYPE = 'event-annotation-group' as const;

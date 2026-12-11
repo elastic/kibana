@@ -22,6 +22,7 @@ import {
 } from '@kbn/alerting-v2-constants';
 import {
   ALERT_EPISODES_GROUP_ID_PREFIX,
+  ALERT_EPISODES_RULE_IDS_PARAM,
   buildEpisodesQuery,
 } from '../../../common/alert_episode_annotations';
 
@@ -43,6 +44,11 @@ const ALL_RULES_PLACEHOLDER = i18n.translate(
 
 const getRuleTags = (params: AnnotationGroupParams | undefined): string[] => {
   const value = params?.[RULE_TAGS_PARAM];
+  return Array.isArray(value) ? [...value] : [];
+};
+
+const getRuleIds = (params: AnnotationGroupParams | undefined): string[] => {
+  const value = params?.[ALERT_EPISODES_RULE_IDS_PARAM];
   return Array.isArray(value) ? [...value] : [];
 };
 
@@ -103,7 +109,13 @@ const RuleTagsControl = ({
         onChange={(chosen) => {
           const tags = chosen.map(({ label }) => label);
           setSelected(tags);
-          onChange(tags.length > 0 ? { [RULE_TAGS_PARAM]: tags } : undefined);
+          // The rules a linked dashboard scoped the layer to are not edited here, but kept
+          const ruleIds = getRuleIds(params);
+          const next = {
+            ...(ruleIds.length > 0 ? { [ALERT_EPISODES_RULE_IDS_PARAM]: ruleIds } : {}),
+            ...(tags.length > 0 ? { [RULE_TAGS_PARAM]: tags } : {}),
+          };
+          onChange(Object.keys(next).length > 0 ? next : undefined);
         }}
         data-test-subj="alertingV2AlertEpisodesRuleTags"
       />
@@ -131,10 +143,13 @@ export const createAlertEpisodesGroupExtension = ({
     Controls,
     resolveAnnotations: async ({ groupId, group, params }) => {
       const tags = getRuleTags(params);
-      if (tags.length === 0) {
+      const scopedRuleIds = getRuleIds(params);
+      if (tags.length === 0 && scopedRuleIds.length === 0) {
         return group.annotations;
       }
-      const ruleIds = await fetchRuleIdsByTags(await getHttp(), tags);
+      // The rules the layer is scoped to, and the rules with any of its tags
+      const taggedRuleIds = tags.length > 0 ? await fetchRuleIdsByTags(await getHttp(), tags) : [];
+      const ruleIds = [...new Set([...scopedRuleIds, ...taggedRuleIds])];
       // The same episodes query as the group's, for the space the group belongs to
       const esql = buildEpisodesQuery({
         spaceId: groupId.slice(ALERT_EPISODES_GROUP_ID_PREFIX.length),
