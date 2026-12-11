@@ -7,10 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { isObject } from 'lodash';
+import { isObject, mapValues } from 'lodash';
 import { v4 as uuid } from 'uuid';
-import type { ControlPanelsState } from '@kbn/control-group-renderer';
+import type { ControlPanelState, ControlPanelsState } from '@kbn/control-group-renderer';
 import { ESQL_CONTROL } from '@kbn/controls-constants';
+import { toAsCodeEsqlControl, transformControlType } from '@kbn/controls-transforms';
+import { convertCamelCasedKeysToSnakeCase } from '@kbn/presentation-publishing';
 import type { DataViewListItem, SerializedSearchSourceFields } from '@kbn/data-plugin/public';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import type { ESQLControlVariable, ESQLVariableType } from '@kbn/esql-types';
@@ -132,18 +134,31 @@ export const parseControlGroupJson = (
       return {};
     }
 
-    for (const panel of Object.values(controlGroup)) {
-      // Migrate legacy control type if necessary
-      if (panel.type === 'esqlControl') {
-        panel.type = ESQL_CONTROL;
-      }
-    }
-
-    return controlGroup;
+    return normalizeControlPanels(controlGroup);
   } catch (e) {
     return {};
   }
 };
+
+const normalizeControlPanel = (
+  panel: ControlPanelState<OptionsListESQLControlState>
+): ControlPanelState<OptionsListESQLControlState> => {
+  const type = transformControlType(panel.type);
+
+  if (type !== ESQL_CONTROL) {
+    return panel;
+  }
+
+  // snake casing the whole panel keeps layout as is and drops the old camelCase keys
+  const storedPanel = convertCamelCasedKeysToSnakeCase(panel);
+  return { ...storedPanel, type, ...toAsCodeEsqlControl(storedPanel) };
+};
+
+/** Converts control panels from local storage, URLs or saved sessions to the current shape. */
+export const normalizeControlPanels = (
+  controlGroup: ControlPanelsState<OptionsListESQLControlState>
+): ControlPanelsState<OptionsListESQLControlState> =>
+  mapValues(controlGroup, normalizeControlPanel);
 
 /**
  * @param panels - The control panels state, which may be null.

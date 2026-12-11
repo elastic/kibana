@@ -148,6 +148,10 @@ describe('addControlsFromSavedSession', () => {
         {
           panelType: ESQL_CONTROL,
           serializedState: {
+            control_type: 'VALUES_FROM_QUERY',
+            esql_query: '',
+            selected_options: [],
+            single_select: true,
             variable_name: 'nonExistentVar',
             type: ESQL_CONTROL,
           },
