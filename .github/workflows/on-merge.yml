@@ -16,11 +16,14 @@ jobs:
         (github.event.action == 'closed' ||
           (github.event.action == 'labeled' &&
             (github.event.label.name == 'backport:all-open' ||
-              github.event.label.name == 'backport:version')) ||
+              github.event.label.name == 'backport:version' ||
+              github.event.label.name == 'backport:resolve-conflicts')) ||
           (github.event.action == 'unlabeled' &&
             github.event.label.name == 'backport:skip' &&
             (contains(github.event.pull_request.labels.*.name, 'backport:all-open') ||
               contains(github.event.pull_request.labels.*.name, 'backport:version'))))
+    outputs:
+      conflicted_branches: ${{ steps.on-merge.outputs.conflicted_branches }}
     steps:
       - name: Checkout Actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,6 +37,47 @@ jobs:
         run: npm install --production --prefix ./actions
 
       - name: Run On-Merge
+        id: on-merge
         uses: ./actions/on-merge
         with:
           github_token: ${{secrets.KIBANAMACHINE_TOKEN}}
+
+  # Separate job: keeps the OIDC token away from KIBANAMACHINE_TOKEN.
+  resolve-backport-conflicts:
+    name: 'Resolve backport conflicts (${{ matrix.branch }})'
+    needs: on-merge
+    # on-merge fails when a backport conflicts
+    if: |
+      !cancelled() &&
+        contains(github.event.pull_request.labels.*.name, 'backport:resolve-conflicts') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) &&
+        needs.on-merge.outputs.conflicted_branches != '' &&
+        needs.on-merge.outputs.conflicted_branches != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: ${{ fromJSON(needs.on-merge.outputs.conflicted_branches) }}
+    concurrency: resolve-backport-conflicts-${{ github.event.pull_request.number }}-${{ matrix.branch }}
+    steps:
+      - name: Checkout scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Resolve conflicts with River
+        run: bash .github/scripts/resolve_backport_conflicts.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_BRANCH: ${{ matrix.branch }}
+          SOURCE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          MERGE_COMMIT_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
