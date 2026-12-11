@@ -32,6 +32,7 @@ import {
   type Timerange,
 } from '@kbn/synthtrace-client';
 import { DIGITAL_EXPERIENCE_EDGE_CASES } from './digital_experience_edge_cases';
+import { generateHeroSession, getHeroApp } from './digital_experience_hero';
 
 export interface DigitalExperienceEnvironment {
   /** Unset for traffic that reports no environment, like apps that don't set one. */
@@ -211,6 +212,11 @@ export interface DigitalExperienceScenarioOpts {
    * users, they need sessions: with `withSessionId` off, there are none.
    */
   idleRequests: boolean;
+  /**
+   * Add the hero session of checkout-web (see `digital_experience_hero.ts`): one scripted session
+   * with a fixed ID that demos use. Off by default, and never with `ongoingSessions`.
+   */
+  heroSession?: boolean;
 }
 
 const DEFAULT_SCENARIO_OPTS: Omit<DigitalExperienceScenarioOpts, 'seed'> = {
@@ -230,6 +236,7 @@ const DEFAULT_SCENARIO_OPTS: Omit<DigitalExperienceScenarioOpts, 'seed'> = {
   signedInRate: undefined,
   frustration: true,
   idleRequests: true,
+  heroSession: false,
 };
 
 export const PRODUCTION_ENVIRONMENT = 'production';
@@ -894,14 +901,16 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
               tagName: 'BUTTON',
               cssSelector: '#pay-now',
               otelAttributes: { action: 'pay', step: 'payment' },
+              // A slow gateway leaves buyers clicking again: rage clicks on the button
               request: {
                 method: 'POST',
                 url: `${CHECKOUT_ORIGIN}/api/payment`,
                 failureRate: 0.15,
                 failureStatusCodes: [500, 502, 503],
                 latencyFactor: 3,
+                slowTail: { rate: 0.45, factor: 6 },
               },
-              weight: 4,
+              weight: 5,
               exceptions: [
                 {
                   type: 'PaymentTokenizationError',
@@ -916,11 +925,35 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
                 },
               ],
             },
+            // The logos look clickable and do nothing: dead clicks
             {
               tagName: 'IMG',
               cssSelector: 'div.accepted-cards > img:nth-child(1)',
-              deadClickRate: 0.4,
+              weight: 3,
+              deadClickRate: 0.9,
             },
+            // Applying a promo code throws: error clicks
+            {
+              tagName: 'BUTTON',
+              cssSelector: '#apply-promo',
+              weight: 2,
+              deadClickRate: 0,
+              exceptions: [
+                {
+                  type: 'TypeError',
+                  message: "Cannot read properties of undefined (reading 'discount')",
+                  rate: 0.7,
+                  stacks: [
+                    [
+                      { functionName: 'PromoForm.applyDiscount' },
+                      { functionName: 'PromoForm.handleApply' },
+                      { functionName: 'HTMLButtonElement.onclick' },
+                    ],
+                  ],
+                },
+              ],
+            },
+            { tagName: 'INPUT', cssSelector: '#card', weight: 1 },
           ],
         },
         {
@@ -938,6 +971,7 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
             },
           ],
           requests: [{ method: 'GET', url: `${CHECKOUT_ORIGIN}/api/orders/latest` }],
+          clickTargets: [{ tagName: 'A', cssSelector: 'a.continue-shopping' }],
         },
       ],
       exceptions: [
@@ -1602,7 +1636,8 @@ type BooleanOptKey =
   | 'backendSpans'
   | 'ongoingSessions'
   | 'frustration'
-  | 'idleRequests';
+  | 'idleRequests'
+  | 'heroSession';
 
 /** Parses a boolean scenario option given as a boolean or a `true`/`false` string. */
 export const parseBooleanOption = (key: string, value: unknown, defaultValue: boolean): boolean => {
@@ -1620,7 +1655,7 @@ export const parseBooleanOption = (key: string, value: unknown, defaultValue: bo
 };
 
 const parseBooleanOpt = (opts: Record<string, unknown> | undefined, key: BooleanOptKey): boolean =>
-  parseBooleanOption(key, opts?.[key], DEFAULT_SCENARIO_OPTS[key]);
+  parseBooleanOption(key, opts?.[key], DEFAULT_SCENARIO_OPTS[key] ?? false);
 
 /** Parses a rate scenario option, a number from 0 to 1 given as a number or a numeric string. */
 export const parseRate = (key: string, value: unknown, defaultValue: number): number => {
@@ -1762,6 +1797,7 @@ export const parseDigitalExperienceScenarioOpts = (
         : parseRate('signedInRate', opts.signedInRate, 0),
     frustration: parseBooleanOpt(opts, 'frustration'),
     idleRequests: parseBooleanOpt(opts, 'idleRequests'),
+    heroSession: parseBooleanOpt(opts, 'heroSession'),
   };
 };
 
@@ -1925,7 +1961,7 @@ export const generateOngoingPerMinute = <TFields extends Fields>(
 };
 
 // EDOT Browser 0.4.0 is the first release that writes session data, 0.3.0 the last one without
-const DISTRO_VERSION_WITH_SESSIONS = '0.4.0';
+export const DISTRO_VERSION_WITH_SESSIONS = '0.4.0';
 const DISTRO_VERSION_WITHOUT_SESSIONS = '0.3.0';
 const MINUTE_MS = 60_000;
 // EDOT Browser ends a session after 30 minutes without user activity
@@ -2143,7 +2179,11 @@ export const generateEdotBrowserSessions = (
   const { minPageViews, maxPageViews, dwell, maxDuration } = SESSION_LENGTHS[sessionLength];
   // Every option changes the sessions, so ongoing sessions are kept apart for each set of them
   const runKey = JSON.stringify(opts);
-  return DIGITAL_EXPERIENCE_APPS.flatMap(
+  const heroGenerators =
+    opts.heroSession && !ongoingSessions && withSessionId
+      ? [generateHeroSession(range, opts, getHeroApp(DIGITAL_EXPERIENCE_APPS))]
+      : [];
+  return [...heroGenerators, ...DIGITAL_EXPERIENCE_APPS.flatMap(
     ({
       serviceName,
       versions,
@@ -2516,5 +2556,5 @@ export const generateEdotBrowserSessions = (
         );
       });
     }
-  );
+  )];
 };

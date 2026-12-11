@@ -288,7 +288,7 @@ describe('digital experience session replay', () => {
         // dataset's index names, and before users and frustration signals, which don't change
         // anything else. Updated for app versions, diurnal traffic, incidents, the clicks retried
         // after a failure but not after a slow success, the page routes and the pages they come
-        // with, and the elastic-co-web catalogue app.
+        // with, the elastic-co-web catalogue app, and the viewport and replay-page position of clicks.
         const docs = generate(
           {
             replaySize: 'light',
@@ -306,10 +306,10 @@ describe('digital experience session replay', () => {
           last: Math.max(...times),
           sha: createHash('sha256').update(JSON.stringify(docs)).digest('hex'),
         }).toEqual({
-          count: 8420,
+          count: 8384,
           first: 1792152000053,
           last: 1792152597374,
-          sha: 'b9465dc58971f80ea4992db008b88c50ce9aa98af1e01a9f9f3b23f50340b4a1',
+          sha: 'b64a40d0e8787488ee40eda625005bc7ee2e2351d8328920e31f066c2b5b606f',
         });
       });
 
@@ -354,6 +354,71 @@ describe('digital experience session replay', () => {
       it('has sessions that start recording after their first page only with the switch', () => {
         expect(pagesWithoutReplay(replayOf(true))).toBeGreaterThan(
           pagesWithoutReplay(replayOf(false))
+        );
+      });
+    });
+  });
+
+  describe('click positions', () => {
+    const docs = generate({ replayRate: 1, seed: 'click-layout', edgeCases: false });
+    const isClick = (doc: EdotBrowserDocument) =>
+      eventNameOf(doc) === 'browser.user_action.click' ||
+      String(eventNameOf(doc)).startsWith('elastic.frustration.');
+    const clicks = docs.filter(isClick);
+    const payNowClicks = clicks.filter(
+      (doc) => attribute(doc, 'browser.css_selector') === '#pay-now'
+    );
+
+    // The width and height of the first Meta event of every session's replay
+    const recordedViewports = new Map<string, { width: number; height: number }>();
+    segmentsOf(docs.filter(isReplay)).forEach(({ start, events }) => {
+      const [meta] = events.get(0) ?? [];
+      const sessionId = sessionIdOf(start);
+      if (
+        meta &&
+        'body' in meta &&
+        !attribute(meta, 'elastic.replay.packed') &&
+        !recordedViewports.has(sessionId)
+      ) {
+        const { data } = JSON.parse(String(meta.body?.text));
+        recordedViewports.set(sessionId, { width: data.width, height: data.height });
+      }
+    });
+
+    it('gives every click the viewport its session records', () => {
+      expect(clicks.length).toBeGreaterThan(0);
+      const checked = clicks.filter((doc) => recordedViewports.has(sessionIdOf(doc)));
+      expect(checked.length).toBeGreaterThan(0);
+      checked.forEach((doc) => {
+        expect({
+          width: attribute(doc, 'browser.viewport.width'),
+          height: attribute(doc, 'browser.viewport.height'),
+        }).toEqual(recordedViewports.get(sessionIdOf(doc)));
+      });
+    });
+
+    it('lands clicks on the Pay now button of the checkout replay', () => {
+      expect(payNowClicks.length).toBeGreaterThan(0);
+      payNowClicks.forEach((doc) => {
+        const width = attribute(doc, 'browser.viewport.width') as number;
+        const stageWidth = width <= 570 ? 340 : 520;
+        // The stage is centered, and the button sits 16 px in and is 200 x 48 px
+        const left = Math.floor((width - stageWidth) / 2) + 16;
+        const x = attribute(doc, 'browser.page.x') as number;
+        const y = attribute(doc, 'browser.page.y') as number;
+        expect(x).toBeGreaterThanOrEqual(left);
+        expect(x).toBeLessThanOrEqual(left + 200);
+        expect(y).toBeGreaterThanOrEqual(344);
+        expect(y).toBeLessThanOrEqual(344 + 48);
+      });
+    });
+
+    it('keeps clicks on pages without a layout inside the viewport width', () => {
+      const others = clicks.filter((doc) => attribute(doc, 'browser.css_selector') !== '#pay-now');
+      expect(others.length).toBeGreaterThan(0);
+      others.forEach((doc) => {
+        expect(attribute(doc, 'browser.page.x') as number).toBeLessThanOrEqual(
+          attribute(doc, 'browser.viewport.width') as number
         );
       });
     });

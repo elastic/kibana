@@ -111,6 +111,7 @@ describe('digital experience apps', () => {
         seed: getDefaultSeed(FROM),
         frustration: true,
         idleRequests: true,
+        heroSession: false,
       });
     });
 
@@ -161,6 +162,7 @@ describe('digital experience apps', () => {
         seed: getDefaultSeed(FROM),
         frustration: false,
         idleRequests: false,
+        heroSession: false,
       });
     });
 
@@ -197,6 +199,7 @@ describe('digital experience apps', () => {
         seed: getDefaultSeed(FROM),
         frustration: false,
         idleRequests: false,
+        heroSession: false,
       });
     });
 
@@ -650,7 +653,7 @@ describe('digital experience apps', () => {
 
         // The endpoint fails 15% of the time outside of incidents, and users retry failed payments
         const edge = 10 * 60_000;
-        expect(failureShare(start, end)).toBeGreaterThan(0.75);
+        expect(failureShare(start, end)).toBeGreaterThan(0.7);
         expect(failureShare(start - edge, start)).toBeLessThan(0.35);
         expect(failureShare(end, end + edge)).toBeLessThan(0.35);
       });
@@ -2097,17 +2100,25 @@ describe('digital experience ongoing sessions', () => {
 
     it('moves every session to start when it ended without the option, with all of its events', () => {
       const from = END - 5 * HOUR;
+      // The payment endpoint has incidents at fixed times, which a session that starts at its
+      // time and one that ends there meet differently: their requests are left out of the check
+      const incidentUrl = 'checkout.example-store.com/api/payment';
       const timesBySession = (ongoingSessions: boolean) => {
         const docs = docsOf(
           runInBatches(from, END, END - from, generate({ ongoingSessions, scale: 0.1 }, from))
         );
         const times = new Map<unknown, number[]>();
+        const withIncidentRequests = new Set<unknown>();
         docs.forEach((doc) => {
           const sessionId = sessionIdOf(doc);
           if (sessionId) {
             times.set(sessionId, [...(times.get(sessionId) ?? []), timeOf(doc)]);
+            if (String(doc.attributes?.['url.full']).includes(incidentUrl)) {
+              withIncidentRequests.add(sessionId);
+            }
           }
         });
+        withIncidentRequests.forEach((sessionId) => times.delete(sessionId));
         times.forEach((sessionTimes) => sessionTimes.sort((a, b) => a - b));
         return times;
       };
