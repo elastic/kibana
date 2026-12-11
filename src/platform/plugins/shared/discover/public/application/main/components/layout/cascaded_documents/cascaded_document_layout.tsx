@@ -37,6 +37,8 @@ import { useEsqlDataCascadeRowActionHelpers } from './blocks/use_row_header_comp
 import { useDataCascadeRowExpansionHandlers, useGroupedCascadeData } from './hooks';
 import { useCascadedDocumentsContext } from './cascaded_documents_provider';
 import { useCascadedDocumentsTelemetry } from './telemetry';
+import type { GroupHistogramComparison } from './blocks/use_row_header_components';
+import { useHistogramComparisonState } from '../../../hooks/use_histogram_comparison_state';
 
 export interface ESQLDataCascadeProps extends Pick<
   UnifiedDataTableProps,
@@ -65,7 +67,44 @@ const ESQLDataCascade = React.memo(
       getDataCascadeUiState,
       setDataCascadeUiState,
       cascadeGroupingChangeHandler,
+      esqlQuery,
+      histogramComparisonEnabled,
     } = useCascadedDocumentsContext();
+
+    const {
+      controller: histogramComparisonController,
+      selection: histogramComparisonSelection,
+      isQuerySupported,
+    } = useHistogramComparisonState({
+      query: esqlQuery,
+      esqlVariables,
+      isHistogramComparisonAvailable: histogramComparisonEnabled,
+    });
+    const canComparePatterns = histogramComparisonEnabled && isQuerySupported;
+    const histogramComparison = useMemo<GroupHistogramComparison | undefined>(() => {
+      if (!canComparePatterns) {
+        return undefined;
+      }
+
+      const isSelected = (rowData: ESQLDataGroupNode) =>
+        histogramComparisonSelection?.column === rowData.groupColumn &&
+        histogramComparisonSelection.value === rowData.groupValue;
+
+      return {
+        isSelected,
+        toggle: (rowData) => {
+          if (isSelected(rowData)) {
+            histogramComparisonController?.clear();
+            return;
+          }
+          histogramComparisonController?.select({
+            column: rowData.groupColumn,
+            value: rowData.groupValue,
+            dataView,
+          });
+        },
+      };
+    }, [canComparePatterns, dataView, histogramComparisonController, histogramComparisonSelection]);
 
     const { data: cascadeGroupData, columnTypes } = useGroupedCascadeData({
       selectedCascadeGroups,
@@ -102,7 +141,8 @@ const ESQLDataCascade = React.memo(
       queryMeta,
       columns,
       togglePopover,
-      columnTypes
+      columnTypes,
+      histogramComparison
     );
 
     const cascadeLeafRowRenderer = useCallback<

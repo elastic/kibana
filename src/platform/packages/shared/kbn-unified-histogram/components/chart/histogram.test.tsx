@@ -111,10 +111,20 @@ const renderComponent = async ({
     visContext: lensVisMock.visContext!,
   };
 
-  const Wrapper = (wrapperProps: CombinedProps) => {
-    const lensPropsContext = useLensProps(wrapperProps);
+  const Wrapper = ({
+    fetch$: wrapperFetch$,
+    onLoad: wrapperOnLoad,
+    ...histogramProps
+  }: CombinedProps) => {
+    const lensPropsContext = useLensProps({ fetch$: wrapperFetch$, onLoad: wrapperOnLoad });
 
-    return lensPropsContext ? <Histogram {...wrapperProps} {...lensPropsContext} /> : null;
+    return lensPropsContext ? (
+      <Histogram
+        {...histogramProps}
+        requestData={lensPropsContext.requestData}
+        lensProps={lensPropsContext.lensProps}
+      />
+    ) : null;
   };
 
   renderWithI18n(<Wrapper {...props} />);

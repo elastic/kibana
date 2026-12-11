@@ -16,7 +16,11 @@ import { renderWithI18n } from '@kbn/test-jest-helpers';
 import { createDiscoverServicesMock } from '../../../../__mocks__/services';
 import { FetchStatus } from '../../../types';
 import { DiscoverDocuments, onResize } from './discover_documents';
-import { dataViewMock, esHitsMock } from '@kbn/discover-utils/src/__mocks__';
+import {
+  dataViewMock,
+  dataViewMockWithTimeField,
+  esHitsMock,
+} from '@kbn/discover-utils/src/__mocks__';
 import { buildDataTableRecord } from '@kbn/discover-utils';
 import type { EsHitRecord } from '@kbn/discover-utils/types';
 import type { InternalStateMockToolkit } from '../../../../__mocks__/discover_state.mock';
@@ -28,6 +32,7 @@ import type { AggregateQuery } from '@kbn/es-query';
 import { createMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
 import { createEsqlDataSource } from '../../../../../common/data_sources';
 import { createContextAwarenessMocks } from '../../../../context_awareness/__mocks__';
+import type { CellRenderersExtensionParams } from '../../../../context_awareness/types';
 import { DiscoverGrid } from '../../../../components/discover_grid';
 import { DiscoverGridFlyout } from '../../../../components/discover_grid_flyout';
 import type { RenderViewModeToggle } from '../../../../components/view_mode_toggle';
@@ -62,6 +67,8 @@ async function mountComponent({
   hits,
   toolkit,
   isEsqlMode,
+  dataView = dataViewMock,
+  isHistogramComparisonAvailable,
   error,
   query,
 }: {
@@ -69,6 +76,8 @@ async function mountComponent({
   hits: EsHitRecord[];
   toolkit?: InternalStateMockToolkit;
   isEsqlMode?: boolean;
+  dataView?: typeof dataViewMock;
+  isHistogramComparisonAvailable?: boolean;
   error?: Error;
   query?: AggregateQuery;
 }) {
@@ -115,9 +124,10 @@ async function mountComponent({
       ReturnType<RenderViewModeToggle>,
       Parameters<RenderViewModeToggle>
     >(() => <div data-test-subj="viewModeToggle">test</div>),
-    dataView: dataViewMock,
+    dataView,
     onAddFilter: jest.fn(),
     onFieldEdited: jest.fn(),
+    isHistogramComparisonAvailable,
   };
 
   return renderWithI18n(
@@ -390,6 +400,101 @@ describe('Discover documents layout', () => {
     });
   });
 
+  describe('pattern comparison controls', () => {
+    const patternQuery =
+      'FROM logs | STATS Sparkline = SPARKLINE(COUNT(*), @timestamp, 40, ?_tstart, ?_tend) BY Pattern = CATEGORIZE(message)';
+
+    beforeEach(() => {
+      discoverGridMock.mockImplementation(() => <div data-test-subj="discoverGridMock" />);
+    });
+
+    const usePatternQuery = (toolkit: InternalStateMockToolkit) => {
+      toolkit.internalState.dispatch(
+        internalStateActions.updateAppState({
+          tabId: toolkit.getCurrentTab().id,
+          appState: {
+            dataSource: createEsqlDataSource(),
+            query: { esql: patternQuery },
+          },
+        })
+      );
+    };
+
+    it('passes the compare action for a compatible pattern query with the default histogram', async () => {
+      const { toolkit } = await setup();
+      usePatternQuery(toolkit);
+
+      await mountComponent({
+        fetchStatus: FetchStatus.COMPLETE,
+        hits: esHitsMock,
+        toolkit,
+        dataView: dataViewMockWithTimeField,
+        isHistogramComparisonAvailable: true,
+      });
+
+      await waitFor(() => {
+        const discoverGridProps = discoverGridMock.mock.lastCall?.[0];
+        expect(discoverGridProps?.histogramComparisonEnabled).toBe(true);
+        expect(discoverGridProps?.visibleRowLeadingControls).toBeUndefined();
+      });
+    });
+
+    it('does not pass the compare action while the cascade layout is active', async () => {
+      const { toolkit } = await setup();
+      const tabId = toolkit.getCurrentTab().id;
+      usePatternQuery(toolkit);
+      toolkit.internalState.dispatch(
+        internalStateActions.setCascadedDocumentsState({
+          tabId,
+          cascadedDocumentsState: {
+            availableCascadeGroups: ['Pattern'],
+            selectedCascadeGroups: ['Pattern'],
+            cascadedDocumentsMap: {},
+          },
+        })
+      );
+
+      await mountComponent({
+        fetchStatus: FetchStatus.COMPLETE,
+        hits: esHitsMock,
+        toolkit,
+        dataView: dataViewMockWithTimeField,
+      });
+
+      expect(discoverGridMock.mock.lastCall?.[0]?.histogramComparisonEnabled).toBe(false);
+    });
+
+    it('does not pass the compare action when the chart is unavailable', async () => {
+      const { toolkit } = await setup();
+      usePatternQuery(toolkit);
+
+      await mountComponent({
+        fetchStatus: FetchStatus.COMPLETE,
+        hits: esHitsMock,
+        toolkit,
+        dataView: dataViewMockWithTimeField,
+        isHistogramComparisonAvailable: false,
+      });
+
+      expect(discoverGridMock.mock.lastCall?.[0]?.histogramComparisonEnabled).toBe(false);
+    });
+
+    it('does not pass the compare action when the chart cannot show a comparison', async () => {
+      const { toolkit } = await setup();
+      usePatternQuery(toolkit);
+
+      await mountComponent({
+        fetchStatus: FetchStatus.COMPLETE,
+        hits: esHitsMock,
+        toolkit,
+        dataView: dataViewMockWithTimeField,
+        isHistogramComparisonAvailable: false,
+      });
+
+      expect(discoverGridMock.mock.lastCall?.[0]?.histogramComparisonEnabled).toBe(false);
+    });
+  });
+
   describe('context awareness', () => {
     it('should pass cell renderers from profile', async () => {
       const services = createDiscoverServicesMock();
@@ -405,6 +510,29 @@ describe('Discover documents layout', () => {
       });
 
       expect(rootProfileProviderMock.profile.getCellRenderers).toHaveBeenCalled();
+    });
+
+    it('tells cell renderers when the histogram comparison is offered', async () => {
+      const services = createDiscoverServicesMock();
+      const { profilesManagerMock, rootProfileProviderMock } = createContextAwarenessMocks();
+      const seenParams: CellRenderersExtensionParams[] = [];
+      const getCellRenderers = rootProfileProviderMock.profile.getCellRenderers as jest.Mock;
+      getCellRenderers.mockImplementation(() => (params: CellRenderersExtensionParams) => {
+        seenParams.push(params);
+        return {};
+      });
+      services.profilesManager = profilesManagerMock;
+      await services.profilesManager.resolveRootProfile({ solutionNavId: 'test' });
+
+      const { toolkit } = await setup({ services });
+      await mountComponent({
+        fetchStatus: FetchStatus.COMPLETE,
+        hits: esHitsMock,
+        toolkit,
+        isHistogramComparisonAvailable: true,
+      });
+
+      expect(seenParams.at(-1)?.histogramComparisonEnabled).toBe(true);
     });
   });
 });
