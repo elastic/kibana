@@ -53,6 +53,9 @@ jest.mock('../../../../cases/attachments/entity/components/add_to_case', () => (
     <div data-test-subj={testSubj} />
   ),
 }));
+jest.mock('../../../../cases/attachments/entity/components/add_to_conversation', () => ({
+  AddToConversation: () => null,
+}));
 
 const USER_IDENTITY_FIELDS = { 'user.name': 'alice' };
 const ENTITY_STORE_RECORD = {

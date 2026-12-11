@@ -635,6 +635,22 @@ export {
   type UpdateOriginResponse,
 } from './attachments';
 export {
+  CONVERSATION_FILES_FILE_KIND,
+  CONVERSATION_FILE_ATTACHMENT_TYPE,
+  CONVERSATION_CONNECTOR_ATTACHMENT_TYPE,
+  CONVERSATION_CONNECTOR_ATTACHMENT_ID,
+  CONNECTOR_PUSHED_EVENT_TYPE,
+  TEMPLATED_CONVERSATIONS_API_PATH,
+  MAX_CONVERSATION_FILE_BYTES,
+  MAX_CONVERSATION_FILES,
+  CONVERSATION_FILE_MIME_TYPES,
+  TEMPLATED_CONVERSATION_CONNECTOR_TYPES,
+  type ConversationFileMimeType,
+  type TemplatedConversationConnectorType,
+  isConversationFileMimeType,
+  isTemplatedConversationConnectorType,
+} from './templated_conversations';
+export {
   type PluginManifestAuthor,
   type PluginManifest,
   type ParsedSkillMeta,

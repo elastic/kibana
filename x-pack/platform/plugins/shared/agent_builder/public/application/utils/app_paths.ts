@@ -21,6 +21,10 @@ export const appPaths = {
     tools: ({ agentId }: { agentId: string }) => `/agents/${agentId}/tools`,
     connectors: ({ agentId }: { agentId: string }) => `/agents/${agentId}/connectors`,
     overview: ({ agentId }: { agentId: string }) => `/agents/${agentId}/overview`,
+    templates: {
+      byId: ({ agentId, templateId }: { agentId: string; templateId: string }) =>
+        `/agents/${agentId}/templates/${templateId}`,
+    },
   },
 
   // Manage routes (global CRUD, no agent context)

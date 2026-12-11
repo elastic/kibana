@@ -29,6 +29,12 @@ jest.mock('../../../shared/hooks/use_flyout_telemetry');
 jest.mock(
   '../../../../detections/components/alerts_table/timeline_actions/use_add_to_case_actions'
 );
+jest.mock('../../../../agent_builder/add_to_conversation/use_add_to_conversation_actions', () => ({
+  useAddToConversationActions: () => ({
+    addToConversationActionItems: [],
+    addToConversationModal: null,
+  }),
+}));
 jest.mock('../../../../detections/components/alerts_table/timeline_actions/use_alerts_actions');
 jest.mock(
   '../../../../detections/components/alerts_table/timeline_actions/use_alert_assignees_actions'

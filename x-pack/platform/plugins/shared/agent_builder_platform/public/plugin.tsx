@@ -6,6 +6,7 @@
  */
 
 import type { CoreSetup, CoreStart, Plugin } from '@kbn/core/public';
+import { CONVERSATION_FILES_FILE_KIND } from '@kbn/agent-builder-common';
 import type {
   AgentBuilderPlatformPluginSetup,
   AgentBuilderPlatformPluginStart,
@@ -42,6 +43,11 @@ export class AgentBuilderPlatformPlugin implements Plugin<
 
     registerConversationTemplateTabs({
       conversationTemplates: agentBuilder.conversationTemplates,
+      services: {
+        http: coreStart.http,
+        notifications: coreStart.notifications,
+        files: startDeps.files.filesClientFactory.asScoped(CONVERSATION_FILES_FILE_KIND),
+      },
     });
 
     registerConversationEventUiDefinitions({

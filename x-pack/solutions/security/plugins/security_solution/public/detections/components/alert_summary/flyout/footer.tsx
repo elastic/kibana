@@ -17,6 +17,8 @@ import { useAssistant } from '../../../../flyout_v2/document/main/hooks/use_assi
 import { useAgentBuilderAvailability } from '../../../../agent_builder/hooks/use_agent_builder_availability';
 import { NewAgentBuilderAttachment } from '../../../../agent_builder/components/new_agent_builder_attachment';
 import { useAgentBuilderAttachment } from '../../../../agent_builder/hooks/use_agent_builder_attachment';
+import { useAddToConversationActions } from '../../../../agent_builder/add_to_conversation/use_add_to_conversation_actions';
+import { alertDraft } from '../../../../agent_builder/add_to_conversation/drafts';
 import { getRawData } from '../../../../assistant/helpers';
 import { stringifyEssentialAlertData } from '../../../../agent_builder/helpers';
 import { SecurityAgentBuilderAttachments } from '../../../../../common/constants';
@@ -31,11 +33,13 @@ export const ASK_AI_ASSISTANT = i18n.translate(
 
 export const FLYOUT_FOOTER_TEST_ID = 'ease-alert-flyout-footer';
 
+const noop = () => {};
+
 /**
  * Bottom section of the flyout that contains the take action button
  */
 export const PanelFooter = memo(() => {
-  const { dataFormattedForFieldBrowser } = useEaseDetailsContext();
+  const { dataFormattedForFieldBrowser, eventId, searchHit } = useEaseDetailsContext();
   const { isAlert } = useBasicDataFromDetailsData(dataFormattedForFieldBrowser);
   const { showAssistant, showAssistantOverlay } = useAssistant({
     dataFormattedForFieldBrowser,
@@ -57,6 +61,13 @@ export const PanelFooter = memo(() => {
   }, [dataFormattedForFieldBrowser]);
 
   const { openAgentBuilderFlyout } = useAgentBuilderAttachment(alertAttachment);
+  const titleHint = alertAttachment.attachmentData.attachmentLabel ?? eventId;
+  const { openAddToChat, addToConversationModal } = useAddToConversationActions({
+    onMenuItemClick: noop,
+    titleHint,
+    getDrafts: () => [alertDraft({ id: eventId, index: searchHit._index, label: titleHint })],
+    onCurrentChat: openAgentBuilderFlyout,
+  });
 
   return (
     <EuiFlyoutFooter data-test-subj={FLYOUT_FOOTER_TEST_ID}>
@@ -64,13 +75,16 @@ export const PanelFooter = memo(() => {
         <EuiFlexGroup justifyContent="flexEnd" alignItems="center">
           <EuiFlexItem grow={false}>
             {isAgentChatExperienceEnabled && (
-              <NewAgentBuilderAttachment
-                onClick={openAgentBuilderFlyout}
-                telemetry={{
-                  pathway: 'alerts_flyout',
-                  attachments: ['alert'],
-                }}
-              />
+              <>
+                <NewAgentBuilderAttachment
+                  onClick={openAddToChat}
+                  telemetry={{
+                    pathway: 'alerts_flyout',
+                    attachments: ['alert'],
+                  }}
+                />
+                {addToConversationModal}
+              </>
             )}
             {showAssistant && !isAgentChatExperienceEnabled && (
               <NewChatByTitle showAssistantOverlay={showAssistantOverlay} text={ASK_AI_ASSISTANT} />

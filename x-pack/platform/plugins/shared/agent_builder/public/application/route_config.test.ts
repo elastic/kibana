@@ -166,6 +166,15 @@ describe('route_config', () => {
       ).toBe(agentBuilderViewIds.agentConversation);
     });
 
+    it('returns the viewId for a template conversation table', () => {
+      expect(
+        getViewIdForPathname(
+          '/agents/elastic-ai-agent/templates/investigation',
+          enabledRoutesWithExperimental
+        )
+      ).toBe(agentBuilderViewIds.agentTemplateConversations);
+    });
+
     it('returns the viewId for manage tools list', () => {
       expect(getViewIdForPathname('/manage/tools', enabledRoutesWithExperimental)).toBe(
         agentBuilderViewIds.manageTools

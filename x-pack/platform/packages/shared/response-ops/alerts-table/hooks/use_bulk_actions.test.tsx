@@ -498,6 +498,28 @@ describe('bulk action hooks', () => {
       });
     });
 
+    it('calls onAddToChat instead of openChat when the config provides it', () => {
+      const alerts: TimelineItem[] = [
+        { _id: 'id1', _index: 'idx', data: [], ecs: { _id: 'id1', _index: 'idx' } },
+      ];
+      const onAddToChat = jest.fn();
+
+      const { result } = renderHook(
+        () =>
+          useBulkAddToChatActions({
+            agentBuilderService,
+            bulkAddToChatConfig: { convertAlertToAttachment, onAddToChat },
+          }),
+        { wrapper }
+      );
+
+      result.current[0].onClick(alerts);
+
+      expect(onAddToChat).toHaveBeenCalledWith(alerts);
+      expect(mockOpenChat).not.toHaveBeenCalled();
+      expect(convertAlertToAttachment).not.toHaveBeenCalled();
+    });
+
     it('passes initialMessage to openChat', () => {
       const { result } = renderHook(
         () =>

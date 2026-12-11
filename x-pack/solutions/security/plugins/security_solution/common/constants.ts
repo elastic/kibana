@@ -755,6 +755,7 @@ export const ESSENTIAL_ALERT_FIELDS: string[] = [
 export enum SecurityAgentBuilderAttachments {
   alert = 'security.alert',
   alerts = 'security.alerts',
+  event = 'security.event',
   attackDiscovery = 'security.attack_discovery',
   attackDiscoveryVerdict = 'security.attack_discovery.verdict',
   entity = 'security.entity',

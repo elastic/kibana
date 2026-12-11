@@ -21,6 +21,10 @@ import { securityAttachmentDataSchema } from './security_attachment_data_schema'
 export const alertAttachmentDataSchema = lazySchema(() =>
   securityAttachmentDataSchema.extend({
     alert: z.string(),
+    /** Alert document id, when the attachment is a durable reference rather than a snapshot. */
+    alert_id: z.string().min(1).max(512).optional(),
+    /** Alerts index the id belongs to. */
+    index: z.string().min(1).max(512).optional(),
   })
 );
 

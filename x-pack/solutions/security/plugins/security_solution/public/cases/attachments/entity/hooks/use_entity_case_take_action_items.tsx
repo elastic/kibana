@@ -36,13 +36,11 @@ export const useEntityCaseTakeActionItems = (
 
   return useCallback(
     (closePopover: () => void) => {
-      if (
-        !entityAttachmentsEnabled ||
-        !attachmentsEnabled ||
-        !entity.name ||
-        !entity.id ||
-        !canAddToCase
-      ) {
+      if (!entity.name || !entity.id) {
+        return [];
+      }
+
+      if (!entityAttachmentsEnabled || !attachmentsEnabled || !canAddToCase) {
         return [];
       }
 

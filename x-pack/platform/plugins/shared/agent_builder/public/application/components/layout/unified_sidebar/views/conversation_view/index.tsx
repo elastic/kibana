@@ -49,6 +49,7 @@ import { useConversationListMutations } from '../../../../../hooks/use_conversat
 import { SidebarNavList } from '../../shared/sidebar_nav_list';
 
 import { ConversationFooter } from './conversation_footer';
+import { TemplateNav } from './template_nav';
 import { ConversationList } from './conversation_list';
 import { PinnedConversationList } from './pinned_conversation_list';
 import { ConversationSearchModal } from '../../../../conversations/conversation_search_modal';
@@ -276,6 +277,8 @@ export const ConversationSidebarView: React.FC = () => {
                 <EuiFlexItem grow={false}>
                   <EuiHorizontalRule margin="s" />
                 </EuiFlexItem>
+
+                <TemplateNav agentId={agentId} pathname={pathname} />
 
                 <EuiFlexItem grow className="eui-fullHeight">
                   <EuiDragDropContext

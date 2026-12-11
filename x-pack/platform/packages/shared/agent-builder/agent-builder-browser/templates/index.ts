@@ -16,7 +16,9 @@ export type {
   ConversationTemplateServiceStartContract,
 } from './contract';
 export {
+  ATTACHMENTS_TAB_ID,
   TIMELINE_TAB_ID,
+  TEMPLATED_CONVERSATION_TAB_IDS,
   BUILTIN_TAB_IDS,
   CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY,
 } from './constants';

@@ -6,7 +6,12 @@
  */
 
 import { type HttpSetup, buildPath } from '@kbn/core-http-browser';
-import type { FeedbackChipId } from '@kbn/agent-builder-common';
+import type {
+  ConversationTemplateInputType,
+  FeedbackChipId,
+  MetadataFieldValue,
+} from '@kbn/agent-builder-common';
+import { TEMPLATED_CONVERSATIONS_API_PATH } from '@kbn/agent-builder-common';
 import type {
   CreateConversationResponse,
   CreateThreadRequest,
@@ -26,6 +31,7 @@ import type {
   UpdateConversationAccessControlRequestBody,
   UpdateConversationAccessControlResponse,
 } from '../../../common/http_api/conversations';
+import type { PatchConversationMetadataResponse } from '../../../common/http_api/patch_metadata';
 import type { ReadWorkspaceFileResponse } from '../../../common/http_api/workspace_files';
 import type {
   ConversationListOptions,
@@ -34,6 +40,25 @@ import type {
   ConversationDeleteOptions,
 } from '../../../common/conversations';
 import { publicApiPath, internalApiPath } from '../../../common/constants';
+
+export interface TemplatedConversationField {
+  name: string;
+  input_type: ConversationTemplateInputType;
+  description?: string;
+  options?: string[];
+}
+
+export interface TemplatedConversationSummary {
+  id: string;
+  name: string;
+  description?: string;
+  fields: TemplatedConversationField[];
+}
+
+export interface TemplatedConversationsStatus {
+  enabled: boolean;
+  templates: TemplatedConversationSummary[];
+}
 
 export class ConversationsService {
   private readonly http: HttpSetup;
@@ -65,6 +90,7 @@ export class ConversationsService {
 
   async search({
     query,
+    filter,
     agentId,
     page,
     perPage,
@@ -73,8 +99,9 @@ export class ConversationsService {
       buildPath(`${internalApiPath}/conversations/_search`),
       {
         query: {
-          query,
-          agent_id: agentId,
+          ...(query ? { query } : {}),
+          ...(filter ? { filter } : {}),
+          ...(agentId ? { agent_id: agentId } : {}),
           page,
           per_page: perPage,
         },
@@ -82,11 +109,44 @@ export class ConversationsService {
     );
   }
 
+  async patchMetadata({
+    conversationId,
+    metadata,
+  }: {
+    conversationId: string;
+    metadata: Record<string, MetadataFieldValue>;
+  }): Promise<PatchConversationMetadataResponse> {
+    return await this.http.patch<PatchConversationMetadataResponse>(
+      buildPath(`${internalApiPath}/conversations/{conversationId}/metadata`, { conversationId }),
+      { body: JSON.stringify({ metadata }) }
+    );
+  }
+
+  /** Registered templates. `enabled` is false when templated-conversation management is off. */
+  async getTemplatedConversations(): Promise<TemplatedConversationsStatus> {
+    return await this.http.get<TemplatedConversationsStatus>(TEMPLATED_CONVERSATIONS_API_PATH);
+  }
+
   /** Creates an empty conversation so it exists before the first message is sent. */
-  async create({ agentId }: { agentId: string }) {
-    return await this.http.post<CreateConversationResponse>(`${publicApiPath}/conversations`, {
-      body: JSON.stringify({ agent_id: agentId }),
-    });
+  async create({
+    agentId,
+    templateId,
+    title,
+  }: {
+    agentId?: string;
+    templateId?: string;
+    title?: string;
+  }) {
+    return await this.http.post<CreateConversationResponse>(
+      buildPath(`${publicApiPath}/conversations`),
+      {
+        body: JSON.stringify({
+          agent_id: agentId,
+          template_id: templateId,
+          title,
+        }),
+      }
+    );
   }
 
   async createThread({

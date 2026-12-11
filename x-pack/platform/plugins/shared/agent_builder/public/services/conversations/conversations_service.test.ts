@@ -99,6 +99,24 @@ describe('ConversationsService', () => {
     });
   });
 
+  it('requests _search with a filter and no title query', async () => {
+    const get = jest.fn().mockResolvedValue({
+      pagination: { total: 0, page: 1, per_page: 25 },
+      results: [],
+    });
+    const service = new ConversationsService({ http: { get } as never });
+
+    await service.search({ filter: 'template_id: "investigation"', page: 1, perPage: 25 });
+
+    expect(get).toHaveBeenCalledWith(`${internalApiPath}/conversations/_search`, {
+      query: {
+        filter: 'template_id: "investigation"',
+        page: 1,
+        per_page: 25,
+      },
+    });
+  });
+
   it('posts events to the _add_events endpoint', async () => {
     const event = {
       type: 'text_note',

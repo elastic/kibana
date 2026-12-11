@@ -21,6 +21,7 @@ import type {
 } from '@kbn/agent-builder-browser';
 import {
   BUILTIN_TAB_IDS,
+  TEMPLATED_CONVERSATION_TAB_IDS,
   CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY,
 } from '@kbn/agent-builder-browser';
 import type { ConversationsService } from '../services/conversations/conversations_service';
@@ -68,7 +69,8 @@ type ResolvedTab = ConversationTemplateTabDefinition & { id: string };
 
 const buildTabs = (
   conversation: Conversation,
-  conversationTemplatesService: ConversationTemplatesService
+  conversationTemplatesService: ConversationTemplatesService,
+  templatedConversationsEnabled = false
 ): ResolvedTab[] => {
   const definition = conversation.template_id
     ? conversationTemplatesService.getTemplateUIDefinition(conversation.template_id)
@@ -76,12 +78,42 @@ const buildTabs = (
 
   const builtinTabIds: readonly string[] = BUILTIN_TAB_IDS;
   const templateTabIds = (definition?.tabs ?? []).filter((id) => !builtinTabIds.includes(id));
-  const tabIds = [...templateTabIds, ...builtinTabIds];
+  const caseTabIds =
+    templatedConversationsEnabled && conversation.template_id
+      ? TEMPLATED_CONVERSATION_TAB_IDS.filter((id) => !templateTabIds.includes(id))
+      : [];
+  const tabIds = [...templateTabIds, ...caseTabIds, ...builtinTabIds];
 
   return tabIds.flatMap((id) => {
     const tab = conversationTemplatesService.getTab(id);
     return tab ? [{ id, ...tab }] : [];
   });
+};
+
+const useTemplatedConversationsEnabled = (
+  conversationsService?: Pick<ConversationsService, 'getTemplatedConversations'>
+): boolean => {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    if (typeof conversationsService?.getTemplatedConversations !== 'function') {
+      return;
+    }
+    let cancelled = false;
+    conversationsService
+      .getTemplatedConversations()
+      .then((status) => {
+        if (!cancelled) {
+          setEnabled(status.enabled);
+        }
+      })
+      .catch(() => {
+        // Tabs stay hidden when the status request fails.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationsService]);
+  return enabled;
 };
 
 const LoadingDeclaration = ({ onClose }: { onClose: () => void }) => (
@@ -269,6 +301,8 @@ export interface ConversationDetailsFlyoutContentProps {
   isOpenedFromChat: boolean;
   conversation: Conversation;
   conversationTemplatesService: ConversationTemplatesService;
+  /** When true, a templated conversation also shows the shared attachments and timeline tabs. */
+  templatedConversationsEnabled?: boolean;
   refetchConversation?: () => Promise<void>;
   onClose: () => void;
 }
@@ -278,6 +312,7 @@ export const ConversationDetailsFlyoutContent = ({
   isOpenedFromChat,
   conversation,
   conversationTemplatesService,
+  templatedConversationsEnabled,
   refetchConversation,
   onClose,
 }: ConversationDetailsFlyoutContentProps) => {
@@ -288,8 +323,8 @@ export const ConversationDetailsFlyoutContent = ({
   }, [conversation.id]);
 
   const tabs = useMemo(
-    () => buildTabs(conversation, conversationTemplatesService),
-    [conversation, conversationTemplatesService]
+    () => buildTabs(conversation, conversationTemplatesService, templatedConversationsEnabled),
+    [conversation, conversationTemplatesService, templatedConversationsEnabled]
   );
   const effectiveSelectedTabId = selectedTabId ?? tabs[0]?.id;
   const definition = conversation.template_id
@@ -377,6 +412,7 @@ export const ConversationDetailsFlyoutSnapshot = ({
     await refetch();
     onConversationUpdated?.();
   }, [refetch, onConversationUpdated]);
+  const templatedConversationsEnabled = useTemplatedConversationsEnabled(conversationsService);
 
   if (isLoading) {
     return <LoadingDeclaration onClose={onClose} />;
@@ -391,6 +427,7 @@ export const ConversationDetailsFlyoutSnapshot = ({
       isOpenedFromChat={false}
       conversation={conversation}
       conversationTemplatesService={conversationTemplatesService}
+      templatedConversationsEnabled={templatedConversationsEnabled}
       refetchConversation={refetchConversation}
       onClose={onClose}
     />
@@ -404,7 +441,8 @@ export interface ConversationDetailsFlyoutProps {
 /** Live variant backed by the active conversation cache. */
 export const ConversationDetailsFlyout = ({ onClose }: ConversationDetailsFlyoutProps) => {
   const { conversation, isLoading } = useConversation();
-  const { conversationTemplatesService } = useAgentBuilderServices();
+  const { conversationTemplatesService, conversationsService } = useAgentBuilderServices();
+  const templatedConversationsEnabled = useTemplatedConversationsEnabled(conversationsService);
   const widthProps = useConversationFlyoutWidthProps();
 
   const trailingActions = useMemo(() => {
@@ -424,6 +462,7 @@ export const ConversationDetailsFlyout = ({ onClose }: ConversationDetailsFlyout
         isOpenedFromChat
         conversation={conversation}
         conversationTemplatesService={conversationTemplatesService}
+        templatedConversationsEnabled={templatedConversationsEnabled}
         onClose={onClose}
       />
     );

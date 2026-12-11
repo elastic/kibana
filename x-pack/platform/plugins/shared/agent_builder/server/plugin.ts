@@ -16,6 +16,12 @@ import {
   SUPPORTED_IMAGE_MIME_TYPES,
   MAX_IMAGE_BYTES,
 } from '@kbn/agent-builder-common/attachments';
+import {
+  CONVERSATION_FILE_MIME_TYPES,
+  CONVERSATION_FILES_FILE_KIND,
+  MAX_CONVERSATION_FILE_BYTES,
+} from '@kbn/agent-builder-common';
+import { setTemplatedConversationsEnabled } from './templated_conversations/config_state';
 import { createConversationPublicClient } from './services/conversation/conversation_public_client';
 import { createAttachmentPublicClient } from './services/attachments';
 import type { AgentBuilderConfig } from './config';
@@ -102,14 +108,23 @@ export class AgentBuilderPlugin implements Plugin<
     this.home = setupDeps.home;
     this.cloudSetup = setupDeps.cloud;
 
+    setTemplatedConversationsEnabled(this.config.templatedConversations.enabled);
+
+    const fileKindHttp = {
+      create: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
+      download: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
+    };
     setupDeps.files.registerFileKind({
       id: CHAT_ATTACHMENT_IMAGES_FILE_KIND,
       allowedMimeTypes: [...SUPPORTED_IMAGE_MIME_TYPES],
       maxSizeBytes: MAX_IMAGE_BYTES,
-      http: {
-        create: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
-        download: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
-      },
+      http: fileKindHttp,
+    });
+    setupDeps.files.registerFileKind({
+      id: CONVERSATION_FILES_FILE_KIND,
+      allowedMimeTypes: [...CONVERSATION_FILE_MIME_TYPES],
+      maxSizeBytes: MAX_CONVERSATION_FILE_BYTES,
+      http: fileKindHttp,
     });
 
     // Create usage counter for telemetry (if usageCollection is available)

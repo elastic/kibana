@@ -20,6 +20,12 @@ import { REMOVE_FROM_CASE_ACTION_ID } from '../../../../common/constants/action_
 
 jest.mock('../../../../common/lib/kibana');
 jest.mock('../../../containers/detection_engine/alerts/use_alerts_privileges');
+jest.mock('../../../../agent_builder/add_to_conversation/use_add_to_conversation_actions', () => ({
+  useAddToConversationActions: () => ({
+    addToConversationActionItems: [],
+    addToConversationModal: null,
+  }),
+}));
 
 describe('MoreActionsRowControlColumn', () => {
   it('should render component with all options', async () => {

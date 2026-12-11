@@ -46,6 +46,7 @@ describe('ToolsService', () => {
         logger,
         config: {
           enabled: true,
+          templatedConversations: { enabled: false },
           githubBaseUrl: 'https://github.com',
           topSnippets: { numSnippets: 2, numWords: 750 },
           tracing: {
@@ -66,6 +67,7 @@ describe('ToolsService', () => {
         logger,
         config: {
           enabled: true,
+          templatedConversations: { enabled: false },
           githubBaseUrl: 'https://github.com',
           topSnippets: { numSnippets: 2, numWords: 750 },
           tracing: {
@@ -87,6 +89,7 @@ describe('ToolsService', () => {
   describe('#start', () => {
     const config: AgentBuilderConfig = {
       enabled: true,
+      templatedConversations: { enabled: false },
       githubBaseUrl: 'https://github.com',
       topSnippets: { numSnippets: 2, numWords: 750 },
       tracing: {

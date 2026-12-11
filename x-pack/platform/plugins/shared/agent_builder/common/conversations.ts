@@ -23,12 +23,12 @@ export interface ConversationListOptions {
 }
 
 /**
- * Options the `_search` HTTP route accepts, a subset of the server-side `ConversationSearchOptions`
- * from `@kbn/agent-builder-common`. Replace this with that type once the route supports `filter`
- * and `sort`.
+ * Options the `_search` HTTP route accepts. `query` matches the title. `filter` is a KQL
+ * expression over the conversation search fields, including `template_id` and `metadata.<key>`.
  */
 export interface ConversationSearchRequestOptions {
-  query: string;
+  query?: string;
+  filter?: string;
   agentId?: string;
   page?: number;
   perPage?: number;
