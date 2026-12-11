@@ -43,7 +43,7 @@ post:
     sub-privilege for the Cases feature of the owning solution. Set `dry_run=true` to run the
     full validation (body, YAML definition, name uniqueness, authorization) without creating
     anything. Requires the Cases feature to be enabled in the space.
-  x-state: Technical preview
+  x-state: Generally available; added in 9.5.0
   tags:
     - cases
   parameters:
