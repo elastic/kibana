@@ -100,8 +100,9 @@ consts:
     - system-alertzero-action-edit-rule
     - system-alertzero-action-add-rule-exception
 steps:
-  # Expire pending tuning proposals whose rule was edited or deleted after they
+  # Close pending tuning proposals whose rule was edited or deleted after they
   # were created, so nobody is asked to approve a change that can't be applied.
+  # `aborted`, not `expired`: the deadline has not passed, the target went stale.
   - name: list_pending_tuning_proposals
     type: kibana.request
     with:
@@ -137,7 +138,7 @@ steps:
         if: "${{ steps.fetch_proposal_rule.error != nil and steps.fetch_proposal_rule.error.message contains 'HTTP 404' }}"
         with:
           proposalId: "{{ foreach.item.id }}"
-          status: expired
+          status: aborted
           rationale: >-
             The rule was deleted after this proposal was created, so this tuning
             can't be applied.
@@ -152,7 +153,7 @@ steps:
             and steps.fetch_proposal_rule.output.revision != foreach.item.actionInput.expected_revision }}
         with:
           proposalId: "{{ foreach.item.id }}"
-          status: expired
+          status: aborted
           rationale: >-
             The rule was changed by "{{ steps.fetch_proposal_rule.output.updated_by }}"
             after this proposal was created, so this tuning can't be applied.
