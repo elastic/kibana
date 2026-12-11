@@ -62,21 +62,10 @@ export const relationshipArraysIndex = async (
               ],
             },
           },
-    queryAll:
-      fields.length === 0
-        ? { match_none: {} }
-        : {
-            bool: {
-              filter: [
-                {
-                  bool: {
-                    should: fields.map(({ field }) => ({ exists: { field } })),
-                    minimum_should_match: 1,
-                  },
-                },
-              ],
-            },
-          },
+    // Every entity, not only those with a relationship: an entity without one gives no
+    // relationships and costs little, while asking Elasticsearch for the entities holding any of
+    // the arrays made each page of 10,000 take about 1.5 s against 0.15 s at 10 million entities.
+    queryAll: fields.length === 0 ? { match_none: {} } : { match_all: {} },
     docvalueFields: [ENTITY_ID_FIELD, ...fields.map(({ field }) => field)],
     relationshipsIn: (hit, targetIds) => {
       const entityId = String(hit[ENTITY_ID_FIELD]?.[0] ?? '');

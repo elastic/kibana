@@ -37,7 +37,10 @@ export interface RelationshipsIndex {
   readonly chunkSize: number;
   /** Matches the documents holding a relationship into any of these entities. */
   readonly query: (targetIds: readonly string[]) => QueryDslQueryContainer;
-  /** Matches every document holding a relationship, for a reader of the whole graph. */
+  /**
+   * Matches at least every document holding a relationship, for a reader of the whole graph. It may
+   * match documents holding none: those give no relationships.
+   */
   readonly queryAll: QueryDslQueryContainer;
   readonly docvalueFields: readonly string[];
   /**

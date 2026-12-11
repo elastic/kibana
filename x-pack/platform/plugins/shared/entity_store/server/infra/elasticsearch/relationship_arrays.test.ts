@@ -69,8 +69,32 @@ describe('relationshipArraysIndex', () => {
   });
 
   it('matches nothing when the index maps none of the kinds', async () => {
-    const { query } = await relationshipArraysIndex(withMappedKinds([]), INDEX, ['member_of']);
+    const { query, queryAll } = await relationshipArraysIndex(withMappedKinds([]), INDEX, [
+      'member_of',
+    ]);
 
     expect(query(['group:a'])).toEqual({ match_none: {} });
+    expect(queryAll).toEqual({ match_none: {} });
+  });
+
+  it('reads the whole graph from every entity, since one without relationships gives none', async () => {
+    const { queryAll, relationshipsIn } = await relationshipArraysIndex(
+      withMappedKinds(['member_of', 'local_admin']),
+      INDEX,
+      ['member_of', 'local_admin']
+    );
+
+    // Not a filter on the entities holding an array: that made each page ten times slower.
+    expect(queryAll).toEqual({ match_all: {} });
+    expect(relationshipsIn({ 'entity.id': ['bucket:lonely'] })).toEqual([]);
+    expect(
+      relationshipsIn({
+        'entity.id': ['user:alice'],
+        'entity.relationships.member_of.ids': ['group:a', 'group:b'],
+      })
+    ).toEqual([
+      { entityId: 'user:alice', kind: 'member_of', targetEntityId: 'group:a' },
+      { entityId: 'user:alice', kind: 'member_of', targetEntityId: 'group:b' },
+    ]);
   });
 });
