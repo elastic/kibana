@@ -37,6 +37,7 @@ dependsOn:
   - '@kbn/lens-embeddable-utils'
   - '@kbn/lens-plugin'
   - '@kbn/presentation-util-plugin'
+  - '@kbn/presentation-publishing'
   - '@kbn/ui-actions-plugin'
   - '@kbn/unified-search-plugin'
   - '@kbn/visualization-utils'
