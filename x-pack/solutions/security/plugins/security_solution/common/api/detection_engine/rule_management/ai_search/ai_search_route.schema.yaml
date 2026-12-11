@@ -1,0 +1,125 @@
+openapi: 3.0.0
+info:
+  title: AI search API endpoints
+  version: '1'
+paths:
+  /internal/detection_engine/rules/ai_search:
+    get:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: GetRuleAiSearchStatus
+      summary: Get the status of AI search in the space
+      tags:
+        - Rules API
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - enabled
+                  - first_sync_complete
+                  - first_sync_failed
+                properties:
+                  unavailable_reason:
+                    description: Set only when AI search cannot run, and tells why.
+                    $ref: '#/components/schemas/RuleAiSearchUnavailableReason'
+                  enabled:
+                    type: boolean
+                    description: The workflow of the space is installed, on and able to run.
+                  first_sync_complete:
+                    type: boolean
+                    description: The first full sync of the space ended with no error.
+                  first_sync_failed:
+                    type: boolean
+                    description: The first sync is not complete, and the last run of the workflow of the space failed.
+
+  /internal/detection_engine/rules/ai_search/_enable:
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: EnableRuleAiSearch
+      summary: Turn on AI search in the space
+      description: |
+        Installs or turns on the workflow of the space, and starts the first sync. The scheduled runs
+        use an API key of the user who turns AI search on.
+      tags:
+        - Rules API
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties: {}
+        '503':
+          description: AI search is not available now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleAiSearchErrorResponse'
+
+  /internal/detection_engine/rules/ai_search/_disable:
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: DisableRuleAiSearch
+      summary: Turn off AI search in the space
+      description: |
+        Turns off the workflow of the space. The rule documents of the space stay in the index.
+      tags:
+        - Rules API
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties: {}
+
+components:
+  schemas:
+    RuleAiSearchUnavailableReason:
+      type: string
+      description: Why AI search cannot run, in the order the server checks it.
+      enum:
+        - license
+        - ai_features_off
+        - models_missing
+
+    RuleAiSearchErrorReason:
+      type: string
+      description: |
+        Why an AI search request failed. 400: `too_many_filtered_rules`. 503: `unavailable`, for
+        each other cause. The `message` gives the cause.
+      enum:
+        - too_many_filtered_rules
+        - unavailable
+
+    RuleAiSearchErrorResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - message
+        - status_code
+        - reason
+      properties:
+        message:
+          type: string
+        status_code:
+          type: integer
+          enum:
+            - 400
+            - 503
+        reason:
+          $ref: '#/components/schemas/RuleAiSearchErrorReason'

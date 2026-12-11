@@ -651,6 +651,12 @@ export const SHOWING_RULES = (firstInPage: number, lastOfPage: number, totalRule
       'Showing {firstInPage}-{lastOfPage} of {totalRules} {totalRules, plural, =1 {rule} other {rules}}',
   });
 
+export const SHOWING_BEST_MATCHES = (totalRules: number) =>
+  i18n.translate('xpack.securitySolution.detectionEngine.rules.allRules.showingBestMatchesTitle', {
+    values: { totalRules },
+    defaultMessage: 'Showing {totalRules} best {totalRules, plural, =1 {match} other {matches}}',
+  });
+
 export const SELECT_ALL_RULES = (totalRules: number) =>
   i18n.translate('xpack.securitySolution.detectionEngine.rules.allRules.selectAllRulesTitle', {
     values: { totalRules },

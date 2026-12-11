@@ -27,6 +27,7 @@ import type { NewPackagePolicy, UpdatePackagePolicyWithId } from '@kbn/fleet-plu
 import { FLEET_ENDPOINT_PACKAGE } from '@kbn/fleet-plugin/common';
 
 import { ATTACK_FINGERPRINT_AI_INDEX_ID } from '@kbn/alertzero-plugin/common/ai_indices';
+import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { registerScriptsLibraryRoutes } from './endpoint/routes/scripts_library';
 import { registerCustomYaraSignaturesRoutes } from './endpoint/routes/custom_yara_signatures';
 import { registerAttachments } from './agent_builder/attachments/register_attachments';
@@ -187,6 +188,8 @@ import type { TrialCompanionRoutesDeps } from './lib/trial_companion/types';
 import { setupAlertsCapabilitiesSwitcher } from './lib/capabilities/alerts_capabilities_switcher';
 import { securityAlertsProfileInitializer } from './lib/anonymization';
 import { registerWorkflowSteps } from './workflows/step_types';
+import { createSyncRuleSearchStepDefinition } from './workflows/step_types/sync_rule_search_step/sync_rule_search_step';
+import { RuleAiSearchService } from './lib/detection_engine/rule_management/logic/search/ai_search';
 import { registerEndpointWorkflowSteps } from './workflows/step_types/endpoint/register_workflow_steps';
 import { registerResponseActionWorkflowSteps } from './workflows/step_types/endpoint/response_actions/register_response_action_steps';
 import { setFingerprintCreateAllowed } from './workflows/step_types/match_attack_fingerprints/match_attack_fingerprints';
@@ -224,6 +227,8 @@ export class Plugin implements ISecuritySolutionPlugin {
   private readonly asyncTelemetryEventsSender: IAsyncTelemetryEventsSender;
 
   private readonly healthDiagnosticService: HealthDiagnosticService;
+  private readonly ruleAiSearch: RuleAiSearchService;
+  private workflowsManagementApi?: WorkflowsServerPluginSetup['management'];
 
   private lists: ListPluginSetup | undefined; // TODO: can we create ListPluginStart?
   private licensing$!: Observable<ILicense>;
@@ -275,6 +280,10 @@ export class Plugin implements ISecuritySolutionPlugin {
     );
 
     this.ruleMonitoringService = createRuleMonitoringService(this.config, this.logger);
+    this.ruleAiSearch = new RuleAiSearchService({
+      logger: this.logger.get('ruleAiSearch'),
+      productFeaturesService: this.productFeaturesService,
+    });
     this.telemetryEventsSender = new TelemetryEventsSender(
       this.logger,
       this.config.experimentalFeatures
@@ -722,6 +731,7 @@ export class Plugin implements ISecuritySolutionPlugin {
       trialCompanionDeps,
       enableDataGeneratorRoutes,
       this.platformCpsEnabled,
+      this.ruleAiSearch,
       this.securityEventBus
     );
 
@@ -922,7 +932,13 @@ export class Plugin implements ISecuritySolutionPlugin {
       });
       registerSecurityWorkflowTriggers(plugins.workflowsExtensions);
       registerSecurityManagedWorkflowOwner(plugins.workflowsExtensions);
+      if (experimentalFeatures.rulesAiSearchEnabled) {
+        plugins.workflowsExtensions.registerStepDefinition(
+          createSyncRuleSearchStepDefinition(this.ruleAiSearch)
+        );
+      }
     }
+    this.workflowsManagementApi = plugins.workflowsManagement?.management;
 
     this.threatIntelSupplyEnabled = isThreatIntelSupplyEnabled(plugins.alertzero);
     setupThreatIntel({
@@ -969,6 +985,13 @@ export class Plugin implements ISecuritySolutionPlugin {
     ).catch(() => {});
 
     this.ruleMonitoringService.start(core, plugins);
+    this.ruleAiSearch.start({
+      core,
+      licensing: plugins.licensing,
+      alerting: plugins.alerting,
+      workflowsExtensions: plugins.workflowsExtensions,
+      workflowsManagement: this.workflowsManagementApi,
+    });
 
     if (this.securityEventBus && plugins.workflowsExtensions) {
       registerSecurityWorkflowEventBridge(

@@ -8,6 +8,7 @@
 import type { FilterOptions, SortingOptions } from '../../../../rule_management/logic/types';
 
 export const DEFAULT_FILTER_OPTIONS: FilterOptions = {
+  aiSearch: false,
   filter: '',
   tags: [],
   showCustomRules: false,

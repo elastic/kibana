@@ -15,3 +15,9 @@ export const RULE_HISTORY_URL =
   `${INTERNAL_DETECTION_ENGINE_URL}/rules/{ruleId}/history/_list` as const;
 export const RULE_RESTORE_FROM_HISTORY_URL =
   `${INTERNAL_DETECTION_ENGINE_URL}/rules/{ruleId}/history/{changeId}/_restore` as const;
+export const RULE_AI_SEARCH_STATUS_URL =
+  `${INTERNAL_DETECTION_ENGINE_URL}/rules/ai_search` as const;
+export const RULE_AI_SEARCH_ENABLE_URL =
+  `${INTERNAL_DETECTION_ENGINE_URL}/rules/ai_search/_enable` as const;
+export const RULE_AI_SEARCH_DISABLE_URL =
+  `${INTERNAL_DETECTION_ENGINE_URL}/rules/ai_search/_disable` as const;

@@ -59,6 +59,11 @@ import type {
   ReviewRuleUpgradeResponse,
 } from './detection_engine/prebuilt_rules/review_rule_upgrade/review_rule_upgrade_route.gen';
 import type {
+  DisableRuleAiSearchResponse,
+  EnableRuleAiSearchResponse,
+  GetRuleAiSearchStatusResponse,
+} from './detection_engine/rule_management/ai_search/ai_search_route.gen';
+import type {
   PerformRulesBulkActionRequestQueryInput,
   PerformRulesBulkActionRequestBodyInput,
   PerformRulesBulkActionResponse,
@@ -1384,6 +1389,39 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Turns off the workflow of the space. The rule documents of the space stay in the index.
+
+    */
+  async disableRuleAiSearch() {
+    this.log.info(`${new Date().toISOString()} Calling API DisableRuleAiSearch`);
+    return this.kbnClient
+      .request<DisableRuleAiSearchResponse>({
+        path: '/internal/detection_engine/rules/ai_search/_disable',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'POST',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Installs or turns on the workflow of the space, and starts the first sync. The scheduled runs
+use an API key of the user who turns AI search on.
+
+    */
+  async enableRuleAiSearch() {
+    this.log.info(`${new Date().toISOString()} Calling API EnableRuleAiSearch`);
+    return this.kbnClient
+      .request<EnableRuleAiSearchResponse>({
+        path: '/internal/detection_engine/rules/ai_search/_enable',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'POST',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
    * Run a shell command on an endpoint.
    */
   async endpointExecuteAction(props: EndpointExecuteActionProps) {
@@ -2108,6 +2146,18 @@ Requires the **Timeline and Notes** read privilege (`notes_read`).
         method: 'GET',
 
         query: props.query,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  async getRuleAiSearchStatus() {
+    this.log.info(`${new Date().toISOString()} Calling API GetRuleAiSearchStatus`);
+    return this.kbnClient
+      .request<GetRuleAiSearchStatusResponse>({
+        path: '/internal/detection_engine/rules/ai_search',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'GET',
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }

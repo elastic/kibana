@@ -78,7 +78,14 @@ export const validateAggregationsCountsUnique = (
   return [];
 };
 
-export const validateSearchRulesRequestBody = (body: SearchRulesRequestBodyInput): string[] => {
+export const validateSearchRulesRequestBody = (
+  requestBody: SearchRulesRequestBodyInput
+): string[] => {
+  // AI search ignores the sort and the paging, so they cannot make the request invalid.
+  const isAiSearch = requestBody.search?.mode === 'ai' && requestBody.search.term.trim() !== '';
+  const body = isAiSearch
+    ? { ...requestBody, sort_field: undefined, sort_order: undefined, search_after: undefined }
+    : requestBody;
   const errors = [...validateFindRulesRequestQuery(body as FindRulesRequestQueryInput)];
 
   if (body.search != null && body.search.term.length > MAX_SEARCH_RULES_SEARCH_TERM_LENGTH) {
@@ -89,11 +96,6 @@ export const validateSearchRulesRequestBody = (body: SearchRulesRequestBodyInput
   errors.push(...validateSearchAfterRequiresSort(body));
   errors.push(...validateAggregationsCountsUnique(body.aggregations));
   errors.push(...validateSearchRulesFields(body.fields));
-
-  const searchMode = body.search?.mode;
-  if (searchMode != null && searchMode !== 'legacy') {
-    errors.push(`unsupported search.mode "${searchMode}"`);
-  }
 
   const hasGapFilters = Array.isArray(body.gap_fill_statuses) && body.gap_fill_statuses.length > 0;
   const hasGapRangeStart = Boolean(body.gaps_range_start);

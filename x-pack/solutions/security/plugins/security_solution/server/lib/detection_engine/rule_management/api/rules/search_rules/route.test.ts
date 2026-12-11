@@ -27,6 +27,7 @@ import type {
   SecuritySolutionRequestHandlerContextMock,
 } from '../../../../routes/__mocks__/request_context';
 import { getGapFilteredRuleIds } from '../../../logic/search/get_gap_filtered_rule_ids';
+import type { RuleAiSearchService } from '../../../logic/search/ai_search';
 
 const mockGetGapFilteredRuleIds = getGapFilteredRuleIds as jest.MockedFunction<
   typeof getGapFilteredRuleIds
@@ -55,7 +56,7 @@ describe('search rules route', () => {
       searchAfter: [1234567890, 'abc'],
     });
 
-    searchRulesRoute(server.router, logger);
+    searchRulesRoute(server.router, logger, {} as RuleAiSearchService);
   });
 
   afterEach(() => {

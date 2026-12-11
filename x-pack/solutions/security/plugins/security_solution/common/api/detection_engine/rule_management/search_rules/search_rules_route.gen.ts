@@ -19,7 +19,6 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import {
   GranularRulesFilter,
   SearchRulesAggregations,
-  GranularRulesSearch,
   FacetCounts,
 } from '../granular_rules/granular_rules_contract.gen';
 import { FindRulesSortField } from '../find_rules/find_rules_route.gen';
@@ -27,6 +26,32 @@ import { SortOrder } from '../../model/sorting.gen';
 import { GapFillStatus } from '../../model/rule_schema/common_attributes.gen';
 import { RuleResponse } from '../../model/rule_schema/rule_schemas.gen';
 import { WarningSchema } from '../../model/warning_schema.gen';
+
+/**
+  * How `search.term` is used. `legacy` is the keyword search. `ai` is AI search: it compares
+the term with the rule texts by words and meaning, and returns at most 20 rules, best first. It ignores `page`, `per_page`, `sort_field`, `sort_order` and
+`search_after`. When it cannot run, the response is a 400 or 503 error with a `reason`.
+With an empty term, `ai` returns the same rules as `legacy`. The default is `legacy`.
+
+  */
+export const SearchRulesSearchMode = lazySchema(() => z.enum(['legacy', 'ai']));
+export type SearchRulesSearchMode = z.infer<typeof SearchRulesSearchMode>;
+export type SearchRulesSearchModeEnum = typeof SearchRulesSearchMode.enum;
+export const SearchRulesSearchModeEnum = SearchRulesSearchMode.enum;
+
+/**
+  * Free-text search combined with `filter`. Interpreted according to search mode.
+
+  */
+export const SearchRulesSearch = lazySchema(() =>
+  z
+    .object({
+      term: z.string().max(10000),
+      mode: SearchRulesSearchMode.optional().default('legacy'),
+    })
+    .strict()
+);
+export type SearchRulesSearch = z.infer<typeof SearchRulesSearch>;
 
 export const SearchRulesValidationErrorResponse = lazySchema(() =>
   z
@@ -70,7 +95,7 @@ export const SearchRulesRequestBody = lazySchema(() =>
         'Structured KQL filter applied to detection rules (alert saved objects).'
       ),
       aggregations: SearchRulesAggregations.optional(),
-      search: GranularRulesSearch.optional(),
+      search: SearchRulesSearch.optional(),
       sort_field: FindRulesSortField.optional(),
       sort_order: SortOrder.optional(),
       /**

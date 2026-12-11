@@ -107,6 +107,7 @@ import { NIGHTSHIFT_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW } from './nightshift_
 import { NIGHTSHIFT_SLACK_THREAD_WORKFLOW } from './nightshift_investigations/slack_thread';
 import { NIGHTSHIFT_BOUND_SLACK_THREAD_WORKFLOW } from './nightshift_investigations/slack_thread/bound_slack_thread';
 import { CREATE_PROPOSAL_WORKFLOW, RESOLVE_PROPOSAL_WORKFLOW } from './proposals';
+import { SECURITY_RULE_SEARCH_WORKFLOW } from './security_rule_search/rule_search';
 import {
   SIGNIFICANT_EVENTS_CLEANUP_WORKFLOW,
   SIGNIFICANT_EVENTS_DETECTION_WORKFLOW,
@@ -150,6 +151,11 @@ export {
   SECURITY_ALERT_ANALYSIS_WORKFLOW,
   SECURITY_ALERT_ANALYSIS_WORKFLOW_ID,
 } from './alert_analysis';
+export {
+  getSecurityRuleSearchWorkflowId,
+  SECURITY_RULE_SEARCH_WORKFLOW,
+  SECURITY_RULE_SEARCH_WORKFLOW_ID,
+} from './security_rule_search/rule_search';
 export { DATADOG_ALERT_TRANSLATION_WORKFLOW_ID } from './datadog_alerts';
 export {
   CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW,
@@ -356,6 +362,7 @@ export const managedWorkflowDefinitions = [
   EXAMPLE_MANAGED_WORKFLOW,
   EXAMPLE_SERVICE_ACCOUNT_WORKFLOW,
   SECURITY_ALERT_ANALYSIS_WORKFLOW,
+  SECURITY_RULE_SEARCH_WORKFLOW,
   CONTEXT_ENGINE_FEEDBACK_ANALYSIS_WORKFLOW,
   CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW,
   CONTEXT_ENGINE_DREAMING_WORKFLOW,
