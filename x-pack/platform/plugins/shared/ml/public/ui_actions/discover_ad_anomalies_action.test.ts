@@ -145,6 +145,39 @@ describe('discover anomalies action', () => {
     await done;
   });
 
+  it('waits for a load to finish before loading again, and only loads the latest of the refreshes', async () => {
+    setSelectedJobId(INDEX_PATTERN, 'a');
+    const abortController = new AbortController();
+    const onAnomalyRanges = jest.fn();
+    let finishLoad = () => {};
+    mockLoadAnomalyRanges.mockImplementation(
+      ({ jobId }: { jobId: string }) =>
+        new Promise((resolve) => {
+          finishLoad = () => resolve([{ jobId, start: 0, end: 10, score: 50 }]);
+        })
+    );
+    const done = execute(abortController, onAnomalyRanges);
+    await flushPromises();
+    expect(mockLoadAnomalyRanges).toHaveBeenCalledTimes(1);
+
+    refreshResults(INDEX_PATTERN);
+    await flushPromises();
+    refreshResults(INDEX_PATTERN);
+    await flushPromises();
+    expect(mockLoadAnomalyRanges).toHaveBeenCalledTimes(1);
+
+    finishLoad();
+    await flushPromises();
+    expect(mockLoadAnomalyRanges).toHaveBeenCalledTimes(2);
+    finishLoad();
+    await flushPromises();
+    expect(mockLoadAnomalyRanges).toHaveBeenCalledTimes(2);
+    expect(onAnomalyRanges).toHaveBeenCalledTimes(2);
+
+    abortController.abort();
+    await done;
+  });
+
   it('provides no anomalies while they are hidden, without deselecting the job', async () => {
     setSelectedJobId(INDEX_PATTERN, 'a');
     const abortController = new AbortController();

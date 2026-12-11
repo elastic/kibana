@@ -60,6 +60,22 @@ export function createDiscoverADAnomaliesAction(
         }
       };
 
+      // One load runs at a time. The latest request waits for it, replacing any request which was already
+      // waiting, so loading them again often, such as while a job runs, doesn't pile up requests.
+      let isLoading = false;
+      let nextLoad: [string | undefined, boolean] | undefined;
+      const requestLoad = async (jobId: string | undefined, showAnomalies: boolean) => {
+        nextLoad = [jobId, showAnomalies];
+        if (isLoading) return;
+        isLoading = true;
+        while (nextLoad) {
+          const [nextJobId, nextShowAnomalies] = nextLoad;
+          nextLoad = undefined;
+          await provideAnomalyRanges(nextJobId, nextShowAnomalies).catch(() => {});
+        }
+        isLoading = false;
+      };
+
       await new Promise<void>((resolve) => {
         const selection$ = combineLatest([
           getSelectedJobId$(indexPattern),
@@ -87,7 +103,7 @@ export function createDiscoverADAnomaliesAction(
             )
           )
           .subscribe(([[jobId, showAnomalies]]) => {
-            provideAnomalyRanges(jobId, showAnomalies).catch(() => {});
+            void requestLoad(jobId, showAnomalies);
           });
         const stop = () => {
           selectionSubscription.unsubscribe();

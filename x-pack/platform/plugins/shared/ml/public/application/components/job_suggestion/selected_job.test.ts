@@ -6,6 +6,8 @@
  */
 
 import {
+  getAutoApplyJobQuery$,
+  setAutoApplyJobQuery,
   getResultsRefresh$,
   refreshResults,
   getSelectedJobId$,
@@ -110,5 +112,16 @@ describe('results refresh', () => {
 
     expect(emitted).toEqual([0, 1, 2]);
     expect(getResultsRefresh$('refresh-b-*').getValue()).toBe(1);
+  });
+
+  it('applies the query of a selected job only once it has been turned on, which the browser remembers', () => {
+    expect(getAutoApplyJobQuery$().getValue()).toBe(false);
+
+    setAutoApplyJobQuery(true);
+    expect(getAutoApplyJobQuery$().getValue()).toBe(true);
+    expect(window.localStorage.getItem('ml.discoverADManagement.autoApplyJobQuery')).toBe('true');
+
+    setAutoApplyJobQuery(false);
+    expect(getAutoApplyJobQuery$().getValue()).toBe(false);
   });
 });

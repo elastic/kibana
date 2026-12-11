@@ -651,8 +651,12 @@ export function jobsProvider(
     };
   }
 
-  async function getLookBackProgress(jobId: string, start: number, end: number) {
-    const datafeedId = createDatafeedId(jobId);
+  async function getLookBackProgress(
+    jobId: string,
+    start: number,
+    end: number,
+    datafeedId: string = createDatafeedId(jobId)
+  ) {
     const [body, isRunning] = await Promise.all([
       mlClient.getJobStats({ job_id: jobId }),
       isDatafeedRunning(datafeedId),
@@ -663,13 +667,15 @@ export function jobsProvider(
       const time = statsForJob.data_counts.latest_record_timestamp!;
       const progress = (time - start) / (end - start);
       const isJobClosed = statsForJob.state === JOB_STATE.CLOSED;
+      const isJobFailed = statsForJob.state === JOB_STATE.FAILED;
       return {
         progress: progress > 0 ? Math.round(progress * 100) : 0,
         isRunning,
         isJobClosed,
+        isJobFailed,
       };
     }
-    return { progress: 0, isRunning: false, isJobClosed: true };
+    return { progress: 0, isRunning: false, isJobClosed: true, isJobFailed: false };
   }
 
   async function isDatafeedRunning(datafeedId: string) {

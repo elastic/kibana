@@ -8,8 +8,10 @@
 import { useCallback, useMemo } from 'react';
 import useObservable from 'react-use/lib/useObservable';
 import {
+  getAutoApplyJobQuery$,
   getSelectedJobId$,
   getShowAnomalies$,
+  setAutoApplyJobQuery,
   setSelectedJobId,
   setShowAnomalies,
 } from './selected_job';
@@ -38,4 +40,11 @@ export const useShowAnomalies = (
     [indexPattern]
   );
   return [showAnomalies, setShow] as const;
+};
+
+/** Whether the query of a job is applied to Discover when it is selected, and a function to change it. */
+export const useAutoApplyJobQuery = (): readonly [boolean, (autoApply: boolean) => void] => {
+  const autoApplyJobQuery$ = useMemo(() => getAutoApplyJobQuery$(), []);
+  const autoApply = useObservable(autoApplyJobQuery$, autoApplyJobQuery$.getValue());
+  return [autoApply, setAutoApplyJobQuery] as const;
 };

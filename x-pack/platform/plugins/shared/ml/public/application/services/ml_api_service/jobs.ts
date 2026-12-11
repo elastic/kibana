@@ -340,13 +340,19 @@ export const jobsApiProvider = (httpService: HttpService) => ({
     });
   },
 
-  getLookBackProgress(jobId: string, start: number, end: number) {
+  getLookBackProgress(jobId: string, start: number, end: number, datafeedId?: string) {
     const body = JSON.stringify({
       jobId,
       start,
       end,
+      datafeedId,
     });
-    return httpService.http<{ progress: number; isRunning: boolean; isJobClosed: boolean }>({
+    return httpService.http<{
+      progress: number;
+      isRunning: boolean;
+      isJobClosed: boolean;
+      isJobFailed: boolean;
+    }>({
       path: `${ML_INTERNAL_BASE_PATH}/jobs/look_back_progress`,
       method: 'POST',
       body,

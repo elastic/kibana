@@ -895,8 +895,8 @@ export function jobServiceRoutes(
         async ({ client, mlClient, request, response, serverless }) => {
           try {
             const { getLookBackProgress } = jobServiceProvider(client, mlClient, serverless);
-            const { jobId, start, end } = request.body;
-            const resp = await getLookBackProgress(jobId, start, end);
+            const { jobId, start, end, datafeedId } = request.body;
+            const resp = await getLookBackProgress(jobId, start, end, datafeedId);
 
             return response.ok({
               body: resp,

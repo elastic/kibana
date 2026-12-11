@@ -5,7 +5,9 @@
  * 2.0.
  */
 import type { FC } from 'react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { of } from 'rxjs';
+import useObservable from 'react-use/lib/useObservable';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import {
@@ -26,6 +28,8 @@ import { extractErrorProperties } from '@kbn/ml-error-utils';
 import { useMlApi, useMlKibana } from '../../../../application/contexts/kibana';
 import { MlManagementLocatorInternal } from '../../../../locator/ml_management_locator';
 import { getFiltersForDSLQuery } from '../../../../../common/util/job_utils';
+import { applyJobQuery, canApplyJobQuery } from './apply_job_query';
+import { getJobRerun$ } from '../../../../application/components/job_suggestion/job_rerun';
 import {
   useSelectedJobId,
   useShowAnomalies,
@@ -59,6 +63,7 @@ export const SelectedJob: FC<Props> = ({ indexPattern, dataViewId, onUpdateQuery
       data: {
         query: {
           filterManager,
+          queryString,
           timefilter: { timefilter },
         },
       },
@@ -71,6 +76,12 @@ export const SelectedJob: FC<Props> = ({ indexPattern, dataViewId, onUpdateQuery
   const [queryFilters, setQueryFilters] = useState<{ jobId: string; filters: Filter[] }>();
   const [explorerUrl, setExplorerUrl] = useState<{ jobId: string; url: string }>();
   const [manageUrl, setManageUrl] = useState<{ jobId: string; url: string }>();
+  // The job is loaded again when its re-run starts or ends, as the query of its datafeed may have changed
+  const rerun$ = useMemo(
+    () => (selectedJobId ? getJobRerun$(selectedJobId) : of(undefined)),
+    [selectedJobId]
+  );
+  const rerunStatus = useObservable(rerun$)?.status;
 
   useEffect(() => {
     if (!selectedJobId) {
@@ -104,7 +115,7 @@ export const SelectedJob: FC<Props> = ({ indexPattern, dataViewId, onUpdateQuery
     return () => {
       isCurrent = false;
     };
-  }, [mlApi, selectedJobId, selectJob, dataViewId]);
+  }, [mlApi, selectedJobId, selectJob, dataViewId, rerunStatus]);
 
   // The page is for the time range of the chart, which is not known to the page which is opened in another tab
   useEffect(() => {
@@ -156,7 +167,9 @@ export const SelectedJob: FC<Props> = ({ indexPattern, dataViewId, onUpdateQuery
   const text = description?.jobId === selectedJobId ? description.text : undefined;
   const url = explorerUrl?.jobId === selectedJobId ? explorerUrl.url : undefined;
   const jobsListUrl = manageUrl?.jobId === selectedJobId ? manageUrl.url : undefined;
-  const filters = queryFilters?.jobId === selectedJobId ? queryFilters.filters : [];
+  const jobQueryFilters = queryFilters?.jobId === selectedJobId ? queryFilters.filters : undefined;
+  const filters = jobQueryFilters ?? [];
+  const showApplyJobQuery = jobQueryFilters !== undefined && canApplyJobQuery(filters, dataViewId);
 
   return (
     <>
@@ -190,7 +203,7 @@ export const SelectedJob: FC<Props> = ({ indexPattern, dataViewId, onUpdateQuery
                 {text}
               </EuiText>
             ) : null}
-            {url || jobsListUrl || filters.length > 0 || onUpdateQuery ? (
+            {url || jobsListUrl || showApplyJobQuery || onUpdateQuery ? (
               <>
                 <EuiSpacer size="s" />
                 <EuiFlexGroup gutterSize="s" wrap responsive={false}>
@@ -228,12 +241,14 @@ export const SelectedJob: FC<Props> = ({ indexPattern, dataViewId, onUpdateQuery
                       </EuiButtonEmpty>
                     </EuiFlexItem>
                   ) : null}
-                  {filters.length > 0 ? (
+                  {showApplyJobQuery ? (
                     <EuiFlexItem grow={false}>
                       <EuiButtonEmpty
                         size="xs"
                         iconType="filter"
-                        onClick={() => filterManager.addFilters(filters)}
+                        onClick={() =>
+                          applyJobQuery({ queryString, filterManager, filters, dataViewId })
+                        }
                         data-test-subj="mlDiscoverADManagementSelectedJobApplyQuery"
                       >
                         <FormattedMessage

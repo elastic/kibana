@@ -11,6 +11,7 @@ import {
   getSelectedJobId$,
   setSelectedJobId,
 } from '../../../../application/components/job_suggestion/selected_job';
+import { getJobRerun$ } from '../../../../application/components/job_suggestion/job_rerun';
 import { SelectedJob } from './selected_job';
 
 const mockJobs = jest.fn();
@@ -21,6 +22,8 @@ const mockMlApi = { jobs: { jobs: mockJobs } };
 const mockGetUrl = jest.fn();
 const mockGetTime = jest.fn();
 const mockAddFilters = jest.fn();
+const mockSetQuery = jest.fn();
+const DEFAULT_QUERY = { language: 'kuery', query: '' };
 
 // The same services each render, as the real context gives.
 const mockServices = {
@@ -28,6 +31,7 @@ const mockServices = {
   data: {
     query: {
       filterManager: { addFilters: mockAddFilters },
+      queryString: { setQuery: mockSetQuery, getDefaultQuery: () => DEFAULT_QUERY },
       timefilter: { timefilter: { getTime: mockGetTime } },
     },
   },
@@ -201,9 +205,12 @@ describe('SelectedJob', () => {
       },
     ];
 
-    beforeEach(() => mockAddFilters.mockReset());
+    beforeEach(() => {
+      mockAddFilters.mockReset();
+      mockSetQuery.mockReset();
+    });
 
-    it("adds the query of the job's datafeed to Discover, as a filter labelled with the job", async () => {
+    it("clears Discover's query and adds the job's query as a filter labelled with the job", async () => {
       mockJobs.mockResolvedValue(withQuery(query));
       setSelectedJobId('selected-*', 'mine');
       renderIt('my-data-view');
@@ -216,17 +223,57 @@ describe('SelectedJob', () => {
           meta: expect.objectContaining({ index: 'my-data-view', alias: 'mine', type: 'custom' }),
         }),
       ]);
+      expect(mockSetQuery).toHaveBeenCalledWith(DEFAULT_QUERY);
     });
 
-    it('is not shown when the datafeed does not filter the data', async () => {
+    it("only clears Discover's query when the job analyzes all of the data", async () => {
       mockJobs.mockResolvedValue(withQuery({ bool: { must: [{ match_all: {} }] } }));
       setSelectedJobId('selected-*', 'mine');
       renderIt('my-data-view');
+
+      fireEvent.click(await screen.findByTestId('mlDiscoverADManagementSelectedJobApplyQuery'));
+
+      expect(mockSetQuery).toHaveBeenCalledWith(DEFAULT_QUERY);
+      expect(mockAddFilters).not.toHaveBeenCalled();
+    });
+
+    it("only adds the filter to an ES|QL query, which isn't cleared", async () => {
+      mockJobs.mockResolvedValue(withQuery(query));
+      setSelectedJobId('selected-*', 'mine');
+      renderIt(undefined);
+
+      fireEvent.click(await screen.findByTestId('mlDiscoverADManagementSelectedJobApplyQuery'));
+
+      expect(mockAddFilters).toHaveBeenCalledWith([expect.objectContaining({ query })]);
+      expect(mockSetQuery).not.toHaveBeenCalled();
+    });
+
+    it('is not shown with an ES|QL query when the job analyzes all of the data', async () => {
+      mockJobs.mockResolvedValue(withQuery({ match_all: {} }));
+      setSelectedJobId('selected-*', 'mine');
+      renderIt(undefined);
 
       expect(await screen.findByText('Watches the logs')).toBeInTheDocument();
       expect(
         screen.queryByTestId('mlDiscoverADManagementSelectedJobApplyQuery')
       ).not.toBeInTheDocument();
+    });
+
+    it("is shown once a re-run has given the job's datafeed a query", async () => {
+      mockJobs.mockResolvedValue(withQuery({ match_all: {} }));
+      setSelectedJobId('selected-*', 'mine');
+      renderIt(undefined);
+      expect(await screen.findByText('Watches the logs')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('mlDiscoverADManagementSelectedJobApplyQuery')
+      ).not.toBeInTheDocument();
+
+      mockJobs.mockResolvedValue(withQuery(query));
+      act(() => getJobRerun$('mine').next({ status: 'finished' }));
+
+      expect(
+        await screen.findByTestId('mlDiscoverADManagementSelectedJobApplyQuery')
+      ).toBeInTheDocument();
     });
 
     it('is not shown when the job could not be loaded', async () => {

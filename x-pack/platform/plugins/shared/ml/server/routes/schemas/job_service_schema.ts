@@ -97,6 +97,8 @@ export const lookBackProgressSchema = {
   jobId: schema.string({ maxLength: 10000 }),
   start: schema.number(),
   end: schema.number(),
+  /** The job's datafeed, when it isn't named after the job. */
+  datafeedId: schema.maybe(schema.string({ maxLength: 10000 })),
 };
 
 export const topCategoriesSchema = {

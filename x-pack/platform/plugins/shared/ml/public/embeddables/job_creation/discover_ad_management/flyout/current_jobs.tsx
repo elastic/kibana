@@ -5,21 +5,33 @@
  * 2.0.
  */
 import type { FC } from 'react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { EuiCheckableCard, EuiLoadingSpinner, EuiSpacer, EuiText } from '@elastic/eui';
+import {
+  EuiCheckableCard,
+  EuiCheckbox,
+  EuiLoadingSpinner,
+  EuiSpacer,
+  EuiText,
+  useGeneratedHtmlId,
+} from '@elastic/eui';
 import { extractErrorMessage } from '@kbn/ml-error-utils';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import type { JobForIndices } from '../../../../../common/types/jobs_for_indices';
-import { useMlApi } from '../../../../application/contexts/kibana';
+import { useMlApi, useMlKibana } from '../../../../application/contexts/kibana';
 import {
+  useAutoApplyJobQuery,
   useSelectedJobId,
   useShowAnomalies,
 } from '../../../../application/components/job_suggestion/use_selected_job_id';
+import { getFiltersForDSLQuery } from '../../../../../common/util/job_utils';
+import { applyJobQuery, removeJobQueries } from './apply_job_query';
 
 interface Props {
   indexPattern: string;
+  /** Discover's data view, which there isn't for an ES|QL query */
+  dataViewId?: string;
 }
 
 type State =
@@ -27,15 +39,71 @@ type State =
   | { status: 'error'; message: string }
   | { status: 'loaded'; jobs: JobForIndices[] };
 
-export const CurrentJobs: FC<Props> = ({ indexPattern }) => {
+export const CurrentJobs: FC<Props> = ({ indexPattern, dataViewId }) => {
   const mlApi = useMlApi();
+  const {
+    services: {
+      data: {
+        query: { queryString, filterManager },
+      },
+    },
+  } = useMlKibana();
   const [state, setState] = useState<State>({ status: 'loading' });
   const [selectedJobId, selectJob] = useSelectedJobId(indexPattern);
   const [, setShowAnomalies] = useShowAnomalies(indexPattern);
+  const [autoApplyJobQuery, setAutoApplyJobQuery] = useAutoApplyJobQuery();
+  const [applyError, setApplyError] = useState<string>();
+  const autoApplyCheckboxId = useGeneratedHtmlId({ prefix: 'mlAutoApplyJobQuery' });
+  // Only the query of the job which was selected last is applied, when selections are made quickly
+  const latestApply = useRef(0);
+
+  // The filters of the jobs in the list, which are replaced when a job's query is applied
+  const listedJobIds = state.status === 'loaded' ? state.jobs.map(({ jobId }) => jobId) : [];
+
+  // Replaces the filters of the jobs in the list with the job's query
+  const applyQueryOf = async (jobId: string) => {
+    const apply = ++latestApply.current;
+    setApplyError(undefined);
+    try {
+      const jobs = await mlApi.jobs.jobs([jobId]);
+      if (apply !== latestApply.current) return;
+      const query = jobs.find(({ job_id: id }) => id === jobId)?.datafeed_config?.query;
+      const filters = query ? getFiltersForDSLQuery(query, dataViewId, jobId) : [];
+      applyJobQuery({
+        queryString,
+        filterManager,
+        filters,
+        dataViewId,
+        replacedJobIds: [...listedJobIds, jobId],
+      });
+    } catch (error) {
+      if (apply === latestApply.current) setApplyError(extractErrorMessage(error));
+    }
+  };
+
   // The anomalies of a job which is selected are shown, even when they were hidden for the previous one
   const selectAndShowJob = (jobId: string) => {
     selectJob(jobId);
     setShowAnomalies(true);
+    if (autoApplyJobQuery) {
+      void applyQueryOf(jobId);
+    }
+  };
+
+  const deselectJob = () => {
+    selectJob(undefined);
+    if (autoApplyJobQuery) {
+      latestApply.current++;
+      removeJobQueries(filterManager, listedJobIds);
+    }
+  };
+
+  // Turning it on applies the query of the job which is already selected
+  const changeAutoApply = (autoApply: boolean) => {
+    setAutoApplyJobQuery(autoApply);
+    if (autoApply && selectedJobId !== undefined) {
+      void applyQueryOf(selectedJobId);
+    }
   };
 
   useEffect(() => {
@@ -90,6 +158,31 @@ export const CurrentJobs: FC<Props> = ({ indexPattern }) => {
             />
           </EuiText>
           <EuiSpacer size="m" />
+          <EuiCheckbox
+            id={autoApplyCheckboxId}
+            label={i18n.translate('xpack.ml.discoverADManagementFlyout.autoApplyJobQueryLabel', {
+              defaultMessage: "Apply the job's datafeed query to Discover when it is selected",
+            })}
+            checked={autoApplyJobQuery}
+            onChange={(e) => changeAutoApply(e.target.checked)}
+            data-test-subj="mlDiscoverADManagementCurrentJobsAutoApplyQuery"
+          />
+          {applyError ? (
+            <>
+              <EuiSpacer size="s" />
+              <KbnDangerCallout
+                announceOnMount
+                size="s"
+                title={i18n.translate(
+                  'xpack.ml.discoverADManagementFlyout.autoApplyJobQueryError',
+                  { defaultMessage: 'The query of the job could not be applied' }
+                )}
+                text={applyError}
+                data-test-subj="mlDiscoverADManagementCurrentJobsApplyError"
+              />
+            </>
+          ) : null}
+          <EuiSpacer size="m" />
           <EuiCheckableCard
             id="mlDiscoverADManagementCurrentJobNone"
             name="mlDiscoverADManagementCurrentJob"
@@ -97,7 +190,7 @@ export const CurrentJobs: FC<Props> = ({ indexPattern }) => {
               defaultMessage: 'No job selected',
             })}
             checked={selectedJobId === undefined}
-            onChange={() => selectJob(undefined)}
+            onChange={deselectJob}
             data-test-subj="mlDiscoverADManagementCurrentJobRadioNone"
           />
           <EuiSpacer size="s" />

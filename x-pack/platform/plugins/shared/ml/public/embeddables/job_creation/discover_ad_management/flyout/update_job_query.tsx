@@ -7,6 +7,8 @@
 import type { FC } from 'react';
 import React, { useEffect, useMemo, useState } from 'react';
 import useObservable from 'react-use/lib/useObservable';
+import { merge, startWith } from 'rxjs';
+import { isEqual } from 'lodash';
 import type { estypes } from '@elastic/elasticsearch';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -17,6 +19,7 @@ import {
   EuiFlexItem,
   EuiFormRow,
   EuiLoadingSpinner,
+  EuiRadioGroup,
   EuiSpacer,
   EuiText,
   EuiTitle,
@@ -26,17 +29,19 @@ import {
 import { buildEsQuery, isOfAggregateQueryType } from '@kbn/es-query';
 import { getEsQueryConfig } from '@kbn/data-plugin/public';
 import { extractErrorMessage } from '@kbn/ml-error-utils';
-import { KbnDangerCallout, KbnInfoCallout, KbnSuccessCallout } from '@kbn/ui-callout';
+import { KbnDangerCallout, KbnInfoCallout } from '@kbn/ui-callout';
 import { useMlApi, useMlKibana } from '../../../../application/contexts/kibana';
 import {
   MLJobEditor,
   ML_EDITOR_MODE,
 } from '../../../../application/jobs/jobs_list/components/ml_job_editor';
 import {
+  clearJobRerun,
   getJobRerun$,
   isRerunInProgress,
   rerunJob,
   type RerunStep,
+  type RerunTimeRange,
 } from '../../../../application/components/job_suggestion/job_rerun';
 
 // The query of a datafeed which doesn't set one
@@ -56,7 +61,14 @@ const parseQuery = (text: string): estypes.QueryDslQueryContainer | undefined =>
   }
 };
 
+/** Whether the job analyzes the time range of the page or all of the data. */
+type TimeRangeChoice = 'current' | 'all';
+
 const stepLabels: Record<RerunStep, string> = {
+  findingTimeRange: i18n.translate(
+    'xpack.ml.discoverADManagementFlyout.updateJobQuery.findingTimeRangeStep',
+    { defaultMessage: 'Finding the time range of the data' }
+  ),
   stopping: i18n.translate('xpack.ml.discoverADManagementFlyout.updateJobQuery.stoppingStep', {
     defaultMessage: 'Stopping the job',
   }),
@@ -90,7 +102,11 @@ export const UpdateJobQuery: FC<Props> = ({ jobId, indexPattern, dataViewId }) =
       uiSettings,
       data: {
         dataViews,
-        query: { queryString, filterManager },
+        query: {
+          queryString,
+          filterManager,
+          timefilter: { timefilter },
+        },
       },
     },
   } = useMlKibana();
@@ -104,9 +120,15 @@ export const UpdateJobQuery: FC<Props> = ({ jobId, indexPattern, dataViewId }) =
   const [text, setText] = useState('');
   const [discoverQueryError, setDiscoverQueryError] = useState<string>();
   const [isConfirming, setIsConfirming] = useState(false);
+  const [timeRangeChoice, setTimeRangeChoice] = useState<TimeRangeChoice>('current');
+  // The choice the job was last re-run with here, or the default, which choosing another is a change from
+  const [rerunTimeRangeChoice, setRerunTimeRangeChoice] = useState<TimeRangeChoice>('current');
   const confirmTitleId = useGeneratedHtmlId();
+  const timeRangeRadioName = useGeneratedHtmlId({ prefix: 'mlUpdateJobQueryTimeRange' });
 
   const rerunStatus = rerun?.status;
+  // How the re-run ended is shown until the panel is closed, such as with the flyout
+  useEffect(() => () => clearJobRerun(jobId), [jobId]);
   useEffect(() => {
     if (rerunStatus === 'inProgress') {
       return;
@@ -133,31 +155,83 @@ export const UpdateJobQuery: FC<Props> = ({ jobId, indexPattern, dataViewId }) =
 
   const saved = savedQuery?.jobId === jobId ? savedQuery.text : undefined;
   const query = parseQuery(text);
-  const hasChanges = saved !== undefined && text !== saved;
+  const hasChanges =
+    saved !== undefined && (text !== saved || timeRangeChoice !== rerunTimeRangeChoice);
 
   // The query bar's query and the filters, without the time range, which the datafeed adds itself
-  const applyDiscoverQuery = async () => {
-    setDiscoverQueryError(undefined);
-    const discoverQuery = queryString.getQuery();
-    if (!dataViewId || isOfAggregateQueryType(discoverQuery)) return;
-    try {
-      const dataView = await dataViews.get(dataViewId);
-      const esQuery = buildEsQuery(
-        dataView,
-        discoverQuery,
-        filterManager.getFilters(),
-        getEsQueryConfig(uiSettings)
-      );
-      setText(formatQuery(esQuery));
-    } catch (error) {
-      setDiscoverQueryError(extractErrorMessage(error));
+  // Discover's query, built again each time its query bar or filters change. The latest one to be
+  // built is kept, with the error when it can't be converted, which is shown when it is applied.
+  const [discoverQuery, setDiscoverQuery] = useState<
+    { query: estypes.QueryDslQueryContainer } | { error: string }
+  >();
+  useEffect(() => {
+    setDiscoverQuery(undefined);
+    if (!dataViewId) return;
+    let latestBuild = 0;
+    const build = async () => {
+      const current = ++latestBuild;
+      const barQuery = queryString.getQuery();
+      if (isOfAggregateQueryType(barQuery)) {
+        setDiscoverQuery(undefined);
+        return;
+      }
+      try {
+        const dataView = await dataViews.get(dataViewId);
+        const esQuery = buildEsQuery(
+          dataView,
+          barQuery,
+          filterManager.getFilters(),
+          getEsQueryConfig(uiSettings)
+        );
+        if (current === latestBuild) setDiscoverQuery({ query: esQuery });
+      } catch (error) {
+        if (current === latestBuild) setDiscoverQuery({ error: extractErrorMessage(error) });
+      }
+    };
+    const subscription = merge(queryString.getUpdates$(), filterManager.getUpdates$())
+      .pipe(startWith(undefined))
+      .subscribe(() => {
+        void build();
+      });
+    return () => {
+      // A build which is still running is no longer the latest
+      latestBuild++;
+      subscription.unsubscribe();
+    };
+  }, [dataViewId, dataViews, queryString, filterManager, uiSettings]);
+
+  // The query is the same as Discover's when they match, however they are formatted
+  const isDiscoverQueryApplied =
+    discoverQuery !== undefined && 'query' in discoverQuery && isEqual(query, discoverQuery.query);
+
+  const applyDiscoverQuery = () => {
+    if (discoverQuery === undefined) return;
+    if ('error' in discoverQuery) {
+      setDiscoverQueryError(discoverQuery.error);
+      return;
     }
+    setDiscoverQueryError(undefined);
+    setText(formatQuery(discoverQuery.query));
+  };
+
+  // The page's time range when the re-run starts, up to now, as the datafeed can't analyze the future
+  const getCurrentTimeRange = (): RerunTimeRange | undefined => {
+    const { min, max } = timefilter.getBounds();
+    if (!min || !max) return undefined;
+    return { start: min.valueOf(), end: Math.min(max.valueOf(), Date.now()) };
   };
 
   const startRerun = () => {
     setIsConfirming(false);
     if (!query) return;
-    void rerunJob({ mlApi, jobId, indexPattern, query });
+    // Without a time range, all of the data is analyzed
+    const timeRange = timeRangeChoice === 'current' ? getCurrentTimeRange() : undefined;
+    const choice = timeRangeChoice;
+    void rerunJob({ mlApi, jobId, indexPattern, query, timeRange }).then(() => {
+      if (getJobRerun$(jobId).getValue()?.status === 'finished') {
+        setRerunTimeRangeChoice(choice);
+      }
+    });
   };
 
   if (loadError) {
@@ -183,7 +257,7 @@ export const UpdateJobQuery: FC<Props> = ({ jobId, indexPattern, dataViewId }) =
       size="s"
       iconType="discoverApp"
       onClick={applyDiscoverQuery}
-      isDisabled={!dataViewId || isRunning}
+      isDisabled={!dataViewId || discoverQuery === undefined || isDiscoverQueryApplied || isRunning}
       data-test-subj="mlDiscoverADManagementUpdateQueryApplyDiscover"
     >
       <FormattedMessage
@@ -229,6 +303,40 @@ export const UpdateJobQuery: FC<Props> = ({ jobId, indexPattern, dataViewId }) =
           readOnly={isRunning}
           onChange={setText}
           data-test-subj="mlDiscoverADManagementUpdateQueryEditor"
+        />
+      </EuiFormRow>
+      <EuiSpacer size="m" />
+      <EuiFormRow
+        fullWidth
+        label={i18n.translate('xpack.ml.discoverADManagementFlyout.updateJobQuery.timeRangeLabel', {
+          defaultMessage: 'Data to analyze',
+        })}
+      >
+        <EuiRadioGroup
+          name={timeRangeRadioName}
+          idSelected={`${timeRangeRadioName}_${timeRangeChoice}`}
+          onChange={(id) =>
+            setTimeRangeChoice(id === `${timeRangeRadioName}_all` ? 'all' : 'current')
+          }
+          disabled={isRunning}
+          options={[
+            {
+              id: `${timeRangeRadioName}_current`,
+              label: i18n.translate(
+                'xpack.ml.discoverADManagementFlyout.updateJobQuery.currentTimeRangeOption',
+                { defaultMessage: 'Current time range' }
+              ),
+              'data-test-subj': 'mlDiscoverADManagementUpdateQueryCurrentTimeRange',
+            },
+            {
+              id: `${timeRangeRadioName}_all`,
+              label: i18n.translate(
+                'xpack.ml.discoverADManagementFlyout.updateJobQuery.allDataOption',
+                { defaultMessage: 'All data' }
+              ),
+              'data-test-subj': 'mlDiscoverADManagementUpdateQueryAllData',
+            },
+          ]}
         />
       </EuiFormRow>
       <EuiSpacer size="m" />
@@ -279,7 +387,8 @@ export const UpdateJobQuery: FC<Props> = ({ jobId, indexPattern, dataViewId }) =
           />
         </>
       ) : null}
-      {rerun ? (
+      {/* A re-run which has finished shows nothing, as the chart shows its results */}
+      {rerun && rerun.status !== 'finished' ? (
         <>
           <EuiSpacer size="m" />
           {rerun.status === 'inProgress' ? (
@@ -287,16 +396,15 @@ export const UpdateJobQuery: FC<Props> = ({ jobId, indexPattern, dataViewId }) =
               announceOnMount
               size="s"
               title={stepLabels[rerun.step]}
+              text={
+                rerun.progress !== undefined
+                  ? i18n.translate('xpack.ml.discoverADManagementFlyout.updateJobQuery.progress', {
+                      defaultMessage: '{progress}% of the data analyzed',
+                      values: { progress: rerun.progress },
+                    })
+                  : undefined
+              }
               data-test-subj="mlDiscoverADManagementUpdateQueryProgress"
-            />
-          ) : rerun.status === 'finished' ? (
-            <KbnSuccessCallout
-              announceOnMount
-              size="s"
-              title={i18n.translate('xpack.ml.discoverADManagementFlyout.updateJobQuery.finished', {
-                defaultMessage: 'The job has analyzed the data up to when it was re-run.',
-              })}
-              data-test-subj="mlDiscoverADManagementUpdateQueryFinished"
             />
           ) : (
             <KbnDangerCallout
@@ -333,10 +441,17 @@ export const UpdateJobQuery: FC<Props> = ({ jobId, indexPattern, dataViewId }) =
           buttonColor="danger"
           data-test-subj="mlDiscoverADManagementUpdateQueryConfirm"
         >
-          <FormattedMessage
-            id="xpack.ml.discoverADManagementFlyout.updateJobQuery.confirmBody"
-            defaultMessage="The job is stopped and all of its results are deleted. It then analyzes the data again with the new query, from the start of the data until now."
-          />
+          {timeRangeChoice === 'current' ? (
+            <FormattedMessage
+              id="xpack.ml.discoverADManagementFlyout.updateJobQuery.confirmBodyCurrentTimeRange"
+              defaultMessage="The job is stopped and all of its results are deleted. It then analyzes the data in the current time range with the new query."
+            />
+          ) : (
+            <FormattedMessage
+              id="xpack.ml.discoverADManagementFlyout.updateJobQuery.confirmBodyAllData"
+              defaultMessage="The job is stopped and all of its results are deleted. It then analyzes all of the data the new query finds."
+            />
+          )}
         </EuiConfirmModal>
       ) : null}
     </div>

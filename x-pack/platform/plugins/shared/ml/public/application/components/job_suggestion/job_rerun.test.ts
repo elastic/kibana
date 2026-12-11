@@ -5,15 +5,24 @@
  * 2.0.
  */
 
-import { getJobRerun$, isRerunInProgress, rerunJob, type RerunState } from './job_rerun';
+import {
+  clearJobRerun,
+  getJobRerun$,
+  isRerunInProgress,
+  rerunJob,
+  type RerunState,
+} from './job_rerun';
 import { getResultsRefresh$ } from './selected_job';
 
 const INDEX_PATTERN = 'rerun-*';
 const QUERY = { bool: { filter: [{ term: { 'host.name': 'a' } }] } };
+const TIME_RANGE = { start: 1000, end: 2000 };
 
 interface JobState {
   state: string;
   datafeedState: string;
+  /** The percentage of the time range the datafeed has analyzed */
+  progress?: number;
 }
 
 /** The job service, with a job whose state is changed by the test between the checks. */
@@ -26,9 +35,21 @@ const createMlApi = (jobId: string, initial: JobState) => {
         {
           job_id: jobId,
           state: current.state,
-          datafeed_config: { datafeed_id: `datafeed-${jobId}`, state: current.datafeedState },
+          data_description: { time_field: '@timestamp' },
+          datafeed_config: {
+            datafeed_id: `datafeed-${jobId}`,
+            state: current.datafeedState,
+            indices: ['logs-a', 'logs-b'],
+            runtime_mappings: { hour: { type: 'long' } },
+          },
         },
       ]),
+      getLookBackProgress: jest.fn(async () => ({
+        progress: current.progress ?? 0,
+        isRunning: current.datafeedState !== 'stopped',
+        isJobClosed: current.state === 'closed',
+        isJobFailed: current.state === 'failed',
+      })),
       stopDatafeeds: jest.fn(async (ids: string[]) => {
         calls.push('stopDatafeeds');
         return { [ids[0]]: { stopped: true } };
@@ -50,6 +71,7 @@ const createMlApi = (jobId: string, initial: JobState) => {
       calls.push('updateDatafeed');
       return {};
     }),
+    getTimeFieldRange: jest.fn(async () => ({ success: true, start: 100, end: 500 })),
   };
   const setState = (next: Partial<JobState>) => {
     current = { ...current, ...next };
@@ -77,8 +99,9 @@ describe('rerunJob', () => {
     // Each wait is where the job changes, as Elasticsearch would change it
     const changes: Array<Partial<JobState>> = [
       { datafeedState: 'stopped', state: 'closed' },
-      { state: 'opened', datafeedState: 'started' },
-      { state: 'closed', datafeedState: 'stopped' },
+      { state: 'opened', datafeedState: 'started', progress: 50 },
+      { progress: 52 },
+      { state: 'closed', datafeedState: 'stopped', progress: 98 },
     ];
     const wait = jest.fn(async () => {
       setState(changes.shift() ?? {});
@@ -94,6 +117,7 @@ describe('rerunJob', () => {
       jobId,
       indexPattern: INDEX_PATTERN,
       query: QUERY,
+      timeRange: TIME_RANGE,
       wait,
     });
 
@@ -103,26 +127,81 @@ describe('rerunJob', () => {
       datafeedId: `datafeed-${jobId}`,
       datafeedConfig: { query: QUERY },
     });
-    expect(mlApi.jobs.forceStartDatafeeds).toHaveBeenCalledWith(
-      [`datafeed-${jobId}`],
-      0,
-      expect.any(Number)
+    expect(mlApi.jobs.forceStartDatafeeds).toHaveBeenCalledWith([`datafeed-${jobId}`], 1000, 2000);
+    expect(mlApi.getTimeFieldRange).not.toHaveBeenCalled();
+    expect(mlApi.jobs.getLookBackProgress).toHaveBeenCalledWith(
+      jobId,
+      1000,
+      2000,
+      `datafeed-${jobId}`
     );
     expect(states.filter(Boolean)).toEqual([
       { status: 'inProgress', step: 'stopping' },
       { status: 'inProgress', step: 'updating' },
       { status: 'inProgress', step: 'resetting' },
       { status: 'inProgress', step: 'starting' },
-      { status: 'inProgress', step: 'running' },
+      { status: 'inProgress', step: 'running', progress: 0 },
+      { status: 'inProgress', step: 'running', progress: 50 },
+      { status: 'inProgress', step: 'running', progress: 52 },
+      // It is 100% once the datafeed has stopped
+      { status: 'inProgress', step: 'running', progress: 100 },
       { status: 'finished' },
     ]);
-    // After the reset, when it starts, every 2 seconds while it runs, and for about 5 seconds
-    // after the datafeed has stopped
-    expect(getResultsRefresh$(INDEX_PATTERN).getValue() - refreshesBefore).toBe(2 + 2 + 3);
-    // Once while it stops, twice while it runs, and 3 times after the datafeed has stopped
-    expect(wait).toHaveBeenCalledTimes(1 + 2 + 3);
-    // Before it stops, twice until it has stopped, and with each load of the results while it runs
-    expect(mlApi.jobs.jobs).toHaveBeenCalledTimes(1 + 2 + 2);
+    // After the reset, when it starts, at 50% but not at 52%, when the datafeed stops, and for
+    // about 5 seconds after it has stopped
+    expect(getResultsRefresh$(INDEX_PATTERN).getValue() - refreshesBefore).toBe(2 + 1 + 1 + 3);
+    // Once while it stops, 3 times while it runs, and 3 times after the datafeed has stopped
+    expect(wait).toHaveBeenCalledTimes(1 + 3 + 3);
+    // Only while it stops, as the progress is checked while it runs
+    expect(mlApi.jobs.jobs).toHaveBeenCalledTimes(1 + 2);
+    expect(mlApi.jobs.getLookBackProgress).toHaveBeenCalledTimes(3);
+  });
+
+  it('runs the datafeed over all of the data the query finds when there is no time range', async () => {
+    const jobId = 'all-data-job';
+    const { mlApi } = createMlApi(jobId, { state: 'closed', datafeedState: 'stopped' });
+    const states = recordStates(jobId);
+
+    await rerunJob({
+      mlApi: mlApi as never,
+      jobId,
+      indexPattern: INDEX_PATTERN,
+      query: QUERY,
+      wait: async () => {},
+    });
+
+    expect(mlApi.getTimeFieldRange).toHaveBeenCalledWith({
+      index: 'logs-a,logs-b',
+      timeFieldName: '@timestamp',
+      query: QUERY,
+      runtimeMappings: { hour: { type: 'long' } },
+      indicesOptions: undefined,
+    });
+    // The end isn't included, so it is just after the last document
+    expect(mlApi.jobs.forceStartDatafeeds).toHaveBeenCalledWith([`datafeed-${jobId}`], 100, 501);
+    expect(states.filter(Boolean)[0]).toEqual({ status: 'inProgress', step: 'findingTimeRange' });
+    expect(getJobRerun$(jobId).getValue()).toEqual({ status: 'finished' });
+  });
+
+  it('fails without changing the job when the query finds no data', async () => {
+    const jobId = 'no-data-job';
+    const { mlApi, calls } = createMlApi(jobId, { state: 'opened', datafeedState: 'started' });
+    mlApi.getTimeFieldRange.mockResolvedValue({ success: true, start: 0, end: 0 });
+
+    await rerunJob({
+      mlApi: mlApi as never,
+      jobId,
+      indexPattern: INDEX_PATTERN,
+      query: QUERY,
+      wait: async () => {},
+    });
+
+    expect(calls).toEqual([]);
+    expect(getJobRerun$(jobId).getValue()).toEqual({
+      status: 'failed',
+      step: 'findingTimeRange',
+      error: 'The query finds no data to analyze.',
+    });
   });
 
   it('does not stop or close a job which is already closed', async () => {
@@ -267,5 +346,16 @@ describe('rerunJob', () => {
     finishUpdate();
     await first;
     expect(isRerunInProgress(getJobRerun$(jobId).getValue())).toBe(false);
+  });
+
+  it('forgets how a re-run ended, but not one which is in progress', () => {
+    const jobId = 'cleared-job';
+    getJobRerun$(jobId).next({ status: 'inProgress', step: 'running' });
+    clearJobRerun(jobId);
+    expect(getJobRerun$(jobId).getValue()).toEqual({ status: 'inProgress', step: 'running' });
+
+    getJobRerun$(jobId).next({ status: 'finished' });
+    clearJobRerun(jobId);
+    expect(getJobRerun$(jobId).getValue()).toBeUndefined();
   });
 });

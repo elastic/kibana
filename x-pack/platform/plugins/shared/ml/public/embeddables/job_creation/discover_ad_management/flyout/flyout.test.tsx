@@ -76,6 +76,7 @@ const ALL_UPDATE_QUERY_CAPABILITIES = {
   canStartStopDatafeed: true,
   canCloseJob: true,
   canResetJob: true,
+  canCreateJob: true,
 };
 // Kibana's capabilities, which the test changes
 const mockMlCapabilities: Record<string, boolean> = { ...ALL_UPDATE_QUERY_CAPABILITIES };

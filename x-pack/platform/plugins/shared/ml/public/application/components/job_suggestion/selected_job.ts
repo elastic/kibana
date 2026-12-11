@@ -135,3 +135,36 @@ export const refreshResults = (indexPattern: string): void => {
   const refresh$ = getResultsRefresh$(indexPattern);
   refresh$.next(refresh$.getValue() + 1);
 };
+
+const AUTO_APPLY_JOB_QUERY_STORAGE_KEY = 'ml.discoverADManagement.autoApplyJobQuery';
+
+const readAutoApplyJobQuery = (): boolean => {
+  try {
+    return new Storage(window.localStorage).get(AUTO_APPLY_JOB_QUERY_STORAGE_KEY) === true;
+  } catch {
+    return false;
+  }
+};
+
+let autoApplyJobQuery$: BehaviorSubject<boolean> | undefined;
+
+/**
+ * Whether the query of a job's datafeed is applied to Discover when the job is selected, which it
+ * isn't by default. It is the same for every index pattern, and is remembered by the browser.
+ */
+export const getAutoApplyJobQuery$ = (): BehaviorSubject<boolean> => {
+  if (!autoApplyJobQuery$) {
+    autoApplyJobQuery$ = new BehaviorSubject<boolean>(readAutoApplyJobQuery());
+  }
+  return autoApplyJobQuery$;
+};
+
+/** Turns applying the query of a job to Discover when it is selected on or off. */
+export const setAutoApplyJobQuery = (autoApply: boolean): void => {
+  try {
+    new Storage(window.localStorage).set(AUTO_APPLY_JOB_QUERY_STORAGE_KEY, autoApply);
+  } catch {
+    // The choice is kept for the page without the browser's storage
+  }
+  getAutoApplyJobQuery$().next(autoApply);
+};

@@ -15,19 +15,37 @@ import { DATAFEED_STATE, JOB_STATE } from '../../../../common/constants/states';
 import { refreshResults } from './selected_job';
 
 /** The steps of a re-run, in the order they are done. */
-export type RerunStep = 'stopping' | 'updating' | 'resetting' | 'starting' | 'running';
+export type RerunStep =
+  | 'findingTimeRange'
+  | 'stopping'
+  | 'updating'
+  | 'resetting'
+  | 'starting'
+  | 'running';
 
 export type RerunState =
-  | { status: 'inProgress'; step: RerunStep }
+  /** While the datafeed runs, the progress is the percentage of the time range it has analyzed. */
+  | { status: 'inProgress'; step: RerunStep; progress?: number }
   | { status: 'finished' }
   | { status: 'failed'; step: RerunStep; error: string };
 
-type RerunMlApi = Pick<MlApi, 'updateDatafeed'> & {
+type RerunMlApi = Pick<MlApi, 'updateDatafeed' | 'getTimeFieldRange'> & {
   jobs: Pick<
     MlApi['jobs'],
-    'jobs' | 'stopDatafeeds' | 'closeJobs' | 'resetJobs' | 'forceStartDatafeeds'
+    | 'jobs'
+    | 'stopDatafeeds'
+    | 'closeJobs'
+    | 'resetJobs'
+    | 'forceStartDatafeeds'
+    | 'getLookBackProgress'
   >;
 };
+
+/** The time range to analyze, in epoch milliseconds, the end not being included. */
+export interface RerunTimeRange {
+  start: number;
+  end: number;
+}
 
 interface RerunOptions {
   mlApi: RerunMlApi;
@@ -35,17 +53,18 @@ interface RerunOptions {
   /** The chart of the index pattern shows the results of the job while it runs. */
   indexPattern: string;
   query: estypes.QueryDslQueryContainer;
+  /** The time range to analyze. Without it, all of the data the query finds is analyzed. */
+  timeRange?: RerunTimeRange;
   /** Waits between the checks of the job's state. */
   wait?: (ms: number) => Promise<void>;
 }
 
 // How often the state of the job is checked while it stops, closes and resets
 const STATE_POLL_MS = 2000;
-// How often the results are loaded again while the datafeed runs
+// How often the progress of the datafeed is checked while it runs
 const RUN_POLL_MS = 2000;
-// How many times the results are loaded for each check of the job's state while the datafeed runs,
-// which is about every 2 seconds
-const POLLS_PER_STATE_CHECK = Math.ceil(2000 / RUN_POLL_MS);
+// How far the progress moves, in percent, before the results are loaded again while the datafeed runs
+const RESULTS_PROGRESS_STEP = 5;
 // How many more times the results are loaded once the datafeed has stopped, as the job may still be
 // writing them. It is about 5 seconds.
 const POLLS_AFTER_STOP = Math.ceil(5000 / RUN_POLL_MS);
@@ -70,6 +89,14 @@ export const getJobRerun$ = (jobId: string): BehaviorSubject<RerunState | undefi
 export const isRerunInProgress = (state: RerunState | undefined): boolean =>
   state?.status === 'inProgress';
 
+/** Forgets how the latest re-run of the job ended, once it has been seen. One in progress is kept. */
+export const clearJobRerun = (jobId: string): void => {
+  const rerun$ = reruns.get(jobId);
+  if (rerun$ && rerun$.getValue() !== undefined && !isRerunInProgress(rerun$.getValue())) {
+    rerun$.next(undefined);
+  }
+};
+
 class RerunError extends Error {}
 
 /** The results of the job service's actions, which don't fail the request when one fails. */
@@ -90,10 +117,14 @@ const throwIfFailed = (results: ActionResults, id: string, isDone: boolean | und
 
 const datafeedState = (job: CombinedJobWithStats) => job.datafeed_config?.state;
 
+const jobFailedMessage = i18n.translate('xpack.ml.jobRerun.jobFailedError', {
+  defaultMessage: 'The job failed. Check its messages in the jobs list.',
+});
+
 /**
  * Re-runs the job with the query: stops the job if it is running, updates the query of its datafeed,
- * resets the job and runs its datafeed from the start of the data until now. Its results are loaded
- * on the chart of the index pattern until the datafeed stops. It goes on when the flyout is closed.
+ * resets the job and runs its datafeed over the time range, or over all of the data. Its results are
+ * loaded on the chart of the index pattern as it progresses. It goes on when the flyout is closed.
  * Nothing is done while the job is already being re-run.
  */
 export const rerunJob = async ({
@@ -101,6 +132,7 @@ export const rerunJob = async ({
   jobId,
   indexPattern,
   query,
+  timeRange,
   wait = waitFor,
 }: RerunOptions): Promise<void> => {
   const rerun$ = getJobRerun$(jobId);
@@ -108,10 +140,10 @@ export const rerunJob = async ({
     return;
   }
 
-  let step: RerunStep = 'stopping';
-  const setStep = (next: RerunStep) => {
+  let step: RerunStep = timeRange ? 'stopping' : 'findingTimeRange';
+  const setStep = (next: RerunStep, progress?: number) => {
     step = next;
-    rerun$.next({ status: 'inProgress', step });
+    rerun$.next({ status: 'inProgress', step, progress });
   };
 
   const loadJob = async (): Promise<CombinedJobWithStats> => {
@@ -146,10 +178,11 @@ export const rerunJob = async ({
   };
 
   try {
-    setStep('stopping');
+    setStep(step);
     let job = await loadJob();
-    const datafeedId = job.datafeed_config?.datafeed_id;
-    if (!datafeedId) {
+    const { datafeed_config: datafeed } = job;
+    const datafeedId = datafeed?.datafeed_id;
+    if (!datafeed || !datafeedId) {
       throw new RerunError(
         i18n.translate('xpack.ml.jobRerun.noDatafeedError', {
           defaultMessage: 'The job {jobId} has no datafeed.',
@@ -157,6 +190,30 @@ export const rerunJob = async ({
         })
       );
     }
+
+    let range = timeRange;
+    if (!range) {
+      // The time range of the data the datafeed finds with the query
+      const { start, end } = await mlApi.getTimeFieldRange({
+        index: datafeed.indices.join(','),
+        timeFieldName: job.data_description.time_field,
+        query,
+        runtimeMappings: datafeed.runtime_mappings,
+        indicesOptions: datafeed.indices_options,
+      });
+      if (end <= start) {
+        throw new RerunError(
+          i18n.translate('xpack.ml.jobRerun.noDataError', {
+            defaultMessage: 'The query finds no data to analyze.',
+          })
+        );
+      }
+      // The datafeed's end isn't included, so it ends just after the last document
+      range = { start, end: end + 1 };
+      setStep('stopping');
+    }
+    const { start, end } = range;
+
     if (datafeedState(job) !== DATAFEED_STATE.STOPPED) {
       const results: ActionResults & Record<string, { stopped?: boolean }> =
         await mlApi.jobs.stopDatafeeds([datafeedId], true);
@@ -185,27 +242,28 @@ export const rerunJob = async ({
 
     setStep('starting');
     const startResults: ActionResults & Record<string, { started?: boolean }> =
-      await mlApi.jobs.forceStartDatafeeds([datafeedId], 0, Date.now());
+      await mlApi.jobs.forceStartDatafeeds([datafeedId], start, end);
     throwIfFailed(startResults, datafeedId, startResults[datafeedId]?.started);
 
-    setStep('running');
+    setStep('running', 0);
     refreshResults(indexPattern);
+    // The results are loaded again as the progress moves, rather than each time it is checked
+    let refreshedProgress = 0;
     let isRunning = true;
-    for (let poll = 1; isRunning; poll++) {
+    while (isRunning) {
       await wait(RUN_POLL_MS);
-      refreshResults(indexPattern);
-      if (poll % POLLS_PER_STATE_CHECK !== 0) {
-        continue;
+      const status = await mlApi.jobs.getLookBackProgress(jobId, start, end, datafeedId);
+      if (status.isJobFailed) {
+        throw new RerunError(jobFailedMessage);
       }
-      job = await loadJob();
-      if (job.state === JOB_STATE.FAILED) {
-        throw new RerunError(
-          i18n.translate('xpack.ml.jobRerun.jobFailedError', {
-            defaultMessage: 'The job failed. Check its messages in the jobs list.',
-          })
-        );
+      isRunning = status.isRunning;
+      // It only reaches 100% when the datafeed has stopped, as the last data may still be analyzed
+      const progress = isRunning ? Math.min(status.progress, 99) : 100;
+      setStep('running', progress);
+      if (!isRunning || progress - refreshedProgress >= RESULTS_PROGRESS_STEP) {
+        refreshedProgress = progress;
+        refreshResults(indexPattern);
       }
-      isRunning = datafeedState(job) !== DATAFEED_STATE.STOPPED;
     }
     for (let poll = 0; poll < POLLS_AFTER_STOP; poll++) {
       await wait(RUN_POLL_MS);

@@ -63,6 +63,8 @@ const UPDATE_QUERY_CAPABILITIES = [
   'canStartStopDatafeed',
   'canCloseJob',
   'canResetJob',
+  // The progress of the datafeed is checked while it runs
+  'canCreateJob',
 ] as const;
 
 interface Props {
@@ -445,7 +447,7 @@ export const DiscoverADManagementFlyout: FC<Props> = ({ onClose, indexPattern, d
                       section === 'suggest' ? (
                         suggestSection
                       ) : (
-                        <CurrentJobs indexPattern={indexPattern} />
+                        <CurrentJobs indexPattern={indexPattern} dataViewId={dataViewId} />
                       ),
                   }
                 : undefined
