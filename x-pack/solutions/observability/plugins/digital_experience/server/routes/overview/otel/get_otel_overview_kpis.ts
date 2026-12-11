@@ -140,13 +140,13 @@ export const getOtelPeriodKpis = async ({
     runEsql<OverviewKpisRow>(
       esClient,
       operationName,
-      overviewKpisQuery(filters, percentile),
+      overviewKpisQuery(filters, percentile, application.indices),
       filter
     ),
     runEsql<OverviewKpiCountsRow>(
       esClient,
       `${operationName}_counts`,
-      overviewKpiCountsQuery(filters),
+      overviewKpiCountsQuery(filters, application.indices),
       filter
     ),
   ]);
@@ -178,8 +178,8 @@ const getEventsKpis = async ({
   application,
   previousPeriod,
 }: KpisSearch) => {
-  const query = overviewKpisQuery(filters, percentile);
-  const countsQuery = overviewKpiCountsQuery(filters);
+  const query = overviewKpisQuery(filters, percentile, application.indices);
+  const countsQuery = overviewKpiCountsQuery(filters, application.indices);
   const currentFilter = periodFilter(application, start, end);
   const previousFilter = periodFilter(application, previousPeriod.start, previousPeriod.end);
   const [[currentRow], [previousRow], currentCounts, previousCounts] = await Promise.all([
@@ -226,6 +226,7 @@ const getSummariesKpis = async ({
       environment: application.environment,
       filters,
       percentile,
+      indices: application.indices,
     },
     previousPeriod
   );
@@ -285,6 +286,7 @@ export const getOtelOverviewKpis = async ({
       environment: application.environment,
       filters,
       kuery: kueryText,
+      indices: application.indices,
     }),
     sessions: toComparedValue(current.sessions, previous.sessions),
     errorFreeSessions: toComparedValue(current.errorFreeSessions, previous.errorFreeSessions),

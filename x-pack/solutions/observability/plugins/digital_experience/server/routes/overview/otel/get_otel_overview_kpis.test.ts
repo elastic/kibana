@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { errors } from '@elastic/elasticsearch';
 import {
   createTracedEsClientMock,
@@ -17,7 +18,13 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /** Summaries that stop at `until`, lagging past five minutes, as with the default schedule. */
-const reach = (until: number) => ({ until, lagThresholdMs: 5 * MINUTE });
+const reach = (until: number) => ({
+  until,
+  lagThresholdMs: 5 * MINUTE,
+  // The ranges here are early in the epoch, so the summaries reach back past all of them.
+  from: 0,
+  summarizedFrom: null,
+});
 
 // The ranges are early in the epoch: now must be within the summaries' retention of them.
 beforeEach(() => {
@@ -142,6 +149,7 @@ describe('getOtelOverviewKpis', () => {
     });
 
     const kpis = await getOtelOverviewKpis({
+      indices: LOCAL_INDICES,
       esClient,
       serviceName: 'storefront-web',
       start: 2 * HOUR,
@@ -173,6 +181,7 @@ describe('getOtelOverviewKpis', () => {
     mockKpis(client, { current: [CURRENT_ROW], currentCounts: [CURRENT_COUNTS] });
 
     const { discover } = await getOtelOverviewKpis({
+      indices: LOCAL_INDICES,
       esClient,
       serviceName: 'storefront-web',
       start: 2 * HOUR,
@@ -240,6 +249,7 @@ describe('getOtelOverviewKpis', () => {
     });
 
     const kpis = await getOtelOverviewKpis({
+      indices: LOCAL_INDICES,
       esClient,
       serviceName: 'storefront-web',
       start: 2 * HOUR,
@@ -265,6 +275,7 @@ describe('getOtelOverviewKpis', () => {
     mockKpis(client, { current: [CURRENT_ROW], currentCounts: [CURRENT_COUNTS] });
 
     await getOtelOverviewKpis({
+      indices: LOCAL_INDICES,
       esClient,
       serviceName: 'storefront-web',
       start: 2 * HOUR,
@@ -287,6 +298,7 @@ describe('getOtelOverviewKpis', () => {
     mockKpis(client, { current: [CURRENT_ROW], currentCounts: [CURRENT_COUNTS] });
 
     await getOtelOverviewKpis({
+      indices: LOCAL_INDICES,
       esClient,
       serviceName: 'storefront-web',
       start: 2 * HOUR,
@@ -313,7 +325,10 @@ describe('getOtelOverviewKpis', () => {
     expect(load.query).toBe(loadPrevious.query);
     expect(counts.query).toBe(countsPrevious.query);
     expect(load.query).toContain(
-      'PERCENTILE(attributes.browser.navigation_timing.load_event_end, 95)'
+      'PERCENTILE(TO_DOUBLE(attributes.browser.navigation_timing.load_event_end), 95)'
+    );
+    expect(load.query).toContain(
+      'COUNT(TO_DOUBLE(attributes.browser.navigation_timing.load_event_end))'
     );
     for (const { query } of [load, counts]) {
       expect(query).toContain('WHERE filter_browser IN ("Chrome")');
@@ -350,6 +365,7 @@ describe('getOtelOverviewKpis', () => {
     });
 
     const kpis = await getOtelPeriodKpis({
+      indices: LOCAL_INDICES,
       esClient,
       serviceName: 'storefront-web',
       start: 2 * HOUR,
@@ -373,6 +389,7 @@ describe('getOtelOverviewKpis', () => {
     });
 
     const kpis = await getOtelOverviewKpis({
+      indices: LOCAL_INDICES,
       esClient,
       serviceName: 'storefront-web',
       start: HOUR,
@@ -396,6 +413,7 @@ describe('getOtelOverviewKpis', () => {
     });
 
     const kpis = await getOtelOverviewKpis({
+      indices: LOCAL_INDICES,
       esClient,
       serviceName: 'storefront-web',
       start: 2 * HOUR,
@@ -420,6 +438,7 @@ describe('getOtelOverviewKpis', () => {
 
     await expect(
       getOtelOverviewKpis({
+        indices: LOCAL_INDICES,
         esClient,
         serviceName: 'storefront-web',
         start: HOUR,
@@ -474,7 +493,12 @@ describe('getOtelOverviewKpis', () => {
       const { client, esClient } = setup();
       mockKpis(client, { summaries: SUMMARIES }, DAY);
 
-      const kpis = await getOtelOverviewKpis({ esClient, ...DAY_RANGE, percentile: 95 });
+      const kpis = await getOtelOverviewKpis({
+        indices: LOCAL_INDICES,
+        esClient,
+        ...DAY_RANGE,
+        percentile: 95,
+      });
 
       const { summaries, events } = queriesOf(client);
       expect(events).toHaveLength(0);
@@ -518,7 +542,11 @@ describe('getOtelOverviewKpis', () => {
         DAY
       );
 
-      const kpis = await getOtelOverviewKpis({ esClient, ...DAY_RANGE });
+      const kpis = await getOtelOverviewKpis({
+        indices: LOCAL_INDICES,
+        esClient,
+        ...DAY_RANGE,
+      });
 
       expect(kpis.sessions.value).toBe(42);
       expect(kpis.pageLoads.value).toBe(125);
@@ -544,7 +572,11 @@ describe('getOtelOverviewKpis', () => {
         DAY
       );
 
-      await getOtelOverviewKpis({ esClient, ...DAY_RANGE });
+      await getOtelOverviewKpis({
+        indices: LOCAL_INDICES,
+        esClient,
+        ...DAY_RANGE,
+      });
 
       const { summaries, events } = queriesOf(client);
       expect(events).toHaveLength(0);
@@ -572,7 +604,11 @@ describe('getOtelOverviewKpis', () => {
         DAY
       );
 
-      const kpis = await getOtelOverviewKpis({ esClient, ...DAY_RANGE });
+      const kpis = await getOtelOverviewKpis({
+        indices: LOCAL_INDICES,
+        esClient,
+        ...DAY_RANGE,
+      });
 
       expect(kpis.sessions.value).toBe(40);
       // Both periods' timings and counts.
@@ -584,6 +620,7 @@ describe('getOtelOverviewKpis', () => {
       mockKpis(client, { summaries: SUMMARIES }, DAY);
 
       await getOtelOverviewKpis({
+        indices: LOCAL_INDICES,
         esClient,
         ...DAY_RANGE,
         environment: 'production',
@@ -617,7 +654,12 @@ describe('getOtelOverviewKpis', () => {
         DAY
       );
 
-      const kpis = await getOtelOverviewKpis({ esClient, ...DAY_RANGE, ...narrowing });
+      const kpis = await getOtelOverviewKpis({
+        indices: LOCAL_INDICES,
+        esClient,
+        ...DAY_RANGE,
+        ...narrowing,
+      });
 
       const { summaries, events } = queriesOf(client);
       expect(summaries).toHaveLength(0);
@@ -643,7 +685,11 @@ describe('getOtelOverviewKpis', () => {
             )
           : answerEvents?.(request as never)) as never);
 
-      const kpis = await getOtelOverviewKpis({ esClient, ...DAY_RANGE });
+      const kpis = await getOtelOverviewKpis({
+        indices: LOCAL_INDICES,
+        esClient,
+        ...DAY_RANGE,
+      });
 
       expect(kpis.sessions.value).toBe(40);
       // Both periods' timings and counts.
@@ -654,9 +700,13 @@ describe('getOtelOverviewKpis', () => {
       const { client, esClient } = setup();
       client.esql.query.mockRejectedValue(new Error('shard failure'));
 
-      await expect(getOtelOverviewKpis({ esClient, ...DAY_RANGE })).rejects.toThrow(
-        'shard failure'
-      );
+      await expect(
+        getOtelOverviewKpis({
+          indices: LOCAL_INDICES,
+          esClient,
+          ...DAY_RANGE,
+        })
+      ).rejects.toThrow('shard failure');
       expect(queriesOf(client).events).toHaveLength(0);
     });
 
@@ -664,7 +714,11 @@ describe('getOtelOverviewKpis', () => {
       const { client, esClient } = setup();
       mockKpis(client, { summaries: { current: CURRENT_SUMMARY } }, DAY);
 
-      const kpis = await getOtelOverviewKpis({ esClient, ...DAY_RANGE });
+      const kpis = await getOtelOverviewKpis({
+        indices: LOCAL_INDICES,
+        esClient,
+        ...DAY_RANGE,
+      });
 
       expect(kpis.sessions).toEqual({ value: 40, previous: 0, delta: 40 });
       expect(kpis.errorFreeSessions.previous).toBeNull();
@@ -685,6 +739,7 @@ describe('getOtelOverviewKpis', () => {
         );
 
         const kpis = await getOtelOverviewKpis({
+          indices: LOCAL_INDICES,
           esClient,
           serviceName: 'storefront-web',
           start,
@@ -704,6 +759,7 @@ describe('getOtelOverviewKpis', () => {
       mockKpis(client, { summaries: SUMMARIES }, DAY);
 
       const kpis = await getOtelOverviewKpis({
+        indices: LOCAL_INDICES,
         esClient,
         ...DAY_RANGE,
         summaries: reach(3 * DAY - 2 * MINUTE),

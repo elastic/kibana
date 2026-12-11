@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { errors } from '@elastic/elasticsearch';
+import { SESSIONS_LOOKBACK_DAYS } from '../../../../common/sessions';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -13,7 +15,7 @@ import {
 import { termsAggregate } from '../../../lib/helpers/aggregate_fixtures.test_helpers';
 import { getOtelUsage } from './get_otel_usage';
 
-const PARAMS = { serviceName: 'shop', start: 10, end: 20, summaries: null };
+const PARAMS = { indices: LOCAL_INDICES, serviceName: 'shop', start: 10, end: 20, summaries: null };
 
 describe('getOtelUsage', () => {
   it('searches the OTel logs of the application', async () => {
@@ -95,11 +97,17 @@ describe('getOtelUsage', () => {
     const NOW = Date.UTC(2026, 10, 20, 12);
     // A day that ended before the summaries' checkpoint.
     const OVERVIEW = {
+      indices: LOCAL_INDICES,
       serviceName: 'shop',
       start: NOW - 2 * DAY,
       end: NOW - DAY,
       withSegments: true,
-      summaries: { until: NOW - 2 * MINUTE, lagThresholdMs: 5 * MINUTE },
+      summaries: {
+        until: NOW - 2 * MINUTE,
+        lagThresholdMs: 5 * MINUTE,
+        from: NOW - SESSIONS_LOOKBACK_DAYS * DAY,
+        summarizedFrom: null,
+      },
     };
 
     /** A row of a breakdown, `crossing` of its page loads from the sessions crossing the edges. */

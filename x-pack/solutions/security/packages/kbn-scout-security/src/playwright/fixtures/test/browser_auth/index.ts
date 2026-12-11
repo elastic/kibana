@@ -42,9 +42,14 @@ const STATEFUL_EXTRA_INDEX_PRIVILEGES: Record<
 };
 
 export interface SecurityBrowserAuthFixture extends BrowserAuthFixture {
-  loginAsPlatformEngineer: () => Promise<void>;
-  loginAsT1Analyst: () => Promise<void>;
+  loginAsDetectionsAdmin: () => Promise<void>;
+  loginAsEndpointOperationsAnalyst: () => Promise<void>;
   loginAsEndpointPolicyManager: () => Promise<void>;
+  loginAsPlatformEngineer: () => Promise<void>;
+  loginAsRuleAuthor: () => Promise<void>;
+  loginAsSocManager: () => Promise<void>;
+  loginAsT1Analyst: () => Promise<void>;
+  loginAsT3Analyst: () => Promise<void>;
   loginAsSecurityRole: (roleName: string) => Promise<void>;
 }
 
@@ -98,16 +103,27 @@ export const securityBrowserAuthFixture = mergeTests(
       }
     };
 
-    const loginAsPlatformEngineer = () => loginAsSecurityRole('platform_engineer');
-    const loginAsT1Analyst = () => loginAsSecurityRole('t1_analyst');
+    const loginAsDetectionsAdmin = () => loginAsSecurityRole('detections_admin');
+    const loginAsEndpointOperationsAnalyst = () =>
+      loginAsSecurityRole('endpoint_operations_analyst');
     const loginAsEndpointPolicyManager = () => loginAsSecurityRole('endpoint_policy_manager');
+    const loginAsPlatformEngineer = () => loginAsSecurityRole('platform_engineer');
+    const loginAsRuleAuthor = () => loginAsSecurityRole('rule_author');
+    const loginAsSocManager = () => loginAsSecurityRole('soc_manager');
+    const loginAsT1Analyst = () => loginAsSecurityRole('t1_analyst');
+    const loginAsT3Analyst = () => loginAsSecurityRole('t3_analyst');
 
     await use({
       ...browserAuth,
       loginWithCustomRole,
-      loginAsPlatformEngineer,
-      loginAsT1Analyst,
+      loginAsDetectionsAdmin,
+      loginAsEndpointOperationsAnalyst,
       loginAsEndpointPolicyManager,
+      loginAsPlatformEngineer,
+      loginAsRuleAuthor,
+      loginAsSocManager,
+      loginAsT1Analyst,
+      loginAsT3Analyst,
       loginAsSecurityRole,
     });
   },

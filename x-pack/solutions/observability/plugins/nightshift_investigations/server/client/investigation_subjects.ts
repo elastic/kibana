@@ -36,9 +36,14 @@ import {
   toSlackThreadKey,
   toSlackThreadSubjectId,
 } from '../../common';
-import { buildInvestigationMessage } from './build_investigation_message';
+import {
+  buildInvestigationMessage,
+  FOLLOW_UP_NEW_ALERTS_SUFFIX,
+  FOLLOW_UP_PREAMBLE,
+  FOLLOW_UP_REPEAT_ALERTS_SUFFIX,
+} from './build_investigation_message';
 
-export { toSlackThreadKey };
+export { FOLLOW_UP_PREAMBLE, toSlackThreadKey };
 
 const MAX_SLACK_FIELD_LENGTH = 256;
 const MAX_SLACK_PERMALINK_LENGTH = 2048;
@@ -269,9 +274,6 @@ export const withoutRecordedSubjects = (
       !recorded.some(({ subjectType, subjectId }) => subjectType === type && subjectId === id)
   );
 
-export const FOLLOW_UP_PREAMBLE =
-  'This continues the investigation in this conversation. Build on your previous findings, check whether the new information changes them, and update the investigation with your tools.';
-
 /**
  * The brief for a start that follows up on an open investigation. For alerts it describes the
  * alerts the investigation does not hold yet; when every alert is already part of it, the alerts
@@ -292,11 +294,11 @@ export const buildFollowUpMessage = ({
     return `${FOLLOW_UP_PREAMBLE}\n\n${message}`;
   }
   if (newAlerts.length > 0) {
-    return `${FOLLOW_UP_PREAMBLE} New alerts joined it.\n\n${buildInvestigationMessage({
+    return `${FOLLOW_UP_PREAMBLE}${FOLLOW_UP_NEW_ALERTS_SUFFIX}\n\n${buildInvestigationMessage({
       alerts: newAlerts,
     })}`;
   }
-  return `${FOLLOW_UP_PREAMBLE} Alerts that are already part of it were reported again.\n\n${buildInvestigationMessage(
-    { alerts }
-  )}`;
+  return `${FOLLOW_UP_PREAMBLE}${FOLLOW_UP_REPEAT_ALERTS_SUFFIX}\n\n${buildInvestigationMessage({
+    alerts,
+  })}`;
 };

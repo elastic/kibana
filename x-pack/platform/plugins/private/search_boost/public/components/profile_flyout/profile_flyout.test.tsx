@@ -10,7 +10,11 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import type { BoostLimits, MaxAgeUnit } from '../../../common/profile_validation';
-import type { DataStreamsBoostProfile, IndicesBoostProfile } from '../../../common/types';
+import type {
+  BoostLimitsByType,
+  DataStreamsBoostProfile,
+  IndicesBoostProfile,
+} from '../../../common/types';
 import type { ProfileFlyoutContentProps, ProfileFlyoutProps } from './profile_flyout';
 import { ProfileFlyout, ProfileFlyoutContent } from './profile_flyout';
 
@@ -43,6 +47,11 @@ const nativeGetClientRects = Element.prototype.getClientRects;
 const GIB = 1024 ** 3;
 const LIMITS: BoostLimits = { minBoost: 1, maxBoost: 19, integersOnly: true };
 
+const bothTypes = (limits: BoostLimits): BoostLimitsByType => ({
+  indices: limits,
+  data_streams: limits,
+});
+
 const indicesProfile: IndicesBoostProfile = {
   name: 'storefront-search',
   is_builtin: false,
@@ -68,7 +77,7 @@ const onSaveSecond = jest.fn();
 
 const defaultProps: ProfileFlyoutProps = {
   title: 'Create boost profile',
-  limits: LIMITS,
+  limits: bothTypes(LIMITS),
   saveButtons: [
     { id: 'save', label: 'Save', onSave: onSaveFirst },
     { id: 'saveAndCreateRule', label: 'Save and create rule', onSave: onSaveSecond },
@@ -147,8 +156,8 @@ describe('ProfileFlyout', () => {
         screen.getByText(/The default minimum is 1\. Enter whole numbers from 1 to 19\.$/)
       ).toBeInTheDocument();
       expect(getField('searchBoostProfileFlyoutOneExtraCopy')).not.toBeChecked();
-      expect(getField('searchBoostProfileFlyoutPrewarm')).not.toBeChecked();
-      expect(getField('searchBoostProfileFlyoutPinned')).toBeDisabled();
+      expect(getField('searchBoostProfileFlyoutPrewarm')).toBeChecked();
+      expect(getField('searchBoostProfileFlyoutPinned')).toBeChecked();
       expect(screen.queryByTestId('searchBoostProfileFlyoutLearnMore')).not.toBeInTheDocument();
     });
 
@@ -203,8 +212,6 @@ describe('ProfileFlyout', () => {
       await fill('searchBoostProfileFlyoutMinBoost-indices', '2');
       await fill('searchBoostProfileFlyoutMaxBoost-indices', '10');
       await userEvent.click(getField('searchBoostProfileFlyoutOneExtraCopy'));
-      await userEvent.click(getField('searchBoostProfileFlyoutPrewarm'));
-      await userEvent.click(getField('searchBoostProfileFlyoutPinned'));
       await save('saveAndCreateRule');
 
       await waitFor(() =>
@@ -269,7 +276,7 @@ describe('ProfileFlyout', () => {
     });
 
     it('keeps the max boost within the ratio limit', async () => {
-      renderFlyout({ limits: { ...LIMITS, maxRatio: 4 } });
+      renderFlyout({ limits: bothTypes({ ...LIMITS, maxRatio: 4 }) });
 
       expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).toHaveValue(4);
 
@@ -282,7 +289,7 @@ describe('ProfileFlyout', () => {
     });
 
     it('steps the max boost up to the ratio limit of the min boost', async () => {
-      renderFlyout({ limits: { ...LIMITS, maxRatio: 4 } });
+      renderFlyout({ limits: bothTypes({ ...LIMITS, maxRatio: 4 }) });
       const maxBoost = getField('searchBoostProfileFlyoutMaxBoost-indices');
 
       expect(maxBoost).toHaveAttribute('max', '4');
@@ -301,7 +308,7 @@ describe('ProfileFlyout', () => {
     });
 
     it('describes whole numbers between the stepper bounds when the limits are fractional', () => {
-      renderFlyout({ limits: { minBoost: 1.5, maxBoost: 19.8, integersOnly: true } });
+      renderFlyout({ limits: bothTypes({ minBoost: 1.5, maxBoost: 19.8, integersOnly: true }) });
 
       expect(
         screen.getByText(/The default minimum is 2\. Enter whole numbers from 2 to 19\.$/)
@@ -309,7 +316,7 @@ describe('ProfileFlyout', () => {
     });
 
     it('keeps a whole-number max boost on the step grid when the minimum limit is fractional', () => {
-      renderFlyout({ limits: { minBoost: 1.5, maxBoost: 19, integersOnly: true } });
+      renderFlyout({ limits: bothTypes({ minBoost: 1.5, maxBoost: 19, integersOnly: true }) });
 
       const minBoost = getField('searchBoostProfileFlyoutMinBoost-indices') as HTMLInputElement;
       expect(minBoost).toHaveValue(1.5);
@@ -325,7 +332,7 @@ describe('ProfileFlyout', () => {
     });
 
     it('rejects the fractional default min boost when whole numbers are required', async () => {
-      renderFlyout({ limits: { minBoost: 1.5, maxBoost: 19, integersOnly: true } });
+      renderFlyout({ limits: bothTypes({ minBoost: 1.5, maxBoost: 19, integersOnly: true }) });
 
       await typeName('storefront-search');
       await save();
@@ -335,7 +342,7 @@ describe('ProfileFlyout', () => {
     });
 
     it('follows the limits on the number fields', () => {
-      renderFlyout({ limits: { minBoost: 0, maxBoost: 5000 } });
+      renderFlyout({ limits: bothTypes({ minBoost: 0, maxBoost: 5000 }) });
 
       const minBoost = getField('searchBoostProfileFlyoutMinBoost-indices');
       expect(minBoost).toHaveAttribute('min', '0');
@@ -346,7 +353,7 @@ describe('ProfileFlyout', () => {
     });
 
     it('accepts a fractional boost when the limits do not require a whole number', async () => {
-      renderFlyout({ limits: { minBoost: 0, maxBoost: 19 } });
+      renderFlyout({ limits: bothTypes({ minBoost: 0, maxBoost: 19 }) });
 
       await typeName('storefront-search');
       await fill('searchBoostProfileFlyoutMinBoost-indices', '1.5');
@@ -361,12 +368,29 @@ describe('ProfileFlyout', () => {
     });
 
     it('says the min boost a new profile starts with, within the limits', () => {
-      renderFlyout({ limits: { ...LIMITS, minBoost: 2 } });
+      renderFlyout({ limits: bothTypes({ ...LIMITS, minBoost: 2 }) });
 
       expect(getField('searchBoostProfileFlyoutMinBoost-indices')).toHaveValue(2);
       expect(
         screen.getByText(/The default minimum is 2\. Enter whole numbers from 2 to 19\.$/)
       ).toBeInTheDocument();
+    });
+
+    it('follows the limits of the selected type', async () => {
+      renderFlyout({
+        limits: {
+          indices: { minBoost: 1, maxBoost: 20, integersOnly: true },
+          data_streams: { minBoost: 1, maxBoost: 1, integersOnly: true },
+        },
+      });
+
+      expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).toHaveValue(20);
+      expect(screen.getByText(/Enter whole numbers from 1 to 20\.$/)).toBeInTheDocument();
+
+      await chooseType('data_streams');
+
+      expect(getField('searchBoostProfileFlyoutMaxBoost-recent')).toHaveValue(1);
+      expect(screen.getByText(/Enter whole numbers from 1 to 1\.$/)).toBeInTheDocument();
     });
 
     it('switches to the data streams fields and saves a data streams profile', async () => {
@@ -496,20 +520,23 @@ describe('ProfileFlyout', () => {
 
     it('turns pinned on only with prewarm, and clears it when prewarm turns off', async () => {
       renderFlyout();
+      expect(getField('searchBoostProfileFlyoutPinned')).toBeEnabled();
+      expect(getField('searchBoostProfileFlyoutPinned')).toBeChecked();
+
+      await userEvent.click(getField('searchBoostProfileFlyoutPrewarm'));
+      expect(getField('searchBoostProfileFlyoutPinned')).not.toBeChecked();
+      expect(getField('searchBoostProfileFlyoutPinned')).toBeDisabled();
 
       await userEvent.click(getField('searchBoostProfileFlyoutPrewarm'));
       expect(getField('searchBoostProfileFlyoutPinned')).toBeEnabled();
 
       await userEvent.click(getField('searchBoostProfileFlyoutPinned'));
       expect(getField('searchBoostProfileFlyoutPinned')).toBeChecked();
-
-      await userEvent.click(getField('searchBoostProfileFlyoutPrewarm'));
-      expect(getField('searchBoostProfileFlyoutPinned')).not.toBeChecked();
-      expect(getField('searchBoostProfileFlyoutPinned')).toBeDisabled();
     });
 
     it('says why pinned is off while prewarm is off, to keyboard users too', async () => {
       renderFlyout();
+      await userEvent.click(getField('searchBoostProfileFlyoutPrewarm'));
       const trigger = getField('searchBoostProfileFlyoutPinnedTrigger');
       expect(screen.getByRole('checkbox', { name: 'Pinned' })).toBe(trigger);
       expect(trigger).toHaveAttribute('aria-disabled', 'true');
@@ -794,6 +821,19 @@ describe('ProfileFlyout', () => {
       await userEvent.click(getField('searchBoostProfileFlyoutBack'));
 
       expect(onBack).toHaveBeenCalled();
+    });
+
+    it('keeps the user from going back or cancelling while saving', () => {
+      const props: ProfileFlyoutContentProps = {
+        ...defaultProps,
+        titleId: 'ruleFlyoutTitle',
+        isSaving: true,
+        onBack: jest.fn(),
+      };
+      render(<ProfileFlyoutContent {...props} />);
+
+      expect(getField('searchBoostProfileFlyoutBack')).toBeDisabled();
+      expect(getField('searchBoostProfileFlyoutCancel')).toBeDisabled();
     });
   });
 });
