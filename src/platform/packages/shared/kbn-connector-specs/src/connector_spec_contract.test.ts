@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import * as authTypeSpecs from './all_auth_types';
-import * as connectorsSpecs from './all_specs';
 import { LICENSE_TYPE } from '@kbn/licensing-types';
+import { authTypeSpecs } from '../server';
+import * as connectorsSpecs from './all_specs';
 import type { AuthTypeDef, ConnectorSpec, NormalizedAuthType } from './connector_spec';
 import { ConnectorIconsMap } from './connector_icons_map';
 import { getSchemaForAuthType } from './lib';
@@ -69,6 +69,11 @@ describe('connector spec contracts', () => {
       }
 
       const registeredAuthType = registeredAuthTypes.find(({ id }) => id === authType.type);
+      if (authType.supportsSandbox && typeof registeredAuthType?.getAuthHeaders !== 'function') {
+        violations.push(
+          `${authType.type} must provide getAuthHeaders to support sandbox credentials`
+        );
+      }
       for (const defaultField of Object.keys(authType.defaults)) {
         const inSchema = registeredAuthType && defaultField in registeredAuthType.schema.shape;
         if (!inSchema) {

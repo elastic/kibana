@@ -76,16 +76,6 @@ export const ADVANCED_SETTINGS_LINK_TEXT = i18n.translate(
   { defaultMessage: 'Enable in Advanced Settings' }
 );
 
-export const ALERT_ANALYSIS_LABEL = i18n.translate(
-  'xpack.alertzero.workerDependencies.alertAnalysisLabel',
-  { defaultMessage: 'Alert analysis' }
-);
-
-export const ALERT_ANALYSIS_WORKFLOW_LABEL = i18n.translate(
-  'xpack.alertzero.workerDependencies.alertAnalysisWorkflowLabel',
-  { defaultMessage: 'Alert Analysis workflow' }
-);
-
 export const ATTACK_DISCOVERY_LABEL = i18n.translate(
   'xpack.alertzero.workerDependencies.attackDiscoveryLabel',
   { defaultMessage: 'Attack Discovery workflows' }
