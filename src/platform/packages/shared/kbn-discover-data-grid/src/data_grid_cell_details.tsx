@@ -264,9 +264,9 @@ const getDataGridCellDetailsStyles = (themeContext: UseEuiTheme) => {
       display: 'grid',
       pointerEvents: 'none',
     }),
-    // The panel has focus when the details open, so scrolling it lets keys scroll the content.
     panel: css({
       overflowY: 'auto',
+      '&:focus': { outline: 'none' },
     }),
     body: css({
       color: euiTheme.colors.textParagraph,
