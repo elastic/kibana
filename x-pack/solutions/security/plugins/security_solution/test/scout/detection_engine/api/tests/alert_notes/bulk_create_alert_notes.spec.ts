@@ -128,10 +128,20 @@ apiTest.describe(
     });
 
     apiTest('creates one attributed note per alert', async ({ apiClient, kbnClient, samlAuth }) => {
+      const [firstAlertId, ...otherAlertIds] = alertIds;
+      const expectedNotes = new Map([
+        [firstAlertId, `First note ${runId}`],
+        ...otherAlertIds.map((alertId): [string, string] => [alertId, `Bulk note ${runId}`]),
+      ]);
       const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
         headers: await headersFor(samlAuth, notesRole('all')),
         responseType: 'json',
-        body: { alert_ids: alertIds, note: `Bulk note ${runId}` },
+        body: {
+          notes: [
+            { alert_ids: [firstAlertId], note: `First note ${runId}` },
+            { alert_ids: otherAlertIds, note: `Bulk note ${runId}` },
+          ],
+        },
       });
 
       expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
@@ -141,7 +151,13 @@ apiTest.describe(
       expect(new Set(created.map(({ note_id: id }) => id)).size).toBe(alertIds.length);
 
       const { data } = await kbnClient.request<{
-        notes: Array<{ noteId: string; note: string; createdBy: string; created: number }>;
+        notes: Array<{
+          noteId: string;
+          eventId: string;
+          note: string;
+          createdBy: string;
+          created: number;
+        }>;
       }>({
         method: 'GET',
         path: `${NOTE_URL}?documentIds=${alertIds.join('&documentIds=')}`,
@@ -151,7 +167,7 @@ apiTest.describe(
       const notes = data.notes.filter(({ noteId }) => createdIds.has(noteId));
       expect(notes).toHaveLength(alertIds.length);
       for (const note of notes) {
-        expect(note.note).toBe(`Bulk note ${runId}`);
+        expect(note.note).toBe(expectedNotes.get(note.eventId));
         expect(note.createdBy.length).toBeGreaterThan(0);
         expect(note.createdBy).not.toBe('Unauthenticated');
         expect(note.created).toBeGreaterThan(0);
@@ -163,8 +179,28 @@ apiTest.describe(
         headers: await headersFor(samlAuth, notesRole('all')),
         responseType: 'json',
         body: {
-          alert_ids: Array.from({ length: BULK_CREATE_ALERT_NOTES_LIMIT + 1 }, (_, i) => `x-${i}`),
-          note: 'over the limit',
+          notes: [
+            {
+              alert_ids: Array.from({ length: BULK_CREATE_ALERT_NOTES_LIMIT }, (_, i) => `x-${i}`),
+              note: 'at the limit',
+            },
+            { alert_ids: ['one-more'], note: 'over the limit' },
+          ],
+        },
+      });
+
+      expect(response.statusCode).toBe(400);
+    });
+
+    apiTest('rejects an alert listed in two entries', async ({ apiClient, samlAuth }) => {
+      const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
+        headers: await headersFor(samlAuth, notesRole('all')),
+        responseType: 'json',
+        body: {
+          notes: [
+            { alert_ids: [alertIds[0]], note: 'first' },
+            { alert_ids: [alertIds[0]], note: 'second' },
+          ],
         },
       });
 
@@ -175,7 +211,7 @@ apiTest.describe(
       const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
         headers: await headersFor(samlAuth, notesRole('read')),
         responseType: 'json',
-        body: { alert_ids: alertIds, note: 'no privilege' },
+        body: { notes: [{ alert_ids: alertIds, note: 'no privilege' }] },
       });
 
       expect(response.statusCode).toBe(403);
@@ -189,8 +225,12 @@ apiTest.describe(
           headers: await headersFor(samlAuth, notesRole('all')),
           responseType: 'json',
           body: {
-            alert_ids: [alertIds[0], missingAlertId, otherSpaceAlertId],
-            note: `Partial note ${runId}`,
+            notes: [
+              {
+                alert_ids: [alertIds[0], missingAlertId, otherSpaceAlertId],
+                note: `Partial note ${runId}`,
+              },
+            ],
           },
         });
 
@@ -214,7 +254,7 @@ apiTest.describe(
         const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
           headers: await headersFor(samlAuth, notesRole('all', false)),
           responseType: 'json',
-          body: { alert_ids: alertIds, note: `No alert read ${runId}` },
+          body: { notes: [{ alert_ids: alertIds, note: `No alert read ${runId}` }] },
         });
 
         expect(response.statusCode, JSON.stringify(response.body)).toBe(200);

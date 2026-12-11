@@ -17,6 +17,29 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { isNonEmptyString } from '@kbn/zod-helpers/v4';
 
+export const BulkCreateAlertNotesEntry = lazySchema(() =>
+  z.object({
+    /**
+     * Elasticsearch `_id`s of the alerts to add the note to.
+     */
+    alert_ids: z
+      .array(z.string().min(1).max(256).superRefine(isNonEmptyString))
+      .min(1)
+      .max(2000)
+      .describe('Elasticsearch `_id`s of the alerts to add the note to.'),
+    /**
+     * The text of the note.
+     */
+    note: z
+      .string()
+      .min(1)
+      .max(60000)
+      .superRefine(isNonEmptyString)
+      .describe('The text of the note.'),
+  })
+);
+export type BulkCreateAlertNotesEntry = z.infer<typeof BulkCreateAlertNotesEntry>;
+
 /**
  * A created note. The note text is not repeated per alert.
  */
@@ -48,22 +71,13 @@ export type BulkCreateAlertNotesResult = z.infer<typeof BulkCreateAlertNotesResu
 export const BulkCreateAlertNotesRequestBody = lazySchema(() =>
   z.object({
     /**
-     * Elasticsearch `_id`s of the alerts to add the note to.
+     * The notes to create, each with the alerts it goes on.
      */
-    alert_ids: z
-      .array(z.string().min(1).max(256).superRefine(isNonEmptyString))
+    notes: z
+      .array(BulkCreateAlertNotesEntry)
       .min(1)
       .max(2000)
-      .describe('Elasticsearch `_id`s of the alerts to add the note to.'),
-    /**
-     * The text of the note.
-     */
-    note: z
-      .string()
-      .min(1)
-      .max(60000)
-      .superRefine(isNonEmptyString)
-      .describe('The text of the note.'),
+      .describe('The notes to create, each with the alerts it goes on.'),
   })
 );
 export type BulkCreateAlertNotesRequestBody = z.infer<typeof BulkCreateAlertNotesRequestBody>;

@@ -15,14 +15,14 @@ jest.mock('./saved_object', () => ({ createNote: jest.fn() }));
 const createNoteMock = createNote as jest.MockedFunction<typeof createNote>;
 const request = {} as FrameworkRequest;
 
-const noteFor = (alertId: string) => ({
+const noteFor = (alertId: string, text = 'text') => ({
   code: 200,
   message: 'success',
   note: {
     noteId: `note-${alertId}`,
     version: 'v1',
     eventId: alertId,
-    note: 'text',
+    note: text,
     timelineId: '',
   },
 });
@@ -30,21 +30,30 @@ const noteFor = (alertId: string) => ({
 describe('bulkCreateAlertNotes', () => {
   beforeEach(() => {
     createNoteMock.mockReset();
-    createNoteMock.mockImplementation(async ({ note }) => noteFor(note.eventId ?? ''));
+    createNoteMock.mockImplementation(async ({ note }) =>
+      noteFor(note.eventId ?? '', note.note ?? '')
+    );
   });
 
-  it('creates one independent, unassigned note per unique alert id', async () => {
+  it('creates one independent, unassigned note per alert with that alert note', async () => {
     const result = await bulkCreateAlertNotes({
       request,
-      alertIds: ['a', 'b', 'a'],
-      note: 'text',
+      noteByAlertId: new Map([
+        ['a', 'first'],
+        ['b', 'second'],
+      ]),
     });
 
     expect(createNoteMock).toHaveBeenCalledTimes(2);
     expect(createNoteMock).toHaveBeenCalledWith({
       request,
       noteId: null,
-      note: { eventId: 'a', note: 'text', timelineId: '' },
+      note: { eventId: 'a', note: 'first', timelineId: '' },
+    });
+    expect(createNoteMock).toHaveBeenCalledWith({
+      request,
+      noteId: null,
+      note: { eventId: 'b', note: 'second', timelineId: '' },
     });
     expect(result.created.map(({ eventId }) => eventId)).toEqual(['a', 'b']);
     expect(result.errors).toEqual([]);
@@ -60,8 +69,10 @@ describe('bulkCreateAlertNotes', () => {
 
     const result = await bulkCreateAlertNotes({
       request,
-      alertIds: ['ok', 'full'],
-      note: 'text',
+      noteByAlertId: new Map([
+        ['ok', 'text'],
+        ['full', 'text'],
+      ]),
     });
 
     expect(result.created.map(({ eventId }) => eventId)).toEqual(['ok']);
@@ -75,9 +86,11 @@ describe('bulkCreateAlertNotes', () => {
   });
 
   it('processes more alerts than one batch', async () => {
-    const alertIds = Array.from({ length: 245 }, (_, index) => `alert-${index}`);
+    const noteByAlertId = new Map(
+      Array.from({ length: 245 }, (_, index): [string, string] => [`alert-${index}`, 'text'])
+    );
 
-    const result = await bulkCreateAlertNotes({ request, alertIds, note: 'text' });
+    const result = await bulkCreateAlertNotes({ request, noteByAlertId });
 
     expect(result.created).toHaveLength(245);
   });

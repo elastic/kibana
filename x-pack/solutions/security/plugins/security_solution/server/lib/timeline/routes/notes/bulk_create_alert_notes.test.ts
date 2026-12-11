@@ -67,7 +67,7 @@ describe('bulkCreateAlertNotesRoute', () => {
     mockReadableAlerts(['a']);
     bulkCreateAlertNotesMock.mockResolvedValue({ created: [createdNote('a')], errors: [] });
 
-    const response = await post({ alert_ids: ['a', 'missing'], note: 'text' });
+    const response = await post({ notes: [{ alert_ids: ['a', 'missing'], note: 'text' }] });
 
     expect(response.status).toEqual(200);
     expect(context.core.elasticsearch.client.asCurrentUser.search).toHaveBeenCalledWith(
@@ -77,7 +77,7 @@ describe('bulkCreateAlertNotesRoute', () => {
       })
     );
     expect(bulkCreateAlertNotesMock).toHaveBeenCalledWith(
-      expect.objectContaining({ alertIds: ['a'] })
+      expect.objectContaining({ noteByAlertId: new Map([['a', 'text']]) })
     );
     expect(response.body.errors).toEqual([
       { alert_id: 'missing', message: 'Alert not found', status_code: 404 },
@@ -90,11 +90,11 @@ describe('bulkCreateAlertNotesRoute', () => {
     );
     bulkCreateAlertNotesMock.mockResolvedValue({ created: [], errors: [] });
 
-    const response = await post({ alert_ids: ['a', 'b'], note: 'text' });
+    const response = await post({ notes: [{ alert_ids: ['a', 'b'], note: 'text' }] });
 
     expect(response.status).toEqual(200);
     expect(bulkCreateAlertNotesMock).toHaveBeenCalledWith(
-      expect.objectContaining({ alertIds: [] })
+      expect.objectContaining({ noteByAlertId: new Map() })
     );
     expect(
       response.body.errors.map(({ status_code: code }: { status_code: number }) => code)
@@ -108,7 +108,7 @@ describe('bulkCreateAlertNotesRoute', () => {
       errors: [{ alert_id: 'b', message: 'Forbidden', status_code: 403 }],
     });
 
-    await post({ alert_ids: ['a', 'b', 'missing'], note: 'text' });
+    await post({ notes: [{ alert_ids: ['a', 'b', 'missing'], note: 'text' }] });
 
     const auditLogger = context.securitySolution.getAuditLogger();
     const outcomes = (auditLogger?.log as jest.Mock).mock.calls.map(([event]) => [
@@ -127,13 +127,72 @@ describe('bulkCreateAlertNotesRoute', () => {
     const errors = [{ alert_id: 'b', message: 'Forbidden', status_code: 403 }];
     bulkCreateAlertNotesMock.mockResolvedValue({ created: [createdNote('a')], errors });
 
-    const response = await post({ alert_ids: ['a', 'b'], note: 'text' });
+    const response = await post({ notes: [{ alert_ids: ['a', 'b'], note: 'text' }] });
 
     expect(response.status).toEqual(200);
     expect(response.body).toEqual({ created: [{ alert_id: 'a', note_id: 'note-a' }], errors });
     expect(bulkCreateAlertNotesMock).toHaveBeenCalledWith(
-      expect.objectContaining({ alertIds: ['a', 'b'], note: 'text' })
+      expect.objectContaining({
+        noteByAlertId: new Map([
+          ['a', 'text'],
+          ['b', 'text'],
+        ]),
+      })
     );
+  });
+
+  it('creates each entry note on its own alerts', async () => {
+    bulkCreateAlertNotesMock.mockResolvedValue({ created: [], errors: [] });
+
+    const response = await post({
+      notes: [
+        { alert_ids: ['a', 'a'], note: 'first' },
+        { alert_ids: ['b'], note: 'second' },
+      ],
+    });
+
+    expect(response.status).toEqual(200);
+    expect(bulkCreateAlertNotesMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        noteByAlertId: new Map([
+          ['a', 'first'],
+          ['b', 'second'],
+        ]),
+      })
+    );
+  });
+
+  it('rejects an alert listed in more than one entry', async () => {
+    const response = await post({
+      notes: [
+        { alert_ids: ['a'], note: 'first' },
+        { alert_ids: ['b', 'a'], note: 'second' },
+      ],
+    });
+
+    expect(response.status).toEqual(400);
+    expect(response.body.message).toEqual('Alert [id=a] is listed in more than one notes entry');
+    expect(bulkCreateAlertNotesMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects entries that together list more alerts than the selection limit', async () => {
+    const alertIds = Array.from(
+      { length: BULK_CREATE_ALERT_NOTES_LIMIT + 1 },
+      (_, index) => `alert-${index}`
+    );
+
+    const response = await post({
+      notes: [
+        { alert_ids: alertIds.slice(0, 1000), note: 'first' },
+        { alert_ids: alertIds.slice(1000), note: 'second' },
+      ],
+    });
+
+    expect(response.status).toEqual(400);
+    expect(response.body.message).toEqual(
+      `notes list more than ${BULK_CREATE_ALERT_NOTES_LIMIT} alerts`
+    );
+    expect(bulkCreateAlertNotesMock).not.toHaveBeenCalled();
   });
 
   it('emits noteCreated for each created note', async () => {
@@ -142,7 +201,7 @@ describe('bulkCreateAlertNotesRoute', () => {
       errors: [],
     });
 
-    await post({ alert_ids: ['a', 'b'], note: 'text' });
+    await post({ notes: [{ alert_ids: ['a', 'b'], note: 'text' }] });
 
     expect(eventBus.emitNoteCreated).toHaveBeenCalledTimes(2);
     expect(eventBus.emitNoteCreated).toHaveBeenCalledWith(expect.anything(), {
@@ -155,7 +214,7 @@ describe('bulkCreateAlertNotesRoute', () => {
   it('returns 500 when the whole operation throws', async () => {
     bulkCreateAlertNotesMock.mockRejectedValue(new Error('boom'));
 
-    const response = await post({ alert_ids: ['a'], note: 'text' });
+    const response = await post({ notes: [{ alert_ids: ['a'], note: 'text' }] });
 
     expect(response.status).toEqual(500);
   });
@@ -166,13 +225,15 @@ describe('bulkCreateAlertNotesRoute', () => {
         requestMock.create({ method: 'post', path: BULK_CREATE_ALERT_NOTES_URL, body })
       );
 
-    it('rejects more alert ids than the selection limit', () => {
+    it('rejects more alert ids in one entry than the selection limit', () => {
       const alertIds = Array.from(
         { length: BULK_CREATE_ALERT_NOTES_LIMIT + 1 },
         (_, index) => `alert-${index}`
       );
 
-      expect(validate({ alert_ids: alertIds, note: 'text' }).badRequest).toHaveBeenCalled();
+      expect(
+        validate({ notes: [{ alert_ids: alertIds, note: 'text' }] }).badRequest
+      ).toHaveBeenCalled();
     });
 
     it('accepts exactly the selection limit', () => {
@@ -181,12 +242,19 @@ describe('bulkCreateAlertNotesRoute', () => {
         (_, index) => `alert-${index}`
       );
 
-      expect(validate({ alert_ids: alertIds, note: 'text' }).badRequest).not.toHaveBeenCalled();
+      expect(
+        validate({ notes: [{ alert_ids: alertIds, note: 'text' }] }).badRequest
+      ).not.toHaveBeenCalled();
     });
 
-    it('rejects an empty note and an empty id list', () => {
-      expect(validate({ alert_ids: ['a'], note: '' }).badRequest).toHaveBeenCalled();
-      expect(validate({ alert_ids: [], note: 'text' }).badRequest).toHaveBeenCalled();
+    it('rejects an empty note, an empty id list, and no entries', () => {
+      expect(validate({ notes: [{ alert_ids: ['a'], note: '' }] }).badRequest).toHaveBeenCalled();
+      expect(validate({ notes: [{ alert_ids: [], note: 'text' }] }).badRequest).toHaveBeenCalled();
+      expect(validate({ notes: [] }).badRequest).toHaveBeenCalled();
+    });
+
+    it('rejects the single-note body shape', () => {
+      expect(validate({ alert_ids: ['a'], note: 'text' }).badRequest).toHaveBeenCalled();
     });
   });
 });

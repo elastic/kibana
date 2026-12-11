@@ -9,10 +9,12 @@ paths:
       x-internal: true
       x-codegen-enabled: true
       operationId: BulkCreateAlertNotes
-      summary: Add the same note to many alerts
+      summary: Add notes to many alerts
       description: |
-        Creates one independent note on each listed alert. A failure on one alert does not fail the request.
+        Creates one independent note on each listed alert. Each `notes` entry adds its note to its own alerts, so different alerts can get different notes.
+        An alert may appear in only one `notes` entry, and all entries together may list at most 2000 alerts.
         Alerts that do not exist in the current space, or that the user cannot read, get no note and are reported in `errors` with status code 404.
+        A failure on one alert does not fail the request.
 
         Requires the **Timeline and Notes** write privilege (`notes_write`).
       requestBody:
@@ -21,24 +23,15 @@ paths:
           application/json:
             schema:
               type: object
-              required: [alert_ids, note]
+              required: [notes]
               properties:
-                alert_ids:
+                notes:
                   type: array
                   minItems: 1
                   maxItems: 2000
                   items:
-                    type: string
-                    minLength: 1
-                    maxLength: 256
-                    format: nonempty
-                  description: Elasticsearch `_id`s of the alerts to add the note to.
-                note:
-                  type: string
-                  minLength: 1
-                  maxLength: 60000
-                  format: nonempty
-                  description: The text of the note.
+                    $ref: '#/components/schemas/BulkCreateAlertNotesEntry'
+                  description: The notes to create, each with the alerts it goes on.
       responses:
         '200':
           description: The created notes and the alerts that failed.
@@ -48,6 +41,26 @@ paths:
                 $ref: '#/components/schemas/BulkCreateAlertNotesResult'
 components:
   schemas:
+    BulkCreateAlertNotesEntry:
+      type: object
+      required: [alert_ids, note]
+      properties:
+        alert_ids:
+          type: array
+          minItems: 1
+          maxItems: 2000
+          items:
+            type: string
+            minLength: 1
+            maxLength: 256
+            format: nonempty
+          description: Elasticsearch `_id`s of the alerts to add the note to.
+        note:
+          type: string
+          minLength: 1
+          maxLength: 60000
+          format: nonempty
+          description: The text of the note.
     BulkCreateAlertNotesResult:
       type: object
       required: [created, errors]
