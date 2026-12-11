@@ -425,6 +425,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
 
     const imageResolver = createImageResolver({
       attachmentStateManager: context.attachmentStateManager,
+      parentAttachments: context.parentAttachments,
       attachments,
       request,
       spaceId: context.spaceId,

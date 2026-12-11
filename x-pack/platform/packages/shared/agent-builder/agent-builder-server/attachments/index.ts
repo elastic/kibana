@@ -34,6 +34,8 @@ export type {
   ResolvedAttachmentRef,
 } from './attachment_state_manager';
 export { createAttachmentStateManager } from './attachment_state_manager';
+export type { ParentAttachmentsView } from './parent_attachments_view';
+export { createParentAttachmentsView } from './parent_attachments_view';
 export type { AttachmentChangesToEventsOptions } from './attachment_change_events';
 export { attachmentChangesToEvents } from './attachment_change_events';
 export type {

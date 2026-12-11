@@ -11,6 +11,7 @@ export { handleCancellation, createAbortedError } from './handle_cancellation';
 export { executeAgent$ } from './execute_agent';
 export {
   getConversation,
+  getParentConversation,
   persistUserMessage,
   appendRoundTerminated$,
   appendResumeExecution$,

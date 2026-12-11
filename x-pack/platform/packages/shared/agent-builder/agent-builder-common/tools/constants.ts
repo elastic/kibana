@@ -137,6 +137,8 @@ export const internalTools = {
   recall: 'recall',
   remember: 'remember',
   forget: 'forget',
+  listParentAttachments: 'list_parent_attachments',
+  getParentAttachment: 'get_parent_attachment',
 };
 
 export const isAttachmentTool = (toolName: string) =>
