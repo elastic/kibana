@@ -29,17 +29,18 @@ export interface AttacksPrivileges {
  */
 export const useAttacksPrivileges = (): AttacksPrivileges => {
   const { hasIndexWrite, loading: detectionLoading } = useAlertsPrivileges();
-  const { data: missingIndexPrivileges = [], isLoading: attackLoading } =
+  // `isInitialLoading` stays false when the query is disabled, unlike `isLoading` in react-query v4
+  const { data: missingIndexPrivileges, isInitialLoading: attackLoading } =
     useGetMissingIndexPrivileges();
 
   return useMemo(() => {
-    // If missingIndexPrivileges array is empty, user has write access to attacks indices
-    const hasAttackIndexWrite = missingIndexPrivileges.length === 0;
+    // Only a successful check with no missing privileges grants write access; a failed or skipped check denies it
+    const hasAttackIndexWrite = missingIndexPrivileges?.length === 0;
 
     return {
       hasIndexWrite: hasIndexWrite ?? false,
       hasAttackIndexWrite,
       loading: detectionLoading || attackLoading,
     };
-  }, [hasIndexWrite, missingIndexPrivileges.length, detectionLoading, attackLoading]);
+  }, [hasIndexWrite, missingIndexPrivileges?.length, detectionLoading, attackLoading]);
 };

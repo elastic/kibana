@@ -43,7 +43,7 @@ describe('useAttacksPrivileges', () => {
 
     mockUseGetMissingIndexPrivileges.mockReturnValue({
       data: [],
-      isLoading: false,
+      isInitialLoading: false,
     } as unknown as ReturnType<typeof useGetMissingIndexPrivileges>);
 
     const { result } = renderHook(() => useAttacksPrivileges(), { wrapper });
@@ -63,7 +63,7 @@ describe('useAttacksPrivileges', () => {
 
     mockUseGetMissingIndexPrivileges.mockReturnValue({
       data: [{ index_name: 'test-index', privileges: ['write'] }],
-      isLoading: false,
+      isInitialLoading: false,
     } as ReturnType<typeof useGetMissingIndexPrivileges>);
 
     const { result } = renderHook(() => useAttacksPrivileges(), { wrapper });
@@ -83,7 +83,7 @@ describe('useAttacksPrivileges', () => {
 
     mockUseGetMissingIndexPrivileges.mockReturnValue({
       data: [],
-      isLoading: false,
+      isInitialLoading: false,
     } as unknown as ReturnType<typeof useGetMissingIndexPrivileges>);
 
     const { result } = renderHook(() => useAttacksPrivileges(), { wrapper });
@@ -103,7 +103,7 @@ describe('useAttacksPrivileges', () => {
 
     mockUseGetMissingIndexPrivileges.mockReturnValue({
       data: [],
-      isLoading: false,
+      isInitialLoading: false,
     } as unknown as ReturnType<typeof useGetMissingIndexPrivileges>);
 
     const { result } = renderHook(() => useAttacksPrivileges(), { wrapper });
@@ -119,7 +119,7 @@ describe('useAttacksPrivileges', () => {
 
     mockUseGetMissingIndexPrivileges.mockReturnValue({
       data: [],
-      isLoading: true,
+      isInitialLoading: true,
     } as unknown as ReturnType<typeof useGetMissingIndexPrivileges>);
 
     const { result } = renderHook(() => useAttacksPrivileges(), { wrapper });
@@ -135,7 +135,7 @@ describe('useAttacksPrivileges', () => {
 
     mockUseGetMissingIndexPrivileges.mockReturnValue({
       data: [],
-      isLoading: false,
+      isInitialLoading: false,
     } as unknown as ReturnType<typeof useGetMissingIndexPrivileges>);
 
     const { result } = renderHook(() => useAttacksPrivileges(), { wrapper });
@@ -143,7 +143,7 @@ describe('useAttacksPrivileges', () => {
     expect(result.current.hasIndexWrite).toBe(false);
   });
 
-  it('should handle undefined missingIndexPrivileges data', () => {
+  it('should deny attack index write when missing privileges could not be determined', () => {
     mockUseAlertsPrivileges.mockReturnValue({
       hasIndexWrite: true,
       loading: false,
@@ -151,11 +151,15 @@ describe('useAttacksPrivileges', () => {
 
     mockUseGetMissingIndexPrivileges.mockReturnValue({
       data: undefined,
-      isLoading: false,
+      isInitialLoading: false,
     } as ReturnType<typeof useGetMissingIndexPrivileges>);
 
     const { result } = renderHook(() => useAttacksPrivileges(), { wrapper });
 
-    expect(result.current.hasAttackIndexWrite).toBe(true);
+    expect(result.current).toEqual({
+      hasIndexWrite: true,
+      hasAttackIndexWrite: false,
+      loading: false,
+    });
   });
 });
