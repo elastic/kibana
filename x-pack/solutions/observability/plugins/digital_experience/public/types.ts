@@ -6,6 +6,7 @@
  */
 
 import type { ActionsPublicPluginSetup } from '@kbn/actions-plugin/public';
+import type { AlertingV2PublicStart } from '@kbn/alerting-v2-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
 import type { DashboardStart } from '@kbn/dashboard-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
@@ -50,6 +51,8 @@ export interface DigitalExperienceStartDeps {
   workflowsManagement?: WorkflowsPublicPluginStart;
   /** Optional: lets a scheduled report create the connector it delivers through without leaving the flyout. */
   triggersActionsUi?: TriggersAndActionsUIPublicPluginStart;
+  /** Optional: links alerts to their rules and hands rules off to the full Universal Alerting form. */
+  alertingVTwo?: AlertingV2PublicStart;
 }
 
 export type DigitalExperienceServices = CoreStart &
