@@ -629,7 +629,9 @@ describe('digital experience apps', () => {
         const docs = generateEdotBrowserSessions(
           timerange(new Date(start - margin), new Date(end + margin)),
           {
-            ...parseDigitalExperienceScenarioOpts({ seed, ongoingSessions }, start - margin),
+            // More sessions than the default, so that each window has enough payments to tell a
+            // failure share from noise
+            ...parseDigitalExperienceScenarioOpts({ seed, ongoingSessions, scale: 4 }, start - margin),
             environment: 'test',
             from: start - margin,
           }

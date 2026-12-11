@@ -31,6 +31,10 @@ import {
   type SynthtraceGenerator,
   type Timerange,
 } from '@kbn/synthtrace-client';
+import {
+  checkoutShoppingPages,
+  pickCheckoutJourney,
+} from './digital_experience_checkout_journeys';
 import { DIGITAL_EXPERIENCE_EDGE_CASES } from './digital_experience_edge_cases';
 import { generateHeroSession, getHeroApp } from './digital_experience_hero';
 
@@ -99,6 +103,12 @@ export interface DigitalExperienceApp {
    */
   typicalPageViews?: readonly [min: number, max: number];
   site: EdotBrowserSite;
+  /**
+   * The paths of a session through the site, drawn from the session's own source of randomness, for
+   * apps whose sessions go through funnels: each session views these pages, in this order, instead
+   * of random ones. The pages must be pages of the site.
+   */
+  journey?: (random: () => number) => readonly string[];
   browserWeights?: Partial<Record<BrowserProfileId, number>>;
   /**
    * The countries the app's visitors are from, with their weights; the others never visit. Without
@@ -784,6 +794,7 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
       minutes: [10, 20],
     },
     sessionsPerMinute: 4,
+    journey: pickCheckoutJourney,
     // Guest checkout aside, buyers sign in
     signedInRate: 0.8,
     // Ships to about 30 countries, mostly its own region
@@ -847,6 +858,7 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
         },
       ],
       pages: [
+        ...checkoutShoppingPages(CHECKOUT_ORIGIN),
         {
           path: '/checkout/shipping',
           resources: [
@@ -2194,6 +2206,7 @@ export const generateEdotBrowserSessions = (
       withoutPageRoutes,
       environments: appEnvironments,
       site: appSite,
+      journey: pickJourney,
       browserWeights,
       countryWeights,
       localPeakHour,
@@ -2302,6 +2315,15 @@ export const generateEdotBrowserSessions = (
           const random = createSeededRandom(`${seed}:${sessionKey}:${index}`);
           const pageViews =
             appMinPageViews + Math.floor(random() * (appMaxPageViews - appMinPageViews + 1));
+          // Drawn apart from the session, so that the rest of its draws stay as they are. The edge
+          // cases visit random pages, as a journey would leave their pages out.
+          const journey = withEdgeCases
+            ? undefined
+            : pickJourney?.(
+            createSeededRandom(`${seed}:${sessionKey}:${index}:journey`)
+          );
+          // A visit before the journey only opens it, so that it does not add steps of its own
+          const earlierVisitJourney = journey?.slice(0, 1);
           // The visitor's country, drawn apart from the session so that it doesn't change its other
           // draws: it decides the language and the devices, how fast the app is, and when the
           // visitor is online. A few have no location, like an address that GeoIP doesn't know.
@@ -2398,7 +2420,11 @@ export const generateEdotBrowserSessions = (
             options: EdotBrowserClientOptions,
             anchor: { end: number },
             views: number,
-            { resumed = false, last = false }: { resumed?: boolean; last?: boolean } = {}
+            {
+              resumed = false,
+              last = false,
+              journey: visitJourney,
+            }: { resumed?: boolean; last?: boolean; journey?: readonly string[] } = {}
           ) => {
             const visitClient = client(options);
             const { events, documents } = edotBrowser.sessionWithDocuments({
@@ -2408,6 +2434,7 @@ export const generateEdotBrowserSessions = (
               random,
               client: visitClient,
               pageViews: views,
+              journey: visitJourney,
               dwell,
               resumed,
               ...(last && signIn ? { signIn } : {}),
@@ -2462,7 +2489,7 @@ export const generateEdotBrowserSessions = (
 
           if (!withSessionId) {
             // Replay records carry the session ID, so there is no replay without one
-            return keep(simulate({}, { end }, pageViews));
+            return keep(simulate({}, { end }, pageViews, { journey }));
           }
 
           const previous = followsOtherSession ? previousSessionId : undefined;
@@ -2473,7 +2500,7 @@ export const generateEdotBrowserSessions = (
               { sessionId, previousSessionId: previous, tabId: sameTab ? tabId : otherTabId },
               { end },
               pageViews,
-              { resumed: true, last: true }
+              { resumed: true, last: true, journey }
             );
             const firstVisitEnd =
               Math.min(...visit.map(getTimestamp)) -
@@ -2481,7 +2508,8 @@ export const generateEdotBrowserSessions = (
             const firstVisit = simulate(
               { sessionId, previousSessionId: previous, tabId },
               { end: firstVisitEnd },
-              EARLIER_VISIT_PAGE_VIEWS
+              EARLIER_VISIT_PAGE_VIEWS,
+              { journey: earlierVisitJourney }
             );
             return withReplay(keep([...firstVisit, ...visit]));
           }
@@ -2491,13 +2519,15 @@ export const generateEdotBrowserSessions = (
             // session ID. The user's return starts a new session that points to the expired one.
             const visit = simulate({ sessionId, previousSessionId, tabId }, { end }, pageViews, {
               last: true,
+              journey,
             });
             const returnedAt = Math.min(...visit.map(getTimestamp));
             const expiredFor = Math.round(SESSION_IDLE_TIMEOUT_MS * (1.05 + 2 * gap));
             const expiredVisit = simulate(
               { sessionId: previousSessionId, tabId },
               { end: returnedAt - expiredFor },
-              EARLIER_VISIT_PAGE_VIEWS
+              EARLIER_VISIT_PAGE_VIEWS,
+              { journey: earlierVisitJourney }
             );
             const requestInterval = Math.floor(
               (expiredFor - SESSION_IDLE_TIMEOUT_MS) / IDLE_REQUEST_COUNT
@@ -2522,6 +2552,7 @@ export const generateEdotBrowserSessions = (
             keep(
               simulate({ sessionId, previousSessionId: previous, tabId }, { end }, pageViews, {
                 last: true,
+                journey,
               })
             )
           );

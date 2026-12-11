@@ -184,9 +184,15 @@ export const buildHeroEvents = (
 ): EdotBrowserEvent[] => {
   const random = createSeededRandom(`hero-session:${HERO_SESSION_ID}`);
   const { origin } = app.site;
+  const heroOnlyPaths = new Set(heroPages(origin).map(({ path }) => path));
   const site: EdotBrowserSite = {
     ...app.site,
-    pages: [...app.site.pages.map(withoutChanceFailures), ...heroPages(origin)],
+    pages: [
+      ...app.site.pages
+        .filter(({ path }) => !heroOnlyPaths.has(path))
+        .map(withoutChanceFailures),
+      ...heroPages(origin),
+    ],
   };
   const environment = opts.environments ? PRODUCTION_ENVIRONMENT : opts.environment;
   const client = edotBrowser

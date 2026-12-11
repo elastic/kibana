@@ -715,7 +715,8 @@ describe('edotBrowser', () => {
       {
         hardNavigationRate = 0.2,
         health = HEALTH_PROFILES.healthy,
-      }: { hardNavigationRate?: number; health?: HealthProfile } = {}
+        journey,
+      }: { hardNavigationRate?: number; health?: HealthProfile; journey?: string[] } = {}
     ) =>
       planDocuments(
         {
@@ -731,6 +732,7 @@ describe('edotBrowser', () => {
           backendSpans: false,
           impatience: 1,
           persistentHits: new Map(),
+          journey,
         },
         { pageViews, dwell: DWELL, hardNavigationRate }
       );
@@ -784,6 +786,20 @@ describe('edotBrowser', () => {
           expect(hiddenAt).toBe(next ? next.pageViews[0].start - 1 : lastView.end);
         });
       }
+    });
+
+    it('views the pages of a journey in order, whatever the page views asked for', () => {
+      const [first, second] = SITE.pages;
+      const journey = [first.path, second.path, first.path];
+      const pages = plan(1, 9, { journey }).flatMap(({ pageViews }) =>
+        pageViews.map(({ page }) => page.path)
+      );
+
+      expect(pages).toEqual(journey);
+    });
+
+    it('rejects a journey through a page that is not on the site', () => {
+      expect(() => plan(1, 1, { journey: ['/not-a-page'] })).toThrow(/not a page/);
     });
 
     it('turns page views into route changes or full loads by hardNavigationRate', () => {

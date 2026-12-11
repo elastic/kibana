@@ -280,6 +280,12 @@ export type EdotBrowserSessionOptions = SessionAnchor & {
    * lists, instead of random ones. `pageViews` is ignored.
    */
   script?: readonly EdotBrowserScriptedPage[];
+  /**
+   * The `path` of each page the user views, in order, instead of random ones: a funnel or a path
+   * through the site. Everything else (timings, clicks, exceptions) is sampled as usual, and
+   * `pageViews` is ignored.
+   */
+  journey?: readonly string[];
 };
 
 export type EdotBrowserDocument =
@@ -495,6 +501,7 @@ interface SessionContext {
   backendSpans: boolean;
   frustrationRandom?: () => number;
   script?: readonly EdotBrowserScriptedPage[];
+  journey?: readonly string[];
   /**
    * Multiplies how often the user rage-clicks, drawn from `frustrationRandom` once per session:
    * most users are patient, a few lose it quickly.
@@ -1418,6 +1425,14 @@ const withLoadTimings = (load: PageLoadPlan, timings: EdotBrowserScriptedPage['l
   };
 };
 
+const pageOfJourney = (site: EdotBrowserSite, path: string): EdotBrowserPage => {
+  const page = site.pages.find((candidate) => candidate.path === path);
+  if (!page) {
+    throw new Error(`Journey page ${path} is not a page of ${site.origin}`);
+  }
+  return page;
+};
+
 export const planDocuments = (
   ctx: SessionContext,
   {
@@ -1428,7 +1443,7 @@ export const planDocuments = (
   /** Where time 0 is, to apply the network slowdowns when each page loads. */
   origin?: number
 ): DocumentPlan[] => {
-  const { site, random, script } = ctx;
+  const { site, random, script, journey } = ctx;
   const documents: Array<Omit<DocumentPlan, 'hiddenAt'>> = [];
   let time = 0;
   const pageView = (
@@ -1463,8 +1478,8 @@ export const planDocuments = (
     });
   });
 
-  for (let i = 0; i < (script ? 0 : pageViews); i++) {
-    const page = pickWeighted(random, site.pages, ({ weight = 1 }) => weight);
+  for (let i = 0; i < (script ? 0 : journey?.length ?? pageViews); i++) {
+    const page = journey ? pageOfJourney(site, journey[i]) : pickWeighted(random, site.pages, ({ weight = 1 }) => weight);
     const current = documents[documents.length - 1];
     if (current && random() >= hardNavigationRate) {
       current.pageViews.push(pageView(page, time));
@@ -1601,6 +1616,7 @@ export const sessionWithDocuments = (
     backendSpans,
     frustrationRandom,
     script: options.script,
+    journey: options.journey,
     impatience: frustrationRandom
       ? MIN_IMPATIENCE + IMPATIENCE_SPREAD * frustrationRandom() ** 3
       : 1,

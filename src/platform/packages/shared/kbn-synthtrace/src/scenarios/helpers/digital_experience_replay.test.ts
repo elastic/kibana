@@ -288,7 +288,7 @@ describe('digital experience session replay', () => {
         // dataset's index names, and before users and frustration signals, which don't change
         // anything else. Updated for app versions, diurnal traffic, incidents, the clicks retried
         // after a failure but not after a slow success, the page routes and the pages they come
-        // with, the elastic-co-web catalogue app, and the viewport and replay-page position of clicks.
+        // with, the elastic-co-web catalogue app, the viewport and replay-page position of clicks, and the journeys of checkout-web.
         const docs = generate(
           {
             replaySize: 'light',
@@ -306,10 +306,10 @@ describe('digital experience session replay', () => {
           last: Math.max(...times),
           sha: createHash('sha256').update(JSON.stringify(docs)).digest('hex'),
         }).toEqual({
-          count: 8384,
+          count: 8733,
           first: 1792152000053,
           last: 1792152597374,
-          sha: 'b64a40d0e8787488ee40eda625005bc7ee2e2351d8328920e31f066c2b5b606f',
+          sha: 'dab1d9e637d89bf5df5a426ca785cdc1fe1204c331f735cd951fb50129e78fbd',
         });
       });
 
