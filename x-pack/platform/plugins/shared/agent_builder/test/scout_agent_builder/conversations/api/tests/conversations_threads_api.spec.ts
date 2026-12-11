@@ -42,7 +42,7 @@ apiTest.describe.skip(
     let parentConversationId: string;
     let originalThreadsSetting: unknown;
 
-    /** Conversations this suite creates, deleted in reverse order after it. */
+    /** Parent conversations this suite creates, deleted after it. Their threads are deleted with them. */
     const createdIds: string[] = [];
     const track = (id: string) => {
       createdIds.push(id);
@@ -112,7 +112,6 @@ apiTest.describe.skip(
         expect(created).toHaveStatusCode(200);
 
         const { id: threadId } = created.body as CreateThreadResponse;
-        track(threadId);
 
         const thread = await asAdmin.get(CONVERSATION_PATH(threadId), { responseType: 'json' });
         expect(thread).toHaveStatusCode(200);
@@ -125,12 +124,18 @@ apiTest.describe.skip(
         expect(title).toBe('Side question');
         expect(events?.[0].type).toBe(TimelineEventType.threadStarted);
         expect(events?.some(({ type }) => type === TimelineEventType.userMessage)).toBe(false);
-        expect(parentLink).toStrictEqual({ id: parentConversationId, relation: 'thread' });
 
         const parent = await asAdmin.get(CONVERSATION_PATH(parentConversationId), {
           responseType: 'json',
         });
-        const threadCreated = (parent.body as GetConversationResponse).events?.find(
+        const { user: parentOwner, events: parentEvents } = parent.body as GetConversationResponse;
+        expect(parentLink).toStrictEqual({
+          id: parentConversationId,
+          relation: 'thread',
+          user: parentOwner,
+        });
+
+        const threadCreated = parentEvents?.find(
           ({ type, data }) =>
             type === TimelineEventType.threadCreated &&
             (data as { conversation_id: string }).conversation_id === threadId
@@ -144,7 +149,6 @@ apiTest.describe.skip(
       const body = { conversation_id: threadId };
 
       expect(await asAdmin.post(THREAD_PATH(parentConversationId), { body })).toHaveStatusCode(200);
-      track(threadId);
       expect(await asAdmin.post(THREAD_PATH(parentConversationId), { body })).toHaveStatusCode(409);
 
       const parent = await asAdmin.get(CONVERSATION_PATH(parentConversationId), {
@@ -169,7 +173,6 @@ apiTest.describe.skip(
           responseType: 'json',
         });
         expect(created).toHaveStatusCode(200);
-        track(threadId);
 
         const { events } = created.body as CreateThreadResponse;
         expect(events?.map(({ type }) => type)).toStrictEqual([TimelineEventType.threadStarted]);
@@ -212,7 +215,6 @@ apiTest.describe.skip(
             body: { conversation_id: threadId },
           })
         ).toHaveStatusCode(200);
-        track(threadId);
 
         await setupAgentDirectAnswer({ proxy: llmProxy, title: 'Thread', response: 'It is' });
         const converse = await asAdmin.post(`${chatApiPath}/converse`, {
@@ -258,7 +260,7 @@ apiTest.describe.skip(
             responseType: 'json',
           });
           expect(created).toHaveStatusCode(200);
-          threadIds.push(track((created.body as CreateThreadResponse).id));
+          threadIds.push((created.body as CreateThreadResponse).id);
         }
 
         const rowOfParentConversation = async (query: string) => {
@@ -296,7 +298,6 @@ apiTest.describe.skip(
         body: { conversation_id: threadId },
       });
       expect(created).toHaveStatusCode(200);
-      track(threadId);
     });
 
     apiTest('deleting the parent deletes its threads', async ({ asAdmin }) => {
@@ -306,7 +307,6 @@ apiTest.describe.skip(
       expect(
         await asAdmin.post(THREAD_PATH(deletedParentId), { body: { conversation_id: threadId } })
       ).toHaveStatusCode(200);
-      track(threadId);
 
       expect(await asAdmin.delete(CONVERSATION_PATH(deletedParentId))).toHaveStatusCode(200);
 
@@ -319,7 +319,6 @@ apiTest.describe.skip(
       await asAdmin.post(THREAD_PATH(parentConversationId), {
         body: { conversation_id: threadId },
       });
-      track(threadId);
 
       const nested = await asAdmin.post(THREAD_PATH(threadId), {
         body: { conversation_id: uuidv4() },

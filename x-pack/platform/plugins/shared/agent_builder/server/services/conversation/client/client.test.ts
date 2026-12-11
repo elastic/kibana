@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggerMock } from '@kbn/logging-mocks';
 import { nodeBuilder } from '@kbn/es-query';
@@ -148,6 +149,8 @@ describe('ConversationClient', () => {
     events,
     space = testSpace,
     hasSpace = true,
+    hasAccessControl = true,
+    feedback,
   }: {
     id?: string;
     agentId?: string;
@@ -171,6 +174,8 @@ describe('ConversationClient', () => {
     events?: ConversationEvent[];
     space?: string;
     hasSpace?: boolean;
+    hasAccessControl?: boolean;
+    feedback?: Record<string, unknown>;
   } = {}): Document =>
     ({
       _id: id,
@@ -192,10 +197,8 @@ describe('ConversationClient', () => {
         ...(parentConversation ? { parent_conversation: parentConversation } : {}),
         ...(schemaVersion !== undefined ? { schema_version: schemaVersion } : {}),
         ...(events !== undefined ? { events } : {}),
-        access_control: {
-          access_mode: accessMode,
-          entries,
-        },
+        ...(feedback ? { feedback } : {}),
+        ...(hasAccessControl ? { access_control: { access_mode: accessMode, entries } } : {}),
       },
     }) as Document;
 
@@ -218,6 +221,28 @@ describe('ConversationClient', () => {
       _seq_no: doc._seq_no,
       _primary_term: doc._primary_term,
       found: true,
+    });
+  };
+
+  /** Serves each document by its id, and not found for any other id. */
+  const serveDocuments = (...documents: Document[]) => {
+    const byId = new Map(documents.map((document) => [document._id, document]));
+
+    mockRawEsClient.get.mockImplementation(async ({ id }: { id: string }) => {
+      const document = byId.get(id);
+
+      if (!document) {
+        throw Object.assign(new Error('not found'), { meta: { statusCode: 404 } });
+      }
+
+      return {
+        _id: id,
+        _index: TEST_CONVERSATION_INDEX,
+        _source: document._source,
+        _seq_no: document._seq_no,
+        _primary_term: document._primary_term,
+        found: true,
+      };
     });
   };
 
@@ -272,6 +297,7 @@ describe('ConversationClient', () => {
       rename: true,
       delete: true,
       update_access_control: true,
+      feedback: true,
     });
   };
 
@@ -280,6 +306,7 @@ describe('ConversationClient', () => {
       rename: false,
       delete: false,
       update_access_control: false,
+      feedback: false,
     });
   };
 
@@ -345,6 +372,9 @@ describe('ConversationClient', () => {
       overrides: {
         parentConversation?: ConversationParentLink;
         readBy?: Array<{ userId: string }>;
+        userId?: string;
+        username?: string;
+        entries?: ConversationAccessControlEntry[];
       } = {}
     ) =>
       createConversationDocument({
@@ -439,8 +469,9 @@ describe('ConversationClient', () => {
       expect(thread.rounds).toEqual([]);
       expect(thread.permissions).toEqual({
         rename: true,
-        delete: true,
+        delete: false,
         update_access_control: false,
+        feedback: true,
       });
     });
 
@@ -582,6 +613,10 @@ describe('ConversationClient', () => {
           parentConversation: { id: 'grand-parent', relation: ConversationParentRelation.thread },
         })
       );
+      stored.set('grand-parent', {
+        source: createConversationDocument({ id: 'grand-parent' })._source,
+        seqNo: 1,
+      });
 
       await expect(
         client.createThread(
@@ -649,6 +684,42 @@ describe('ConversationClient', () => {
       ).rejects.toThrow(parentWriteError);
 
       expect(mockEsClient.delete).toHaveBeenCalledWith(expect.objectContaining({ id: THREAD_ID }));
+    });
+    it('deletes the thread a shared user started when it cannot be recorded on the parent', async () => {
+      serveParentAndIndexed(
+        parentDocument({
+          userId: 'other-user-id',
+          username: 'other-user',
+          entries: [
+            {
+              type: 'user',
+              id: 'user-1',
+              added_at: '2026-01-01T00:00:00.000Z',
+            } as ConversationAccessControlEntry,
+          ],
+        })
+      );
+
+      const indexStored = mockEsClient.index.getMockImplementation();
+      const parentWriteError = new Error('parent write failed');
+
+      mockEsClient.index.mockImplementation(async (params: { id: string }) => {
+        if (params.id === PARENT_ID) {
+          throw parentWriteError;
+        }
+
+        return indexStored?.(params);
+      });
+      mockEsClient.delete.mockResolvedValue({ result: 'deleted' });
+
+      await expect(
+        client.createThread(
+          { parentConversationId: PARENT_ID, threadId: THREAD_ID },
+          { source: 'http_api' }
+        )
+      ).rejects.toThrow(parentWriteError);
+
+      expect(mockEsClient.delete).toHaveBeenCalledWith({ id: THREAD_ID });
     });
   });
 
@@ -724,6 +795,441 @@ describe('ConversationClient', () => {
           participant_count: 1,
         }),
       ]);
+    });
+  });
+
+  describe('thread access through the parent', () => {
+    const PARENT_ID = 'parent-1';
+    const THREAD_ID = 'thread-1';
+    const OTHER_USER = { userId: 'other-user-id', username: 'other-user' };
+
+    const sharedWith = (userId: string): ConversationAccessControlEntry[] => [
+      {
+        type: 'user',
+        id: userId,
+        added_at: '2026-01-01T00:00:00.000Z',
+      } as ConversationAccessControlEntry,
+    ];
+
+    /** A thread stores no access control: only its creator and the link to its parent. */
+    const threadDocument = ({
+      userId = 'user-1',
+      username = 'test-user',
+      feedback,
+    }: { userId?: string; username?: string; feedback?: Record<string, unknown> } = {}) =>
+      createConversationDocument({
+        id: THREAD_ID,
+        userId,
+        username,
+        hasAccessControl: false,
+        parentConversation: { id: PARENT_ID, relation: ConversationParentRelation.thread },
+        feedback,
+      });
+
+    const parentDocument = ({
+      userId = OTHER_USER.userId,
+      username = OTHER_USER.username,
+      accessMode = ConversationAccessControlMode.Private,
+      entries = [],
+    }: {
+      userId?: string;
+      username?: string;
+      accessMode?: ConversationAccessControlMode;
+      entries?: ConversationAccessControlEntry[];
+    } = {}) => createConversationDocument({ id: PARENT_ID, userId, username, accessMode, entries });
+
+    const createAdminClient = () =>
+      createClient({
+        space: testSpace,
+        logger: loggerMock.create(),
+        esClient: mockRawEsClient as unknown as ElasticsearchClient,
+        executionClient: mockExecutionClient as unknown as AgentExecutionClient,
+        agentRegistry: agentRegistry as unknown as AgentRegistry,
+        conversationEvents: mockConversationEvents,
+        user: { id: 'admin-id', username: 'admin', isAdmin: true },
+      });
+
+    const rename = (conversationClient: ConversationClient) =>
+      conversationClient.update(
+        { id: THREAD_ID, title: 'Renamed' },
+        { access: 'rename', source: 'http_api' }
+      );
+
+    describe('converse', () => {
+      it('lets the owner of the parent read a thread someone else started', async () => {
+        serveDocuments(
+          threadDocument(OTHER_USER),
+          parentDocument({ userId: 'user-1', username: 'test-user' })
+        );
+
+        await expect(client.get(THREAD_ID)).resolves.toMatchObject({ id: THREAD_ID });
+      });
+
+      it("lets a user in the parent's entries read a thread someone else started", async () => {
+        serveDocuments(
+          threadDocument({ userId: 'third-user-id', username: 'third-user' }),
+          parentDocument({ entries: sharedWith('user-1') })
+        );
+
+        await expect(client.get(THREAD_ID)).resolves.toMatchObject({ id: THREAD_ID });
+      });
+
+      it('lets anyone read a thread of a public parent', async () => {
+        serveDocuments(
+          threadDocument({ userId: 'third-user-id', username: 'third-user' }),
+          parentDocument({ accessMode: ConversationAccessControlMode.Public })
+        );
+
+        await expect(client.get(THREAD_ID)).resolves.toMatchObject({ id: THREAD_ID });
+      });
+
+      it('answers not found to a stranger to the parent', async () => {
+        serveDocuments(threadDocument(OTHER_USER), parentDocument());
+
+        await expect(client.get(THREAD_ID)).rejects.toThrow(/not found/i);
+      });
+
+      it('answers not found to the creator of a thread who is no longer in the parent', async () => {
+        serveDocuments(threadDocument(), parentDocument());
+
+        await expect(client.get(THREAD_ID)).rejects.toThrow(/not found/i);
+      });
+
+      it('answers not found when the parent is gone', async () => {
+        serveDocuments(threadDocument());
+
+        await expect(client.get(THREAD_ID)).rejects.toThrow(/not found/i);
+      });
+
+      it("checks agent use access on the thread's own agent", async () => {
+        serveDocuments(
+          threadDocument(OTHER_USER),
+          parentDocument({ userId: 'user-1', username: 'test-user' })
+        );
+        agentRegistry.get.mockRejectedValue(createAgentNotFoundError({ agentId: 'agent-1' }));
+
+        await expect(client.get(THREAD_ID)).rejects.toThrow(/not found/i);
+        expect(agentRegistry.get).toHaveBeenCalledWith('agent-1', { access: 'use' });
+      });
+
+      it('reads a conversation that is not a thread once', async () => {
+        serveDocuments(createConversationDocument());
+
+        await client.get('conversation-1');
+
+        expect(mockRawEsClient.get).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('rename', () => {
+      it('lets the owner of the parent rename a thread someone else started', async () => {
+        serveDocuments(
+          threadDocument(OTHER_USER),
+          parentDocument({ userId: 'user-1', username: 'test-user' })
+        );
+
+        await rename(client);
+
+        expect(mockEsClient.index).toHaveBeenCalledWith(
+          expect.objectContaining({
+            id: THREAD_ID,
+            document: expect.objectContaining({ title: 'Renamed' }),
+          })
+        );
+        expect(mockEsClient.index.mock.calls[0][0].document).not.toHaveProperty('access_control');
+      });
+
+      it("refuses a user in the parent's entries, even the thread's creator", async () => {
+        serveDocuments(threadDocument(), parentDocument({ entries: sharedWith('user-1') }));
+
+        await expect(rename(client)).rejects.toThrow(/not found/i);
+        expect(mockEsClient.index).not.toHaveBeenCalled();
+      });
+
+      it('lets an admin rename a thread of a public parent', async () => {
+        serveDocuments(
+          threadDocument(),
+          parentDocument({ accessMode: ConversationAccessControlMode.Public })
+        );
+
+        await rename(createAdminClient());
+
+        expect(mockEsClient.index).toHaveBeenCalledWith(expect.objectContaining({ id: THREAD_ID }));
+      });
+
+      it('refuses a stranger to the parent', async () => {
+        serveDocuments(threadDocument(OTHER_USER), parentDocument());
+
+        await expect(rename(client)).rejects.toThrow(/not found/i);
+      });
+
+      it('answers not found when the parent is gone', async () => {
+        serveDocuments(threadDocument());
+
+        await expect(rename(client)).rejects.toThrow(/not found/i);
+      });
+    });
+
+    describe('feedback', () => {
+      const EXECUTION_ID = 'round-1::execution';
+      const feedback = {
+        [EXECUTION_ID]: { vote: 'up', submitted_at: '2026-01-01T00:00:00.000Z' },
+      };
+
+      /** Retracting a vote needs no terminal event, so it shows whether the write was allowed. */
+      const retractVote = (conversationClient: ConversationClient) =>
+        conversationClient.updateRoundFeedback(THREAD_ID, EXECUTION_ID, { vote: null });
+
+      it("lets the thread's creator vote on its answers", async () => {
+        serveDocuments(
+          threadDocument({ feedback }),
+          parentDocument({ entries: sharedWith('user-1') })
+        );
+
+        await retractVote(client);
+
+        expect(mockEsClient.index).toHaveBeenCalledWith(expect.objectContaining({ id: THREAD_ID }));
+      });
+
+      it('refuses the owner of the parent on a thread someone else started', async () => {
+        serveDocuments(
+          threadDocument({ ...OTHER_USER, feedback }),
+          parentDocument({ userId: 'user-1', username: 'test-user' })
+        );
+
+        await expect(retractVote(client)).rejects.toThrow(/not found/i);
+        expect(mockEsClient.index).not.toHaveBeenCalled();
+      });
+
+      it("refuses the thread's creator once they lose access to the parent", async () => {
+        serveDocuments(threadDocument({ feedback }), parentDocument());
+
+        await expect(retractVote(client)).rejects.toThrow(/not found/i);
+        expect(mockEsClient.index).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('delete', () => {
+      const serveChildren = (childIdsByParent: Record<string, string[]>) => {
+        mockEsClient.search.mockImplementation(
+          async ({ query }: { query: { bool: { filter: QueryDslQueryContainer[] } } }) => {
+            const parentConversationId = query.bool.filter
+              .map((clause) => clause?.term?.['parent_conversation.id'])
+              .find(Boolean) as string;
+
+            return {
+              hits: {
+                hits: (childIdsByParent[parentConversationId] ?? []).map((_id) => ({ _id })),
+              },
+            };
+          }
+        );
+        mockEsClient.delete.mockResolvedValue({ result: 'deleted' });
+      };
+
+      it('deletes a thread a shared user started when the owner deletes the parent', async () => {
+        serveDocuments(
+          threadDocument({ userId: 'third-user-id', username: 'third-user' }),
+          parentDocument({
+            userId: 'user-1',
+            username: 'test-user',
+            entries: sharedWith('third-user-id'),
+          })
+        );
+        serveChildren({ [PARENT_ID]: [THREAD_ID] });
+
+        await client.delete(PARENT_ID);
+
+        expect(mockEsClient.delete).toHaveBeenCalledWith({ id: THREAD_ID });
+        expect(mockEsClient.delete).toHaveBeenCalledWith({ id: PARENT_ID });
+      });
+
+      it('deletes the threads of a public parent an admin deletes', async () => {
+        serveDocuments(
+          threadDocument(),
+          parentDocument({ accessMode: ConversationAccessControlMode.Public })
+        );
+        serveChildren({ [PARENT_ID]: [THREAD_ID] });
+
+        await createAdminClient().delete(PARENT_ID);
+
+        expect(mockEsClient.delete).toHaveBeenCalledWith({ id: THREAD_ID });
+        expect(mockEsClient.delete).toHaveBeenCalledWith({ id: PARENT_ID });
+      });
+    });
+
+    describe('operations a thread does not support', () => {
+      const operations: Array<
+        [string, (conversationClient: ConversationClient) => Promise<unknown>]
+      > = [
+        [
+          'updateAccessControl',
+          (conversationClient) =>
+            conversationClient.updateAccessControl(
+              THREAD_ID,
+              { access_mode: ConversationAccessControlMode.Public, entries: [] },
+              { source: 'http_api' }
+            ),
+        ],
+        [
+          'addAccessControlEntries',
+          (conversationClient) =>
+            conversationClient.addAccessControlEntries(
+              THREAD_ID,
+              [{ type: 'user', id: 'third-user-id', role: ConversationAccessControlRole.Member }],
+              { source: 'http_api' }
+            ),
+        ],
+        [
+          'removeAccessControlEntries',
+          (conversationClient) =>
+            conversationClient.removeAccessControlEntries(
+              THREAD_ID,
+              [{ type: 'user', id: 'third-user-id' }],
+              { source: 'http_api' }
+            ),
+        ],
+        [
+          'applyTemplate',
+          (conversationClient) =>
+            conversationClient.applyTemplate(THREAD_ID, 'tmpl-a', { source: 'http_api' }),
+        ],
+        [
+          'patchMetadata',
+          (conversationClient) =>
+            conversationClient.patchMetadata(
+              THREAD_ID,
+              { severity: 'high' },
+              { source: 'http_api' }
+            ),
+        ],
+        ['delete', (conversationClient) => conversationClient.delete(THREAD_ID)],
+        [
+          'createThread',
+          (conversationClient) =>
+            conversationClient.createThread(
+              { parentConversationId: THREAD_ID },
+              { source: 'http_api' }
+            ),
+        ],
+        ['listThreads', (conversationClient) => conversationClient.listThreads(THREAD_ID)],
+      ];
+
+      beforeEach(() => {
+        getTemplateMock.mockReturnValue({ id: 'tmpl-a', version: 1, fields: {} });
+      });
+
+      it.each(operations)(
+        '%s answers bad request to the owner of the parent, without a write',
+        async (_name, operation) => {
+          serveDocuments(
+            threadDocument(),
+            parentDocument({ userId: 'user-1', username: 'test-user' })
+          );
+
+          await expect(operation(client)).rejects.toThrow(/is a thread/);
+          expect(mockEsClient.index).not.toHaveBeenCalled();
+          expect(mockEsClient.delete).not.toHaveBeenCalled();
+        }
+      );
+
+      it.each(operations)(
+        '%s answers not found to a stranger to the parent, like any operation they cannot see',
+        async (_name, operation) => {
+          serveDocuments(threadDocument(OTHER_USER), parentDocument());
+
+          await expect(operation(client)).rejects.toThrow(/not found/i);
+          expect(mockEsClient.index).not.toHaveBeenCalled();
+          expect(mockEsClient.delete).not.toHaveBeenCalled();
+        }
+      );
+    });
+
+    describe('access control', () => {
+      it("returns the parent's access control on a thread", async () => {
+        const entries = sharedWith('user-1');
+
+        serveDocuments(threadDocument(), parentDocument({ entries }));
+
+        await expect(client.get(THREAD_ID)).resolves.toMatchObject({
+          access_control: { access_mode: ConversationAccessControlMode.Private, entries },
+        });
+      });
+
+      it("names the parent's owner on a thread's parent link", async () => {
+        serveDocuments(threadDocument(), parentDocument({ entries: sharedWith('user-1') }));
+
+        await expect(client.get(THREAD_ID)).resolves.toMatchObject({
+          user: { id: 'user-1' },
+          parent_conversation: {
+            id: PARENT_ID,
+            relation: ConversationParentRelation.thread,
+            user: { id: OTHER_USER.userId, username: OTHER_USER.username },
+          },
+        });
+      });
+
+      it("gives the server's own reads of a thread the parent's access control", async () => {
+        const entries = sharedWith('user-1');
+
+        serveDocuments(threadDocument(), parentDocument({ entries }));
+
+        const { conversation } = await client.getWithVersion(THREAD_ID);
+
+        expect(conversation.access_control).toEqual({
+          access_mode: ConversationAccessControlMode.Private,
+          entries,
+        });
+      });
+    });
+
+    describe('permissions', () => {
+      it('gives the owner of the parent rename only, on a thread someone else started', async () => {
+        serveDocuments(
+          threadDocument(OTHER_USER),
+          parentDocument({ userId: 'user-1', username: 'test-user' })
+        );
+
+        const thread = await client.get(THREAD_ID);
+
+        expect(thread.permissions).toEqual({
+          rename: true,
+          delete: false,
+          update_access_control: false,
+          feedback: false,
+        });
+      });
+
+      it("gives the thread's creator in the parent's entries feedback only", async () => {
+        serveDocuments(threadDocument(), parentDocument({ entries: sharedWith('user-1') }));
+
+        const thread = await client.get(THREAD_ID);
+
+        expect(thread.permissions).toEqual({
+          rename: false,
+          delete: false,
+          update_access_control: false,
+          feedback: true,
+        });
+      });
+
+      it("shows the feedback to the thread's creator only", async () => {
+        const feedback = {
+          'round-1::execution': { vote: 'up', submitted_at: '2026-01-01T00:00:00.000Z' },
+        };
+
+        serveDocuments(
+          threadDocument({ feedback }),
+          parentDocument({ entries: sharedWith('user-1') })
+        );
+        await expect(client.get(THREAD_ID)).resolves.toHaveProperty('feedback', feedback);
+
+        serveDocuments(
+          threadDocument({ ...OTHER_USER, feedback }),
+          parentDocument({ userId: 'user-1', username: 'test-user' })
+        );
+        await expect(client.get(THREAD_ID)).resolves.not.toHaveProperty('feedback');
+      });
     });
   });
 
@@ -1451,8 +1957,8 @@ describe('ConversationClient', () => {
       expect(query.bool.filter).toContainEqual({
         ids: { values: ['conversation-1', 'conversation-2'] },
       });
-      // Space scoping and read access still apply, on top of the ids clause.
-      expect(query.bool.filter).toHaveLength(3);
+      // Space scoping, read access and the thread exclusion still apply, on top of the ids clause.
+      expect(query.bool.filter).toHaveLength(4);
     });
 
     it('resolves sub-agent conversations, unlike the list surfaces', async () => {
@@ -1463,6 +1969,21 @@ describe('ConversationClient', () => {
       const { query } = mockEsClient.search.mock.calls[0][0];
       expect(query.bool.filter).not.toContainEqual({
         bool: { must_not: [{ exists: { field: 'parent_conversation' } }] },
+      });
+    });
+
+    it('drops threads on purpose: their access follows a parent the read filter cannot see', async () => {
+      mockEsClient.search.mockResolvedValue({ hits: { hits: [] } });
+
+      await client.bulkGet(['conversation-1']);
+
+      const { query } = mockEsClient.search.mock.calls[0][0];
+      expect(query.bool.filter).toContainEqual({
+        bool: {
+          must_not: [
+            { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
+          ],
+        },
       });
     });
 
@@ -2738,8 +3259,8 @@ describe('ConversationClient', () => {
         id: 'conversation-1',
         relation: ConversationParentRelation.subagent,
       };
-      mockGetDocumentResponseOnce(createConversationDocument());
-      mockGetDocumentResponseOnce(
+      serveDocuments(
+        createConversationDocument(),
         createConversationDocument({ id: 'conversation-child', parentConversation })
       );
       mockEsClient.search
@@ -4017,8 +4538,8 @@ describe('ConversationClient', () => {
       expectNoReadByInList(results);
       expectNoRoundsInList(results);
       expect(results.map(({ permissions }) => permissions)).toEqual([
-        { rename: true, delete: true, update_access_control: true },
-        { rename: false, delete: false, update_access_control: false },
+        { rename: true, delete: true, update_access_control: true, feedback: true },
+        { rename: false, delete: false, update_access_control: false, feedback: false },
       ]);
       expect(results.map(({ id }) => id)).toEqual(['owned', 'participating']);
     });
@@ -7468,6 +7989,27 @@ describe('ConversationClient', () => {
       it('refuses a public conversation before looking at the run', async () => {
         mockGetDocumentResponse(
           documentWithHolder('e1', { accessMode: ConversationAccessControlMode.Public })
+        );
+        liveHolder();
+
+        const error = await appendSteer().catch((caught: unknown) => caught);
+
+        expect(isConversationNotSteerableError(error)).toBe(true);
+        expect(mockEsClient.index).not.toHaveBeenCalled();
+      });
+
+      it('refuses a thread of a public conversation', async () => {
+        serveDocuments(
+          documentWithHolder('e1', {
+            hasAccessControl: false,
+            parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+          }),
+          createConversationDocument({
+            id: 'parent-1',
+            userId: 'other-user-id',
+            username: 'other-user',
+            accessMode: ConversationAccessControlMode.Public,
+          })
         );
         liveHolder();
 

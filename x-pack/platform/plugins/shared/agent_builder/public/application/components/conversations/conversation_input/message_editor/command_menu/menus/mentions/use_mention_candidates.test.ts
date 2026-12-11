@@ -9,6 +9,7 @@ import { renderHook } from '@testing-library/react';
 import {
   ConversationAccessControlMode,
   ConversationAccessControlRole,
+  ConversationParentRelation,
   EventActorType,
   TimelineEventType,
 } from '@kbn/agent-builder-common';
@@ -245,6 +246,24 @@ describe('useMentionCandidates', () => {
       mockUseSuggestUsers.mockReturnValue({ data: [], isFetching: false });
 
       expect(names('')).toContain('Pierre Gayvallet');
+    });
+
+    it("lists the owner of a thread's parent", () => {
+      const { conversation } = privateChatSharedWith(['pierre']);
+
+      mockUseConversation.mockReturnValue({
+        conversation: {
+          ...conversation,
+          user: { id: 'pierre', username: 'pierre.gayvallet' },
+          parent_conversation: {
+            id: 'parent-1',
+            relation: ConversationParentRelation.thread,
+            user: { id: 'julian', username: 'julian.rosado' },
+          },
+        },
+      });
+
+      expect(names('')).toContain('Julian Rosado');
     });
   });
 

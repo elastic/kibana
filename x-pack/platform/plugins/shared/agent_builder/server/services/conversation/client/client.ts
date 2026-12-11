@@ -70,6 +70,7 @@ import {
 import type { ConversationInternalState } from '@kbn/agent-builder-common/chat';
 import type {
   ConversationSearchOptions,
+  ConversationWithoutRounds,
   SerializedMetadataValue,
   MetadataFieldValue,
 } from '@kbn/agent-builder-common';
@@ -165,11 +166,10 @@ import { currentUserActor } from './rounds_to_events';
 import {
   buildThreadsOfParentConversationsFilter,
   copyForThread,
-  threadAccessControlError,
-  threadMetadataError,
+  excludeThreadsFilter,
+  assertIsNotThread,
   threadCreatedEvent,
   threadLimitError,
-  nestedThreadError,
   threadStartedEvent,
   toThread,
   toThreadSummary,
@@ -745,6 +745,7 @@ class ConversationClientImpl implements ConversationClient {
         bool: {
           filter: [
             ...this.buildBaseFilters(agentIds, { includeSubAgentConversations: true }),
+            excludeThreadsFilter,
             idsFilter,
           ],
         },
@@ -866,22 +867,21 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   async get(conversationId: string): Promise<ConversationWithPermissions> {
-    const document = await this.getDocumentWithAccess({ conversationId, access: 'converse' });
-    const conversation = await toResponseConversation({
+    const { document, authorizingConversation } = await this.getDocumentWithAccess({
+      conversationId,
+      access: 'converse',
+    });
+
+    return toResponseConversation({
       document,
       user: this.getUser(),
       resolveTemplate: getTemplate,
+      authorizingConversation,
     });
-    const isOwner = hasConversationOwnerAccess({ conversation, user: this.getUser() });
-    if (!isOwner) {
-      const { feedback: _feedback, ...conversationWithoutFeedback } = conversation;
-      return conversationWithoutFeedback;
-    }
-    return conversation;
   }
 
   async getWithVersion(conversationId: string): Promise<ConversationWithVersion> {
-    const document = await this.getDocumentWithAccess({ conversationId, access: 'converse' });
+    const { document } = await this.getDocumentWithAccess({ conversationId, access: 'converse' });
     return {
       conversation: toConversationResponseFromDocument({
         document,
@@ -1019,7 +1019,7 @@ class ConversationClientImpl implements ConversationClient {
   ): Promise<void> {
     await this.writeConversation({
       conversationId,
-      access: 'owner',
+      access: 'feedback',
       emit: false,
       fields: (current) => {
         const existing = current.feedback ?? {};
@@ -1082,7 +1082,7 @@ class ConversationClientImpl implements ConversationClient {
     }
 
     try {
-      const document = await this.getDocumentWithAccess({
+      const { document } = await this.getDocumentWithAccess({
         conversationId: hit._id,
         access: 'converse',
       });
@@ -1240,17 +1240,13 @@ class ConversationClientImpl implements ConversationClient {
     { parentConversationId, threadId, cutEventId, title }: CreateThreadRequest,
     { source }: ConversationWriteOptions
   ): Promise<ConversationWithPermissions> {
-    const parent = fromEs(
-      await this.getDocumentWithAccess({
-        conversationId: parentConversationId,
-        access: 'converse',
-      }),
-      this.getUser()
-    );
+    const { document } = await this.getDocumentWithAccess({
+      conversationId: parentConversationId,
+      access: 'converse',
+    });
+    const parentConversation = fromEs(document, this.getUser());
 
-    if (isThread(parent)) {
-      throw nestedThreadError(parentConversationId);
-    }
+    assertIsNotThread(parentConversation);
 
     const { total } = (await this.searchThreads(parentConversationId, 0)).hits;
     const threadCount = typeof total === 'number' ? total : (total?.value ?? 0);
@@ -1259,12 +1255,12 @@ class ConversationClientImpl implements ConversationClient {
       throw threadLimitError(parentConversationId);
     }
 
-    const copy = copyForThread(parent, cutEventId);
+    const copy = copyForThread(parentConversation, cutEventId);
 
     const thread = await this.create(
       {
         id: threadId,
-        agent_id: parent.agent_id,
+        agent_id: parentConversation.agent_id,
         title: title ?? '',
         rounds: copy.rounds,
         events: copy.events,
@@ -1299,7 +1295,7 @@ class ConversationClientImpl implements ConversationClient {
         { source, access: 'converse', refresh: false }
       );
     } catch (error) {
-      await this.delete(thread.id).catch((deleteError) => {
+      await this.deleteDocument(thread.id).catch((deleteError) => {
         this.logger.error(
           `Failed to delete thread ${thread.id} after it could not be recorded on conversation ${parentConversationId}: ${deleteError}`
         );
@@ -1593,6 +1589,10 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   async delete(conversationId: string): Promise<boolean> {
+    const { document } = await this.getDocumentWithAccess({ conversationId, access: 'delete' });
+
+    assertIsNotThread(fromEsWithoutRounds(document, this.getUser()));
+
     return this.deleteWithCascade(conversationId, new Set<string>());
   }
 
@@ -1623,6 +1623,10 @@ class ConversationClientImpl implements ConversationClient {
       )
     );
 
+    return this.deleteDocument(conversationId);
+  }
+
+  private async deleteDocument(conversationId: string): Promise<boolean> {
     try {
       const { result } = await this.storage.getClient().delete({ id: conversationId });
       if (result === 'deleted') {
@@ -1649,9 +1653,7 @@ class ConversationClientImpl implements ConversationClient {
       access: 'updateAccessControl',
       source,
       fields: (current) => {
-        if (isThread(current)) {
-          throw threadAccessControlError(current.id);
-        }
+        assertIsNotThread(current);
 
         const previous = normalizeConversationAccessControl(current.access_control);
         const next = this.buildAccessControlUpdate({ current, update });
@@ -1681,9 +1683,7 @@ class ConversationClientImpl implements ConversationClient {
       access,
       source,
       fields: (current) => {
-        if (isThread(current)) {
-          throw threadAccessControlError(current.id);
-        }
+        assertIsNotThread(current);
 
         // Public conversations use access_mode filtering; ACL entries are not valid on them.
         if (isPublicConversation(current.access_control)) {
@@ -1752,9 +1752,7 @@ class ConversationClientImpl implements ConversationClient {
       access,
       source,
       fields: (current) => {
-        if (isThread(current)) {
-          throw threadAccessControlError(current.id);
-        }
+        assertIsNotThread(current);
 
         // Public conversations use access_mode filtering; ACL entries are not relevant.
         if (isPublicConversation(current.access_control)) {
@@ -1814,9 +1812,7 @@ class ConversationClientImpl implements ConversationClient {
       access: 'owner',
       source,
       fields: (current) => {
-        if (isThread(current)) {
-          throw threadMetadataError(current.id);
-        }
+        assertIsNotThread(current);
 
         // Reject switching to a different template — one template per conversation.
         // Re-applying the same template is the explicit version-migration action.
@@ -1886,9 +1882,7 @@ class ConversationClientImpl implements ConversationClient {
       source,
       refresh,
       fields: (current) => {
-        if (isThread(current)) {
-          throw threadMetadataError(current.id);
-        }
+        assertIsNotThread(current);
 
         if (!current.template_id) {
           throw createBadRequestError(
@@ -2007,17 +2001,12 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   async listThreads(parentConversationId: string): Promise<ListThreadsResponse> {
-    const parent = fromEs(
-      await this.getDocumentWithAccess({
-        conversationId: parentConversationId,
-        access: 'converse',
-      }),
-      this.getUser()
-    );
+    const { document } = await this.getDocumentWithAccess({
+      conversationId: parentConversationId,
+      access: 'converse',
+    });
 
-    if (isThread(parent)) {
-      throw nestedThreadError(parentConversationId);
-    }
+    assertIsNotThread(fromEsWithoutRounds(document, this.getUser()));
 
     const response = await this.searchThreads(parentConversationId);
 
@@ -2135,10 +2124,8 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   /**
-   * Fetches a conversation and applies the requested access gate. Converse access
-   * requires current use access to the underlying agent even for conversation
-   * owners; all denials are masked as not-found responses so callers cannot
-   * distinguish inaccessible conversations.
+   * Fetches a conversation and checks the requested access, masking every denial as not found.
+   * A thread's access follows its parent, returned as `authorizingConversation`.
    */
   private async getDocumentWithAccess({
     conversationId,
@@ -2146,19 +2133,30 @@ class ConversationClientImpl implements ConversationClient {
   }: {
     conversationId: string;
     access: ConversationAccess;
-  }): Promise<Document> {
+  }): Promise<{
+    document: Document;
+    authorizingConversation: ConversationWithoutRounds;
+  }> {
     const document = await this.getDocument(conversationId);
 
     if (!document) {
       throw createConversationNotFoundError({ conversationId });
     }
 
+    const user = this.getUser();
+    const conversation = fromEsWithoutRounds(document, user);
+
+    const authorizingConversation = await this.getAuthorizingConversation(conversation);
+
+    if (!authorizingConversation) {
+      throw createConversationNotFoundError({ conversationId });
+    }
+
     let allowed = false;
-    const conversation = fromEsWithoutRounds(document, this.getUser());
 
     switch (access) {
       case 'converse':
-        allowed = hasConversationConverseAccess({ conversation, user: this.getUser() });
+        allowed = hasConversationConverseAccess({ conversation: authorizingConversation, user });
 
         if (allowed) {
           try {
@@ -2180,19 +2178,28 @@ class ConversationClientImpl implements ConversationClient {
         break;
 
       case 'owner':
-        allowed = hasConversationOwnerAccess({ conversation, user: this.getUser() });
+        allowed = hasConversationOwnerAccess({ conversation: authorizingConversation, user });
+        break;
+
+      case 'feedback':
+        allowed =
+          hasConversationOwnerAccess({ conversation, user }) &&
+          hasConversationConverseAccess({ conversation: authorizingConversation, user });
         break;
 
       case 'rename':
-        allowed = hasConversationRenameAccess({ conversation, user: this.getUser() });
+        allowed = hasConversationRenameAccess({ conversation: authorizingConversation, user });
         break;
 
       case 'delete':
-        allowed = hasConversationDeleteAccess({ conversation, user: this.getUser() });
+        allowed = hasConversationDeleteAccess({ conversation: authorizingConversation, user });
         break;
 
       case 'updateAccessControl':
-        allowed = hasConversationUpdateAccessControlAccess({ conversation, user: this.getUser() });
+        allowed = hasConversationUpdateAccessControlAccess({
+          conversation: authorizingConversation,
+          user,
+        });
         break;
     }
 
@@ -2200,7 +2207,35 @@ class ConversationClientImpl implements ConversationClient {
       throw createConversationNotFoundError({ conversationId });
     }
 
-    return document;
+    if (!isThread(conversation) || !document._source) {
+      return { document, authorizingConversation };
+    }
+
+    // Threads have no access control of their own, so use the parent's.
+    return {
+      document: {
+        ...document,
+        _source: { ...document._source, access_control: authorizingConversation.access_control },
+      },
+      authorizingConversation,
+    };
+  }
+
+  /** Returns the parent of a thread, or the conversation itself otherwise. */
+  private async getAuthorizingConversation(
+    conversation: ConversationWithoutRounds
+  ): Promise<ConversationWithoutRounds | undefined> {
+    if (!isThread(conversation)) {
+      return conversation;
+    }
+
+    const parentConversation = await this.getDocument(conversation.parent_conversation.id);
+
+    if (!parentConversation) {
+      return undefined;
+    }
+
+    return fromEsWithoutRounds(parentConversation, this.getUser());
   }
 
   /** Writes that only change per-user fields (read, pinned, feedback) keep `updated_at`. */
@@ -2335,7 +2370,7 @@ class ConversationClientImpl implements ConversationClient {
   }): OccWriter<NormalizedConversation> {
     return new OccWriter<NormalizedConversation>({
       get: async (id) => {
-        const document = await this.getDocumentWithAccess({ conversationId: id, access });
+        const { document } = await this.getDocumentWithAccess({ conversationId: id, access });
         const execution = await readHeldExecution({
           document,
           update: activeExecution,
