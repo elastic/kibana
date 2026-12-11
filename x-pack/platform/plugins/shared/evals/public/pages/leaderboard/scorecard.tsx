@@ -339,17 +339,19 @@ const ScoreTable: React.FC<{
         render: (modelId: string, { runs, partialRuns, coverage }: LeaderboardModel) => (
           <FixedHeight height={ROW_HEIGHT}>
             <div css={{ minWidth: MODEL_COLUMN_MIN_WIDTH, whiteSpace: 'nowrap' }}>
-              <EuiButtonEmpty
-                size="s"
-                flush="both"
-                color="text"
-                onClick={() => onShowExamples({ modelId, suiteId, datasetId: section.datasetId })}
-                aria-label={i18n.getShowExamplesLabel(modelId)}
-                data-test-subj="evalsLeaderboardModelExamples"
-                css={{ blockSize: 'auto' }}
-              >
-                <strong>{modelId}</strong>
-              </EuiButtonEmpty>
+              <div>
+                <EuiButtonEmpty
+                  size="s"
+                  flush="both"
+                  color="text"
+                  onClick={() => onShowExamples({ modelId, suiteId, datasetId: section.datasetId })}
+                  aria-label={i18n.getShowExamplesLabel(modelId)}
+                  data-test-subj="evalsLeaderboardModelExamples"
+                  css={{ blockSize: 'auto' }}
+                >
+                  <strong>{modelId}</strong>
+                </EuiButtonEmpty>
+              </div>
               <EuiToolTip content={i18n.getModelDetailsTooltip(partialRuns)}>
                 <EuiText size="xs" color="subdued" tabIndex={0}>
                   {i18n.getModelDetails(runs, formatPercent(coverage))}
