@@ -94,6 +94,14 @@ triggers:
       additionalProperties: false
 
 steps:
+  - name: skip_onboarding
+    type: if
+    condition: 'inputs.conversation_id: nightshift-onboarding-*'
+    steps:
+      - name: finish_onboarding
+        type: workflow.output
+        with: {}
+
   - name: obtain_sandbox
     type: nightshift.obtainSandbox
     if: '${{ inputs.conversation_id != null }}'
