@@ -50,10 +50,13 @@ describe('retryEs', () => {
 
   beforeEach(() => {
     jest.useFakeTimers();
+    // Keeps each backoff at its minimum, without jitter.
+    jest.spyOn(Math, 'random').mockReturnValue(0);
   });
 
   afterEach(() => {
     jest.useRealTimers();
+    jest.restoreAllMocks();
   });
 
   test.each([
@@ -105,7 +108,9 @@ describe('retryEs', () => {
     expect(retryOnError).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledTimes(4);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(testCase.expectedLogMessage));
-    expect(logger.warn).toHaveBeenLastCalledWith(expect.stringContaining('attempt 4 in 8 seconds'));
+    expect(logger.warn).toHaveBeenLastCalledWith(
+      expect.stringContaining('attempt 4 in at least 8 seconds')
+    );
   });
 
   it('caps indefinite 429 retry delays at 64 seconds', async () => {
@@ -147,7 +152,7 @@ describe('retryEs', () => {
     await expect(promise).resolves.toBe('done');
     expect(logger.warn).toHaveBeenCalledTimes(8);
     expect(logger.warn).toHaveBeenLastCalledWith(
-      expect.stringContaining('attempt 8 in 64 seconds')
+      expect.stringContaining('attempt 8 in at least 64 seconds')
     );
   });
 

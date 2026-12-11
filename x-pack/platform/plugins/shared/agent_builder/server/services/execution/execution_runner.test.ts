@@ -2678,4 +2678,141 @@ describe('collectAndWriteEvents', () => {
 
     expect(executionClient.appendEvents).toHaveBeenCalledWith('execution-1', [event]);
   });
+
+  it('writes the adjacent text chunks of a batch as a single chunk', async () => {
+    const executionClient = createExecutionClient();
+    const chunk = (text: string): ChatEvent => ({
+      type: ChatEventType.messageChunk,
+      data: { message_id: 'message-1', text_chunk: text },
+    });
+
+    await collectAndWriteEvents({
+      events$: of(chunk('Hel'), chunk('lo '), chunk('world'), event),
+      execution: execution as never,
+      executionClient: executionClient as never,
+      logger: loggingSystemMock.createLogger(),
+    });
+
+    expect(executionClient.appendEvents.mock.calls).toEqual([
+      [
+        'execution-1',
+        [
+          { type: 'message_chunk', data: { message_id: 'message-1', text_chunk: 'Hello world' } },
+          event,
+        ],
+      ],
+    ]);
+  });
+
+  describe('when a write is slower than the batch interval', () => {
+    const conversationUpdated = (title: string): ChatEvent => ({
+      type: ChatEventType.conversationUpdated,
+      data: {
+        conversation_id: 'conversation-1',
+        title,
+        access_control: { access_mode: ConversationAccessControlMode.Public, entries: [] },
+      },
+    });
+    const first = conversationUpdated('first');
+    const second = conversationUpdated('second');
+    const third = conversationUpdated('third');
+
+    /** Stands in for the execution document: a batch lands once its write, of the given duration, ends. */
+    const createSlowExecutionClient = (durations: number[]) => {
+      const landed: ChatEvent[][] = [];
+      let inFlight = 0;
+      let maxInFlight = 0;
+      let writes = 0;
+      const appendEvents = async (_executionId: string, batch: ChatEvent[]) => {
+        const duration = durations[writes++] ?? 0;
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, duration));
+        inFlight--;
+        landed.push(batch);
+      };
+      return { appendEvents, landed, getMaxInFlight: () => maxInFlight };
+    };
+
+    /** The first write takes 1s; `second` and `third` are emitted, and the stream ends, while it runs. */
+    const runWithSlowFirstWrite = async () => {
+      const executionClient = createSlowExecutionClient([1000, 10, 10]);
+      const source$ = new Subject<ChatEvent>();
+      const landedWhenResolved = collectAndWriteEvents({
+        events$: source$,
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger: loggingSystemMock.createLogger(),
+      }).then(() => executionClient.landed.flat());
+
+      source$.next(first);
+      await jest.advanceTimersByTimeAsync(300);
+      source$.next(second);
+      await jest.advanceTimersByTimeAsync(300);
+      source$.next(third);
+      source$.complete();
+      await jest.advanceTimersByTimeAsync(2000);
+
+      return { executionClient, landedWhenResolved };
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('keeps a single write in flight', async () => {
+      const { executionClient } = await runWithSlowFirstWrite();
+
+      expect(executionClient.getMaxInFlight()).toBe(1);
+    });
+
+    it('writes the events emitted meanwhile as the next batch, in emission order', async () => {
+      const { executionClient } = await runWithSlowFirstWrite();
+
+      expect(executionClient.landed).toEqual([[first], [second, third]]);
+    });
+
+    it('resolves only once every batch has landed', async () => {
+      const { landedWhenResolved } = await runWithSlowFirstWrite();
+
+      expect(await landedWhenResolved).toEqual([first, second, third]);
+    });
+
+    it('keeps writing the later batches after a write failed', async () => {
+      const executionClient = {
+        appendEvents: jest
+          .fn()
+          .mockRejectedValueOnce(new Error('version conflict'))
+          .mockResolvedValue(undefined),
+      };
+      const logger = loggingSystemMock.createLogger();
+      const source$ = new Subject<ChatEvent>();
+      const promise = collectAndWriteEvents({
+        events$: source$,
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger,
+      });
+
+      source$.next(first);
+      await jest.advanceTimersByTimeAsync(300);
+      source$.next(second);
+      await jest.advanceTimersByTimeAsync(300);
+      source$.next(third);
+      source$.complete();
+
+      await expect(promise).resolves.toBeUndefined();
+      expect(executionClient.appendEvents.mock.calls).toEqual([
+        ['execution-1', [first]],
+        ['execution-1', [second]],
+        ['execution-1', [third]],
+      ]);
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('version conflict'));
+    });
+  });
 });

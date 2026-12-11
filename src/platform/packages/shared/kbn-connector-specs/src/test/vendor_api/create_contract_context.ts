@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { generateKeyPairSync, webcrypto } from 'crypto';
+import { webcrypto } from 'crypto';
 import { Readable } from 'stream';
 import axios from 'axios';
 import type {
@@ -18,7 +18,6 @@ import type {
 } from '@kbn/connector-emulate';
 import { createEmulatorFetch, issueAccessToken } from '@kbn/connector-emulate';
 import type { Logger } from '@kbn/logging';
-import { z } from '@kbn/zod/v4';
 import { authTypeSpecs } from '../../../server';
 import type {
   ActionContext,
@@ -27,6 +26,7 @@ import type {
   NormalizedAuthType,
 } from '../../connector_spec';
 import { getSchemaForAuthType } from '../../lib';
+import { sampleAuthSecrets } from '../sample_auth_secrets';
 import type { FieldUse } from './field_use';
 import { markReturned, recordSentFields, trackFieldUse } from './field_use';
 
@@ -65,30 +65,6 @@ const findAuthType = (id: string): NormalizedAuthType => {
   return authType as NormalizedAuthType;
 };
 
-let privateKey: string | undefined;
-
-// A key auth types can sign with, generated once, as the mock accepts any signature.
-const samplePrivateKey = (): string => {
-  privateKey ??= generateKeyPairSync('rsa', {
-    modulusLength: 2048,
-    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-    publicKeyEncoding: { type: 'spki', format: 'pem' },
-  }).privateKey;
-  return privateKey;
-};
-
-const sampleServiceAccountJson = (): string =>
-  JSON.stringify({
-    type: 'service_account',
-    project_id: 'contract-mock',
-    private_key_id: 'contract-mock',
-    private_key: samplePrivateKey(),
-    client_email: 'contract-mock@contract-mock.iam.gserviceaccount.com',
-    client_id: 'contract-mock',
-    auth_uri: 'https://accounts.google.com/o/oauth2/auth',
-    token_uri: 'https://oauth2.googleapis.com/token',
-  });
-
 const FORM_BOUNDARY = 'contract-mock-boundary';
 
 // The http adapter sends FormData as multipart; axios' fetch adapter would label it
@@ -111,58 +87,6 @@ const toMultipart = async (form: FormData): Promise<Buffer> => {
   }
   parts.push(Buffer.from(`--${FORM_BOUNDARY}--\r\n`));
   return Buffer.concat(parts);
-};
-
-// Secrets whose schema takes any string, but that auth types decode.
-const DECODED_PLACEHOLDERS: Readonly<Record<string, () => string>> = {
-  serviceAccountJson: sampleServiceAccountJson,
-  accountKey: () => Buffer.from('contract-mock-accountKey').toString('base64'),
-};
-
-const placeholdersFor = (key: string): readonly string[] => [
-  ...(key in DECODED_PLACEHOLDERS ? [DECODED_PLACEHOLDERS[key]()] : []),
-  `contract-mock-${key}`,
-  'https://contract-mock.invalid/',
-  // For schemas that fix the path of a URL, such as ThreatQ's `/api/token`.
-  'https://contract-mock.invalid/api/token',
-  // For schemas that fix the host and path of a URL, such as PingOne's token URL.
-  'https://auth.pingone.com/00000000-0000-4000-8000-000000000000/as/token',
-  // OneLogin's token URL, on the account's own subdomain.
-  'https://contract-mock.onelogin.com/auth/oauth2/v2/token',
-  // For schemas that fix the login domain and path of a URL, such as Zscaler's token URL.
-  'https://contract-mock.zslogin.net/oauth2/v1/token',
-  'contract-mock@example.com',
-  samplePrivateKey(),
-];
-
-const toSecrets = (
-  schema: z.ZodObject,
-  provided: Readonly<Record<string, unknown>>
-): Record<string, unknown> => {
-  const secrets: Record<string, unknown> = { ...provided };
-  for (const [key, field] of Object.entries(schema.shape)) {
-    if (key in secrets) {
-      continue;
-    }
-    const fallback = field.safeParse(undefined);
-    if (fallback.success && fallback.data !== undefined) {
-      secrets[key] = fallback.data;
-      continue;
-    }
-    // A sampled scope would be scope checked, though nobody configured it; left out, the auth
-    // type requests its own default, as it would in Kibana.
-    if (key === 'scope' && fallback.success) {
-      continue;
-    }
-    const options = field instanceof z.ZodEnum ? field.options : [];
-    const placeholder = [...options, ...placeholdersFor(key)].find(
-      (value) => field.safeParse(value).success
-    );
-    if (placeholder !== undefined) {
-      secrets[key] = placeholder;
-    }
-  }
-  return schema.parse(secrets);
 };
 
 // Axios sends JSON bodies as strings; other bodies have no fields to record.
@@ -287,7 +211,7 @@ export const createContractContext = async ({
     throw new Error(`${connector.metadata.id} has no auth type ${authType}`);
   }
   const { id, schema } = getSchemaForAuthType(definition);
-  const authSecrets = toSecrets(schema, { ...secrets, authType: id });
+  const authSecrets = sampleAuthSecrets(schema, { ...secrets, authType: id });
 
   const streamed = new WeakSet<object>();
   const client = axios.create({

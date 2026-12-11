@@ -4066,10 +4066,16 @@ paths:
         - Rule preview API
   /api/detection_engine/signals/assignees:
     post:
-      description: |
+      description: >
         Assign users to detection alerts, and unassign them from alerts.
+
         > info
+
         > You cannot add and remove the same assignee in the same request.
+
+
+        Select the alerts with `ids` or with a `query`. Send exactly one of the
+        two.
       operationId: SetAlertAssignees
       requestBody:
         content:
@@ -4077,11 +4083,14 @@ paths:
             examples:
               add:
                 $ref: '#/components/examples/SetAlertAssigneesBodyAdd'
+              byQuery:
+                $ref: '#/components/examples/SetAlertAssigneesBodyQuery'
               remove:
                 $ref: '#/components/examples/SetAlertAssigneesBodyRemove'
             schema:
               $ref: '#/components/schemas/SetAlertAssigneesBody'
-        description: User profile IDs to add or remove on each listed alert document ID.
+        description: User profile IDs to add or remove on alerts. Select the alerts by
+          document ID or by query.
         required: true
       responses:
         '200':
@@ -5011,6 +5020,17 @@ components:
           remove: []
         ids:
           - 681c2a707335aa7df5f349b70013d87254746191712ecf0ced9b3e2d538503a6
+    SetAlertAssigneesBodyQuery:
+      value:
+        assignees:
+          add:
+            - u_MxY0jbrft7EcfC6iNZSUGeI_n6iYrSwZj5mWF5EqmSU_0
+          remove: []
+        query:
+          bool:
+            filter:
+              - match_phrase:
+                  kibana.alert.workflow_status: open
     SetAlertAssigneesBodyRemove:
       value:
         assignees:
@@ -10598,6 +10618,12 @@ components:
             - severity
         - $ref: '#/components/schemas/SavedQueryRuleCreateFields'
     SetAlertAssigneesBody:
+      description: Select the alerts either by explicit `ids` or by a `query`. A
+        request must contain exactly one of the two.
+      oneOf:
+        - $ref: '#/components/schemas/SetAlertAssigneesByIds'
+        - $ref: '#/components/schemas/SetAlertAssigneesByQuery'
+    SetAlertAssigneesByIds:
       type: object
       properties:
         assignees:
@@ -10608,6 +10634,29 @@ components:
       required:
         - assignees
         - ids
+    SetAlertAssigneesByQuery:
+      type: object
+      properties:
+        assignees:
+          $ref: '#/components/schemas/AlertAssignees'
+          description: Details about the assignees to assign and unassign. A request can
+            add or remove at most 100 assignees.
+        conflicts:
+          default: proceed
+          description: How to handle version conflicts. `abort` stops at the first
+            conflict. `proceed` counts the conflict and continues.
+          enum:
+            - abort
+            - proceed
+          type: string
+        query:
+          additionalProperties: true
+          description: An Elasticsearch query DSL object. Kibana assigns and unassigns the
+            users on all alerts that match it.
+          type: object
+      required:
+        - assignees
+        - query
     SetAlertsStatusByIds:
       discriminator:
         mapping:

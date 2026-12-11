@@ -8,7 +8,7 @@
  */
 
 import type { ZodObjectType } from '@kbn/zod';
-import type { Reference } from '@kbn/content-management-utils';
+import type { SavedObjectReference } from '@kbn/core/types';
 import type { MaybePromise } from '@kbn/utility-types';
 import type { StateComparators } from '@kbn/presentation-publishing';
 import type { DrilldownTransforms } from '../../common';
@@ -28,8 +28,8 @@ export type EmbeddableTransforms<
    */
   transformOut?: (
     storedState: StoredEmbeddableState,
-    panelReferences?: Reference[],
-    containerReferences?: Reference[],
+    panelReferences?: SavedObjectReference[],
+    containerReferences?: SavedObjectReference[],
     /**
      * @deprecated ID is passed as an argument for legacy reference names that require it
      * to fetch their old references. It should not be used for new reference names.
@@ -41,7 +41,7 @@ export type EmbeddableTransforms<
    */
   transformIn?: (state: EmbeddableState) => {
     state: StoredEmbeddableState;
-    references?: Reference[];
+    references?: SavedObjectReference[];
   };
 };
 
