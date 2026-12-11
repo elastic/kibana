@@ -683,15 +683,41 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
 };
 
 /**
- * Draws the investigation as a hypothesis tree in a push flyout. It opens as a new main flyout in
- * the conversation details flyout's history group, so the flyout menu offers Back to it, and as a
- * push flyout it leaves the chat beside it visible.
+ * Returns focus to the element that opened the flyout when it closes with focus stranded on
+ * `<body>`. With `ownFocus={false}`, the first outside click disables EUI's focus trap for good,
+ * and EUI only returns focus itself for push flyouts (elastic/eui#10448). Does nothing when the
+ * element is gone, for example when the whole flyout session closes.
+ */
+const useReturnFocusOnClose = (): void => {
+  const triggerRef = useRef<Element | null>(document.activeElement);
+  useEffect(
+    () => () => {
+      const trigger = triggerRef.current;
+      // Waits for whatever closes with the flyout, such as the Back button it holds, to unmount.
+      setTimeout(() => {
+        const { activeElement } = document;
+        const isStranded =
+          !activeElement || activeElement === document.body || !activeElement.isConnected;
+        if (isStranded && trigger instanceof HTMLElement && trigger.isConnected) {
+          trigger.focus();
+        }
+      });
+    },
+    []
+  );
+};
+
+/**
+ * Draws the investigation as a hypothesis tree in an overlay flyout. It opens as a new main flyout
+ * in the conversation details flyout's history group, so the flyout menu offers Back to it, and
+ * without a mask it leaves the page behind it readable and usable.
  */
 export const HypothesisTreeFlyout = ({
   input,
   onClose,
 }: HypothesisTreeFlyoutProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
+  useReturnFocusOnClose();
   const titleId = useGeneratedHtmlId({ prefix: 'investigationHypothesisTreeTitle' });
 
   return (
@@ -705,7 +731,12 @@ export const HypothesisTreeFlyout = ({
         session="start"
         historyKey={CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY}
         flyoutMenuProps={{ title: HYPOTHESIS_TREE_TITLE, hideTitle: true }}
-        type="push"
+        type="overlay"
+        // No mask, so the investigation and chat behind the tree stay readable and usable. Outside
+        // clicks must not close it: the tree shares a flyout session with the investigation, so
+        // closing it would close the investigation too.
+        ownFocus={false}
+        outsideClickCloses={false}
         size="m"
         resizable
       >

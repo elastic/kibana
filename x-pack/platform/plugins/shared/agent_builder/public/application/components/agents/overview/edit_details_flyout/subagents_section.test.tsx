@@ -37,6 +37,6 @@ describe('SubagentsSection (edit settings flyout)', () => {
     );
 
     expect(screen.getByTestId('subagentsSection')).toBeInTheDocument();
-    expect(screen.getByTestId('subagentsEnableCheckbox')).toBeInTheDocument();
+    expect(screen.getByTestId('subagentsEnableSwitch')).toBeInTheDocument();
   });
 });

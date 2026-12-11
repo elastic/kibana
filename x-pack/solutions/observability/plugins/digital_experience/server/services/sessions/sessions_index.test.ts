@@ -72,6 +72,7 @@ const fullDocument: SessionDocument = {
   exit_page: '/cart',
   journey: ['/', '/cart'],
   environment: 'production',
+  kibana_url: 'https://kibana.example.com',
   user: { key: 'ana@example.com' },
   user_agent: { browser: 'Chrome', browser_version: '130', os: 'macOS', device: 'desktop' },
   geo: { country_iso: 'ES', region: 'Madrid', city: 'Madrid' },
