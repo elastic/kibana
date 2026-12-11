@@ -31,6 +31,7 @@ import {
   apmRuleTypeAlertFieldMap,
   registerApmRuleTypes,
 } from './routes/alerts/register_apm_rule_types';
+import { registerApmRuleTemplates } from './routes/alerts/register_apm_rule_templates';
 import { getGlobalApmServerRouteRepository } from './routes/apm_routes/get_global_apm_server_route_repository';
 import type { APMRouteHandlerResources } from './routes/apm_routes/register_apm_server_routes';
 import { registerRoutes } from './routes/apm_routes/register_apm_server_routes';
@@ -208,6 +209,14 @@ export class APMPlugin implements Plugin<
         observability: plugins.observability,
         ruleDataClient,
         alertsLocator: plugins.share.url.locators.get(alertsLocatorID),
+      });
+    }
+
+    if (plugins.alertingVTwo) {
+      registerApmRuleTemplates({
+        alertingVTwo: plugins.alertingVTwo,
+        getApmIndices,
+        apmConfig: currentConfig,
       });
     }
 

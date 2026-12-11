@@ -26,6 +26,10 @@ import type { FeaturesPluginSetup, FeaturesPluginStart } from '@kbn/features-plu
 import type { HomeServerPluginSetup, HomeServerPluginStart } from '@kbn/home-plugin/server';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
 import type { AlertingServerSetup, AlertingServerStart } from '@kbn/alerting-plugin/server';
+import type {
+  AlertingServerSetup as AlertingV2ServerSetup,
+  AlertingServerStart as AlertingV2ServerStart,
+} from '@kbn/alerting-v2-plugin/server';
 import type { LicensingPluginSetup, LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type { MlPluginSetup, MlPluginStart } from '@kbn/ml-plugin/server';
 import type { ObservabilityPluginSetup } from '@kbn/observability-plugin/server';
@@ -88,6 +92,7 @@ export interface APMPluginSetupDependencies {
   agentBuilder?: AgentBuilderPluginSetup;
   actions?: ActionsPlugin['setup'];
   alerting?: AlertingServerSetup;
+  alertingVTwo?: AlertingV2ServerSetup;
   cloud?: CloudSetup;
   fleet?: FleetPluginSetup;
   home?: HomeServerPluginSetup;
@@ -119,6 +124,7 @@ export interface APMPluginStartDependencies {
   agentBuilder?: AgentBuilderPluginStart;
   actions?: ActionsPlugin['start'];
   alerting?: AlertingServerStart;
+  alertingVTwo?: AlertingV2ServerStart;
   cloud?: undefined;
   fleet?: FleetPluginStart;
   home?: HomeServerPluginStart;
