@@ -17,7 +17,7 @@ import {
   type InferenceConnector,
 } from '@kbn/inference-common';
 import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
-import type { ChatEvent } from '@kbn/agent-builder-common';
+import type { ChatEvent, ConverseInput } from '@kbn/agent-builder-common';
 import {
   AgentBuilderErrorCode,
   AgentExecutionMode,
@@ -1065,6 +1065,51 @@ describe('AgentExecutionService', () => {
       // Reported on the result whether or not the event was emitted, so a caller that never
       // reads the stream still learns the conversation.
       expect(conversationId).toBe(existing.id);
+    });
+  });
+
+  describe('executeAgent without input', () => {
+    const execute = (nextInput: ConverseInput) =>
+      service.executeAgent({
+        mode: AgentExecutionMode.conversation,
+        request: httpServerMock.createKibanaRequest(),
+        params: { agentId: 'agent-1', nextInput },
+        useTaskManager: false,
+      });
+
+    beforeEach(() => {
+      mockHandleAgentExecution.mockResolvedValue(of());
+      mockCollectAndWriteEvents.mockResolvedValue(undefined);
+    });
+
+    it.each<[string, ConverseInput]>([
+      ['an empty message', { message: '' }],
+      ['a whitespace-only message', { message: '   ' }],
+      ['no message, attachment or prompt response', {}],
+      ['only empty collections', { message: '', attachments: [], prompts: {} }],
+    ])('refuses %s as a bad request, before anything is written', async (_, nextInput) => {
+      const error = await execute(nextInput).catch((e) => e);
+
+      expect(isBadRequestError(error)).toBe(true);
+      expect(error.message).toBe(
+        'No input was provided: a message, attachments or prompt responses are required'
+      );
+      expect(attachmentsService.validateAttachmentInputs).not.toHaveBeenCalled();
+      expect(conversationClient.create).not.toHaveBeenCalled();
+      expect(conversationClient.appendEvents).not.toHaveBeenCalled();
+      expect(mockExecutionClient.create).not.toHaveBeenCalled();
+    });
+
+    it('accepts attachments without a message', async () => {
+      await execute({ message: '', attachments: [{ type: 'some_type', data: { foo: 'bar' } }] });
+
+      expect(mockExecutionClient.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('accepts prompt responses without a message', async () => {
+      await execute({ prompts: { 'prompt-1': { allow: true } } });
+
+      expect(mockExecutionClient.create).toHaveBeenCalledTimes(1);
     });
   });
 

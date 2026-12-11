@@ -18,6 +18,7 @@ import {
   setupAnswerAgentCallsInvalidTool,
   apiTest,
   API_AGENT_BUILDER,
+  COMMON_HEADERS,
   getConversation,
   postConverse,
   type ExecutionMode,
@@ -61,6 +62,35 @@ apiTest.describe(
       llmProxy.close();
       await deleteConnectorById(kbnClient, connectorId);
     });
+
+    apiTest(
+      'rejects a request without input with 400, before anything runs',
+      async ({ apiClient }) => {
+        const requestsBefore = llmProxy.interceptedRequests.length;
+
+        for (const path of ['converse', 'converse/async']) {
+          for (const body of [
+            { input: '' },
+            { input: '   ' },
+            { input: '', attachments: [] },
+            { prompts: {} },
+            {},
+          ]) {
+            const res = await apiClient.post(`${API_AGENT_BUILDER}/${path}`, {
+              headers: { ...COMMON_HEADERS, ...adminCredentials.apiKeyHeader },
+              body: { ...body, connector_id: connectorId },
+              responseType: 'json',
+            });
+            expect(res, `${path} ${JSON.stringify(body)}`).toHaveStatusCode(400);
+            expect(String((res.body as { message?: string }).message)).toContain(
+              'No input was provided'
+            );
+          }
+        }
+
+        expect(llmProxy.interceptedRequests).toHaveLength(requestsBefore);
+      }
+    );
 
     for (const mode of EXECUTION_MODES) {
       apiTest(
