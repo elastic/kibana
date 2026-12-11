@@ -15,6 +15,8 @@ import { ToolingLog } from '@kbn/tooling-log';
 
 import { generateNoticeFromSource } from './generate_notice_from_source';
 
+const makeNoticeComment = (body: string) => `/* ${'@' + 'notice'}\n * ${body}\n */\n`;
+
 describe('generateNoticeFromSource', () => {
   let directory: string;
   const log = new ToolingLog();
@@ -27,7 +29,7 @@ describe('generateNoticeFromSource', () => {
     await rm(directory, { recursive: true, force: true });
   });
 
-  it('collects @notice comments from source files and skips shared_built_assets at any depth', async () => {
+  it('collects notice comments from source files and skips shared_built_assets at any depth', async () => {
     const sourceDir = join(directory, 'src/platform/packages/private/kbn-ui-shared-deps-src/src');
     const nestedAssetsDir = join(
       directory,
@@ -42,14 +44,14 @@ describe('generateNoticeFromSource', () => {
     ]);
 
     await Promise.all([
-      writeFile(join(sourceDir, 'polyfills.js'), '/* @notice\n * Real source notice\n */\n'),
+      writeFile(join(sourceDir, 'polyfills.js'), makeNoticeComment('Real source notice')),
       writeFile(
         join(nestedAssetsDir, 'kbn-ui-shared-deps-src.js'),
-        '/* @notice\n * Nested generated bundle notice\n */\n'
+        makeNoticeComment('Nested generated bundle notice')
       ),
       writeFile(
         join(rootAssetsDir, 'bundle.js'),
-        '/* @notice\n * Root generated bundle notice\n */\n'
+        makeNoticeComment('Root generated bundle notice')
       ),
     ]);
 
