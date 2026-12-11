@@ -55,8 +55,8 @@ const indicesSettingsProps = {
   availability: schema.maybe(
     schema.oneOf([schema.literal('base'), schema.literal('one_extra_copy')])
   ),
-  prewarm: schema.boolean(),
-  pinned: schema.boolean(),
+  prewarm: schema.maybe(schema.boolean()),
+  pinned: schema.maybe(schema.boolean()),
 };
 
 const dataStreamsSettingsProps = {
