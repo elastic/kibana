@@ -250,6 +250,16 @@ export const SHOW_FIRST_LABEL = i18n.translate('xpack.evals.leaderboard.showFirs
   defaultMessage: 'Show first',
 });
 
+export const SHOW_FIRST_NONE = i18n.translate('xpack.evals.leaderboard.showFirstNone', {
+  defaultMessage: 'alphabetical order',
+});
+
+export const getShowFirstSummary = (datasets: string) =>
+  i18n.translate('xpack.evals.leaderboard.showFirstSummary', {
+    defaultMessage: 'Show first: {datasets}',
+    values: { datasets },
+  });
+
 export const SHOW_FIRST_PLACEHOLDER = i18n.translate(
   'xpack.evals.leaderboard.showFirstPlaceholder',
   { defaultMessage: 'Datasets to pin to the top, in order' }
