@@ -49,6 +49,18 @@ const ASK_SEEDS = [
   'which alerts fired yesterday for the search service?',
   'how do I convert this KQL filter to ES|QL?',
   'what does the anomaly score in ML jobs represent?',
+  'is the billing service healthy right now?',
+  'how many errors did the notification service log in the last 24 hours?',
+  'what is the current CPU usage on the ingest nodes?',
+  'did the webhook delivery alert fire this week?',
+  'what is the memory usage of the catalog service today?',
+  'are the image resizer pods all running?',
+  'what was the throughput of the ledger service yesterday?',
+  'is the session store replicating normally?',
+  'how long do queries to the geo-lookup service usually take?',
+  'were any deploys rolled out to the profile service today?',
+  'what is the cache hit ratio on the CDN this week?',
+  'why do we keep traces for only 7 days?',
 ] as const;
 
 const INVESTIGATE_SEEDS = [
@@ -87,6 +99,18 @@ const INVESTIGATE_SEEDS = [
   'help me find out why the deploy caused a latency regression',
   'can you investigate this incident and post the findings in this thread?',
   'there is a sudden drop in logs from the edge cluster, dig into it',
+  'the billing service looks unhealthy, find out what is wrong',
+  'the notification service started logging thousands of errors, look into it',
+  'why is CPU pinned at 100% on the ingest nodes?',
+  'the webhook delivery alert keeps firing, dig into it',
+  'memory on the catalog service keeps climbing, investigate',
+  'image resizer pods are crash looping, find out why',
+  'what made throughput fall on the ledger service this afternoon?',
+  'session store replication is lagging behind, figure out why',
+  'geo-lookup queries got much slower today, why?',
+  'the profile service broke right after the deploy this morning, investigate',
+  'the CDN cache hit ratio collapsed this morning, look into what happened',
+  'why are traces older than an hour missing from the feature flag service?',
 ] as const;
 
 export const INTENT_SEEDS: readonly IntentSeed[] = [
