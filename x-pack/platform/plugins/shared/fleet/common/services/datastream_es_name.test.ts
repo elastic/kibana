@@ -8,6 +8,7 @@
 import {
   getCustomPipelineNameForDatastream,
   getRegistryDataStreamAssetBaseName,
+  removeAssetNameSuffix,
 } from './datastream_es_name';
 
 describe('getCustomPipelineNameForDatastream', () => {
@@ -49,5 +50,29 @@ describe('getRegistryDataStreamAssetBaseName', () => {
     };
     const name = getRegistryDataStreamAssetBaseName(dataStream);
     expect(name).toStrictEqual('.logs-nginx.access');
+  });
+});
+
+describe('removeAssetNameSuffix', () => {
+  it('removes one trailing .otel', () => {
+    expect(removeAssetNameSuffix('nginx.access.otel')).toBe('nginx.access');
+    expect(removeAssetNameSuffix('nginx.access.otel.otel')).toBe('nginx.access.otel');
+  });
+
+  it('leaves names without the suffix unchanged', () => {
+    expect(removeAssetNameSuffix('nginx.access')).toBe('nginx.access');
+    expect(removeAssetNameSuffix('nginx.otel.access')).toBe('nginx.otel.access');
+    expect(removeAssetNameSuffix('otel')).toBe('otel');
+  });
+
+  it('round-trips with getRegistryDataStreamAssetBaseName', () => {
+    const dataStream = { type: 'logs', dataset: 'nginx.access' };
+    const suffixed = getRegistryDataStreamAssetBaseName(dataStream, true);
+    expect(removeAssetNameSuffix(suffixed.slice('logs-'.length))).toBe('nginx.access');
+  });
+
+  it('supports other format suffixes', () => {
+    expect(removeAssetNameSuffix('nginx.access.prometheus', 'prometheus')).toBe('nginx.access');
+    expect(removeAssetNameSuffix('nginx.access.otel', 'prometheus')).toBe('nginx.access.otel');
   });
 });
