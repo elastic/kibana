@@ -111,6 +111,16 @@ export const getOnboardingWorkflowNotInstalledMessage = () =>
     defaultMessage: 'The onboarding workflow is not installed',
   });
 
+export const getAutoSetupWorkflowNotInstalledMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.autoSetupWorkflowNotInstalled', {
+    defaultMessage: 'The auto-setup workflow is not installed',
+  });
+
+export const getAutoSetupUnusableSuggestionsMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.autoSetupUnusableSuggestions', {
+    defaultMessage: 'The agent returned unusable suggestions',
+  });
+
 export const getElasticsearchUrlUnresolvedMessage = () =>
   i18n.translate('xpack.nightshiftInvestigations.routes.elasticsearchUrlUnresolved', {
     defaultMessage: 'The Elasticsearch URL could not be resolved',

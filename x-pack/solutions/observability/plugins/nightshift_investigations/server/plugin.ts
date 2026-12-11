@@ -139,6 +139,7 @@ import {
   NIGHTSHIFT_AUTOMATION_SO_TYPE,
 } from './saved_objects';
 import { createOnboardingClient } from './onboarding/onboarding_client';
+import { createAutoSetupClient } from './auto_setup/auto_setup_client';
 import { createLocalElasticsearchConnectorLifecycleListener } from './onboarding/local_elasticsearch_connector';
 import {
   createListSandboxConnectors,
@@ -353,6 +354,10 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         esHosts: this.esHosts,
       }),
       logger: this.logger.get('onboarding'),
+    });
+
+    const autoSetupClient = createAutoSetupClient({
+      getDeps: () => ({ workflowsManagement: this.workflowsManagement, spaces: this.spaces }),
     });
 
     const listSandboxConnectors = createListSandboxConnectors({
@@ -813,6 +818,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           customContextClient,
           investigationQuotaClient,
           onboardingClient,
+          autoSetupClient,
           getWikiPageStore: (request: KibanaRequest) => {
             if (!this.elasticsearch) {
               throw new Error(

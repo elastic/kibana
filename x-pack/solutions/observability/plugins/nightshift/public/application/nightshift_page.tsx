@@ -36,6 +36,7 @@ import {
 } from '../data/service_accounts/use_investigator_service_account';
 import { useDeveloperMode } from '../hooks/use_developer_mode';
 import { useIsMobile, usePageSectionPaddingSize } from '../hooks/use_is_mobile';
+import { useHasExistingSetup } from '../data/auto_setup/use_auto_setup';
 import { useKibana } from '../hooks/use_kibana';
 import {
   DETECTION_TAB_IDS,
@@ -102,6 +103,12 @@ const CustomContextFlyout = dynamic(() =>
   import('../components/global_flyouts/custom_context/custom_context_flyout').then(
     ({ CustomContextFlyout: Flyout }) => ({ default: Flyout })
   )
+);
+
+const AutoSetupFlyout = dynamic(() =>
+  import('../pages/auto_setup/auto_setup_flyout').then(({ AutoSetupFlyout: Flyout }) => ({
+    default: Flyout,
+  }))
 );
 
 const StartInvestigationPanel = dynamic(() =>
@@ -287,6 +294,12 @@ export function NightshiftPage(): React.ReactElement | null {
   useEffect(() => {
     setIsStartInvestigationOpen(false);
   }, [pathname]);
+  const [isAutoSetupOpen, setIsAutoSetupOpen] = useState(false);
+  const openAutoSetup = useCallback(() => setIsAutoSetupOpen(true), []);
+  const closeAutoSetup = useCallback(() => setIsAutoSetupOpen(false), []);
+  const canAutoSetup =
+    canManage && canUseAutomations && nightshiftInvestigations?.investigationsClient != null;
+  const hasExistingSetup = useHasExistingSetup({ enabled: canAutoSetup });
   const isLandingContent = !canUseAutomationsPage && !isOnboarding && !onboarding.isLoading;
   // Starting an investigation only needs the investigations client, so the action and its modal
   // don't depend on what the landing list renders.
@@ -501,6 +514,8 @@ export function NightshiftPage(): React.ReactElement | null {
             onDetectionsClick={!hidesHeaderActions ? navigateToDetections : undefined}
             detectionsHref={!hidesHeaderActions ? detectionsHref : undefined}
             onStartInvestigationClick={canStartInvestigation ? toggleStartInvestigation : undefined}
+            onAutoSetupClick={canAutoSetup ? openAutoSetup : undefined}
+            isAutoSetupReview={hasExistingSetup}
             back={
               canUseAutomationsPage
                 ? {
@@ -550,6 +565,7 @@ export function NightshiftPage(): React.ReactElement | null {
           </EuiPageTemplate.Section>
         </>
       )}
+      {canAutoSetup && isAutoSetupOpen && <AutoSetupFlyout onClose={closeAutoSetup} />}
       {canStartInvestigation && isStartInvestigationOpen && (
         <StartInvestigationPanel onClose={closeStartInvestigation} />
       )}
