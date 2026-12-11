@@ -440,8 +440,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
               this.proposals
                 ? createRecorderProposals({
                     proposals: this.proposals,
-                    getSpaceId: (request) =>
-                      request.spaceId,
+                    getSpaceId: (request) => request.spaceId,
                   })
                 : undefined,
             // The final pass reads the investigation's own workspace (read-only), through the
@@ -841,8 +840,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           },
           isMemoryEnabled: () => this.memoryEnabled,
           getInvestigatorServiceAccountService: this.getInvestigatorServiceAccountService,
-          getSpaceId: (request: KibanaRequest) =>
-            request.spaceId,
+          getSpaceId: (request: KibanaRequest) => request.spaceId,
           getMemoryPageStore: (request: KibanaRequest) => {
             if (!this.elasticsearch) {
               throw new Error(
@@ -1222,8 +1220,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     if (!elasticsearch) {
       throw new Error('core services are not available — plugin start() has not been called');
     }
-    const resolvedSpaceId =
-      spaceId ?? request.spaceId;
+    const resolvedSpaceId = spaceId ?? request.spaceId;
     return {
       esClient: elasticsearch.client.asScoped(request).asCurrentUser,
       getRulesClient: alertingVTwo

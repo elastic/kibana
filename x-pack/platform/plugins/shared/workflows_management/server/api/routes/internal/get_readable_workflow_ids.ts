@@ -28,13 +28,9 @@ export function registerGetReadableWorkflowIdsRoute({ router, api }: RouteDepend
       },
       withAvailabilityCheck(async (_context, request, response) => {
         try {
-          const workflowIds = await api.getReadableWorkflowIds(
-            request.spaceId,
-            request,
-            {
-              includeManaged: canReadManagedWorkflowExecutions(request),
-            }
-          );
+          const workflowIds = await api.getReadableWorkflowIds(request.spaceId, request, {
+            includeManaged: canReadManagedWorkflowExecutions(request),
+          });
           return response.ok({ body: { workflowIds } });
         } catch (error) {
           return handleRouteError(response, error);

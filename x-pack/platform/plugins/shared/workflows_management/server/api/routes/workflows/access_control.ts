@@ -59,11 +59,7 @@ export const registerWorkflowAccessControlRoutes = ({
           return response.forbidden();
         }
         // `getWorkflow` only exposes the owner and entries to callers who can manage the workflow.
-        const workflow = await api.getWorkflow(
-          request.params.id,
-          request.spaceId,
-          request
-        );
+        const workflow = await api.getWorkflow(request.params.id, request.spaceId, request);
         if (!workflow) {
           return response.notFound({ body: { message: 'Workflow not found' } });
         }
