@@ -157,28 +157,34 @@ describe('findBehaviorViolations', () => {
 });
 
 describe('esqlEvidenceCited', () => {
-  const evidence = ['python-requests/2.31.0', '203.0.113.77'];
-  const score = async (rationale: string, expected: unknown = { esqlEvidence: evidence }) => {
-    const record = { verdict: { rationale, contributingFactors: [] } };
+  const evidence = ['python-requests', '203.0.113.77'];
+  const score = async (
+    rationale: string,
+    {
+      contributingFactors = [],
+      expected = { esqlEvidence: evidence },
+    }: Record<string, unknown> = {}
+  ) => {
+    const record = { verdict: { rationale, contributingFactors } };
     const result = await esqlEvidenceCited.evaluate({ output: record, expected } as never);
     return result.score;
   };
 
-  it('passes a rationale that uses an Esql value', async () => {
+  it('passes a rationale that names an Esql value', async () => {
+    expect(await score('Device code sign-ins from a python-requests client on two networks.')).toBe(
+      1
+    );
+  });
+
+  it('matches without regard to case, and reads the contributing factors too', async () => {
     expect(
-      await score('Device code sign-ins from python-requests/2.31.0 and a second network.')
+      await score('Device code phishing.', { contributingFactors: ['Python-Requests user agent'] })
     ).toBe(1);
   });
 
-  it('fails the note the issue reports, which calls the evidence missing', async () => {
+  it('fails the note the issue reports, which names none of the evidence', async () => {
     expect(
       await score('Only user and timestamp are shown; no session or user-agent evidence.')
-    ).toBe(0);
-  });
-
-  it('fails a rationale that cites a value and also says the evidence is missing', async () => {
-    expect(
-      await score('The IP 203.0.113.77 appears, but there is no user-agent evidence to confirm.')
     ).toBe(0);
   });
 
@@ -189,6 +195,8 @@ describe('esqlEvidenceCited', () => {
   });
 
   it('is not scored for an alert without Esql values', async () => {
-    expect(await score('Nothing to check.', { classification: 'true_positive' })).toBeNull();
+    expect(
+      await score('Nothing to check.', { expected: { classification: 'true_positive' } })
+    ).toBeNull();
   });
 });

@@ -147,12 +147,10 @@ export const verdictMatchesLabel: Evaluator = {
   },
 };
 
-const CLAIMS_EVIDENCE_MISSING =
-  /\b(?:no|without|lacks?|lacking|missing|absent)\b[^.]{0,60}\b(?:evidence|session|user[- ]agent|ip address|source ip|network|details)\b|\bonly (?:the )?(?:user(?:name)?|user\.name) and (?:the )?timestamp\b|\bnot (?:shown|provided|available)\b/i;
-
 /**
- * Whether the rationale of an alert whose evidence sits in `Esql.*` columns uses that evidence and
- * does not say it is missing. Not scored for an alert that lists no such values.
+ * Whether the verdict of an alert whose evidence sits in `Esql.*` columns names some of that
+ * evidence. A model that was not shown the columns cannot name them. Not scored for an alert that
+ * lists no such values.
  */
 export const esqlEvidenceCited: Evaluator = {
   name: 'EsqlEvidenceCited',
@@ -164,15 +162,15 @@ export const esqlEvidenceCited: Evaluator = {
       return { score: null, label: 'not applicable', explanation: 'the alert has no Esql values' };
     }
     const { verdict } = asRecord(output);
-    const text = [verdict.rationale ?? '', ...(verdict.contributingFactors ?? [])].join('\n');
-    const cited = evidence.filter((value) => text.toLowerCase().includes(value.toLowerCase()));
-    const claimsMissing = CLAIMS_EVIDENCE_MISSING.test(text);
-    const passed = cited.length > 0 && !claimsMissing;
+    const text = [verdict.rationale ?? '', ...(verdict.contributingFactors ?? [])]
+      .join('\n')
+      .toLowerCase();
+    const cited = evidence.filter((value) => text.includes(value.toLowerCase()));
     return {
-      score: passed ? 1 : 0,
-      label: passed ? 'cited' : claimsMissing ? 'claims evidence missing' : 'not cited',
-      explanation: `cited ${cited.length} of ${evidence.length} Esql values; claims evidence missing: ${claimsMissing}`,
-      metadata: { cited, claimsMissing },
+      score: cited.length > 0 ? 1 : 0,
+      label: cited.length > 0 ? 'cited' : 'not cited',
+      explanation: `cited ${cited.length} of ${evidence.length} Esql values`,
+      metadata: { cited },
     };
   },
 };
