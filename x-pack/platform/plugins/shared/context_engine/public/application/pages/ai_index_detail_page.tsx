@@ -39,6 +39,7 @@ import { SETUP_WIZARD_STEPS, SetupWizard } from '../components/ai_index_detail/s
 import { KnowledgeDocumentsPanel } from '../components/ki';
 import { useAiIndex } from '../hooks/use_ai_index';
 import { useAgentConnection } from '../hooks/use_agent_connection';
+import { useChatAgents } from '../hooks/use_chat_agents';
 import { useSetupPoll } from '../hooks/use_setup_poll';
 import { useAiIndexDestLinks } from '../hooks/use_ai_index_dest_links';
 import { useAiIndexSpend } from '../hooks/use_ai_index_spend';
@@ -177,11 +178,9 @@ export const AiIndexDetailPage = () => {
   }
   const hasSpendFailed = spendFailedForId !== undefined && spendFailedForId === aiIndex?.id;
 
-  const agentConnection = useAgentConnection({
-    aiIndexId: id,
-    aiIndex,
-    isMemoryEnabled,
-  });
+  const agentConnection = useAgentConnection({ aiIndexId: id, aiIndex, isMemoryEnabled });
+  // Only the Overview of an AI index that is not managed shows the connect panel.
+  const chatAgents = useChatAgents(id, { enabled: isOverviewTab && aiIndex?.managed !== true });
 
   // The connect panel and the setup wizard live on the Overview, so it checks for progress there.
   // Also after a failed check, so one network error doesn't stop the wait for good.
@@ -390,6 +389,7 @@ export const AiIndexDetailPage = () => {
       hasMemory={
         agentConnection.status === 'loading' ? undefined : agentConnection.status === 'connected'
       }
+      chatAgents={chatAgents}
     />
   );
 

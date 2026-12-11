@@ -74,6 +74,7 @@ tags:
   - prod
   - group-platform
   - shared
+  - actions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
   - scout-tests

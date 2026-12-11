@@ -95,9 +95,7 @@ describe('useCommentToEsql', () => {
         notifications: { toasts: { addDanger: jest.fn() } } as unknown as NotificationsStart,
         isEnabled: true,
         onSubmit,
-        previewPendingRef,
-        publishQuery: jest.fn(),
-        dismissAllReviews,
+        host: { previewPendingRef, publishQuery: jest.fn(), dismissAllReviews },
       })
     );
     dismissReviewRef.current = () => rendered.result.current.dismissReview();
