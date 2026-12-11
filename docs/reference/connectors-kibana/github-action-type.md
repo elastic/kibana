@@ -36,7 +36,9 @@ Authentication
 Authentication
 :   GitHub connectors support the following authentication types:
 
-    - **OAuth 2.0 Authorization Code**. Uses a GitHub OAuth App. {{kib}} fills the authorization URL, token URL, and scope (`repo`, plus `read:project` in 9.7 and later). Enter **Client ID** and **Client secret**. Refer to [OAuth credentials](#github-oauth-credentials).
+    - **OAuth 2.0 Authorization Code**. Uses a GitHub OAuth App. {{kib}} fills the authorization URL, token URL, and scope (`repo`). Enter **Client ID** and **Client secret**. Refer to [OAuth credentials](#github-oauth-credentials).
+
+      {applies_to}`stack: ga 9.7+` {{kib}} also requests the `read:project` scope.
     - **Personal Access Token (PAT)**. A GitHub personal access token. Refer to [Get API credentials](#github-api-credentials). Enter it in **Token**.
 
 :::
@@ -243,7 +245,7 @@ The GitHub connector exposes the following actions:
 :   Get one GitHub Project of an organization or a user by its number. Requires read access to projects.
 
 `listProjectItems` {applies_to}`serverless:` {applies_to}`stack: ga 9.7+`
-:   List the issues, pull requests, and draft issues in a GitHub Project. To return the values of project fields such as **Status** or **Iteration**, pass their IDs from `listProjectFields` in `fieldIds`. Otherwise, only the title is returned. Each item also has a summary of its issue, pull request, or draft issue: number, title, state, URL, repository, author, assignees, labels, milestone, and dates. Bodies are not returned; use `getIssue` or `pullRequestRead` for them. Use `query` to filter the items with the [project filter syntax](https://docs.github.com/issues/planning-and-tracking-with-projects/customizing-views-in-your-project/filtering-projects), for example `status:Done`. Paginates the same way as `listProjects`. Requires read access to projects.
+:   List the issues, pull requests, and draft issues in a GitHub Project. To return the values of project fields such as **Status** or **Iteration**, pass their IDs from `listProjectFields` in `fieldIds`. Otherwise, only the title is returned. Each item also has a summary of its issue, pull request, or draft issue: number, title, state, URL, repository, author, assignees, labels, milestone, and dates. Bodies aren't returned. Use `getIssue` or `pullRequestRead` to read them. Use `query` to filter the items with the [project filter syntax](https://docs.github.com/issues/planning-and-tracking-with-projects/customizing-views-in-your-project/filtering-projects), for example `status:Done`. Paginates the same way as `listProjects`. Requires read access to projects.
 
 `listProjectFields` {applies_to}`serverless:` {applies_to}`stack: ga 9.7+`
 :   List the fields of a GitHub Project with their IDs, names, and data types. Single select fields include their options, and iteration fields include their iterations. Paginates the same way as `listProjects`. Requires read access to projects.
@@ -321,7 +323,7 @@ To use the GitHub connector with a personal access token:
    - Under **Permissions**, grant the access levels the connector requires:
      - **Read-only actions** (search, list, get): grant read access to **Contents**, **Issues**, **Pull requests**, and **Metadata**.
      - **Write actions** (createIssue, addIssueComment, updateIssue, createPullRequest, updatePullRequest, mergePullRequest, addLabels, addAssignee, requestReviewers, createBranch, createOrUpdateFile, triggerWorkflow): grant **read and write** access to **Contents**, **Issues**, and **Pull requests**. For `triggerWorkflow`, also grant **read and write** access to **Actions**.
-     - **Project actions** (listProjects, getProject, listProjectItems, listProjectFields): for projects owned by an organization, grant read access to **Projects** under **Organization permissions**, and set the token's resource owner to that organization. For projects owned by a user, use a classic token: GitHub does not support fine-grained tokens on those endpoints. Without access, GitHub returns `403` or `404` for projects that exist.
+     - **Project actions** (listProjects, getProject, listProjectItems, listProjectFields): for projects owned by an organization, grant read access to **Projects** under **Organization permissions**, and set the token's **Resource owner** to that organization. For projects owned by a user, use a classic token with the `read:project` scope instead, because GitHub doesn't support fine-grained tokens for them. Without access, GitHub returns `403` or `404` for projects that exist.
      - **Metadata** read access is always required.
 5. Select **Generate token**.
 6. Copy the token and store it securely.
@@ -346,7 +348,7 @@ To use the GitHub connector with a personal access token:
    ::::
 
 ::::{note}
-Classic personal access tokens also work. When using a classic token, select the `repo` scope for full repository access, or `public_repo` for public repositories only. For the project actions, also select the `read:project` scope. Without it, GitHub returns `403` or `404` for projects that exist.
+Classic personal access tokens also work. When using a classic token, select the `repo` scope for full repository access, or `public_repo` for public repositories only. For the project actions, also select the `read:project` scope.
 ::::
 
 ## Get OAuth credentials [github-oauth-credentials]
