@@ -14,8 +14,7 @@ import {
   generateTestRunId,
 } from '@kbn/scout-reporting';
 import { SCOUT_SERVERS_ROOT } from '@kbn/scout-info';
-import type { ScoutPlaywrightOptions, ScoutTestOptions } from '../types';
-import { VALID_CONFIG_MARKER } from '../types';
+import { ScoutPlaywrightOptions, ScoutTestOptions, VALID_CONFIG_MARKER } from '../types';
 import { CLOUD_LOGIN_RETRY_BUDGET_MS } from '../../common/constants';
 import { getBrowserEnvWithoutProxy } from '../utils/browser_env';
 
@@ -27,9 +26,6 @@ const DEFAULT_CI_RETRIES = 1;
  * limit does not use up the time of the test or hook that triggered it.
  */
 const CLOUD_TEST_TIMEOUT_MS = 60_000 + CLOUD_LOGIN_RETRY_BUDGET_MS;
-
-/** Kept below the 60 s test body, so a stalled navigation fails as one instead of as a test timeout. */
-const CLOUD_NAVIGATION_TIMEOUT_MS = 45_000;
 
 const isBuildkiteStepRetry = (): boolean => {
   const retryCount = Number.parseInt(process.env.BUILDKITE_RETRY_COUNT ?? '', 10);
@@ -75,34 +71,12 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
     {
       name: 'ech',
       timeout: CLOUD_TEST_TIMEOUT_MS,
-      testIgnore: [
-        // TODO: remove when AI suggestions are supported on ECH or when the new tagging system is in place
-        '**/ai_suggestions_*.spec.ts',
-        // TODO: remove when we find a way to run "no data" tests without being affected by others
-        '**/no_data_*.spec.ts',
-      ],
-      use: {
-        ...devices['Desktop Chrome'],
-        configName: 'cloud_ech',
-        // Each test gets a fresh browser context, so every navigation is a cold, remote
-        // Kibana bootstrap; the 20 s global cap is calibrated for a local stack.
-        navigationTimeout: CLOUD_NAVIGATION_TIMEOUT_MS,
-      },
+      use: { ...devices['Desktop Chrome'], configName: 'cloud_ech' },
     },
     {
       name: 'mki',
       timeout: CLOUD_TEST_TIMEOUT_MS,
-      testIgnore: [
-        // TODO: remove when we find a way to run "no data" tests without being affected by others
-        '**/no_data_*.spec.ts',
-      ],
-      use: {
-        ...devices['Desktop Chrome'],
-        configName: 'cloud_mki',
-        // Each test gets a fresh browser context, so every navigation is a cold, remote
-        // Kibana bootstrap; the 20 s global cap is calibrated for a local stack.
-        navigationTimeout: CLOUD_NAVIGATION_TIMEOUT_MS,
-      },
+      use: { ...devices['Desktop Chrome'], configName: 'cloud_mki' },
     },
   ];
 

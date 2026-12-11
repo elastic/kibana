@@ -77,7 +77,6 @@ export class SamlSessionManager {
   private readonly cloudUsersFilePath: string;
   private readonly cloudSessionCache?: CloudSessionCache;
   private readonly cloudLoginRetryBudgetMs?: number;
-  private readonly serverless?: SamlSessionManagerServerlessOptions;
   private readonly customSamlRealm?: CustomSamlRealmOptions;
 
   constructor(options: SamlSessionManagerOptions) {
