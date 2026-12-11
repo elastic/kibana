@@ -18,6 +18,7 @@ import {
   EuiSpacer,
   EuiText,
   EuiTitle,
+  EuiToolTip,
   useGeneratedHtmlId,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
@@ -44,6 +45,26 @@ export interface ExamplesTarget {
 
 const ALL_DATASETS = '';
 const ALL_EVALUATORS = '';
+const TEXT_COLUMN_MAX_WIDTH = 220;
+const NO_WRAP = { whiteSpace: 'nowrap' } as const;
+
+/** Long ids and names, cut to one line with the full text in a tooltip. */
+const TruncatedText: React.FC<{ text: string }> = ({ text }) => (
+  <EuiToolTip content={text} anchorProps={{ css: { maxWidth: TEXT_COLUMN_MAX_WIDTH } }}>
+    <span
+      tabIndex={0}
+      css={{
+        ...NO_WRAP,
+        display: 'block',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        maxWidth: TEXT_COLUMN_MAX_WIDTH,
+      }}
+    >
+      {text}
+    </span>
+  </EuiToolTip>
+);
 
 const suiteEvaluators = (evaluators: LeaderboardEvaluator[], suiteId: string) =>
   evaluators
@@ -129,7 +150,7 @@ export const ModelExamplesFlyout: React.FC<{
             field: 'datasetName',
             name: i18n.EXAMPLES_DATASET_LABEL,
             sortable: true,
-            truncateText: true,
+            render: (datasetName: string) => <TruncatedText text={datasetName} />,
           },
         ]
       : []),
@@ -137,21 +158,24 @@ export const ModelExamplesFlyout: React.FC<{
       field: 'exampleId',
       name: i18n.EXAMPLES_COLUMN_EXAMPLE,
       sortable: true,
-      truncateText: true,
+      render: (exampleId: string) => <TruncatedText text={exampleId} />,
     },
     ...shownEvaluators.map((evaluator): EuiBasicTableColumn<LeaderboardExample> => ({
       name: evaluator.evaluatorName,
       align: 'right',
       sortable: (example) => getScore(example, evaluator.evaluatorName) ?? -Infinity,
-      render: (example: LeaderboardExample) =>
-        formatValue(getEvaluatorFormat(evaluator), getScore(example, evaluator.evaluatorName)),
+      render: (example: LeaderboardExample) => (
+        <span css={NO_WRAP}>
+          {formatValue(getEvaluatorFormat(evaluator), getScore(example, evaluator.evaluatorName))}
+        </span>
+      ),
     })),
     {
       name: i18n.EXAMPLES_COLUMN_RUNS,
       align: 'right',
       sortable: ({ failedRuns, runs }) => failedRuns / runs,
       render: ({ runs, failedRuns }: LeaderboardExample) => (
-        <div css={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+        <div css={{ ...NO_WRAP, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
           <div>{i18n.getExamplesRuns(runs - failedRuns, runs)}</div>
           {failedRuns > 0 && (
             <EuiText size="xs" color="danger">
@@ -164,7 +188,11 @@ export const ModelExamplesFlyout: React.FC<{
     {
       name: '',
       align: 'right',
-      render: (example: LeaderboardExample) => <ExampleLink example={example} />,
+      render: (example: LeaderboardExample) => (
+        <span css={NO_WRAP}>
+          <ExampleLink example={example} />
+        </span>
+      ),
     },
   ];
 
@@ -259,18 +287,21 @@ export const ModelExamplesFlyout: React.FC<{
                 <EuiSpacer size="s" />
               </>
             )}
-            <EuiInMemoryTable
-              tableCaption={i18n.getExamplesFlyoutTitle(target.modelId)}
-              items={examples}
-              itemId={({ datasetId: dataset, exampleId }) => `${dataset}|${exampleId}`}
-              columns={columns}
-              tableLayout="auto"
-              loading={isFetching}
-              noItemsMessage={isFetching ? undefined : i18n.EXAMPLES_EMPTY}
-              pagination={{ pageSizeOptions: [25, 50, 100], initialPageSize: 25 }}
-              sorting
-              data-test-subj="evalsLeaderboardExamplesTable"
-            />
+            <div css={{ overflowX: 'auto' }}>
+              <EuiInMemoryTable
+                tableCaption={i18n.getExamplesFlyoutTitle(target.modelId)}
+                items={examples}
+                itemId={({ datasetId: dataset, exampleId }) => `${dataset}|${exampleId}`}
+                columns={columns}
+                tableLayout="auto"
+                responsiveBreakpoint={false}
+                loading={isFetching}
+                noItemsMessage={isFetching ? undefined : i18n.EXAMPLES_EMPTY}
+                pagination={{ pageSizeOptions: [25, 50, 100], initialPageSize: 25 }}
+                sorting
+                data-test-subj="evalsLeaderboardExamplesTable"
+              />
+            </div>
           </>
         )}
       </EuiFlyoutBody>
