@@ -17,6 +17,5 @@ export {
 export {
   sloEsqlExecution,
   sloEsqlExecutionEncryption,
-  SO_SLO_ESQL_EXECUTION_TYPE,
   getEsqlExecutionId,
 } from './slo_esql_execution';

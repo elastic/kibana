@@ -21,11 +21,11 @@ import {
 import type { EsqlExecutionRepository } from './esql_execution_repository';
 import type { EsqlSLODefinition } from './is_esql_slo';
 
-export const ESQL_ROLLUP_CHUNK_BUCKETS = 120;
-export const ESQL_ROLLUP_MAX_CHUNKS_PER_RUN = 5;
+const ESQL_ROLLUP_CHUNK_BUCKETS = 120;
+const ESQL_ROLLUP_MAX_CHUNKS_PER_RUN = 5;
 const ESQL_QUERY_TIMEOUT_MS = 30_000;
 
-export interface EsqlRollupWindow {
+interface EsqlRollupWindow {
   bucketMs: number;
   holdbackMs: number;
   from: number;
@@ -33,7 +33,7 @@ export interface EsqlRollupWindow {
   persistTo: number;
 }
 
-export interface EsqlRollupDoc {
+interface EsqlRollupDoc {
   '@timestamp': string;
   slo: {
     numerator: number;
@@ -43,7 +43,7 @@ export interface EsqlRollupDoc {
   };
 }
 
-export interface EsqlRollupResult {
+interface EsqlRollupResult {
   chunks: number;
   queries: number;
   docs: number;
@@ -64,13 +64,10 @@ export const computeEsqlRollupWindow = (
   const queryTo = floorTo(now.getTime() - slo.settings.syncDelay.asSeconds() * 1000, bucketMs);
   const persistTo = queryTo - holdbackMs;
 
-  if (checkpoint) {
-    return { bucketMs, holdbackMs, from: Date.parse(checkpoint), queryTo, persistTo };
-  }
-
-  const from = slo.settings.preventInitialBackfill
+  const backfillFrom = slo.settings.preventInitialBackfill
     ? persistTo - bucketMs
     : floorTo(now.getTime() - slo.timeWindow.duration.asSeconds() * 1000, bucketMs);
+  const from = checkpoint ? Date.parse(checkpoint) : backfillFrom;
 
   return { bucketMs, holdbackMs, from, queryTo, persistTo };
 };

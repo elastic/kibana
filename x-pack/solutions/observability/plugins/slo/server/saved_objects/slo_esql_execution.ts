@@ -16,9 +16,9 @@ export const getEsqlExecutionId = (sloId: string, revision: number): string =>
 
 export const ESQL_EXECUTION_LAST_ERROR_MAX_LENGTH = 10000;
 
-export const ESQL_EXECUTION_ATTRIBUTES_TO_ENCRYPT = ['apiKey'] as const;
+const ESQL_EXECUTION_ATTRIBUTES_TO_ENCRYPT = ['apiKey'] as const;
 // the key is bound to the SLO revision it was granted for and to its own id, none of which change
-export const ESQL_EXECUTION_ATTRIBUTES_INCLUDED_IN_AAD = ['sloId', 'revision', 'apiKeyId'] as const;
+const ESQL_EXECUTION_ATTRIBUTES_INCLUDED_IN_AAD = ['sloId', 'revision', 'apiKeyId'] as const;
 
 const sloEsqlExecutionAttributesSchema = {
   sloId: schema.string({ maxLength: 255 }),

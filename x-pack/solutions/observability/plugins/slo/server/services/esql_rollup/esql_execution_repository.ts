@@ -30,7 +30,7 @@ export interface EsqlApiKey {
   apiKey: string;
 }
 
-export interface EsqlExecutionAttributes {
+interface EsqlExecutionAttributes {
   sloId: string;
   revision: number;
   spaceId: string;
@@ -45,15 +45,15 @@ export interface EsqlExecutionAttributes {
 /** The execution document as read without decryption: the API key is stripped. */
 export type EsqlExecution = Omit<EsqlExecutionAttributes, 'apiKey'>;
 
-// encrypted and AAD attributes: a partial update changing them makes the document undecryptable
-type EsqlExecutionAttributesNotPartiallyUpdatable = 'sloId' | 'revision' | 'apiKeyId' | 'apiKey';
-
-/** Progress attributes written by the rollup task; `lastError: null` clears a previous error. */
+/**
+ * Progress attributes written by the rollup task; `lastError: null` clears a previous error.
+ * The encrypted and AAD attributes are excluded: a partial update changing them makes the document undecryptable.
+ */
 export type EsqlExecutionProgress = Partial<
-  Omit<EsqlExecutionAttributes, EsqlExecutionAttributesNotPartiallyUpdatable | 'spaceId'>
+  Pick<EsqlExecutionAttributes, 'checkpoint' | 'lastAttemptAt' | 'lastSuccessAt' | 'lastError'>
 >;
 
-export interface EsqlExecutionKey {
+interface EsqlExecutionKey {
   sloId: string;
   revision: number;
 }

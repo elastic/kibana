@@ -5,10 +5,9 @@
  * 2.0.
  */
 
-import type { CoreSetup, CoreStart, Logger, LoggerFactory, SavedObject } from '@kbn/core/server';
+import type { CoreSetup, CoreStart, Logger, LoggerFactory } from '@kbn/core/server';
 import { SavedObjectsClient } from '@kbn/core/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
-import { ALL_VALUE, sloDefinitionSchema } from '@kbn/slo-schema';
 import type {
   ConcreteTaskInstance,
   TaskManagerSetupContract,
@@ -16,7 +15,7 @@ import type {
 import { TaskCost, TaskPriority } from '@kbn/task-manager-plugin/server';
 import type { RunResult } from '@kbn/task-manager-plugin/server/task';
 import { getDeleteTaskRunResult } from '@kbn/task-manager-plugin/server/task';
-import { countBy, merge } from 'lodash';
+import { countBy } from 'lodash';
 import pMap from 'p-map';
 import type { StoredSLODefinition } from '../../../domain/models';
 import { SO_SLO_TYPE, getEsqlExecutionId } from '../../../saved_objects';
@@ -33,6 +32,7 @@ import {
 import type { EsqlSLODefinition } from '../../esql_rollup/is_esql_slo';
 import { isEsqlSLO } from '../../esql_rollup/is_esql_slo';
 import { runEsqlRollup } from '../../esql_rollup/run_esql_rollup';
+import { toSLODefinition } from '../../slo_definition_repository';
 import { checkTaskLicense } from '../utils/check_task_license';
 
 export const TYPE = 'slo:esql-rollup-task';
@@ -283,8 +283,8 @@ export class EsqlRollupTask {
     try {
       for await (const response of finder.find()) {
         for (const so of response.saved_objects) {
-          const slo = this.toEsqlSLO(so);
-          if (slo) {
+          const slo = toSLODefinition(so, this.logger);
+          if (slo && isEsqlSLO(slo)) {
             slos.push(slo);
           }
         }
@@ -293,27 +293,5 @@ export class EsqlRollupTask {
       await finder.close();
     }
     return slos;
-  }
-
-  private toEsqlSLO(so: SavedObject<StoredSLODefinition>): EsqlSLODefinition | undefined {
-    const stored = so.attributes;
-    const result = sloDefinitionSchema.safeParse({
-      ...stored,
-      groupBy: stored.groupBy ?? ALL_VALUE,
-      version: stored.version ?? 1,
-      settings: merge(
-        { preventInitialBackfill: false, syncDelay: '1m', frequency: '1m' },
-        stored.settings
-      ),
-      createdBy: stored.createdBy ?? so.created_by,
-      updatedBy: stored.updatedBy ?? so.updated_by,
-      artifacts: { dashboards: [] },
-    });
-
-    if (!result.success || !isEsqlSLO(result.data)) {
-      this.logger.debug(`Skipping invalid stored ES|QL SLO [${stored.id}]`);
-      return undefined;
-    }
-    return result.data;
   }
 }

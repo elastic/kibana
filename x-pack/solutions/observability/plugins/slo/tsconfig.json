@@ -18,6 +18,7 @@
     "@kbn/core",
     "@kbn/esql",
     "@kbn/esql-utils",
+    "@kbn/esql-language",
     "@kbn/rule-data-utils",
     "@kbn/triggers-actions-ui-plugin",
     "@kbn/observability-plugin",

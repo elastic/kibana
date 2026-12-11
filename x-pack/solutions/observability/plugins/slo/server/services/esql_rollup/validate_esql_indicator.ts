@@ -7,19 +7,10 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { errors } from '@elastic/elasticsearch';
+import { isNumericType } from '@kbn/esql-language';
 import { IllegalArgumentError } from '../../errors';
 import { buildEsqlRollupQuery } from './build_esql_rollup_query';
 import type { EsqlSLODefinition } from './is_esql_slo';
-
-const NUMERIC_COLUMN_TYPES = new Set([
-  'integer',
-  'long',
-  'unsigned_long',
-  'double',
-  'counter_integer',
-  'counter_long',
-  'counter_double',
-]);
 
 const VALUE_COLUMNS = ['slo.numerator', 'slo.denominator'];
 
@@ -44,7 +35,7 @@ export const validateEsqlIndicator = async (
 
   for (const name of VALUE_COLUMNS) {
     const column = columns.find((col) => col.name === name);
-    if (!column || !NUMERIC_COLUMN_TYPES.has(column.type)) {
+    if (!column || !isNumericType(column.type)) {
       throw new IllegalArgumentError(
         `Invalid ES|QL indicator: [${name}] must be numeric, got [${column?.type ?? 'missing'}]`
       );

@@ -16,32 +16,33 @@ import { Controller, useFormContext } from 'react-hook-form';
 import type { CreateSLOForm } from '../../../types';
 import { OptionalText } from '../../common/optional_text';
 
-type AggregationField = 'indicator.params.good' | 'indicator.params.total';
+interface TextFieldProps {
+  name: 'indicator.params.good' | 'indicator.params.total' | 'indicator.params.timestampField';
+  label: string;
+  helpText: string;
+  placeholder: string;
+  dataTestSubj: string;
+}
 
 export function EsqlCustomIndicatorTypeForm() {
   const { control } = useFormContext<CreateSLOForm<ESQLCustomIndicator>>();
 
-  const renderAggregationField = (
-    name: AggregationField,
-    label: string,
-    placeholder: string,
-    dataTestSubj: string
-  ) => (
+  const renderTextField = ({
+    name,
+    label,
+    helpText,
+    placeholder,
+    dataTestSubj,
+  }: TextFieldProps) => (
     <EuiFlexItem>
       <Controller
         name={name}
         control={control}
         rules={{ required: true }}
-        render={({ field: { ref, value, ...field }, fieldState }) => (
-          <EuiFormRow
-            fullWidth
-            label={label}
-            helpText={AGGREGATION_HELP_TEXT}
-            isInvalid={fieldState.invalid}
-          >
+        render={({ field: { ref, ...field }, fieldState }) => (
+          <EuiFormRow fullWidth label={label} helpText={helpText} isInvalid={fieldState.invalid}>
             <EuiFieldText
               {...field}
-              value={value}
               fullWidth
               required
               isInvalid={fieldState.invalid}
@@ -99,43 +100,27 @@ export function EsqlCustomIndicatorTypeForm() {
         />
       </EuiFlexItem>
 
-      {renderAggregationField(
-        'indicator.params.good',
-        GOOD_LABEL,
-        'COUNT(*) WHERE http.response.status_code < 500',
-        'esqlCustomIndicatorFormGoodInput'
-      )}
-      {renderAggregationField(
-        'indicator.params.total',
-        TOTAL_LABEL,
-        'COUNT(*)',
-        'esqlCustomIndicatorFormTotalInput'
-      )}
-
-      <EuiFlexItem>
-        <Controller
-          name="indicator.params.timestampField"
-          control={control}
-          rules={{ required: true }}
-          render={({ field: { ref, ...field }, fieldState }) => (
-            <EuiFormRow
-              fullWidth
-              label={TIMESTAMP_LABEL}
-              helpText={TIMESTAMP_HELP_TEXT}
-              isInvalid={fieldState.invalid}
-            >
-              <EuiFieldText
-                {...field}
-                fullWidth
-                required
-                isInvalid={fieldState.invalid}
-                placeholder="@timestamp"
-                data-test-subj="esqlCustomIndicatorFormTimestampFieldInput"
-              />
-            </EuiFormRow>
-          )}
-        />
-      </EuiFlexItem>
+      {renderTextField({
+        name: 'indicator.params.good',
+        label: GOOD_LABEL,
+        helpText: AGGREGATION_HELP_TEXT,
+        placeholder: 'COUNT(*) WHERE http.response.status_code < 500',
+        dataTestSubj: 'esqlCustomIndicatorFormGoodInput',
+      })}
+      {renderTextField({
+        name: 'indicator.params.total',
+        label: TOTAL_LABEL,
+        helpText: AGGREGATION_HELP_TEXT,
+        placeholder: 'COUNT(*)',
+        dataTestSubj: 'esqlCustomIndicatorFormTotalInput',
+      })}
+      {renderTextField({
+        name: 'indicator.params.timestampField',
+        label: TIMESTAMP_LABEL,
+        helpText: TIMESTAMP_HELP_TEXT,
+        placeholder: '@timestamp',
+        dataTestSubj: 'esqlCustomIndicatorFormTimestampFieldInput',
+      })}
 
       <EuiFlexItem>
         <Controller
