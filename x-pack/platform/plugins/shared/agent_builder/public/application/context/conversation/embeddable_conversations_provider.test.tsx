@@ -29,16 +29,21 @@ const mockUseEffectiveSpaceDefaultAgent = jest.fn();
 jest.mock('../../hooks/use_space_default_agent', () => ({
   useEffectiveSpaceDefaultAgent: () => mockUseEffectiveSpaceDefaultAgent(),
 }));
+const mockUseConversationActions = jest.fn();
 jest.mock('./use_conversation_actions', () => ({
-  useConversationActions: () => ({
-    invalidateConversation: jest.fn(),
-    onExecutionStarted: jest.fn(),
-    onExecutionTerminated: jest.fn(),
-    refetchConversation: jest.fn(),
-    deleteConversation: jest.fn(),
-    renameConversation: jest.fn(),
-  }),
+  useConversationActions: (...args: unknown[]) => mockUseConversationActions(...args),
 }));
+const stubConversationActions = () => ({
+  invalidateConversation: jest.fn(),
+  onExecutionStarted: jest.fn(),
+  onExecutionTerminated: jest.fn(),
+  refetchConversation: jest.fn(),
+  deleteConversation: jest.fn(),
+  renameConversation: jest.fn(),
+});
+beforeEach(() => {
+  mockUseConversationActions.mockImplementation(stubConversationActions);
+});
 jest.mock('../streaming/streaming_context', () => ({
   StreamingProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
@@ -118,7 +123,7 @@ const renderEmbeddableProvider = ({
 
   const services = {
     agentService: { list: jest.fn().mockResolvedValue([]) },
-    conversationsService: { get: getConversation },
+    conversationsService: { get: getConversation, delete: jest.fn().mockResolvedValue({}) },
     eventsService: {},
     startDependencies: {},
   } as unknown as AgentBuilderInternalService;
@@ -148,6 +153,13 @@ const renderEmbeddableProvider = ({
     resetChatConfig: () => {
       act(() => {
         callbacks?.resetChatConfig();
+      });
+    },
+    addAttachment: (
+      attachment: Parameters<EmbeddableConversationCallbacks['addAttachment']>[0]
+    ) => {
+      act(() => {
+        callbacks?.addAttachment(attachment);
       });
     },
     updateProps: (props: EmbeddableConversationProps) => {
@@ -290,6 +302,50 @@ describe('EmbeddableConversationsProvider initial message', () => {
 
     expect(await screen.findByText(`initialMessage:${INITIAL_MESSAGE}`)).toBeInTheDocument();
     expect(screen.getByText('conversationId:none')).toBeInTheDocument();
+  });
+});
+
+describe('EmbeddableConversationsProvider conversation deletion', () => {
+  const AttachmentsSpy = () => {
+    const { conversationId, attachments, conversationActions } = useConversationContext();
+    return (
+      <>
+        <div>{`conversationId:${conversationId ?? 'none'}`}</div>
+        <div>{`attachments:${(attachments ?? []).map(({ id }) => id).join('|') || 'none'}`}</div>
+        <button
+          type="button"
+          onClick={() => conversationId && conversationActions.deleteConversation(conversationId)}
+        >
+          delete-chat
+        </button>
+      </>
+    );
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    localStorage.clear();
+    mockUseEffectiveSpaceDefaultAgent.mockReturnValue({
+      effectiveDefaultAgentId: null,
+      isRestricted: false,
+      isReady: true,
+    });
+    mockUseConversationActions.mockImplementation(
+      jest.requireActual('./use_conversation_actions').useConversationActions
+    );
+  });
+
+  it('should start the new empty chat without the attachments of the deleted conversation', async () => {
+    seedPersistedConversation(TAG_A, 'conversation-a');
+    const { addAttachment } = renderEmbeddableProvider({ children: <AttachmentsSpy /> });
+    expect(await screen.findByText('conversationId:conversation-a')).toBeInTheDocument();
+    addAttachment({ id: 'migration-1', type: 'security.siem_migration.rule_migration_items' });
+    expect(screen.getByText('attachments:migration-1')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('delete-chat'));
+
+    expect(await screen.findByText('conversationId:none')).toBeInTheDocument();
+    expect(screen.getByText('attachments:none')).toBeInTheDocument();
   });
 });
 
