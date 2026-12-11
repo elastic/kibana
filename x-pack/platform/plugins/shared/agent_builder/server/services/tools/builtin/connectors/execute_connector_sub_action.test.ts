@@ -362,6 +362,93 @@ describe('createExecuteConnectorSubActionTool', () => {
     ).toContain('is not available as an agent tool');
   });
 
+  describe('spec version pinning', () => {
+    const pinnedActions = (...names: Array<{ name: string; isTool: boolean }>) =>
+      names.map(({ name, isTool }) => ({
+        name,
+        isTool,
+        scope: 'read' as const,
+        inputSchema: {},
+      }));
+
+    beforeEach(() => {
+      mockGet.mockResolvedValue({
+        id: 'conn-123',
+        actionTypeId: '.catalog-only',
+        specVersion: '1.0',
+      });
+      setSpecSummary('.catalog-only', [{ name: 'listThings', isTool: true }]);
+      mockExecute.mockResolvedValue({ status: 'ok', data: {} });
+    });
+
+    const run = async (subAction: string) => {
+      const tool = createExecuteConnectorSubActionTool({ getActions, getInference });
+      const result = await tool.handler(
+        { connectorId: 'conn-123', subAction, params: {} },
+        mockContext
+      );
+      return (result as ToolHandlerStandardReturn).results[0];
+    };
+
+    it('allows an action that exists in the pinned version only', async () => {
+      mockGetConnectorSpec.mockResolvedValue({
+        actions: pinnedActions({ name: 'listThingsV1', isTool: true }),
+      });
+
+      const result = await run('listThingsV1');
+
+      expect(mockGetConnectorSpec).toHaveBeenCalledWith({
+        id: '.catalog-only',
+        specVersion: '1.0',
+      });
+      expect(result.type).toBe(ToolResultType.other);
+      expect(mockExecute).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects an action that is absent from the pinned version', async () => {
+      mockGetConnectorSpec.mockResolvedValue({
+        actions: pinnedActions({ name: 'listThingsV1', isTool: true }),
+      });
+
+      const result = await run('listThings');
+
+      expect(result.type).toBe(ToolResultType.error);
+      expect((result as ErrorResult).data.message).toContain('is not available as an agent tool');
+      expect(mockExecute).not.toHaveBeenCalled();
+    });
+
+    it('rejects an isTool: false action of the pinned version', async () => {
+      mockGetConnectorSpec.mockResolvedValue({
+        actions: pinnedActions({ name: 'workflowOnly', isTool: false }),
+      });
+
+      const result = await run('workflowOnly');
+
+      expect(result.type).toBe(ToolResultType.error);
+      expect(mockExecute).not.toHaveBeenCalled();
+    });
+
+    it('returns an error result when the pinned version cannot be resolved', async () => {
+      mockGetConnectorSpec.mockRejectedValue(new Error('Unknown spec_version'));
+
+      const result = await run('listThings');
+
+      expect(result.type).toBe(ToolResultType.error);
+      expect((result as ErrorResult).data.message).toContain("spec version '1.0'");
+      expect((result as ErrorResult).data.message).toContain('Unknown spec_version');
+      expect(mockExecute).not.toHaveBeenCalled();
+    });
+
+    it('stays on the default summary for an unpinned connector', async () => {
+      mockGet.mockResolvedValue({ id: 'conn-123', actionTypeId: '.catalog-only' });
+
+      const result = await run('listThings');
+
+      expect(mockGetConnectorSpec).not.toHaveBeenCalled();
+      expect(result.type).toBe(ToolResultType.other);
+    });
+  });
+
   it('returns error when no connector spec is found for the type', async () => {
     mockGet.mockResolvedValue({ id: 'conn-123', actionTypeId: '.unknown' });
     mockListTypes.mockReturnValue([{ id: '.stack' }]);

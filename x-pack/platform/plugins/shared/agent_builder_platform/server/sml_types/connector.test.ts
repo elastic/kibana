@@ -444,6 +444,31 @@ describe('connectorSmlType', () => {
       });
     });
 
+    it('copies the pinned specVersion onto spec_version', async () => {
+      mockSavedObjectsClient.get.mockResolvedValue({
+        id: 'conn-1',
+        type: 'action',
+        attributes: { name: 'My Catalog', actionTypeId: '.catalog-only', specVersion: '1.0' },
+        references: [],
+      });
+
+      const result = await connectorSmlType.toAttachment!(
+        { references: [{ uri: 'connector://conn-1', relation: 'derived_from' }] } as never,
+        createAttachmentContext() as never
+      );
+
+      expect(result).toEqual({
+        type: AttachmentType.connector,
+        origin: 'conn-1',
+        data: {
+          connector_id: 'conn-1',
+          connector_name: 'My Catalog',
+          connector_type: '.catalog-only',
+          spec_version: '1.0',
+        },
+      });
+    });
+
     it('returns undefined and logs warning when connector is not found', async () => {
       mockSavedObjectsClient.get.mockRejectedValue(new Error('Not found'));
 

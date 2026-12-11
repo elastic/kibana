@@ -174,6 +174,7 @@ export const createConnectorSmlType = (deps: ConnectorSmlTypeDeps): SmlTypeDefin
           name?: string;
           actionTypeId?: string;
           config?: Record<string, unknown>;
+          specVersion?: string;
         };
         const connectorName = attrs.name ?? originId;
         const connectorType = attrs.actionTypeId ?? '';
@@ -186,6 +187,7 @@ export const createConnectorSmlType = (deps: ConnectorSmlTypeDeps): SmlTypeDefin
           ...(isSpecificActionsSelection(attachmentSelectedActions)
             ? { selected_actions: attachmentSelectedActions }
             : {}),
+          ...(attrs.specVersion ? { spec_version: attrs.specVersion } : {}),
         };
 
         return {

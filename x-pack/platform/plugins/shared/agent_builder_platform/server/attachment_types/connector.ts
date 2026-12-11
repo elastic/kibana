@@ -50,7 +50,7 @@ export const createConnectorAttachmentType = ({
   const createSpecProvider = (actionsStart: ActionsPluginStart, request: KibanaRequest) =>
     createConnectorSpecProvider({
       actionsStart,
-      // Created only if the actions-backed provider asks for detail; the package path never does.
+      // Created only when a detail lookup is needed.
       actionsClient: {
         getConnectorSpec: async (options) =>
           (await actionsStart.getActionsClientWithRequest(request)).getConnectorSpec(options),
@@ -68,6 +68,7 @@ export const createConnectorAttachmentType = ({
         name?: string;
         actionTypeId: string;
         config?: Record<string, unknown>;
+        specVersion?: string;
       }>('action', origin);
       const selectedActions = attributes.config?.selectedActions as SelectedActions;
       return {
@@ -77,6 +78,7 @@ export const createConnectorAttachmentType = ({
         ...(isSpecificActionsSelection(selectedActions)
           ? { selected_actions: selectedActions }
           : {}),
+        ...(attributes.specVersion ? { spec_version: attributes.specVersion } : {}),
       };
     },
 
@@ -94,13 +96,14 @@ export const createConnectorAttachmentType = ({
         connector_name: connectorName,
         connector_type: connectorType,
         selected_actions: selectedActions,
+        spec_version: specVersion,
       } = attachment.data;
 
       return {
         getRepresentation: async () => {
           // Looked up here, not in format(), which tool selection calls for every attachment each turn.
           const specProvider = createSpecProvider(await getActionsStart(), request);
-          const spec = await specProvider.getSpecDetail(connectorType);
+          const spec = await specProvider.getSpecDetail(connectorType, { specVersion });
           const subActionEntries = spec
             ? filterSpecActionsBySelection(spec.actions, selectedActions)
             : [];

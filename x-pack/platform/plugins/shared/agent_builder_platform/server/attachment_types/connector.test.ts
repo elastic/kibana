@@ -126,6 +126,21 @@ describe('connector attachment type', () => {
       expect(result).toEqual({ valid: true, data: validData });
     });
 
+    it('accepts a pinned spec_version', () => {
+      const data = { ...validData, spec_version: '1.0' };
+      expect(connectorType.validate(data, formatContext)).toEqual({ valid: true, data });
+    });
+
+    it('rejects a spec_version that is not a bounded string', () => {
+      expect(connectorType.validate({ ...validData, spec_version: 1 }, formatContext)).toEqual({
+        valid: false,
+        error: expect.any(String),
+      });
+      expect(
+        connectorType.validate({ ...validData, spec_version: '1'.repeat(65) }, formatContext)
+      ).toEqual({ valid: false, error: expect.any(String) });
+    });
+
     it('rejects data missing connector_id', () => {
       const { connector_id: _, ...data } = validData;
       const result = connectorType.validate(data, formatContext);
@@ -167,6 +182,27 @@ describe('connector attachment type', () => {
       await formatted.getRepresentation!();
 
       expect(getActionsClientWithRequestMock).not.toHaveBeenCalled();
+    });
+
+    it('reads the pinned spec version when the attachment carries one', async () => {
+      givenSpec({
+        id: '.catalog-only',
+        displayName: 'Catalog only',
+        description: 'Not in the in-tree package',
+        actions: [{ name: 'listThingsV1', isTool: true, description: 'List things (1.0)' }],
+      });
+
+      const formatted = (await connectorType.format(
+        createAttachment({ ...validData, connector_type: '.catalog-only', spec_version: '1.0' }),
+        formatContext
+      )) as AgentFormattedAttachment;
+      const representation = (await formatted.getRepresentation!()) as { value: string };
+
+      expect(mockGetConnectorSpec).toHaveBeenCalledWith({
+        id: '.catalog-only',
+        specVersion: '1.0',
+      });
+      expect(representation.value).toContain('listThingsV1: List things (1.0)');
     });
 
     it('reads a connector type that only exists in the actions plugin', async () => {
@@ -550,6 +586,26 @@ describe('connector attachment type', () => {
 
       expect(soClient.get).toHaveBeenCalledWith('action', 'connector-123');
       expect(result).toEqual(validData);
+    });
+  });
+
+  describe('resolve with a pinned spec version', () => {
+    it('copies the connector specVersion onto spec_version', async () => {
+      soClient.get.mockResolvedValue({
+        id: 'connector-123',
+        type: 'action',
+        attributes: {
+          name: 'My Github Connector',
+          actionTypeId: '.github',
+          config: {},
+          specVersion: '1.0',
+        },
+        references: [],
+      });
+
+      const result = await connectorType.resolve!('connector-123', formatContext as never);
+
+      expect(result).toEqual({ ...validData, spec_version: '1.0' });
     });
   });
 

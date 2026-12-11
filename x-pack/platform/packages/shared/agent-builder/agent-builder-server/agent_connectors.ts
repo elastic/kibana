@@ -28,6 +28,7 @@ interface MinimalActionsClient {
     name: string;
     actionTypeId: string;
     config?: Record<string, unknown>;
+    specVersion?: string;
   }>;
 }
 
@@ -100,7 +101,9 @@ export const getAgentConnectorDetail = async (
   if (allowedIds !== undefined && !allowedIds.includes(connectorId)) return null;
 
   const connector = await actionsClient.get({ id: connectorId });
-  const spec = await specProvider.getSpecDetail(connector.actionTypeId);
+  const spec = await specProvider.getSpecDetail(connector.actionTypeId, {
+    specVersion: connector.specVersion,
+  });
   if (!spec) return null;
 
   const selectedActions = connector.config?.selectedActions as SelectedActions;

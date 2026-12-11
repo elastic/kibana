@@ -6,7 +6,11 @@
  */
 
 import type { Connector } from '@kbn/actions-plugin/server';
-import type { ConnectorSpecSummaryProvider } from '@kbn/agent-builder-server';
+import type {
+  ConnectorSpecDetailInfo,
+  ConnectorSpecInfo,
+  ConnectorSpecProvider,
+} from '@kbn/agent-builder-server';
 import { filterSpecActionsBySelection } from '@kbn/agent-builder-server';
 import type { SelectedActions } from '@kbn/connector-specs';
 import type { ConnectorItem, ConnectorSubAction, OAuthStatus } from '../../common/http_api/tools';
@@ -32,11 +36,9 @@ export const getSSEResponseHeaders = (): Record<string, string> => ({
 });
 
 export const getConnectorSubActions = (
-  specProvider: ConnectorSpecSummaryProvider,
-  actionTypeId: string,
+  spec: Pick<ConnectorSpecInfo, 'actions'> | undefined,
   selectedActions?: SelectedActions
 ): ConnectorSubAction[] => {
-  const spec = specProvider.getSpec(actionTypeId);
   if (!spec) return [];
 
   return filterSpecActionsBySelection(spec.actions, selectedActions).map(
@@ -44,14 +46,28 @@ export const getConnectorSubActions = (
   );
 };
 
+/**
+ * Reads the spec for a connector type. A connector pinned to a spec version resolves that
+ * version's detail; otherwise the default summary is used.
+ */
+export const resolveConnectorSpec = async (
+  specProvider: ConnectorSpecProvider,
+  actionTypeId: string,
+  specVersion?: string
+): Promise<ConnectorSpecInfo | ConnectorSpecDetailInfo | undefined> =>
+  specVersion
+    ? specProvider.getSpecDetail(actionTypeId, { specVersion })
+    : specProvider.getSpec(actionTypeId);
+
 export const toConnectorItem = (
   connector: Connector,
   options: {
-    specProvider: ConnectorSpecSummaryProvider;
+    spec?: ConnectorSpecInfo | ConnectorSpecDetailInfo;
     oauthStatus?: OAuthStatus;
   }
 ): ConnectorItem => {
   const selectedActions = connector.config?.selectedActions as SelectedActions;
+  const { spec } = options;
   return {
     id: connector.id,
     name: connector.name,
@@ -64,10 +80,13 @@ export const toConnectorItem = (
     config: connector.config,
     authMode: connector.authMode,
     oauthStatus: options.oauthStatus,
-    subActions: getConnectorSubActions(
-      options.specProvider,
-      connector.actionTypeId,
-      selectedActions
-    ),
+    subActions: getConnectorSubActions(spec, selectedActions),
+    ...(spec
+      ? {
+          isEarsExperimental: spec.isEarsExperimental,
+          typeDisplayName: spec.displayName,
+          ...(spec.icon !== undefined ? { icon: spec.icon } : {}),
+        }
+      : {}),
   };
 };

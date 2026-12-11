@@ -205,6 +205,12 @@ export interface ConnectorItem {
   oauthStatus?: OAuthStatus;
   /** Sub-actions derived from the connector spec (isTool: true actions) */
   subActions: ConnectorSubAction[];
+  /** Whether EARS auth on this connector type requires experimental EARS. */
+  isEarsExperimental?: boolean;
+  /** Icon identifier or relative internal URL from the connector spec. */
+  icon?: string;
+  /** Human-readable connector type display name from the connector spec. */
+  typeDisplayName?: string;
 }
 
 export const OAUTH_STATUS = {
