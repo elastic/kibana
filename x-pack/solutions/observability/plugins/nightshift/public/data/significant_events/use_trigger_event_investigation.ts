@@ -45,6 +45,15 @@ const MISSING_EPISODE_ERROR_MESSAGE = i18n.translate(
 
 type InvestigatedEvent = Pick<SignificantEventResponse, 'event_id' | 'episode_id'>;
 
+interface TriggerRequest extends InvestigatedEvent {
+  /**
+   * The event's investigation when it has finished. The server continues it instead of opening a
+   * new one when it is still open, and a continued run is never reported in progress, so the
+   * homepage cannot tell when it finishes and does not mark it as new.
+   */
+  finishedInvestigationId?: string;
+}
+
 /**
  * Starts an investigation of the event's alert, the same way the alerts UI does: an `alert` subject
  * keyed by the event's episode id, so an automation, Discovery and this action follow each other up.
@@ -63,7 +72,7 @@ export const useTriggerEventInvestigation = ({
   const investigationsClient = nightshiftInvestigations?.investigationsClient;
   const queryClient = useQueryClient();
 
-  const mutation = useMutation<{ investigation_id: string }, Error, InvestigatedEvent>({
+  const mutation = useMutation<{ investigation_id: string }, Error, TriggerRequest>({
     mutationFn: async ({ episode_id: episodeId }) => {
       if (!episodeId) {
         throw new Error(MISSING_EPISODE_ERROR_MESSAGE);
@@ -77,10 +86,12 @@ export const useTriggerEventInvestigation = ({
         signal: null,
       });
     },
-    onSuccess: ({ investigation_id: investigationId }, event) => {
+    onSuccess: ({ investigation_id: investigationId }, { finishedInvestigationId, ...event }) => {
       // The events list polls for a minute after a start, until the new investigation is listed.
       markInvestigationStarted(queryClient);
-      markInvestigationRequested(http.basePath.get(), investigationId);
+      if (investigationId !== finishedInvestigationId) {
+        markInvestigationRequested(http.basePath.get(), investigationId);
+      }
       toasts.addSuccess({
         title: TRIGGER_SUCCESS_TOAST_TITLE,
         text: TRIGGER_SUCCESS_TOAST_TEXT,
@@ -99,7 +110,7 @@ export const useTriggerEventInvestigation = ({
   });
 
   return {
-    triggerInvestigation: (event: InvestigatedEvent) => mutation.mutate(event),
+    triggerInvestigation: (request: TriggerRequest) => mutation.mutate(request),
     triggeringEventId: mutation.isLoading ? mutation.variables?.event_id : undefined,
   };
 };

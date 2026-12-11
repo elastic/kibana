@@ -626,6 +626,32 @@ describe('EventFlyout', () => {
     expect(window.localStorage.getItem(getRequestedInvestigationsStorageKey(''))).toBeNull();
   });
 
+  it.each([
+    ['does not mark a start that continues the finished investigation', 'conv-1', null],
+    ['marks a start that opens a new investigation', 'conv-new', 'conv-new'],
+  ])('%s as new on the homepage', async (_, startedId, markedId) => {
+    window.localStorage.clear();
+    mockCanManage = true;
+    mockSubjectInvestigation.mockReturnValue({
+      id: 'conv-1',
+      in_progress: false,
+      updated_at: new Date().toISOString(),
+    });
+    mockInvestigationsFetch.mockResolvedValue({ investigation_id: startedId });
+    renderFlyout();
+
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutActionsButton'));
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutRunInvestigationButton'));
+
+    // The start has been handled once its toast shows.
+    await waitFor(() => expect(mockAddSuccess).toHaveBeenCalled());
+    expect(
+      JSON.parse(window.localStorage.getItem(getRequestedInvestigationsStorageKey('')) ?? '[]').map(
+        ({ id }: { id: string }) => id
+      )
+    ).toEqual(markedId ? [markedId] : []);
+  });
+
   it('renders an unavailable investigation as a non-interactive card', () => {
     mockUseInvestigation.mockReturnValue({
       status: 'unavailable',

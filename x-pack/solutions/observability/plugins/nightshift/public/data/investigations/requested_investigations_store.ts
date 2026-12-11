@@ -138,8 +138,9 @@ export const markRequestedInvestigationsRunning = (basePath: string, ids: string
 
 /**
  * Finished, and finished after the request: either the list showed it running since, or it
- * changed after the request (it finished while the homepage was not polling). A follow-up of an
- * already finished investigation is neither until its new run is recorded.
+ * changed after the request (it finished while the homepage was not polling). A start that
+ * continues an already finished investigation is not recorded at all: its run is never reported in
+ * progress and bumps `updated_at` when it starts, so it would look finished right away.
  */
 export const hasFinishedSinceRequest = (
   { in_progress: inProgress, updated_at: updatedAt }: InvestigationSummary,

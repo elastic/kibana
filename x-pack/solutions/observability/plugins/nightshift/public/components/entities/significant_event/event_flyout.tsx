@@ -329,7 +329,14 @@ export function EventFlyout({
           startBaselineRef.current = subjectInvestigation
             ? { id: subjectInvestigation.id, updated_at: subjectInvestigation.updated_at }
             : undefined;
-          triggerInvestigation({ event_id: event.event_id, episode_id: event.episode_id });
+          triggerInvestigation({
+            event_id: event.event_id,
+            episode_id: event.episode_id,
+            finishedInvestigationId:
+              subjectInvestigation && !subjectInvestigation.in_progress
+                ? subjectInvestigation.id
+                : undefined,
+          });
         },
         // Until the list is read, a start cannot tell a new investigation from a continued one.
         disabled:
