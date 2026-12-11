@@ -9,6 +9,11 @@
 
 import type { Subscription } from 'rxjs';
 import { BehaviorSubject, Subject } from 'rxjs';
+import type {
+  OptionsListSearchTechnique,
+  OptionsListSelection,
+  OptionsListSortingType,
+} from '@kbn/controls-schemas';
 
 import { dataService } from '../../../services/kibana_services';
 import { setStubKibanaServices } from '../../../services/mocks';
@@ -66,7 +71,7 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
   beforeEach(() => {
     fetchSpy = jest.spyOn(dataService.search, 'esql').mockResolvedValue({
       rawResponse: { columns: [{ name: 'host', type: 'keyword' }], values: [] },
-    } as any);
+    });
   });
 
   afterEach(() => {
@@ -180,11 +185,14 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
 
     const { suggestions$ } = fetchAndValidate$({
       api,
-      requestSize$: new BehaviorSubject<number>(10) as any,
-      runPastTimeout$: new BehaviorSubject<boolean>(false) as any,
-      selectedOptions$: new BehaviorSubject<unknown[]>([]) as any,
-      searchTechnique$: new BehaviorSubject<'wildcard' | 'prefix' | 'exact'>('wildcard') as any,
-      sort$: new BehaviorSubject<unknown>({ by: '_count', direction: 'desc' }) as any,
+      requestSize$: new BehaviorSubject<number>(10),
+      runPastTimeout$: new BehaviorSubject<boolean | undefined>(false),
+      selectedOptions$: new BehaviorSubject<OptionsListSelection[] | undefined>([]),
+      searchTechnique$: new BehaviorSubject<OptionsListSearchTechnique | undefined>('wildcard'),
+      sort$: new BehaviorSubject<OptionsListSortingType | undefined>({
+        by: '_count',
+        direction: 'desc',
+      }),
     });
     const subscription = suggestions$.subscribe(() => {});
 

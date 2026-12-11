@@ -7,14 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { IEsqlSearchResult } from '@kbn/search-types';
 import { setStubKibanaServices } from '../../../services/mocks';
 import { coreServices, dataService } from '../../../services/kibana_services';
 import { OptionsListFetchCache } from './options_list_fetch_cache';
 
-const esqlResponse = (values: string[]) =>
-  ({
-    rawResponse: { columns: [{ name: 'host', type: 'keyword' }], values: values.map((v) => [v]) },
-  }) as unknown as Awaited<ReturnType<typeof dataService.search.esql>>;
+const esqlResponse = (values: string[]): IEsqlSearchResult => ({
+  rawResponse: { columns: [{ name: 'host', type: 'keyword' }], values: values.map((v) => [v]) },
+});
 
 describe('OptionsListFetchCache', () => {
   let fetchSpy: jest.SpyInstance;
@@ -75,20 +75,16 @@ describe('OptionsListFetchCache', () => {
     invalidSelections: [] as string[],
   };
 
-  it('runs ES|QL requests in the browser with the pre-built filter and the search session', async () => {
+  it('runs ES|QL requests in the browser with the pre-built filter', async () => {
     const cache = new OptionsListFetchCache();
     const filter = phraseFilter('host', 'mainframe');
 
-    await cache.runFetchRequest(
-      baseEsqlRequest({ filter }),
-      new AbortController().signal,
-      'session-1'
-    );
+    await cache.runFetchRequest(baseEsqlRequest({ filter }), new AbortController().signal);
 
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(esqlSpy).toHaveBeenCalledWith(
       expect.objectContaining({ query: 'FROM logs | KEEP host', filter }),
-      { abortSignal: expect.any(AbortSignal), sessionId: 'session-1' }
+      expect.objectContaining({ abortSignal: expect.any(AbortSignal) })
     );
   });
 

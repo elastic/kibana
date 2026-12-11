@@ -50,20 +50,10 @@ const fetchDslSuggestions = (
   });
 
 const fetchEsqlSuggestions = async (
-  {
-    esql,
-    timeRange,
-    filter,
-    esqlVariables,
-    projectRouting,
-    searchString,
-    searchTechnique,
-    selectedOptions,
-    ignoreValidations,
-    sort,
-  }: OptionsListESQLFetchBody,
+  request: OptionsListESQLFetchBody,
   { signal, sessionId }: { signal: AbortSignal; sessionId?: string }
 ): Promise<OptionsListResponse> => {
+  const { esql, timeRange, filter, esqlVariables, projectRouting } = request;
   const result = await getESQLSingleColumnValues({
     query: esql,
     search: dataService.search,
@@ -80,13 +70,7 @@ const fetchEsqlSuggestions = async (
     return { error: result.errors[0] };
   }
 
-  return esqlColumnValuesToOptionsListResponse(result, {
-    searchString,
-    searchTechnique,
-    selectedOptions,
-    ignoreValidations,
-    sort,
-  });
+  return esqlColumnValuesToOptionsListResponse(result, request);
 };
 
 export class OptionsListFetchCache {
