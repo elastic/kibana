@@ -72,13 +72,13 @@ what is available, as shown below, before querying.
 ## Signals
 
 - Spans (`traces-*`) carry each request's service, operation, outcome, duration and status
-  message, and often its attributes, such as the flags or versions it ran with. Logs
+  message, and often its attributes (versions, config or experiment keys it ran with). Logs
   (`logs-*`) carry what a service wrote. Use both: error and latency step changes per service and
   operation usually show first in spans.
 - Changes (deployments, config, feature flags, experiments) are usually structured fields, not
-  log text: a version attribute, a flag key with its variant, a config or deployment event. Find
-  them with `_field_caps` across `logs-*`, `traces-*` and `metrics-*`, then list each key's values
-  with first and last timestamps over the whole lookback, unfiltered by service, as in the
+  log text: a version attribute, a config or experiment key with its value, a deployment event.
+  Find them with `_field_caps` across `logs-*`, `traces-*` and `metrics-*`, then list each key's
+  values with first and last timestamps over the whole lookback, unfiltered by service, as in the
   examples below. A text search for "changed" or "enabled" that returns nothing does not show that
   nothing changed.
 
@@ -101,7 +101,7 @@ jq -n --arg q 'FROM traces-* | WHERE @timestamp >= "2026-01-01T00:00:00Z" AND @t
 # Which fields record changes (names only: the full response is large); a failed request prints
 # its error
 curl --fail-with-body -sS --max-time 120 -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" \
-  "$CONNECTOR_CONFIG_URL/logs-*,traces-*,metrics-*/_field_caps?fields=*version*,*flag*,*deploy*,*config*" \
+  "$CONNECTOR_CONFIG_URL/logs-*,traces-*,metrics-*/_field_caps?fields=*version*,*deploy*,*config*,*experiment*,*flag*" \
   | jq -c 'if .error then . else (.fields | keys) end'
 
 # Change timeline: every value of a change field with its first and last time, over the lookback
