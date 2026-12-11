@@ -64,7 +64,6 @@ import {
   setStubKibanaServices,
 } from '@kbn/embeddable-plugin/public/mocks';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
 import { mockGetDrilldownsSchema } from '@kbn/embeddable-plugin/server/mocks';
 import { initializeDrilldownsManager } from '@kbn/embeddable-plugin/public/drilldowns/drilldowns_manager';
 
