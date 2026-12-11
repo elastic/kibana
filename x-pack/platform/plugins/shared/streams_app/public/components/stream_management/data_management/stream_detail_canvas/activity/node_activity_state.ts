@@ -17,12 +17,14 @@ import { STATS_STATUS } from '../../../../../services/unit_stats_client/types';
  * What the stats say about the activity of a node in the window.
  * - `loading`: the stats of the node are not in yet.
  * - `none`: no items in the window. A missing rate and a rate of zero are the same.
+ * - `rejecting`: no items in the window, but requests arrive and fail. The node is not idle.
  * - `data`: items in the window.
  * - `error`: the stats could not be loaded, and there are no earlier values.
  */
 export const NODE_ACTIVITY_STATE = {
   loading: 'loading',
   none: 'none',
+  rejecting: 'rejecting',
   data: 'data',
   error: 'error',
 } as const;
@@ -30,24 +32,36 @@ export const NODE_ACTIVITY_STATE = {
 export type NodeActivityState =
   | { state: typeof NODE_ACTIVITY_STATE.loading }
   | { state: typeof NODE_ACTIVITY_STATE.none }
+  | { state: typeof NODE_ACTIVITY_STATE.rejecting }
   | { state: typeof NODE_ACTIVITY_STATE.data }
   | { state: typeof NODE_ACTIVITY_STATE.error; code: string; reason: string };
 
 export const NODE_ACTIVITY_LOADING: NodeActivityState = { state: NODE_ACTIVITY_STATE.loading };
 export const NODE_ACTIVITY_NONE: NodeActivityState = { state: NODE_ACTIVITY_STATE.none };
+export const NODE_ACTIVITY_REJECTING: NodeActivityState = { state: NODE_ACTIVITY_STATE.rejecting };
 export const NODE_ACTIVITY_DATA: NodeActivityState = { state: NODE_ACTIVITY_STATE.data };
 
-const fromRate = (rate: number | null | undefined): NodeActivityState =>
-  rate !== null && rate !== undefined && rate > 0 ? NODE_ACTIVITY_DATA : NODE_ACTIVITY_NONE;
+/** What a node reads from its stats to tell whether items arrived. */
+export interface EntryReading {
+  /** The rate of the items that count: the accepted rate of a source, the incoming rate of a destination. */
+  rate: number | null;
+  /** No item is accepted, but requests arrive and fail. Only a source can tell this apart from idle. */
+  isRejecting?: boolean;
+}
+
+const fromReading = ({ rate, isRejecting = false }: EntryReading): NodeActivityState => {
+  if (rate !== null && rate > 0) return NODE_ACTIVITY_DATA;
+  return isRejecting ? NODE_ACTIVITY_REJECTING : NODE_ACTIVITY_NONE;
+};
 
 /**
- * The activity of a source, destination or processor from its stats entry. `getRate` picks the rate
- * that says whether items arrived: the accepted rate of a source, the incoming rate of a
- * destination. A `stale` entry still has its last values, so it reads like a `ready` one.
+ * The activity of a source, destination or processor from its stats entry. `readStats` says
+ * whether items arrived, and whether requests are failing while none do. A `stale` entry still has
+ * its last values, so it reads like a `ready` one.
  */
 export const readEntryActivity = <TStats>(
   entry: StatsEntry<TStats> | undefined,
-  getRate: (stats: TStats) => number | null
+  readStats: (stats: TStats) => EntryReading
 ): NodeActivityState => {
   if (!entry || entry.status === STATS_STATUS.loading) return NODE_ACTIVITY_LOADING;
 
@@ -61,7 +75,7 @@ export const readEntryActivity = <TStats>(
         reason: entry.error?.reason ?? '',
       };
     default:
-      return fromRate(entry.stats ? getRate(entry.stats) : null);
+      return entry.stats ? fromReading(readStats(entry.stats)) : NODE_ACTIVITY_NONE;
   }
 };
 
@@ -81,6 +95,6 @@ export const readSlotActivity = (
     case SLOT_STATS_STATUS.error:
       return { state: NODE_ACTIVITY_STATE.error, code: slot.errorCode, reason: slot.errorReason };
     default:
-      return fromRate(slot.eventsRate);
+      return fromReading({ rate: slot.eventsRate });
   }
 };

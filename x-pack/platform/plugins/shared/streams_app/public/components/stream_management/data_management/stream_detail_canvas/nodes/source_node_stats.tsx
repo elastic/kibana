@@ -36,7 +36,7 @@ export function SourceNodeStats({ sourceId }: SourceNodeStatsProps) {
   const { status, error, isRunning, isNoData } = useNodeActivity({
     componentKind: COMPONENT_WITH_ACTIVITY_KIND.source,
     id: sourceId,
-    activity: readEntryActivity(entry, ({ acceptedRate }) => acceptedRate),
+    activity: readEntryActivity(entry, ({ acceptedRate }) => ({ rate: acceptedRate })),
   });
 
   return (

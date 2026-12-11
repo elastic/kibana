@@ -19,6 +19,7 @@ import {
   NODE_ACTIVITY_DATA,
   NODE_ACTIVITY_LOADING,
   NODE_ACTIVITY_NONE,
+  NODE_ACTIVITY_REJECTING,
   NODE_ACTIVITY_STATE,
   type NodeActivityState,
 } from './node_activity_state';
@@ -71,6 +72,7 @@ beforeEach(() => {
 describe('useNodeActivity', () => {
   it.each<[string, NodeActivityState, boolean]>([
     ['data', NODE_ACTIVITY_DATA, true],
+    ['rejected requests', NODE_ACTIVITY_REJECTING, true],
     ['no data', NODE_ACTIVITY_NONE, false],
     ['loading', NODE_ACTIVITY_LOADING, false],
   ])(
@@ -104,6 +106,7 @@ describe('useNodeActivity', () => {
   it.each<[string, NodeActivityState, boolean, boolean]>([
     ['data', NODE_ACTIVITY_DATA, true, false],
     ['no data', NODE_ACTIVITY_NONE, false, true],
+    ['rejected requests', NODE_ACTIVITY_REJECTING, false, true],
     ['loading', NODE_ACTIVITY_LOADING, false, false],
   ])('flags Running and No data for %s', (_description, activity, isRunning, isNoData) => {
     expect(renderActivity(activity)).toMatchObject({ isRunning, isNoData });

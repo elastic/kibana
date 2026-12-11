@@ -37,6 +37,9 @@ export type ActivityStatus = (typeof ACTIVITY_STATUS)[keyof typeof ACTIVITY_STAT
  * - A down unit and a failed measurement are red. A down unit overrides the data, because the
  *   window still holds rows for a while after the unit stops.
  * - Otherwise data is Running, and a node still waiting for its first stats is Loading.
+ * - A node that rejects requests is not idle: it is never Waiting, and shows No data, with the
+ *   node's own badge saying why. Like data, it is evidence, so the health of the unit does not
+ *   change it, except for a down unit.
  * - With no data, a unit component is Loading until the first health response arrives. After that,
  *   `up`, `no_heartbeat`, `failed` and `notFound` read the same: Waiting for a node that is still
  *   waiting for its first activity, else No data.
@@ -64,6 +67,8 @@ export const deriveActivityStatus = ({
       return ACTIVITY_STATUS.loading;
     case NODE_ACTIVITY_STATE.data:
       return ACTIVITY_STATUS.running;
+    case NODE_ACTIVITY_STATE.rejecting:
+      return ACTIVITY_STATUS.noData;
     case NODE_ACTIVITY_STATE.none:
       if (isUnitComponent && health === HEALTH_REQUEST_STATE.pending) {
         return ACTIVITY_STATUS.loading;

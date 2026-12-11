@@ -51,7 +51,7 @@ export function DestinationNodeStats({ destinationId, hasSavedSource }: Destinat
     componentKind: COMPONENT_WITH_ACTIVITY_KIND.destination,
     id: destinationId,
     activity: hasSavedSource
-      ? readEntryActivity(entry, ({ eventsRate }) => eventsRate)
+      ? readEntryActivity(entry, ({ eventsRate }) => ({ rate: eventsRate }))
       : NODE_ACTIVITY_NONE,
   });
   const failed = entry?.stats?.failed;
