@@ -10,6 +10,10 @@
 import type { AnyAction, Dispatch } from 'redux-v4';
 import type { ThunkDispatch } from 'redux-thunk-v2';
 import { v4 as uuidv4 } from 'uuid';
+import { i18n } from '@kbn/i18n';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
+import { PresentationPanelError, resolvePanelMessage } from '@kbn/presentation-panel-message';
+import { UnknownIndexError } from '@kbn/search-errors';
 import type { FeatureCollection } from 'geojson';
 import type { Adapters } from '@kbn/inspector-plugin/common/adapters';
 import type { MapStoreState } from '../reducers/store';
@@ -328,6 +332,44 @@ function endDataLoad(
   };
 }
 
+const DATA_VIEW_SAVED_OBJECT_TYPE = 'index-pattern';
+
+const getMissingDataSourceNames = (error: Error): readonly string[] => {
+  if (error instanceof UnknownIndexError) return error.indexNames;
+  if (
+    error instanceof SavedObjectNotFound &&
+    error.savedObjectType === DATA_VIEW_SAVED_OBJECT_TYPE &&
+    error.savedObjectId
+  ) {
+    return [error.savedObjectId];
+  }
+  return [];
+};
+
+/**
+ * Throwing custom error here so that we refer to "layer" rather than "panel" for maps errors,
+ * so the pre-defined mappings do not work for us
+ */
+function toLayerError(error: Error): Error {
+  const panelMessage = resolvePanelMessage(error);
+  if (!panelMessage) return error;
+
+  const names = getMissingDataSourceNames(error);
+  if (!names.length) return error;
+
+  return new PresentationPanelError(
+    {
+      ...panelMessage,
+      body: i18n.translate('xpack.maps.layer.dataNotFoundBody', {
+        defaultMessage:
+          '{count, plural, one {This layer expects data from the {names} data source. Check that this data source looks correct, or wait for it to receive data, then try again.} other {This layer expects data from the {names} data sources. Check that these data sources look correct, or wait for them to receive data, then try again.}}',
+        values: { count: names.length, names: names.join(', ') },
+      }),
+    },
+    { cause: error }
+  );
+}
+
 function onDataLoadError(layerId: string, dataId: string, requestToken: symbol, error: Error) {
   return async (
     dispatch: ThunkDispatch<MapStoreState, void, AnyAction>,
@@ -348,7 +390,7 @@ function onDataLoadError(layerId: string, dataId: string, requestToken: symbol, 
       type: LAYER_DATA_LOAD_ERROR,
       layerId,
       dataId,
-      error,
+      error: toLayerError(error),
       requestToken,
     });
   };

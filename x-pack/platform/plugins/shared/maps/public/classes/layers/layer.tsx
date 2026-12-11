@@ -23,6 +23,8 @@ import { EuiIcon } from '@elastic/eui';
 import { v4 as uuidv4 } from 'uuid';
 import type { FeatureCollection } from 'geojson';
 import type { ProjectRoutingOverrides } from '@kbn/presentation-publishing';
+import type { PanelMessageProps } from '@kbn/presentation-panel-message';
+import { resolvePanelMessage } from '@kbn/presentation-panel-message';
 import { DataRequest } from '../util/data_request';
 import { hasIncompleteResults } from '../util/tile_meta_feature_utils';
 import type { LAYER_TYPE } from '../../../common/constants';
@@ -61,6 +63,8 @@ export const INCOMPLETE_RESULTS_WARNING = i18n.translate(
 export interface LayerMessage {
   title: string;
   body: ReactNode;
+  /** Standard panel message for the underlying error, when one is mapped */
+  panelMessage?: PanelMessageProps;
 }
 
 export interface ILayer {
@@ -436,11 +440,14 @@ export class AbstractLayer implements ILayer {
   getErrors(inspectorAdapters: Adapters): LayerMessage[] {
     const errors: LayerMessage[] = [];
 
-    const sourceError = this.getSourceDataRequest()?.renderError();
-    if (sourceError) {
+    const sourceDataRequest = this.getSourceDataRequest();
+    const sourceErrorBody = sourceDataRequest?.renderError();
+    if (sourceErrorBody) {
+      const error = sourceDataRequest?.getError();
       errors.push({
         title: this._getSourceErrorTitle(),
-        body: sourceError,
+        body: sourceErrorBody,
+        panelMessage: error ? resolvePanelMessage(error) : undefined,
       });
     }
 
