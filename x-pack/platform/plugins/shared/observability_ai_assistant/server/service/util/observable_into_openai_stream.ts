@@ -70,7 +70,8 @@ export function observableIntoOpenAIStream(
       error: (error) => {
         logger.error('Error writing stream');
         logger.error(JSON.stringify(error));
-        stream.end(error);
+        // Writable.end() only accepts chunk data; passing the error throws ERR_INVALID_ARG_TYPE
+        stream.end();
       },
       complete: () => {
         stream.end();
