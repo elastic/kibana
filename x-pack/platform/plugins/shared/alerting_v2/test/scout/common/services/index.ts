@@ -78,6 +78,9 @@ export type {
 } from './ebt_service';
 export { getEbtService } from './ebt_service';
 
+export type { EsqlResponseFormatApiService } from './esql_response_format_api_service';
+export { getEsqlResponseFormatApiService } from './esql_response_format_api_service';
+
 export type { TelemetryService } from './telemetry_service';
 export { getTelemetryService } from './telemetry_service';
 
