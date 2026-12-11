@@ -29,6 +29,7 @@ const PREVIEW_MODE_OPTIONS: ReadonlyArray<PrototypeOption<PreviewMode>> = [
   { id: 'flyout', label: 'Flyout' },
   { id: 'integrated', label: 'Integrated' },
   { id: 'integrated-import', label: 'Integrated (import button)' },
+  { id: 'integrated-import-mapped', label: 'Integrated (import maps all)' },
 ];
 
 const PREVIEW_VIEW_OPTIONS: ReadonlyArray<PrototypeOption<PreviewView>> = [

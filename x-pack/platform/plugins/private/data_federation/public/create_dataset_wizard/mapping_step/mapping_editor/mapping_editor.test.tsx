@@ -7,7 +7,7 @@
 
 import React, { useState } from 'react';
 import { EuiProvider } from '@elastic/eui';
-import { fireEvent, render, within } from '@testing-library/react';
+import { act, fireEvent, render, within } from '@testing-library/react';
 import type { DocLinksStart } from '@kbn/core-doc-links-browser';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
@@ -200,5 +200,109 @@ describe('MappingEditor', () => {
       'dataFederationMappingEditorField',
       'dataFederationMappingEditorValidationError',
     ]);
+  });
+
+  describe('when importing the inferred schema maps every field', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    const renderEditor = (initialFields: MappingEditorValue['fields'] = []) => {
+      const Wrapper = () => {
+        const [value, setValue] = useState<MappingEditorValue>({
+          dynamic: true,
+          fields: initialFields,
+        });
+
+        return (
+          <I18nProvider>
+            <EuiProvider>
+              <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+                <MappingEditor
+                  value={value}
+                  onChange={setValue}
+                  datasetFormat="csv"
+                  previewMode="integrated-import-mapped"
+                />
+              </KibanaContextProvider>
+            </EuiProvider>
+          </I18nProvider>
+        );
+      };
+      return render(<Wrapper />);
+    };
+
+    const confirmBulkRemove = ({ getByTestId }: ReturnType<typeof renderEditor>) => {
+      fireEvent.click(getByTestId('dataFederationMappedFieldsDeleteSelected'));
+      fireEvent.click(
+        within(getByTestId('dataFederationMappingEditorConfirmBulkRemoveModal')).getByText('Delete')
+      );
+    };
+
+    it('maps every inferred field on import and removes them all when all are selected', () => {
+      const editor = renderEditor();
+      const { getAllByTestId, getByTestId, queryAllByTestId, queryByTestId } = editor;
+
+      fireEvent.click(getByTestId('dataFederationMappingEditorAddFieldMenu'));
+      fireEvent.click(getByTestId('dataFederationMappingEditorPreviewInferredSchema'));
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      expect(getAllByTestId('dataFederationMappingEditorField').length).toBeGreaterThan(0);
+      expect(queryByTestId('dataFederationInferredFieldsSection')).toBeNull();
+
+      fireEvent.click(getByTestId('dataFederationMappedFieldsSelectAll'));
+      confirmBulkRemove(editor);
+
+      expect(queryAllByTestId('dataFederationMappingEditorField')).toHaveLength(0);
+    });
+
+    it('removes only the selected mapped fields', () => {
+      const editor = renderEditor(
+        ['a', 'b', 'c'].map((name) => ({
+          id: `field-${name}`,
+          name,
+          path: '',
+          type: 'keyword',
+          format: '',
+        }))
+      );
+      const { getAllByTestId, queryByText } = editor;
+
+      fireEvent.click(getAllByTestId('dataFederationMappedFieldSelect')[0]);
+      fireEvent.click(getAllByTestId('dataFederationMappedFieldSelect')[1]);
+      confirmBulkRemove(editor);
+
+      expect(getAllByTestId('dataFederationMappingEditorField')).toHaveLength(1);
+      expect(queryByText('a')).toBeNull();
+      expect(queryByText('c')).toBeInTheDocument();
+    });
+
+    it('filters the mapped fields by search and selects only the visible ones', () => {
+      const editor = renderEditor(
+        ['alpha', 'beta', 'alphabet'].map((name) => ({
+          id: `field-${name}`,
+          name,
+          path: '',
+          type: 'keyword',
+          format: '',
+        }))
+      );
+      const { getAllByTestId, getByTestId, queryByText } = editor;
+
+      fireEvent.change(getByTestId('dataFederationMappedFieldsSearch'), {
+        target: { value: 'ALPHA' },
+      });
+
+      expect(getAllByTestId('dataFederationMappingEditorField')).toHaveLength(2);
+      expect(queryByText('beta')).toBeNull();
+
+      fireEvent.click(getByTestId('dataFederationMappedFieldsSelectAll'));
+      confirmBulkRemove(editor);
+
+      fireEvent.change(getByTestId('dataFederationMappedFieldsSearch'), { target: { value: '' } });
+      expect(getAllByTestId('dataFederationMappingEditorField')).toHaveLength(1);
+      expect(queryByText('beta')).toBeInTheDocument();
+    });
   });
 });

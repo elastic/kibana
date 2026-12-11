@@ -33,7 +33,7 @@ export interface StepMappingProps {
 }
 
 export function StepMapping({
-  previewMode = 'integrated-import',
+  previewMode = 'integrated-import-mapped',
   stepLayout = 'current',
 }: StepMappingProps) {
   const {

@@ -112,7 +112,7 @@ export function CreateDatasetWizardPage({
   const [isPreviewExpanded, setIsPreviewExpanded] = useState(false);
   const [stepLayout, setStepLayout] = useState<StepLayout>('current');
   const [previewView, setPreviewView] = useState<PreviewView>('table');
-  const [mappingPreviewMode, setMappingPreviewMode] = useState<PreviewMode>('integrated-import');
+  const [mappingPreviewMode, setMappingPreviewMode] = useState<PreviewMode>('integrated-import-mapped');
   const [previewGridState, setPreviewGridState] = useState<ESQLDataGridState>({});
   // Field rules only run while their step is mounted, so a step can only be skipped over once it
   // has passed validation, and its result is re-recorded whenever it is left in either direction.

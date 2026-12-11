@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FC, SetStateAction } from 'react';
 import { css } from '@emotion/react';
 import {
@@ -14,10 +14,12 @@ import {
   EuiButton,
   EuiButtonEmpty,
   EuiButtonIcon,
+  EuiCheckbox,
   EuiContextMenuItem,
   EuiContextMenuPanel,
   EuiDragDropContext,
   EuiDroppable,
+  EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLoadingSpinner,
@@ -41,6 +43,7 @@ import { FieldMappingForm } from './field_mapping_form';
 import type { FieldMappingFormValue } from './field_mapping_form';
 import { FieldMappingDisplayMode } from './field_mapping_display_mode';
 import { emptyMappingEditorValue, TYPE_LABEL_BY_VALUE } from './constants';
+import { BulkDeleteConfirmModal } from './bulk_delete_confirm_modal';
 import { DeleteConfirmModal } from './delete_confirm_modal';
 import { MappingValidationCallout } from './mapping_validation_callout';
 import { validateMappingEditorValue } from './validate_mapping_editor_value';
@@ -84,7 +87,13 @@ export interface MappingEditorValidationResult {
   fieldErrorsById: Record<string, FieldValidationErrors>;
 }
 
-export type PreviewMode = 'inline' | 'stacked' | 'flyout' | 'integrated' | 'integrated-import';
+export type PreviewMode =
+  | 'inline'
+  | 'stacked'
+  | 'flyout'
+  | 'integrated'
+  | 'integrated-import'
+  | 'integrated-import-mapped';
 
 export interface MappingEditorProps {
   value: MappingEditorValue;
@@ -138,6 +147,8 @@ const integratedListScrollStyles = css`
   max-block-size: 560px;
 `;
 const MAPPED_FIELDS_DROPPABLE_ID = 'mapped-fields';
+// Two icon buttons and the gap between them, so column headers line up with the field rows.
+const MAPPING_ACTIONS_WIDTH_PX = 56;
 
 export const MappingEditor: FC<MappingEditorProps> = ({
   value,
@@ -164,6 +175,10 @@ export const MappingEditor: FC<MappingEditorProps> = ({
     id: string;
     name: string;
   } | null>(null);
+
+  const [selectedFieldIds, setSelectedFieldIds] = useState<readonly string[]>([]);
+  const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
+  const [fieldSearchQuery, setFieldSearchQuery] = useState('');
 
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
@@ -408,6 +423,22 @@ export const MappingEditor: FC<MappingEditorProps> = ({
     [onChange]
   );
 
+  const removeFields = useCallback(
+    (ids: readonly string[]) => {
+      onChange((prev) => ({
+        ...prev,
+        fields: prev.fields.filter((f) => !ids.includes(f.id)),
+      }));
+      setEditingFieldId((current) => (current && ids.includes(current) ? null : current));
+      setValidatedFieldIds((prev) => prev.filter((v) => !ids.includes(v)));
+      setFieldErrorsById((prev) =>
+        Object.fromEntries(Object.entries(prev).filter(([id]) => !ids.includes(id)))
+      );
+      setSelectedFieldIds([]);
+    },
+    [onChange]
+  );
+
   const replaceField = useCallback(
     (id: string, next: MappingEditorField) => {
       onChange((prev) => ({
@@ -465,9 +496,43 @@ export const MappingEditor: FC<MappingEditorProps> = ({
       defaultMessage: 'Close inferred preview',
     }
   );
-  const isImportLabelVariant = previewMode === 'integrated-import';
+  const isMapOnImport = previewMode === 'integrated-import-mapped';
+  const isImportLabelVariant = previewMode === 'integrated-import' || isMapOnImport;
+  // When importing maps every field right away, the inferred list only shows while it loads.
   const isIntegratedPreviewOpen =
-    isPreviewOpen && (previewMode === 'integrated' || previewMode === 'integrated-import');
+    isPreviewOpen &&
+    (previewMode === 'integrated' || isImportLabelVariant) &&
+    (!isMapOnImport || isPreviewLoading);
+
+  useEffect(() => {
+    if (!isMapOnImport || !isPreviewOpen || isPreviewLoading) return;
+    handleMapAllInferredFields();
+    closePreview();
+  }, [isMapOnImport, isPreviewOpen, isPreviewLoading, handleMapAllInferredFields, closePreview]);
+
+  const selectedIds = useMemo(
+    () => selectedFieldIds.filter((id) => value.fields.some((f) => f.id === id)),
+    [selectedFieldIds, value.fields]
+  );
+  const normalizedFieldSearchQuery = fieldSearchQuery.trim().toLowerCase();
+  const visibleFields = useMemo(
+    () =>
+      !isMapOnImport || !normalizedFieldSearchQuery
+        ? value.fields
+        : value.fields.filter((f) =>
+            [f.name, f.path].some((text) => text.toLowerCase().includes(normalizedFieldSearchQuery))
+          ),
+    [isMapOnImport, normalizedFieldSearchQuery, value.fields]
+  );
+  const areAllVisibleFieldsSelected =
+    visibleFields.length > 0 && visibleFields.every((f) => selectedIds.includes(f.id));
+  const areSomeVisibleFieldsSelected =
+    !areAllVisibleFieldsSelected && visibleFields.some((f) => selectedIds.includes(f.id));
+  const selectedFieldNames = useMemo(
+    () => value.fields.filter((f) => selectedIds.includes(f.id)).map((f) => f.name.trim()),
+    [selectedIds, value.fields]
+  );
+  const areBulkActionsDisabled = editingFieldId !== null || mappingInferredName !== null;
   const hasLoadedIntegratedInferredItems =
     isIntegratedPreviewOpen && !isPreviewLoading && previewItems.length > 0;
   const hasIntegratedInferredRows =
@@ -934,9 +999,108 @@ export const MappingEditor: FC<MappingEditorProps> = ({
           <EuiSpacer size="m" />
           {hasFields || hasIntegratedInferredRows ? (
             <>
+              {isMapOnImport && hasFields ? (
+                <>
+                  <EuiFlexGroup
+                    alignItems="center"
+                    gutterSize="s"
+                    responsive={false}
+                    data-test-subj="dataFederationMappedFieldsToolbar"
+                  >
+                    {selectedIds.length > 0 ? (
+                      <EuiFlexItem grow={false}>
+                        <EuiButton
+                          color="danger"
+                          iconType="trash"
+                          isDisabled={areBulkActionsDisabled}
+                          onClick={() => setIsBulkDeleteOpen(true)}
+                          data-test-subj="dataFederationMappedFieldsDeleteSelected"
+                        >
+                          {i18n.translate(
+                            'xpack.dataFederation.mappingEditor.deleteSelectedFieldsButton',
+                            { defaultMessage: 'Delete' }
+                          )}
+                        </EuiButton>
+                      </EuiFlexItem>
+                    ) : null}
+                    <EuiFlexItem>
+                      <EuiFieldSearch
+                        fullWidth
+                        incremental
+                        value={fieldSearchQuery}
+                        onChange={(event) => setFieldSearchQuery(event.target.value)}
+                        placeholder={i18n.translate(
+                          'xpack.dataFederation.mappingEditor.searchMappedFieldsPlaceholder',
+                          { defaultMessage: 'Search mapped fields' }
+                        )}
+                        aria-label={i18n.translate(
+                          'xpack.dataFederation.mappingEditor.searchMappedFieldsAriaLabel',
+                          { defaultMessage: 'Search mapped fields' }
+                        )}
+                        data-test-subj="dataFederationMappedFieldsSearch"
+                      />
+                    </EuiFlexItem>
+                  </EuiFlexGroup>
+                  <EuiSpacer size="s" />
+                  <EuiFlexGroup
+                    alignItems="center"
+                    gutterSize="m"
+                    responsive={false}
+                    wrap
+                    css={{
+                      padding: euiTheme.size.s,
+                      borderBottom: euiTheme.border.thin,
+                    }}
+                    data-test-subj="dataFederationMappedFieldsHeader"
+                  >
+                    <EuiFlexItem grow={false}>
+                      <EuiCheckbox
+                        id="dataFederationMappedFieldsSelectAll"
+                        aria-label={i18n.translate(
+                          'xpack.dataFederation.mappingEditor.selectAllFieldsAriaLabel',
+                          { defaultMessage: 'Select all mapped fields' }
+                        )}
+                        checked={areAllVisibleFieldsSelected}
+                        indeterminate={areSomeVisibleFieldsSelected}
+                        disabled={areBulkActionsDisabled || visibleFields.length === 0}
+                        onChange={(event) => {
+                          const visibleIds = visibleFields.map((f) => f.id);
+                          setSelectedFieldIds(
+                            event.target.checked
+                              ? [...new Set([...selectedIds, ...visibleIds])]
+                              : selectedIds.filter((id) => !visibleIds.includes(id))
+                          );
+                        }}
+                        data-test-subj="dataFederationMappedFieldsSelectAll"
+                      />
+                    </EuiFlexItem>
+                    <EuiFlexItem>
+                      <EuiText size="xs">
+                        <strong>
+                          {i18n.translate('xpack.dataFederation.mappingEditor.fieldColumn', {
+                            defaultMessage: 'Field',
+                          })}
+                        </strong>
+                      </EuiText>
+                    </EuiFlexItem>
+                    <EuiFlexItem>
+                      <EuiText size="xs">
+                        <strong>
+                          {i18n.translate('xpack.dataFederation.mappingEditor.typeColumn', {
+                            defaultMessage: 'Type',
+                          })}
+                        </strong>
+                      </EuiText>
+                    </EuiFlexItem>
+                    <EuiFlexItem grow={false} css={{ inlineSize: MAPPING_ACTIONS_WIDTH_PX }} />
+                  </EuiFlexGroup>
+                </>
+              ) : null}
               <div
-                className={isIntegratedPreviewOpen ? 'eui-yScroll' : undefined}
-                css={isIntegratedPreviewOpen ? integratedListScrollStyles : undefined}
+                className={isIntegratedPreviewOpen || isMapOnImport ? 'eui-yScroll' : undefined}
+                css={
+                  isIntegratedPreviewOpen || isMapOnImport ? integratedListScrollStyles : undefined
+                }
                 data-test-subj="dataFederationMappingEditorFieldList"
               >
                 <EuiFlexGroup direction="column" gutterSize="s">
@@ -957,7 +1121,7 @@ export const MappingEditor: FC<MappingEditorProps> = ({
                       </EuiPanel>
                     </EuiFlexItem>
                   ) : null}
-                  {value.fields.map((f) => {
+                  {visibleFields.map((f) => {
                     const typeLabel = f.type ? TYPE_LABEL_BY_VALUE[f.type] : undefined;
                     const isEditing = editingFieldId === f.id;
                     const rowErrors = validatedFieldIds.includes(f.id)
@@ -1031,21 +1195,61 @@ export const MappingEditor: FC<MappingEditorProps> = ({
                                 }}
                               />
                             ) : (
-                              <FieldMappingDisplayMode
-                                field={f}
-                                typeLabel={typeLabel}
-                                onEdit={() => startEditingField(f.id)}
-                                onRemove={() => requestRemoveField(f)}
-                                areActionsDisabled={
-                                  editingFieldId !== null || mappingInferredName !== null
-                                }
-                              />
+                              <>
+                                {isMapOnImport ? (
+                                  <EuiFlexItem grow={false}>
+                                    <EuiCheckbox
+                                      id={`dataFederationMappedFieldSelect-${f.id}`}
+                                      aria-label={i18n.translate(
+                                        'xpack.dataFederation.mappingEditor.selectFieldAriaLabel',
+                                        {
+                                          defaultMessage: 'Select field {fieldName}',
+                                          values: { fieldName: f.name },
+                                        }
+                                      )}
+                                      checked={selectedIds.includes(f.id)}
+                                      disabled={areBulkActionsDisabled}
+                                      onChange={(event) =>
+                                        setSelectedFieldIds(
+                                          event.target.checked
+                                            ? [...selectedIds, f.id]
+                                            : selectedIds.filter((id) => id !== f.id)
+                                        )
+                                      }
+                                      data-test-subj="dataFederationMappedFieldSelect"
+                                    />
+                                  </EuiFlexItem>
+                                ) : null}
+                                <FieldMappingDisplayMode
+                                  field={f}
+                                  typeLabel={typeLabel}
+                                  onEdit={() => startEditingField(f.id)}
+                                  onRemove={() => requestRemoveField(f)}
+                                  areActionsDisabled={
+                                    editingFieldId !== null || mappingInferredName !== null
+                                  }
+                                />
+                              </>
                             )}
                           </EuiFlexGroup>
                         </div>
                       </EuiFlexItem>
                     );
                   })}
+                  {isMapOnImport && hasFields && visibleFields.length === 0 ? (
+                    <EuiFlexItem>
+                      <EuiText
+                        size="s"
+                        color="subdued"
+                        textAlign="center"
+                        data-test-subj="dataFederationMappedFieldsNoMatches"
+                      >
+                        {i18n.translate('xpack.dataFederation.mappingEditor.noMatchingFields', {
+                          defaultMessage: 'No mapped fields match your search',
+                        })}
+                      </EuiText>
+                    </EuiFlexItem>
+                  ) : null}
                   {hasIntegratedInferredRows && isImportLabelVariant ? (
                     <>
                       {hasLoadedIntegratedInferredItems ? (
@@ -1169,6 +1373,17 @@ export const MappingEditor: FC<MappingEditorProps> = ({
           {mappedFieldsActions}
         </>
       )}
+
+      {isBulkDeleteOpen ? (
+        <BulkDeleteConfirmModal
+          fieldNames={selectedFieldNames}
+          onCancel={() => setIsBulkDeleteOpen(false)}
+          onConfirm={() => {
+            removeFields(selectedIds);
+            setIsBulkDeleteOpen(false);
+          }}
+        />
+      ) : null}
 
       {pendingRemoveField ? (
         <DeleteConfirmModal
