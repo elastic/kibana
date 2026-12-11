@@ -171,6 +171,7 @@
     "@kbn/use-observable",
     "@kbn/core-security-server",
     "@kbn/change-history",
+    "@kbn/change-history-ui",
     "@kbn/test-es-server",
     "@kbn/es",
     "@kbn/core-http-server",
