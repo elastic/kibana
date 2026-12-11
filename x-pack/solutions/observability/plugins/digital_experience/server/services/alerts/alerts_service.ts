@@ -6,10 +6,18 @@
  */
 
 import { notFound, serverUnavailable } from '@hapi/boom';
-import { ALERT_EVENTS_DATA_STREAM } from '@kbn/alerting-v2-constants';
+import {
+  ALERT_EVENTS_DATA_STREAM,
+  ALERTING_V2_ENABLED_SETTING_ID,
+} from '@kbn/alerting-v2-constants';
 import type { AlertingServerStart, RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import { getBreachEsqlQuery, type RuleResponse } from '@kbn/alerting-v2-schemas';
-import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
+import type {
+  ElasticsearchClient,
+  IUiSettingsClient,
+  KibanaRequest,
+  Logger,
+} from '@kbn/core/server';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { alertServiceNameFromQuery, parseAlertRule } from '../../../common/alert_rule_query';
 import {
@@ -74,11 +82,24 @@ export interface AlertsServices {
   publicBaseUrl?: string;
 }
 
+type GlobalUiSettingsReader = Pick<IUiSettingsClient, 'get'>;
+
+const isAlertingV2Available = async (
+  services: AlertsServices,
+  globalUiSettings: GlobalUiSettingsReader
+): Promise<boolean> => {
+  if (!services.alertingVTwo) {
+    return false;
+  }
+  return (await globalUiSettings.get<boolean>(ALERTING_V2_ENABLED_SETTING_ID)) === true;
+};
+
 const getRulesClient = async (
   services: AlertsServices,
-  request: KibanaRequest
+  request: KibanaRequest,
+  globalUiSettings: GlobalUiSettingsReader
 ): Promise<RulesClientApi> => {
-  if (!services.alertingVTwo) {
+  if (!services.alertingVTwo || !(await isAlertingV2Available(services, globalUiSettings))) {
     throw serverUnavailable(UNAVAILABLE_REASON);
   }
   return services.alertingVTwo.getRulesClientWithRequest(request, {
@@ -248,15 +269,12 @@ const parseDataJson = (raw: unknown): Record<string, unknown> => {
 };
 
 const fetchDigitalExperienceRules = async ({
-  services,
-  request,
+  client,
   serviceName,
 }: {
-  services: AlertsServices;
-  request: KibanaRequest;
+  client: RulesClientApi;
   serviceName?: string;
 }): Promise<DigitalExperienceRule[]> => {
-  const client = await getRulesClient(services, request);
   const collected: RuleResponse[] = [];
 
   for (let page = 1; page <= MAX_LIST_PAGES; page += 1) {
@@ -332,25 +350,36 @@ const findSessionsWithReplay = async (
 };
 
 /** Reports whether Universal Alerting is available for Digital Experience alert rules. */
-export const getAlertRulesStatus = (services: AlertsServices): AlertRulesStatusResponse => ({
-  available: services.alertingVTwo !== undefined,
+export const getAlertRulesStatus = async ({
+  services,
+  globalUiSettings,
+}: {
+  services: AlertsServices;
+  globalUiSettings: GlobalUiSettingsReader;
+}): Promise<AlertRulesStatusResponse> => ({
+  available: await isAlertingV2Available(services, globalUiSettings),
 });
 
 /** Lists Digital Experience Universal Alerting rules, optionally scoped to one application. */
 export const listAlertRules = async ({
   services,
   request,
+  globalUiSettings,
   serviceName,
 }: {
   services: AlertsServices;
   request: KibanaRequest;
+  globalUiSettings: GlobalUiSettingsReader;
   serviceName?: string;
 }): Promise<AlertRulesListResponse> => {
-  if (!services.alertingVTwo) {
+  if (!services.alertingVTwo || !(await isAlertingV2Available(services, globalUiSettings))) {
     return { available: false, rules: [] };
   }
 
-  const rules = await fetchDigitalExperienceRules({ services, request, serviceName });
+  const client = await services.alertingVTwo.getRulesClientWithRequest(request, {
+    app: DIGITAL_EXPERIENCE_FEATURE_ID,
+  });
+  const rules = await fetchDigitalExperienceRules({ client, serviceName });
   return { available: true, rules: rules.map(toAlertRuleSummary) };
 };
 
@@ -358,13 +387,15 @@ export const listAlertRules = async ({
 export const createAlertRule = async ({
   services,
   request,
+  globalUiSettings,
   input,
 }: {
   services: AlertsServices;
   request: KibanaRequest;
+  globalUiSettings: GlobalUiSettingsReader;
   input: CreateAlertRuleInput;
 }): Promise<AlertRuleSummary> => {
-  const client = await getRulesClient(services, request);
+  const client = await getRulesClient(services, request, globalUiSettings);
   const ruleData = buildAlertRuleData(input, {
     spaceId: request.spaceId,
     publicBaseUrl: services.publicBaseUrl,
@@ -377,15 +408,17 @@ export const createAlertRule = async ({
 export const setAlertRuleEnabled = async ({
   services,
   request,
+  globalUiSettings,
   id,
   enabled,
 }: {
   services: AlertsServices;
   request: KibanaRequest;
+  globalUiSettings: GlobalUiSettingsReader;
   id: string;
   enabled: boolean;
 }): Promise<AlertRuleSummary> => {
-  const client = await getRulesClient(services, request);
+  const client = await getRulesClient(services, request, globalUiSettings);
   await assertDigitalExperienceRule(client, id);
   const updated = enabled ? await client.enableRule({ id }) : await client.disableRule({ id });
   return toAlertRuleSummary(resolveRule(updated));
@@ -395,13 +428,15 @@ export const setAlertRuleEnabled = async ({
 export const deleteAlertRule = async ({
   services,
   request,
+  globalUiSettings,
   id,
 }: {
   services: AlertsServices;
   request: KibanaRequest;
+  globalUiSettings: GlobalUiSettingsReader;
   id: string;
 }): Promise<DeleteAlertRuleResponse> => {
-  const client = await getRulesClient(services, request);
+  const client = await getRulesClient(services, request, globalUiSettings);
   await assertDigitalExperienceRule(client, id);
   await client.deleteRule({ id });
   return { id };
@@ -500,20 +535,25 @@ export const listActiveAlerts = async ({
   services,
   esClient,
   request,
+  globalUiSettings,
   logger,
   serviceName,
 }: {
   services: AlertsServices;
   esClient: ElasticsearchClient;
   request: KibanaRequest;
+  globalUiSettings: GlobalUiSettingsReader;
   logger: Logger;
   serviceName?: string;
 }): Promise<ActiveAlertsResponse> => {
-  if (!services.alertingVTwo) {
+  if (!services.alertingVTwo || !(await isAlertingV2Available(services, globalUiSettings))) {
     return { available: false, alerts: [], countsByServiceName: {} };
   }
 
-  const rules = await fetchDigitalExperienceRules({ services, request, serviceName });
+  const client = await services.alertingVTwo.getRulesClientWithRequest(request, {
+    app: DIGITAL_EXPERIENCE_FEATURE_ID,
+  });
+  const rules = await fetchDigitalExperienceRules({ client, serviceName });
   if (rules.length === 0) {
     return { available: true, alerts: [], countsByServiceName: {} };
   }
@@ -529,7 +569,8 @@ export const listActiveAlerts = async ({
   );
 
   // Grouping by episode keeps an older episode's events out of the current one's stats; only
-  // the current episode of a group can still be open.
+  // the current episode of a group can still be open. Skipping empty `{}` payloads keeps
+  // synthetic continued-breach events (custom recovery gap) from wiping the original context.
   const query = [
     `FROM ${ALERT_EVENTS_DATA_STREAM} METADATA _source`,
     `| WHERE type == "alert" AND space_id == ${escapeStringValue(
@@ -543,7 +584,7 @@ export const listActiveAlerts = async ({
         alert_status = LAST(alert.status, @timestamp),
         severity = LAST(severity, @timestamp),
         reason = LAST(reason, @timestamp),
-        data_json = LAST(data_json, @timestamp) WHERE status == "breached"
+        data_json = LAST(data_json, @timestamp) WHERE status == "breached" AND data_json IS NOT NULL AND data_json != "{}"
       BY rule_id = rule.id, group_hash, alert_id = alert.id`,
     `| WHERE alert_status IN ("pending", "active", "recovering")`,
     `| SORT last_timestamp DESC`,

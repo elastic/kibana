@@ -5,10 +5,12 @@
  * 2.0.
  */
 
+import { ALERTING_V2_ENABLED_SETTING_ID } from '@kbn/alerting-v2-constants';
 import type { AlertingServerStart, RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import type { RuleResponse } from '@kbn/alerting-v2-schemas';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 import { buildAlertRuleData } from '../../../common/alert_templates';
 import { DIGITAL_EXPERIENCE_ALERT_TAG } from '../../../common/types/alerts';
 import {
@@ -50,20 +52,78 @@ const makeServices = (client: Partial<RulesClientApi>): AlertsServices => ({
   } as unknown as AlertingServerStart,
 });
 
+const makeGlobalUiSettings = (enabled = true) => {
+  const client = uiSettingsServiceMock.createClient();
+  client.get.mockImplementation(async (key: string) =>
+    key === ALERTING_V2_ENABLED_SETTING_ID ? enabled : undefined
+  );
+  return client;
+};
+
 describe('alerts_service', () => {
-  it('reports status based on alertingVTwo availability', () => {
-    expect(getAlertRulesStatus({ alertingVTwo: undefined })).toEqual({ available: false });
-    expect(getAlertRulesStatus(makeServices({}))).toEqual({ available: true });
+  it('reports status based on alertingVTwo availability and alerting:v2:enabled setting', async () => {
+    await expect(
+      getAlertRulesStatus({
+        services: { alertingVTwo: undefined },
+        globalUiSettings: makeGlobalUiSettings(true),
+      })
+    ).resolves.toEqual({ available: false });
+    await expect(
+      getAlertRulesStatus({
+        services: makeServices({}),
+        globalUiSettings: makeGlobalUiSettings(false),
+      })
+    ).resolves.toEqual({ available: false });
+    await expect(
+      getAlertRulesStatus({
+        services: makeServices({}),
+        globalUiSettings: makeGlobalUiSettings(true),
+      })
+    ).resolves.toEqual({ available: true });
   });
 
-  it('returns unavailable empty list and throws 503 on mutations when alertingVTwo is unavailable', async () => {
-    const services: AlertsServices = { alertingVTwo: undefined };
-    await expect(listAlertRules({ services, request: makeRequest() })).resolves.toEqual({
+  it('returns unavailable empty list and throws 503 on mutations when alertingVTwo is unavailable or disabled', async () => {
+    const unavailable: AlertsServices = { alertingVTwo: undefined };
+    await expect(
+      listAlertRules({
+        services: unavailable,
+        request: makeRequest(),
+        globalUiSettings: makeGlobalUiSettings(true),
+      })
+    ).resolves.toEqual({
       available: false,
       rules: [],
     });
     await expect(
-      setAlertRuleEnabled({ services, request: makeRequest(), id: 'rule-1', enabled: false })
+      setAlertRuleEnabled({
+        services: unavailable,
+        request: makeRequest(),
+        globalUiSettings: makeGlobalUiSettings(true),
+        id: 'rule-1',
+        enabled: false,
+      })
+    ).rejects.toMatchObject({ isBoom: true, output: { statusCode: 503 } });
+
+    const disabledSettings = makeGlobalUiSettings(false);
+    const services = makeServices({});
+    await expect(
+      listAlertRules({ services, request: makeRequest(), globalUiSettings: disabledSettings })
+    ).resolves.toEqual({ available: false, rules: [] });
+    await expect(
+      createAlertRule({
+        services,
+        request: makeRequest(),
+        globalUiSettings: disabledSettings,
+        input: { templateId: 'web_vital', serviceName: 'otel-shop', vital: 'lcp' },
+      })
+    ).rejects.toMatchObject({ isBoom: true, output: { statusCode: 503 } });
+    await expect(
+      deleteAlertRule({
+        services,
+        request: makeRequest(),
+        globalUiSettings: disabledSettings,
+        id: 'rule-1',
+      })
     ).rejects.toMatchObject({ isBoom: true, output: { statusCode: 503 } });
   });
 
@@ -87,7 +147,11 @@ describe('alerts_service', () => {
     });
     const services = makeServices({ findRules });
 
-    const all = await listAlertRules({ services, request: makeRequest() });
+    const all = await listAlertRules({
+      services,
+      request: makeRequest(),
+      globalUiSettings: makeGlobalUiSettings(),
+    });
     expect(all.available).toBe(true);
     expect(all.rules.map((r) => r.id)).toEqual(['rule-shop', 'rule-docs']);
     expect(findRules).toHaveBeenCalledWith({
@@ -101,6 +165,7 @@ describe('alerts_service', () => {
     const filtered = await listAlertRules({
       services,
       request: makeRequest(),
+      globalUiSettings: makeGlobalUiSettings(),
       serviceName: 'docs-web',
     });
     expect(filtered.rules.map((r) => r.id)).toEqual(['rule-docs']);
@@ -121,6 +186,7 @@ describe('alerts_service', () => {
     const summary = await createAlertRule({
       services,
       request: makeRequest('obs'),
+      globalUiSettings: makeGlobalUiSettings(),
       input: {
         templateId: 'web_vital',
         serviceName: 'otel-shop',
@@ -175,6 +241,7 @@ describe('alerts_service', () => {
     const { rules } = await listAlertRules({
       services: makeServices({ findRules }),
       request: makeRequest(),
+      globalUiSettings: makeGlobalUiSettings(),
       serviceName: 'otel-shop',
     });
     expect(rules).toEqual([
@@ -201,6 +268,7 @@ describe('alerts_service', () => {
     const { rules } = await listAlertRules({
       services: makeServices({ findRules }),
       request: makeRequest(),
+      globalUiSettings: makeGlobalUiSettings(),
     });
     expect(rules).toEqual([]);
   });
@@ -216,6 +284,7 @@ describe('alerts_service', () => {
     const disabled = await setAlertRuleEnabled({
       services,
       request: makeRequest(),
+      globalUiSettings: makeGlobalUiSettings(),
       id: 'rule-1',
       enabled: false,
     });
@@ -225,6 +294,7 @@ describe('alerts_service', () => {
     const enabled = await setAlertRuleEnabled({
       services,
       request: makeRequest(),
+      globalUiSettings: makeGlobalUiSettings(),
       id: 'rule-1',
       enabled: true,
     });
@@ -232,7 +302,12 @@ describe('alerts_service', () => {
     expect(enableRule).toHaveBeenCalledWith({ id: 'rule-1' });
 
     await expect(
-      deleteAlertRule({ services, request: makeRequest(), id: 'rule-1' })
+      deleteAlertRule({
+        services,
+        request: makeRequest(),
+        globalUiSettings: makeGlobalUiSettings(),
+        id: 'rule-1',
+      })
     ).resolves.toEqual({ id: 'rule-1' });
     expect(deleteRule).toHaveBeenCalledWith({ id: 'rule-1' });
   });
@@ -254,12 +329,18 @@ describe('alerts_service', () => {
       setAlertRuleEnabled({
         services,
         request: makeRequest(),
+        globalUiSettings: makeGlobalUiSettings(),
         id: 'rule-foreign',
         enabled: false,
       })
     ).rejects.toMatchObject({ isBoom: true, output: { statusCode: 404 } });
     await expect(
-      deleteAlertRule({ services, request: makeRequest(), id: 'rule-foreign' })
+      deleteAlertRule({
+        services,
+        request: makeRequest(),
+        globalUiSettings: makeGlobalUiSettings(),
+        id: 'rule-foreign',
+      })
     ).rejects.toMatchObject({ isBoom: true, output: { statusCode: 404 } });
 
     expect(disableRule).not.toHaveBeenCalled();
@@ -400,6 +481,7 @@ describe('alerts_service', () => {
       services: makeServices({ findRules }),
       esClient,
       request: makeRequest('obs'),
+      globalUiSettings: makeGlobalUiSettings(),
       logger: loggingSystemMock.createLogger(),
     });
     now.mockRestore();
@@ -419,7 +501,7 @@ describe('alerts_service', () => {
     expect(esClient.esql.query).toHaveBeenCalledWith(
       expect.objectContaining({
         query: expect.stringContaining(
-          'data_json = LAST(data_json, @timestamp) WHERE status == "breached"'
+          'data_json = LAST(data_json, @timestamp) WHERE status == "breached" AND data_json IS NOT NULL AND data_json != "{}"'
         ),
       })
     );
@@ -491,6 +573,7 @@ describe('alerts_service', () => {
       services: makeServices({ findRules }),
       esClient,
       request: makeRequest(),
+      globalUiSettings: makeGlobalUiSettings(),
       logger,
     });
 
@@ -522,6 +605,7 @@ describe('alerts_service', () => {
         services: makeServices({ findRules }),
         esClient,
         request: makeRequest(),
+        globalUiSettings: makeGlobalUiSettings(),
         logger: loggingSystemMock.createLogger(),
       })
     ).resolves.toEqual({ available: true, alerts: [], countsByServiceName: {} });

@@ -188,7 +188,7 @@ export const RoutingTagsField = ({
         <span data-test-subj="digitalExperienceAlertRoutingNoPolicies">
           <FormattedMessage
             id="xpack.digitalExperience.alerts.createFlyout.routingNoPolicies"
-            defaultMessage="No action policy matches these tags, so these alerts won't notify anyone. {link}"
+            defaultMessage="No tag-matched or catch-all action policy matches these tags (expression-based policies are not evaluated here). {link}"
             values={{
               link: actionPoliciesHref ? (
                 <EuiLink
@@ -207,16 +207,23 @@ export const RoutingTagsField = ({
         </span>
       );
     }
-    const names = matches.items.map(({ action_policy: policy }) => policy.name);
+    const labels = matches.items.map(({ action_policy: policy }) =>
+      policy.enabled
+        ? policy.name
+        : i18n.translate('xpack.digitalExperience.alerts.createFlyout.disabledPolicyName', {
+            defaultMessage: '{name} (disabled)',
+            values: { name: policy.name },
+          })
+    );
     return (
       <span data-test-subj="digitalExperienceAlertRoutingMatchedPolicies">
         {i18n.translate('xpack.digitalExperience.alerts.createFlyout.routingMatchedPolicies', {
           defaultMessage:
-            'Notifies through {count, plural, one {# action policy} other {# action policies}}: {names}{more, plural, =0 {} other {, and # more}}',
+            'Matches {count, plural, one {# action policy} other {# action policies}}: {names}{more, plural, =0 {} other {, and # more}}',
           values: {
-            count: names.length,
-            names: names.slice(0, MAX_LISTED_POLICIES).join(', '),
-            more: Math.max(names.length - MAX_LISTED_POLICIES, 0),
+            count: labels.length,
+            names: labels.slice(0, MAX_LISTED_POLICIES).join(', '),
+            more: Math.max(labels.length - MAX_LISTED_POLICIES, 0),
           },
         })}
       </span>

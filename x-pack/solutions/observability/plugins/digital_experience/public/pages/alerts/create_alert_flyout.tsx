@@ -117,6 +117,11 @@ const summarizeFilters = (filters: OverviewFilters | undefined): string[] => {
   return pills;
 };
 
+// JS error rate is exceptions per page view and can legitimately exceed 100%; only mobile
+// fraction-of-sessions templates are bounded to [0, 1].
+const hasMaxPercentCeiling = (templateId: AlertTemplateId): boolean =>
+  isPercentageTemplate(templateId) && isMobileAlertTemplate(templateId);
+
 const parseThresholdValue = (templateId: AlertTemplateId, raw: string): number | undefined => {
   if (raw.trim() === '') {
     return undefined;
@@ -126,7 +131,7 @@ const parseThresholdValue = (templateId: AlertTemplateId, raw: string): number |
     return undefined;
   }
   const converted = displayNumberToThreshold(templateId, numeric);
-  return isPercentageTemplate(templateId) && converted > 1 ? undefined : converted;
+  return hasMaxPercentCeiling(templateId) && converted > 1 ? undefined : converted;
 };
 
 /** Shared Create Alert flyout prefilled from any Digital Experience view, with live preview and ES|QL. */
@@ -586,7 +591,9 @@ export function CreateAlertFlyout({
         });
 
   if (isHandedOff && alertingVTwo) {
-    return <alertingVTwo.CreateRuleOptionsFlyout initialQuery={generatedQuery} onClose={onClose} />;
+    return (
+      <alertingVTwo.CreateRuleOptionsFlyout initialQuery={generatedQuery} onClose={onCreated} />
+    );
   }
 
   return (
@@ -789,7 +796,7 @@ export function CreateAlertFlyout({
                     data-test-subj="digitalExperienceAlertThresholdInput"
                     value={thresholdInput}
                     min={0}
-                    max={isPercentageTemplate(templateId) ? 100 : undefined}
+                    max={hasMaxPercentCeiling(templateId) ? 100 : undefined}
                     step="any"
                     append={unitLabel}
                     onChange={(event) => setThresholdInput(event.target.value)}
@@ -880,7 +887,7 @@ export function CreateAlertFlyout({
                     data-test-subj="digitalExperienceAlertRecoveryThresholdInput"
                     value={recoveryThresholdInput}
                     min={0}
-                    max={isPercentageTemplate(templateId) ? 100 : undefined}
+                    max={hasMaxPercentCeiling(templateId) ? 100 : undefined}
                     step="any"
                     append={unitLabel}
                     onChange={(event) => setRecoveryThresholdInput(event.target.value)}

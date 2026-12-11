@@ -283,8 +283,13 @@ export const alertsRouteRepository = {
     endpoint: ALERT_RULES_STATUS_ENDPOINT,
     options: OPTIONS,
     security: READ_SECURITY,
-    handler: async ({ getAlertsServices }): Promise<AlertRulesStatusResponse> =>
-      getAlertRulesStatus(await getAlertsServices()),
+    handler: async ({ context, getAlertsServices }): Promise<AlertRulesStatusResponse> => {
+      const { uiSettings } = await context.core;
+      return getAlertRulesStatus({
+        services: await getAlertsServices(),
+        globalUiSettings: uiSettings.globalClient,
+      });
+    },
   }),
 
   ...createDigitalExperienceServerRoute({
@@ -300,12 +305,20 @@ export const alertsRouteRepository = {
           .optional(),
       })
     ),
-    handler: async ({ params, request, getAlertsServices }): Promise<AlertRulesListResponse> =>
-      listAlertRules({
+    handler: async ({
+      params,
+      request,
+      context,
+      getAlertsServices,
+    }): Promise<AlertRulesListResponse> => {
+      const { uiSettings } = await context.core;
+      return listAlertRules({
         services: await getAlertsServices(),
         request,
+        globalUiSettings: uiSettings.globalClient,
         serviceName: params?.query?.serviceName,
-      }),
+      });
+    },
   }),
 
   ...createDigitalExperienceServerRoute({
@@ -328,11 +341,12 @@ export const alertsRouteRepository = {
       logger,
       getAlertsServices,
     }): Promise<ActiveAlertsResponse> => {
-      const { elasticsearch } = await context.core;
+      const { elasticsearch, uiSettings } = await context.core;
       return listActiveAlerts({
         services: await getAlertsServices(),
         esClient: elasticsearch.client.asCurrentUser,
         request,
+        globalUiSettings: uiSettings.globalClient,
         logger,
         serviceName: params?.query?.serviceName,
       });
@@ -359,12 +373,15 @@ export const alertsRouteRepository = {
     options: OPTIONS,
     security: RULES_WRITE_SECURITY,
     params: lazySchema(() => z.object({ body: createAlertRuleBody() })),
-    handler: async ({ params, request, getAlertsServices }): Promise<AlertRuleSummary> =>
-      createAlertRule({
+    handler: async ({ params, request, context, getAlertsServices }): Promise<AlertRuleSummary> => {
+      const { uiSettings } = await context.core;
+      return createAlertRule({
         services: await getAlertsServices(),
         request,
+        globalUiSettings: uiSettings.globalClient,
         input: params.body,
-      }),
+      });
+    },
   }),
 
   ...createDigitalExperienceServerRoute({
@@ -377,13 +394,16 @@ export const alertsRouteRepository = {
         body: z.object({ enabled: z.boolean() }),
       })
     ),
-    handler: async ({ params, request, getAlertsServices }): Promise<AlertRuleSummary> =>
-      setAlertRuleEnabled({
+    handler: async ({ params, request, context, getAlertsServices }): Promise<AlertRuleSummary> => {
+      const { uiSettings } = await context.core;
+      return setAlertRuleEnabled({
         services: await getAlertsServices(),
         request,
+        globalUiSettings: uiSettings.globalClient,
         id: params.path.ruleId,
         enabled: params.body.enabled,
-      }),
+      });
+    },
   }),
 
   ...createDigitalExperienceServerRoute({
@@ -391,11 +411,19 @@ export const alertsRouteRepository = {
     options: OPTIONS,
     security: RULES_WRITE_SECURITY,
     params: lazySchema(() => z.object({ path: ruleIdPathParams() })),
-    handler: async ({ params, request, getAlertsServices }): Promise<DeleteAlertRuleResponse> =>
-      deleteAlertRule({
+    handler: async ({
+      params,
+      request,
+      context,
+      getAlertsServices,
+    }): Promise<DeleteAlertRuleResponse> => {
+      const { uiSettings } = await context.core;
+      return deleteAlertRule({
         services: await getAlertsServices(),
         request,
+        globalUiSettings: uiSettings.globalClient,
         id: params.path.ruleId,
-      }),
+      });
+    },
   }),
 };

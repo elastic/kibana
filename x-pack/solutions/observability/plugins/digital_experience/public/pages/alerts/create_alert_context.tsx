@@ -7,7 +7,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { hasAlertingV2Capability } from '@kbn/alerting-v2-utils';
+import { hasAlertingV2Capability, isAlertingV2Enabled } from '@kbn/alerting-v2-utils';
 import type { OverviewFilters } from '../../../common/overview_filters';
 import type {
   AlertGroupByField,
@@ -73,26 +73,33 @@ const CreateAlertContext = createContext<CreateAlertContextValue>(DEFAULT_CONTEX
 export function CreateAlertProvider({ children }: { children: ReactNode }) {
   const apiClient = useApiClient();
   const services = useKibanaServices();
-  const [available, setAvailable] = useState(false);
+  const alertingV2Enabled = isAlertingV2Enabled(services);
+  const [serverAvailable, setServerAvailable] = useState(false);
+  const available = alertingV2Enabled && serverAvailable;
   const canReadRules = available && hasAlertingV2Capability(services, 'rules', 'read');
   const canManageRules = available && hasAlertingV2Capability(services, 'rules', 'all');
   const canReadAlerts = canReadRules && hasAlertingV2Capability(services, 'alerts', 'read');
-  const [isStatusLoading, setIsStatusLoading] = useState(true);
+  const [isStatusLoading, setIsStatusLoading] = useState(alertingV2Enabled);
   const [prefill, setPrefill] = useState<CreateAlertPrefill | null>(null);
   const [rulesRevision, setRulesRevision] = useState(0);
 
   useEffect(() => {
+    if (!alertingV2Enabled) {
+      setServerAvailable(false);
+      setIsStatusLoading(false);
+      return;
+    }
     const controller = new AbortController();
     apiClient
       .fetch('GET /internal/digital_experience/alerts/status', { signal: controller.signal })
       .then((response) => {
         if (!controller.signal.aborted) {
-          setAvailable(response.available);
+          setServerAvailable(response.available);
         }
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setAvailable(false);
+          setServerAvailable(false);
         }
       })
       .finally(() => {
@@ -101,7 +108,7 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
         }
       });
     return () => controller.abort();
-  }, [apiClient]);
+  }, [apiClient, alertingV2Enabled]);
 
   const openCreateAlert = useCallback((nextPrefill: CreateAlertPrefill) => {
     setPrefill(nextPrefill);

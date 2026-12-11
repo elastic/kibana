@@ -182,12 +182,26 @@ describe('alertsRouteRepository', () => {
       context: {
         core: Promise.resolve({
           featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+          uiSettings: { globalClient: { get: jest.fn().mockResolvedValue(true) } },
         }),
       },
       getAlertsServices: jest.fn().mockResolvedValue({ alertingVTwo: undefined }),
     });
 
     expect(result).toEqual({ available: false });
+
+    const disabledResult = await handler({
+      logger: loggingSystemMock.createLogger(),
+      context: {
+        core: Promise.resolve({
+          featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+          uiSettings: { globalClient: { get: jest.fn().mockResolvedValue(false) } },
+        }),
+      },
+      getAlertsServices: jest.fn().mockResolvedValue({ alertingVTwo: {} }),
+    });
+
+    expect(disabledResult).toEqual({ available: false });
   });
 
   it('lists rules when query params are omitted', async () => {
@@ -202,6 +216,7 @@ describe('alertsRouteRepository', () => {
       context: {
         core: Promise.resolve({
           featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+          uiSettings: { globalClient: { get: jest.fn().mockResolvedValue(true) } },
         }),
       },
       getAlertsServices: jest.fn().mockResolvedValue({ alertingVTwo: undefined }),

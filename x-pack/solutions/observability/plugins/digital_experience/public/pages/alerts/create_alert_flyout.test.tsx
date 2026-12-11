@@ -99,7 +99,9 @@ describe('CreateAlertFlyout', () => {
       is_truncated: false,
     });
     httpFetch.mockResolvedValue({
-      items: [{ action_policy: { id: 'p-2', name: 'Frontend Slack' }, category: 'tags' }],
+      items: [
+        { action_policy: { id: 'p-2', name: 'Frontend Slack', enabled: true }, category: 'tags' },
+      ],
       evaluated_count: 2,
       is_truncated: false,
     });
@@ -285,12 +287,20 @@ describe('CreateAlertFlyout', () => {
     expect(screen.getByText('Min sessions')).toBeInTheDocument();
   });
 
-  it('shows which action policies the routing tags notify through', async () => {
+  it('shows which action policies match the routing tags and marks disabled policies', async () => {
+    httpFetch.mockResolvedValue({
+      items: [
+        { action_policy: { id: 'p-2', name: 'Frontend Slack', enabled: true }, category: 'tags' },
+        { action_policy: { id: 'p-3', name: 'PagerDuty', enabled: false }, category: 'tags' },
+      ],
+      evaluated_count: 2,
+      is_truncated: false,
+    });
     await renderFlyout({ serviceName: 'otel-shop', templateId: 'web_vital', vital: 'lcp' });
 
     await waitFor(() => {
       expect(screen.getByTestId('digitalExperienceAlertRoutingMatchedPolicies')).toHaveTextContent(
-        'Notifies through 1 action policy: Frontend Slack'
+        'Matches 2 action policies: Frontend Slack, PagerDuty (disabled)'
       );
     });
     expect(httpFetch).toHaveBeenCalledWith(
@@ -302,15 +312,55 @@ describe('CreateAlertFlyout', () => {
     );
   });
 
-  it('warns when no action policy matches the routing tags', async () => {
+  it('notes when no tag-matched or catch-all action policy matches the routing tags', async () => {
     httpFetch.mockResolvedValue({ items: [], evaluated_count: 2, is_truncated: false });
     await renderFlyout({ serviceName: 'otel-shop', templateId: 'web_vital', vital: 'lcp' });
 
     await waitFor(() => {
       expect(screen.getByTestId('digitalExperienceAlertRoutingNoPolicies')).toHaveTextContent(
-        "won't notify anyone"
+        'No tag-matched or catch-all action policy matches these tags'
       );
     });
+  });
+
+  it('allows JS error rate thresholds above 100% while capping mobile rate templates at 100%', async () => {
+    await renderFlyout({ serviceName: 'otel-shop', templateId: 'js_error_rate' });
+
+    const thresholdInput = screen.getByTestId('digitalExperienceAlertThresholdInput');
+    expect(thresholdInput).not.toHaveAttribute('max');
+
+    fireEvent.change(thresholdInput, { target: { value: '200' } });
+    expect(screen.getByTestId('digitalExperienceAlertCreateSubmit')).toBeEnabled();
+
+    fireEvent.click(screen.getByTestId('digitalExperienceAlertCreateSubmit'));
+    await waitFor(() => {
+      expect(onCreated).toHaveBeenCalledTimes(1);
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      'POST /internal/digital_experience/alerts',
+      expect.objectContaining({
+        params: {
+          body: expect.objectContaining({
+            templateId: 'js_error_rate',
+            threshold: 2,
+          }),
+        },
+      })
+    );
+  });
+
+  it('rejects thresholds above 100% on mobile fraction-based templates', async () => {
+    await renderFlyout({
+      serviceName: 'shop-mobile',
+      isMobile: true,
+      templateId: 'mobile_freeze_rate',
+    });
+
+    const thresholdInput = screen.getByTestId('digitalExperienceAlertThresholdInput');
+    expect(thresholdInput).toHaveAttribute('max', '100');
+
+    fireEvent.change(thresholdInput, { target: { value: '120' } });
+    expect(screen.getByTestId('digitalExperienceAlertCreateSubmit')).toBeDisabled();
   });
 
   it('hands the generated query off to the Universal Alerting rule form', async () => {
@@ -323,6 +373,7 @@ describe('CreateAlertFlyout', () => {
     expect(CreateRuleOptionsFlyout).toHaveBeenCalledWith(
       expect.objectContaining({
         initialQuery: expect.stringContaining('PERCENTILE'),
+        onClose: onCreated,
       }),
       expect.anything()
     );
