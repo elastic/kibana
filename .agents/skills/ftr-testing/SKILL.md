@@ -63,7 +63,7 @@ export default async ({ readConfigFile }: FtrConfigProviderContext) => {
 Typical chain: leaf config > solution base > platform base > `@kbn/test-suites-src` base.
 
 Key base configs:
-- `src/platform/test/functional/config.base.ts` (core Kibana)
+- `src/platform/test/functional/config.base.js` (core Kibana)
 - `x-pack/platform/test/functional/config.base.ts` (x-pack platform)
 - `x-pack/solutions/observability/test/functional/config.base.ts`
 - `x-pack/solutions/security/test/functional/config.base.ts`

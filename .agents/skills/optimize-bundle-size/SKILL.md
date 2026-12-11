@@ -10,7 +10,7 @@ Use this workflow to keep limits stable by moving non-critical code out of the e
 
 ## 1) Set a baseline
 
-1. Reference `docs/extend/ci-metrics.md` for metric definitions and limits workflow details.
+1. Reference `docs/extend/contributing/ci-and-build/ci.md` for metric definitions and limits workflow details.
 2. Build dist metrics for the target plugin and record current `page load bundle size`.
 
 ```bash

@@ -4051,6 +4051,9 @@ x-pack/solutions/observability/plugins/synthetics/server/saved_objects/synthetic
 .cursorignore @elastic/kibana-tech-leads
 /.claude/ @elastic/kibana-tech-leads
 /.agents/skills/ @elastic/kibana-tech-leads
+/.agents/moon.yml @elastic/kibana-operations
+/.agents/jest.config.js @elastic/kibana-operations
+/.agents/agent_docs_paths.test.ts @elastic/kibana-operations
 /.libra/ @elastic/kibana-tech-leads @elastic/kibana-operations
 
 # Delegate day-to-day edits of currently-existing skills to the QA team without requiring tech lead

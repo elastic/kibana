@@ -93,6 +93,9 @@
     "script": ".buildkite/scripts/steps/checks/buildkite_unit_tests.sh"
   },
   {
+    "script": ".buildkite/scripts/steps/checks/agent_docs.sh"
+  },
+  {
     "script": ".buildkite/scripts/steps/checks/buildkite_typecheck.sh"
   },
   {
