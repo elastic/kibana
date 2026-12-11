@@ -16,6 +16,7 @@ import {
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getCrashFilterOptions, getCrashGroups, getCrashReleases } from './get_crash_groups';
+import { LOCAL_INDICES } from '../../../../common/indices';
 
 const DAY = 24 * 60 * 60 * 1000;
 const START = Date.parse('2026-12-08T12:00:00.000Z');
@@ -100,6 +101,7 @@ describe('getCrashGroups', () => {
     const groups = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -120,6 +122,7 @@ describe('getCrashGroups', () => {
     await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -150,6 +153,7 @@ describe('getCrashGroups', () => {
     const pending = getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -177,6 +181,7 @@ describe('getCrashGroups', () => {
       getCrashGroups({
         summariesFrom: SUMMARIES_FROM,
         esClient,
+        indices: LOCAL_INDICES,
         filters: { serviceName: 'trailmap-android' },
         start: START,
         end: END,
@@ -203,6 +208,7 @@ describe('getCrashGroups', () => {
     const pending = getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -235,6 +241,7 @@ describe('getCrashGroups', () => {
         getCrashGroups({
           summariesFrom: SUMMARIES_FROM,
           esClient,
+          indices: LOCAL_INDICES,
           filters: { serviceName: 'trailmap-android' },
           start: START,
           end: END,
@@ -264,6 +271,7 @@ describe('getCrashGroups', () => {
     const groups = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -307,6 +315,7 @@ describe('getCrashGroups', () => {
     await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -333,6 +342,7 @@ describe('getCrashGroups', () => {
     await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -396,6 +406,7 @@ describe('getCrashGroups', () => {
     const groups = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android', release: '4.2.0' },
       start: START,
       end: END,
@@ -437,6 +448,7 @@ describe('getCrashGroups', () => {
     await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android', osName: 'Android', release: '4.2.0' },
       start: START,
       end: END,
@@ -486,6 +498,7 @@ describe('getCrashGroups', () => {
       const [group] = await getCrashGroups({
         summariesFrom,
         esClient,
+        indices: LOCAL_INDICES,
         filters: { serviceName: 'trailmap-android' },
         start: START,
         end: END,
@@ -519,6 +532,7 @@ describe('getCrashGroups', () => {
     const [group] = await getCrashGroups({
       summariesFrom,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start,
       end,
@@ -540,6 +554,7 @@ describe('getCrashGroups', () => {
     const [group] = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -561,6 +576,7 @@ describe('getCrashGroups', () => {
     await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start,
       end: END,
@@ -586,6 +602,7 @@ describe('getCrashGroups', () => {
     const groups = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'transit-companion' },
       start: START,
       end: END,
@@ -615,6 +632,7 @@ describe('getCrashGroups', () => {
     const [group] = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -634,6 +652,7 @@ describe('getCrashGroups', () => {
     const [group] = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -654,6 +673,7 @@ describe('getCrashGroups', () => {
     const [group] = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'transit-companion' },
       start: START,
       end: END,
@@ -677,6 +697,7 @@ describe('getCrashGroups', () => {
     const groups = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -702,6 +723,7 @@ describe('getCrashGroups', () => {
     const freezeGroups = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       start: START,
       end: END,
@@ -714,6 +736,7 @@ describe('getCrashGroups', () => {
     const [crashGroup] = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       start: START,
       end: END,
@@ -744,6 +767,7 @@ describe('getCrashReleases', () => {
 
     const releases = await getCrashReleases({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios', osName: 'iOS', release: '8.4.0' },
       start: START,
       end: END,
@@ -784,6 +808,7 @@ describe('getCrashFilterOptions', () => {
 
     const options = await getCrashFilterOptions({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios', osName: 'iPadOS', release: '8.4.0' },
       start: START,
       end: END,

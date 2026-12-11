@@ -125,6 +125,9 @@ export type {
   ObservabilityIndexes,
 } from './src';
 
+export { apiPublishesDiscoverParams } from './src/publishes_discover_params';
+export type { PanelDiscoverParams, PublishesDiscoverParams } from './src/publishes_discover_params';
+
 export * from './src/types';
 
 export * from './src/data_types/logs/constants';

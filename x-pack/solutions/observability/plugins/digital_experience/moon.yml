@@ -78,6 +78,8 @@ dependsOn:
   - '@kbn/share-plugin'
   - '@kbn/slo-plugin'
   - '@kbn/slo-schema'
+  - '@kbn/cps'
+  - '@kbn/cps-utils'
   - '@kbn/shared-ux-column-presets'
   - '@kbn/shared-ux-link-redirect-app'
   - '@kbn/ui-callout'

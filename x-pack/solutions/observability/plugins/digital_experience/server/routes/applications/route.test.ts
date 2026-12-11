@@ -72,6 +72,7 @@ const runHandler = ({
     isServerless,
     isUxEnabled,
     logger: loggingSystemMock.createLogger(),
+    isCrossProjectSearch: () => false,
     // No task manager, so no summaries coverage: the mobile comparisons are left out
     getSessionsServices: async () => ({ taskManager: undefined }),
   });
