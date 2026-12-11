@@ -26,6 +26,15 @@ export const FOLLOW_POLL_INTERVAL_MS = 250;
 /** How often (ms) execution events are batched before being written to ES. */
 export const EVENT_BATCH_INTERVAL_MS = 250;
 
+/**
+ * How many times the last flush of an execution is attempted. A failed flush is normally retried by
+ * the next one, and the last flush has none.
+ */
+export const FINAL_FLUSH_MAX_ATTEMPTS = 3;
+
+/** How long (ms) the last flush of an execution waits before each new attempt. */
+export const FINAL_FLUSH_RETRY_DELAY_MS = 500;
+
 /** How many event batches are fetched per request when reading the stored events of an execution. */
 export const EVENT_BATCH_READ_PAGE_SIZE = 100;
 

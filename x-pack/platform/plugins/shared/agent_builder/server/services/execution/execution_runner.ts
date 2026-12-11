@@ -96,7 +96,11 @@ import { getCurrentSpaceId } from '../../utils/spaces';
 import type { MeteringService } from '../metering';
 import type { AgentExecutionClient, EventBatch } from './persistence';
 
-import { EVENT_BATCH_INTERVAL_MS } from './constants';
+import {
+  EVENT_BATCH_INTERVAL_MS,
+  FINAL_FLUSH_MAX_ATTEMPTS,
+  FINAL_FLUSH_RETRY_DELAY_MS,
+} from './constants';
 
 /**
  * Dependencies needed to build and run an agent event stream.
@@ -653,7 +657,22 @@ export const collectAndWriteEvents = ({
     };
 
     // Queued behind every flush already started, so it resolves once all the events have landed.
-    const finalFlush = (): Promise<void> => enqueueFlush();
+    // A failed flush leaves its batch to the next one, and the last flush has none: it makes its
+    // own attempts. A retried batch is the same document under the same ID, so a write that did
+    // land, with only its acknowledgement lost, is not stored twice.
+    const finalFlush = async (): Promise<void> => {
+      for (let attempt = 1; attempt < FINAL_FLUSH_MAX_ATTEMPTS; attempt++) {
+        try {
+          return await enqueueFlush();
+        } catch (err) {
+          logger.warn(
+            `Failed to flush the last events of execution ${executionId}, retrying (attempt ${attempt} of ${FINAL_FLUSH_MAX_ATTEMPTS}): ${err.message}`
+          );
+          await new Promise((resume) => setTimeout(resume, FINAL_FLUSH_RETRY_DELAY_MS));
+        }
+      }
+      return enqueueFlush();
+    };
 
     events$.subscribe({
       next: (event) => {

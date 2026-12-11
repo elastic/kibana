@@ -55,6 +55,7 @@ import { inferenceMock } from '@kbn/inference-plugin/server/mocks';
 import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
 import { UserAttributes } from '@kbn/inference-tracing';
 import { collectAndWriteEvents, handleAgentExecution, setUserAttributes } from './execution_runner';
+import { FINAL_FLUSH_MAX_ATTEMPTS, FINAL_FLUSH_RETRY_DELAY_MS } from './constants';
 import type { EventBatch } from './persistence';
 import {
   createAgentsServiceStartMock,
@@ -2747,18 +2748,78 @@ describe('collectAndWriteEvents', () => {
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('boom'));
   });
 
-  it('rejects when the last batch cannot be created', async () => {
-    const executionClient = createExecutionClient();
-    executionClient.createEventBatch.mockRejectedValue(new Error('boom'));
-
-    await expect(
-      collectAndWriteEvents({
-        events$: of(event),
+  describe('the last flush, which no later flush can retry', () => {
+    /** Runs a stream to its end, then lets the attempts of its last flush happen. */
+    const runToTheEnd = async (
+      executionClient: ReturnType<typeof createExecutionClient>,
+      { failure, onBatchCreated }: { failure?: Error; onBatchCreated?: jest.Mock } = {}
+    ) => {
+      const source$ = new Subject<ChatEvent>();
+      const written = collectAndWriteEvents({
+        events$: source$,
         execution: execution as never,
         executionClient: executionClient as never,
         logger: loggingSystemMock.createLogger(),
-      })
-    ).rejects.toThrow('boom');
+        onBatchCreated,
+      });
+      // a rejection is asserted by the caller, after the timers have run
+      written.catch(() => undefined);
+
+      source$.next(event);
+      if (failure) {
+        source$.error(failure);
+      } else {
+        source$.complete();
+      }
+      await jest.advanceTimersByTimeAsync(FINAL_FLUSH_MAX_ATTEMPTS * FINAL_FLUSH_RETRY_DELAY_MS);
+
+      return written;
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('retries a last batch whose write failed, with the very same document', async () => {
+      const executionClient = createExecutionClient();
+      // the write may have reached Elasticsearch: only its acknowledgement is known to be lost
+      executionClient.createEventBatch.mockRejectedValueOnce(new Error('boom'));
+
+      await expect(runToTheEnd(executionClient)).resolves.toEqual({ batchCount: 1 });
+
+      const [firstAttempt, retry] = executionClient.createEventBatch.mock.calls;
+      expect(executionClient.createEventBatch).toHaveBeenCalledTimes(2);
+      expect(retry[1]).toBe(firstAttempt[1]);
+      expect(firstAttempt[1]).toMatchObject({ sequence: 0, events: [event] });
+      expect(executionClient.publishBatchCount.mock.calls).toEqual([['execution-1', 1]]);
+    });
+
+    it('retries the last batch of a stream that ended in error, before rejecting with that error', async () => {
+      const executionClient = createExecutionClient();
+      executionClient.createEventBatch.mockRejectedValueOnce(new Error('boom'));
+      const onBatchCreated = jest.fn();
+      const failure = new Error('stream failed');
+
+      await expect(runToTheEnd(executionClient, { failure, onBatchCreated })).rejects.toBe(failure);
+
+      expect(executionClient.createEventBatch).toHaveBeenCalledTimes(2);
+      expect(onBatchCreated.mock.calls).toEqual([[1]]);
+      expect(executionClient.publishBatchCount.mock.calls).toEqual([['execution-1', 1]]);
+    });
+
+    it('rejects when the last batch still cannot be created after its last attempt', async () => {
+      const executionClient = createExecutionClient();
+      executionClient.createEventBatch.mockRejectedValue(new Error('boom'));
+
+      await expect(runToTheEnd(executionClient)).rejects.toThrow('boom');
+
+      expect(executionClient.createEventBatch).toHaveBeenCalledTimes(FINAL_FLUSH_MAX_ATTEMPTS);
+      expect(executionClient.publishBatchCount).not.toHaveBeenCalled();
+    });
   });
 
   it('reports each created batch, also when the stream ends in error', async () => {
