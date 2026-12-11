@@ -1022,6 +1022,22 @@ describe('destinationsStateMachine', () => {
       );
     });
 
+    it('rejects the destination when a 4xx answer has no JSON body', async () => {
+      validate = jest.fn().mockRejectedValue(
+        Object.assign(new Error('Payload Too Large'), {
+          name: 'HttpFetchError',
+          request: {},
+          response: { status: 413 },
+        })
+      );
+      createOnMap();
+      await checkFinished();
+
+      expectNothingStaged();
+      expect(mapActor.getSnapshot().context.remoteDestinationError).toBeTruthy();
+      expect(mapActor.getSnapshot().context.remoteDestinationWarning).toBeUndefined();
+    });
+
     it.each([
       [
         'a network error',

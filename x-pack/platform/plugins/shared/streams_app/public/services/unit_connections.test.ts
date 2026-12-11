@@ -37,6 +37,7 @@ import {
   type UnitLineTarget,
 } from './unit_connections';
 import { diffUnits } from './unit_changes';
+import { applyProcessingDraft } from './unit_processing';
 
 const destination = (id: string): UnitLineTarget => ({ kind: 'destination', id });
 const pipelineTarget = (id: string): UnitLineTarget => ({ kind: 'pipeline', id });
@@ -463,6 +464,29 @@ describe('unit connections', () => {
           to: { kind: 'destination', id: 'debug-out' },
         },
       ]);
+    });
+
+    it('keeps the split while the shared pipeline id holds an edited pipeline', () => {
+      const saved = sharedSaved(['otlp-input', 'bulk-input']);
+      const split = connectToBackup(saved, ['otlp-input']);
+      const processed = applyProcessingDraft(split, { kind: 'pipeline', pipelineId: 'main' }, [
+        { type: 'add_fields', supported_telemetry: ['logs'], config: [] },
+      ]);
+      if (!processed.ok) {
+        throw new Error('Expected the processors to apply');
+      }
+      const unhooked = disconnectLine(
+        processed.unit,
+        processing('main'),
+        destination('es-logs'),
+        saved
+      );
+      const rewired = connectLine(unhooked, source('bulk-input'), destination('es-logs'));
+      const next = unhookFromBackup(rewired, ['otlp-input'], saved);
+
+      expect(next.unit.pipelines).toHaveLength(3);
+      expect(pipelineConfig(next, 'main')).toEqual(pipelineConfig(unhooked, 'main'));
+      expect(next.unit.processors).toEqual(unhooked.unit.processors);
     });
 
     it('keeps pipelines that were separate in the saved unit apart', () => {

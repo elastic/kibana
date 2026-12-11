@@ -1157,7 +1157,7 @@ const isClientError = (error: unknown): boolean => {
   if (!isHttpFetchError(error)) {
     return false;
   }
-  const statusCode = error.body?.statusCode;
+  const statusCode = error.response?.status ?? error.body?.statusCode;
   return typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500;
 };
 

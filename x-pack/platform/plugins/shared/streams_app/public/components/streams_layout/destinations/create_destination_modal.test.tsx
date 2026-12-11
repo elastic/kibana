@@ -191,6 +191,14 @@ describe('CreateDestinationModal', () => {
       expect(screen.getByTestId('streamsCreateDestinationSubmit')).toBeEnabled();
     });
 
+    it('says creation is unconfirmed when the save got no answer', () => {
+      renderModal({ isCreateFailed: true, persistenceError: 'Failed to fetch' });
+
+      expect(screen.getByText('Could not confirm destination creation')).toBeInTheDocument();
+      expect(screen.queryByText('Could not create the destination')).toBeNull();
+      expect(screen.getByText('Failed to fetch')).toBeInTheDocument();
+    });
+
     it('shows the server message when the remote destination check refuses it', () => {
       renderModal({
         remoteDestinationError: 'The remote cluster rejected the API key.',

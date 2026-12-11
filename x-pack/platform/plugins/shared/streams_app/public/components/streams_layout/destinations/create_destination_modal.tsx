@@ -269,16 +269,20 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
             <KbnDangerCallout
               announceOnMount
               title={
-                apiKeyError
-                  ? i18n.translate(
-                      'xpack.streams.destinations.createDestinationApiKeyFailedTitle',
-                      {
-                        defaultMessage: 'Could not create an API key for this destination',
-                      }
-                    )
-                  : i18n.translate('xpack.streams.destinations.createDestinationFailedTitle', {
-                      defaultMessage: 'Could not create the destination',
+                isCreateFailed
+                  ? i18n.translate('xpack.streams.destinations.createDestinationUnconfirmedTitle', {
+                      defaultMessage: 'Could not confirm destination creation',
                     })
+                  : apiKeyError
+                    ? i18n.translate(
+                        'xpack.streams.destinations.createDestinationApiKeyFailedTitle',
+                        {
+                          defaultMessage: 'Could not create an API key for this destination',
+                        }
+                      )
+                    : i18n.translate('xpack.streams.destinations.createDestinationFailedTitle', {
+                        defaultMessage: 'Could not create the destination',
+                      })
               }
               text={createError}
             />

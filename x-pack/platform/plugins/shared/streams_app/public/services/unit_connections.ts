@@ -754,8 +754,9 @@ const isSplittable = ({ config }: UnitPipeline): boolean =>
 /**
  * Puts back each saved shared pipeline once all its sources sit again in pipelines that match it,
  * so lines connected and unhooked in any order leave the unit as saved. A matching pipeline keeps
- * the saved id, or is a new one holding only what a split gives it. Signals do not count, since
- * this module derives them for a pipeline without processors or routes.
+ * the saved id, or is a new one holding only what a split gives it. Nothing is merged while the
+ * saved id holds a pipeline that does not match. Signals do not count, since this module derives
+ * them for a pipeline without processors or routes.
  */
 const mergeSplitPipelines = (unit: Unit, saved: Unit): Unit => {
   const savedIds = new Set(saved.unit.pipelines.map(({ id }) => id));
@@ -774,11 +775,15 @@ const mergeSplitPipelines = (unit: Unit, saved: Unit): Unit => {
     const covered = new Set(
       parts.flatMap(({ config }) => readEntryIds(config, PIPELINE_ENTRY.sources))
     );
-    if (parts.length < 2 || sourceIds.some((id) => !covered.has(id))) {
-      return current;
-    }
     const partIds = new Set(parts.map(({ id }) => id));
     const at = current.unit.pipelines.findIndex(({ id }) => id === original.id);
+    if (
+      parts.length < 2 ||
+      sourceIds.some((id) => !covered.has(id)) ||
+      (at !== -1 && !partIds.has(original.id))
+    ) {
+      return current;
+    }
     const target = at === -1 ? current.unit.pipelines.findIndex(({ id }) => partIds.has(id)) : at;
     return replacePipelines(
       current,
