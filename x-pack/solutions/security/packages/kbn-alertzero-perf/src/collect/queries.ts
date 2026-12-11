@@ -58,7 +58,8 @@ export const buildMetricQueries = (window: RunWindow): MetricQuery[] => {
     {
       name: 'workflow_runs',
       description: 'Workflow executions per workflow: status counts, start delay and duration',
-      esql: `FROM .workflows-executions
+      // Newer Kibana writes executions to the .workflows-executions-data-stream data stream.
+      esql: `FROM .workflows-executions*
 | WHERE ${inWindow('createdAt')}
 | EVAL delay_s = DATE_DIFF("milliseconds", createdAt, startedAt) / 1000.0, exec_s = duration / 1000.0
 | STATS runs = COUNT(*), completed = COUNT(*) WHERE status == "completed", failed = COUNT(*) WHERE status == "failed", skipped = COUNT(*) WHERE status == "skipped", delay_p50 = PERCENTILE(delay_s, 50), delay_p95 = PERCENTILE(delay_s, 95), exec_p50 = PERCENTILE(exec_s, 50), exec_p95 = PERCENTILE(exec_s, 95), exec_max = MAX(exec_s) BY workflowId
