@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { LRUCache } from 'lru-cache';
 import type { DataViewFieldBase } from '@kbn/es-query';
 
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
@@ -15,9 +16,9 @@ const DEFAULT_MAX_SIZE = 1000;
 /** The data view field of a mapped field, or `null` when the field is mapped but left out of data views. */
 export type CachedDataViewField = DataViewFieldBase | null;
 
+// The cache cannot hold `null` as a value, so the field is wrapped.
 interface CacheEntry {
   readonly field: CachedDataViewField;
-  readonly expiresAt: number;
 }
 
 export interface DataViewFieldCacheOptions {
@@ -29,42 +30,23 @@ const toKey = (index: string, fieldName: string): string => `${index}\0${fieldNa
 
 /** Remembers the data view fields of mapped fields, by index and field name, for a limited time. */
 export class DataViewFieldCache {
-  private readonly entries = new Map<string, CacheEntry>();
-  private readonly ttlMs: number;
-  private readonly maxSize: number;
+  private readonly entries: LRUCache<string, CacheEntry>;
 
   constructor({
     ttlMs = DEFAULT_TTL_MS,
     maxSize = DEFAULT_MAX_SIZE,
   }: DataViewFieldCacheOptions = {}) {
-    this.ttlMs = ttlMs;
-    this.maxSize = maxSize;
+    // The type of a field in one index does not change, but an index pattern can gain an index
+    // that maps the same field with another type, so entries expire.
+    this.entries = new LRUCache({ max: maxSize, ttl: ttlMs });
   }
 
   /** Returns the stored field, or `undefined` when nothing is stored for the index and field name. */
   public get(index: string, fieldName: string): CachedDataViewField | undefined {
-    const key = toKey(index, fieldName);
-    const entry = this.entries.get(key);
-    if (!entry) {
-      return undefined;
-    }
-    if (entry.expiresAt <= Date.now()) {
-      this.entries.delete(key);
-      return undefined;
-    }
-    return entry.field;
+    return this.entries.get(toKey(index, fieldName))?.field;
   }
 
   public set(index: string, fieldName: string, field: CachedDataViewField): void {
-    const key = toKey(index, fieldName);
-    this.entries.delete(key);
-    if (this.entries.size >= this.maxSize) {
-      // A Map iterates in insertion order, so the first key is the oldest entry.
-      const oldestKey = this.entries.keys().next().value;
-      if (oldestKey !== undefined) {
-        this.entries.delete(oldestKey);
-      }
-    }
-    this.entries.set(key, { field, expiresAt: Date.now() + this.ttlMs });
+    this.entries.set(toKey(index, fieldName), { field });
   }
 }

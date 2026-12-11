@@ -19,10 +19,13 @@ const createField = (name: string, esType: string = 'keyword'): DataViewFieldBas
 
 describe('DataViewFieldCache', () => {
   beforeEach(() => {
-    jest.useFakeTimers();
+    // Faking `performance` does not move the clock that `lru-cache` reads, so that clock is tied to the faked `Date`.
+    jest.useFakeTimers({ doNotFake: ['performance'] });
+    jest.spyOn(performance, 'now').mockImplementation(() => Date.now());
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     jest.useRealTimers();
   });
 
@@ -59,14 +62,25 @@ describe('DataViewFieldCache', () => {
     const field = createField('kibana.alert.rule.name');
     cache.set('.alerts-*', 'kibana.alert.rule.name', field);
 
-    jest.advanceTimersByTime(999);
+    jest.advanceTimersByTime(1000);
     expect(cache.get('.alerts-*', 'kibana.alert.rule.name')).toEqual(field);
 
     jest.advanceTimersByTime(1);
     expect(cache.get('.alerts-*', 'kibana.alert.rule.name')).toBeUndefined();
   });
 
-  test('evicts the oldest entry when it is full', () => {
+  test('expires an entry that is still being read', () => {
+    const cache = new DataViewFieldCache({ ttlMs: 1000 });
+    cache.set('.alerts-*', 'kibana.alert.rule.name', createField('kibana.alert.rule.name'));
+
+    jest.advanceTimersByTime(600);
+    expect(cache.get('.alerts-*', 'kibana.alert.rule.name')).toBeDefined();
+
+    jest.advanceTimersByTime(401);
+    expect(cache.get('.alerts-*', 'kibana.alert.rule.name')).toBeUndefined();
+  });
+
+  test('evicts the entry that was stored first when none has been read', () => {
     const cache = new DataViewFieldCache({ maxSize: 2 });
     cache.set('.alerts-*', 'first', createField('first'));
     cache.set('.alerts-*', 'second', createField('second'));
@@ -75,6 +89,29 @@ describe('DataViewFieldCache', () => {
     expect(cache.get('.alerts-*', 'first')).toBeUndefined();
     expect(cache.get('.alerts-*', 'second')).toEqual(createField('second'));
     expect(cache.get('.alerts-*', 'third')).toEqual(createField('third'));
+  });
+
+  test('evicts the least recently read entry when it is full', () => {
+    const cache = new DataViewFieldCache({ maxSize: 2 });
+    cache.set('.alerts-*', 'first', createField('first'));
+    cache.set('.alerts-*', 'second', createField('second'));
+    cache.get('.alerts-*', 'first');
+    cache.set('.alerts-*', 'third', createField('third'));
+
+    expect(cache.get('.alerts-*', 'first')).toEqual(createField('first'));
+    expect(cache.get('.alerts-*', 'second')).toBeUndefined();
+    expect(cache.get('.alerts-*', 'third')).toEqual(createField('third'));
+  });
+
+  test('keeps a field that was stored as left out of data views when it is read', () => {
+    const cache = new DataViewFieldCache({ maxSize: 2 });
+    cache.set('.alerts-*', 'threat.enrichments', null);
+    cache.set('.alerts-*', 'second', createField('second'));
+    cache.get('.alerts-*', 'threat.enrichments');
+    cache.set('.alerts-*', 'third', createField('third'));
+
+    expect(cache.get('.alerts-*', 'threat.enrichments')).toBeNull();
+    expect(cache.get('.alerts-*', 'second')).toBeUndefined();
   });
 
   test('does not evict another entry when an existing one is stored again', () => {
