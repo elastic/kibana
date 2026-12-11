@@ -174,6 +174,26 @@ describe('createMockLlmServer', () => {
       200
     );
     expect((await post(mock, forcedToolRequest, { 'api-key': 'secret' })).status).toBe(200);
+    expect((await post(mock, forcedToolRequest, { authorization: 'Bearer secre' })).status).toBe(
+      401
+    );
+  });
+
+  it('requires the API key for every route but the health check', async () => {
+    const mock = await start({ apiKey: 'secret' });
+
+    expect((await fetch(`${mock.url}/health`)).status).toBe(200);
+    for (const [method, path] of [
+      ['GET', '/_mock/stats'],
+      ['GET', '/_mock/requests'],
+      ['POST', '/_mock/reset'],
+    ]) {
+      expect((await fetch(`${mock.url}${path}`, { method })).status).toBe(401);
+    }
+    const stats = await fetch(`${mock.url}/_mock/stats`, {
+      headers: { authorization: 'Bearer secret' },
+    });
+    expect(stats.status).toBe(200);
   });
 
   it('injects errors at the configured rate', async () => {

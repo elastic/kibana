@@ -59,19 +59,27 @@ complete build context. The container is configured through the environment:
 | `MOCK_LLM_MAX_CONCURRENT` | unlimited | Requests above this many in flight get a 429.                |
 | `MOCK_LLM_SEED`           | time      | Seed for repeatable answers and delays.                      |
 
-To deploy it, with the API key in a Secret Manager secret of the same project:
+To deploy it, with the API key in a Secret Manager secret of the same project and a service
+account of its own that has no roles except reading that secret:
 
 ```sh
 gcloud run deploy alertzero-mock-llm --project <project> --region us-central1 \
   --source x-pack/solutions/security/packages/kbn-security-mock-llm-server/target/container \
-  --allow-unauthenticated --max-instances 1 --concurrency 1000 --timeout 900 \
+  --service-account <service account> \
+  --allow-unauthenticated --min-instances 0 --max-instances 1 --concurrency 1000 \
+  --cpu 1 --memory 512Mi --timeout 900 \
   --set-secrets MOCK_LLM_API_KEY=<secret>:latest \
   --labels division=engineering,org=security,team=alertzero-common-layer,project=alertzero-perf
 ```
 
-`--allow-unauthenticated` lets Kibana connectors call it with only the API key. A single instance
-keeps `/_mock/stats` and `--max-concurrent` meaningful for the whole service; Node answers
-thousands of concurrent requests from one instance because the mock only waits.
+- `--allow-unauthenticated` lets Kibana connectors call it with only the API key. Serverless
+  projects have no static egress IPs, so the key is the access control. Every route except
+  `/health` requires it, because `/_mock/requests` returns recent prompts.
+- Without `--service-account`, Cloud Run runs as the Compute Engine default service account,
+  which usually has broad project roles.
+- A single instance caps the cost, and keeps `/_mock/stats` and `MOCK_LLM_MAX_CONCURRENT`
+  meaningful for the whole service. Node answers thousands of concurrent requests from one
+  instance because the mock only waits. With no minimum instances it costs nothing while idle.
 
 ## Point Kibana at it
 

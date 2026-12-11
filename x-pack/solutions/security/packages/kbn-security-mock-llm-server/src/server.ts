@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createHash, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -133,12 +134,19 @@ const isChatCompletionRequest = (value: unknown): value is ChatCompletionRequest
   value !== null &&
   Array.isArray((value as { messages?: unknown }).messages);
 
+const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
+
+const matchesKey = (candidate: string | string[] | undefined, expected: Buffer): boolean =>
+  typeof candidate === 'string' && timingSafeEqual(digest(candidate), expected);
+
 const isAuthorized = (req: http.IncomingMessage, apiKey: string | undefined): boolean => {
   if (!apiKey) {
     return true;
   }
+  const expected = digest(apiKey);
   const { authorization, 'api-key': headerKey } = req.headers;
-  return authorization === `Bearer ${apiKey}` || headerKey === apiKey;
+  const bearer = authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
+  return matchesKey(bearer, expected) || matchesKey(headerKey, expected);
 };
 
 /** Starts an OpenAI-compatible chat completions server that answers instantly or with a configured delay. */
@@ -237,6 +245,11 @@ export const createMockLlmServer = async ({
       sendJson(res, 200, { status: 'ok' });
       return;
     }
+    // Everything but the health check needs the key: recent requests hold the prompts.
+    if (!isAuthorized(req, apiKey)) {
+      sendError(res, 401, 'Invalid API key');
+      return;
+    }
     if (req.method === 'GET' && pathname === '/_mock/stats') {
       sendJson(res, 200, stats);
       return;
@@ -254,10 +267,6 @@ export const createMockLlmServer = async ({
     // Matches `/v1/chat/completions` and provider-prefixed paths such as Azure deployments.
     if (req.method !== 'POST' || !pathname.endsWith('/chat/completions')) {
       sendError(res, 404, `No mock route for ${req.method} ${pathname}`);
-      return;
-    }
-    if (!isAuthorized(req, apiKey)) {
-      sendError(res, 401, 'Invalid API key');
       return;
     }
 
