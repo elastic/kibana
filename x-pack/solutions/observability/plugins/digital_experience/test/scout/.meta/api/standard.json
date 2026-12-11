@@ -1,5 +1,5 @@
 {
-  "sha1": "903519ec66a0644df3e81cf61f4194b37359e6f0",
+  "sha1": "336c09e284b084d5fee1d1b29d47a1f2210804e1",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1444,8 +1444,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/network.spec.ts",
-        "line": 35,
-        "column": 40
+        "line": 44,
+        "column": 47
       }
     },
     {
@@ -1458,8 +1458,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/network.spec.ts",
-        "line": 56,
-        "column": 61
+        "line": 72,
+        "column": 47
       }
     },
     {
@@ -1472,8 +1472,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/network.spec.ts",
-        "line": 77,
-        "column": 25
+        "line": 90,
+        "column": 8
       }
     },
     {
@@ -1663,8 +1663,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_settings.spec.ts",
-        "line": 30,
+        "line": 31,
         "column": 42
+      }
+    },
+    {
+      "id": "174cbaee3887102-62a6d80f53fc0dd",
+      "title": "Digital Experience session summaries settings saves how long summaries are kept",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_settings.spec.ts",
+        "line": 60,
+        "column": 18
       }
     },
     {
@@ -1677,8 +1691,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_settings.spec.ts",
-        "line": 58,
-        "column": 29
+        "line": 76,
+        "column": 54
       }
     },
     {
@@ -1691,8 +1705,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_settings.spec.ts",
-        "line": 71,
-        "column": 40
+        "line": 93,
+        "column": 22
       }
     },
     {
@@ -1705,8 +1719,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_task.spec.ts",
-        "line": 297,
-        "column": 70
+        "line": 373,
+        "column": 7
       }
     },
     {

@@ -53,32 +53,32 @@
         ],
         "evaluators": {
           "Factuality": {
-            "warnRelativeChange": 0.181,
-            "failRelativeChange": 0.217
+            "warnRelativeChange": 0.121,
+            "failRelativeChange": 0.145
           },
           "Groundedness": {
-            "warnRelativeChange": 0.18,
-            "failRelativeChange": 0.216
+            "warnRelativeChange": 0.094,
+            "failRelativeChange": 0.112
           },
           "Relevance": {
-            "warnRelativeChange": 0.316,
-            "failRelativeChange": 0.38
+            "warnRelativeChange": 0.28,
+            "failRelativeChange": 0.335
           },
           "Sequence Accuracy": {
             "warnRelativeChange": 0.061,
             "failRelativeChange": 0.073
           },
           "Latency": {
-            "warnRelativeChange": 0.236,
-            "failRelativeChange": 0.283
+            "warnRelativeChange": 0.069,
+            "failRelativeChange": 0.083
           },
           "Input Tokens": {
-            "warnRelativeChange": 0.434,
-            "failRelativeChange": 0.52
+            "warnRelativeChange": 0.299,
+            "failRelativeChange": 0.359
           },
           "Output Tokens": {
-            "warnRelativeChange": 0.24,
-            "failRelativeChange": 0.287
+            "warnRelativeChange": 0.055,
+            "failRelativeChange": 0.066
           }
         }
       },
