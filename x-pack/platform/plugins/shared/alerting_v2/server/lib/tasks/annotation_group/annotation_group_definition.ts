@@ -9,7 +9,8 @@ import type { SavedObjectReference } from '@kbn/core/server';
 import type { EsqlEventAnnotationConfig } from '@kbn/event-annotation-common';
 import {
   EPISODE_ANNOTATIONS,
-  EPISODE_END_COLUMN,
+  // Used by the episode range, turned off below
+  // EPISODE_END_COLUMN,
   EPISODE_DISPLAY_EXTRA_COLUMNS,
   EPISODE_RECOVERED_COLUMN,
   EPISODE_START_COLUMN,
@@ -41,30 +42,33 @@ export const buildAnnotationGroup = (spaceId: string): AnnotationGroup => {
   const idPrefix = getAlertEpisodesGroupId(spaceId);
   const query = { esql: buildEpisodesDisplayQuery({ spaceId }) };
   const extraColumns = [...EPISODE_DISPLAY_EXTRA_COLUMNS];
-  const { episode, started, ended } = EPISODE_ANNOTATIONS;
+  // `episode` styles the range, turned off below
+  const { started, ended } = EPISODE_ANNOTATIONS;
   return {
     attributes: {
       title: 'Universal Alerts',
       description:
-        'Shows each alerting v2 alert episode of this space: a range while it is active, and markers where it started and ended. Managed by alerting v2, which reinstalls it on start: edits are overwritten.',
+        'Shows each alerting v2 alert episode of this space: markers where it started and ended. Managed by alerting v2, which reinstalls it on start: edits are overwritten.',
       // Dashboard filters and queries target the chart's data, not the rule events stream.
       ignoreGlobalFilters: true,
       annotations: [
-        {
-          id: `${idPrefix}-episode`,
-          type: 'esql',
-          key: { type: 'range' },
-          label: episode.label,
-          query,
-          timeColumn: EPISODE_START_COLUMN,
-          endTimeColumn: EPISODE_END_COLUMN,
-          textColumn: RULE_DISPLAY_COLUMN,
-          extraColumns,
-          color: episode.color,
-          outside: false,
-          // The click popover tells the episode's story, so the range needs no hover on top of it
-          hideTooltip: true,
-        },
+        // POC: the shaded range of each episode is turned off for now, markers only. To bring it
+        // back, restore this entry, `episode` above and the `EPISODE_END_COLUMN` import.
+        // {
+        //   id: `${idPrefix}-episode`,
+        //   type: 'esql',
+        //   key: { type: 'range' },
+        //   label: episode.label,
+        //   query,
+        //   timeColumn: EPISODE_START_COLUMN,
+        //   endTimeColumn: EPISODE_END_COLUMN,
+        //   textColumn: RULE_DISPLAY_COLUMN,
+        //   extraColumns,
+        //   color: episode.color,
+        //   outside: false,
+        //   // The click popover tells the episode's story, so the range needs no hover on top of it
+        //   hideTooltip: true,
+        // },
         {
           id: `${idPrefix}-started`,
           type: 'esql',
