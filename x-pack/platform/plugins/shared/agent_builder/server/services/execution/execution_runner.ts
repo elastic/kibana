@@ -75,6 +75,7 @@ import {
   resolveTelemetryOrigin,
   persistExecutionInterruption,
   trackExecutionInterruption,
+  mergeAdjacentChunkEvents,
   type ConversationWithOperation,
 } from './utils';
 import { reportRoundTelemetry } from './utils/report_round_telemetry';
@@ -530,7 +531,7 @@ const handleConversationExecution = async ({
 };
 
 /**
- * Subscribe to the event stream and append events to the execution document with 200ms batching.
+ * Subscribe to the event stream and append events to the execution document in batches.
  * Returns a promise that resolves when the observable completes and all events are flushed.
  */
 export const collectAndWriteEvents = ({
@@ -547,15 +548,27 @@ export const collectAndWriteEvents = ({
   return new Promise<void>((resolve, reject) => {
     let pendingEvents: ChatEvent[] = [];
     let flushTimer: ReturnType<typeof setTimeout> | undefined;
-    let flushInProgress: Promise<void> | undefined;
+    let flushChain: Promise<void> = Promise.resolve();
 
     const flush = async () => {
       if (pendingEvents.length === 0) {
         return;
       }
-      const batch = pendingEvents;
+      // A streamed message arrives as many small chunk events, whose wrappers outweigh the text many
+      // times over when stored as is. Stored events are only read by polling, a batch at a time, so
+      // merging the chunks of a batch costs readers nothing.
+      const batch = mergeAdjacentChunkEvents(pendingEvents);
       pendingEvents = [];
       await executionClient.appendEvents(execution.executionId, batch);
+    };
+
+    // Flushes run one after another, so a single append per execution is in flight: overlapping
+    // appends conflict on the document and can land out of order. Events emitted meanwhile go in
+    // the next batch. A failed flush is reported to its caller and does not stop the later ones.
+    const enqueueFlush = (): Promise<void> => {
+      const next = flushChain.then(flush);
+      flushChain = next.catch(() => undefined);
+      return next;
     };
 
     let lastFlushAt = 0;
@@ -568,7 +581,7 @@ export const collectAndWriteEvents = ({
         flushTimer = setTimeout(() => {
           flushTimer = undefined;
           lastFlushAt = Date.now();
-          flushInProgress = flush().catch((err) => {
+          enqueueFlush().catch((err) => {
             logger.error(
               `Failed to flush events for execution ${execution.executionId}: ${err.message}`
             );
@@ -584,12 +597,8 @@ export const collectAndWriteEvents = ({
       }
     };
 
-    const finalFlush = async () => {
-      if (flushInProgress) {
-        await flushInProgress;
-      }
-      await flush();
-    };
+    // Queued behind every flush already started, so it resolves once all the events have landed.
+    const finalFlush = (): Promise<void> => enqueueFlush();
 
     events$.subscribe({
       next: (event) => {

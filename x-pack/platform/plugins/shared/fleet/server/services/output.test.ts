@@ -499,6 +499,7 @@ function getMockedSoClient(
 
   mockedAppContextService.getInternalUserSOClient.mockReturnValue(soClient);
   mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(soClient);
+  mockedAppContextService.getInternalUserSOClientForSpaceId.mockReturnValue(soClient);
 
   return soClient;
 }
@@ -1343,6 +1344,64 @@ describe('Output Service', () => {
           'fleet_server_policy',
           { data_output_id: 'output-test' },
           { force: false }
+        );
+      });
+
+      it('reassigns policy data outputs through a space-scoped internal client, not the caller client', async () => {
+        // Creating a non-ES default output reassigns the data output of Fleet Server / Synthetics /
+        // agentless policies. That is a Fleet internal side effect: the caller only holds the
+        // privilege to write the output (Settings: All), not agent policies, so the reassignment
+        // must go through the internal client or it 403s. It must also be scoped to each policy's
+        // own space, or a policy in a non-default space is not found. Regression guard for the
+        // privilege narrowing (403) and its space-scoping follow-up.
+        const soClient = getMockedSoClient({
+          defaultOutputId: 'output-test',
+        });
+        const internalSpaceSoClient = savedObjectsClientMock.create();
+        mockedAppContextService.getInternalUserSOClientForSpaceId.mockReturnValue(
+          internalSpaceSoClient
+        );
+        mockedAppContextService.getEncryptedSavedObjectsSetup.mockReturnValue({
+          canEncrypt: true,
+        } as any);
+        mockedAgentPolicyService.list.mockResolvedValue(
+          mockedAgentPolicyWithFleetServerResolvedValue
+        );
+        mockedAgentPolicyService.hasFleetServerIntegration.mockReturnValue(true);
+        mockedPackagePolicyService.list.mockResolvedValue(
+          mockedPackagePolicyWithFleetServerResolvedValue
+        );
+        mockedAgentPolicyService.getByIds.mockResolvedValue(
+          (await mockedAgentPolicyWithFleetServerResolvedValue).items
+        );
+
+        await outputService.create(
+          soClient,
+          esClientMock,
+          {
+            is_default: true,
+            is_default_monitoring: false,
+            name: 'Test',
+            type: 'logstash',
+          },
+          { id: 'output-1' }
+        );
+
+        expect(mockedAppContextService.getInternalUserSOClientForSpaceId).toHaveBeenCalled();
+        expect(mockedAgentPolicyService.update).toHaveBeenCalledWith(
+          internalSpaceSoClient,
+          expect.anything(),
+          'fleet_server_policy',
+          { data_output_id: 'output-test' },
+          { force: false }
+        );
+        // the caller client is never used to write agent policies
+        expect(mockedAgentPolicyService.update).not.toHaveBeenCalledWith(
+          soClient,
+          expect.anything(),
+          expect.anything(),
+          expect.anything(),
+          expect.anything()
         );
       });
 
