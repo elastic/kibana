@@ -154,7 +154,8 @@ async function runLocalServersAndTests(
     await silence(log, 5000);
 
     // Pre-create Elasticsearch Security indexes after server startup. Skipped for `prebootOnly`
-    if (!config.get('prebootOnly')) {
+    // and `skipSecurityIndexPreCreation` config sets
+    if (!config.get('prebootOnly') && !config.get('skipSecurityIndexPreCreation')) {
       await preCreateSecurityIndexesViaSamlAuth(config, log);
     }
 
