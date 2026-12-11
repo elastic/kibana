@@ -42,12 +42,13 @@ export {
   buildLeaderboardFilterQuery,
   buildLeaderboardObservationsAggregation,
   buildLeaderboardSlicesAggregation,
-  buildAvailableSuitesAggregation,
+  buildFilterOptionsAggregation,
   parseLeaderboardObservations,
   parseLeaderboardSlices,
-  parseAvailableSuites,
+  parseFilterOptions,
   LEADERBOARD_PAGE_SIZE,
   MAX_LEADERBOARD_BUCKETS,
+  MAX_LEADERBOARD_PIPELINES,
   MAX_LEADERBOARD_SUITES,
 } from './impl/leaderboard_query';
 export type { CompositeAfterKey, LeaderboardFilterOptions } from './impl/leaderboard_query';

@@ -5,36 +5,35 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  EuiButton,
   EuiComboBox,
   EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiForm,
   EuiFormRow,
-  EuiNotificationBadge,
-  EuiPopover,
-  EuiPopoverTitle,
+  EuiIconTip,
   EuiSelect,
-  EuiSwitch,
-  useGeneratedHtmlId,
   type EuiComboBoxOptionOption,
 } from '@elastic/eui';
 import { formatPercent } from './leaderboard_helpers';
 import * as i18n from './translations';
 
-export interface AdvancedFilters {
+export interface LeaderboardFilters {
+  days: number;
   branch: string;
-  ciOnly: boolean;
+  /** Selected CI pipeline slugs; every CI pipeline when empty. */
+  pipelines: string[];
+  includeLocalRuns: boolean;
   latestRuns?: number;
   minCoverage: number;
 }
 
-export const DEFAULT_ADVANCED_FILTERS: AdvancedFilters = {
+export const DEFAULT_FILTERS: LeaderboardFilters = {
+  days: 30,
   branch: 'main',
-  ciOnly: true,
+  pipelines: [],
+  includeLocalRuns: false,
   latestRuns: undefined,
   minCoverage: 0.8,
 };
@@ -43,129 +42,93 @@ const DAY_OPTIONS = [7, 14, 30, 60, 90] as const;
 const LATEST_RUN_OPTIONS = [1, 3, 5] as const;
 const COVERAGE_OPTIONS = [0.5, 0.7, 0.8, 0.9, 1] as const;
 const ALL_RUNS = 'all';
+const LOCAL_RUNS = 'local';
+const PIPELINE_PREFIX = 'kibana-evals-';
+const PIPELINE_SUFFIX = '-llm-evals';
 
-const countChanged = (filters: AdvancedFilters): number =>
-  (Object.keys(DEFAULT_ADVANCED_FILTERS) as Array<keyof AdvancedFilters>).filter(
-    (key) => filters[key] !== DEFAULT_ADVANCED_FILTERS[key]
-  ).length;
+/** "kibana-evals-daily-llm-evals" -> "daily"; other slugs are shown as they are. */
+const formatPipeline = (slug: string): string =>
+  slug.startsWith(PIPELINE_PREFIX) && slug.endsWith(PIPELINE_SUFFIX)
+    ? slug.slice(PIPELINE_PREFIX.length, -PIPELINE_SUFFIX.length)
+    : slug;
 
-const AdvancedPopover: React.FC<{
-  filters: AdvancedFilters;
-  onChange: (filters: AdvancedFilters) => void;
-}> = ({ filters, onChange }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [branchDraft, setBranchDraft] = useState(filters.branch);
-  const titleId = useGeneratedHtmlId();
-  const changed = countChanged(filters);
-  const commitBranch = () => onChange({ ...filters, branch: branchDraft.trim() });
+const Label: React.FC<{ label: string; tip: string }> = ({ label, tip }) => (
+  <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+    <EuiFlexItem grow={false}>{label}</EuiFlexItem>
+    <EuiFlexItem grow={false}>
+      <EuiIconTip type="info" color="subdued" size="s" content={tip} />
+    </EuiFlexItem>
+  </EuiFlexGroup>
+);
 
+const BranchField: React.FC<{ branch: string; onChange: (branch: string) => void }> = ({
+  branch,
+  onChange,
+}) => {
+  const [draft, setDraft] = useState(branch);
+  useEffect(() => setDraft(branch), [branch]);
+  const commit = () => onChange(draft.trim());
   return (
-    <EuiPopover
-      aria-labelledby={titleId}
-      isOpen={isOpen}
-      closePopover={() => {
-        commitBranch();
-        setIsOpen(false);
+    <EuiFieldText
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          commit();
+        }
       }}
-      anchorPosition="downRight"
-      button={
-        <EuiButton
-          color="text"
-          iconType="controls"
-          onClick={() => setIsOpen((open) => !open)}
-          data-test-subj="evalsLeaderboardAdvanced"
-        >
-          {i18n.ADVANCED_BUTTON}
-          {changed > 0 && (
-            <>
-              {' '}
-              <EuiNotificationBadge color="subdued">{changed}</EuiNotificationBadge>
-            </>
-          )}
-        </EuiButton>
-      }
-    >
-      <EuiPopoverTitle id={titleId}>{i18n.ADVANCED_BUTTON}</EuiPopoverTitle>
-      <EuiForm component="div" css={{ width: 360 }}>
-        <EuiFormRow label={i18n.BRANCH_LABEL} helpText={i18n.BRANCH_HELP}>
-          <EuiFieldText
-            value={branchDraft}
-            onChange={(event) => setBranchDraft(event.target.value)}
-            onBlur={commitBranch}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                commitBranch();
-              }
-            }}
-          />
-        </EuiFormRow>
-        <EuiFormRow label={i18n.RUNS_LABEL} helpText={i18n.RUNS_HELP}>
-          <EuiSelect
-            options={[
-              { value: ALL_RUNS, text: i18n.ALL_RUNS_OPTION },
-              ...LATEST_RUN_OPTIONS.map((runs) => ({
-                value: String(runs),
-                text: i18n.getLatestRunsOption(runs),
-              })),
-            ]}
-            value={filters.latestRuns === undefined ? ALL_RUNS : String(filters.latestRuns)}
-            onChange={(event) =>
-              onChange({
-                ...filters,
-                latestRuns:
-                  event.target.value === ALL_RUNS ? undefined : Number(event.target.value),
-              })
-            }
-          />
-        </EuiFormRow>
-        <EuiFormRow label={i18n.MIN_COVERAGE_LABEL} helpText={i18n.MIN_COVERAGE_HELP}>
-          <EuiSelect
-            options={COVERAGE_OPTIONS.map((value) => ({ value, text: formatPercent(value) }))}
-            value={filters.minCoverage}
-            onChange={(event) => onChange({ ...filters, minCoverage: Number(event.target.value) })}
-          />
-        </EuiFormRow>
-        <EuiFormRow helpText={i18n.CI_ONLY_HELP}>
-          <EuiSwitch
-            label={i18n.CI_ONLY_LABEL}
-            checked={filters.ciOnly}
-            onChange={(event) => onChange({ ...filters, ciOnly: event.target.checked })}
-          />
-        </EuiFormRow>
-      </EuiForm>
-    </EuiPopover>
+      css={{ width: 140 }}
+    />
   );
 };
 
 export const LeaderboardFilterBar: React.FC<{
   availableSuites: string[];
+  availablePipelines: string[];
   selectedSuites: string[];
   onSuitesChange: (suites: string[]) => void;
-  days: number;
-  onDaysChange: (days: number) => void;
-  advanced: AdvancedFilters;
-  onAdvancedChange: (filters: AdvancedFilters) => void;
+  filters: LeaderboardFilters;
+  onFiltersChange: (filters: LeaderboardFilters) => void;
 }> = ({
   availableSuites,
+  availablePipelines,
   selectedSuites,
   onSuitesChange,
-  days,
-  onDaysChange,
-  advanced,
-  onAdvancedChange,
+  filters,
+  onFiltersChange,
 }) => {
-  const options = [...new Set([...availableSuites, ...selectedSuites])]
+  const set = (changes: Partial<LeaderboardFilters>) => onFiltersChange({ ...filters, ...changes });
+
+  const suiteOptions = [...new Set([...availableSuites, ...selectedSuites])]
     .sort()
     .map((suiteId): EuiComboBoxOptionOption<string> => ({ label: suiteId, value: suiteId }));
 
+  const pipelineOption = (slug: string): EuiComboBoxOptionOption<string> => ({
+    label: formatPipeline(slug),
+    value: slug,
+  });
+  const localOption: EuiComboBoxOptionOption<string> = {
+    label: i18n.LOCAL_RUNS_OPTION,
+    value: LOCAL_RUNS,
+  };
+  const pipelineOptions = [
+    ...[...new Set([...availablePipelines, ...filters.pipelines])].sort().map(pipelineOption),
+    localOption,
+  ];
+  const selectedPipelines = [
+    ...filters.pipelines.map(pipelineOption),
+    ...(filters.includeLocalRuns ? [localOption] : []),
+  ];
+
   return (
     <EuiFlexGroup gutterSize="m" alignItems="flexEnd" responsive={false} wrap>
-      <EuiFlexItem css={{ minWidth: 320 }}>
+      <EuiFlexItem grow={false} css={{ width: 340 }}>
         <EuiFormRow label={i18n.SUITES_LABEL} fullWidth>
           <EuiComboBox
             fullWidth
             placeholder={i18n.SUITES_PLACEHOLDER}
-            options={options}
+            options={suiteOptions}
             selectedOptions={selectedSuites.map((suiteId) => ({ label: suiteId, value: suiteId }))}
             onChange={(selected) => onSuitesChange(selected.map(({ label }) => label))}
             data-test-subj="evalsLeaderboardSuites"
@@ -176,13 +139,65 @@ export const LeaderboardFilterBar: React.FC<{
         <EuiFormRow label={i18n.TIME_RANGE_LABEL}>
           <EuiSelect
             options={DAY_OPTIONS.map((value) => ({ value, text: i18n.getLastDaysOption(value) }))}
-            value={days}
-            onChange={(event) => onDaysChange(Number(event.target.value))}
+            value={filters.days}
+            onChange={(event) => set({ days: Number(event.target.value) })}
+          />
+        </EuiFormRow>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false} css={{ width: 260 }}>
+        <EuiFormRow
+          label={<Label label={i18n.PIPELINES_LABEL} tip={i18n.PIPELINES_HELP} />}
+          fullWidth
+        >
+          <EuiComboBox
+            fullWidth
+            placeholder={i18n.PIPELINES_PLACEHOLDER}
+            options={pipelineOptions}
+            selectedOptions={selectedPipelines}
+            onChange={(selected) => {
+              const values = selected.flatMap(({ value }) => (value ? [value] : []));
+              set({
+                pipelines: values.filter((value) => value !== LOCAL_RUNS),
+                includeLocalRuns: values.includes(LOCAL_RUNS),
+              });
+            }}
+            data-test-subj="evalsLeaderboardPipelines"
           />
         </EuiFormRow>
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <AdvancedPopover filters={advanced} onChange={onAdvancedChange} />
+        <EuiFormRow label={<Label label={i18n.BRANCH_LABEL} tip={i18n.BRANCH_HELP} />}>
+          <BranchField branch={filters.branch} onChange={(branch) => set({ branch })} />
+        </EuiFormRow>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiFormRow label={<Label label={i18n.RUNS_LABEL} tip={i18n.RUNS_HELP} />}>
+          <EuiSelect
+            options={[
+              { value: ALL_RUNS, text: i18n.ALL_RUNS_OPTION },
+              ...LATEST_RUN_OPTIONS.map((runs) => ({
+                value: String(runs),
+                text: i18n.getLatestRunsOption(runs),
+              })),
+            ]}
+            value={filters.latestRuns === undefined ? ALL_RUNS : String(filters.latestRuns)}
+            onChange={(event) =>
+              set({
+                latestRuns:
+                  event.target.value === ALL_RUNS ? undefined : Number(event.target.value),
+              })
+            }
+          />
+        </EuiFormRow>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiFormRow label={<Label label={i18n.MIN_COVERAGE_LABEL} tip={i18n.MIN_COVERAGE_HELP} />}>
+          <EuiSelect
+            options={COVERAGE_OPTIONS.map((value) => ({ value, text: formatPercent(value) }))}
+            value={filters.minCoverage}
+            onChange={(event) => set({ minCoverage: Number(event.target.value) })}
+          />
+        </EuiFormRow>
       </EuiFlexItem>
     </EuiFlexGroup>
   );
