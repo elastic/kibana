@@ -8,7 +8,7 @@
  */
 
 import React, { useState } from 'react';
-import { EuiCodeBlock, EuiLink, EuiPopover } from '@elastic/eui';
+import { EuiButtonEmpty, EuiCodeBlock, EuiPopover } from '@elastic/eui';
 import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { getDataSourceNotFoundMessage } from './data_source_not_found_message';
 import { VIEW_DETAILS_LABEL } from '../panel_message';
@@ -30,12 +30,14 @@ const ViewDetailsPopover = ({ details }: { readonly details: string }) => {
       isOpen={isOpen}
       closePopover={() => setOpen(false)}
       button={
-        <EuiLink
+        <EuiButtonEmpty
+          size="s"
+          flush="both"
           onClick={() => setOpen((open) => !open)}
           data-test-subj="dataSourceNotFoundMessage-viewDetails"
         >
           {VIEW_DETAILS_LABEL}
-        </EuiLink>
+        </EuiButtonEmpty>
       }
     >
       <EuiCodeBlock
