@@ -10,6 +10,8 @@ import { EuiSpacer, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { sessionsTrendQuery } from '../../../../../common/sessions_trend_esql';
 import { useEnvironment } from '../../../../hooks/use_environment';
+import { useIndices } from '../../../../hooks/use_indices';
+import { useProjectRouting } from '../../../../hooks/use_project_routing';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { useOverviewFilters } from '../../../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../../../hooks/use_overview_search';
@@ -49,6 +51,8 @@ export function SessionsTrend({
   lastReloadRequestTime?: number;
 }) {
   const { lens } = useKibanaServices();
+  const projectRouting = useProjectRouting();
+  const { indices, isLoading: isIndicesLoading } = useIndices();
   const { euiTheme } = useEuiTheme();
   const { environment } = useEnvironment();
   const { filters } = useOverviewFilters();
@@ -62,11 +66,11 @@ export function SessionsTrend({
       sessionsTrendAttributes(
         sessionsTrendConfig({
           title: SESSIONS_CHART_TITLE,
-          query: sessionsTrendQuery({ serviceName, environment, filters }),
+          query: sessionsTrendQuery({ serviceName, environment, filters, indices }),
           color: euiTheme.colors.vis.euiColorVis0,
         })
       ),
-    [serviceName, environment, filters, euiTheme]
+    [serviceName, environment, filters, indices, euiTheme]
   );
   const query = useMemo(() => ({ language: 'kuery', query: kuery ?? '' }), [kuery]);
   const timeRange = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo]);
@@ -84,12 +88,14 @@ export function SessionsTrend({
         label={TITLE}
         hint={HINT}
         discoverHref={undefined}
-        // The chart has its own loading state and its own request.
-        isLoading={false}
+        // The chart has its own loading state and its own request, but waits for the indices so
+        // it never draws this cluster's data before the remote ones arrive.
+        isLoading={isIndicesLoading}
         hasData
         emptyMessage={NO_SESSIONS}
       >
         <EmbeddableComponent
+          projectRouting={projectRouting}
           id="digitalExperienceOverviewSessionsTrend"
           attributes={attributes}
           timeRange={timeRange}
