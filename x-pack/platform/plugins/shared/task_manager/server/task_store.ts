@@ -33,6 +33,7 @@ import type {
 
 import {
   isSavedObjectErrorResult,
+  SavedObjectsErrorHelpers,
   SECURITY_EXTENSION_ID,
   SPACES_EXTENSION_ID,
 } from '@kbn/core/server';
@@ -45,7 +46,9 @@ import type { ExecutionContextStart } from '@kbn/core/server';
 
 import type { RequestTimeoutsConfig } from './config';
 import type { Result } from './lib/result_type';
-import { asOk, asErr, unwrap } from './lib/result_type';
+import { asOk, asErr, isErr, unwrap } from './lib/result_type';
+import type { DecryptedTaskApiKeys } from './lib/task_api_keys';
+import { hasDecryptedCredential, keysBelongToTask, withDecryptedKeys } from './lib/task_api_keys';
 import type { ExecutionContextRunner } from './lib/execution_context';
 import { getExecutionContextRunner } from './lib/execution_context';
 
@@ -130,6 +133,13 @@ export interface BulkUpdateOpts {
 export type BulkUpdateResult = Result<ConcreteTaskInstance, ErrorOutput>;
 
 export type PartialBulkUpdateResult = Result<PartialConcreteTaskInstance, ErrorOutput>;
+
+// A 409 lets callers that retry on conflicts read the task again.
+const TASK_CHANGED_ERROR: SavedObjectError = {
+  error: 'Conflict',
+  message: 'The task changed after it was read, so its API keys no longer belong to it',
+  statusCode: 409,
+};
 
 export type BulkGetResult = Array<
   Result<ConcreteTaskInstance, { type: string; id: string; error: SavedObjectError }>
@@ -325,7 +335,7 @@ export class TaskStore {
 
   private async bulkGetDecryptedTaskApiKeys(
     taskIds: string[]
-  ): Promise<Map<string, { apiKey?: string; uiamApiKey?: string }>> {
+  ): Promise<Map<string, DecryptedTaskApiKeys>> {
     if (!this.canEncryptSo() || !taskIds.length) {
       return new Map();
     }
@@ -370,7 +380,7 @@ export class TaskStore {
       })
     );
 
-    const result = new Map<string, { apiKey?: string; uiamApiKey?: string }>();
+    const result = new Map<string, DecryptedTaskApiKeys>();
     const finder =
       await this.esoClient!.createPointInTimeFinderDecryptedAsInternalUser<SerializedConcreteTaskInstance>(
         {
@@ -384,6 +394,8 @@ export class TaskStore {
         result.set(savedObject.id, {
           apiKey: savedObject.attributes.apiKey,
           uiamApiKey: savedObject.attributes.uiamApiKey,
+          userScope: savedObject.attributes.userScope,
+          version: savedObject.version,
         });
       });
     }
@@ -420,6 +432,69 @@ export class TaskStore {
     });
 
     return tasksWithDecryptedApiKeys;
+  }
+
+  /** Reads the keys of a task by id, which unlike the search cannot be behind the task. */
+  private async getCurrentDecryptedKeys(
+    id: string
+  ): Promise<Result<DecryptedTaskApiKeys, SavedObjectError>> {
+    try {
+      // The search that came before found keys, so the encrypted saved objects client is set.
+      const current =
+        await this.esoClient!.getDecryptedAsInternalUser<SerializedConcreteTaskInstance>(
+          TASK_SO_NAME,
+          id
+        );
+      const { apiKey, uiamApiKey, userScope } = current.attributes;
+      return asOk({ apiKey, uiamApiKey, userScope, version: current.version });
+    } catch (error) {
+      if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+        return asErr({ error: 'Not Found', message: `Task ${id} not found`, statusCode: 404 });
+      }
+      this.errors$.next(error);
+      return asErr({
+        error: 'Internal Server Error',
+        message: `Unable to read the task's API keys: ${error.message}`,
+        statusCode: 500,
+      });
+    }
+  }
+
+  /**
+   * The keys to merge into a task: the ones the search found when they belong to the task, else
+   * the current ones. `undefined` keeps the task as stored.
+   */
+  private async getKeysForTask(
+    task: ConcreteTaskInstance,
+    keysFromSearch: DecryptedTaskApiKeys | undefined
+  ): Promise<Result<DecryptedTaskApiKeys | undefined, SavedObjectError>> {
+    if (!hasDecryptedCredential(keysFromSearch)) return asOk(undefined);
+    if (keysBelongToTask(task, keysFromSearch)) return asOk(keysFromSearch);
+
+    // the search is behind the task, a read by id is not
+    const currentKeys = await this.getCurrentDecryptedKeys(task.id);
+    if (isErr(currentKeys)) return currentKeys;
+    if (keysBelongToTask(task, currentKeys.value)) return currentKeys;
+
+    return asErr(TASK_CHANGED_ERROR);
+  }
+
+  /**
+   * Merges decrypted keys into tasks, for callers that turn the keys into a request (the claim and
+   * the schedule update). Keys that do not belong to a task are withheld and reported for that task.
+   */
+  private async bulkGetTasksWithCheckedApiKeys(
+    tasks: ConcreteTaskInstance[]
+  ): Promise<Array<Result<ConcreteTaskInstance, SavedObjectError>>> {
+    const keyedTaskIds = tasks.filter((task) => task.apiKey || task.uiamApiKey).map(({ id }) => id);
+    const keysFromSearch = await this.bulkGetDecryptedTaskApiKeys(keyedTaskIds);
+
+    return Promise.all(
+      tasks.map(async (task) => {
+        const keys = await this.getKeysForTask(task, keysFromSearch.get(task.id));
+        return isErr(keys) ? keys : asOk(withDecryptedKeys(task, keys.value));
+      })
+    );
   }
 
   /**
@@ -972,12 +1047,19 @@ export class TaskStore {
    * @returns {Promise<BulkGetResult>}
    */
   public async bulkGet(ids: string[]): Promise<BulkGetResult> {
-    return this.executionContextRunner.run(() => this._bulkGet(ids), {
+    return this.executionContextRunner.run(() => this._bulkGet(ids, { verifyKeys: true }), {
       id: 'bulk-get',
     });
   }
 
-  private async _bulkGet(ids: string[]): Promise<BulkGetResult> {
+  /**
+   * `verifyKeys` is for the callers that turn the keys into a request. Removal reads the keys only
+   * to invalidate them, so it takes whatever the search found and never fails on a mismatch.
+   */
+  private async _bulkGet(
+    ids: string[],
+    { verifyKeys = false }: { verifyKeys?: boolean } = {}
+  ): Promise<BulkGetResult> {
     let result;
     try {
       result = await this.savedObjectsRepository.bulkGet<SerializedConcreteTaskInstance>(
@@ -994,7 +1076,34 @@ export class TaskStore {
         tasks.push(savedObjectToConcreteTaskInstance(task));
       }
     });
-    const tasksWithDecryptedApiKeys = await this.bulkGetAndMergeTasksWithDecryptedApiKey(tasks);
+
+    const taskErrors = new Map<string, SavedObjectError>();
+    let tasksWithDecryptedApiKeys = tasks;
+    if (verifyKeys) {
+      try {
+        const checkedTasks = await this.bulkGetTasksWithCheckedApiKeys(tasks);
+        tasksWithDecryptedApiKeys = [];
+        checkedTasks.forEach((checked, index) => {
+          if (isErr(checked)) {
+            taskErrors.set(tasks[index].id, checked.error);
+          } else {
+            tasksWithDecryptedApiKeys.push(checked.value);
+          }
+        });
+      } catch (e) {
+        this.errors$.next(e);
+        const decryptionError: SavedObjectError = {
+          error: 'Internal Server Error',
+          message: `Unable to decrypt the task's API keys: ${e.message}`,
+          statusCode: 500,
+        };
+        tasks
+          .filter((task) => task.apiKey || task.uiamApiKey)
+          .forEach((task) => taskErrors.set(task.id, decryptionError));
+      }
+    } else {
+      tasksWithDecryptedApiKeys = await this.bulkGetAndMergeTasksWithDecryptedApiKey(tasks);
+    }
 
     const taskMap = new Map();
     tasksWithDecryptedApiKeys.forEach((task) => taskMap.set(task.id, task));
@@ -1002,6 +1111,10 @@ export class TaskStore {
     return result.saved_objects.map((task) => {
       if (isSavedObjectErrorResult(task)) {
         return asErr({ id: task.id, type: task.type, error: task.error });
+      }
+      const error = taskErrors.get(task.id);
+      if (error) {
+        return asErr({ id: task.id, type: task.type, error });
       }
       return asOk(taskMap.get(task.id));
     });
