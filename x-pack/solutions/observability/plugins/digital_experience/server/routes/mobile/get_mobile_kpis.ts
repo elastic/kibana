@@ -8,35 +8,36 @@
 import { compact } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { toAppStart, type StartType } from '../../../common/mobile/app_starts';
-import {
-  crashFreeShareOf,
-  crashRateOf,
-  mobilePanelRangeQuery,
-} from '../../../common/mobile/crash_rate';
+import { crashFreeShareOf, crashRateOf } from '../../../common/mobile/crash_rate';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import type { MobilePanelFilters } from '../../../common/mobile/filters';
-import {
-  getPreviousPeriod,
-  toComparedValue,
-  withKpiStats,
-  type KpiRow,
-} from '../../../common/mobile/kpis';
+import { toComparedValue, type KpiRow } from '../../../common/mobile/kpis';
 import type { ComparedAppStart, MobileKpisResponse } from '../../../common/types/mobile';
-import { mobileTimeFilter, runEsql } from '../../lib/esql';
-import { withEnvironmentCounts, withOsCounts, withReleaseCounts } from '../../lib/mobile/queries';
+import { runEsql } from '../../lib/esql';
+import {
+  mobileEnvironmentsQuery,
+  mobileKpiQuery,
+  mobileOsNamesQuery,
+  mobileReleasesQuery,
+  mobileSessionSummaries,
+  mobileSummariesScopeQuery,
+  previousPeriodInSummaries,
+  type MobileSummaryIndices,
+} from '../../lib/mobile/summary_queries';
 import { toEnvironments, toOsNames, toPlatforms, toReleases } from '../../lib/mobile/rows';
 import type { EnvironmentRow, OsRow, ReleaseRow } from '../../lib/mobile/rows';
 
 export interface GetMobileKpisParams {
   esClient: TracedElasticsearchClient;
+  /** The mobile summaries the KPIs read, remote clusters' included. */
+  indices: MobileSummaryIndices;
   filters: MobilePanelFilters;
   start: number;
   end: number;
   environment?: string;
+  /** `SummariesReach.from` of the mobile summaries; null without them. */
+  summariesFrom: number | null;
 }
-
-/** Releases listed in the release picker. */
-const MAX_RELEASE_ROWS = 1000;
 
 /** A KPI of the row; `null` without data, when the row or its column is missing. */
 const kpiOf = (row: KpiRow | undefined, column: keyof KpiRow): number | null =>
@@ -76,18 +77,21 @@ const comparedAppStart = (
 };
 
 /**
- * The KPI row of an application: the period's values against the period of equal length before.
- * The route adds whether the user reads every index.
+ * The KPI row of an application: the period's values against the period of equal length before,
+ * read from the mobile session summaries. The route adds whether the user reads every index.
  */
 export const getMobileKpis = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
   environment,
+  summariesFrom,
 }: GetMobileKpisParams): Promise<Omit<MobileKpisResponse, 'isPartial'>> => {
-  const previous = getPreviousPeriod(start, end);
+  const previous = previousPeriodInSummaries(start, end, summariesFrom);
   const { release, osName, ...application } = filters;
+  const scope = { ...application, start, end, overlap: true };
 
   // The pickers list what the application reported, whatever their own filter: the releases on the
   // selected OS, the OS names on any release.
@@ -95,40 +99,39 @@ export const getMobileKpis = async ({
     runEsql<KpiRow>(
       esClient,
       'get_mobile_kpis',
-      withKpiStats(mobilePanelRangeQuery(filters, start, end)),
-      mobileTimeFilter(start, end, environment)
+      mobileKpiQuery(indices),
+      mobileSummariesScopeQuery({ ...scope, osName, release, environment })
     ),
-    runEsql<KpiRow>(
-      esClient,
-      'get_mobile_kpis_previous',
-      withKpiStats(mobilePanelRangeQuery(filters, previous.start, previous.end)),
-      mobileTimeFilter(previous.start, previous.end, environment)
-    ),
+    previous
+      ? runEsql<KpiRow>(
+          esClient,
+          'get_mobile_kpis_previous',
+          mobileKpiQuery(indices),
+          mobileSummariesScopeQuery({ ...scope, ...previous, osName, release, environment })
+        )
+      : Promise.resolve([]),
     runEsql<ReleaseRow>(
       esClient,
       'get_mobile_releases',
-      withReleaseCounts(
-        mobilePanelRangeQuery({ ...application, osName }, start, end),
-        MAX_RELEASE_ROWS
-      ),
-      mobileTimeFilter(start, end, environment)
+      mobileReleasesQuery(indices),
+      mobileSummariesScopeQuery({ ...scope, osName, environment })
     ),
     runEsql<OsRow>(
       esClient,
       'get_mobile_os_names',
-      withOsCounts(mobilePanelRangeQuery(application, start, end)),
-      mobileTimeFilter(start, end, environment)
+      mobileOsNamesQuery(indices),
+      mobileSummariesScopeQuery({ ...scope, environment })
     ),
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_application_environments',
-      withEnvironmentCounts(mobilePanelRangeQuery(application, start, end)),
-      mobileTimeFilter(start, end, undefined)
+      mobileEnvironmentsQuery(mobileSessionSummaries(indices)),
+      mobileSummariesScopeQuery(scope)
     ),
   ]);
 
   return {
-    hasData: (kpiOf(current, RESULT_COLUMNS.docs) ?? 0) > 0,
+    hasData: (kpiOf(current, RESULT_COLUMNS.sessions) ?? 0) > 0,
     sessions: toComparedValue(
       kpiOf(current, RESULT_COLUMNS.sessions),
       kpiOf(before, RESULT_COLUMNS.sessions)
