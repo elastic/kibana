@@ -869,6 +869,15 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           ),
           getAlertOutcomeServices: () => alertOutcomeServices,
           getSandboxStart: getGatedSandboxStart,
+          assertCanAccessConversation: async (request: KibanaRequest, conversationId: string) => {
+            if (!this.agentBuilder) {
+              throw new Error('agentBuilder is not available');
+            }
+            const conversations = await this.agentBuilder.conversations.getScopedClient({
+              request,
+            });
+            await conversations.get(conversationId);
+          },
         },
         core,
         logger: this.logger,

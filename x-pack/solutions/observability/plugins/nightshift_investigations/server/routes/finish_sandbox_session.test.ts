@@ -31,9 +31,45 @@ describe('finishSandboxSessionRoute', () => {
     ]);
   });
 
+  it('accepts null, undefined, and empty object bodies in route params schema', () => {
+    const schema = typeof route.params === 'function' ? route.params() : route.params;
+    expect(schema.safeParse({ path: { sessionId: 'conv-1' } }).success).toBe(true);
+    expect(schema.safeParse({ path: { sessionId: 'conv-1' }, body: null }).success).toBe(true);
+    expect(schema.safeParse({ path: { sessionId: 'conv-1' }, body: {} }).success).toBe(true);
+    expect(
+      schema.safeParse({ path: { sessionId: 'conv-1' }, body: { reason: 'eval' } }).success
+    ).toBe(true);
+  });
+
+  it('propagates conversation authorization errors without calling FinishSession', async () => {
+    const finish = jest.fn();
+    const getSession = jest.fn().mockReturnValue({ finish });
+    const authzError = Object.assign(new Error('Forbidden'), { statusCode: 403 });
+    const assertCanAccessConversation = jest.fn().mockRejectedValue(authzError);
+    const logger = loggerMock.create();
+
+    await expect(
+      route.handler({
+        request: { spaceId: 'default' },
+        params: { path: { sessionId: 'private-conv' }, body: { reason: 'eval' } },
+        logger,
+        getSandboxStart: () => ({ getSession, getSessionForSpace: jest.fn() }),
+        assertCanAccessConversation,
+      } as never)
+    ).rejects.toBe(authzError);
+
+    expect(assertCanAccessConversation).toHaveBeenCalledWith(
+      { spaceId: 'default' },
+      'private-conv'
+    );
+    expect(getSession).not.toHaveBeenCalled();
+    expect(finish).not.toHaveBeenCalled();
+  });
+
   it('calls FinishSession on the request-scoped session and returns released status', async () => {
     const finish = jest.fn().mockResolvedValue({ released: true });
     const getSession = jest.fn().mockReturnValue({ finish });
+    const assertCanAccessConversation = jest.fn().mockResolvedValue(undefined);
     const request = { spaceId: 'default' };
     const logger = loggerMock.create();
 
@@ -43,9 +79,11 @@ describe('finishSandboxSessionRoute', () => {
         params: { path: { sessionId: 'conv-1' }, body: { reason: 'eval' } },
         logger,
         getSandboxStart: () => ({ getSession, getSessionForSpace: jest.fn() }),
+        assertCanAccessConversation,
       } as never)
     ).resolves.toEqual({ released: true });
 
+    expect(assertCanAccessConversation).toHaveBeenCalledWith(request, 'conv-1');
     expect(getSession).toHaveBeenCalledWith(request, 'conv-1', {
       type: 'api',
       route: 'finish_sandbox_session',
@@ -62,6 +100,7 @@ describe('finishSandboxSessionRoute', () => {
         params: { path: { sessionId: 'conv-1' } },
         logger,
         getSandboxStart: () => undefined,
+        assertCanAccessConversation: jest.fn().mockResolvedValue(undefined),
       } as never)
     ).resolves.toEqual({ released: false });
   });
@@ -82,6 +121,7 @@ describe('finishSandboxSessionRoute', () => {
           getSession: jest.fn().mockReturnValue({ finish }),
           getSessionForSpace: jest.fn(),
         }),
+        assertCanAccessConversation: jest.fn().mockResolvedValue(undefined),
       } as never)
     ).resolves.toEqual({ released: false });
     expect(logger.debug).toHaveBeenCalled();
@@ -101,6 +141,7 @@ describe('finishSandboxSessionRoute', () => {
           getSession: jest.fn().mockReturnValue({ finish }),
           getSessionForSpace: jest.fn(),
         }),
+        assertCanAccessConversation: jest.fn().mockResolvedValue(undefined),
       } as never)
     ).resolves.toEqual({ released: false });
     expect(logger.warn).toHaveBeenCalled();

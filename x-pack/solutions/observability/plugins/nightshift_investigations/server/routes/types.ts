@@ -97,4 +97,5 @@ export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRo
   knowledgePurgeTasks: KnowledgePurgeTasks;
   getAlertOutcomeServices: () => AlertOutcomeServices;
   getSandboxStart: () => NightshiftSandboxStart | undefined;
+  assertCanAccessConversation: (request: KibanaRequest, conversationId: string) => Promise<void>;
 }

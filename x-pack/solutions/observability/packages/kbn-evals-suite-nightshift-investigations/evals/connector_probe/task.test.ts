@@ -115,4 +115,19 @@ describe('runConnectorProbe', () => {
     const output = await runConnectorProbe(fetch, example, { id: 'connector' });
     expect(output.execution_error).toBe('The model is overloaded');
   });
+
+  it('releases the sandbox when the SSE stream errors after emitting conversation_created', async () => {
+    const fetch = fetchStreaming(
+      sse(conversationCreated, {
+        event: 'error',
+        data: { error: { code: 'internalError', message: 'The model is overloaded' } },
+      })
+    );
+    const output = await runConnectorProbe(fetch, example, { id: 'connector' });
+    expect(output.execution_error).toBe('The model is overloaded');
+    expect(fetch).toHaveBeenLastCalledWith(
+      '/internal/nightshift/sandbox/sessions/conversation-1/_finish',
+      { method: 'POST', body: JSON.stringify({ reason: 'eval' }) }
+    );
+  });
 });

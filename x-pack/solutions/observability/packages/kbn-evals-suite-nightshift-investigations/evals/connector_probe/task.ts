@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { defer, lastValueFrom, toArray } from 'rxjs';
+import { defer, lastValueFrom, tap, toArray } from 'rxjs';
 import type { HttpHandler } from '@kbn/core/public';
 import type { ConversationRound } from '@kbn/agent-builder-common';
 import { ChatEventType } from '@kbn/agent-builder-common';
@@ -31,7 +31,11 @@ interface ConverseStreamEvent {
  * Runs one `converse` round and collects its events. The streaming route sends keep-alives, so a
  * slow model is not cut off by the client's 300 second wait for the synchronous route's headers.
  */
-const converse = (fetch: HttpHandler, body: string): Promise<ConverseStreamEvent[]> =>
+const converse = (
+  fetch: HttpHandler,
+  body: string,
+  onConversationId?: (conversationId: string) => void
+): Promise<ConverseStreamEvent[]> =>
   lastValueFrom(
     defer(() =>
       fetch('/api/agent_builder/converse/async', {
@@ -41,7 +45,19 @@ const converse = (fetch: HttpHandler, body: string): Promise<ConverseStreamEvent
         asResponse: true,
         rawResponse: true,
       })
-    ).pipe(httpResponseIntoObservable<ConverseStreamEvent>(), toArray())
+    ).pipe(
+      httpResponseIntoObservable<ConverseStreamEvent>(),
+      tap((event) => {
+        if (
+          (event.type === ChatEventType.conversationCreated ||
+            event.type === ChatEventType.conversationUpdated) &&
+          event.data?.conversation_id
+        ) {
+          onConversationId?.(event.data.conversation_id);
+        }
+      }),
+      toArray()
+    )
   );
 
 /** Asks the Nightshift assistant one probe question in a fresh conversation. */
@@ -63,9 +79,12 @@ export const runConnectorProbe = async (
         agent_id: NIGHTSHIFT_ASSISTANT_AGENT_ID,
         connector_id: connector.id,
         input: question,
-      })
+      }),
+      (id) => {
+        conversationId = id;
+      }
     );
-    conversationId = events.find(
+    conversationId ??= events.find(
       ({ type }) =>
         type === ChatEventType.conversationCreated || type === ChatEventType.conversationUpdated
     )?.data?.conversation_id;

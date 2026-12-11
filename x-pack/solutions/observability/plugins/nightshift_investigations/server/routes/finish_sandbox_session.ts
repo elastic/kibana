@@ -38,6 +38,7 @@ export const finishSandboxSessionRoute = createNightshiftInvestigationsServerRou
         .object({
           reason: z.string().max(MAX_SANDBOX_FINISH_REASON_LENGTH).optional(),
         })
+        .nullable()
         .optional(),
     })
   ),
@@ -46,7 +47,12 @@ export const finishSandboxSessionRoute = createNightshiftInvestigationsServerRou
     params,
     logger,
     getSandboxStart,
+    assertCanAccessConversation,
   }): Promise<FinishSandboxSessionResponse> => {
+    // Enforce per-conversation authorization (space + converse ACL) before touching any sandbox
+    // session so a caller with agentBuilder:write cannot finish another user's private sandbox.
+    await assertCanAccessConversation(request, params.path.sessionId);
+
     const sandboxStart = getSandboxStart();
     if (!sandboxStart) {
       return { released: false };
