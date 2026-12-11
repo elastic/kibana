@@ -6066,6 +6066,9 @@ importers:
       '@kbn/security-solution-test-api-clients':
         specifier: workspace:*
         version: link:x-pack/solutions/security/packages/test-api-clients
+      '@kbn/serverless-roles-cli':
+        specifier: workspace:*
+        version: link:src/platform/packages/private/kbn-serverless-roles-cli
       '@kbn/set-map':
         specifier: workspace:*
         version: link:packages/kbn-set-map
@@ -7944,6 +7947,8 @@ importers:
   src/platform/packages/private/kbn-scout-reporting: {}
 
   src/platform/packages/private/kbn-screenshotting-server: {}
+
+  src/platform/packages/private/kbn-serverless-roles-cli: {}
 
   src/platform/packages/private/kbn-some-dev-log: {}
 

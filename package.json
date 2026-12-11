@@ -2046,6 +2046,7 @@
     "@kbn/security-labs-artifact-builder": "workspace:*",
     "@kbn/security-mitre-attack-mocks": "workspace:*",
     "@kbn/security-solution-test-api-clients": "workspace:*",
+    "@kbn/serverless-roles-cli": "workspace:*",
     "@kbn/set-map": "workspace:*",
     "@kbn/shared-ux-card-no-data-mocks": "workspace:*",
     "@kbn/shared-ux-file-image-mocks": "workspace:*",

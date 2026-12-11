@@ -664,6 +664,7 @@ packages:
   - 'src/platform/packages/private/kbn-scout-info'
   - 'src/platform/packages/private/kbn-scout-reporting'
   - 'src/platform/packages/private/kbn-screenshotting-server'
+  - 'src/platform/packages/private/kbn-serverless-roles-cli'
   - 'src/platform/packages/private/kbn-some-dev-log'
   - 'src/platform/packages/private/kbn-stdio-dev-helpers'
   - 'src/platform/packages/private/kbn-telemetry-tools'
