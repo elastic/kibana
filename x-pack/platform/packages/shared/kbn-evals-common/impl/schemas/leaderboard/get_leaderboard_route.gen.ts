@@ -53,6 +53,15 @@ export const LeaderboardSliceMean = lazySchema(() =>
 );
 export type LeaderboardSliceMean = z.infer<typeof LeaderboardSliceMean>;
 
+export const LeaderboardDataset = lazySchema(() =>
+  z.object({
+    suiteId: z.string(),
+    datasetId: z.string(),
+    datasetName: z.string(),
+  })
+);
+export type LeaderboardDataset = z.infer<typeof LeaderboardDataset>;
+
 export const LeaderboardEvaluator = lazySchema(() =>
   z.object({
     suiteId: z.string(),
@@ -267,6 +276,14 @@ export const GetModelLeaderboardRequestQuery = lazySchema(() =>
         'Only count runs from these CI pipelines (Buildkite pipeline slugs). Every CI pipeline counts when omitted.'
       ),
     /**
+     * Only rank models on these datasets of the selected suites. Every dataset counts when omitted.
+     */
+    dataset_ids: ArrayFromString(z.string().min(1).max(1024))
+      .optional()
+      .describe(
+        'Only rank models on these datasets of the selected suites. Every dataset counts when omitted.'
+      ),
+    /**
      * Also count runs that recorded no CI build, such as runs started from a laptop.
      */
     include_local_runs: BooleanFromString.optional()
@@ -333,6 +350,14 @@ export const GetModelLeaderboardResponse = lazySchema(() =>
     availablePipelines: z
       .array(z.string())
       .describe('CI pipelines with scores in the time window, for the pipeline picker.'),
+    /**
+     * Datasets of the selected suites with scores in the window, before the dataset filter, for the dataset picker.
+     */
+    availableDatasets: z
+      .array(LeaderboardDataset)
+      .describe(
+        'Datasets of the selected suites with scores in the window, before the dataset filter, for the dataset picker.'
+      ),
     /**
      * Task models with scores in the time window on any suite, so the UI can tell models evaluated elsewhere apart from models never evaluated.
      */

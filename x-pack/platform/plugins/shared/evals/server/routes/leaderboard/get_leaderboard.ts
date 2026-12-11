@@ -22,8 +22,10 @@ import {
   MAX_LEADERBOARD_BUCKETS,
   MAX_LEADERBOARD_PIPELINES,
   MAX_LEADERBOARD_SUITES,
+  buildLeaderboardSliceId,
   type CompositeAfterKey,
   type GetModelLeaderboardResponse,
+  type LeaderboardDataset,
   type LeaderboardObservation,
   type LeaderboardSliceMetadata,
 } from '@kbn/evals-common';
@@ -34,6 +36,28 @@ import type { EvaluationScoreService } from '../../storage/scores/evaluation_sco
 import type { RouteDependencies } from '../register_routes';
 
 type Query = ReturnType<typeof buildLeaderboardFilterQuery>;
+
+const MAX_LEADERBOARD_DATASETS = 100;
+
+/** Every (suite, dataset) with observations, named from the slice metadata. */
+const listDatasets = (
+  observations: LeaderboardObservation[],
+  sliceMetadata: Map<string, LeaderboardSliceMetadata>
+): LeaderboardDataset[] => {
+  const datasets = new Map<string, LeaderboardDataset>();
+  for (const { suiteId, datasetId, evaluatorName } of observations) {
+    const key = `${suiteId}|${datasetId}`;
+    if (!datasets.has(key)) {
+      const datasetName =
+        sliceMetadata.get(buildLeaderboardSliceId(suiteId, datasetId, evaluatorName))
+          ?.datasetName ?? datasetId;
+      datasets.set(key, { suiteId, datasetId, datasetName });
+    }
+  }
+  return [...datasets.values()].sort(
+    (a, b) => a.suiteId.localeCompare(b.suiteId) || a.datasetName.localeCompare(b.datasetName)
+  );
+};
 
 const fetchObservations = async (
   scoreService: EvaluationScoreService,
@@ -102,6 +126,7 @@ export const registerGetLeaderboardRoute = ({ router, logger, getSpaceId }: Rout
             to,
             branch,
             pipelines = [],
+            dataset_ids: datasetIds = [],
             include_local_runs: includeLocalRuns,
             judge_model_id: judgeModelId,
             latest_runs_per_example: latestRunsPerExample,
@@ -116,6 +141,11 @@ export const registerGetLeaderboardRoute = ({ router, logger, getSpaceId }: Rout
           if (pipelines.length > MAX_LEADERBOARD_PIPELINES) {
             return response.badRequest({
               body: { message: `At most ${MAX_LEADERBOARD_PIPELINES} pipelines can be selected.` },
+            });
+          }
+          if (datasetIds.length > MAX_LEADERBOARD_DATASETS) {
+            return response.badRequest({
+              body: { message: `At most ${MAX_LEADERBOARD_DATASETS} datasets can be selected.` },
             });
           }
 
@@ -169,14 +199,21 @@ export const registerGetLeaderboardRoute = ({ router, logger, getSpaceId }: Rout
             );
           }
 
+          const selectedDatasets = new Set(datasetIds);
+          const rankedObservations =
+            selectedDatasets.size === 0
+              ? observations
+              : observations.filter(({ datasetId }) => selectedDatasets.has(datasetId));
+
           const body: GetModelLeaderboardResponse = {
-            ...buildLeaderboard(observations, sliceMetadata, {
+            ...buildLeaderboard(rankedObservations, sliceMetadata, {
               latestRunsPerExample,
               minCoverage,
               bootstrapSamples: DEFAULT_LEADERBOARD_BOOTSTRAP_SAMPLES,
             }),
             availableSuites,
             availablePipelines,
+            availableDatasets: listDatasets(observations, sliceMetadata),
             availableModels,
             bootstrapSamples: DEFAULT_LEADERBOARD_BOOTSTRAP_SAMPLES,
             truncated,

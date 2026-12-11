@@ -21,6 +21,14 @@ interface SearchRequest {
   aggs: Record<string, { composite?: { after?: Record<string, unknown> } }>;
 }
 
+const datasetBucket = (datasetId: string, modelId: string, score: number) => ({
+  ...observationBucket(modelId, `${datasetId}-ex`, `run-${modelId}`, score),
+  key: {
+    ...observationBucket(modelId, `${datasetId}-ex`, `run-${modelId}`, score).key,
+    dataset_id: datasetId,
+  },
+});
+
 const observationBucket = (
   modelId: string,
   exampleId: string,
@@ -161,6 +169,45 @@ describe('GET /internal/evals/leaderboard', () => {
         minimum_should_match: 1,
       },
     });
+  });
+
+  it('ranks only the selected datasets but lists every dataset for the picker', async () => {
+    const { handler, context } = setup(({ aggs }) => {
+      if (aggs.observations) {
+        const after = aggs.observations.composite?.after;
+        return {
+          aggregations: {
+            observations: after
+              ? { buckets: [] }
+              : {
+                  buckets: [
+                    datasetBucket('ds-1', 'a', 0.9),
+                    datasetBucket('ds-1', 'b', 0.1),
+                    datasetBucket('ds-2', 'a', 0.1),
+                    datasetBucket('ds-2', 'b', 0.9),
+                  ],
+                  after_key: { page: 1 },
+                },
+          },
+        };
+      }
+      return { aggregations: { slices: { buckets: [] }, suites: { buckets: [] } } };
+    });
+
+    const response = await handler(
+      context,
+      makeRequest({ dataset_ids: ['ds-1'] }),
+      kibanaResponseFactory
+    );
+
+    expect(response.status).toBe(200);
+    expect(
+      response.payload.slices.map(({ datasetId }: { datasetId: string }) => datasetId)
+    ).toEqual(['ds-1']);
+    expect(response.payload.models[0].modelId).toBe('a');
+    expect(
+      response.payload.availableDatasets.map(({ datasetId }: { datasetId: string }) => datasetId)
+    ).toEqual(['ds-1', 'ds-2']);
   });
 
   it('returns 500 when the search fails', async () => {

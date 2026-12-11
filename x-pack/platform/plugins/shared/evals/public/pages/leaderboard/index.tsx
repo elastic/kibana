@@ -75,6 +75,7 @@ export const LeaderboardPage: React.FC = () => {
     to: 'now',
     ...(filters.branch.length > 0 && { branch: filters.branch }),
     ...(filters.pipelines.length > 0 && { pipelines: filters.pipelines }),
+    ...(filters.datasets.length > 0 && { dataset_ids: filters.datasets }),
     include_local_runs: filters.includeLocalRuns,
     ...(filters.latestRuns !== undefined && { latest_runs_per_example: filters.latestRuns }),
     min_coverage: filters.minCoverage,
@@ -158,6 +159,7 @@ export const LeaderboardPage: React.FC = () => {
           models={models}
           evaluators={evaluators}
           slices={data?.slices ?? []}
+          datasetOrder={filters.datasets}
           suites={rankedSuites}
           breakdown={breakdown}
           onBreakdownChange={setBreakdownChoice}
@@ -174,8 +176,13 @@ export const LeaderboardPage: React.FC = () => {
       <LeaderboardFilterBar
         availableSuites={data?.availableSuites ?? []}
         availablePipelines={data?.availablePipelines ?? []}
+        availableDatasets={data?.availableDatasets ?? []}
         selectedSuites={selectedSuites}
-        onSuitesChange={setSelectedSuites}
+        onSuitesChange={(suites) => {
+          // Dataset ids belong to suites, so a selection would not carry over.
+          setFilters((current) => ({ ...current, datasets: [] }));
+          setSelectedSuites(suites);
+        }}
         filters={filters}
         onFiltersChange={setFilters}
       />

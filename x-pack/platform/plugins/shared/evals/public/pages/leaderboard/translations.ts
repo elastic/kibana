@@ -36,6 +36,19 @@ export const getLastDaysOption = (days: number) =>
     values: { days },
   });
 
+export const DATASETS_LABEL = i18n.translate('xpack.evals.leaderboard.datasetsLabel', {
+  defaultMessage: 'Datasets',
+});
+
+export const DATASETS_HELP = i18n.translate('xpack.evals.leaderboard.datasetsHelp', {
+  defaultMessage:
+    'Rank models on these datasets only. With Group by dataset on, columns follow the order you pick them in. Leave empty for every dataset.',
+});
+
+export const DATASETS_PLACEHOLDER = i18n.translate('xpack.evals.leaderboard.datasetsPlaceholder', {
+  defaultMessage: 'All datasets',
+});
+
 export const PIPELINES_LABEL = i18n.translate('xpack.evals.leaderboard.pipelinesLabel', {
   defaultMessage: 'Pipelines',
 });
@@ -196,6 +209,11 @@ export const TOO_FEW_RANKED_BODY = i18n.translate('xpack.evals.leaderboard.tooFe
 export const SCORECARD_CAPTION = i18n.translate('xpack.evals.leaderboard.scorecardCaption', {
   defaultMessage: 'Model scorecard',
 });
+
+export const SCORECARD_MODELS_CAPTION = i18n.translate(
+  'xpack.evals.leaderboard.scorecardModelsCaption',
+  { defaultMessage: 'Ranked models' }
+);
 
 export const BREAKDOWN_LABEL = i18n.translate('xpack.evals.leaderboard.breakdownLabel', {
   defaultMessage: 'Columns',

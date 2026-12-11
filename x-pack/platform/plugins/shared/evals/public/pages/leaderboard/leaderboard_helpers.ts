@@ -51,13 +51,26 @@ export interface ScorecardColumn {
   value: (model: LeaderboardModel) => { value: number | null; examples?: number };
 }
 
-const buildDatasetColumns = (suiteId: string, slices: LeaderboardSlice[]): ScorecardColumn[] =>
+/** Datasets in `datasetOrder` first, in that order, then the rest by name. */
+const compareDatasets = (datasetOrder: string[]) => {
+  const position = (datasetId: string) => {
+    const index = datasetOrder.indexOf(datasetId);
+    return index === -1 ? datasetOrder.length : index;
+  };
+  return (a: LeaderboardSlice, b: LeaderboardSlice) =>
+    position(a.datasetId) - position(b.datasetId) ||
+    a.datasetName.localeCompare(b.datasetName) ||
+    a.evaluatorName.localeCompare(b.evaluatorName);
+};
+
+const buildDatasetColumns = (
+  suiteId: string,
+  slices: LeaderboardSlice[],
+  datasetOrder: string[]
+): ScorecardColumn[] =>
   slices
     .filter((slice) => slice.ranked && slice.suiteId === suiteId)
-    .sort(
-      (a, b) =>
-        a.datasetName.localeCompare(b.datasetName) || a.evaluatorName.localeCompare(b.evaluatorName)
-    )
+    .sort(compareDatasets(datasetOrder))
     .map((slice, index, sorted) => ({
       key: `slice:${slice.sliceId}`,
       kind: 'dataset_evaluator',
@@ -81,7 +94,8 @@ export const buildScorecardColumns = (
   breakdown: string,
   evaluators: LeaderboardEvaluator[],
   slices: LeaderboardSlice[] = [],
-  groupByDataset = false
+  groupByDataset = false,
+  datasetOrder: string[] = []
 ): ScorecardColumn[] => {
   if (breakdown === BY_SUITE) {
     const suiteIds = [...new Set(evaluators.map(({ suiteId }) => suiteId))].sort();
@@ -96,7 +110,7 @@ export const buildScorecardColumns = (
     }));
   }
   if (groupByDataset) {
-    return buildDatasetColumns(breakdown, slices);
+    return buildDatasetColumns(breakdown, slices, datasetOrder);
   }
   return evaluators
     .filter(({ suiteId }) => suiteId === breakdown)
