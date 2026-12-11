@@ -565,14 +565,8 @@ const useInventoryPageFilters = (scopeKey: string) => {
       },
       [setFilters]
     );
-  const setLabFilters = useCallback(
-    (next: Filter[]) => patch({ queryFilters: next }),
-    [patch]
-  );
-  const setCategoryFilter = useCallback(
-    (next: string) => patch({ categoryFilter: next }),
-    [patch]
-  );
+  const setLabFilters = useCallback((next: Filter[]) => patch({ queryFilters: next }), [patch]);
+  const setCategoryFilter = useCallback((next: string) => patch({ categoryFilter: next }), [patch]);
   const setAlertsFilter = useCallback(
     (next: AlertsFilterId) => patch({ alertsFilter: next }),
     [patch]
@@ -764,7 +758,9 @@ const inventoryAlertsActiveOverride = (entity: Entity | undefined): number | nul
 
 const computeAlertsBadge = (
   entity: Entity | undefined
-): { label: string; color: string; tooltip?: string; showMaintenanceIcon?: boolean } | undefined => {
+):
+  | { label: string; color: string; tooltip?: string; showMaintenanceIcon?: boolean }
+  | undefined => {
   if (!entity) return undefined;
   const presentation = entityAlertBadgePresentation(entity);
   const maintenance =
@@ -798,7 +794,7 @@ const AddObservabilityDataEmptyPrompt = ({
 
   const addDataHref = useMemo(() => {
     const onboardingCategory = categoryScope
-      ? ONBOARDING_CATEGORY_MAP[categoryScope] ?? categoryScope
+      ? (ONBOARDING_CATEGORY_MAP[categoryScope] ?? categoryScope)
       : undefined;
     const appPath = `/app/observabilityOnboarding${
       onboardingCategory ? `?category=${encodeURIComponent(onboardingCategory)}` : ''
@@ -1032,6 +1028,33 @@ const AllEntitiesViewInner = ({
       max-width: 100%;
     `,
     []
+  );
+  // Search and facet filters stay visible while the inventory body scrolls.
+  // The page section is the scroll container and the app header sits outside
+  // it. `top` only applies once the block sticks, leaving an 8px gap under the
+  // header. The ::before covers that gap so rows don't show through it.
+  const inventoryStickyFiltersCss = useMemo(
+    () => css`
+      position: sticky;
+      top: ${euiTheme.size.s};
+      z-index: ${euiTheme.levels.menu};
+      flex-grow: 0;
+      align-self: stretch;
+      width: 100%;
+      min-width: 0;
+      background-color: ${euiTheme.colors.backgroundBasePlain};
+
+      &::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: -${euiTheme.size.s};
+        height: ${euiTheme.size.s};
+        background-color: ${euiTheme.colors.backgroundBasePlain};
+      }
+    `,
+    [euiTheme]
   );
   const handleTimeChange = useCallback(
     ({ start, end }: { start: string; end: string }) => {
@@ -1433,7 +1456,7 @@ const AllEntitiesViewInner = ({
       : undefined;
   const headerLabel = cloudService
     ? `${cloudProvider?.label ?? ''} · ${cloudService.label}`
-    : cloudProvider?.label ?? categoryDescriptor?.label;
+    : (cloudProvider?.label ?? categoryDescriptor?.label);
   // Substring the Overview's Data streams block filters on so it reacts
   // to the cloud tree: `aws.` on the provider page, `aws.ec2` on a
   // service page (matches the seeded `metrics-aws.ec2-default` names).
@@ -1895,8 +1918,7 @@ const AllEntitiesViewInner = ({
       setActiveExtraFilters(state.extraFilters ?? EMPTY_EXTRA_FILTERS);
       setLabFilters(state.queryFilters ?? []);
       setGroupBy([
-        ...(state.groupBy ??
-          defaultGroupByForScope(state.category ?? preferenceScopeKey)),
+        ...(state.groupBy ?? defaultGroupByForScope(state.category ?? preferenceScopeKey)),
       ]);
       setPageSizes(state.pageSizes ?? {});
       setK8sResourceType(
@@ -2666,22 +2688,24 @@ const AllEntitiesViewInner = ({
       const cluster =
         entity.subType === 'Clusters'
           ? entity.name
-          : entity.attributes?.cluster ??
+          : (entity.attributes?.cluster ??
             assignClusterForEntity(entity, k8sClusterNames) ??
-            KUBERNETES_FILTER_ALL;
+            KUBERNETES_FILTER_ALL);
       setK8sClusterFilter(cluster);
       setK8sNamespaceFilter(
         entity.subType === 'Namespaces'
           ? entity.name
-          : entity.attributes?.namespace ?? KUBERNETES_FILTER_ALL
+          : (entity.attributes?.namespace ?? KUBERNETES_FILTER_ALL)
       );
       setK8sDeploymentFilter(
         entity.subType === 'Deployments'
           ? entity.name
-          : entity.attributes?.deployment ?? KUBERNETES_FILTER_ALL
+          : (entity.attributes?.deployment ?? KUBERNETES_FILTER_ALL)
       );
       setK8sNodeFilter(
-        entity.subType === 'Nodes' ? entity.name : entity.attributes?.node ?? KUBERNETES_FILTER_ALL
+        entity.subType === 'Nodes'
+          ? entity.name
+          : (entity.attributes?.node ?? KUBERNETES_FILTER_ALL)
       );
       setSelectedEntityName(null);
       setChildEntityName(null);
@@ -3554,288 +3578,298 @@ const AllEntitiesViewInner = ({
                        `search` doubles as the query string so saved views keep
                        working unchanged.
                     2. Independent facet filters (region, environment, …).
+                       Rows 1–2 stick to the top of the scrolling body.
                     3. Summary + Group-by-provider + view-mode toggle + Save view.
                 */}
-                  <EuiTourStep
-                    step={1}
-                    stepsTotal={tourStepCount}
-                    isStepOpen={isTourActive && tourStep === 1}
-                    subtitle="New infrastructure inventory"
-                    title="Search and filter"
-                    content={
-                      <p>
-                        {isPhase1
-                          ? 'Filter entities by name, team, or category-specific attributes using KQL. Add structured filters with the + button.'
-                          : 'Filter entities by name, health, team, or category-specific attributes using KQL. Add structured filters with the + button.'}
-                      </p>
-                    }
-                    onFinish={closeTour}
-                    footerAction={
-                      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-                        <EuiFlexItem grow={false}>
-                          <EuiButtonEmpty size="s" onClick={closeTour}>
-                            Close tour
-                          </EuiButtonEmpty>
-                        </EuiFlexItem>
-                        <EuiFlexItem grow={false}>
-                          <EuiButton size="s" onClick={advanceTour}>
-                            Next
-                          </EuiButton>
-                        </EuiFlexItem>
-                      </EuiFlexGroup>
-                    }
-                    anchorPosition="downCenter"
+                  <div
+                    css={inventoryStickyFiltersCss}
+                    data-test-subj="entityCentricLabStickyFilters"
                   >
-                    <div css={[NO_GROW, inventorySearchBarShellCss]}>
-                      <EuiFlexGroup
-                        gutterSize="xs"
-                        alignItems="center"
-                        responsive={false}
-                        wrap
-                        css={INVENTORY_TOOLBAR_WRAP}
-                      >
-                        <EuiFlexItem css={inventorySearchBarRowCss}>
-                          <unifiedSearch.ui.SearchBar
-                            appName="streamsApp"
-                            indexPatterns={labDataView ? [labDataView] : []}
-                            showQueryInput
-                            showQueryMenu
-                            showFilterBar
-                            showDatePicker
-                            isAutoRefreshDisabled={false}
-                            displayStyle="inPage"
-                            query={{ query: search, language: 'kuery' } as Query}
-                            filters={labFilters}
-                            dateRangeFrom={rangeFrom}
-                            dateRangeTo={rangeTo}
-                            onQuerySubmit={(payload, isUpdate) => {
-                              const nextQuery = payload.query?.query;
-                              setSearch(typeof nextQuery === 'string' ? nextQuery : '');
-                              if (payload.dateRange) {
-                                handleTimeChange({
-                                  start: payload.dateRange.from,
-                                  end: payload.dateRange.to,
-                                });
-                              }
-                              if (!isUpdate) handleLiveRefresh();
-                            }}
-                            onFiltersUpdated={setLabFilters}
-                            onRefresh={handleLiveRefresh}
-                            commonlyUsedRanges={inventoryCommonlyUsedRanges}
-                            placeholder={i18n.translate(
-                              'xpack.streams.entityCentricLab.entities.searchBarPlaceholder',
-                              {
-                                defaultMessage: 'Search {things} — e.g. {example}',
-                                values: {
-                                  things: labThings(isElasticOn),
-                                  example:
-                                    effectiveCategoryScope === 'kubernetes'
-                                      ? 'cluster:prod* AND namespace:payments'
-                                      : effectiveCategoryScope === 'hosts'
-                                      ? isPhase1
-                                        ? 'os:linux AND type:host'
-                                        : 'os:linux AND health:unhealthy'
-                                      : effectiveCategoryScope === 'cloud' &&
-                                        cloudProviderScope !== 'aws'
-                                      ? isPhase1
-                                        ? 'cloud.provider:aws'
-                                        : 'cloud.provider:aws AND health:unhealthy'
-                                      : isPhase1
-                                      ? 'environment:production'
-                                      : 'health:unhealthy AND environment:production',
-                                },
-                              }
-                            )}
-                          />
-                        </EuiFlexItem>
-                        <EuiFlexItem grow={false} css={inventoryMaxRangeHintWideCss}>
-                          <EuiText size="xs" color="subdued">
-                            {inventoryMaxRangeHint}
-                          </EuiText>
-                        </EuiFlexItem>
-                      </EuiFlexGroup>
-                    </div>
-                  </EuiTourStep>
-                  <EuiSpacer size="xs" />
-                  <EuiFlexGroup
-                    gutterSize="s"
-                    alignItems="center"
-                    responsive={false}
-                    wrap
-                    css={INVENTORY_TOOLBAR_WRAP}
-                  >
-                    {getVisibleTagKeys(isElasticOn, isPhase1).length > 0 ? (
-                      <EuiFlexItem
-                        grow={false}
-                        css={css`
-                          flex: 0 1 auto;
-                          max-width: 100%;
-                        `}
-                      >
-                        <EntitiesTagFilters
-                          facets={tagFacets}
-                          activeFilters={activeTagFilters}
-                          onChange={setActiveTagFilters}
-                          compressed
-                          hideClear
-                          isElasticOn
-                          isPhase1={isPhase1}
-                        />
-                      </EuiFlexItem>
-                    ) : null}
-                    {isCrossCategoryPage && categoriesWithEntities.length >= 2 ? (
-                      <EuiFlexItem
-                        grow={false}
-                        css={css`
-                          flex: 0 1 auto;
-                          max-width: 100%;
-                          min-width: min(100%, 180px);
-                        `}
-                      >
-                        <EuiComboBox
-                          compressed
-                          singleSelection={{ asPlainText: true }}
-                          options={categoriesWithEntities.map((c) => ({
-                            label: c.label,
-                            value: c.id,
-                          }))}
-                          selectedOptions={
-                            categoryFilter === CATEGORY_FILTER_ALL
-                              ? []
-                              : categoriesWithEntities
-                                  .filter((c) => c.id === categoryFilter)
-                                  .map((c) => ({
-                                    label: `Entity category: ${c.label}`,
-                                    value: c.id,
-                                  }))
-                          }
-                          onChange={(selected) => {
-                            handleCategoryFilterChange(
-                              selected.length > 0
-                                ? (selected[0].value as string)
-                                : CATEGORY_FILTER_ALL
-                            );
-                          }}
-                          placeholder={i18n.translate(
-                            'xpack.streams.entityCentricLab.entities.categoryFilter.placeholder',
-                            { defaultMessage: 'All entity categories' }
-                          )}
-                          isClearable
-                          aria-label={i18n.translate(
-                            'xpack.streams.entityCentricLab.entities.categoryFilter.ariaLabel',
-                            { defaultMessage: 'Filter by entity category' }
-                          )}
-                          data-test-subj="entityCentricLabCategoryFilter"
-                          fullWidth
-                        />
-                      </EuiFlexItem>
-                    ) : null}
-                    {extraFilterDefs.length > 0 ? (
-                      <EuiFlexItem grow={false}>
-                        <EntityExtraFilters
-                          defs={extraFilterDefs}
-                          facets={extraFacets}
-                          activeFilters={activeExtraFilters}
-                          onChange={setActiveExtraFilters}
-                          compressed
-                        />
-                      </EuiFlexItem>
-                    ) : null}
-                    {isCloudCategoryPage ? (
-                      <EuiFlexItem grow={false}>
-                        <CloudProviderFilter
-                          value={cloudProviderFilter}
-                          onChange={setCloudProviderFilter}
-                        />
-                      </EuiFlexItem>
-                    ) : null}
-                    {showK8sFilters ? (
-                      <EuiFlexItem grow={false}>
+                    <EuiTourStep
+                      display="block"
+                      step={1}
+                      stepsTotal={tourStepCount}
+                      isStepOpen={isTourActive && tourStep === 1}
+                      subtitle="New infrastructure inventory"
+                      title="Search and filter"
+                      content={
+                        <p>
+                          {isPhase1
+                            ? 'Filter entities by name, team, or category-specific attributes using KQL. Add structured filters with the + button.'
+                            : 'Filter entities by name, health, team, or category-specific attributes using KQL. Add structured filters with the + button.'}
+                        </p>
+                      }
+                      onFinish={closeTour}
+                      footerAction={
+                        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+                          <EuiFlexItem grow={false}>
+                            <EuiButtonEmpty size="s" onClick={closeTour}>
+                              Close tour
+                            </EuiButtonEmpty>
+                          </EuiFlexItem>
+                          <EuiFlexItem grow={false}>
+                            <EuiButton size="s" onClick={advanceTour}>
+                              Next
+                            </EuiButton>
+                          </EuiFlexItem>
+                        </EuiFlexGroup>
+                      }
+                      anchorPosition="downCenter"
+                    >
+                      <div css={[NO_GROW, inventorySearchBarShellCss]}>
                         <EuiFlexGroup
-                          gutterSize="none"
+                          gutterSize="xs"
                           alignItems="center"
                           responsive={false}
-                          css={k8sFilterGroupCss}
+                          wrap
+                          css={INVENTORY_TOOLBAR_WRAP}
                         >
-                          <EuiFlexItem grow={false}>
-                            <KubernetesResourceTypeFilter
-                              value={k8sResourceType}
-                              onChange={handleK8sResourceTypeChange}
+                          <EuiFlexItem css={inventorySearchBarRowCss}>
+                            <unifiedSearch.ui.SearchBar
+                              appName="streamsApp"
+                              indexPatterns={labDataView ? [labDataView] : []}
+                              showQueryInput
+                              showQueryMenu
+                              showFilterBar
+                              showDatePicker
+                              isAutoRefreshDisabled={false}
+                              displayStyle="inPage"
+                              query={{ query: search, language: 'kuery' } as Query}
+                              filters={labFilters}
+                              dateRangeFrom={rangeFrom}
+                              dateRangeTo={rangeTo}
+                              onQuerySubmit={(payload, isUpdate) => {
+                                const nextQuery = payload.query?.query;
+                                setSearch(typeof nextQuery === 'string' ? nextQuery : '');
+                                if (payload.dateRange) {
+                                  handleTimeChange({
+                                    start: payload.dateRange.from,
+                                    end: payload.dateRange.to,
+                                  });
+                                }
+                                if (!isUpdate) handleLiveRefresh();
+                              }}
+                              onFiltersUpdated={setLabFilters}
+                              onRefresh={handleLiveRefresh}
+                              commonlyUsedRanges={inventoryCommonlyUsedRanges}
+                              placeholder={i18n.translate(
+                                'xpack.streams.entityCentricLab.entities.searchBarPlaceholder',
+                                {
+                                  defaultMessage: 'Search {things} — e.g. {example}',
+                                  values: {
+                                    things: labThings(isElasticOn),
+                                    example:
+                                      effectiveCategoryScope === 'kubernetes'
+                                        ? 'cluster:prod* AND namespace:payments'
+                                        : effectiveCategoryScope === 'hosts'
+                                          ? isPhase1
+                                            ? 'os:linux AND type:host'
+                                            : 'os:linux AND health:unhealthy'
+                                          : effectiveCategoryScope === 'cloud' &&
+                                              cloudProviderScope !== 'aws'
+                                            ? isPhase1
+                                              ? 'cloud.provider:aws'
+                                              : 'cloud.provider:aws AND health:unhealthy'
+                                            : isPhase1
+                                              ? 'environment:production'
+                                              : 'health:unhealthy AND environment:production',
+                                  },
+                                }
+                              )}
                             />
                           </EuiFlexItem>
-                          {k8sFilterVisibility.showCluster && k8sClusterNames.length > 0 ? (
-                            <EuiFlexItem grow={false}>
-                              <KubernetesClusterFilter
-                                clusterNames={k8sClusterNames}
-                                value={k8sClusterFilter}
-                                onChange={handleK8sClusterChange}
-                              />
-                            </EuiFlexItem>
-                          ) : null}
-                          {k8sFilterVisibility.showNode && k8sNodeNames.length > 0 ? (
-                            <EuiFlexItem grow={false}>
-                              <KubernetesNodeFilter
-                                nodeNames={k8sNodeNames}
-                                value={effectiveK8sNodeFilter}
-                                onChange={setK8sNodeFilter}
-                              />
-                            </EuiFlexItem>
-                          ) : null}
-                          {k8sFilterVisibility.showNamespace && k8sNamespaceNames.length > 0 ? (
-                            <EuiFlexItem grow={false}>
-                              <KubernetesNamespaceFilter
-                                namespaceNames={k8sNamespaceNames}
-                                value={effectiveK8sNamespaceFilter}
-                                onChange={handleK8sNamespaceChange}
-                              />
-                            </EuiFlexItem>
-                          ) : null}
-                          {k8sFilterVisibility.showDeployment && k8sDeploymentNames.length > 0 ? (
-                            <EuiFlexItem grow={false}>
-                              <KubernetesDeploymentFilter
-                                deploymentNames={k8sDeploymentNames}
-                                value={effectiveK8sDeploymentFilter}
-                                onChange={setK8sDeploymentFilter}
-                              />
-                            </EuiFlexItem>
-                          ) : null}
+                          <EuiFlexItem grow={false} css={inventoryMaxRangeHintWideCss}>
+                            <EuiText size="xs" color="subdued">
+                              {inventoryMaxRangeHint}
+                            </EuiText>
+                          </EuiFlexItem>
                         </EuiFlexGroup>
-                      </EuiFlexItem>
-                    ) : null}
-                    {showCategoryTypeFilter ? (
-                      <EuiFlexItem grow={false}>
-                        <CategoryResourceTypeFilter
-                          typeLabels={categoryTypeLabels}
-                          value={categoryTypeFilter}
-                          onChange={setCategoryTypeFilter}
-                        />
-                      </EuiFlexItem>
-                    ) : null}
-                    {isElasticOn ? (
-                      <EuiFlexItem grow={false}>
-                        <EntityAlertsFilter
-                          value={alertsFilter}
-                          onChange={handleAlertsFilterChange}
-                        />
-                      </EuiFlexItem>
-                    ) : null}
-                    {hasActiveFilters ? (
-                      <EuiFlexItem grow={false}>
-                        <EuiButtonEmpty
-                          size="xs"
-                          flush="left"
-                          iconType="cross"
-                          onClick={handleClearFilters}
-                          data-test-subj="entityCentricLabClearFilters"
+                      </div>
+                    </EuiTourStep>
+                    <EuiSpacer size="xs" />
+                    <EuiFlexGroup
+                      gutterSize="s"
+                      alignItems="center"
+                      responsive={false}
+                      wrap
+                      css={INVENTORY_TOOLBAR_WRAP}
+                    >
+                      {getVisibleTagKeys(isElasticOn, isPhase1).length > 0 ? (
+                        <EuiFlexItem
+                          grow={false}
+                          css={css`
+                            flex: 0 1 auto;
+                            max-width: 100%;
+                          `}
                         >
-                          {i18n.translate('xpack.streams.entityCentricLab.entities.clearFilters', {
-                            defaultMessage: 'Clear filters',
-                          })}
-                        </EuiButtonEmpty>
-                      </EuiFlexItem>
-                    ) : null}
-                  </EuiFlexGroup>
-                  <EuiSpacer size="s" />
+                          <EntitiesTagFilters
+                            facets={tagFacets}
+                            activeFilters={activeTagFilters}
+                            onChange={setActiveTagFilters}
+                            compressed
+                            hideClear
+                            isElasticOn
+                            isPhase1={isPhase1}
+                          />
+                        </EuiFlexItem>
+                      ) : null}
+                      {isCrossCategoryPage && categoriesWithEntities.length >= 2 ? (
+                        <EuiFlexItem
+                          grow={false}
+                          css={css`
+                            flex: 0 1 auto;
+                            max-width: 100%;
+                            min-width: min(100%, 180px);
+                          `}
+                        >
+                          <EuiComboBox
+                            compressed
+                            singleSelection={{ asPlainText: true }}
+                            options={categoriesWithEntities.map((c) => ({
+                              label: c.label,
+                              value: c.id,
+                            }))}
+                            selectedOptions={
+                              categoryFilter === CATEGORY_FILTER_ALL
+                                ? []
+                                : categoriesWithEntities
+                                    .filter((c) => c.id === categoryFilter)
+                                    .map((c) => ({
+                                      label: `Entity category: ${c.label}`,
+                                      value: c.id,
+                                    }))
+                            }
+                            onChange={(selected) => {
+                              handleCategoryFilterChange(
+                                selected.length > 0
+                                  ? (selected[0].value as string)
+                                  : CATEGORY_FILTER_ALL
+                              );
+                            }}
+                            placeholder={i18n.translate(
+                              'xpack.streams.entityCentricLab.entities.categoryFilter.placeholder',
+                              { defaultMessage: 'All entity categories' }
+                            )}
+                            isClearable
+                            aria-label={i18n.translate(
+                              'xpack.streams.entityCentricLab.entities.categoryFilter.ariaLabel',
+                              { defaultMessage: 'Filter by entity category' }
+                            )}
+                            data-test-subj="entityCentricLabCategoryFilter"
+                            fullWidth
+                          />
+                        </EuiFlexItem>
+                      ) : null}
+                      {extraFilterDefs.length > 0 ? (
+                        <EuiFlexItem grow={false}>
+                          <EntityExtraFilters
+                            defs={extraFilterDefs}
+                            facets={extraFacets}
+                            activeFilters={activeExtraFilters}
+                            onChange={setActiveExtraFilters}
+                            compressed
+                          />
+                        </EuiFlexItem>
+                      ) : null}
+                      {isCloudCategoryPage ? (
+                        <EuiFlexItem grow={false}>
+                          <CloudProviderFilter
+                            value={cloudProviderFilter}
+                            onChange={setCloudProviderFilter}
+                          />
+                        </EuiFlexItem>
+                      ) : null}
+                      {showK8sFilters ? (
+                        <EuiFlexItem grow={false}>
+                          <EuiFlexGroup
+                            gutterSize="none"
+                            alignItems="center"
+                            responsive={false}
+                            css={k8sFilterGroupCss}
+                          >
+                            <EuiFlexItem grow={false}>
+                              <KubernetesResourceTypeFilter
+                                value={k8sResourceType}
+                                onChange={handleK8sResourceTypeChange}
+                              />
+                            </EuiFlexItem>
+                            {k8sFilterVisibility.showCluster && k8sClusterNames.length > 0 ? (
+                              <EuiFlexItem grow={false}>
+                                <KubernetesClusterFilter
+                                  clusterNames={k8sClusterNames}
+                                  value={k8sClusterFilter}
+                                  onChange={handleK8sClusterChange}
+                                />
+                              </EuiFlexItem>
+                            ) : null}
+                            {k8sFilterVisibility.showNode && k8sNodeNames.length > 0 ? (
+                              <EuiFlexItem grow={false}>
+                                <KubernetesNodeFilter
+                                  nodeNames={k8sNodeNames}
+                                  value={effectiveK8sNodeFilter}
+                                  onChange={setK8sNodeFilter}
+                                />
+                              </EuiFlexItem>
+                            ) : null}
+                            {k8sFilterVisibility.showNamespace && k8sNamespaceNames.length > 0 ? (
+                              <EuiFlexItem grow={false}>
+                                <KubernetesNamespaceFilter
+                                  namespaceNames={k8sNamespaceNames}
+                                  value={effectiveK8sNamespaceFilter}
+                                  onChange={handleK8sNamespaceChange}
+                                />
+                              </EuiFlexItem>
+                            ) : null}
+                            {k8sFilterVisibility.showDeployment && k8sDeploymentNames.length > 0 ? (
+                              <EuiFlexItem grow={false}>
+                                <KubernetesDeploymentFilter
+                                  deploymentNames={k8sDeploymentNames}
+                                  value={effectiveK8sDeploymentFilter}
+                                  onChange={setK8sDeploymentFilter}
+                                />
+                              </EuiFlexItem>
+                            ) : null}
+                          </EuiFlexGroup>
+                        </EuiFlexItem>
+                      ) : null}
+                      {showCategoryTypeFilter ? (
+                        <EuiFlexItem grow={false}>
+                          <CategoryResourceTypeFilter
+                            typeLabels={categoryTypeLabels}
+                            value={categoryTypeFilter}
+                            onChange={setCategoryTypeFilter}
+                          />
+                        </EuiFlexItem>
+                      ) : null}
+                      {isElasticOn ? (
+                        <EuiFlexItem grow={false}>
+                          <EntityAlertsFilter
+                            value={alertsFilter}
+                            onChange={handleAlertsFilterChange}
+                          />
+                        </EuiFlexItem>
+                      ) : null}
+                      {hasActiveFilters ? (
+                        <EuiFlexItem grow={false}>
+                          <EuiButtonEmpty
+                            size="xs"
+                            flush="left"
+                            iconType="cross"
+                            onClick={handleClearFilters}
+                            data-test-subj="entityCentricLabClearFilters"
+                          >
+                            {i18n.translate(
+                              'xpack.streams.entityCentricLab.entities.clearFilters',
+                              {
+                                defaultMessage: 'Clear filters',
+                              }
+                            )}
+                          </EuiButtonEmpty>
+                        </EuiFlexItem>
+                      ) : null}
+                    </EuiFlexGroup>
+                    <EuiSpacer size="s" />
+                  </div>
                   <EuiFlexGroup
                     alignItems="center"
                     gutterSize="s"
@@ -3860,10 +3894,10 @@ const AllEntitiesViewInner = ({
                               groups: isElasticOn
                                 ? elasticOnGroupCount
                                 : categoryScope
-                                ? filteredEntities.length > 0
-                                  ? 1
-                                  : 0
-                                : dataset.totalGroups,
+                                  ? filteredEntities.length > 0
+                                    ? 1
+                                    : 0
+                                  : dataset.totalGroups,
                             },
                           })}
                         </h3>
@@ -4297,9 +4331,7 @@ const AllEntitiesViewInner = ({
                     entityHealth={childEntityHealth}
                     headerBadgeLabels={inventoryHeaderBadges(
                       childEntity?.category,
-                      childEntity
-                        ? getCategoryDescriptor(childEntity.category)?.label
-                        : undefined,
+                      childEntity ? getCategoryDescriptor(childEntity.category)?.label : undefined,
                       childEntityType,
                       awsReinventOn
                     )}

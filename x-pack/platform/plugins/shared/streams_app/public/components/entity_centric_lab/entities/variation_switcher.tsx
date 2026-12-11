@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.33';
+export const PROTOTYPE_VERSION = '1.34';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,12 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-11',
+    summary: 'Search and filters stay on screen while you scroll the inventory.',
+    details:
+      'The query bar and facet filters pin under the page header with an 8px gap, so they stay available on a long inventory. The count, view toggle, and group-by still scroll with the results. Bump to v1.34.',
+  },
   {
     date: '2026-11-24',
     summary: 'Kubernetes overview renames Related resources to Related entities.',
