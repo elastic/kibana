@@ -31,6 +31,7 @@ import {
   type SignificantEventsKIsOnboardingInputs,
 } from '../../../../lib/workflows/onboarding_workflow_client';
 import { canOnboard } from '../extraction/select_supported_candidates';
+import { MS_PER_DAY } from '../../../../lib/significant_events/features/iteration_state';
 
 const timestampFromString = z
   .string()
@@ -283,14 +284,11 @@ const canOnboardRoute = createServerRoute({
   params: lazySchema(() =>
     z.object({
       path: z.object({ sourceId: z.string().max(MAX_ID_LENGTH) }),
-      // Positive: an empty value coerces to 0, and must not read as a window.
+      // Positive: an empty value coerces to 0, and must not read as a bound.
       query: z
         .object({
           start: z.coerce.number().int().positive().max(MAX_EPOCH_MS).optional(),
           end: z.coerce.number().int().positive().max(MAX_EPOCH_MS).optional(),
-        })
-        .refine(({ start, end }) => Boolean(start) === Boolean(end), {
-          message: '[start] and [end] must be given together',
         })
         .refine(({ start, end }) => start === undefined || end === undefined || start <= end, {
           message: '[start] must be less than or equal to [end]',
@@ -309,10 +307,12 @@ const canOnboardRoute = createServerRoute({
     await assertSignificantEventsAccess({ server, licensing });
 
     const { source } = await sourcesClient.get(params.path.sourceId);
-    const { start, end } = params.query ?? {};
+    // Same defaults as the sampling routes: the check and the run must agree on the window.
+    const now = Date.now();
+    const { start = now - MS_PER_DAY, end = now } = params.query ?? {};
     return canOnboard({
       index: source.view_name,
-      window: start && end ? { start, end } : undefined,
+      window: { start, end },
       esClient: streamDataEsClient,
       logger,
     });

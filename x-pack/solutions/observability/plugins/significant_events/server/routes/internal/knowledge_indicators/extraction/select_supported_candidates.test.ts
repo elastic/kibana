@@ -11,7 +11,7 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { getEsqlColumnSchema } from '@kbn/ai-tools';
 import type { SourceCandidate } from './classify_sources';
-import { canOnboard, selectSupportedCandidates } from './select_supported_candidates';
+import { selectSupportedCandidates } from './select_supported_candidates';
 
 jest.mock('@kbn/ai-tools', () => ({
   ...jest.requireActual('@kbn/ai-tools'),
@@ -80,6 +80,10 @@ const select = (
 describe('selectSupportedCandidates', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   it('gives the slot of a source without @timestamp to the next candidate', async () => {
@@ -195,15 +199,6 @@ describe('selectSupportedCandidates', () => {
     );
   });
 
-  it('skips the window check for a run without a window', async () => {
-    mockColumnsByView({ 'view-quiet': [TIMESTAMP_COLUMN] });
-    esClient.esql.query.mockResolvedValue({ values: [[0]] } as never);
-
-    await expect(
-      canOnboard({ index: 'view-quiet', esClient, logger: loggingSystemMock.createLogger() })
-    ).resolves.toEqual({ canOnboard: true });
-  });
-
   it('keeps a source no cluster answered for', async () => {
     mockColumnsByView({ 'view-remote': [] });
 
@@ -252,14 +247,15 @@ describe('selectSupportedCandidates', () => {
   });
 
   it('leaves the candidates it had no time to probe for a later cycle', async () => {
-    mockColumnsByView({ 'view-first': [], 'view-late': [TIMESTAMP_COLUMN] });
-    const dateNow = jest.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValueOnce(0);
-    dateNow.mockReturnValue(60_000);
+    jest.useFakeTimers();
+    getEsqlColumnSchemaMock.mockImplementation(async () => {
+      jest.setSystemTime(Date.now() + 60_000);
+      return [];
+    });
 
     const { toSchedule, skipped } = await select(['first', 'late'], 1, {
       countResponse: { values: [[0]] },
     });
-    dateNow.mockRestore();
 
     expect(toSchedule).toEqual([]);
     expect(ids(skipped)).toEqual(['late']);

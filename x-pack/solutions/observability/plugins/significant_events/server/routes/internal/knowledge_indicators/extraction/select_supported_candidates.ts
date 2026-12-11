@@ -39,7 +39,7 @@ export const canOnboard = async ({
   logger,
 }: {
   index: string;
-  window?: SamplingWindow;
+  window: SamplingWindow;
   esClient: ElasticsearchClient;
   logger: Logger;
 }): Promise<{ canOnboard: true } | ({ canOnboard: false } & OnboardingBlocker)> => {
@@ -58,7 +58,6 @@ export const canOnboard = async ({
     }
     // Without columns the probe could not answer, and the count filters on @timestamp.
     if (
-      window &&
       probe.columns &&
       (await probeDocuments({ esClient, index, range: window, signal })) === 'none'
     ) {

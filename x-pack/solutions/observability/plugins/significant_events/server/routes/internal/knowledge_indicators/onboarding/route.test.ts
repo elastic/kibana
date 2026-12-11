@@ -199,7 +199,9 @@ describe('canOnboardRoute', () => {
     );
   });
 
-  it('accepts a request without a window, but not half of one', async () => {
+  it('defaults a missing bound to the last 24 hours', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-01-02T00:00:00.000Z'));
+    const now = Date.now();
     const { query } = canOnboardRoute.params.shape;
     const handlerParams = {
       params: { path: { sourceId: 'logs.test' } },
@@ -213,11 +215,14 @@ describe('canOnboardRoute', () => {
     } as unknown as Parameters<typeof canOnboardRoute.handler>[0];
 
     await canOnboardRoute.handler(handlerParams);
+    expect(canOnboard).toHaveBeenLastCalledWith(
+      expect.objectContaining({ window: { start: now - 24 * 60 * 60_000, end: now } })
+    );
+    jest.useRealTimers();
 
-    expect(canOnboard).toHaveBeenLastCalledWith(expect.objectContaining({ window: undefined }));
     expect(query.parse(undefined)).toBeUndefined();
     expect(query.parse({ start: '1', end: '1' })).toEqual({ start: 1, end: 1 });
-    expect(() => query.parse({ start: '1' })).toThrow('[start] and [end] must be given together');
+    expect(query.parse({ start: '1' })).toEqual({ start: 1 });
     expect(() => query.parse({ start: '', end: '' })).toThrow();
     expect(() => query.parse({ start: '2', end: '1' })).toThrow(
       '[start] must be less than or equal to [end]'

@@ -112,8 +112,9 @@ steps:
     with:
       method: GET
       path: |-
-        /s/{{ workflow.spaceId }}/internal/streams/{{ inputs.sourceId }}/onboarding/_can_onboard
-        {%- if inputs.featuresStart and inputs.featuresEnd %}?start={{ inputs.featuresStart }}&end={{ inputs.featuresEnd }}{% endif -%}
+        /s/{{ workflow.spaceId }}/internal/streams/{{ inputs.sourceId }}/onboarding/_can_onboard?
+        {%- if inputs.featuresStart %}start={{ inputs.featuresStart }}&{% endif -%}
+        {%- if inputs.featuresEnd %}end={{ inputs.featuresEnd }}{% endif -%}
       headers:
         x-elastic-internal-origin: 'kibana'
         x-nightshift-source-revision: "{{ inputs.sourceRevision }}"
