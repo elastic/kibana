@@ -33,9 +33,6 @@ const SECURITY_RULE_WRITE_UI_ALTERNATIVES: ReadonlyArray<readonly [string, strin
   ['siem', 'crud'],
 ];
 
-const SECURITY_RULE_WRITE_DESCRIPTION =
-  'Security write access (the "all" or "minimal_all" privilege of the Security feature, or the "all" privilege of the legacy Security feature)';
-
 const GATED_ASSET_TYPES = new Set([
   ...(Object.keys(GATED_TYPE_REQUIRED_PRIVILEGES) as KibanaAssetType[]),
   KibanaAssetType.securityRule,
@@ -122,12 +119,7 @@ export async function parsePackageAndCollectSignals(
     contentType,
     async (entry) => {
       paths.push(entry.path);
-      // Keep only the metadata buffers parseAndVerifyArchive needs. security_rule buffers are
-      // read for signal collection only and dropped right after, so memory stays bounded for
-      // packages with a very large number of rules (e.g. security_detection_engine).
-      if (entry.buffer && filterAssetPathForParseAndVerifyArchive(entry.path)) {
-        assetsMap[entry.path] = entry.buffer;
-      }
+      if (entry.buffer) assetsMap[entry.path] = entry.buffer;
       collectSignalFromEntry(entry.path, entry.buffer, signalOut);
     },
     (path) => {
@@ -150,8 +142,6 @@ export interface RequiredActions {
   all: string[];
   // When non-empty, at least one of these actions must also be granted.
   anyOf: string[];
-  // Human-readable list of what the caller needs, used in the 403 message.
-  descriptions: string[];
 }
 
 export function buildRequiredActions(
@@ -177,24 +167,10 @@ export function buildRequiredActions(
       )
     : [];
 
-  const descriptions = [
-    ...(anyOf.length > 0 ? [SECURITY_RULE_WRITE_DESCRIPTION] : []),
-    ...privilegeNames,
-  ];
-
   return {
     all: [...privilegeNames].map((name) => security.authz.actions.api.get(name)),
     anyOf,
-    descriptions,
   };
-}
-
-function insufficientPrivilegesError(spaces: string[], required: RequiredActions) {
-  return new FleetUnauthorizedError(
-    `Insufficient privileges to upload this package. Required in space(s) [${spaces.join(
-      ', '
-    )}]: ${required.descriptions.join(', ')}`
-  );
 }
 
 export interface CheckUploadPackageAssetPrivilegesOptions {
@@ -253,9 +229,6 @@ export async function checkUploadPackageAssetPrivileges({
   const spaceData = new Map<string, { types: Set<KibanaAssetType>; hasMlRules: boolean }>();
   for (const space of destinationSpaces) {
     const types = new Set(signals.gatedTypesFound);
-    // The request Space is read through the user-scoped client, any other destination Space
-    // through an internal client scoped to that Space.
-    const isRequestSpace = isStreamingPackage || space === spaceId;
     // Refs of existing assets that this upload could overwrite or delete in this Space. Mirrors
     // the cleanup that precedes a regular install (deleteKibanaSavedObjectsAssets): the primary
     // Space uses installed_kibana, any other Space only its own additional-Space refs. Streaming
@@ -287,7 +260,7 @@ export async function checkUploadPackageAssetPrivileges({
       const archiveRuleIds = signals.incomingRuleIds ?? [];
       const ruleIds = [...new Set([...refRuleIds, ...archiveRuleIds])];
       if (ruleIds.length > 0) {
-        const clientForSpace = isRequestSpace
+        const clientForSpace = usePrimaryRefs
           ? savedObjectsClient
           : appContextService.getInternalUserSOClientForSpaceId(space);
         const CHUNK_SIZE = 100;
@@ -359,7 +332,7 @@ export async function checkUploadPackageAssetPrivileges({
         .checkPrivilegesWithRequest(request)
         .atSpaces(spaces, { kibana: required.all });
       if (!checkResult.hasAllRequested) {
-        throw insufficientPrivilegesError(spaces, required);
+        throw new FleetUnauthorizedError('Insufficient privileges to upload this package');
       }
       continue;
     }
@@ -378,7 +351,7 @@ export async function checkUploadPackageAssetPrivileges({
         }
       }
       if (!authorized) {
-        throw insufficientPrivilegesError([space], required);
+        throw new FleetUnauthorizedError('Insufficient privileges to upload this package');
       }
     }
   }

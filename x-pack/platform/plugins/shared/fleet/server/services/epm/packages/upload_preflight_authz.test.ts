@@ -11,7 +11,6 @@ import { KibanaAssetType } from '../../../types';
 import { FleetUnauthorizedError } from '../../../errors';
 import { appContextService } from '../../app_context';
 import { traverseArchiveEntries } from '../archive';
-import { filterAssetPathForParseAndVerifyArchive, parseAndVerifyArchive } from '../archive/parse';
 
 import {
   checkUploadPackageAssetPrivileges,
@@ -240,32 +239,6 @@ describe('parsePackageAndCollectSignals — signal collection parity with collec
     expect(archiveSignals.gatedTypesFound.has('security_rule' as any)).toBe(true);
     expect(archiveSignals.incomingRuleIds).toEqual(['rule-abc']);
     expect(archiveSignals.hasMlSecurityRules).toBe(false);
-  });
-
-  it('does not retain security_rule buffers in the assets map handed to the archive parser', async () => {
-    const manifestPath = 'mypackage-1.0.0/manifest.yml';
-    const rulePath = 'mypackage-1.0.0/kibana/security_rule/my-rule.json';
-    (filterAssetPathForParseAndVerifyArchive as jest.Mock).mockImplementation(
-      (path: string) => path === manifestPath
-    );
-    mockTraverseEntries([
-      { path: manifestPath, buffer: Buffer.from('name: mypackage') },
-      { path: rulePath, buffer: makeAssetBuffer({ rule_id: 'rule-abc', type: 'query' }) },
-    ]);
-
-    const { archiveSignals } = await parsePackageAndCollectSignals(
-      mockArchiveBuffer,
-      mockContentType
-    );
-
-    // The rule is still seen for signal collection...
-    expect(archiveSignals.gatedTypesFound.has('security_rule' as any)).toBe(true);
-    // ...but only metadata is kept for the parser, so memory does not grow with the rule count.
-    const [paths, assetsMap] = (parseAndVerifyArchive as jest.Mock).mock.calls.at(-1)!;
-    expect(paths).toEqual([manifestPath, rulePath]);
-    expect(Object.keys(assetsMap)).toEqual([manifestPath]);
-
-    (filterAssetPathForParseAndVerifyArchive as jest.Mock).mockReturnValue(false);
   });
 
   it('sets hasMlSecurityRules for ML security_rule', async () => {
@@ -550,30 +523,6 @@ describe('checkUploadPackageAssetPrivileges', () => {
       );
     });
 
-    it('names the missing Security write access and the Space in the error message', async () => {
-      (appContextService.getSecurity as jest.Mock).mockReturnValue(makeSecurityGranting([]));
-
-      await expect(checkUploadPackageAssetPrivileges(ruleUpload())).rejects.toThrow(
-        /Insufficient privileges to upload this package\. Required in space\(s\) \[default\]: Security write access/
-      );
-    });
-
-    it('names ml:canCreateJob when it is the missing privilege', async () => {
-      (appContextService.getSecurity as jest.Mock).mockReturnValue(
-        makeSecurityGranting(['ui:siemV2/crud'])
-      );
-
-      await expect(
-        checkUploadPackageAssetPrivileges({
-          ...ruleUpload(),
-          archiveSignals: {
-            gatedTypesFound: new Set([KibanaAssetType.securityRule]),
-            hasMlSecurityRules: true,
-          },
-        })
-      ).rejects.toThrow(/ml:canCreateJob/);
-    });
-
     it('still requires ml:canCreateJob for ML rules even when write access is granted', async () => {
       (appContextService.getSecurity as jest.Mock).mockReturnValue(
         makeSecurityGranting(['ui:siemV2/crud'])
@@ -764,7 +713,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
       (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
 
       await expect(checkUploadPackageAssetPrivileges(upload())).rejects.toThrow(
-        /Required in space\(s\) \[space-y\]/
+        FleetUnauthorizedError
       );
     });
   });
