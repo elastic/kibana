@@ -14,27 +14,25 @@ const TEMPLATE_SYNTAX = /\{\{|\{%/;
 const TAG_START = '{%';
 // Not after a `.` or a word character: `inputs.secrets.token` and `my_secrets.token` are not secrets.
 const SECRET_REFERENCE = /(?<![\w.])secrets\.([A-Za-z_][A-Za-z0-9_]*)/g;
-const SECRETS_VARIABLE = /(?<![\w.])secrets\b/;
+// Any word `secrets`, even after a `.`: only the Liquid parser can tell `inputs.secrets.token`
+// from `(0..secrets.token)`, so this quick check must find at least what the parser finds.
+const SECRETS_VARIABLE = /\bsecrets\b/;
 const WHOLE_SECRET_OUTPUTS = /\{\{-?\s*secrets\.[A-Za-z_][A-Za-z0-9_]*\s*-?\}\}/g;
 
-type VariableSegments = ReadonlyArray<string | number>;
+type VariablePaths = ReturnType<ReturnType<typeof getLiquidInstance>['globalVariableSegmentsSync']>;
 
 /**
- * The paths of the global variables a text reads, or `null` when it cannot be analyzed: it does
- * not parse, or a path is computed, as in `secrets[foreach.item]`.
+ * The paths of the global variables a text reads, or `null` when it does not parse. A computed
+ * segment, as in `secrets[foreach.item]`, is kept as it is: only the root and a written name matter.
  */
-const getGlobalVariableSegments = (text: string): VariableSegments[] | null => {
+const getGlobalVariablePaths = (text: string): VariablePaths | null => {
   // A whole-value expression, `${{ … }}`, is parsed as the `{{ … }}` it contains.
   const template = text.startsWith('${{') && text.endsWith('}}') ? text.substring(1) : text;
   if (!TEMPLATE_SYNTAX.test(template)) {
     return [];
   }
   try {
-    const paths = getLiquidInstance().globalVariableSegmentsSync(parseTemplateString(template));
-    const staticPaths = paths.filter((path): path is Array<string | number> =>
-      path.every((segment) => typeof segment === 'string' || typeof segment === 'number')
-    );
-    return staticPaths.length === paths.length ? staticPaths : null;
+    return getLiquidInstance().globalVariableSegmentsSync(parseTemplateString(template));
   } catch {
     return null;
   }
@@ -49,7 +47,7 @@ const usesSecrets = (text: string): boolean => {
   if (!SECRETS_VARIABLE.test(text)) {
     return false;
   }
-  const paths = getGlobalVariableSegments(text);
+  const paths = getGlobalVariablePaths(text);
   return paths ? paths.some(([root]) => root === SECRETS_ROOT) : true;
 };
 
@@ -59,7 +57,7 @@ const usesSecrets = (text: string): boolean => {
  * which can find more.
  */
 const findNames = (text: string): string[] => {
-  const paths = getGlobalVariableSegments(text);
+  const paths = getGlobalVariablePaths(text);
   const names = paths
     ? paths.flatMap(([root, name]) =>
         root === SECRETS_ROOT && typeof name === 'string' ? [name] : []
