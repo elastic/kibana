@@ -29,7 +29,7 @@ export const MAX_HITL_ACTION_LABEL_LENGTH = 256 as const;
 /** Max length for `respondedBy` on HITL step output. */
 export const MAX_HITL_RESPONDED_BY_LENGTH = 1024 as const;
 
-/** Max length for `channel` on HITL step output (e.g. inbox, kibana_execution_view, timeout). */
+/** Max length for `channel` on HITL step output (e.g. kibana_execution_view, external, timeout). */
 export const MAX_HITL_CHANNEL_LENGTH = 256 as const;
 
 /** Max length for `respondedAt` ISO-8601 timestamp on HITL step output. */

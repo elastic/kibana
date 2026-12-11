@@ -101,7 +101,7 @@ export class RuleCreationClient {
 
     while (Date.now() < deadline) {
       execution = await this.fetch<WorkflowExecutionDto>(
-        `/api/workflows/executions/${workflowExecutionId}`,
+        `/api/workflows/executions/${encodeURIComponent(workflowExecutionId)}`,
         {
           method: 'GET',
           version: WORKFLOWS_API_VERSION,

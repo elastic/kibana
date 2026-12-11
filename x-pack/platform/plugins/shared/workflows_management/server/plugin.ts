@@ -29,7 +29,6 @@ import {
 } from './connectors/workflows';
 import { ExecutionDataViewsBootstrap } from './execution_data_views_bootstrap';
 import { getWorkflowsManagementFeatureConfig } from './features';
-import { createWorkflowsInboxProvider } from './inbox/workflows_inbox_provider';
 import { registerLibraryEventTypes, registerLibraryUsageCollector } from './library';
 import { WorkflowPagesService } from './pages/workflow_pages_service';
 import { registerConnectorEventTriggers } from './triggers/register_connector_event_triggers';
@@ -191,13 +190,6 @@ export class WorkflowsPlugin implements Plugin<
         );
       }
     );
-
-    if (plugins.inbox) {
-      this.logger.debug('Workflows Management: registering inbox provider');
-      plugins.inbox.registerActionProvider(
-        createWorkflowsInboxProvider({ api, logger: this.logger })
-      );
-    }
 
     return {
       management: api,

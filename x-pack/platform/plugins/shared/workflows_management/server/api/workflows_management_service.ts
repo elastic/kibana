@@ -122,9 +122,6 @@ import {
 } from '../services/workflow_crud_service';
 import type {
   DescendantExecutionStatusCountsParams,
-  ProcessedWaitForInputFacets,
-  ProcessedWaitForInputFilters,
-  WaitForInputListResult,
   WorkflowExecutionStatusCounts,
   WorkflowExecutionStatusCountsParams,
   WorkflowExecutionStatusItem,
@@ -762,47 +759,6 @@ export class WorkflowsService {
   ): Promise<WorkflowExecutionListDto> {
     await this.ensureInitialized();
     return this.executionQueryService.searchExecutionsView(params, spaceId);
-  }
-
-  public async listWaitingForInputSteps(
-    spaceId: string,
-    pagination: {
-      page?: number;
-      perPage?: number;
-      includeReasoning?: boolean;
-      request?: KibanaRequest;
-      accessControlFilter?: estypes.QueryDslQueryContainer;
-    } = {}
-  ): Promise<WaitForInputListResult> {
-    await this.ensureInitialized();
-    return this.executionQueryService.listWaitingForInputSteps(spaceId, pagination);
-  }
-
-  public async listProcessedWaitForInputSteps(
-    spaceId: string,
-    options: {
-      page?: number;
-      perPage?: number;
-      includeReasoning?: boolean;
-      request?: KibanaRequest;
-      accessControlFilter?: estypes.QueryDslQueryContainer;
-    } & ProcessedWaitForInputFilters = {}
-  ): Promise<WaitForInputListResult> {
-    await this.ensureInitialized();
-    return this.executionQueryService.listProcessedWaitForInputSteps(spaceId, options);
-  }
-
-  /** Facet buckets for processed wait-for-input rows. */
-  public async listProcessedWaitForInputFacets(
-    spaceId: string,
-    options: {
-      maxBuckets?: number;
-      request?: KibanaRequest;
-      accessControlFilter?: estypes.QueryDslQueryContainer;
-    } = {}
-  ): Promise<ProcessedWaitForInputFacets> {
-    await this.ensureInitialized();
-    return this.executionQueryService.listProcessedWaitForInputFacets(spaceId, options);
   }
 
   public async markStepAsResponded(
