@@ -142,6 +142,7 @@ beforeEach(() => {
     networkHref: '/network-href',
     clickMapHref: '/click-map-href',
     funnelsHref: '/funnels-href',
+    journeysHref: '/journeys-href',
     reportsHref: '/reports-href',
     frustrationHref: '/frustration-href',
     crashesHref: '/crashes-href',

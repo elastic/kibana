@@ -158,6 +158,9 @@ export const APPLICATION_TAB_LABELS: Record<ApplicationTabId, string> = {
   funnels: i18n.translate('xpack.digitalExperience.application.tabs.funnels', {
     defaultMessage: 'Funnels',
   }),
+  journeys: i18n.translate('xpack.digitalExperience.application.tabs.journeys', {
+    defaultMessage: 'Page journeys',
+  }),
   reports: i18n.translate('xpack.digitalExperience.application.tabs.reports', {
     defaultMessage: 'Reports',
   }),

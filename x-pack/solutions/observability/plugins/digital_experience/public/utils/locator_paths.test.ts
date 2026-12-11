@@ -40,6 +40,11 @@ const routerLinks: Record<ApplicationTabId, (serviceName: string) => string> = {
       path: { serviceName },
       query: { source: 'otel' },
     }),
+  journeys: (serviceName) =>
+    digitalExperienceRouter.link('/{serviceName}/journeys', {
+      path: { serviceName },
+      query: { source: 'otel' },
+    }),
   sessions: (serviceName) =>
     digitalExperienceRouter.link('/{serviceName}/sessions', {
       path: { serviceName },

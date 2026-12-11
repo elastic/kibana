@@ -34,6 +34,7 @@ import { APPLICATIONS_LABEL, APPLICATION_TAB_LABELS, COMPARE_LABEL } from '../..
 import { ErrorsTab } from '../errors/errors_tab';
 import { ClickMapTab } from '../click_map/click_map_tab';
 import { FunnelsTab } from '../funnels/funnels_tab';
+import { JourneysTab } from '../journeys/journeys_tab';
 import { NetworkTab } from '../network/network_tab';
 import { REPORT_TEMPLATES } from '../reports/report_templates';
 import { ReportsTab } from '../reports/reports_tab';
@@ -202,6 +203,7 @@ function WebApplicationPage({
     networkHref,
     clickMapHref,
     funnelsHref,
+    journeysHref,
     reportsHref,
     scorecardReportHref,
     sessionsHref,
@@ -227,6 +229,7 @@ function WebApplicationPage({
     network: networkHref,
     click_map: clickMapHref,
     funnels: funnelsHref,
+    journeys: journeysHref,
     reports: reportsHref,
     sessions: sessionsHref(),
   };
@@ -275,6 +278,8 @@ function WebApplicationPage({
         return withPagePadding(<ClickMapTab serviceName={serviceName} />);
       case 'funnels':
         return withPagePadding(<FunnelsTab serviceName={serviceName} />);
+      case 'journeys':
+        return withPagePadding(<JourneysTab serviceName={serviceName} />);
       case 'sessions':
         return renderSessions();
       case 'reports':

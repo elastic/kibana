@@ -36,6 +36,7 @@ export interface DigitalExperienceRouteElements {
   network: ReactElement;
   clickMap: ReactElement;
   funnels: ReactElement;
+  journeys: ReactElement;
   reportsScorecard: ReactElement;
   reports: ReactElement;
   crashes: ReactElement;
@@ -54,6 +55,7 @@ const emptyElements: DigitalExperienceRouteElements = {
   network: emptyElement,
   clickMap: emptyElement,
   funnels: emptyElement,
+  journeys: emptyElement,
   reportsScorecard: emptyElement,
   reports: emptyElement,
   crashes: emptyElement,
@@ -141,6 +143,9 @@ export const createDigitalExperienceRoutes = (
             },
             '/{serviceName}/funnels': {
               element: elements.funnels,
+            },
+            '/{serviceName}/journeys': {
+              element: elements.journeys,
             },
             '/{serviceName}/reports/scorecard': {
               element: elements.reportsScorecard,

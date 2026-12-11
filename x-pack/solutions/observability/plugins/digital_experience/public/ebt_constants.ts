@@ -224,6 +224,12 @@ export const FUNNEL_EBT_ELEMENTS = {
   DROPPED_SESSION: 'funnelDroppedSession',
 } as const;
 
+export const JOURNEY_EBT_ELEMENTS = {
+  RETRY: 'journeyRetry',
+  START_PAGE_PICKER: 'journeyStartPagePicker',
+  DEPTH_PICKER: 'journeyDepthPicker',
+} as const;
+
 export const NETWORK_EBT_ELEMENTS = {
   RETRY: 'networkRetry',
   RENDER_BLOCKING_FILTER: 'networkRenderBlockingFilter',

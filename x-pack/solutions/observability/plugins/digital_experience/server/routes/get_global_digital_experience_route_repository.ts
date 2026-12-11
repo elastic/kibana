@@ -10,6 +10,7 @@ import { applicationsIngestRouteRepository } from './applications/ingest/route';
 import { clickMapRouteRepository } from './click_map/route';
 import { errorsRouteRepository } from './errors/route';
 import { funnelRouteRepository } from './funnel/route';
+import { journeyRouteRepository } from './journey/route';
 import { mobileCrashesRouteRepository } from './mobile/crashes/route';
 import { mobileRouteRepository } from './mobile/route';
 import { networkRouteRepository } from './network/route';
@@ -34,6 +35,7 @@ export const getGlobalDigitalExperienceServerRouteRepository = () => ({
   ...networkRouteRepository,
   ...clickMapRouteRepository,
   ...funnelRouteRepository,
+  ...journeyRouteRepository,
   ...sessionsRouteRepository,
   ...savedViewsRouteRepository,
   ...sessionsSettingsRouteRepository,
