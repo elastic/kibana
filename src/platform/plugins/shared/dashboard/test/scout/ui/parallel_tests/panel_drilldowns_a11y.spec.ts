@@ -56,7 +56,7 @@ spaceTest.describe(
         const changeDrilldownType = page.testSubj.locator('changeDrilldownType');
         const drilldownNameInput = page.testSubj.locator('drilldownNameInput');
         await dashboard.openDashboardWithIdInEditMode(dashboardId);
-        await dashboard.clickPanelAction(
+        await dashboard.clickContextMenuAction(
           'embeddablePanelAction-OPEN_FLYOUT_ADD_DRILLDOWN',
           PANEL_TITLE
         );
@@ -98,7 +98,7 @@ spaceTest.describe(
           const submitButton = page.testSubj.locator('drilldownWizardSubmit');
           await submitButton.click();
           await submitButton.waitFor({ state: 'hidden' });
-          await dashboard.clickPanelAction(
+          await dashboard.clickContextMenuAction(
             'embeddablePanelAction-OPEN_FLYOUT_EDIT_DRILLDOWN',
             PANEL_TITLE
           );

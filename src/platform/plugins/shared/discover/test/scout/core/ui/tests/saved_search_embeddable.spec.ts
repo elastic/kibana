@@ -263,7 +263,7 @@ test.describe('Discover app - saved search embeddable', { tag: tags.deploymentAg
     createdSavedObjects.push({ type: 'dashboard', id: getCurrentDashboardId(page.url()) });
     await expect(pageObjects.dataGrid.getColumnHeader('agent')).toBeVisible();
 
-    await pageObjects.dashboard.clickPanelAction('embeddablePanelAction-editPanel', searchTitle);
+    await pageObjects.dashboard.openEditPanel(searchTitle);
     await pageObjects.dashboard.selectDiscoverEmbeddableTab('Filtered tab');
     await pageObjects.dashboard.applyDiscoverEmbeddableInlineEdits();
     await expect(pageObjects.dataGrid.getColumnHeader('bytes')).toBeVisible();
@@ -307,7 +307,7 @@ test.describe('Discover app - saved search embeddable', { tag: tags.deploymentAg
     await pageObjects.dashboard.addPanelFromLibrary(searchTitle);
     await expect(page.testSubj.locator('docTable')).toBeVisible();
 
-    await pageObjects.dashboard.clickPanelAction('embeddablePanelAction-editPanel', searchTitle);
+    await pageObjects.dashboard.openEditPanel(searchTitle);
     await pageObjects.dashboard.selectDiscoverEmbeddableTab('Statistics tab');
     await expect(page.testSubj.locator('dscFieldStatsEmbeddedContent')).toBeVisible();
     await expect(page.testSubj.locator('docTable')).toBeHidden();
