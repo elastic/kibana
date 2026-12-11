@@ -157,6 +157,16 @@ const RESTRICTED_IMPORTS = [
     name: `fp-ts/lib`,
     message: `Please, use fp-ts to avoid duplicating the package import`,
   },
+  {
+    name: 'rrweb',
+    message:
+      'rrweb is wrapped by @kbn/session-replay-player, the only package allowed to import it. Use that package instead.',
+  },
+  {
+    name: 'rrweb-snapshot',
+    message:
+      'rrweb-snapshot is wrapped by @kbn/session-replay-player, the only package allowed to import it. Use that package instead.',
+  },
 ];
 
 /**
@@ -235,6 +245,44 @@ const ENZYME_RESTRICTED_SECURITY_DIRS = [
   'x-pack/solutions/security/plugins/security_solution/public/overview',
   'x-pack/solutions/security/plugins/security_solution/public/reports',
 ];
+
+
+/**
+ * WebMCP pilot production boundary (src/platform/plugins/shared/webmcp/research/ENGINEERING_PLAN.md,
+ * verification V2). `webmcp` is a devOnly plugin that is absent from the distributable, and
+ * Discover's `public/webmcp/` module must only ever be reached through the
+ * `process.env.NODE_ENV !== 'production'` dynamic `import()` in use_discover_webmcp_tools.ts.
+ * A value import of the plugin, or a static import of that module from anywhere else in
+ * Discover, would hoist pilot code into the production Discover bundle, so both are errors.
+ * Tests are exempt: they value-import the plugin's helpers (conformance, define_tool, pipeline,
+ * registry, adapter) and never ship.
+ */
+const WEBMCP_RESTRICTED_PLUGIN_MESSAGE =
+  'webmcp is a devOnly plugin: Discover may import only types from it. Pilot code is reached through the NODE_ENV-guarded dynamic import() in use_discover_webmcp_tools.ts (see the webmcp plugin research/ENGINEERING_PLAN.md).';
+const WEBMCP_RESTRICTED_PLUGIN_PATHS = [
+  { name: '@kbn/webmcp-plugin', allowTypeImports: true, message: WEBMCP_RESTRICTED_PLUGIN_MESSAGE },
+];
+const WEBMCP_RESTRICTED_PLUGIN_PATTERNS = [
+  {
+    group: ['@kbn/webmcp-plugin/*', '@kbn/webmcp-plugin/**'],
+    allowTypeImports: true,
+    message: WEBMCP_RESTRICTED_PLUGIN_MESSAGE,
+  },
+];
+const WEBMCP_DISCOVER_FILES = [
+  'src/platform/plugins/shared/discover/public/**/*.{js,mjs,ts,tsx}',
+  'src/platform/plugins/shared/discover/common/**/*.{js,mjs,ts,tsx}',
+];
+const WEBMCP_DISCOVER_EXEMPT_FILES = [
+  'src/platform/plugins/shared/discover/**/*.test.{js,mjs,ts,tsx}',
+  'src/platform/plugins/shared/discover/**/*.mock.{js,mjs,ts,tsx}',
+  'src/platform/plugins/shared/discover/**/__mocks__/**',
+];
+// The `**/public/**` override above adds this on top of RESTRICTED_IMPORTS; keep it here too.
+const SEMVER_RESTRICTED_IMPORT = {
+  name: 'semver',
+  message: 'Please use "semver/*/{function}" instead',
+};
 
 export const restrictedImportsOverrides: OxlintOverride[] = [
   {
@@ -445,9 +493,9 @@ export const restrictedImportsOverrides: OxlintOverride[] = [
    */
   {
     files: [
-      'src/platform/plugins/shared/workflows_management/**/*.{js,mjs,ts,tsx}',
-      'src/platform/plugins/shared/workflows_execution_engine/**/*.{js,mjs,ts,tsx}',
-      'src/platform/plugins/shared/workflows_extensions/**/*.{js,mjs,ts,tsx}',
+      'x-pack/platform/plugins/shared/workflows_management/**/*.{js,mjs,ts,tsx}',
+      'x-pack/platform/plugins/shared/workflows_execution_engine/**/*.{js,mjs,ts,tsx}',
+      'x-pack/platform/plugins/shared/workflows_extensions/**/*.{js,mjs,ts,tsx}',
       'src/platform/packages/shared/kbn-workflows/**/*.{js,mjs,ts,tsx}',
       'src/platform/packages/shared/kbn-workflows-ui/**/*.{js,mjs,ts,tsx}',
     ],
@@ -603,6 +651,16 @@ export const restrictedImportsOverrides: OxlintOverride[] = [
       ],
     },
   },
+  {
+    // The player package is the only code that may import rrweb at runtime.
+    files: ['x-pack/solutions/observability/packages/kbn-session-replay-player/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        ...RESTRICTED_IMPORTS.filter(({ name }) => name !== 'rrweb' && name !== 'rrweb-snapshot'),
+      ],
+    },
+  },
   // Nested `.eslintrc.js` files
   {
     files: ENZYME_RESTRICTED_DIRS.map((dir) => `${dir}/**/*.{js,mjs,ts,tsx}`),
@@ -625,6 +683,49 @@ export const restrictedImportsOverrides: OxlintOverride[] = [
       'no-restricted-imports': [
         'error',
         { patterns: ['*legacy*'], paths: ENZYME_RESTRICTED_IMPORTS },
+      ],
+    },
+  },
+  /**
+   * WebMCP pilot: Discover may only type-import the devOnly plugin (see the constants above).
+   */
+  {
+    files: WEBMCP_DISCOVER_FILES,
+    excludeFiles: WEBMCP_DISCOVER_EXEMPT_FILES,
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [...RESTRICTED_IMPORTS, SEMVER_RESTRICTED_IMPORT, ...WEBMCP_RESTRICTED_PLUGIN_PATHS],
+          patterns: WEBMCP_RESTRICTED_PLUGIN_PATTERNS,
+        },
+      ],
+    },
+  },
+  {
+    files: WEBMCP_DISCOVER_FILES,
+    excludeFiles: [
+      ...WEBMCP_DISCOVER_EXEMPT_FILES,
+      'src/platform/plugins/shared/discover/public/webmcp/**',
+      // The one sanctioned loader: oxlint applies the pattern to dynamic `import()` as well, so the
+      // guarded import() in this hook has to be exempt from it (the plugin restriction still applies).
+      'src/platform/plugins/shared/discover/public/application/main/components/single_tab_view/use_discover_webmcp_tools.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [...RESTRICTED_IMPORTS, SEMVER_RESTRICTED_IMPORT, ...WEBMCP_RESTRICTED_PLUGIN_PATHS],
+          patterns: [
+            ...WEBMCP_RESTRICTED_PLUGIN_PATTERNS,
+            {
+              group: ['**/webmcp', '**/webmcp/**'],
+              allowTypeImports: true,
+              message:
+                "Discover's public/webmcp/ module is dev-only pilot code and may only be loaded through the NODE_ENV-guarded dynamic import() in use_discover_webmcp_tools.ts; a static import would ship it in the production Discover bundle.",
+            },
+          ],
+        },
       ],
     },
   },

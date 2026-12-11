@@ -1,5 +1,5 @@
 {
-  "sha1": "5711c423cc01c9388e8ee0c3f705208aee096250",
+  "sha1": "b05f2b7a10e43da305add62b783d0d605630ad43",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -16,214 +16,6 @@
       }
     },
     {
-      "id": "284eb0f2fe043d6-cc3e31c71eaa62c",
-      "title": "Artifact tabs in Policy Details page — Blocklist Tab is hidden when the user has no artifact privilege",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 49,
-        "column": 9
-      }
-    },
-    {
-      "id": "284eb0f2fe043d6-410c4f1c48cbb6d",
-      "title": "Artifact tabs in Policy Details page — Blocklist READ user can view artifacts but cannot add, assign, or remove",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 54,
-        "column": 27
-      }
-    },
-    {
-      "id": "284eb0f2fe043d6-e441b771da69183",
-      "title": "Artifact tabs in Policy Details page — Blocklist ALL user can add an artifact from an empty tab",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 117,
-        "column": 17
-      }
-    },
-    {
-      "id": "284eb0f2fe043d6-b1beb508bfe0b63",
-      "title": "Artifact tabs in Policy Details page — Blocklist ALL user can manage and assign unassigned artifacts",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 145,
-        "column": 44
-      }
-    },
-    {
-      "id": "284eb0f2fe043d6-73acdecce07c04a",
-      "title": "Artifact tabs in Policy Details page — Blocklist ALL user can assign and remove artifacts from the policy",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 183,
-        "column": 29
-      }
-    },
-    {
-      "id": "9667109acb83f7a-704761aa317f060",
-      "title": "Artifact list page — Blocklist T1 analyst sees no privileges on the list page",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_suite.ts",
-        "line": 62,
-        "column": 26
-      }
-    },
-    {
-      "id": "9667109acb83f7a-ea665a9ca5d0bf3",
-      "title": "Artifact list page — Blocklist READ user sees empty state without add",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_suite.ts",
-        "line": 74,
-        "column": 29
-      }
-    },
-    {
-      "id": "9667109acb83f7a-b583141ad1188db",
-      "title": "Artifact list page — Blocklist READ user can view artifacts but cannot add, edit, or delete",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_suite.ts",
-        "line": 82,
-        "column": 17
-      }
-    },
-    {
-      "id": "9667109acb83f7a-eb4f392470e5d87",
-      "title": "Artifact list page — Blocklist WRITE user can create, update, and delete",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_suite.ts",
-        "line": 105,
-        "column": 57
-      }
-    },
-    {
-      "id": "d387931216749a8-a09e14ec3fec2b5",
-      "title": "Blocklist signature operator field creates a blocklist item with the is operator",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/blocklist_operator_suite.ts",
-        "line": 51,
-        "column": 35
-      }
-    },
-    {
-      "id": "d387931216749a8-f0f2b01bf0b590a",
-      "title": "Blocklist signature operator field creates a blocklist item with the is one of operator",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/blocklist_operator_suite.ts",
-        "line": 66,
-        "column": 22
-      }
-    },
-    {
-      "id": "d387931216749a8-253203f799eb121",
-      "title": "Blocklist signature operator field updates a match_any signature item to is",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/blocklist_operator_suite.ts",
-        "line": 84,
-        "column": 25
-      }
-    },
-    {
-      "id": "d387931216749a8-54f0af56addc58d",
-      "title": "Blocklist signature operator field updates a match signature item to is one of",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/blocklist_operator_suite.ts",
-        "line": 104,
-        "column": 15
-      }
-    },
-    {
       "id": "f5f998c6b345b96-d5d6b888321cf60",
       "title": "Blocklist Match (wildcard) operator creates a blocklist item with the Match operator for the Path field",
       "expectedStatus": "passed",
@@ -235,8 +27,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/blocklist_match_operator_suite.ts",
-        "line": 52,
-        "column": 9
+        "line": 48,
+        "column": 69
       }
     },
     {
@@ -251,12 +43,276 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/blocklist_match_operator_suite.ts",
-        "line": 52,
-        "column": 9
+        "line": 48,
+        "column": 69
       }
     },
     {
-      "id": "284eb0f2fe043d6-c7099999330dc71",
+      "id": "d387931216749a8-a09e14ec3fec2b5",
+      "title": "Blocklist signature operator field creates a blocklist item with the is operator",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/blocklist_operator_suite.ts",
+        "line": 50,
+        "column": 100
+      }
+    },
+    {
+      "id": "d387931216749a8-f0f2b01bf0b590a",
+      "title": "Blocklist signature operator field creates a blocklist item with the is one of operator",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/blocklist_operator_suite.ts",
+        "line": 77,
+        "column": 11
+      }
+    },
+    {
+      "id": "d387931216749a8-253203f799eb121",
+      "title": "Blocklist signature operator field updates a match_any signature item to is",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/blocklist_operator_suite.ts",
+        "line": 107,
+        "column": 15
+      }
+    },
+    {
+      "id": "d387931216749a8-54f0af56addc58d",
+      "title": "Blocklist signature operator field updates a match signature item to is one of",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/blocklist_operator_suite.ts",
+        "line": 129,
+        "column": 17
+      }
+    },
+    {
+      "id": "edf2dd4b5f801db-cc3e31c71eaa62c",
+      "title": "Artifact tabs in Policy Details page — Blocklist Tab is hidden when the user has no artifact privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 61,
+        "column": 24
+      }
+    },
+    {
+      "id": "edf2dd4b5f801db-410c4f1c48cbb6d",
+      "title": "Artifact tabs in Policy Details page — Blocklist READ user can view artifacts but cannot add, assign, or remove",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 65,
+        "column": 11
+      }
+    },
+    {
+      "id": "edf2dd4b5f801db-e441b771da69183",
+      "title": "Artifact tabs in Policy Details page — Blocklist ALL user can add an artifact from an empty tab",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 124,
+        "column": 19
+      }
+    },
+    {
+      "id": "edf2dd4b5f801db-b1beb508bfe0b63",
+      "title": "Artifact tabs in Policy Details page — Blocklist ALL user can manage and assign unassigned artifacts",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 161,
+        "column": 73
+      }
+    },
+    {
+      "id": "edf2dd4b5f801db-73acdecce07c04a",
+      "title": "Artifact tabs in Policy Details page — Blocklist ALL user can assign and remove artifacts from the policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 199,
+        "column": 21
+      }
+    },
+    {
+      "id": "57f13a66d43f775-704761aa317f060",
+      "title": "Artifact list page — Blocklist T1 analyst sees no privileges on the list page",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 58,
+        "column": 60
+      }
+    },
+    {
+      "id": "57f13a66d43f775-ea665a9ca5d0bf3",
+      "title": "Artifact list page — Blocklist READ user sees empty state without add",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 75,
+        "column": 7
+      }
+    },
+    {
+      "id": "57f13a66d43f775-b583141ad1188db",
+      "title": "Artifact list page — Blocklist READ user can view artifacts but cannot add, edit, or delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 85,
+        "column": 29
+      }
+    },
+    {
+      "id": "57f13a66d43f775-eb4f392470e5d87",
+      "title": "Artifact list page — Blocklist WRITE user can create, update, and delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 168,
+        "column": 17
+      }
+    },
+    {
+      "id": "57f13a66d43f775-d5124a4abf1e969",
+      "title": "Artifact list page — Endpoint exceptions T1 analyst sees no privileges on the list page",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 58,
+        "column": 60
+      }
+    },
+    {
+      "id": "57f13a66d43f775-7f59cd8e8022ee0",
+      "title": "Artifact list page — Endpoint exceptions READ user sees empty state without add",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 75,
+        "column": 7
+      }
+    },
+    {
+      "id": "57f13a66d43f775-d704a5359f127a8",
+      "title": "Artifact list page — Endpoint exceptions READ user can view artifacts but cannot add, edit, or delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 85,
+        "column": 29
+      }
+    },
+    {
+      "id": "57f13a66d43f775-2eb2d5bd1f5ea82",
+      "title": "Artifact list page — Endpoint exceptions WRITE user can create, update, and delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 168,
+        "column": 17
+      }
+    },
+    {
+      "id": "edf2dd4b5f801db-c7099999330dc71",
       "title": "Artifact tabs in Policy Details page — Endpoint exceptions Tab is hidden when the user has no artifact privilege",
       "expectedStatus": "passed",
       "tags": [
@@ -264,13 +320,13 @@
         "@local-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 49,
-        "column": 9
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 61,
+        "column": 24
       }
     },
     {
-      "id": "284eb0f2fe043d6-ed88f91a1ff21c7",
+      "id": "edf2dd4b5f801db-ed88f91a1ff21c7",
       "title": "Artifact tabs in Policy Details page — Endpoint exceptions READ user can view artifacts but cannot add, assign, or remove",
       "expectedStatus": "passed",
       "tags": [
@@ -278,13 +334,13 @@
         "@local-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 54,
-        "column": 27
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 65,
+        "column": 11
       }
     },
     {
-      "id": "284eb0f2fe043d6-991a959e2e3b230",
+      "id": "edf2dd4b5f801db-991a959e2e3b230",
       "title": "Artifact tabs in Policy Details page — Endpoint exceptions ALL user can add an artifact from an empty tab",
       "expectedStatus": "passed",
       "tags": [
@@ -292,13 +348,13 @@
         "@local-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 117,
-        "column": 17
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 124,
+        "column": 19
       }
     },
     {
-      "id": "284eb0f2fe043d6-13b4fff9220ee2d",
+      "id": "edf2dd4b5f801db-13b4fff9220ee2d",
       "title": "Artifact tabs in Policy Details page — Endpoint exceptions ALL user can manage and assign unassigned artifacts",
       "expectedStatus": "passed",
       "tags": [
@@ -306,13 +362,13 @@
         "@local-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 145,
-        "column": 44
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 161,
+        "column": 73
       }
     },
     {
-      "id": "284eb0f2fe043d6-00754629599ce01",
+      "id": "edf2dd4b5f801db-00754629599ce01",
       "title": "Artifact tabs in Policy Details page — Endpoint exceptions ALL user can assign and remove artifacts from the policy",
       "expectedStatus": "passed",
       "tags": [
@@ -320,9 +376,9 @@
         "@local-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 183,
-        "column": 29
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 199,
+        "column": 21
       }
     },
     {
@@ -337,8 +393,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/endpoint_exception_or_suite.ts",
-        "line": 45,
-        "column": 25
+        "line": 53,
+        "column": 63
       }
     },
     {
@@ -353,12 +409,108 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/endpoint_exception_or_suite.ts",
-        "line": 64,
-        "column": 25
+        "line": 74,
+        "column": 15
       }
     },
     {
-      "id": "284eb0f2fe043d6-a3f8a76454539b6",
+      "id": "57f13a66d43f775-f70cf5de3656e32",
+      "title": "Artifact list page — Event Filters T1 analyst sees no privileges on the list page",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 58,
+        "column": 60
+      }
+    },
+    {
+      "id": "57f13a66d43f775-79ddf7ac4aa66fa",
+      "title": "Artifact list page — Event Filters READ user sees empty state without add",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 75,
+        "column": 7
+      }
+    },
+    {
+      "id": "57f13a66d43f775-2f8d510c40dc92a",
+      "title": "Artifact list page — Event Filters READ user can view artifacts but cannot add, edit, or delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 85,
+        "column": 29
+      }
+    },
+    {
+      "id": "57f13a66d43f775-eb19ef866759bfe",
+      "title": "Artifact list page — Event Filters WRITE user can create, update, and delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 168,
+        "column": 17
+      }
+    },
+    {
+      "id": "57f13a66d43f775-753c8fb19850800",
+      "title": "Artifact list page — Event Filters WRITE user with only Security read and artifact all can create, update, and delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 184,
+        "column": 29
+      }
+    },
+    {
+      "id": "57f13a66d43f775-31041ebb2ae94e4",
+      "title": "Artifact list page — Event Filters WRITE user can change the condition field",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 207,
+        "column": 17
+      }
+    },
+    {
+      "id": "edf2dd4b5f801db-a3f8a76454539b6",
       "title": "Artifact tabs in Policy Details page — Event Filters Tab is hidden when the user has no artifact privilege",
       "expectedStatus": "passed",
       "tags": [
@@ -368,13 +520,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 49,
-        "column": 9
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 61,
+        "column": 24
       }
     },
     {
-      "id": "284eb0f2fe043d6-b73616217ed2e9c",
+      "id": "edf2dd4b5f801db-b73616217ed2e9c",
       "title": "Artifact tabs in Policy Details page — Event Filters READ user can view artifacts but cannot add, assign, or remove",
       "expectedStatus": "passed",
       "tags": [
@@ -384,13 +536,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 54,
-        "column": 27
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 65,
+        "column": 11
       }
     },
     {
-      "id": "284eb0f2fe043d6-4c2ddeac4c147d0",
+      "id": "edf2dd4b5f801db-4c2ddeac4c147d0",
       "title": "Artifact tabs in Policy Details page — Event Filters ALL user can add an artifact from an empty tab",
       "expectedStatus": "passed",
       "tags": [
@@ -400,13 +552,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 117,
-        "column": 17
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 124,
+        "column": 19
       }
     },
     {
-      "id": "284eb0f2fe043d6-15447b04b778b22",
+      "id": "edf2dd4b5f801db-15447b04b778b22",
       "title": "Artifact tabs in Policy Details page — Event Filters ALL user can manage and assign unassigned artifacts",
       "expectedStatus": "passed",
       "tags": [
@@ -416,13 +568,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 145,
-        "column": 44
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 161,
+        "column": 73
       }
     },
     {
-      "id": "284eb0f2fe043d6-9f32df4f29681c4",
+      "id": "edf2dd4b5f801db-9f32df4f29681c4",
       "title": "Artifact tabs in Policy Details page — Event Filters ALL user can assign and remove artifacts from the policy",
       "expectedStatus": "passed",
       "tags": [
@@ -432,13 +584,157 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 183,
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 199,
+        "column": 21
+      }
+    },
+    {
+      "id": "e158c715a830f66-6e3225d0c78641b",
+      "title": "Event Filters — edit the condition value updates the value after typing a space, Backspace and a suffix",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/event_filters_value_edit.spec.ts",
+        "line": 56,
+        "column": 5
+      }
+    },
+    {
+      "id": "e158c715a830f66-10e5a24eea24f95",
+      "title": "Event Filters — edit the condition value updates the value by typing a suffix without Backspace",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/event_filters_value_edit.spec.ts",
+        "line": 77,
+        "column": 27
+      }
+    },
+    {
+      "id": "e158c715a830f66-229d92369579f68",
+      "title": "Event Filters — edit the condition value shows value suggestions again after the value is cleared",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/event_filters_value_edit.spec.ts",
+        "line": 84,
+        "column": 22
+      }
+    },
+    {
+      "id": "3426216acff5b8d-329afaaa93aedf6",
+      "title": "Host isolation exceptions — edit the IP WRITE user can replace the IP with a CIDR range",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/host_isolation_exceptions_ip_edit.spec.ts",
+        "line": 15,
+        "column": 28
+      }
+    },
+    {
+      "id": "57f13a66d43f775-9b14c972faacd03",
+      "title": "Artifact list page — Host isolation exceptions T1 analyst sees no privileges on the list page",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 58,
+        "column": 60
+      }
+    },
+    {
+      "id": "57f13a66d43f775-36b31a8283ffe4d",
+      "title": "Artifact list page — Host isolation exceptions READ user sees empty state without add",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 75,
+        "column": 7
+      }
+    },
+    {
+      "id": "57f13a66d43f775-e76515e18156003",
+      "title": "Artifact list page — Host isolation exceptions READ user can view artifacts but cannot add, edit, or delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 85,
         "column": 29
       }
     },
     {
-      "id": "284eb0f2fe043d6-6365d0af05160da",
+      "id": "57f13a66d43f775-62b79f9e7c2c97e",
+      "title": "Artifact list page — Host isolation exceptions WRITE user can create, update, and delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 168,
+        "column": 17
+      }
+    },
+    {
+      "id": "57f13a66d43f775-8ca946bef75f19f",
+      "title": "Artifact list page — Host isolation exceptions WRITE user with only Security read and artifact all can create, update, and delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 184,
+        "column": 29
+      }
+    },
+    {
+      "id": "edf2dd4b5f801db-6365d0af05160da",
       "title": "Artifact tabs in Policy Details page — Host isolation exceptions Tab is hidden when the user has no artifact privilege",
       "expectedStatus": "passed",
       "tags": [
@@ -448,13 +744,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 49,
-        "column": 9
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 61,
+        "column": 24
       }
     },
     {
-      "id": "284eb0f2fe043d6-53f0c6c784e56ac",
+      "id": "edf2dd4b5f801db-53f0c6c784e56ac",
       "title": "Artifact tabs in Policy Details page — Host isolation exceptions READ user can view artifacts but cannot add, assign, or remove",
       "expectedStatus": "passed",
       "tags": [
@@ -464,13 +760,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 54,
-        "column": 27
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 65,
+        "column": 11
       }
     },
     {
-      "id": "284eb0f2fe043d6-2a566f327693807",
+      "id": "edf2dd4b5f801db-2a566f327693807",
       "title": "Artifact tabs in Policy Details page — Host isolation exceptions ALL user can add an artifact from an empty tab",
       "expectedStatus": "passed",
       "tags": [
@@ -480,13 +776,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 117,
-        "column": 17
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 124,
+        "column": 19
       }
     },
     {
-      "id": "284eb0f2fe043d6-455a1a119136ad5",
+      "id": "edf2dd4b5f801db-455a1a119136ad5",
       "title": "Artifact tabs in Policy Details page — Host isolation exceptions ALL user can manage and assign unassigned artifacts",
       "expectedStatus": "passed",
       "tags": [
@@ -496,13 +792,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 145,
-        "column": 44
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 161,
+        "column": 73
       }
     },
     {
-      "id": "284eb0f2fe043d6-a57be80263997ab",
+      "id": "edf2dd4b5f801db-a57be80263997ab",
       "title": "Artifact tabs in Policy Details page — Host isolation exceptions ALL user can assign and remove artifacts from the policy",
       "expectedStatus": "passed",
       "tags": [
@@ -512,13 +808,77 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 183,
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 199,
+        "column": 21
+      }
+    },
+    {
+      "id": "57f13a66d43f775-050481cd63e46f7",
+      "title": "Artifact list page — Trusted applications T1 analyst sees no privileges on the list page",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 58,
+        "column": 60
+      }
+    },
+    {
+      "id": "57f13a66d43f775-16371cd8fed3233",
+      "title": "Artifact list page — Trusted applications READ user sees empty state without add",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 75,
+        "column": 7
+      }
+    },
+    {
+      "id": "57f13a66d43f775-419e86ceeeced63",
+      "title": "Artifact list page — Trusted applications READ user can view artifacts but cannot add, edit, or delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 85,
         "column": 29
       }
     },
     {
-      "id": "284eb0f2fe043d6-b83cb8fa19086a3",
+      "id": "57f13a66d43f775-568402082beefc1",
+      "title": "Artifact list page — Trusted applications WRITE user can create, update, and delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 168,
+        "column": 17
+      }
+    },
+    {
+      "id": "edf2dd4b5f801db-b83cb8fa19086a3",
       "title": "Artifact tabs in Policy Details page — Trusted applications Tab is hidden when the user has no artifact privilege",
       "expectedStatus": "passed",
       "tags": [
@@ -528,13 +888,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 49,
-        "column": 9
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 61,
+        "column": 24
       }
     },
     {
-      "id": "284eb0f2fe043d6-d60128afbe25243",
+      "id": "edf2dd4b5f801db-d60128afbe25243",
       "title": "Artifact tabs in Policy Details page — Trusted applications READ user can view artifacts but cannot add, assign, or remove",
       "expectedStatus": "passed",
       "tags": [
@@ -544,13 +904,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 54,
-        "column": 27
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 65,
+        "column": 11
       }
     },
     {
-      "id": "284eb0f2fe043d6-571e5f1f93050ab",
+      "id": "edf2dd4b5f801db-571e5f1f93050ab",
       "title": "Artifact tabs in Policy Details page — Trusted applications ALL user can add an artifact from an empty tab",
       "expectedStatus": "passed",
       "tags": [
@@ -560,13 +920,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 117,
-        "column": 17
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 124,
+        "column": 19
       }
     },
     {
-      "id": "284eb0f2fe043d6-ef84c3f66f9a265",
+      "id": "edf2dd4b5f801db-ef84c3f66f9a265",
       "title": "Artifact tabs in Policy Details page — Trusted applications ALL user can manage and assign unassigned artifacts",
       "expectedStatus": "passed",
       "tags": [
@@ -576,13 +936,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 145,
-        "column": 44
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 161,
+        "column": 73
       }
     },
     {
-      "id": "284eb0f2fe043d6-af7c2a05cd4a3e1",
+      "id": "edf2dd4b5f801db-af7c2a05cd4a3e1",
       "title": "Artifact tabs in Policy Details page — Trusted applications ALL user can assign and remove artifacts from the policy",
       "expectedStatus": "passed",
       "tags": [
@@ -592,13 +952,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 183,
-        "column": 29
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 199,
+        "column": 21
       }
     },
     {
-      "id": "284eb0f2fe043d6-d191588dbabad0f",
+      "id": "edf2dd4b5f801db-d191588dbabad0f",
       "title": "Artifact tabs in Policy Details page — Trusted devices Tab is hidden when the user has no artifact privilege",
       "expectedStatus": "passed",
       "tags": [
@@ -608,13 +968,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 49,
-        "column": 9
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 61,
+        "column": 24
       }
     },
     {
-      "id": "284eb0f2fe043d6-a8a4ebfcaa26c90",
+      "id": "edf2dd4b5f801db-a8a4ebfcaa26c90",
       "title": "Artifact tabs in Policy Details page — Trusted devices READ user can view artifacts but cannot add, assign, or remove",
       "expectedStatus": "passed",
       "tags": [
@@ -624,13 +984,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 54,
-        "column": 27
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 65,
+        "column": 11
       }
     },
     {
-      "id": "284eb0f2fe043d6-03d3688def15271",
+      "id": "edf2dd4b5f801db-03d3688def15271",
       "title": "Artifact tabs in Policy Details page — Trusted devices ALL user can add an artifact from an empty tab",
       "expectedStatus": "passed",
       "tags": [
@@ -640,13 +1000,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 117,
-        "column": 17
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 124,
+        "column": 19
       }
     },
     {
-      "id": "284eb0f2fe043d6-f4b70551425ca94",
+      "id": "edf2dd4b5f801db-f4b70551425ca94",
       "title": "Artifact tabs in Policy Details page — Trusted devices ALL user can manage and assign unassigned artifacts",
       "expectedStatus": "passed",
       "tags": [
@@ -656,13 +1016,13 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 145,
-        "column": 44
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 161,
+        "column": 73
       }
     },
     {
-      "id": "284eb0f2fe043d6-212a6babb888cc7",
+      "id": "edf2dd4b5f801db-212a6babb888cc7",
       "title": "Artifact tabs in Policy Details page — Trusted devices ALL user can assign and remove artifacts from the policy",
       "expectedStatus": "passed",
       "tags": [
@@ -672,9 +1032,9 @@
         "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
-        "line": 183,
-        "column": 29
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 199,
+        "column": 21
       }
     },
     {

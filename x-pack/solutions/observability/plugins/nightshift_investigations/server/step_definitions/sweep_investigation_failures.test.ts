@@ -15,15 +15,29 @@ import {
 import { reportUnsuccessfulInvestigation } from '../lib/report_unsuccessful_investigation';
 import { InvestigationNotFoundError } from '../client/errors';
 import { FAILURE_SWEEP_BATCH_SIZE } from '../lib/investigation_failure_sweep';
-import { sweepInvestigationFailuresStepDefinition } from './sweep_investigation_failures';
+import { pollAlertOutcomes } from '../alert_outcomes/poll';
+import {
+  ALERT_OUTCOME_POLL_BUDGET_MS,
+  sweepInvestigationFailuresStepDefinition,
+  type SweepStepDeps,
+} from './sweep_investigation_failures';
+
+jest.mock('../alert_outcomes/poll', () => ({
+  ...jest.requireActual('../alert_outcomes/poll'),
+  pollAlertOutcomes: jest.fn(),
+}));
+const poll = jest.mocked(pollAlertOutcomes);
 
 jest.mock('../lib/report_unsuccessful_investigation', () => ({
   reportUnsuccessfulInvestigation: jest.fn(),
 }));
 const report = jest.mocked(reportUnsuccessfulInvestigation);
-const setup = () => {
+const setup = ({
+  alertOutcomes,
+  requestSpaceId = 'ops',
+}: { alertOutcomes?: SweepStepDeps['alertOutcomes']; requestSpaceId?: string } = {}) => {
   report.mockReset().mockResolvedValue(undefined);
-  const request = httpServerMock.createKibanaRequest();
+  const request = httpServerMock.createKibanaRequest({ spaceId: requestSpaceId });
   const controller = new AbortController();
   const management = {
     getWorkflow: jest.fn().mockResolvedValue({
@@ -37,7 +51,8 @@ const setup = () => {
   };
   const logger = loggerMock.create();
   const definition = sweepInvestigationFailuresStepDefinition({
-    getWorkflowsManagement: () => ({ management } as never),
+    getWorkflowsManagement: () => ({ management }) as never,
+    alertOutcomes,
   } as never);
   const run = (isTestRun = false) =>
     definition.handler({
@@ -71,7 +86,7 @@ describe('nightshift.sweepInvestigationFailures', () => {
     expect(management.searchExecutionsView).toHaveBeenCalledWith(
       expect.objectContaining({
         request,
-        statuses: [ExecutionStatus.FAILED, ExecutionStatus.TIMED_OUT],
+        statuses: [ExecutionStatus.FAILED, ExecutionStatus.TIMED_OUT, ExecutionStatus.CANCELLED],
         finishedAfter: '2026-10-29T00:00:00.000Z',
         includeManagedExecutions: true,
         size: FAILURE_SWEEP_BATCH_SIZE,
@@ -385,5 +400,87 @@ describe('nightshift.sweepInvestigationFailures', () => {
     management.getWorkflow.mockResolvedValue({ originManagedWorkflowId: 'another-workflow' });
     await expect(run()).rejects.toThrow('managed sweep workflow');
     expect(management.searchExecutionsView).not.toHaveBeenCalled();
+  });
+
+  describe('alert outcome polling', () => {
+    const checkpointOutput = {
+      output: { checked: 0, errors: 0, checkpoint: { completed_through: expect.any(String) } },
+    };
+    beforeEach(() => poll.mockReset());
+
+    it('builds no poll clients when alert outcome tracking is off', async () => {
+      const alertOutcomes = { isEnabled: () => false, getPollDeps: jest.fn() };
+      const { run } = setup({ alertOutcomes });
+      expect(await run()).toEqual(checkpointOutput);
+      expect(alertOutcomes.getPollDeps).not.toHaveBeenCalled();
+      expect(poll).not.toHaveBeenCalled();
+    });
+
+    it('polls with a capped deadline after reconciliation and returns only the checkpoint', async () => {
+      const alertOutcomes = { isEnabled: () => true, getPollDeps: jest.fn().mockResolvedValue({}) };
+      poll.mockResolvedValue({ checked: 1, recovered: 0, stopped: 0, errors: 0, timed_out: false });
+      const { run, request } = setup({ alertOutcomes });
+      const before = Date.now();
+      expect(await run()).toEqual(checkpointOutput);
+      expect(alertOutcomes.getPollDeps).toHaveBeenCalledWith(request, 'ops');
+      const [, { deadline, spaceId }] = poll.mock.calls[0];
+      expect(spaceId).toBe('ops');
+      expect(deadline).toBeGreaterThanOrEqual(before);
+      expect(deadline).toBeLessThanOrEqual(Date.now() + ALERT_OUTCOME_POLL_BUDGET_MS);
+    });
+
+    it('does not poll when the sweep request is scoped to another space', async () => {
+      const alertOutcomes = { isEnabled: () => true, getPollDeps: jest.fn() };
+      const { run, logger } = setup({ alertOutcomes, requestSpaceId: 'default' });
+      expect(await run()).toEqual(checkpointOutput);
+      expect(alertOutcomes.getPollDeps).not.toHaveBeenCalled();
+      expect(poll).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('the sweep request is scoped to space default')
+      );
+    });
+
+    it('does not start polling once the sweep was cancelled', async () => {
+      const alertOutcomes = { isEnabled: () => true, getPollDeps: jest.fn() };
+      const { run, controller } = setup({ alertOutcomes });
+      controller.abort();
+      await run();
+      expect(alertOutcomes.getPollDeps).not.toHaveBeenCalled();
+      expect(poll).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, { getPollDeps: jest.Mock; pollError?: Error }]>([
+      ['building its clients', { getPollDeps: jest.fn().mockRejectedValue(new Error('no es')) }],
+      ['polling', { getPollDeps: jest.fn().mockResolvedValue({}), pollError: new Error('boom') }],
+    ])('still returns the checkpoint when %s fails', async (_, { getPollDeps, pollError }) => {
+      if (pollError) poll.mockRejectedValue(pollError);
+      const { run, logger } = setup({ alertOutcomes: { isEnabled: () => true, getPollDeps } });
+      expect(await run()).toEqual(checkpointOutput);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Could not check alert outcomes')
+      );
+    });
+
+    it('stops waiting at the deadline and aborts a poll that ignores it', async () => {
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+      try {
+        let pollSignal: AbortSignal | undefined;
+        poll.mockImplementation((_deps, { abortSignal }) => {
+          pollSignal = abortSignal;
+          return new Promise(() => {});
+        });
+        const alertOutcomes = {
+          isEnabled: () => true,
+          getPollDeps: jest.fn().mockResolvedValue({}),
+        };
+        const { run } = setup({ alertOutcomes });
+        const result = run();
+        await jest.advanceTimersByTimeAsync(ALERT_OUTCOME_POLL_BUDGET_MS + 1);
+        expect(await result).toEqual(checkpointOutput);
+        expect(pollSignal?.aborted).toBe(true);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 });

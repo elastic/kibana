@@ -5,14 +5,17 @@
  * 2.0.
  */
 
-import type { KibanaRequest, Logger } from '@kbn/core/server';
+import type { ElasticsearchServiceStart, KibanaRequest, Logger } from '@kbn/core/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
+import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
 import { NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW_ID } from '@kbn/workflows/managed';
+import { z, lazySchema } from '@kbn/zod/v4';
 import type {
   EnableOnboardingResponse,
   GetOnboardingResponse,
@@ -24,9 +27,23 @@ import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../../common';
 import { installAssistantAgent } from '../lib/install_assistant_agent';
 import { installInvestigationAgent } from '../lib/install_investigation_agent';
 import { OnboardingUnavailableError } from './errors';
+import {
+  createLocalElasticsearchConnector,
+  resolveLocalElasticsearchUrl,
+} from './local_elasticsearch_connector';
 import { parseSuggestions } from './parse_suggestions';
+import {
+  getConnectorsUnavailableMessage,
+  getDependencyUnavailableMessage,
+  getOnboardingWorkflowNotInstalledMessage,
+  getWorkflowsUnavailableMessage,
+} from '../routes/error_messages';
 
 export { OnboardingUnavailableError };
+
+const connectorSnapshotSchema = lazySchema(() =>
+  z.object({ nightshiftOnboardingConnectorIds: z.array(z.string()) })
+);
 
 export interface OnboardingClientDeps {
   workflowsManagement?: WorkflowsServerPluginSetup;
@@ -35,6 +52,10 @@ export interface OnboardingClientDeps {
   agentAvailability?: AgentAvailabilityConfig;
   /** The investigator is hidden from the picker while the assistant is enabled. */
   assistantEnabled?: boolean;
+  actions?: ActionsPluginStart;
+  elasticsearch?: ElasticsearchServiceStart;
+  cloud?: CloudSetup;
+  esHosts?: string[];
 }
 
 /**
@@ -64,7 +85,19 @@ const toStatus = (status: string): OnboardingSuggestionsStatus => {
   return status === 'completed' ? 'succeeded' : 'failed';
 };
 
-const toExecutionResponse = (execution: WorkflowExecutionDto): OnboardingSuggestionsExecution => {
+const needsRefresh = (execution: WorkflowExecutionDto, assignedIds: Set<string>): boolean => {
+  const snapshot = connectorSnapshotSchema.safeParse(execution.context?.metadata);
+  if (!snapshot.success) return true;
+  const previousIds = new Set(snapshot.data.nightshiftOnboardingConnectorIds);
+  return (
+    previousIds.size !== assignedIds.size || [...assignedIds].some((id) => !previousIds.has(id))
+  );
+};
+
+const toExecutionResponse = (
+  execution: WorkflowExecutionDto,
+  assignedIds: Set<string> | undefined
+): OnboardingSuggestionsExecution => {
   const status = toStatus(execution.status);
   const output = (execution.context?.output ?? {}) as { suggestions?: unknown };
   return {
@@ -73,6 +106,7 @@ const toExecutionResponse = (execution: WorkflowExecutionDto): OnboardingSuggest
     started_at: execution.startedAt,
     finished_at: status === 'running' ? undefined : execution.finishedAt,
     error: execution.error?.message,
+    ...(assignedIds && { needs_refresh: needsRefresh(execution, assignedIds) }),
     suggestions: status === 'succeeded' ? parseSuggestions(output) : undefined,
   };
 };
@@ -93,7 +127,7 @@ export const createOnboardingClient = ({
   const getWorkflowsManagement = (): WorkflowsServerPluginSetup => {
     const { workflowsManagement } = getDeps();
     if (!workflowsManagement) {
-      throw new OnboardingUnavailableError('Workflows are not available');
+      throw new OnboardingUnavailableError(getWorkflowsUnavailableMessage());
     }
     return workflowsManagement;
   };
@@ -108,6 +142,22 @@ export const createOnboardingClient = ({
       // Onboarding must still render; the step then asks to enable again.
       logger.warn(`Could not check the investigation agent: ${(error as Error).message}`);
       return false;
+    }
+  };
+
+  const getAssignedConnectorIds = async (
+    request: KibanaRequest
+  ): Promise<Set<string> | undefined> => {
+    const { agentBuilder } = getDeps();
+    if (!agentBuilder) return;
+    try {
+      const registry = await agentBuilder.agents.getRegistry({ request });
+      const agent = await registry.get(NIGHTSHIFT_INVESTIGATION_AGENT_ID);
+      return new Set(agent.configuration.connector_ids);
+    } catch (error) {
+      logger.warn(
+        `Could not read the investigation agent's connectors: ${(error as Error).message}`
+      );
     }
   };
 
@@ -134,17 +184,28 @@ export const createOnboardingClient = ({
         omitStepExecutions: true,
         request,
       });
+      const assignedIds =
+        execution && agentInstalled ? await getAssignedConnectorIds(request) : undefined;
       return {
         agent_installed: agentInstalled,
-        ...(execution ? { execution: toExecutionResponse(execution) } : {}),
+        ...(execution ? { execution: toExecutionResponse(execution, assignedIds) } : {}),
       };
     },
 
     enable: async (request) => {
-      const { agentBuilder, agentAvailability, assistantEnabled } = getDeps();
+      const {
+        agentBuilder,
+        agentAvailability,
+        assistantEnabled,
+        actions,
+        elasticsearch,
+        cloud,
+        esHosts,
+      } = getDeps();
       if (!agentBuilder || !agentAvailability) {
-        throw new OnboardingUnavailableError('Agent Builder is not available');
+        throw new OnboardingUnavailableError(getDependencyUnavailableMessage('Agent Builder'));
       }
+
       const spaceId = getSpaceId(request);
       await installInvestigationAgent({
         agentBuilder,
@@ -155,7 +216,54 @@ export const createOnboardingClient = ({
         await installAssistantAgent({ agentBuilder, spaceId, availability: agentAvailability });
       }
       await ensureFailureSweep?.(request, spaceId);
-      logger.info(`Enabled Nightshift in space "${spaceId}": investigation agent installed`);
+      logger.info(`Enabled nightshift in space "${spaceId}": investigation agent installed`);
+
+      try {
+        if (!actions || !elasticsearch) {
+          throw new OnboardingUnavailableError(getConnectorsUnavailableMessage());
+        }
+        const url = resolveLocalElasticsearchUrl({ cloud, elasticsearch, esHosts });
+        const actionsClient = await actions.getActionsClientWithRequest(request);
+        const connectorId = await createLocalElasticsearchConnector({
+          esClient: elasticsearch.client.asScoped(request).asCurrentUser,
+          actionsClient,
+          spaceId,
+          url,
+          logger,
+        });
+        try {
+          const registry = await agentBuilder.agents.getRegistry({ request });
+          const agent = await registry.get(NIGHTSHIFT_INVESTIGATION_AGENT_ID);
+          const currentConnectorIds = agent.configuration.connector_ids ?? [];
+          if (!currentConnectorIds.includes(connectorId)) {
+            await registry.update(NIGHTSHIFT_INVESTIGATION_AGENT_ID, {
+              configuration: { connector_ids: [...currentConnectorIds, connectorId] },
+            });
+          }
+        } catch (error) {
+          // A connector nothing uses would keep its key alive; deleting it invalidates the key
+          // through the connector lifecycle listener.
+          try {
+            await actionsClient.delete({ id: connectorId });
+          } catch (deleteError) {
+            logger.warn(
+              `Could not delete unattached local Elasticsearch connector "${connectorId}": ${
+                (deleteError as Error).message
+              }`
+            );
+          }
+          throw error;
+        }
+        logger.info(
+          `Added local Elasticsearch connector "${connectorId}" to the investigation agent in space "${spaceId}"`
+        );
+      } catch (error) {
+        logger.error(
+          `Could not add the local Elasticsearch connector to the investigation agent in space "${spaceId}": ` +
+            `connector: ${(error as Error).message}`
+        );
+      }
+
       return { agent_installed: true };
     },
 
@@ -168,14 +276,16 @@ export const createOnboardingClient = ({
         request
       );
       if (!workflow?.definition) {
-        throw new OnboardingUnavailableError('The onboarding workflow is not installed');
+        throw new OnboardingUnavailableError(getOnboardingWorkflowNotInstalledMessage());
       }
+      const assignedIds = await getAssignedConnectorIds(request);
       const executionId = await management.runWorkflow(
         { ...workflow, definition: workflow.definition },
         spaceId,
         {},
         request,
-        'nightshift-onboarding'
+        'nightshift-onboarding',
+        assignedIds && { nightshiftOnboardingConnectorIds: [...assignedIds] }
       );
       logger.info(`Started onboarding suggestions, execution_id=${executionId}`);
       return { execution_id: executionId };

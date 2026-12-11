@@ -30,6 +30,7 @@ import { runExecutionValidation } from './validation';
 import { DEFAULT_MAX_SIGNALS, DEFAULT_SEARCH_AFTER_PAGE_SIZE } from '../../../../common/constants';
 import type { CreateSecurityRuleTypeWrapper } from './types';
 import { getListClient } from './utils/get_list_client';
+import { checkErrorDetails } from './utils/check_error_details';
 // eslint-disable-next-line no-restricted-imports
 import { getNotificationResultsLink } from '../rule_actions_legacy';
 // eslint-disable-next-line no-restricted-imports
@@ -346,7 +347,10 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
 
           if (remainingGap.asMilliseconds() > 0) {
             const gapDuration = `${remainingGap.humanize()} (${remainingGap.asMilliseconds()}ms)`;
-            const gapErrorMessage = `${gapDuration} were not queried between this rule execution and the last execution, so signals may have been missed. Consider increasing your look behind time or adding more Kibana instances`;
+            // The run itself completes, saves its state and advances the catch-up anchor, and the
+            // uncovered period is already recorded as a gap by the alerting framework, so this is
+            // a warning (partial failure) rather than a failed execution.
+            const gapWarningMessage = `${gapDuration} were not queried between this rule execution and the last execution, so signals may have been missed. Consider increasing your look behind time or adding more Kibana instances`;
             if (analytics) {
               try {
                 sendGapDetectedTelemetryEvent({
@@ -365,7 +369,7 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
                 logger.info(`Failed to send gap detected telemetry event: ${error}`);
               }
             }
-            ruleExecutionLogger.error(gapErrorMessage, { userError: true });
+            ruleExecutionLogger.warn(gapWarningMessage);
           }
 
           try {
@@ -542,7 +546,9 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
               ruleExecutionLogger.warn(disabledActionsWarning);
             }
           } catch (error) {
-            ruleExecutionLogger.error(error.message ?? '(no error message given)');
+            ruleExecutionLogger.error(error.message ?? '(no error message given)', {
+              userError: checkErrorDetails(error).isUserError,
+            });
           } finally {
             await ruleExecutionLogger.close();
           }

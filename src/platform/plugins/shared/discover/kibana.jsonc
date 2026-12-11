@@ -51,13 +51,13 @@
       "apmSourcesAccess",
       "fileUpload",
       "cps",
+      "licensing",
       "alertingVTwo",
       "feedback",
       "searchSessionsManagement",
       "webmcp"
     ],
     "requiredBundles": [
-      "kibanaUtils",
       "kibanaReact",
       "unifiedSearch",
       "presentationUtil",

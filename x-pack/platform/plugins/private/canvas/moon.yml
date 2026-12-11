@@ -26,7 +26,6 @@ dependsOn:
   - '@kbn/home-plugin'
   - '@kbn/inspector-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/presentation-util-plugin'
   - '@kbn/ui-actions-plugin'
   - '@kbn/usage-collection-plugin'
@@ -56,7 +55,6 @@ dependsOn:
   - '@kbn/saved-objects-finder-plugin'
   - '@kbn/core-saved-objects-server'
   - '@kbn/discover-utils'
-  - '@kbn/content-management-plugin'
   - '@kbn/shared-ux-page-kibana-template'
   - '@kbn/reporting-export-types-pdf-common'
   - '@kbn/code-editor'
@@ -66,7 +64,6 @@ dependsOn:
   - '@kbn/react-kibana-context-theme'
   - '@kbn/shared-ux-error-boundary'
   - '@kbn/shared-ux-markdown'
-  - '@kbn/content-management-utils'
   - '@kbn/deeplinks-analytics'
   - '@kbn/core-saved-objects-api-server'
   - '@kbn/visualizations-common'
@@ -77,6 +74,9 @@ dependsOn:
   - '@kbn/scout'
   - '@kbn/rison'
   - '@kbn/ui-callout'
+  - '@kbn/vis-type-vega-plugin'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

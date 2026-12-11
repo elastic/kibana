@@ -5,24 +5,46 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { isEqual } from 'lodash';
 import { FormattedMessage, FormattedTime } from '@kbn/i18n-react';
 import { css } from '@emotion/react';
 import type { IconType } from '@elastic/eui';
-import { EuiIcon, EuiPanel, EuiText, euiTextTruncate, useEuiTheme } from '@elastic/eui';
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import {
+  EuiButtonIcon,
+  EuiContextMenuItem,
+  EuiContextMenuPanel,
+  EuiIcon,
+  EuiIconTip,
+  EuiPanel,
+  EuiPopover,
+  EuiText,
+  EuiToolTip,
+  euiTextTruncate,
+  useEuiTheme,
+} from '@elastic/eui';
+import { useIsTextTruncated } from '@kbn/agentic-investigations-common';
 import type {
   InvestigationSubject,
   InvestigationSubjectType,
+  SubjectVia,
 } from '../../../common/subjects/subject';
 import type { InvestigationAttachmentContentProps } from '../../investigation_attachments';
-import { getSubjectTitle, type SubjectRowData } from './subject_title';
-import { isModifiedClick, useAlertsListLink, useSubjectLink } from './subject_link';
-import { canOpenSubjectFlyout, type SubjectServices } from './subject_services';
+import { getSubjectDisplayType, getSubjectTitle, type SubjectRowData } from './subject_title';
+import { useAlertsListLink, useSubjectLink, useViaLink } from './subject_link';
+import { useSubjectFlyout } from './use_subject_flyout';
 import {
+  AUTOMATION_LABEL,
+  COLLAPSE_LABEL,
+  EXPAND_LABEL,
+  MORE_OPTIONS,
+  OPEN_IN_FLYOUT,
+  OPEN_IN_NEW_TAB,
+  OPEN_NEW_TAB,
   OPENS_IN_NEW_TAB,
-  TRIGGER_LABEL,
+  VIEW_AUTOMATION,
   alertsCountLabel,
+  subjectAutomatedTriggerLabel,
   subjectTriggerLabel,
 } from './translations';
 
@@ -44,21 +66,22 @@ const SUBJECT_ICON_TONES: Record<InvestigationSubjectType, SubjectIconTone> = {
 
 const SubjectIcon = ({ iconType, tone }: { iconType: IconType; tone: SubjectIconTone }) => {
   const { euiTheme } = useEuiTheme();
-  const { background, color, border } = {
+  const { background, color, boxShadow } = {
     danger: {
       background: euiTheme.colors.backgroundLightDanger,
       color: euiTheme.colors.textDanger,
-      border: 'none',
+      boxShadow: 'none',
     },
     neutral: {
       background: euiTheme.colors.backgroundLightText,
       color: euiTheme.colors.textSubdued,
-      border: 'none',
+      boxShadow: 'none',
     },
+    // Logo icons sit on plain white; shadow replaces the outline so the mark stays clear.
     logo: {
       background: euiTheme.colors.backgroundBasePlain,
       color: undefined,
-      border: euiTheme.border.thin,
+      boxShadow: euiTheme.shadows.xs.down,
     },
   }[tone];
   return (
@@ -68,14 +91,153 @@ const SubjectIcon = ({ iconType, tone }: { iconType: IconType; tone: SubjectIcon
         align-items: center;
         justify-content: center;
         box-sizing: border-box;
-        inline-size: ${euiTheme.size.l};
-        block-size: ${euiTheme.size.l};
+        inline-size: ${euiTheme.size.xl};
+        block-size: ${euiTheme.size.xl};
         border-radius: 50%;
-        border: ${border};
         background: ${background};
+        box-shadow: ${boxShadow};
       `}
     >
-      <EuiIcon type={iconType} size="s" color={color} aria-hidden={true} />
+      <EuiIcon type={iconType} size="m" color={color} aria-hidden={true} />
+    </span>
+  );
+};
+
+interface SubjectOpenAction {
+  label: string;
+  iconType: IconType;
+  /** Receives the persistent ⋯ button so flyouts can restore focus on close. */
+  onClick: (opener?: HTMLElement | null) => void;
+}
+
+/**
+ * ⋯ menu on an automated trigger: open the subject, and jump to the automation that started it.
+ */
+const SubjectOverflowMenu: React.FC<{
+  via: SubjectVia;
+  openAction?: SubjectOpenAction;
+}> = ({ via, openAction }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const { href: automationHref, onClick: onAutomationClick } = useViaLink(via.locator);
+  const automationName = via.label.trim() || AUTOMATION_LABEL;
+
+  const close = () => setIsOpen(false);
+
+  const items = [
+    ...(openAction
+      ? [
+          <EuiContextMenuItem
+            key="open"
+            icon={<EuiIcon type={openAction.iconType} size="m" aria-hidden={true} />}
+            onClick={() => {
+              close();
+              openAction.onClick(menuButtonRef.current);
+            }}
+            data-test-subj="investigationSubjectOpenAction"
+          >
+            {openAction.label}
+          </EuiContextMenuItem>,
+        ]
+      : []),
+    <EuiContextMenuItem
+      key="view-automation"
+      icon={<EuiIcon type="workflow" size="m" aria-hidden={true} />}
+      layoutAlign="top"
+      disabled={automationHref === undefined && onAutomationClick === undefined}
+      onClick={(event) => {
+        close();
+        if (onAutomationClick) {
+          onAutomationClick(event);
+        }
+      }}
+      href={automationHref}
+      data-test-subj="investigationSubjectViewAutomation"
+    >
+      <span
+        css={css`
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          min-inline-size: 0;
+          max-inline-size: 100%;
+          overflow: hidden;
+        `}
+      >
+        <span>{VIEW_AUTOMATION}</span>
+        <EuiText
+          size="xs"
+          color="subdued"
+          component="span"
+          css={css`
+            display: block;
+            min-inline-size: 0;
+            max-inline-size: 240px;
+            ${euiTextTruncate()}
+          `}
+        >
+          {automationName}
+        </EuiText>
+      </span>
+    </EuiContextMenuItem>,
+  ];
+
+  const menuButton = (
+    <EuiToolTip content={MORE_OPTIONS} disableScreenReaderOutput>
+      <EuiButtonIcon
+        buttonRef={menuButtonRef}
+        size="xs"
+        color="text"
+        iconType="boxesVertical"
+        aria-label={MORE_OPTIONS}
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        isSelected={isOpen}
+        onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
+          event.preventDefault();
+          event.stopPropagation();
+          setIsOpen((open) => !open);
+        }}
+        onKeyDown={(event: React.KeyboardEvent<HTMLButtonElement>) => {
+          event.stopPropagation();
+        }}
+        data-test-subj="investigationSubjectMore"
+        css={css`
+          flex-shrink: 0;
+        `}
+      />
+    </EuiToolTip>
+  );
+
+  return (
+    <span
+      onClick={(event) => {
+        // stopPropagation only — preventDefault here would cancel Ctrl/Cmd-click on
+        // “View automation” after the menu item's own navigation.
+        event.stopPropagation();
+      }}
+      onKeyDown={(event) => {
+        // Let Escape bubble so EuiPopover can close; stop other keys from the parent row.
+        if (event.key !== 'Escape') {
+          event.stopPropagation();
+        }
+      }}
+      css={css`
+        display: inline-flex;
+      `}
+    >
+      <EuiPopover
+        button={menuButton}
+        isOpen={isOpen}
+        closePopover={close}
+        panelPaddingSize="none"
+        anchorPosition="downRight"
+        ownFocus
+        aria-label={MORE_OPTIONS}
+        panelStyle={{ minWidth: 220 }}
+      >
+        <EuiContextMenuPanel items={items} />
+      </EuiPopover>
     </span>
   );
 };
@@ -85,16 +247,28 @@ interface CompactRowProps {
   tone: SubjectIconTone;
   title: string;
   description: React.ReactNode;
-  /** Makes the row a link; Slack threads open in a new tab. */
+  /** Makes the row a link; an external link opens in a new tab. */
   href?: string;
   isExternal?: boolean;
-  /** Opens `href` inside Kibana instead of loading the page again. */
+  /** Opens `href` inside Kibana instead of loading the page again, or opens the flyout. */
   onLinkClick?: (event: React.MouseEvent) => void;
+  opensFlyout?: boolean;
+  /**
+   * Expands the truncated title in place (questions). Uses accordion chevrons; toggles wrap
+   * instead of opening another surface.
+   */
+  onExpandTitle?: () => void;
+  isTitleExpanded?: boolean;
   /** Makes the row a button that shows or hides more rows. */
   onToggle?: () => void;
   isExpanded?: boolean;
   /** Indents a row shown under a summary row, so its icon lines up with the summary's title. */
   isNested?: boolean;
+  /**
+   * Replaces the trailing flyout/external hint with a ⋯ menu (automated triggers). Primary
+   * open moves into the menu; the row itself stays non-interactive for navigation.
+   */
+  overflowMenu?: React.ReactNode;
   'data-test-subj': string;
 }
 
@@ -110,45 +284,94 @@ const CompactRow = ({
   href,
   isExternal = false,
   onLinkClick,
+  opensFlyout = false,
+  onExpandTitle,
+  isTitleExpanded = false,
   onToggle,
   isExpanded,
   isNested = false,
+  overflowMenu,
   'data-test-subj': dataTestSubj,
 }: CompactRowProps) => {
   const { euiTheme } = useEuiTheme();
-  const isInteractive = href !== undefined || onToggle !== undefined;
+  const canExpandTitle = onExpandTitle !== undefined;
+  // Callback ref so remounting the row between <div> and <button> re-subscribes truncation.
+  const [titleElement, setTitleElement] = useState<HTMLSpanElement | null>(null);
+  // Skip the hook while expanded (wrapped text is not truncated). When collapsing, also read
+  // scrollWidth during render so we do not wait a frame on the hook's useEffect — that frame
+  // would remount the focused <button> as a <div> and drop keyboard focus.
+  const measuredTitleTruncated = useIsTextTruncated(
+    canExpandTitle && !isTitleExpanded ? titleElement : null,
+    title
+  );
+  const isTitleTruncated =
+    canExpandTitle && !isTitleExpanded && titleElement !== null
+      ? titleElement.scrollWidth > titleElement.clientWidth
+      : measuredTitleTruncated;
+  // Icon only when the title is actually ellipsized (or expanded, so it can collapse).
+  const showTitleExpand = canExpandTitle && (isTitleExpanded || isTitleTruncated);
+  const hasOverflowMenu = overflowMenu !== undefined;
+  // Automated triggers open through the ⋯ menu, so the row itself is not the link.
+  const isInteractive =
+    !hasOverflowMenu &&
+    (href !== undefined || onToggle !== undefined || opensFlyout || showTitleExpand);
+  const hasTrailingIcon =
+    onToggle !== undefined || opensFlyout || isExternal || showTitleExpand || hasOverflowMenu;
+  // Flyout / external trailing hints appear on row hover. Truncation chevrons stay visible.
+  const isTrailingHoverOnly = onToggle === undefined && !hasOverflowMenu && !showTitleExpand;
   const toggleIcon = isExpanded ? 'chevronSingleUp' : 'chevronSingleDown';
-  const trailingIcon = onToggle ? toggleIcon : 'external';
-  const hasTrailingIcon = onToggle !== undefined || isExternal;
+  const expandIcon = isTitleExpanded ? 'chevronSingleUp' : 'chevronSingleDown';
 
   const rowStyles = css`
     display: grid;
-    grid-template-columns: ${euiTheme.size.l} minmax(0, 1fr) ${hasTrailingIcon ? 'auto' : ''};
+    grid-template-columns: ${euiTheme.size.xl} minmax(0, 1fr) ${hasTrailingIcon ? 'auto' : ''};
     column-gap: ${euiTheme.size.m};
-    align-items: center;
+    align-items: ${isTitleExpanded ? 'start' : 'center'};
     box-sizing: border-box;
     inline-size: 100%;
     margin: 0;
-    padding: ${euiTheme.size.s} ${euiTheme.size.m};
-    ${isNested && `padding-inline-start: calc(${euiTheme.size.m} * 2 + ${euiTheme.size.l});`}
+    padding: ${euiTheme.size.m} ${euiTheme.size.base};
+    ${
+      isNested &&
+      `padding-inline-start: calc(${euiTheme.size.base} + ${euiTheme.size.xl} + ${euiTheme.size.m});`
+    }
     border: none;
     background: transparent;
     color: inherit;
     font: inherit;
     text-align: start;
     text-decoration: none;
-    ${isInteractive &&
-    css`
-      cursor: pointer;
-      &:hover {
-        background: ${euiTheme.colors.backgroundBaseSubdued};
-        text-decoration: none;
-      }
-      &:focus-visible {
-        outline: ${euiTheme.focus.width} solid ${euiTheme.focus.color};
-        outline-offset: -${euiTheme.focus.width};
-      }
-    `}
+    ${isTrailingHoverOnly && `--subject-trailing-opacity: 0;`}
+    ${
+      isInteractive &&
+      css`
+        cursor: pointer;
+        &:hover,
+        &:focus-visible {
+          background: ${euiTheme.colors.backgroundBaseInteractiveHover};
+          text-decoration: none;
+          --subject-trailing-opacity: 1;
+        }
+        &:focus-visible {
+          outline: ${euiTheme.focus.width} solid ${euiTheme.focus.color};
+          outline-offset: -${euiTheme.focus.width};
+        }
+      `
+    }
+  `;
+  // Nudge side icons down so they sit with the first title line, not flush to the row top.
+  // Trailing chevron is smaller than the type circle, so it needs a larger offset to match.
+  const expandedLeadingOffset = css`
+    padding-block-start: 2px;
+  `;
+  const expandedTrailingOffset = css`
+    padding-block-start: calc(2px + (${euiTheme.size.xl} - ${euiTheme.size.base}) / 2);
+  `;
+  const trailingStyles = css`
+    display: inline-flex;
+    opacity: var(--subject-trailing-opacity, 1);
+    transition: opacity ${euiTheme.animation.fast} ease-in;
+    ${isTitleExpanded && expandedTrailingOffset}
   `;
   const textStyles = css`
     display: flex;
@@ -156,22 +379,35 @@ const CompactRow = ({
     min-inline-size: 0;
   `;
   const titleStyles = css`
-    ${euiTextTruncate()}
+    display: block;
+    inline-size: 100%;
+    min-inline-size: 0;
     font-weight: ${euiTheme.font.weight.medium};
+    ${isTitleExpanded ? 'white-space: normal; overflow-wrap: anywhere;' : euiTextTruncate()}
   `;
 
   const content = (
     <>
-      <SubjectIcon iconType={iconType} tone={tone} />
+      <span css={isTitleExpanded ? expandedLeadingOffset : undefined}>
+        <SubjectIcon iconType={iconType} tone={tone} />
+      </span>
       <span css={textStyles}>
         <EuiText
           size="s"
           component="span"
-          title={title}
-          css={titleStyles}
-          data-test-subj="investigationSubjectTitle"
+          css={css`
+            display: block;
+            min-inline-size: 0;
+          `}
         >
-          {title}
+          <span
+            ref={setTitleElement}
+            title={isTitleExpanded ? undefined : title}
+            css={titleStyles}
+            data-test-subj="investigationSubjectTitle"
+          >
+            {title}
+          </span>
         </EuiText>
         <EuiText
           size="xs"
@@ -183,26 +419,57 @@ const CompactRow = ({
           {description}
         </EuiText>
       </span>
-      {hasTrailingIcon && (
-        <EuiIcon
-          type={trailingIcon}
-          size="s"
-          color="subdued"
-          {...(isExternal
-            ? { 'aria-label': OPENS_IN_NEW_TAB, 'data-test-subj': 'investigationSubjectExternal' }
-            : { 'aria-hidden': true })}
-        />
+      {hasOverflowMenu && overflowMenu}
+      {!hasOverflowMenu && onToggle !== undefined && (
+        <EuiIcon type={toggleIcon} size="m" color="subdued" aria-hidden />
       )}
+      {!hasOverflowMenu && onToggle === undefined && opensFlyout && (
+        <span css={trailingStyles}>
+          <EuiIconTip
+            type="maximize"
+            size="m"
+            color="subdued"
+            content={OPEN_IN_FLYOUT}
+            aria-label={OPEN_IN_FLYOUT}
+            iconProps={{ tabIndex: -1 }}
+          />
+        </span>
+      )}
+      {!hasOverflowMenu && onToggle === undefined && !opensFlyout && showTitleExpand && (
+        <span css={trailingStyles} data-test-subj="investigationSubjectExpand">
+          <EuiIcon type={expandIcon} size="m" color="subdued" aria-hidden />
+        </span>
+      )}
+      {!hasOverflowMenu &&
+        onToggle === undefined &&
+        !opensFlyout &&
+        !showTitleExpand &&
+        isExternal && (
+          <span css={trailingStyles}>
+            <EuiIconTip
+              type="external"
+              size="m"
+              color="subdued"
+              content={OPEN_NEW_TAB}
+              aria-label={OPENS_IN_NEW_TAB}
+              iconProps={{ tabIndex: -1, 'data-test-subj': 'investigationSubjectExternal' }}
+            />
+          </span>
+        )}
     </>
   );
 
+  const rowProps = { css: rowStyles, 'data-test-subj': dataTestSubj, 'data-subject-row': '' };
+
+  if (hasOverflowMenu) {
+    return <div {...rowProps}>{content}</div>;
+  }
   if (href !== undefined) {
     return (
       <a
         href={href}
         onClick={onLinkClick}
-        css={rowStyles}
-        data-test-subj={dataTestSubj}
+        {...rowProps}
         {...(isExternal && { target: '_blank', rel: 'noopener noreferrer' })}
       >
         {content}
@@ -211,36 +478,64 @@ const CompactRow = ({
   }
   if (onToggle !== undefined) {
     return (
-      <button
-        type="button"
-        css={rowStyles}
-        onClick={onToggle}
-        aria-expanded={isExpanded}
-        data-test-subj={dataTestSubj}
-      >
+      <button type="button" onClick={onToggle} aria-expanded={isExpanded} {...rowProps}>
         {content}
       </button>
     );
   }
-  return (
-    <div css={rowStyles} data-test-subj={dataTestSubj}>
-      {content}
-    </div>
-  );
+  if (opensFlyout) {
+    return (
+      <button type="button" onClick={onLinkClick} {...rowProps}>
+        {content}
+      </button>
+    );
+  }
+  if (showTitleExpand) {
+    return (
+      <button type="button" onClick={onExpandTitle} aria-expanded={isTitleExpanded} {...rowProps}>
+        {content}
+      </button>
+    );
+  }
+  return <div {...rowProps}>{content}</div>;
 };
 
 /**
  * The subdued line under a row's title. Alerts listed under an "N alerts" row usually share the
- * rule name, so they also show when each alert started.
+ * rule name, so they also show when each alert started. Automations mark the line "(automated)".
  */
 const getSubjectDescription = (
-  { type, snapshot }: SubjectRowData,
-  isNested: boolean
+  subject: SubjectRowData,
+  isNested: boolean,
+  automated: boolean
 ): React.ReactNode => {
+  const { type, snapshot } = subject;
+  const displayType = getSubjectDisplayType(subject);
   const start =
     type === 'alert' && isNested && snapshot?.start ? new Date(snapshot.start) : undefined;
   if (start === undefined || Number.isNaN(start.getTime())) {
-    return subjectTriggerLabel(type);
+    return automated ? subjectAutomatedTriggerLabel(displayType) : subjectTriggerLabel(displayType);
+  }
+  if (automated) {
+    return (
+      <FormattedMessage
+        id="xpack.agenticInvestigations.subjects.nestedAutomatedAlertTriggerLabel"
+        defaultMessage="Trigger (automated) · Alert · {start}"
+        values={{
+          start: (
+            <FormattedTime
+              value={start}
+              month="short"
+              day="numeric"
+              hour="2-digit"
+              minute="2-digit"
+              second="2-digit"
+              hourCycle="h23"
+            />
+          ),
+        }}
+      />
+    );
   }
   return (
     <FormattedMessage
@@ -265,66 +560,77 @@ const getSubjectDescription = (
 
 /**
  * One compact row per subject: an icon for its type, what it is called, and "Trigger · <type>".
- * The row links where `useSubjectLink` says (the subject's page, else its own link); without a
- * link it is plain text.
+ * An automation that started it is marked on the kind line and reached from a ⋯ menu.
  */
-export const SubjectRow: React.FC<{ subject: SubjectRowData; isNested?: boolean }> = ({
-  subject,
-  isNested = false,
-}) => {
+export const SubjectRow: React.FC<{
+  subject: SubjectRowData;
+  isNested?: boolean;
+  /** Whether the row exposes the automation in its ⋯ menu. By default only top-level rows do. */
+  showVia?: boolean;
+}> = ({ subject, isNested = false, showVia = !isNested }) => {
   const { href, onClick: onLinkClick, isExternal } = useSubjectLink(subject);
-  const { services } = useKibana<SubjectServices>();
-  const [isFlyoutOpen, setIsFlyoutOpen] = useState(false);
-  const source = subject.snapshot?.source;
-  // An alert opens next to the investigation; everything else keeps its link.
-  const opensFlyout = subject.type === 'alert' && canOpenSubjectFlyout(services, source);
+  const {
+    onClick: onRowClick,
+    open: openFlyout,
+    flyout,
+    canOpenFlyout,
+  } = useSubjectFlyout(subject, href, { onLinkClick });
+  const displayType = getSubjectDisplayType(subject);
+  const { via } = subject;
+  const [isTitleExpanded, setIsTitleExpanded] = useState(false);
+  const automated = showVia && via !== undefined;
+  // Questions have no flyout or link — expand the truncated title in place instead.
+  const canExpandTitle =
+    subject.type === 'manual' && !canOpenFlyout && href === undefined && !automated;
 
-  const onRowClick = (event: React.MouseEvent) => {
-    if (!opensFlyout) {
-      onLinkClick?.(event);
-      return;
+  const openAction = useMemo((): SubjectOpenAction | undefined => {
+    if (!automated) {
+      return undefined;
     }
-    // A new-tab or new-window click keeps the browser's own behavior, so `href` still matters.
-    if (isModifiedClick(event)) {
-      return;
+    if (canOpenFlyout) {
+      return {
+        label: OPEN_IN_FLYOUT,
+        iconType: 'maximize',
+        onClick: openFlyout,
+      };
     }
-    event.preventDefault();
-    setIsFlyoutOpen(true);
-  };
+    if (href !== undefined) {
+      return {
+        label: OPEN_IN_NEW_TAB,
+        iconType: 'external',
+        onClick: () => {
+          window.open(href, '_blank', 'noopener,noreferrer');
+        },
+      };
+    }
+    return undefined;
+  }, [automated, canOpenFlyout, href, openFlyout]);
 
   return (
     <>
       <CompactRow
-        iconType={SUBJECT_ICONS[subject.type]}
-        tone={SUBJECT_ICON_TONES[subject.type]}
+        iconType={SUBJECT_ICONS[displayType]}
+        tone={SUBJECT_ICON_TONES[displayType]}
         title={getSubjectTitle(subject)}
-        description={getSubjectDescription(subject, isNested)}
-        href={href}
+        description={getSubjectDescription(subject, isNested, automated)}
+        href={automated ? undefined : href}
         isExternal={isExternal}
-        onLinkClick={href === undefined ? undefined : onRowClick}
+        onLinkClick={onRowClick}
+        opensFlyout={!automated && canOpenFlyout}
+        onExpandTitle={
+          canExpandTitle ? () => setIsTitleExpanded((expanded) => !expanded) : undefined
+        }
+        isTitleExpanded={canExpandTitle ? isTitleExpanded : undefined}
         isNested={isNested}
+        overflowMenu={
+          automated && via ? <SubjectOverflowMenu via={via} openAction={openAction} /> : undefined
+        }
         data-test-subj={`investigationSubject-${subject.type}`}
       />
-      {isFlyoutOpen && (
-        <React.Suspense fallback={null}>
-          <LazySubjectDetailsFlyout
-            alertId={subject.id}
-            source={source}
-            detailsHref={href}
-            onClose={() => setIsFlyoutOpen(false)}
-            services={services}
-          />
-        </React.Suspense>
-      )}
+      {flyout}
     </>
   );
 };
-
-/** The flyout pulls in the alerting v2 episode UI, so it loads when a subject is clicked. */
-const LazySubjectDetailsFlyout = React.lazy(async () => {
-  const { SubjectDetailsFlyout } = await import('./subject_details_flyout');
-  return { default: SubjectDetailsFlyout };
-});
 
 const subjectKey = ({ type, id }: SubjectRowData): string => `${type}:${id}`;
 
@@ -333,8 +639,35 @@ const subjectKey = ({ type, id }: SubjectRowData): string => `${type}:${id}`;
  * to them. Without that list (alerting v2 not available) the row lists the alerts inline instead.
  */
 const AlertsSubjectRows: React.FC<{ alerts: SubjectRowData[] }> = ({ alerts }) => {
-  const { href, onClick } = useAlertsListLink(alerts);
+  const { href } = useAlertsListLink(alerts);
   const [isExpanded, setIsExpanded] = useState(false);
+  // Alerts added by different starts can come through different things (or none), so the row
+  // names what they came through only when they all share it; otherwise each nested alert does.
+  const sharedVia = useMemo(() => {
+    const [{ via }, ...rest] = alerts;
+    return rest.every((alert) => isEqual(alert.via, via)) ? via : undefined;
+  }, [alerts]);
+  const automated = sharedVia !== undefined;
+
+  const openAction = useMemo((): SubjectOpenAction | undefined => {
+    if (!automated) {
+      return undefined;
+    }
+    if (href !== undefined) {
+      return {
+        label: OPEN_IN_NEW_TAB,
+        iconType: 'external',
+        onClick: () => {
+          window.open(href, '_blank', 'noopener,noreferrer');
+        },
+      };
+    }
+    return {
+      label: isExpanded ? COLLAPSE_LABEL : EXPAND_LABEL,
+      iconType: isExpanded ? 'chevronSingleUp' : 'chevronSingleDown',
+      onClick: () => setIsExpanded((expanded) => !expanded),
+    };
+  }, [automated, href, isExpanded]);
 
   return (
     <>
@@ -342,23 +675,42 @@ const AlertsSubjectRows: React.FC<{ alerts: SubjectRowData[] }> = ({ alerts }) =
         iconType={SUBJECT_ICONS.alert}
         tone={SUBJECT_ICON_TONES.alert}
         title={alertsCountLabel(alerts.length)}
-        description={TRIGGER_LABEL}
-        href={href}
-        onLinkClick={onClick}
-        onToggle={href === undefined ? () => setIsExpanded((expanded) => !expanded) : undefined}
-        isExpanded={href === undefined ? isExpanded : undefined}
+        description={
+          automated ? subjectAutomatedTriggerLabel('alert') : subjectTriggerLabel('alert')
+        }
+        href={automated ? undefined : href}
+        isExternal={!automated && href !== undefined}
+        onToggle={
+          !automated && href === undefined
+            ? () => setIsExpanded((expanded) => !expanded)
+            : undefined
+        }
+        isExpanded={!automated && href === undefined ? isExpanded : undefined}
+        overflowMenu={
+          automated && sharedVia ? (
+            <SubjectOverflowMenu via={sharedVia} openAction={openAction} />
+          ) : undefined
+        }
         data-test-subj="investigationSubject-alerts"
       />
       {href === undefined &&
         isExpanded &&
-        alerts.map((alert) => <SubjectRow key={subjectKey(alert)} subject={alert} isNested />)}
+        alerts.map((alert) => (
+          <SubjectRow
+            key={subjectKey(alert)}
+            subject={alert}
+            isNested
+            showVia={sharedVia === undefined}
+          />
+        ))}
     </>
   );
 };
 
 /**
  * An investigation's subjects in one bordered list. Several alerts collapse into one "N alerts"
- * row, which opens the alerts list filtered to them.
+ * row, which opens the alerts list filtered to them. A subject that came through an automation
+ * marks "Trigger (automated)" and exposes View automation from a ⋯ menu.
  */
 export const SubjectList: React.FC<{ subjects: SubjectRowData[] }> = ({
   subjects: allSubjects,
@@ -393,8 +745,10 @@ export const SubjectList: React.FC<{ subjects: SubjectRowData[] }> = ({
       paddingSize="none"
       css={css`
         overflow: hidden;
-        & > * + * {
-          border-block-start: ${euiTheme.border.thin};
+        /* Hairline between stacked cells (and nested alerts under an expanded “N alerts” row). */
+        & [data-subject-row] + [data-subject-row] {
+          border-block-start: ${euiTheme.border.width.thin} solid
+            ${euiTheme.colors.borderBaseSubdued};
         }
       `}
       data-test-subj="investigationSubjectList"
@@ -406,5 +760,5 @@ export const SubjectList: React.FC<{ subjects: SubjectRowData[] }> = ({
 
 /** An investigation subject, the same compact row inline in the chat and in the details flyout. */
 export const SubjectView: React.FC<InvestigationAttachmentContentProps<InvestigationSubject>> = ({
-  document: { subjectType, subjectId, summary, snapshot, slack },
-}) => <SubjectRow subject={{ type: subjectType, id: subjectId, summary, snapshot, slack }} />;
+  document: { subjectType, subjectId, summary, via, snapshot, slack },
+}) => <SubjectRow subject={{ type: subjectType, id: subjectId, summary, via, snapshot, slack }} />;

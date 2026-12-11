@@ -44,6 +44,8 @@ export interface DocLinks {
     readonly upgrading: string;
     readonly metaData: string;
     readonly overview: string;
+    readonly getStarted: string;
+    readonly rumConfiguration: string;
     readonly tailSamplingPolicies: string;
     readonly elasticAgent: string;
     readonly storageExplorer: string;
@@ -52,6 +54,7 @@ export interface DocLinks {
     readonly transactionSampling: string;
     readonly indexLifecycleManagement: string;
     readonly metricsUi: string;
+    readonly troubleshootingTooManyServices: string;
     readonly troubleshootingTooManyTransactions: string;
   };
   readonly canvas: {
@@ -93,13 +96,6 @@ export interface DocLinks {
     readonly base: string;
     readonly auditdModule: string;
     readonly systemModule: string;
-  };
-  readonly searchHomepage: {
-    readonly visitSearchLabs: string;
-    readonly notebooksExamples: string;
-    readonly customerEngineerRequestForm: string;
-    readonly elasticCommunity: string;
-    readonly elasticCloud: string;
   };
   readonly searchGettingStarted: {
     readonly visitSearchLabs: string;
@@ -339,9 +335,11 @@ export interface DocLinks {
     readonly attackDiscovery: string;
     readonly mitreCoverage: string;
     readonly remapMitreAttack: string;
+    readonly valueReport: string;
   };
   readonly server: {
     readonly protocol: string;
+    readonly permissionsPolicy: string;
     readonly publicBaseUrl: string;
     readonly troubleshootServerNotReady: string;
   };
@@ -418,12 +416,18 @@ export interface DocLinks {
     readonly siemMigrations: string;
     readonly llmPerformanceMatrix: string;
     readonly alertZero: {
+      readonly overview: string;
+      readonly setUp: string;
+      readonly proposedActions: string;
+      readonly escalations: string;
+      readonly watches: string;
       readonly continuousThreatHunt: string;
     };
   };
   readonly query: {
     readonly eql: string;
     readonly kueryQuerySyntax: string;
+    readonly kueryQueryNestedFields: string;
     readonly luceneQuery: string;
     readonly luceneQuerySyntax: string;
     readonly percolate: string;
@@ -615,6 +619,7 @@ export interface DocLinks {
     settingsFleetServerHostSettings: string;
     settingsFleetServerProxySettings: string;
     troubleshooting: string;
+    edotCollectorTroubleshooting: string;
     elasticAgent: string;
     datastreams: string;
     datastreamsILM: string;
@@ -628,6 +633,7 @@ export interface DocLinks {
     grantESAccessToStandaloneAgents: string;
     packageSignatures: string;
     upgradeElasticAgent: string;
+    unenrollElasticAgent: string;
     learnMoreBlog: string;
     apiKeysLearnMore: string;
     onPremRegistry: string;
@@ -765,6 +771,7 @@ export interface DocLinks {
   };
   readonly synthetics: {
     readonly featureRoles: string;
+    readonly deleteAbandonedPackagePolicy: string;
   };
   readonly telemetry: {
     readonly settings: string;
@@ -809,6 +816,8 @@ export interface DocLinks {
   readonly contextEngine: {
     readonly overview: string;
     readonly aiIndices: string;
+    readonly sources: string;
+    readonly memory: string;
   };
   readonly agentBuilder: {
     readonly agentBuilder: string;
@@ -828,6 +837,7 @@ export interface DocLinks {
     readonly limitationsKnownIssues: string;
     readonly learnMore: string;
     readonly aiAssistant: string;
+    readonly replaceKnowledgeBaseContent: string;
   };
   readonly applicationConnections: {
     readonly oauthClients: string;

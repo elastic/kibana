@@ -5,14 +5,15 @@
  * 2.0.
  */
 
-import type { PluginInitializerContext } from '@kbn/core/server';
-import { coreMock } from '@kbn/core/server/mocks';
 import type { WorkflowDetailDto } from '@kbn/workflows';
-import { configSchema, type PluginConfig } from '../../../config';
+import { configSchema } from '../../../config';
+import type { ConfigService } from '../../services/config_service/config_service';
+import { createConfigServiceMock } from '../../services/config_service/config_service.mock';
 import type { LoggerServiceContract } from '../../services/logger_service/logger_service';
 import { createLoggerService } from '../../services/logger_service/logger_service.mock';
 import { buildAlertDetailsUrl } from '../alert_details_url';
 import { DEFAULT_GROUPING } from '../constants';
+import type { DispatcherTelemetryContract } from '../otel/dispatcher_telemetry';
 import {
   DispatchOutcome,
   DispatchPlan,
@@ -49,17 +50,23 @@ export function createStepLogger(): LoggerServiceContract {
   return createLoggerService().loggerService;
 }
 
-export interface DispatcherConfigOverrides {
-  paused?: boolean;
-  run?: { timeout?: string; alerts?: { max?: number } };
+export function createDispatcherTelemetryMock(): jest.Mocked<DispatcherTelemetryContract> {
+  return { recordAlertScanTruncated: jest.fn(), recordOversizedAlertDataSkipped: jest.fn() };
 }
 
-export function createDispatcherConfigAccessor(
+export interface DispatcherConfigOverrides {
+  paused?: boolean;
+  run?: {
+    timeout?: string;
+    alerts?: { max?: number };
+    hydration?: { maxResponseSize?: string };
+  };
+}
+
+export function createDispatcherConfigService(
   dispatcher: DispatcherConfigOverrides = {}
-): PluginInitializerContext<PluginConfig>['config'] {
-  return coreMock.createPluginInitializerContext<PluginConfig>(
-    configSchema.validate({ dispatcher })
-  ).config;
+): ConfigService {
+  return createConfigServiceMock(configSchema.validate({ dispatcher }));
 }
 
 export function createDispatcherPipelineInput(
@@ -83,11 +90,10 @@ export function createDispatcherPipelineInput(
  * through their raw source data (`alerts`, `rules`, `policies`) and folded
  * into the value objects here.
  */
-export interface DispatcherPipelineStateOverrides
-  extends Omit<
-    Partial<DispatcherPipelineState>,
-    'input' | 'scan' | 'rules' | 'policies' | 'suppressions' | 'triage' | 'plan' | 'outcome'
-  > {
+export interface DispatcherPipelineStateOverrides extends Omit<
+  Partial<DispatcherPipelineState>,
+  'input' | 'scan' | 'rules' | 'policies' | 'suppressions' | 'triage' | 'plan' | 'outcome'
+> {
   input?: DispatcherPipelineInput;
   alerts?: Alert[];
   suppressions?: SuppressionRow[];
@@ -214,6 +220,7 @@ export function createRule(overrides: Partial<Rule> = {}): Rule {
     spaceId: 'default',
     name: 'Test rule',
     routingTags: [],
+    groupingFields: [],
     ...overrides,
   };
 }

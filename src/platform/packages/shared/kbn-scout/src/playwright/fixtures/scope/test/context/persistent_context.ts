@@ -11,6 +11,7 @@ import * as os from 'os';
 import getPort from 'get-port';
 import type { BrowserContext } from 'playwright/test';
 import { chromium } from 'playwright/test';
+import { getBrowserEnvWithoutProxy } from '../../../../utils/browser_env';
 import { coreWorkerFixtures } from '../../worker';
 
 /**
@@ -40,12 +41,11 @@ export const persistentContextFixture = coreWorkerFixtures.extend<
         ...(process.env.SCOUT_WEBMCP === 'true' ? { channel: 'chrome' } : {}),
         args: [
           `--remote-debugging-port=${debuggingPort}`,
-          // Same as the Playwright config: Chromium cannot authenticate to Citadel.
-          ...(process.env.USE_CITADEL_PROXY === 'true' ? ['--no-proxy-server'] : []),
-          // Same as the Playwright config: expose WebMCP for the dev-only `webmcp` flow. The
-          // debugging port is already set above.
+          // Same as the Playwright config: expose WebMCP for the dev-only `webmcp` flow.
           ...(process.env.SCOUT_WEBMCP === 'true' ? ['--enable-features=WebMCP'] : []),
         ],
+        // Same as the Playwright config: Chromium cannot authenticate to Citadel.
+        env: getBrowserEnvWithoutProxy(),
       });
       log.serviceLoaded(`persistentContext on port [${debuggingPort}]`);
       await use(context);

@@ -108,15 +108,14 @@ export const putFleetProxyHandler: RequestHandler<
       request.body.certificate,
       request.body.certificate_key,
     ]);
-    const item = await updateFleetProxy(soClient, proxyId, request.body);
+    const item = await updateFleetProxy(soClient, proxyId, request.body, { request });
     const body = {
       item,
     };
 
     // Bump all the agent policy that use that proxy
-    const { fleetServerHosts, outputs, downloadSources } = await getFleetProxyRelatedSavedObjects(
-      proxyId
-    );
+    const { fleetServerHosts, outputs, downloadSources } =
+      await getFleetProxyRelatedSavedObjects(proxyId);
     await bumpRelatedPolicies(soClient, esClient, fleetServerHosts, outputs, downloadSources);
 
     return response.ok({ body });
@@ -154,11 +153,10 @@ export const deleteFleetProxyHandler: RequestHandler<
     const soClient = coreContext.savedObjects.client;
     const esClient = coreContext.elasticsearch.client.asInternalUser;
 
-    const { fleetServerHosts, outputs, downloadSources } = await getFleetProxyRelatedSavedObjects(
-      proxyId
-    );
+    const { fleetServerHosts, outputs, downloadSources } =
+      await getFleetProxyRelatedSavedObjects(proxyId);
 
-    await deleteFleetProxy(soClient, esClient, request.params.itemId);
+    await deleteFleetProxy(soClient, esClient, request.params.itemId, { request });
 
     await bumpRelatedPolicies(soClient, esClient, fleetServerHosts, outputs, downloadSources);
 

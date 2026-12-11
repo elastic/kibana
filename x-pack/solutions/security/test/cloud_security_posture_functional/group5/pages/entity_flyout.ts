@@ -15,6 +15,9 @@ import {
 } from '../../../cloud_security_posture_api/utils';
 import { testSubjectIds } from '../../constants/test_subject_ids';
 import type { SecurityTelemetryFtrProviderContext } from '../../config.base';
+import type { EsArchiveVariant } from '../../constants/es_archive_variants';
+import { ES_ARCHIVES, ES_ARCHIVE_VARIANTS } from '../../constants/es_archive_variants';
+import { createEsArchiveLoader } from '../../utils/es_archive_loader';
 
 const {
   VISUALIZATIONS_SECTION_HEADER_TEST_ID,
@@ -25,7 +28,21 @@ const {
 } = testSubjectIds;
 
 // eslint-disable-next-line import/no-default-export
-export default function ({ getPageObjects, getService }: SecurityTelemetryFtrProviderContext) {
+export default function (context: SecurityTelemetryFtrProviderContext) {
+  // FTR allows a single top-level suite per file: one nested suite runs per fixture variant
+  describe('Security Entity Analytics - Entity Flyout Graph', function () {
+    this.tags(['cloud_security_posture_graph_viz']);
+
+    ES_ARCHIVE_VARIANTS.forEach((variant) => defineSuite(context, variant));
+  });
+}
+
+const defineSuite = (
+  { getPageObjects, getService }: SecurityTelemetryFtrProviderContext,
+  variant: EsArchiveVariant
+) => {
+  const { indexMode } = variant;
+  const archiveLoader = createEsArchiveLoader({ getService }, variant);
   const es = getService('es');
   const retry = getService('retry');
   const logger = getService('log');
@@ -33,23 +50,23 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
   const esArchiver = getService('esArchiver');
   const kibanaServer = getService('kibanaServer');
   const testSubjects = getService('testSubjects');
-  const pageObjects = getPageObjects(['common', 'header', 'expandedFlyoutGraph', 'timePicker']);
+  const pageObjects = getPageObjects([
+    'common',
+    'header',
+    'expandedFlyoutGraph',
+    'entityFlyout',
+    'timePicker',
+  ]);
   const expandedFlyoutGraph = pageObjects.expandedFlyoutGraph;
+  const entityFlyout = pageObjects.entityFlyout;
 
-  describe('Security Entity Analytics - Entity Flyout Graph', function () {
-    this.tags(['cloud_security_posture_graph_viz']);
-
+  describe(indexMode, function () {
     before(async () => {
       await waitForPluginInitialized({ retry, supertest, logger });
 
       await kibanaServer.uiSettings.update({
         'securitySolution:enableAssetInventory': true,
         'securitySolution:entityStoreEnableV2': true,
-        // This suite drives the legacy expandable flyout via `flyout` URL params (host-panel /
-        // user-panel) and asserts on legacy test subjects (`rightSection`). Disable the new flyout
-        // so those legacy panels render instead of being consumed by the flyout v2 legacy-URL
-        // interop, which translates the `flyout` param into the new (EUI) flyout.
-        'securitySolution:enableNewFlyout': false,
       });
 
       // Initialize security-solution-default data-view (required by entity store)
@@ -67,14 +84,11 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         'securitySolution:enableAssetInventory': false,
         'securitySolution:entityStoreEnableV2': false,
       });
-      await kibanaServer.uiSettings.unset('securitySolution:enableNewFlyout');
     });
 
     describe('entity relationships', () => {
       before(async () => {
-        await esArchiver.load(
-          'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/entity_store_v2'
-        );
+        await esArchiver.load(ES_ARCHIVES.entityStoreV2);
 
         await waitForEntityDataIndexed({
           es,
@@ -86,9 +100,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       });
 
       after(async () => {
-        await esArchiver.unload(
-          'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/entity_store_v2'
-        );
+        await esArchiver.unload(ES_ARCHIVES.entityStoreV2);
       });
 
       it('should group same-type actors and isolate the pinned origin actor (actor grouping & pinning)', async () => {
@@ -117,8 +129,9 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         //   Relationship nodes (4): one per distinct actor group/relationship type
 
         // Navigate directly to the entity analytics home page with the entity flyout
-        // open for origin-pinned-server (host type). The flyout URL parameter opens
-        // the flyout without needing to interact with the datagrid.
+        // open for origin-pinned-server (host type). The legacy `flyout` URL parameter is
+        // translated by the flyout v2 legacy-URL interop into the new (EUI) host flyout, so it
+        // opens without needing to interact with the datagrid.
         await pageObjects.common.navigateToUrlWithBrowserHistory(
           'securitySolution',
           '/entity_analytics_home_page',
@@ -127,8 +140,8 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         );
         await pageObjects.header.waitUntilLoadingHasFinished();
 
-        // Wait for the host entity flyout right panel to open
-        await testSubjects.existOrFail('rightSection', { timeout: 15000 });
+        // Wait for the host entity flyout to open
+        await entityFlyout.assertEntityPanelIsOpen('host');
 
         // Expand the Visualizations section in the flyout if it is collapsed
         // (same pattern as NetworkEventsPageObject.flyout.expandVisualizations)
@@ -228,8 +241,8 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         ).click();
         await pageObjects.header.waitUntilLoadingHasFinished();
 
-        // Close the grouped preview panel and fit the graph into view
-        await expandedFlyoutGraph.closePreviewSection();
+        // Close the grouped node panel to return to the graph and fit the graph into view
+        await expandedFlyoutGraph.closeChildFlyout();
         await expandedFlyoutGraph.clickOnFitGraphIntoViewControl();
 
         // --- Phase 3+4 combined assertion ---
@@ -275,8 +288,8 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         );
         await pageObjects.header.waitUntilLoadingHasFinished();
 
-        // Wait for the user entity flyout right panel to open
-        await testSubjects.existOrFail('rightSection', { timeout: 15000 });
+        // Wait for the user entity flyout to open
+        await entityFlyout.assertEntityPanelIsOpen('user');
 
         // Expand the Visualizations section in the flyout if it is collapsed
         const vizContent = await testSubjects.find(VISUALIZATIONS_SECTION_CONTENT_TEST_ID);
@@ -328,7 +341,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
           )
         ).click();
         await pageObjects.header.waitUntilLoadingHasFinished();
-        await expandedFlyoutGraph.closePreviewSection();
+        await expandedFlyoutGraph.closeChildFlyout();
         await expandedFlyoutGraph.clickOnFitGraphIntoViewControl();
 
         // Phase 2 assertions:
@@ -380,7 +393,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
           )
         ).click();
         await pageObjects.header.waitUntilLoadingHasFinished();
-        await expandedFlyoutGraph.closePreviewSection();
+        await expandedFlyoutGraph.closeChildFlyout();
         await expandedFlyoutGraph.clickOnFitGraphIntoViewControl();
 
         // Back to the original 3 nodes:
@@ -405,15 +418,11 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         // The entity store archive is already loaded by the enclosing `entity relationships`
         // block; only the Okta events are specific to this test.
         before(async () => {
-          await esArchiver.load(
-            'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_okta_system'
-          );
+          await archiveLoader.loadLogs(ES_ARCHIVES.logsOktaSystem);
         });
 
         after(async () => {
-          await esArchiver.unload(
-            'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_okta_system'
-          );
+          await esArchiver.unload(ES_ARCHIVES.logsOktaSystem);
         });
 
         it('expands from an entity to its events and then to the other actors on the same target', async () => {
@@ -430,7 +439,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
           );
           await pageObjects.header.waitUntilLoadingHasFinished();
 
-          await testSubjects.existOrFail('rightSection', { timeout: 15000 });
+          await entityFlyout.assertEntityPanelIsOpen('user');
 
           const vizContent = await testSubjects.find(VISUALIZATIONS_SECTION_CONTENT_TEST_ID);
           const isVizVisible = (await vizContent.getSize()).height > 0;
@@ -500,4 +509,4 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       });
     });
   });
-}
+};

@@ -8,6 +8,8 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
+import type { DeprecatedConfigDetails } from '@kbn/config';
+import { configDeprecationFactory } from '@kbn/config';
 import { config, HttpConfig } from './http_config';
 import { cspConfig } from './csp';
 import { permissionsPolicyConfig } from './permissions_policy';
@@ -978,5 +980,241 @@ describe('HttpConfig', () => {
       maxRedirects: 0,
       ssl: { verificationMode: 'full', certificateAuthorities: undefined },
     });
+  });
+
+  describe('csp by build flavor', () => {
+    const build = (
+      csp: Record<string, unknown> = {},
+      {
+        serverless = false,
+        http = {},
+      }: { serverless?: boolean; http?: Record<string, unknown> } = {}
+    ) =>
+      new HttpConfig(
+        config.schema.validate(http, { serverless }),
+        cspConfig.schema.validate(csp, { serverless }),
+        ExternalUrlConfig.DEFAULT,
+        permissionsPolicyConfig.schema.validate({})
+      );
+
+    it('enforces img-src, font-src and media-src on traditional', () => {
+      const { csp } = build();
+      expect(csp.header).toContain(`font-src 'self' data:`);
+      expect(csp.header).toContain(`img-src 'self' data: blob: https: http:`);
+      expect(csp.header).toContain(`media-src 'self' kibana.estccdn.com`);
+    });
+
+    it('keeps a configured csp.img_src as the only img-src allowlist on traditional', () => {
+      const { csp } = build({ img_src: ['logos.example.test'] });
+
+      expect(csp.header).toContain(`img-src 'self' logos.example.test;`);
+      expect(csp.header).not.toContain('https: http:');
+    });
+
+    it('uses the csp.default_src sources for img-src on traditional when csp.img_src is not configured', () => {
+      const { csp } = build({ default_src: ['assets.example.test'] });
+
+      expect(csp.header).toContain(`default-src 'self' assets.example.test`);
+      expect(csp.header).toContain(`img-src 'self' assets.example.test;`);
+      expect(csp.header).not.toContain('https: http:');
+    });
+
+    it('keeps the csp.default_src sources for img-src alongside a configured CDN', () => {
+      const { csp } = build(
+        { default_src: ['assets.example.test'] },
+        { http: { cdn: { url: 'https://cdn.example.test' } } }
+      );
+
+      expect(csp.header).toContain(`img-src 'self' assets.example.test cdn.example.test`);
+    });
+
+    const directive = (header: string, name: string) =>
+      header.split('; ').find((value) => value.startsWith(`${name} `));
+
+    it('uses a configured csp.font_src instead of the font-src defaults', () => {
+      const { csp } = build({ font_src: ['fonts.example.test'] });
+
+      expect(directive(csp.header, 'font-src')).toBe(`font-src 'self' fonts.example.test`);
+      expect(directive(csp.header, 'img-src')).toBe(`img-src 'self' data: blob: https: http:`);
+      expect(directive(csp.header, 'media-src')).toBe(`media-src 'self' kibana.estccdn.com`);
+    });
+
+    it('uses a configured csp.media_src instead of the media-src defaults', () => {
+      const { csp } = build({ media_src: ['media.example.test'] });
+
+      expect(directive(csp.header, 'media-src')).toBe(`media-src 'self' media.example.test`);
+      expect(directive(csp.header, 'font-src')).toBe(`font-src 'self' data:`);
+    });
+
+    it.each(['img_src', 'font_src', 'media_src'])(
+      'does not send the directive when csp.%s is an empty list',
+      (key) => {
+        const { csp } = build({ [key]: [] });
+        const emptied = key.replace('_', '-');
+
+        for (const name of ['img-src', 'font-src', 'media-src']) {
+          if (name === emptied) {
+            expect(directive(csp.header, name)).toBeUndefined();
+          } else {
+            expect(directive(csp.header, name)).toBeDefined();
+          }
+        }
+      }
+    );
+
+    it('lets images fall back to csp.default_src when csp.img_src is an empty list', () => {
+      const { csp } = build({ default_src: ['assets.example.test'], img_src: [] });
+
+      expect(directive(csp.header, 'default-src')).toBe(`default-src 'self' assets.example.test`);
+      expect(directive(csp.header, 'img-src')).toBeUndefined();
+    });
+
+    it('sends only the CDN in img-src when csp.img_src is an empty list and a CDN is configured', () => {
+      const { csp } = build(
+        { default_src: ['assets.example.test'], img_src: [] },
+        { http: { cdn: { url: 'https://cdn.example.test' } } }
+      );
+
+      expect(directive(csp.header, 'img-src')).toBe(`img-src 'self' cdn.example.test`);
+    });
+
+    it('does not enforce them on serverless', () => {
+      const { csp } = build({}, { serverless: true });
+      expect(csp.header).not.toContain('img-src');
+      expect(csp.header).not.toContain('font-src');
+      expect(csp.header).not.toContain('media-src');
+    });
+  });
+});
+
+describe('config deprecations', () => {
+  const collect = (
+    server: Record<string, unknown>,
+    permissionsPolicy?: Record<string, unknown>
+  ) => {
+    const deprecations = config.deprecations!(configDeprecationFactory);
+    const collected: DeprecatedConfigDetails[] = [];
+    for (const deprecation of deprecations) {
+      deprecation({ server, permissionsPolicy }, 'server', (details) => collected.push(details), {
+        branch: 'main',
+        version: '9.6.0',
+        // The TLS deprecation reads `docLinks.server.protocol`, so an empty object throws.
+        docLinks: {
+          server: {
+            protocol: 'https://example.com/protocol',
+            permissionsPolicy: 'https://example.com/permissions-policy',
+          },
+        } as never,
+      });
+    }
+    return collected;
+  };
+
+  const permissionsPolicyDeprecations = (
+    server: Record<string, unknown>,
+    permissionsPolicy?: Record<string, unknown>
+  ) =>
+    collect(server, permissionsPolicy).filter(({ configPath }) =>
+      configPath?.includes('permissionsPolicy')
+    );
+
+  it('emits only the TLS warning for the default configuration', () => {
+    // `config_deprecation.test.ts` asserts a single warning on a default install, so a new
+    // deprecation that fires when its setting is absent would break it.
+    const collected = collect({});
+    expect(collected).toHaveLength(1);
+    expect(collected[0].configPath).toEqual('server.protocol,server.ssl.enabled');
+  });
+
+  it('warns when the wholesale permissions policy is set', () => {
+    const [deprecation] = permissionsPolicyDeprecations({
+      securityResponseHeaders: { permissionsPolicy: 'camera=()' },
+    });
+    expect(deprecation.level).toEqual('warning');
+    expect(deprecation.configPath).toEqual('server.securityResponseHeaders.permissionsPolicy');
+    expect(deprecation.documentationUrl).toEqual('https://example.com/permissions-policy');
+    expect(deprecation.message).toContain("replaces Kibana's entire permissions policy");
+    expect(deprecation.message).toContain('will be removed in 10.0.0');
+  });
+
+  // The log shows only the message, so the lines to copy must be in it, not only in the steps.
+  it('puts the settings to copy in the message for a policy string', () => {
+    const [deprecation] = permissionsPolicyDeprecations({
+      securityResponseHeaders: {
+        permissionsPolicy: 'camera=(self "https://meet.example.com"), fullscreen=(self), usb=()',
+      },
+    });
+    expect(deprecation.message).toContain(
+      `\npermissionsPolicy.camera: ['self', 'https://meet.example.com']`
+    );
+    expect(deprecation.message).toContain(
+      `"fullscreen" will also allow "https://play.vidyard.com"`
+    );
+    expect(deprecation.message).toContain(`"usb" is not supported`);
+    expect(deprecation.correctiveActions?.manualSteps).toContain(
+      `Add "permissionsPolicy.camera: ['self', 'https://meet.example.com']" to kibana.yml.`
+    );
+  });
+
+  it('compares the reports with the configured permissionsPolicy.report_to', () => {
+    const [deprecation] = permissionsPolicyDeprecations(
+      { securityResponseHeaders: { permissionsPolicy: 'camera=();report-to=a' } },
+      { report_to: ['violations'] }
+    );
+    expect(deprecation.message).toContain(`Reports sent to "a" will go to "violations" instead`);
+  });
+
+  it('falls back to general guidance when the policy cannot be read', () => {
+    const [deprecation] = permissionsPolicyDeprecations({
+      securityResponseHeaders: { permissionsPolicy: 'camera=(self' },
+    });
+    // The built-in policy is a baseline the new settings can only add to, so a stricter legacy
+    // policy has no replacement, and administrators must be told before they remove it.
+    expect(deprecation.message).toContain(
+      'a policy stricter than the built-in policy is not supported after this setting is removed'
+    );
+    expect(deprecation.message).toContain('Kibana could not read this policy');
+    expect(deprecation.correctiveActions?.manualSteps?.join(' ')).toContain(
+      'cannot remove its sources'
+    );
+  });
+
+  it('points an administrator who disabled the header at permissionsPolicy.enabled', () => {
+    const [deprecation] = permissionsPolicyDeprecations({
+      securityResponseHeaders: { permissionsPolicy: null },
+    });
+    expect(deprecation.configPath).toEqual('server.securityResponseHeaders.permissionsPolicy');
+    expect(deprecation.message).toContain('Use "permissionsPolicy.enabled: false" instead');
+    const steps = deprecation.correctiveActions?.manualSteps?.join(' ');
+    expect(steps).toContain('"permissionsPolicy.enabled: false"');
+    // Steering a `null` user to the per-directive settings would switch the header back on.
+    expect(steps).not.toContain("permissionsPolicy.camera: ['self']");
+  });
+
+  it('warns when the wholesale report-only policy is set', () => {
+    const [deprecation] = permissionsPolicyDeprecations(
+      { securityResponseHeaders: { permissionsPolicyReportOnly: 'camera=()' } },
+      { report_to: ['violations'] }
+    );
+    expect(deprecation.level).toEqual('warning');
+    expect(deprecation.configPath).toEqual(
+      'server.securityResponseHeaders.permissionsPolicyReportOnly'
+    );
+    expect(deprecation.documentationUrl).toEqual('https://example.com/permissions-policy');
+    expect(deprecation.message).toContain('will be removed in 10.0.0');
+    expect(deprecation.message).toContain('\npermissionsPolicy.report_only.camera: []');
+  });
+
+  it('tells an administrator who disabled the report-only header that removing it is enough', () => {
+    const [deprecation] = permissionsPolicyDeprecations({
+      securityResponseHeaders: { permissionsPolicyReportOnly: null },
+    });
+    const steps = deprecation.correctiveActions?.manualSteps ?? [];
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toContain('is not sent unless');
+  });
+
+  it('emits no permissions policy warning when neither setting is present', () => {
+    expect(permissionsPolicyDeprecations({ securityResponseHeaders: {} })).toEqual([]);
   });
 });

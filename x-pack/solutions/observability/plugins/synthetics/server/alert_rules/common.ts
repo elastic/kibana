@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import moment from 'moment';
+import moment from 'moment-timezone';
 import Mustache from 'mustache';
 import type { IBasePath } from '@kbn/core/server';
 import type {
@@ -458,7 +458,11 @@ export const getDefaultRecoveredSummary = ({
       agent: {
         name: hit['agent.name'] || '',
       },
-      '@timestamp': String(hit['@timestamp']),
+      // A missing alert time must stay absent. String(undefined) becomes the
+      // literal "undefined", which FormatDate cannot parse.
+      ...(typeof hit['@timestamp'] === 'string' && hit['@timestamp']
+        ? { '@timestamp': hit['@timestamp'] }
+        : {}),
       ...(hit['error.message'] ? { error: { message: hit['error.message'] } } : {}),
       ...(hit['url.full'] ? { url: { full: hit['url.full'] } } : {}),
     } as unknown as OverviewPing,

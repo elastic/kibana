@@ -49,6 +49,7 @@ export type {
 } from './tool_provider';
 export type {
   ModelProvider,
+  ModelSource,
   ScopedModel,
   ModelProviderStats,
   ModelCallInfo,
@@ -58,10 +59,13 @@ export type { ToolResultStore, WritableToolResultStore, ToolResultWithMeta } fro
 export type { AttachmentsService } from './attachments_service';
 export type { SkillsService, SkillRegistryListOptions } from './skills_service';
 export type { PluginsService } from './plugins_service';
+export type { ConnectorSkillsService } from './connector_skills_service';
+export type { ContextEngineService } from './context_engine_service';
 export type { RenderersService } from './renderers_service';
 export type { ConversationEventTypesService } from './conversation_event_types_service';
 export type { ConversationTemplatesService } from './conversation_templates_service';
 export type { ToolManager } from './tool_manager';
+export type { ToolScope, ToolScopeExecuteParams } from './tool_scope';
 export { ToolManagerToolType } from './tool_manager';
 export type { SkillsStore, WritableSkillsStore } from './skills_store';
 export type {
@@ -81,4 +85,4 @@ export type {
 } from './filestore';
 export type { FileEntryAccessor } from './file_entry_accessor';
 export type { IFilesystemService } from './filesystem_service';
-export type { IBashService, BashExecResult } from './bash_service';
+export type { IBashService, BashExecResult, BashExecOptions } from './bash_service';

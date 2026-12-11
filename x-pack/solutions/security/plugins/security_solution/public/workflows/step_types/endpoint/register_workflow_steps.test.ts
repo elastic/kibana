@@ -7,47 +7,49 @@
 
 import type { PublicStepDefinition } from '@kbn/workflows-extensions/public';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
-import {
-  registerEndpointWorkflowSteps,
-  type RegisterEndpointWorkflowStepsDeps,
-} from './register_workflow_steps';
-import {
-  findEndpointArtifactsPublicStepDefinition,
-  searchIntegrationKnowledgePublicStepDefinition,
-} from './steps';
+import { registerEndpointWorkflowSteps } from './register_workflow_steps';
 
-type StepLoader = () => Promise<PublicStepDefinition | undefined>;
-
-const createWorkflowsExtensionsMock = workflowsExtensionsMock.createSetup;
+const sharedIds = ['security.searchIntegrationKnowledge'];
+const atIds = [
+  'security.findEndpointArtifacts',
+  'security.resolveEndpointHosts',
+  'security.getEndpointHostDiagnostics',
+  'security.getEndpointPackageStatus',
+  'security.getEndpointInventoryCounts',
+  'security.finalizeTroubleshootingDiagnosis',
+];
+const pmIds = [
+  'security.getEndpointPolicyFieldReference',
+  'security.listEndpointPolicies',
+  'security.getEndpointPolicy',
+  'security.getEndpointPolicyBaseline',
+  'security.compareEndpointPolicies',
+  'security.getEndpointPolicyRolloutStatus',
+  'security.assessEndpointPolicyChange',
+  'security.applyEndpointPolicyChange',
+];
 
 describe('registerEndpointWorkflowSteps (public)', () => {
-  const createDeps = (
-    automaticTroubleshootingUniversalSkill: boolean
-  ): RegisterEndpointWorkflowStepsDeps => ({
-    experimentalFeatures: {
-      automaticTroubleshootingUniversalSkill,
-    },
-  });
-
-  it('registers no steps when the universal flag is off', () => {
-    const workflowsExtensions = createWorkflowsExtensionsMock();
-
-    registerEndpointWorkflowSteps(workflowsExtensions, createDeps(false));
-
-    expect(workflowsExtensions.registerStepDefinition).not.toHaveBeenCalled();
-  });
-
-  it('registers the shared steps with async loaders when the universal flag is on', async () => {
-    const workflowsExtensions = createWorkflowsExtensionsMock();
-
-    registerEndpointWorkflowSteps(workflowsExtensions, createDeps(true));
-
-    expect(workflowsExtensions.registerStepDefinition).toHaveBeenCalledTimes(2);
-    const [loader1, loader2] = workflowsExtensions.registerStepDefinition.mock.calls.map(
-      ([arg]) => arg as StepLoader
+  it.each([
+    { at: false, pm: false, expected: [] },
+    { at: true, pm: false, expected: [...sharedIds, ...atIds] },
+    { at: false, pm: true, expected: [...sharedIds, ...pmIds] },
+    { at: true, pm: true, expected: [...sharedIds, ...pmIds, ...atIds] },
+  ])('registers consumer groups once with AT=$at PM=$pm', async ({ at, pm, expected }) => {
+    const extensions = workflowsExtensionsMock.createSetup();
+    registerEndpointWorkflowSteps(extensions, {
+      experimentalFeatures: {
+        automaticTroubleshootingUniversalSkill: at,
+        elasticDefendPolicyManagementUniversalSkill: pm,
+      },
+    });
+    const definitions = await Promise.all(
+      extensions.registerStepDefinition.mock.calls.map(([loader]) =>
+        (loader as () => Promise<PublicStepDefinition>)()
+      )
     );
-
-    await expect(loader1()).resolves.toBe(findEndpointArtifactsPublicStepDefinition);
-    await expect(loader2()).resolves.toBe(searchIntegrationKnowledgePublicStepDefinition);
+    const ids = definitions.map(({ id }) => id);
+    expect(ids).toEqual(expected);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });
