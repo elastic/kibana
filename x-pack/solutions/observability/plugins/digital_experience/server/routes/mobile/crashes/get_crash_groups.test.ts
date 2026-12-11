@@ -440,7 +440,7 @@ describe('getCrashGroups', () => {
     ]);
   });
 
-  it("filters the groups by the crash's own release and OS, and the history by neither release", async () => {
+  it("filters the groups by the crash's own release and OS, and the history by the environment alone", async () => {
     const { client, esClient } = createClient();
     answerWith(client, {
       groups: [groupRow('npe')],
@@ -457,10 +457,12 @@ describe('getCrashGroups', () => {
         filters: {
           os: [{ value: 'Android', exclude: false }],
           release: [{ value: '4.2.0', exclude: false }],
+          country: [{ value: 'ES', exclude: false }],
         },
       },
       start: START,
       end: END,
+      environment: 'production',
     });
 
     const [groupsRequest] = requestsOf(client, 'groups');
@@ -475,24 +477,27 @@ describe('getCrashGroups', () => {
         { range: { times: { gte: START, lt: END, format: 'epoch_millis' } } },
       ])
     );
-    // The first crash and the new check look 30 days back on every release, whatever the filter.
+    // The first crash and the new check look 30 days back on the whole application, whatever the
+    // page filters, so a group is never new for a device or country it only now reached.
     expect(historyRequest.query).toContain('WHERE fingerprint IN ("npe")');
     expect(filtersOf(historyRequest)).toEqual(
       expect.arrayContaining([
-        { terms: { 'os.name': ['Android'] } },
+        { term: { 'service.name': 'trailmap-android' } },
         { range: { times: { gte: END - 30 * DAY, lt: END, format: 'epoch_millis' } } },
       ])
     );
-    expect(filtersOf(historyRequest)).not.toContainEqual({ terms: { release: ['4.2.0'] } });
-    // The newest release is the sessions' that started in the lookback, on any release.
+    // The newest release is the sessions' that started in the lookback.
     expect(filtersOf(latestRequest)).toEqual(
       expect.arrayContaining([
         { term: { 'service.name': 'trailmap-android' } },
-        { terms: { 'os.name': ['Android'] } },
         { range: { start_time: { gte: END - 30 * DAY, lt: END, format: 'epoch_millis' } } },
       ])
     );
-    expect(filtersOf(latestRequest)).not.toContainEqual({ terms: { 'app.version': ['4.2.0'] } });
+    for (const request of [historyRequest, latestRequest]) {
+      const filter = JSON.stringify(request.filter);
+      expect(filter).toContain('production');
+      expect(filter).not.toMatch(/Android|4\.2\.0|"ES"/);
+    }
   });
 
   it.each([

@@ -60,7 +60,7 @@ describe('mobileSessionSummaryQuery', () => {
 
   it('rebuilds the sessions from their events since the rebuild start', () => {
     expect(query).toMatch(/^SET unmapped_fields = "NULLIFY";/);
-    expect(query).toContain('FROM traces-*.otel-*, logs-*.otel-* METADATA _index');
+    expect(query).toContain('FROM traces-*.otel-*, logs-*.otel-*\n');
     expect(query).toContain('@timestamp >= ?rebuild_from AND @timestamp < ?changed_to');
     expect(query).toContain('attributes.session.id IN ("a", "A", "b\\"c", "B\\"C")');
     expect(query).toContain(
@@ -116,10 +116,10 @@ describe('mobileSessionSummaryQuery', () => {
     );
     expect(query).toContain('error_kind = TO_STRING(attributes.elastic.error.kind)');
     expect(query).toContain(
-      'is_anr = (_index LIKE "logs-*.otel-*" OR _index LIKE ".ds-logs-*.otel-*") AND error_kind == "anr"'
+      'is_anr = data_stream.type == "logs" AND error_kind == "anr"'
     );
     expect(query).toContain(
-      'is_hang = (_index LIKE "logs-*.otel-*" OR _index LIKE ".ds-logs-*.otel-*") AND error_kind == "hang"'
+      'is_hang = data_stream.type == "logs" AND error_kind == "hang"'
     );
     expect(query).toContain('anr_count = COUNT(*) WHERE is_anr');
     expect(query).toContain('hang_count = COUNT(*) WHERE is_hang');
