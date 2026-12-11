@@ -22,6 +22,7 @@ import type { EsqlExecutionRepository } from './esql_execution_repository';
 import type { EsqlSLODefinition } from './is_esql_slo';
 
 export const ESQL_ROLLUP_CHUNK_BUCKETS = 120;
+export const ESQL_ROLLUP_MAX_CHUNKS_PER_RUN = 5;
 const ESQL_QUERY_TIMEOUT_MS = 30_000;
 
 export interface EsqlRollupWindow {
@@ -178,7 +179,7 @@ export const runEsqlRollup = async ({
   const query = buildEsqlRollupQuery(slo);
 
   let chunkBuckets = ESQL_ROLLUP_CHUNK_BUCKETS;
-  for (let cur = from; cur < persistTo;) {
+  for (let cur = from; cur < persistTo && result.chunks < ESQL_ROLLUP_MAX_CHUNKS_PER_RUN;) {
     const chunkPersistTo = Math.min(cur + chunkBuckets * bucketMs, persistTo);
     const chunkQueryTo = Math.min(chunkPersistTo + holdbackMs, queryTo);
 

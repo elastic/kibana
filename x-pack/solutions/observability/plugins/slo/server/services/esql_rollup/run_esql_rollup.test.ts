@@ -284,6 +284,29 @@ describe('runEsqlRollup', () => {
     ]);
   });
 
+  it('stops after 5 chunks and resumes from the saved checkpoint on the next run', async () => {
+    const deps = createDeps();
+    deps.esClient.esql.query.mockResolvedValue(result([]));
+    const slo = createEsqlSLO();
+
+    const first = await run(deps, slo, '2026-12-10T08:00:00.000Z');
+
+    expect(first).toEqual({
+      chunks: 5,
+      queries: 5,
+      docs: 0,
+      checkpoint: '2026-12-10T18:00:00.000Z',
+    });
+    expect(deps.updateProgress).toHaveBeenLastCalledWith(slo.id, slo.revision, {
+      checkpoint: '2026-12-10T18:00:00.000Z',
+    });
+
+    const second = await run(deps, slo, first.checkpoint);
+
+    expect(second.checkpoint).toBe('2026-12-11T04:00:00.000Z');
+    expect(deps.esClient.esql.query).toHaveBeenCalledTimes(10);
+  });
+
   it('queries one bucket past the persisted range for TS queries', async () => {
     const deps = createDeps();
     deps.esClient.esql.query.mockResolvedValue(result([]));
