@@ -25,7 +25,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
   /**
    * Purpose: Verify control group apply button
    *
-   * Migration: Ingestigate if this can be moved to control group RTL test - otherise migrate to scout
+   * Migration: Migrate to scout
    */
   describe('Dashboard control group apply button', () => {
     const optionsListId = '41827e70-5285-4d44-8375-4c498449b9a7';

@@ -602,6 +602,36 @@ describe('layout manager', () => {
     });
   });
 
+  describe('replacePanel', () => {
+    test('replaces a pinned panel in place', async () => {
+      const layoutManager = initializeLayoutManager(
+        viewModeManagerMock,
+        [panel1],
+        pinnedControls,
+        trackPanelMock
+      );
+
+      const replacePromise = layoutManager.api.replacePanel('control1', {
+        panelType: 'range_slider_control',
+        serializedState: {},
+      });
+      await waitFor(() => {
+        expect(layoutManager.api.layout$.value.pinnedPanels['54321']).toBeDefined();
+      });
+      layoutManager.api.registerChildApi({ uuid: '54321' } as DefaultEmbeddableApi);
+      await replacePromise;
+
+      const { pinnedPanels } = layoutManager.api.layout$.value;
+      expect(pinnedPanels.control1).toBeUndefined();
+      expect(pinnedPanels['54321']).toEqual({
+        ...pick(pinnedControls[0], ['grow', 'width']),
+        type: 'range_slider_control',
+        order: 0,
+      });
+      expect(pinnedPanels.control2.order).toBe(1);
+    });
+  });
+
   describe('groupPanelsInSection', () => {
     const panel2 = { ...panel1, id: 'panelTwo', grid: { w: 1, h: 1, x: 1, y: 0 } };
 

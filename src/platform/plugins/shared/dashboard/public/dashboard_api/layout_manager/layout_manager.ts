@@ -380,7 +380,7 @@ export function initializeLayoutManager(
   };
 
   // Removes grid and pinned panels in a single layout update, so subscribers never see a partial removal
-  const removePanels = (uuids: string[]) => {
+  const removePanels = (uuids: string[], reorder: boolean = true) => {
     const currentLayout = layout$.value;
     const gridPanelIds = uuids.filter((uuid) => Boolean(currentLayout.panels[uuid]));
     const pinnedPanelIds = uuids.filter((uuid) => Boolean(currentLayout.pinnedPanels[uuid]));
@@ -395,12 +395,14 @@ export function initializeLayoutManager(
       ...currentLayout,
       panels: gridPanelIds.length ? omit(currentLayout.panels, gridPanelIds) : currentLayout.panels,
       pinnedPanels: pinnedPanelIds.length
-        ? reorderPinnedPanels(omit(currentLayout.pinnedPanels, pinnedPanelIds))
+        ? reorder
+          ? reorderPinnedPanels(omit(currentLayout.pinnedPanels, pinnedPanelIds))
+          : omit(currentLayout.pinnedPanels, pinnedPanelIds)
         : currentLayout.pinnedPanels,
     });
   };
 
-  const removePanel = (uuid: string) => removePanels([uuid]);
+  const removePanel = (uuid: string, reorder?: boolean) => removePanels([uuid], reorder);
 
   const replacePanel = (idToRemove: string, panelPackage: PanelPackage) =>
     setApplyingChildStateWhile(async () => {
@@ -408,7 +410,8 @@ export function initializeLayoutManager(
       const existingPinnedPanelData = layout$.value.pinnedPanels[idToRemove];
       if (!existingGridData && !existingPinnedPanelData) throw new PanelNotFoundError();
 
-      removePanel(idToRemove);
+      // don't renumber the pinned panels, so the replacement can take the removed panel's `order`
+      removePanel(idToRemove, false);
       if (existingGridData) {
         const newPanel = await addNewPanel<DefaultEmbeddableApi>(
           panelPackage,
@@ -641,8 +644,8 @@ export function initializeLayoutManager(
       getChildApi,
       addNewPanel,
       addIncomingEmbeddables,
-      removePanel,
-      removePanels,
+      removePanel: (panelId: string) => removePanel(panelId),
+      removePanels: (panelIds: string[]) => removePanels(panelIds),
       replacePanel,
       duplicatePanel,
       getDashboardPanelFromId,

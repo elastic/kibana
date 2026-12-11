@@ -243,7 +243,6 @@ describe('createDataControlPanelAction', () => {
     ).resolves.toBe('configured-data-view');
   });
 
-  // The last used data view is module state that cannot be reset, so this test must stay last
   it('starts from the data view last used in the editor, over a published one', async () => {
     const embeddable = createEmbeddable({ published: [getSource('published-data-view', true)] });
     await execute(embeddable);
@@ -252,5 +251,8 @@ describe('createDataControlPanelAction', () => {
     (openDataControlEditor as jest.Mock).mockClear();
 
     await expect(execute(embeddable)).resolves.toBe('last-used-data-view');
+
+    // reset the module state so later tests are not affected
+    setLastUsedDataViewId(undefined);
   });
 });
