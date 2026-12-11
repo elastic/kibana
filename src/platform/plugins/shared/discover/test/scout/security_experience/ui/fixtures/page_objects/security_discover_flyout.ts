@@ -229,6 +229,14 @@ export class SecurityDiscoverFlyout {
     await tab.click();
   }
 
+  /** The flyout link of `field`'s value in the highlighted fields table (e.g. `host.name`). */
+  highlightedFieldFlyoutLink(field: string): Locator {
+    return this.highlightedFieldsTable
+      .locator('tr')
+      .filter({ hasText: field })
+      .locator('[data-test-subj="securitySolutionFlyoutOpenFlyoutLink"]');
+  }
+
   /**
    * Hover the cell-actions-enabled value for `field` in the highlighted fields table, opening the
    * Discover cell-actions popover. The popover closes shortly after the cursor leaves and after a

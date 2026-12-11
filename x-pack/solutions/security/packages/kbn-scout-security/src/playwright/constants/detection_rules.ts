@@ -33,6 +33,8 @@ export interface CustomQueryRule {
   /** Rule run interval. Omitted values use the detection engine default. */
   interval?: string;
   investigation_fields?: { field_names: string[] };
+  /** Investigation guide, in markdown. */
+  note?: string;
   response_actions?: CustomQueryRuleResponseAction[];
   threat?: Array<{
     framework: string;
