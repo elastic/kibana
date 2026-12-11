@@ -19,6 +19,7 @@ import {
   ALERTING_V2_RULES_LOCATOR,
 } from '@kbn/alerting-v2-constants';
 import type { UiActionsSetup, UiActionsStart } from '@kbn/ui-actions-plugin/public';
+import type { ChartsPluginSetup } from '@kbn/charts-plugin/public';
 import { ANNOTATION_CLICK_TRIGGER } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import type { DashboardStart } from '@kbn/dashboard-plugin/public';
 import type { CPSPluginStart } from '@kbn/cps/public';
@@ -36,8 +37,9 @@ import {
 } from './lib/alert_episode_annotations/annotation_click_action';
 import { openEpisodeDetailsFlyout } from './lib/alert_episode_annotations/episode_details_flyout';
 import { createAlertEpisodesGroupExtension } from './lib/alert_episode_annotations/annotation_group_extension';
-import { fetchEpisodeInvestigations } from './lib/alert_episode_annotations/fetch_episode_investigations';
-import { fetchRulesByIds } from '@kbn/alerting-v2-episodes-ui/apis/fetch_rules_by_ids';
+import { createEpisodeLookups } from './lib/alert_episode_annotations/episode_lookups';
+import type { EpisodeLookups } from './lib/alert_episode_annotations/episode_summary';
+import { createAlertEpisodesAnnotationTooltip } from './lib/alert_episode_annotations/annotation_tooltip_renderer';
 import { registerTriggerDefinitions } from './lib/workflow_extensions/register_trigger_definitions';
 import { registerCreateAlertEventStep } from './lib/workflow_extensions/register_create_alert_event_step';
 import { registerCreateSignalEventStep } from './lib/workflow_extensions/register_create_signal_event_step';
@@ -65,7 +67,8 @@ const getEpisodesQueryString = (episodeIds: readonly string[]): string =>
  */
 const createEpisodesClickHandler = (
   share: SharePluginSetup,
-  getStartServices: StartServicesAccessor
+  getStartServices: StartServicesAccessor,
+  lookups: EpisodeLookups
 ): ((click: EpisodeClick) => void) => {
   trackPointer();
   const host = OBSERVABILITY_ALERTING_HOST.alerts;
@@ -78,24 +81,6 @@ const createEpisodesClickHandler = (
     ruleId,
     page: 'details',
   });
-  // Rule names by ID, kept across clicks: a rename shows after a page reload
-  const ruleNameCache = new Map<string, string>();
-  const getRuleNames = async (
-    http: CoreStart['http'],
-    ruleIds: string[]
-  ): Promise<Record<string, string>> => {
-    const missing = ruleIds.filter((id) => !ruleNameCache.has(id));
-    if (missing.length > 0) {
-      const rules = await fetchRulesByIds({ http, ids: missing });
-      rules.forEach(({ id, metadata }) => ruleNameCache.set(id, metadata.name));
-    }
-    return Object.fromEntries(
-      ruleIds.flatMap((id) => {
-        const name = ruleNameCache.get(id);
-        return name ? [[id, name]] : [];
-      })
-    );
-  };
   const flyoutLinks = {
     getEpisodeDetailsHref: (episodeId: string) =>
       getEpisodesLocator()?.getRedirectUrl({ host, episodeId }) ?? '',
@@ -114,8 +99,7 @@ const createEpisodesClickHandler = (
             timeRange: click.timeRange,
             filters: { queryString: getEpisodesQueryString(click.episodeIds) },
           }),
-        getRuleNames: (ruleIds) => getRuleNames(coreStart.http, ruleIds),
-        getInvestigations: (episodeIds) => fetchEpisodeInvestigations(coreStart.http, episodeIds),
+        ...lookups,
       })
     );
   };
@@ -237,11 +221,15 @@ export const registerOnSetup =
     analytics: AnalyticsServiceSetup,
     share: SharePluginSetup,
     lens: LensPublicSetup,
-    uiActions: UiActionsSetup
+    uiActions: UiActionsSetup,
+    charts: ChartsPluginSetup
   ) =>
   (): void => {
+    const lookups = createEpisodeLookups(async () => (await getStartServices())[0].http);
     // A click on the library group's annotations opens the episodes popover
-    const onEpisodesClick = createEpisodesClickHandler(share, getStartServices);
+    const onEpisodesClick = createEpisodesClickHandler(share, getStartServices, lookups);
+    // Their hover shows a short summary of the same episodes
+    charts.annotationTooltips.register(createAlertEpisodesAnnotationTooltip());
     // Rule tag controls on chart layers of the alert episodes library group
     lens.registerAnnotationGroupExtension(
       createAlertEpisodesGroupExtension({

@@ -14,6 +14,7 @@ import { palette, systemPalette } from '../common';
 import { ThemeService } from './services';
 import { PaletteService } from './services/palettes/service';
 import { ActiveCursor } from './services/active_cursor';
+import { AnnotationTooltipRegistry } from './services/annotation_tooltips';
 
 interface SetupDependencies {
   expressions: ExpressionsSetup;
@@ -23,11 +24,15 @@ interface SetupDependencies {
 export interface ChartsPluginSetup {
   theme: Omit<ThemeService, 'init'>;
   palettes: ReturnType<PaletteService['setup']>;
+  /** Lets plugins draw the hover of their annotations on XY charts. @experimental */
+  annotationTooltips: Pick<AnnotationTooltipRegistry, 'register'>;
 }
 
 /** @public */
-export type ChartsPluginStart = ChartsPluginSetup & {
+export type ChartsPluginStart = Omit<ChartsPluginSetup, 'annotationTooltips'> & {
   activeCursor: ActiveCursor;
+  /** Renders an annotation hover with the registered renderers. @experimental */
+  annotationTooltips: Pick<AnnotationTooltipRegistry, 'render'>;
 };
 
 /** @public */
@@ -35,6 +40,7 @@ export class ChartsPlugin implements Plugin<ChartsPluginSetup, ChartsPluginStart
   private readonly themeService = new ThemeService();
   private readonly paletteService = new PaletteService();
   private readonly activeCursor = new ActiveCursor();
+  private readonly annotationTooltips = new AnnotationTooltipRegistry();
 
   private palettes: undefined | ReturnType<PaletteService['setup']>;
 
@@ -48,6 +54,7 @@ export class ChartsPlugin implements Plugin<ChartsPluginSetup, ChartsPluginStart
     return {
       theme: this.themeService,
       palettes: this.palettes,
+      annotationTooltips: { register: this.annotationTooltips.register },
     };
   }
 
@@ -56,6 +63,7 @@ export class ChartsPlugin implements Plugin<ChartsPluginSetup, ChartsPluginStart
       theme: this.themeService,
       palettes: this.palettes!,
       activeCursor: this.activeCursor,
+      annotationTooltips: { render: this.annotationTooltips.render },
     };
   }
 }

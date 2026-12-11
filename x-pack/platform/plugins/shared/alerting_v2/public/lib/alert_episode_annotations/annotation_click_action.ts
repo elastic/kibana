@@ -109,6 +109,17 @@ const toEpisodeClick = (annotations: AnnotationClickDatum[]): EpisodeClick | und
 export const getEpisodeClick = (annotations: AnnotationClickDatum[]): EpisodeClick | undefined =>
   toEpisodeClick(annotations.filter(isEpisodeAnnotation));
 
+/**
+ * The group's annotation IDs start with its own ID. A hover has no group ID (Lens adds it to a
+ * click from the panel's saved state), so it is matched by annotation ID.
+ */
+const isEpisodeAnnotationId = ({ id }: AnnotationClickDatum): boolean =>
+  id.startsWith(ALERT_EPISODES_GROUP_ID_PREFIX);
+
+/** Reads the annotations under the pointer as a click on them would, for the chart's hover. */
+export const getEpisodeHover = (annotations: AnnotationClickDatum[]): EpisodeClick | undefined =>
+  toEpisodeClick(annotations.filter(isEpisodeAnnotationId));
+
 /** Hands the clicked episodes to `onEpisodesClick`, which decides what to show. */
 export const createAlertEpisodesAnnotationClickAction = (
   onEpisodesClick: (click: EpisodeClick) => void

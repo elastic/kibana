@@ -15,10 +15,16 @@ import type {
   MultiValueClickContext,
 } from '@kbn/embeddable-plugin/public';
 import { ChartsPlugin } from './plugin';
+import type { AnnotationClickDatum } from './annotation_click_datum';
 
 export const plugin = () => new ChartsPlugin();
 
 export type { ChartsPluginSetup, ChartsPluginStart } from './plugin';
+export type { AnnotationClickDatum } from './annotation_click_datum';
+export type {
+  AnnotationTooltipRenderer,
+  RenderAnnotationTooltip,
+} from './services/annotation_tooltips';
 
 export {
   createColorPalette,
@@ -53,26 +59,6 @@ export interface BrushTriggerEvent {
 export interface MultiClickTriggerEvent {
   name: 'multiFilter';
   data: MultiValueClickContext['data'];
-}
-
-export interface AnnotationClickDatum {
-  id: string;
-  type: 'point' | 'range';
-  time: string;
-  endTime?: string;
-  label?: string;
-  isGrouped?: boolean;
-  /** Icon and colour the chart draws the annotation with. */
-  icon?: string;
-  color?: string;
-  /** ID of the Lens layer the annotation belongs to. */
-  layerId?: string;
-  /** ID of the library annotation group backing that layer, when there is one. */
-  groupId?: string;
-  /** Query-driven extra fields (keys are the source field names, without a `field:` prefix). */
-  extras?: Record<string, unknown>;
-  /** Rows of the same bucket the query left out, as the chart's hover counts them. */
-  skippedCount?: number;
 }
 
 export interface AnnotationClickTriggerEvent {

@@ -54,6 +54,8 @@ export const EPISODE_DURATION_COLUMN = 'duration' as const;
 export const EPISODE_EXTRA_COLUMNS = [
   EPISODE_ID_COLUMN,
   EPISODE_STATE_COLUMN,
+  // The end marker's row has only its own time, the end, so it lists the start too
+  EPISODE_START_COLUMN,
   EPISODE_RECOVERED_COLUMN,
   EPISODE_DURATION_COLUMN,
   EPISODE_REASON_COLUMN,
@@ -69,6 +71,7 @@ export const EPISODE_TOOLTIP_COLUMNS = [...EPISODE_EXTRA_COLUMNS, RULE_ID_COLUMN
 export const EPISODE_DISPLAY_COLUMNS: Readonly<Record<string, string>> = {
   [EPISODE_ID_COLUMN]: 'Alert ID',
   [EPISODE_STATE_COLUMN]: 'Status',
+  [EPISODE_START_COLUMN]: 'Started at',
   [EPISODE_RECOVERED_COLUMN]: 'Ended at',
   [EPISODE_DURATION_COLUMN]: 'Duration',
   [EPISODE_REASON_COLUMN]: 'Reason',
