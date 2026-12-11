@@ -34,13 +34,20 @@ import type { PersistedScoreLike } from '../src/longmemeval/run_checks';
  * Spike: each LongMemEval-S history is saved as session events whose `event_at` is the session date
  * and whose text has no date, then dreamed with the run's model and asked its question. The
  * knowledge it writes should carry dates in the history's years, which the model can only know from
- * `occurred_at`. Questions run one after another, each on its own AI index.
+ * `occurred_at`. Questions run at once, each in a space of its own.
  */
 const RUN_ID = Date.now().toString(36);
 const QUESTION_IDS = resolveSelectedIds(DREAMING_EVENTS_QUESTION_IDS);
-/** Per attempt, so a question that is run again still fits. */
-const MINUTES_PER_QUESTION = 8;
-const TEST_TIMEOUT_MS = (QUESTION_IDS.length * MINUTES_PER_QUESTION * MAX_ATTEMPTS + 10) * 60_000;
+/**
+ * Questions run at once inside this one job, each in a space of its own, so a whole run is one
+ * execution and needs no shards. `EVAL_CONCURRENCY` sets it for a run.
+ */
+const DEFAULT_CONCURRENCY = 5;
+const CONCURRENCY = Number.parseInt(process.env.EVAL_CONCURRENCY ?? '', 10) || DEFAULT_CONCURRENCY;
+/** Per attempt, with room for questions slowing each other down. */
+const MINUTES_PER_QUESTION = 12;
+const WAVES = Math.ceil(QUESTION_IDS.length / CONCURRENCY);
+const TEST_TIMEOUT_MS = (WAVES * MINUTES_PER_QUESTION * MAX_ATTEMPTS + 10) * 60_000;
 const GLOBAL_SETTINGS_PATH = '/internal/kibana/global_settings';
 const SCORE_READ_BACK_ATTEMPTS = 12;
 const SCORE_READ_BACK_INTERVAL_MS = 5_000;
@@ -124,8 +131,7 @@ evaluate.describe(
               runId: RUN_ID,
               log,
             }),
-            // Questions run one after another, so a rate limit or a slow dreaming run hits one.
-            concurrency: 1,
+            concurrency: CONCURRENCY,
             metadata: {
               suiteVersion: DREAMING_EVENTS_SUITE_VERSION,
               questionCount: QUESTION_IDS.length,

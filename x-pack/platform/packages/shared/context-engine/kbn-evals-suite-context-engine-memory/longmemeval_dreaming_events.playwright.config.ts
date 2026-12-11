@@ -11,7 +11,7 @@ import { defineConfig } from '@playwright/test';
 
 /**
  * Ten LongMemEval-S histories, each saved as session events, dreamed with a real model and
- * asked its question. Questions run one after another, so one worker, one repetition and no retries.
+ * asked its question. The questions run at once inside one test, so one worker, one repetition and no retries.
  */
 const baseConfig = createPlaywrightEvalsConfig({
   testDir: Path.resolve(__dirname, './evals_dreaming_events'),
