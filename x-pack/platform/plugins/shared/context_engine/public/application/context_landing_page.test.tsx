@@ -399,6 +399,35 @@ describe('ContextLandingPage', () => {
     });
   });
 
+  describe('the list limit', () => {
+    const renderWithTotal = async (count: number, total: number) => {
+      const core = createCore();
+      core.http.get.mockResolvedValue({
+        ai_indices: Array.from({ length: count }, (_, index) =>
+          buildAiIndex({ id: `ai-index-${index}` })
+        ),
+        total,
+      });
+
+      renderWithProviders(core);
+      await screen.findAllByTestId('contextAiIndexCard');
+    };
+
+    it('says how many AI indexes exist and how many are shown when the list is cut short', async () => {
+      await renderWithTotal(2, 303);
+
+      const callout = screen.getByTestId('contextAiIndexListLimitCallout');
+      expect(callout).toHaveTextContent('Showing 2 of 303 AI Indexes');
+      expect(callout).toHaveTextContent('Search and filters match the 2 shown here.');
+    });
+
+    it('says nothing when the list holds every AI index of the space', async () => {
+      await renderWithTotal(2, 2);
+
+      expect(screen.queryByTestId('contextAiIndexListLimitCallout')).not.toBeInTheDocument();
+    });
+  });
+
   describe('pagination', () => {
     const renderPagedAiIndexes = async (count: number) => {
       const core = createCore();

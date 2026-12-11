@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { AiIndexNotFoundError } from '../ai_indices/errors';
 import {
   getSpendPeriod,
   type AiIndexSpend,
@@ -46,14 +45,54 @@ const addUsage = (spend: SpendTotals, record: UsageRecord, prices: PriceSnapshot
   }
 };
 
-interface SpaceSpend {
-  period: SpendPeriod;
-  pricing: PricingInfo;
-  targets: AiIndexSpendTarget[];
+interface SpendAggregate {
   space: SpendTotals;
   byAiIndex: Map<string, SpendTotals>;
   byAiIndexWorkflow: Map<string, Map<string, SpendTotals>>;
 }
+
+interface SpaceSpend extends SpendAggregate {
+  period: SpendPeriod;
+  pricing: PricingInfo;
+  prices: PriceSnapshot | undefined;
+  targets: AiIndexSpendTarget[];
+}
+
+const aggregateUsage = (
+  usage: UsageRecord[],
+  targets: AiIndexSpendTarget[],
+  prices: PriceSnapshot | undefined
+): SpendAggregate => {
+  const space = emptySpend();
+  const byAiIndex = new Map<string, SpendTotals>();
+  const byAiIndexWorkflow = new Map<string, Map<string, SpendTotals>>();
+  const countsAs = new Map<string, string>(
+    targets.flatMap(({ id, automations }) =>
+      automations.flatMap(({ workflowId, countsAs: parent }) =>
+        parent === undefined ? [] : [[`${id}|${workflowId}`, parent] as const]
+      )
+    )
+  );
+  for (const { workflowId: ownWorkflowId, ...rest } of usage) {
+    const record = {
+      ...rest,
+      workflowId: countsAs.get(`${rest.aiIndexId}|${ownWorkflowId}`) ?? ownWorkflowId,
+    };
+    if (record.countsTowardSpace !== false) {
+      addUsage(space, record, prices);
+    }
+    const indexSpend = byAiIndex.get(record.aiIndexId) ?? emptySpend();
+    addUsage(indexSpend, record, prices);
+    byAiIndex.set(record.aiIndexId, indexSpend);
+
+    const workflows = byAiIndexWorkflow.get(record.aiIndexId) ?? new Map<string, SpendTotals>();
+    const workflowSpend = workflows.get(record.workflowId) ?? emptySpend();
+    addUsage(workflowSpend, record, prices);
+    workflows.set(record.workflowId, workflowSpend);
+    byAiIndexWorkflow.set(record.aiIndexId, workflows);
+  }
+  return { space, byAiIndex, byAiIndexWorkflow };
+};
 
 const toWorkflowSpends = (
   target: AiIndexSpendTarget,
@@ -92,7 +131,7 @@ export class SpendService implements SpendServiceApi {
 
   constructor(
     private readonly deps: {
-      aiIndexService: Pick<AiIndexService, 'listSpendTargets'>;
+      aiIndexService: Pick<AiIndexService, 'listSpendTargets' | 'getSpendTarget'>;
       priceCatalog: PriceCatalog;
       sources: readonly SpendSource[];
       getNow?: () => Date;
@@ -115,17 +154,31 @@ export class SpendService implements SpendServiceApi {
 
   async getAiIndexSpend(spaceId: string, aiIndexId: string): Promise<AiIndexSpend> {
     const spend = await this.loadSpaceSpend(spaceId);
-    const target = spend.targets.find(({ id }) => id === aiIndexId);
-    if (!target) {
-      throw new AiIndexNotFoundError(aiIndexId);
-    }
+    const covered = spend.targets.find(({ id }) => id === aiIndexId);
+    const { target, byAiIndex, byAiIndexWorkflow } = covered
+      ? { target: covered, ...spend }
+      : await this.loadAiIndexSpend(spaceId, aiIndexId, spend);
     return {
       ai_index_id: aiIndexId,
       period: spend.period,
       pricing: spend.pricing,
-      ai_index: spend.byAiIndex.get(aiIndexId) ?? emptySpend(),
-      workflows: toWorkflowSpends(target, spend.byAiIndexWorkflow.get(aiIndexId)),
+      ai_index: byAiIndex.get(aiIndexId) ?? emptySpend(),
+      workflows: toWorkflowSpends(target, byAiIndexWorkflow.get(aiIndexId)),
     };
+  }
+
+  /**
+   * An AI index the space-wide read did not reach is resolved and attributed on its own.
+   * Throws `AiIndexNotFoundError` when the space holds no such entry.
+   */
+  private async loadAiIndexSpend(
+    spaceId: string,
+    aiIndexId: string,
+    spend: SpaceSpend
+  ): Promise<SpendAggregate & { target: AiIndexSpendTarget }> {
+    const target = await this.deps.aiIndexService.getSpendTarget(aiIndexId, spaceId);
+    const usage = await this.loadUsage(spaceId, spend.period, [target]);
+    return { target, ...aggregateUsage(usage, [target], spend.prices) };
   }
 
   private async loadSpaceSpend(spaceId: string): Promise<SpaceSpend> {
@@ -137,44 +190,14 @@ export class SpendService implements SpendServiceApi {
       this.deps.priceCatalog.getPrices(),
     ]);
 
-    const space = emptySpend();
-    const byAiIndex = new Map<string, SpendTotals>();
-    const byAiIndexWorkflow = new Map<string, Map<string, SpendTotals>>();
-    const countsAs = new Map<string, string>(
-      targets.flatMap(({ id, automations }) =>
-        automations.flatMap(({ workflowId, countsAs: parent }) =>
-          parent === undefined ? [] : [[`${id}|${workflowId}`, parent] as const]
-        )
-      )
-    );
-    for (const { workflowId: ownWorkflowId, ...rest } of usage) {
-      const record = {
-        ...rest,
-        workflowId: countsAs.get(`${rest.aiIndexId}|${ownWorkflowId}`) ?? ownWorkflowId,
-      };
-      if (record.countsTowardSpace !== false) {
-        addUsage(space, record, prices);
-      }
-      const indexSpend = byAiIndex.get(record.aiIndexId) ?? emptySpend();
-      addUsage(indexSpend, record, prices);
-      byAiIndex.set(record.aiIndexId, indexSpend);
-
-      const workflows = byAiIndexWorkflow.get(record.aiIndexId) ?? new Map<string, SpendTotals>();
-      const workflowSpend = workflows.get(record.workflowId) ?? emptySpend();
-      addUsage(workflowSpend, record, prices);
-      workflows.set(record.workflowId, workflowSpend);
-      byAiIndexWorkflow.set(record.aiIndexId, workflows);
-    }
-
     return {
       period,
       pricing: prices
         ? { source: 'elastic_price_catalog', fetched_at: prices.fetchedAt, stale: prices.stale }
         : { source: 'unavailable' },
+      prices,
       targets,
-      space,
-      byAiIndex,
-      byAiIndexWorkflow,
+      ...aggregateUsage(usage, targets, prices),
     };
   }
 

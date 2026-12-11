@@ -190,6 +190,26 @@ describe('deleteBackingStoreResource', () => {
     expect(warn).toHaveBeenCalled();
   });
 
+  it('withholds the backing-store delete when the search for other users filled its window', async () => {
+    registrySearch.mockResolvedValue({
+      hits: {
+        hits: Array.from({ length: MAX_AI_INDICES }, (_unused, index) => ({
+          _id: `other-${index}`,
+          _source: { id: `other-${index}` },
+        })),
+      },
+    });
+
+    await expect(
+      deleteBackingStore({ type: 'data_stream', value: 'ai-index-ds-customer_support' })
+    ).resolves.toBe(
+      `Did not delete the backing store 'ai-index-ds-customer_support': it is still used by at least ${MAX_AI_INDICES} other AI indices, which is as many as this search reads`
+    );
+    expect(deleteDataStream).not.toHaveBeenCalled();
+    expect(deleteIndex).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalled();
+  });
+
   it('falls back to _id for pre-upgrade documents that have no id field', async () => {
     registrySearch.mockResolvedValue({
       hits: {

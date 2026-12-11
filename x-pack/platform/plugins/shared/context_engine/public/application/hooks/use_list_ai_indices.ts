@@ -24,6 +24,9 @@ export interface ListAiIndicesResult {
   findItems: TableListViewFindItemsFn;
   hasCustomAiIndices: boolean;
   isLoading: boolean;
+  /** How many AI Indexes the list returned, out of how many the space registers. */
+  shown: number;
+  total: number;
 }
 
 export const useListAiIndices = (): ListAiIndicesResult => {
@@ -43,9 +46,13 @@ export const useListAiIndices = (): ListAiIndicesResult => {
     [http]
   );
 
+  const aiIndices = data?.ai_indices ?? [];
+
   return {
     findItems,
-    hasCustomAiIndices: (data?.ai_indices ?? []).some((aiIndex) => !aiIndex.managed),
+    hasCustomAiIndices: aiIndices.some((aiIndex) => !aiIndex.managed),
     isLoading,
+    shown: aiIndices.length,
+    total: data?.total ?? aiIndices.length,
   };
 };
