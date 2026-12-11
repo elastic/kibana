@@ -35,6 +35,7 @@ import {
   gapConsequencePhrase,
   retiredPhrase,
   unlinkedConsequencePhrase,
+  isHuntUnfinished,
 } from './dedupe_coverage_gaps';
 import { deriveCleanCoverageSubjects } from './derive_clean_coverage_subjects';
 import { deriveCoverageSubjects } from './derive_coverage_subjects';
@@ -133,7 +134,8 @@ const namedGapLists = (gaps?: DedupedCoverageGaps): string =>
 /**
  * The closing line for a run that cleared no hit. A retired run never says "nothing matched":
  * part of the report was not searched, so the claim would be false. With no gap list (a Worker that
- * does not forward one) it drops the count rather than falling back to the clean wording.
+ * does not forward one) it drops the count rather than falling back to the clean wording. A hunt
+ * that did not finish recorded no result, so it claims nothing about hits at all.
  */
 const buildNoHitClosureSummary = ({
   reportId,
@@ -147,8 +149,11 @@ const buildNoHitClosureSummary = ({
   /** The gaps of a retired run; this closure summary is the Investigation's own, so it names them. */
   unsearched?: DedupedCoverageGaps;
 }): string => {
-  const found = `Hunt for report ${reportId} found no confirmed hits`;
   const gaps = unsearched && unsearched.gaps.length > 0 ? unsearched : undefined;
+  const unfinished = isHuntUnfinished(gaps);
+  const found = unfinished
+    ? `Hunt for report ${reportId} did not finish, so it is unknown whether the environment has a hit`
+    : `Hunt for report ${reportId} found no confirmed hits`;
   // The run recorded that no search ran at all, whatever else it also could not search.
   const nothingSearched = gaps?.gaps.some(({ reason }) => reason === 'nothing_searched') ?? false;
   if (dismissHold !== 'none') {
@@ -157,18 +162,25 @@ const buildNoHitClosureSummary = ({
       dismissHold === 'open_proposal'
         ? 'it still has a pending or executing Proposal from an earlier run.'
         : 'could not verify whether it has an open Proposal.';
-    const unsearchedClause = nothingSearched
-      ? ', but no search ran'
-      : retired
-        ? `, but ${[
-            ...(gaps && onlyUnlinkedGaps(gaps) ? [] : ['part of the report could not be searched']),
-            ...(unlinkedPhrase ? [unlinkedPhrase] : []),
-          ].join(' and ')}`
-        : '';
+    const unsearchedClause = unfinished
+      ? ''
+      : nothingSearched
+        ? ', but no search ran'
+        : retired
+          ? `, but ${[
+              ...(gaps && onlyUnlinkedGaps(gaps)
+                ? []
+                : ['part of the report could not be searched']),
+              ...(unlinkedPhrase ? [unlinkedPhrase] : []),
+            ].join(' and ')}`
+          : '';
     return `${found}${unsearchedClause}. Leaving the Investigation open: ${held}`;
   }
   if (!retired) {
     return `${found}. Closing: nothing in this environment matched the report at the confirming-index bar.`;
+  }
+  if (unfinished) {
+    return `${found}. Closing: the report is retired without a finished hunt.`;
   }
   if (nothingSearched) {
     return 'Hunt Watch searched nothing for this report. This is not a statement that the environment is clean.';
@@ -262,6 +274,29 @@ export const runPackageReport = async ({
     //    again, so closing here would have that sweep write its findings -- a real hit included --
     //    into an Investigation this run had already closed.
     const retired = huntStatus === 'retired_incomplete';
+    // A hunt that did not finish attaches nothing, so a hit here is one an earlier run recorded,
+    // which the report kept, whether or not this attempt retired it. That run's coverage KI,
+    // Proposals and open Investigation stand: overwriting the KI or closing as unknown would
+    // downgrade the hit.
+    if (
+      hasConfirmedHit &&
+      coordinator.coverageGaps?.some(({ reason }) => reason === 'hunt_unfinished')
+    ) {
+      return {
+        status: 'packaged',
+        coverage: { written: [], skipped: [] },
+        proposals: [],
+        converged: [],
+        alreadyOpenCount: 0,
+        proposalBullets: [],
+        omittedProposalCount: 0,
+        dismiss: false,
+        dismissHold: 'none',
+        closureSummary: `Hunt for report ${reportId} did not finish, and the report keeps the confirmed hit an earlier run recorded, so this run changed nothing on the Investigation.`,
+        expectedProposalCount: 0,
+        mintSuppression: 'none',
+      };
+    }
     if (!hasConfirmedHit && (huntStatus === 'success' || retired)) {
       // No SSE exists here, so the coordinator result the hunt child passed along is the only
       // source for the executed Tier 2 queries and the dataset hint. The report supplies the

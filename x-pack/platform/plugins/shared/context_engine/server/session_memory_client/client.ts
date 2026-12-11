@@ -12,15 +12,17 @@ import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
-import type { SecurityPluginStart } from '@kbn/security-plugin/server';
+import type { CheckPrivilegesResponse, SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type {
   ForgetSessionMemoryResult,
   RememberSessionMemoryResponse,
 } from '@kbn/context-engine-common';
+import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import type { SaveSessionEventsResponse } from '../../common/http_api/session_events';
 import { MAX_SESSION_MEMORY_LIST_SIZE } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
+import { takesMemories } from '../../common/memory';
 import { AiIndexWriteForbiddenError } from '../ai_indices/errors';
 import type { AiIndexService } from '../ai_indices/service';
 import {
@@ -85,6 +87,9 @@ export interface ListSessionMemoriesInput {
   sessionId?: string;
 }
 
+/** The fields of an AI index that decide whether a caller can write memories to it. */
+export type MemoryWriteCandidate = Pick<AiIndexItem, 'id' | 'dreaming' | 'dest'>;
+
 export interface ForgetSessionMemoriesInput {
   /** The user the memories belong to. Defaults to the caller; another user needs `contextEngine:manage_memory`. */
   userId?: string;
@@ -92,9 +97,10 @@ export interface ForgetSessionMemoriesInput {
 }
 
 /**
- * Reads and writes session events and memories on behalf of one request. Every method checks that
- * Context Engine (and, except for `forget`, memory) is on. Every write method also checks that the
- * caller may write for the target user and to each AI index, and audits the outcome.
+ * Reads and writes session events and memories on behalf of one request. Every method but
+ * `getMemoryWritableAiIndexIds` checks that Context Engine (and, except for `forget`, memory) is
+ * on. Every write method also checks that the caller may write for the target user and to each AI
+ * index, and audits the outcome.
  */
 export interface SessionMemoryClient {
   /** Saves the events of a session and returns one result per event, in input order. */
@@ -118,6 +124,14 @@ export interface SessionMemoryClient {
    * Writes one `memory_list` audit event.
    */
   listMemories(input?: ListSessionMemoriesInput): Promise<SessionMemory[]>;
+  /**
+   * The ids of the AI indices the caller can write memories to: the AI index takes memories, and
+   * the caller has the Context Engine write privilege and can write its backing index, as `saveEvents`
+   * and `remember` check. One privilege check covers them all. Checks no setting and audits nothing.
+   */
+  getMemoryWritableAiIndexIds(
+    aiIndices: readonly MemoryWriteCandidate[]
+  ): Promise<ReadonlySet<string>>;
 }
 
 export interface SessionMemoryClientDeps {
@@ -130,12 +144,28 @@ export interface SessionMemoryClientDeps {
   backgroundWrites: BackgroundWriteTracker;
   analyticsService: Pick<
     ContextEngineAnalyticsService,
-    'reportRemember' | 'reportSaveEvent' | 'reportForget'
+    'reportRemember' | 'reportSaveEvent' | 'reportForget' | 'reportListMemories'
   >;
   logger: Logger;
 }
 
 const unique = <T>(values: readonly T[]): T[] => [...new Set(values)];
+
+type Privileges = CheckPrivilegesResponse['privileges'];
+
+/** Asks for the `write` privilege on each backing index. */
+const backingIndexWritePrivileges = (dests: readonly string[]) => ({
+  cluster: [],
+  index: Object.fromEntries(unique(dests).map((dest) => [dest, ['write']])),
+});
+
+const isKibanaPrivilegeAuthorized = ({ kibana }: Privileges, action: string): boolean =>
+  kibana.some(({ privilege, authorized }) => privilege === action && authorized);
+
+const canWriteBackingIndex = ({ elasticsearch }: Privileges, dest: string): boolean =>
+  elasticsearch.index[dest]?.some(
+    ({ privilege, authorized }) => privilege === 'write' && authorized
+  ) ?? false;
 
 const toError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
@@ -216,12 +246,13 @@ export const createSessionMemoryClient = (
   /** Returns the user to write for: `requestedUserId`, else the caller. */
   const resolveTargetUser = async (requestedUserId: string | undefined): Promise<string> => {
     const { privileges } = await checkPrivileges({ kibana: [writeAction, manageMemoryAction] });
-    const hasPrivilege = (action: string) =>
-      privileges.kibana.some(({ privilege, authorized }) => privilege === action && authorized);
-    if (!hasPrivilege(writeAction)) {
+    if (!isKibanaPrivilegeAuthorized(privileges, writeAction)) {
       throw new MemoryForbiddenError(WRITE_REQUIRED_MESSAGE);
     }
-    if (requestedUserId !== undefined && hasPrivilege(manageMemoryAction)) {
+    if (
+      requestedUserId !== undefined &&
+      isKibanaPrivilegeAuthorized(privileges, manageMemoryAction)
+    ) {
       return requestedUserId;
     }
     const callerUserId = await resolveCallerMemoryId({
@@ -265,38 +296,18 @@ export const createSessionMemoryClient = (
 
   /**
    * Throws `AiIndexNotFoundError` for an AI index missing from the space, and
-   * `AiIndexWriteForbiddenError` when the caller cannot write an AI index's backing index, or, with
-   * `rejectManaged`, when an AI index is managed. Run it
+   * `AiIndexWriteForbiddenError` when the caller cannot write an AI index's backing index. Run it
    * only for an authorized caller: looking up a managed AI index can create it.
    */
-  const assertAiIndicesWritable = async (
-    aiIndexIds: readonly string[],
-    { rejectManaged = false }: { rejectManaged?: boolean } = {}
-  ): Promise<void> => {
+  const assertAiIndicesWritable = async (aiIndexIds: readonly string[]): Promise<void> => {
     if (aiIndexIds.length === 0) {
       return;
     }
     const aiIndices = await Promise.all(aiIndexIds.map((id) => aiIndexService.get(id, space)));
-    const managed = rejectManaged ? aiIndices.find((aiIndex) => aiIndex.managed) : undefined;
-    if (managed) {
-      throw new AiIndexWriteForbiddenError(
-        managed.id,
-        'It is managed, and managed AI indices do not take memories.'
-      );
-    }
-    const dests = unique(aiIndices.map(({ dest }) => dest.value));
     const { privileges } = await checkPrivileges({
-      elasticsearch: {
-        cluster: [],
-        index: Object.fromEntries(dests.map((dest) => [dest, ['write']])),
-      },
+      elasticsearch: backingIndexWritePrivileges(aiIndices.map(({ dest }) => dest.value)),
     });
-    const notWritable = aiIndices.find(
-      ({ dest }) =>
-        !privileges.elasticsearch.index[dest.value]?.some(
-          ({ privilege, authorized }) => privilege === 'write' && authorized
-        )
-    );
+    const notWritable = aiIndices.find(({ dest }) => !canWriteBackingIndex(privileges, dest.value));
     if (notWritable) {
       throw new AiIndexWriteForbiddenError(notWritable.id);
     }
@@ -374,7 +385,7 @@ export const createSessionMemoryClient = (
       let scope: SessionMemoryScope;
       try {
         targetUserId = await resolveTargetUser(requestedUserId);
-        await assertAiIndicesWritable(uniqueAiIndexIds, { rejectManaged: true });
+        await assertAiIndicesWritable(uniqueAiIndexIds);
         scope = { space, userId: targetUserId };
         if (id !== undefined && !(await sessionMemory.get(scope, id))) {
           throw new SessionMemoryNotFoundError(id);
@@ -474,8 +485,10 @@ export const createSessionMemoryClient = (
     },
 
     async listMemories({ userId: requestedUserId, sessionId } = {}) {
+      const startedAt = Date.now();
       await assertEnabled({ memory: true });
       let targetUserId = requestedUserId;
+      const sessionScoped = sessionId !== undefined;
       try {
         targetUserId = await resolveReadUser(requestedUserId);
         const memories = await sessionMemory.list(
@@ -483,13 +496,45 @@ export const createSessionMemoryClient = (
           { size: MAX_SESSION_MEMORY_LIST_SIZE, ...(sessionId !== undefined && { sessionId }) }
         );
         auditLogger.log(sessionMemoryListAuditEvent({ sessionId, targetUserId }));
+        analyticsService.reportListMemories({
+          outcome: 'success',
+          totalMs: Date.now() - startedAt,
+          sessionScoped,
+          memoriesReturned: memories.length,
+          limitReached: memories.length >= MAX_SESSION_MEMORY_LIST_SIZE,
+        });
         return memories;
       } catch (error) {
         auditLogger.log(
           sessionMemoryListAuditEvent({ sessionId, targetUserId, error: toSafeReadError(error) })
         );
+        analyticsService.reportListMemories({
+          outcome: 'failure',
+          totalMs: Date.now() - startedAt,
+          sessionScoped,
+          errorType: errorTypeForTelemetry(error),
+        });
         throw error;
       }
+    },
+
+    async getMemoryWritableAiIndexIds(aiIndices) {
+      const candidates = aiIndices.filter((aiIndex) => takesMemories(aiIndex));
+      if (candidates.length === 0) {
+        return new Set();
+      }
+      const { privileges } = await checkPrivileges({
+        kibana: [writeAction],
+        elasticsearch: backingIndexWritePrivileges(candidates.map(({ dest }) => dest.value)),
+      });
+      if (!isKibanaPrivilegeAuthorized(privileges, writeAction)) {
+        return new Set();
+      }
+      return new Set(
+        candidates
+          .filter(({ dest }) => canWriteBackingIndex(privileges, dest.value))
+          .map(({ id }) => id)
+      );
     },
   };
 };

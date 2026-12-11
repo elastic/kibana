@@ -45,6 +45,12 @@ import type {
   StoredDreamingCursor,
 } from './storage';
 import { buildManagedAiIndexDocId, createAiIndexStorageClient } from './storage';
+import { deriveAutomationHistory } from './automation_history';
+import type { AiIndexAutomationInterval } from './automation_history';
+import {
+  attachedDreamingWorkflowIdsFor,
+  dreamingBatchWorkflowPairsFor,
+} from '../dreaming/schedule';
 import { buildTraceQueries } from './trace_queries';
 import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
 
@@ -146,19 +152,85 @@ const keptFields = (
   }),
 });
 
-/** Whether two reads of an entry differ only in what `keptFields` carries over a replacement. */
+const IGNORED_BETWEEN_READS = [
+  'dreaming',
+  'dreaming_cursors',
+  'automation_history',
+  'date_modified',
+] as const;
+
+/**
+ * Whether two reads of an entry differ only in what `keptFields` carries over a replacement, or
+ * in what every write derives again from the stored entry (its attachment history and
+ * modification date). A retried replacement derives the history from the entry as it now is.
+ */
 const differOnlyInKeptFields = (before: AiIndexDocument, after: AiIndexDocument): boolean =>
-  isEqual(
-    omit(before, ['dreaming', 'dreaming_cursors', 'date_modified']),
-    omit(after, ['dreaming', 'dreaming_cursors', 'date_modified'])
-  );
+  isEqual(omit(before, IGNORED_BETWEEN_READS), omit(after, IGNORED_BETWEEN_READS));
 
 const ADD_AUTOMATION_CONFLICT_RETRIES = 2;
 
+/** A period during which a workflow was attached to an AI index; open ends are unset. */
+export interface AiIndexSpendAutomation {
+  workflowId: string;
+  attachedAt?: string;
+  removedAt?: string;
+  /** The workflow whose spend this workflow's runs count toward, when it runs on its behalf. */
+  countsAs?: string;
+}
+
 export interface AiIndexSpendTarget {
   id: string;
-  automationWorkflowIds: string[];
+  automations: AiIndexSpendAutomation[];
 }
+
+const toSpendAutomations = (document: AiIndexDocument): AiIndexSpendAutomation[] => {
+  // A managed AI index runs its dreaming workflows without attaching them as automations. Their
+  // runs count for it from the start of the window, like an automation with no recorded start.
+  const managedDreaming: AiIndexSpendAutomation[] =
+    document.managed === true && document.dreaming !== undefined
+      ? attachedDreamingWorkflowIdsFor(document.id, document.space).map(
+          (workflowId): AiIndexSpendAutomation => ({ workflowId })
+        )
+      : [];
+  const history = (document.automation_history ?? []).filter(({ type }) => type === 'workflow');
+  const isActive = (workflowId: string) =>
+    document.automations.some(({ type, value }) => type === 'workflow' && value === workflowId);
+  const legacy = document.automations
+    .filter(
+      ({ type, value }) =>
+        type === 'workflow' &&
+        !history.some((entry) => entry.value === value && entry.removed_at === undefined)
+    )
+    .map(({ value }): AiIndexSpendAutomation => ({ workflowId: value }));
+  const automations: AiIndexSpendAutomation[] = [
+    ...history.map((entry: AiIndexAutomationInterval): AiIndexSpendAutomation => ({
+      workflowId: entry.value,
+      ...(entry.attached_at !== undefined && { attachedAt: entry.attached_at }),
+      // An open interval of an automation that is no longer attached was closed by a writer that
+      // did not record it; the document was last written then.
+      ...(entry.removed_at !== undefined
+        ? { removedAt: entry.removed_at }
+        : !isActive(entry.value) && { removedAt: document.date_modified }),
+    })),
+    ...legacy,
+    ...managedDreaming,
+  ];
+  // Each dreaming workflow delegates its model calls to a batch workflow that is never attached.
+  // The runs of a batch workflow count toward its parent, over the same periods.
+  const batchPairs = dreamingBatchWorkflowPairsFor(document.id, document.space);
+  return [
+    ...automations,
+    ...batchPairs.flatMap(({ parentId, batchId }) =>
+      automations
+        .filter(({ workflowId }) => workflowId === parentId)
+        .map((automation): AiIndexSpendAutomation => ({
+          ...automation,
+          workflowId: batchId,
+          countsAs: parentId,
+        }))
+    ),
+  ];
+};
 
 export interface AiIndexManagedBootstrap {
   isManaged: (id: string) => boolean;
@@ -244,7 +316,8 @@ export class AiIndexService {
    * Creates or fully replaces an AI index, preserving `date_created` on update.
    * Concurrent writes are guarded with optimistic concurrency control. A write that loses
    * is retried only while the entry differs from the one the replacement was based on by
-   * its dreaming config and cursors alone, which a replacement keeps; any other concurrent
+   * its dreaming config and cursors, which a replacement keeps, or its attachment history, which
+   * is derived again from the entry as it now is; any other concurrent
    * change, including the entry being deleted, surfaces as an {@link AiIndexConflictError}
    * so it is never overwritten or recreated. Managed
    * entries (registered by a plugin at startup) are immutable via this method.
@@ -336,9 +409,17 @@ export class AiIndexService {
     existing: Awaited<ReturnType<typeof this.findDocument>>,
     options?: { docId?: string; keepDateModified?: boolean }
   ): Promise<'created' | 'updated'> {
-    const now = new Date().toISOString();
+    const nowDate = new Date();
+    const now = nowDate.toISOString();
     const fullDocument: AiIndexDocument = {
       ...document,
+      automation_history: deriveAutomationHistory({
+        history: existing?.document.automation_history,
+        previousAutomations: existing?.document.automations,
+        nextAutomations: document.automations,
+        previousModifiedAt: existing?.document.date_modified,
+        now: nowDate,
+      }),
       date_created: existing?.document.date_created ?? now,
       date_modified: options?.keepDateModified && existing ? existing.document.date_modified : now,
     };
@@ -494,7 +575,7 @@ export class AiIndexService {
     );
   }
 
-  /** Every AI index in the space with the workflow ids of its automations, for spend attribution. */
+  /** Every AI index in the space with the attachment periods of its workflow automations, for spend attribution. */
   async listSpendTargets(spaceId: string): Promise<AiIndexSpendTarget[]> {
     const response = await this.storageClient.search({
       size: MAX_AI_INDICES,
@@ -509,9 +590,7 @@ export class AiIndexService {
       return [
         {
           id: document.id,
-          automationWorkflowIds: document.automations
-            .filter(({ type }) => type === 'workflow')
-            .map(({ value }) => value),
+          automations: toSpendAutomations(document),
         },
       ];
     });
@@ -637,10 +716,18 @@ export class AiIndexService {
 
   async list(spaceId: string): Promise<AiIndexItem[]> {
     const items = await this.searchSpace(spaceId);
-    const missingManagedIds =
-      this.managedBootstrap
-        ?.getManagedIds()
-        .filter((id) => !items.some((item) => item.id === id)) ?? [];
+    const managedIds = this.managedBootstrap?.getManagedIds() ?? [];
+    if (managedIds.length === 0) {
+      return items;
+    }
+
+    // A full window means `searchSpace` may have cut off managed ids that sort past the cap, so
+    // their absence from it says nothing about whether they exist.
+    const presentIds =
+      items.length < MAX_AI_INDICES
+        ? new Set(items.map(({ id }) => id))
+        : await this.findExistingManagedIds(managedIds, spaceId);
+    const missingManagedIds = managedIds.filter((id) => !presentIds.has(id));
     if (missingManagedIds.length === 0) {
       return items;
     }
@@ -700,6 +787,36 @@ export class AiIndexService {
       }
       return [this.toItem(toAiIndexDocument(hit._source, hit._id))];
     });
+  }
+
+  /**
+   * Managed ids that already hold a document in the space. A failed lookup reports every id
+   * present, leaving repair to `get` or to the next list.
+   */
+  private async findExistingManagedIds(
+    managedIds: string[],
+    spaceId: string
+  ): Promise<Set<string>> {
+    try {
+      const response = await this.storageClient.search({
+        size: managedIds.length,
+        track_total_hits: false,
+        _source: ['id'],
+        query: {
+          bool: { filter: [createSpaceDslFilter(spaceId), { terms: { id: managedIds } }] },
+        },
+      });
+      return new Set(
+        response.hits.hits.flatMap((hit) => (hit._source?.id ? [hit._source.id] : []))
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Failed to resolve managed AI indices in space '${spaceId}': ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return new Set(managedIds);
+    }
   }
 
   /** Managed documents are resolved against their registration on read; user-owned ones are returned as stored. */

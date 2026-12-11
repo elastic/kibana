@@ -10,6 +10,7 @@ import {
   describeGapLists,
   gapConsequencePhrase,
   retiredPhrase,
+  isHuntUnfinished,
   type DedupedCoverageGaps,
 } from './dedupe_coverage_gaps';
 import type { ReportHuntContext } from './load_report_hunt_context';
@@ -251,13 +252,15 @@ export const buildCleanInvestigationSummary = ({
   const gapLists = unsearched
     ? describeGapLists(unsearched, { maxChars: MAX_NOT_SEARCHED_CHARS })
     : [];
-  const outcome = retired
-    ? `Outcome: no confirmed hits, but ${
-        unsearched && unsearched.gaps.length > 0
-          ? gapConsequencePhrase(unsearched)
-          : 'part of the report could not be searched'
-      }; ${retiredPhrase(unsearched)}.`
-    : 'Outcome: no confirmed hits. Nothing in this environment matched the report at the confirming-index bar.';
+  const outcome = isHuntUnfinished(unsearched)
+    ? 'Outcome: unknown. The hunt did not finish, so no result was recorded; the report is retired without a finished hunt.'
+    : retired
+      ? `Outcome: no confirmed hits, but ${
+          unsearched && unsearched.gaps.length > 0
+            ? gapConsequencePhrase(unsearched)
+            : 'part of the report could not be searched'
+        }; ${retiredPhrase(unsearched)}.`
+      : 'Outcome: no confirmed hits. Nothing in this environment matched the report at the confirming-index bar.';
   const sections = [
     outcome,
     ...(reportContext?.title ? [`Report: ${reportContext.title}`] : []),

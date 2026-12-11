@@ -15,7 +15,7 @@ import {
   ALERTZERO_HUNT_WORKFLOW,
   ALERTZERO_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_WORKFLOW,
 } from '.';
-import { createWorkflowLiquidEngine } from '../../../../common/utils';
+import { createWorkflowLiquidEngine, parseDuration } from '../../../../common/utils';
 import { WorkflowGraph } from '../../../../graph';
 import type { WorkflowYaml } from '../../../../spec/schema';
 import { ALERTZERO_JOURNAL_NOTE_WORKFLOW } from '../journal_note';
@@ -400,6 +400,58 @@ describe('Hunt Watch worker chain', () => {
         expect(bounded).toHaveLength(100);
         expect(bounded[0].reason).toBe('input_truncated');
       });
+
+      describe('for a hunt that did not finish', () => {
+        const unfinishedStep = () => stepIn(huntSteps, 'resolve_unfinished_gap');
+        // Runs the gated step the way the engine does (its rendered `with` becomes its output),
+        // then reads the hunt's coverage_gaps output.
+        const gapsAfter = (steps: Record<string, unknown>) => {
+          const step = unfinishedStep();
+          const ran = step !== undefined && evaluateExpression(step.if ?? '', { steps }) === true;
+          return evaluateExpression(resultVariables().result_coverage_gaps as string, {
+            steps: { ...steps, ...(ran ? { resolve_unfinished_gap: { output: step.with } } : {}) },
+          }) as Array<{ reason: string }>;
+        };
+        const started = { output: { run_id: 'run-1', result_attachment_id: 'att-1' } };
+        const reasons = (steps: Record<string, unknown>) =>
+          gapsAfter(steps).map(({ reason }) => reason);
+
+        it('reports that the hunt did not finish when the poll ended on a run still running', () => {
+          expect(
+            reasons({
+              run_hunt_coordinator: started,
+              read_hunt_result: { output: { data: { state: 'running' } } },
+            })
+          ).toEqual(['hunt_unfinished']);
+        });
+
+        it.each([
+          ['the run reported failure', { output: { data: { state: 'failed' } } }],
+          ['every read failed', undefined],
+        ])('reports no such gap when %s', (_name, read) => {
+          expect(
+            reasons({
+              run_hunt_coordinator: started,
+              ...(read ? { read_hunt_result: read } : {}),
+            })
+          ).toEqual([]);
+        });
+
+        it('reports no such gap for a finished run, only its own gaps', () => {
+          expect(
+            reasons({
+              run_hunt_coordinator: started,
+              read_hunt_result: {
+                output: { data: { state: 'completed', result: { incomplete: [gap('C')] } } },
+              },
+            })
+          ).toEqual(['unknown_technique_id']);
+        });
+
+        it('reports no such gap when the coordinator never started', () => {
+          expect(reasons({ run_hunt_coordinator: { error: { message: 'HTTP 500' } } })).toEqual([]);
+        });
+      });
     });
 
     it('reads behaviors as an empty array when Tier 2 never ran', () => {
@@ -671,7 +723,8 @@ describe('Hunt Watch worker chain', () => {
       template: string,
       readOutput: unknown,
       writeEvidenceError?: string,
-      settledByCap?: boolean
+      settledByCap?: boolean,
+      gaveUpWrite?: Record<string, unknown>
     ): string =>
       liquid
         .parseAndRenderSync(template, {
@@ -687,6 +740,7 @@ describe('Hunt Watch worker chain', () => {
                 ? {}
                 : { write_evidence: { output: { acknowledged: true, settledByCap } } }
               : { write_evidence: { error: { message: writeEvidenceError } } }),
+            ...(gaveUpWrite === undefined ? {} : { write_evidence_gave_up: gaveUpWrite }),
           },
         })
         .trim();
@@ -696,7 +750,7 @@ describe('Hunt Watch worker chain', () => {
       render(variables.result_reason, readOutput, writeEvidenceError, settledByCap);
 
     const LIMIT_REASON =
-      'Hunt coordinator did not finish before the hunt child stopped polling (60 reads, 10s apart); see hunt execution exec-1.';
+      'Hunt coordinator did not finish before the hunt child stopped polling after 108 reads, 10s apart (20 to 27 minutes); see hunt execution exec-1.';
 
     it('is success with no reason for a completed, complete run', () => {
       const completed = { data: { state: 'completed', result: { completeness: 'complete' } } };
@@ -816,6 +870,140 @@ describe('Hunt Watch worker chain', () => {
       expect(reason(failed)).toBe('Hunt coordinator failed');
     });
 
+    describe('a hunt that did not finish, counted toward the retry bound', () => {
+      const running = { data: { state: 'running' } };
+      const failed = { data: { state: 'failed', error: { message: 'Hunt coordinator failed' } } };
+      const counted = { output: { acknowledged: true, settledByCap: false } };
+      const retired = { output: { acknowledged: true, settledByCap: true } };
+      const gaveUpStatus = (readOutput: unknown, gaveUpWrite: Record<string, unknown>) =>
+        render(variables.result_status, readOutput, undefined, undefined, gaveUpWrite);
+      const gaveUpReason = (readOutput: unknown, gaveUpWrite: Record<string, unknown>) =>
+        render(variables.result_reason, readOutput, undefined, undefined, gaveUpWrite);
+
+      const COUNTED_NOTE =
+        'This attempt did not finish and counts toward retiring the report: it stays eligible for a later sweep and is retired as incomplete after 3 attempts in a row end unfinished or incomplete.';
+      const RETIRED_NOTE =
+        'This report is retired as incomplete: 3 attempts in a row ended unfinished or incomplete, so no later sweep selects it, and a manual run targeting it replays it.';
+
+      it('stays failed and says the report stays eligible, with attempts bounded', () => {
+        expect(gaveUpStatus(running, counted)).toBe('failed');
+        expect(gaveUpReason(running, counted)).toBe(`${COUNTED_NOTE} ${LIMIT_REASON}`);
+      });
+
+      it('is retired_incomplete when the attempt retired the report', () => {
+        expect(gaveUpStatus(running, retired)).toBe('retired_incomplete');
+        expect(gaveUpReason(running, retired)).toBe(`${RETIRED_NOTE} ${LIMIT_REASON}`);
+      });
+
+      describe('on a report that keeps a hit an earlier run recorded', () => {
+        const write = (settledByCap: boolean, keptHit: boolean, recorded = true) => ({
+          output: { acknowledged: true, settledByCap, keptHit, recorded },
+        });
+        const hit = (gaveUpWrite: Record<string, unknown>) =>
+          evaluateExpression(variables.result_hit, {
+            steps: { read_hunt_result: { output: running }, write_evidence_gave_up: gaveUpWrite },
+          });
+        const UNCHANGED_NOTE =
+          'This attempt did not finish and nothing was recorded: the report was already settled by an earlier run, so it is unchanged. No later sweep selects it, and a manual run targeting it replays it.';
+
+        it.each([
+          [
+            'not retiring',
+            write(false, true),
+            'failed',
+            'This attempt did not finish and recorded no new result, and the report keeps the confirmed hit an earlier run recorded. The attempt counts toward retiring the report: it stays eligible for a later sweep and is retired, keeping that hit, after 3 attempts in a row end unfinished or incomplete.',
+          ],
+          [
+            'retiring',
+            write(true, true),
+            'retired_incomplete',
+            'This attempt did not finish and recorded no new result. The report is retired and keeps the confirmed hit an earlier run recorded: 3 attempts in a row ended unfinished or incomplete, so no later sweep selects it, and a manual run targeting it replays it.',
+          ],
+          [
+            'already settled',
+            write(false, true, false),
+            'failed',
+            'This attempt did not finish and nothing was recorded: the report was already settled by an earlier run, so it is unchanged and keeps the confirmed hit an earlier run recorded. No later sweep selects it, and a manual run targeting it replays it.',
+          ],
+        ])(
+          'says the report keeps the hit and reports it when %s',
+          (_name, gaveUpWrite, expectedStatus, note) => {
+            expect(gaveUpStatus(running, gaveUpWrite)).toBe(expectedStatus);
+            expect(gaveUpReason(running, gaveUpWrite)).toBe(`${note} ${LIMIT_REASON}`);
+            expect(gaveUpReason(running, gaveUpWrite)).not.toContain('unknown whether');
+            expect(hit(gaveUpWrite)).toBe(true);
+          }
+        );
+
+        it.each([
+          ['not retiring', write(false, false), 'failed', COUNTED_NOTE],
+          ['retiring', write(true, false), 'retired_incomplete', RETIRED_NOTE],
+          ['already settled', write(false, false, false), 'failed', UNCHANGED_NOTE],
+        ])(
+          'keeps the hit-free wording and reports no hit when there is none and it is %s',
+          (_name, gaveUpWrite, expectedStatus, note) => {
+            expect(gaveUpStatus(running, gaveUpWrite)).toBe(expectedStatus);
+            expect(gaveUpReason(running, gaveUpWrite)).toBe(`${note} ${LIMIT_REASON}`);
+            expect(gaveUpReason(running, gaveUpWrite)).not.toContain('confirmed hit');
+            expect(hit(gaveUpWrite)).toBe(false);
+          }
+        );
+      });
+
+      describe('on a report an earlier run already settled', () => {
+        const unchanged = {
+          output: { acknowledged: true, settledByCap: false, keptHit: false, recorded: false },
+        };
+        const countedAndRecorded = {
+          output: { acknowledged: true, settledByCap: false, keptHit: false, recorded: true },
+        };
+        const UNCHANGED_NOTE =
+          'This attempt did not finish and nothing was recorded: the report was already settled by an earlier run, so it is unchanged. No later sweep selects it, and a manual run targeting it replays it.';
+
+        it('says nothing was recorded and the report is unchanged, with no claim it counts or stays eligible', () => {
+          expect(gaveUpStatus(running, unchanged)).toBe('failed');
+          expect(gaveUpReason(running, unchanged)).toBe(`${UNCHANGED_NOTE} ${LIMIT_REASON}`);
+          expect(gaveUpReason(running, unchanged)).not.toContain('counts toward');
+          expect(gaveUpReason(running, unchanged)).not.toContain('eligible');
+        });
+
+        it('keeps the counted claim for an attempt the route recorded', () => {
+          expect(gaveUpStatus(running, countedAndRecorded)).toBe('failed');
+          expect(gaveUpReason(running, countedAndRecorded)).toBe(`${COUNTED_NOTE} ${LIMIT_REASON}`);
+        });
+      });
+
+      it('quotes only the envelope message for a failed run, which records no attempt', () => {
+        expect(gaveUpStatus(failed, counted)).toBe('failed');
+        expect(gaveUpReason(failed, counted)).toBe('Hunt coordinator failed');
+      });
+
+      it('stays failed, quoting the error, when the attempt could not be recorded', () => {
+        const writeFailed = { error: { message: 'HTTP 500: write failed' } };
+        expect(gaveUpStatus(running, writeFailed)).toBe('failed');
+        expect(gaveUpReason(running, writeFailed)).toBe(
+          `This attempt did not finish and could not be recorded on the report (HTTP 500: write failed), so the report stays eligible for a later sweep. ${LIMIT_REASON}`
+        );
+      });
+
+      it('headlines the run as unfinished rather than as never run', () => {
+        expect(render(variables.result_headline, running)).toBe('hunt did not finish');
+        expect(render(variables.result_headline, failed)).toBe('hunt did not finish');
+        expect(render(variables.result_headline, undefined)).toBe('hunt did not finish');
+        // A finished run with no headline keeps the fallback it had before give-ups existed.
+        expect(
+          render(variables.result_headline, { data: { state: 'completed', result: {} } })
+        ).toBe('hunt did not run');
+        expect(
+          liquid
+            .parseAndRenderSync(variables.result_headline, {
+              steps: { run_hunt_coordinator: { error: { message: 'HTTP 500' } } },
+            })
+            .trim()
+        ).toBe('hunt did not run');
+      });
+    });
+
     it('still names the missing Investigation first, before any envelope state', () => {
       const rendered = liquid
         .parseAndRenderSync(variables.result_reason, {
@@ -839,23 +1027,114 @@ describe('Hunt Watch worker chain', () => {
     });
   });
 
+  describe('hunt — write_evidence_gave_up', () => {
+    const step = stepIn(huntSteps, 'write_evidence_gave_up');
+    const runs = (steps: Record<string, unknown>): unknown =>
+      evaluateExpression(step?.if ?? '', { steps });
+    const started = { output: { run_id: 'run-1', result_attachment_id: 'att-1' } };
+
+    it('records the attempt when the poll ended on a run still running', () => {
+      expect(
+        runs({
+          run_hunt_coordinator: started,
+          read_hunt_result: { output: { data: { state: 'running' } } },
+        })
+      ).toBe(true);
+    });
+
+    // Either can be an outage rather than the report, so neither uses up an attempt.
+    it('records nothing when the run reported failure', () => {
+      expect(
+        runs({
+          run_hunt_coordinator: started,
+          read_hunt_result: { output: { data: { state: 'failed' } } },
+        })
+      ).toBe(false);
+    });
+
+    it('records nothing when every read failed and nothing was ever read', () => {
+      expect(runs({ run_hunt_coordinator: started })).toBe(false);
+    });
+
+    it('leaves a finished run to write_evidence', () => {
+      expect(
+        runs({
+          run_hunt_coordinator: started,
+          read_hunt_result: { output: { data: { state: 'completed' } } },
+        })
+      ).toBe(false);
+    });
+
+    it('records nothing when the coordinator never started', () => {
+      expect(runs({ run_hunt_coordinator: { error: { message: 'HTTP 500' } } })).toBe(false);
+    });
+  });
+
   // The contract test compares YAML fields. This builds the engine's execution graph, so the
   // poll loop's constructs (while + max-iterations + timeout around a nested if) are known to
   // compile, and the loop is wired to exit by `continue` rather than fail when it hits the limit.
   describe('hunt — poll loop as the engine compiles it', () => {
     const graph = WorkflowGraph.fromWorkflowDefinition(hunt as unknown as WorkflowYaml);
 
-    it('exits the poll by continue at 60 reads, backstopped by a 12 minute timeout zone', () => {
+    // The values themselves are pinned in the alertzero hunt children contract test.
+    it('exits the poll by continue at its read limit, backstopped by a timeout zone', () => {
+      const poll = stepIn(huntSteps, 'poll_hunt_coordinator') as unknown as {
+        'max-iterations': { limit: number };
+        timeout: string;
+      };
       expect(graph.getNode('exitWhile_poll_hunt_coordinator')).toMatchObject({
         type: 'exit-while',
-        maxIterations: 60,
+        maxIterations: poll['max-iterations'].limit,
         onLimit: 'continue',
       });
       expect(graph.getNode('enterTimeoutZone_poll_hunt_coordinator')).toMatchObject({
         type: 'enter-timeout-zone',
-        timeout: '12m',
+        timeout: poll.timeout,
         stepType: 'step_level_timeout',
       });
+    });
+
+    // A read plus the 10s wait took 11s to 15s per iteration in live runs.
+    const FASTEST_ITERATION_MS = 11_000;
+    const SLOWEST_ITERATION_MS = 15_000;
+    // What a workflow with no `settings.timeout` runs under: `DEFAULT_WORKFLOW_TIMEOUT` in the
+    // workflows_execution_engine plugin's `server/default_workflow_settings.ts`.
+    const ENGINE_DEFAULT_WORKFLOW_TIMEOUT = '6h';
+
+    it('waits 20 to 27 minutes, ends on the read limit before its timeout, and fits every enclosing limit', () => {
+      interface Limited {
+        timeout?: string;
+        'branch-timeout'?: string;
+      }
+      const poll = stepIn(huntSteps, 'poll_hunt_coordinator') as unknown as {
+        'max-iterations': { limit: number };
+        timeout: string;
+      };
+      const settingsTimeout = (workflow: YamlWorkflow) =>
+        (workflow.settings as { timeout?: string } | undefined)?.timeout ??
+        ENGINE_DEFAULT_WORKFLOW_TIMEOUT;
+      const fanOut = stepIn(worker.steps, 'report_fan_out') as unknown as Limited;
+      const huntCall = stepIn(workerSteps, 'hunt') as unknown as Limited;
+      const { limit: readLimit } = poll['max-iterations'];
+      const fastestBudget = readLimit * FASTEST_ITERATION_MS;
+      const slowestBudget = readLimit * SLOWEST_ITERATION_MS;
+      const pollTimeout = parseDuration(poll.timeout);
+      const enclosing = [
+        settingsTimeout(hunt),
+        settingsTimeout(worker),
+        fanOut.timeout,
+        fanOut['branch-timeout'],
+        huntCall.timeout,
+      ].filter((limit): limit is string => limit !== undefined);
+
+      expect(fastestBudget).toBeGreaterThanOrEqual(19 * 60_000);
+      expect(slowestBudget).toBeLessThan(pollTimeout);
+      for (const limit of enclosing) {
+        expect(parseDuration(limit)).toBeGreaterThan(pollTimeout);
+      }
+      expect(parseDuration(settingsTimeout(worker))).toBeGreaterThanOrEqual(
+        parseDuration(settingsTimeout(hunt))
+      );
     });
 
     // `if_poll_hunt_coordinator` is the guard the step's own `if:` compiles to.
@@ -1584,6 +1863,9 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
     expect(message).toContain(
       '**Hunt:** No confirmed hits. The hunt left a gap a later run could not close.'
     );
+    expect(message).toContain(
+      '- **What this means:** packaging stopped early, so some or all proposals from this run may be missing. The hunt evidence was recorded,'
+    );
   });
 
   it('adds no hunt reason to that note when the hunt itself was not retired', () => {
@@ -1638,6 +1920,7 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
     expect(message).toContain('no confirmed hits, but part of the report could not be searched');
     expect(message).toContain('The report will not be swept again on its own');
     expect(message).toContain('Closed this Investigation as benign.');
+    expect(message).not.toContain('did not finish');
   });
 
   it('names a confirmed hit when the retired run packaged one', () => {
@@ -1812,6 +2095,146 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
     expect(message).toContain('### Hunt Watch run completed\n');
     expect(message).not.toContain('retired without a full search');
   });
+
+  describe('when the hunt did not finish', () => {
+    const unfinishedGap = {
+      reason: 'hunt_unfinished',
+      detail: 'The hunt did not finish, so no result was recorded.',
+    };
+    const RETIRED_REASON =
+      'This report is retired as incomplete: 3 attempts in a row ended unfinished or incomplete, so no later sweep selects it, and a manual run targeting it replays it.';
+    const COUNTED_REASON =
+      'This attempt did not finish and counts toward retiring the report: it stays eligible for a later sweep and is retired as incomplete after 3 attempts in a row end unfinished or incomplete.';
+    const huntOutput = (status: string, reason: string, coverageGaps: unknown[]) => ({
+      status,
+      headline: 'hunt did not finish',
+      reason,
+      coverage_gaps: coverageGaps,
+    });
+
+    it('says the outcome is unknown, not that nothing was found, when the report retires', () => {
+      const message = conclusion({
+        steps: {
+          ...retiredContext('retired_incomplete').steps,
+          hunt: { output: huntOutput('retired_incomplete', RETIRED_REASON, [unfinishedGap]) },
+        },
+      });
+
+      expect(message).toContain(
+        '### Hunt Watch run did not finish the hunt: the report is retired without a finished hunt\n'
+      );
+      expect(message).not.toContain('run completed');
+      expect(message).toContain(
+        '- **What this means:** the hunt did not finish, so no result was recorded and it is unknown whether the environment has a hit. The report will not be swept again on its own; a manual run targeting this report replays it.'
+      );
+      expect(message).not.toContain('no confirmed hits');
+      expect(message).not.toContain('part of the report could not be searched');
+    });
+
+    it('says only the attempt was recorded when packaging did not complete on a retired run', () => {
+      const message = conclusion({
+        steps: {
+          resolve_run_outcome: { output: { outcome: 'partial' } },
+          hunt: { output: huntOutput('retired_incomplete', RETIRED_REASON, [unfinishedGap]) },
+          package_report: { output: { status: 'run_incomplete', reason: 'patch rejected' } },
+        },
+      });
+
+      expect(message).toContain('### Hunt Watch run partial: packaging did not complete');
+      expect(message).toContain(
+        '- **What this means:** packaging stopped early. The hunt did not finish, so only the attempt was recorded and this run could not raise any proposals. The report is retired, so it will not be re-hunted automatically; the Investigation stays open for a manual rerun or review.'
+      );
+      expect(message).not.toContain('The hunt evidence was recorded');
+      expect(message).not.toContain('may be missing');
+    });
+
+    it('says a counted attempt recorded no result, without denying the attempt was recorded', () => {
+      const message = conclusion({
+        steps: {
+          resolve_run_outcome: { output: { outcome: 'failed' } },
+          hunt: { output: huntOutput('failed', COUNTED_REASON, [unfinishedGap]) },
+        },
+      });
+
+      expect(message).toBe(
+        [
+          '### Hunt Watch run failed: the hunt did not complete',
+          '- **Report:** `rpt-1`',
+          `- **Hunt:** did not complete. ${COUNTED_REASON}`,
+          '- **What this means:** no hunt result was recorded, so it is unknown whether the environment has a hit. The Hunt line above says what this attempt did to the report.',
+          '- **Run:** `exec-1` ([full per-stage detail](https://kibana/exec-1))',
+        ].join('\n')
+      );
+    });
+
+    it('leaves what happened to a settled report to the Hunt line, with no claim it stays eligible', () => {
+      const UNCHANGED_REASON =
+        'This attempt did not finish and nothing was recorded: the report was already settled by an earlier run, so it is unchanged. No later sweep selects it, and a manual run targeting it replays it.';
+      const message = conclusion({
+        steps: {
+          resolve_run_outcome: { output: { outcome: 'failed' } },
+          hunt: { output: huntOutput('failed', UNCHANGED_REASON, [unfinishedGap]) },
+        },
+      });
+
+      expect(message).toContain(`- **Hunt:** did not complete. ${UNCHANGED_REASON}\n`);
+      expect(message).not.toContain('eligible');
+      expect(message).not.toContain('counts toward');
+    });
+
+    describe('on a report that keeps a hit an earlier run recorded', () => {
+      const keptHitConclusion = (outcome: string, status: string): string =>
+        conclusion({
+          steps: {
+            ...retiredContext('retired_incomplete').steps,
+            resolve_run_outcome: { output: { outcome } },
+            hunt: {
+              output: {
+                ...huntOutput(status, 'reason.', [unfinishedGap]),
+                hit: true,
+              },
+            },
+          },
+        });
+
+      it.each([
+        [
+          'retiring',
+          keptHitConclusion('completed', 'retired_incomplete'),
+          '- **What this means:** the hunt did not finish, so this attempt recorded no new result, and the report keeps the confirmed hit an earlier run recorded. The report will not be swept again on its own; a manual run targeting this report replays it.',
+        ],
+        [
+          'not retiring',
+          keptHitConclusion('failed', 'failed'),
+          '- **What this means:** this attempt recorded no new result, and the report keeps the confirmed hit an earlier run recorded. The Hunt line above says what this attempt did to the report.',
+        ],
+      ])('says the report keeps the hit when %s', (_name, message, line) => {
+        expect(message).toContain(`${line}\n`);
+        expect(message).not.toContain('unknown whether');
+      });
+    });
+
+    it('keeps the plain failure note, with no retry bound, for a hunt that never started', () => {
+      const message = conclusion({
+        steps: {
+          resolve_run_outcome: { output: { outcome: 'failed' } },
+          hunt: {
+            output: {
+              status: 'failed',
+              headline: 'hunt did not run',
+              reason: 'HTTP 500',
+              coverage_gaps: [],
+            },
+          },
+        },
+      });
+
+      expect(message).toContain(
+        '- **What this means:** no findings or hunt evidence were recorded, so the report stays eligible for the next scheduled sweep or a manual rerun.'
+      );
+      expect(message).not.toContain('retir');
+    });
+  });
 });
 
 describe('Hunt Watch packaging summary for a settled no-hit run', () => {
@@ -1871,10 +2294,134 @@ describe('Hunt Watch packaging summary for a settled no-hit run', () => {
     );
   });
 
+  it('says the outcome is unknown, not that there were no hits, when the hunt did not finish', () => {
+    const text = summary('retired_incomplete', [
+      { reason: 'hunt_unfinished', detail: 'no result was recorded' },
+    ]);
+    expect(text).toBe(
+      'The hunt did not finish, so it is unknown whether the environment has a hit. Packaging closed this Investigation as other rather than benign, because the report is retired without a finished hunt; recorded 3 coverage knowledge items for Detection Watch.'
+    );
+    expect(text).not.toContain('No confirmed hits');
+  });
+
   it('keeps the clean wording for a successful run', () => {
     expect(summary('success')).toBe(
       'No confirmed hits, so packaging closed this Investigation as benign and recorded 3 coverage knowledge items for Detection Watch.'
     );
+  });
+});
+
+describe('Hunt Watch packaging summary for a no-hit run that leaves the Investigation open', () => {
+  const template = (
+    stepIn(packageReportSteps, 'resolve_package_summary')?.with as Record<string, string>
+  ).package_summary;
+  const UNKNOWN_LEAD =
+    'The hunt did not finish, so it is unknown whether the environment has a hit.';
+  const summary = (
+    output: Record<string, unknown>,
+    coverageGaps: unknown[],
+    closeFailed: boolean
+  ): string =>
+    createWorkflowLiquidEngine()
+      .parseAndRenderSync(template, {
+        inputs: { huntStatus: 'retired_incomplete', coverageGaps },
+        steps: {
+          decide_and_package: {
+            output: { status: 'packaged', converged: [], proposals: [], ...output },
+          },
+          ...(closeFailed
+            ? { dismiss_investigation_if_clean: { error: { message: 'patch rejected' } } }
+            : {}),
+        },
+        variables: { package_status: 'run_incomplete', dismiss_close_failed: closeFailed },
+      })
+      .trim();
+
+  const cases: Array<[string, Record<string, unknown>, boolean, string]> = [
+    [
+      'an open Proposal holds the close',
+      { dismiss: false, dismissHold: 'open_proposal' },
+      false,
+      'The Investigation still has a Proposal from an earlier run that is pending or executing, so packaging left it open rather than closing it. Decide the existing Proposal first.',
+    ],
+    [
+      'the open Proposal check failed',
+      { dismiss: false, dismissHold: 'check_failed' },
+      false,
+      'Packaging could not verify whether the Investigation has an open Proposal, so it left the Investigation open rather than risk closing it over one.',
+    ],
+    [
+      'the close failed',
+      { dismiss: true },
+      true,
+      'Packaging could not close this Investigation (patch rejected), so it is still open. A manual run targeting this reportId retries the close.',
+    ],
+  ];
+
+  it.each(cases)(
+    'says the outcome is unknown when the hunt did not finish and %s',
+    (_label, output, closeFailed, rest) => {
+      const text = summary(
+        output,
+        [{ reason: 'hunt_unfinished', detail: 'no result was recorded' }],
+        closeFailed
+      );
+      expect(text).toBe(`${UNKNOWN_LEAD} ${rest}`);
+      expect(text).not.toContain('No confirmed hits');
+    }
+  );
+
+  it.each(cases)(
+    'says there were no confirmed hits when the hunt finished and %s',
+    (_label, output, closeFailed, rest) => {
+      const text = summary(output, [{ reason: 'input_truncated', detail: 'x' }], closeFailed);
+      expect(text).toBe(`No confirmed hits this run. ${rest}`);
+      expect(text).not.toContain('unknown whether');
+    }
+  );
+});
+
+describe('Hunt Watch packaging summary for a retired report that keeps an earlier hit', () => {
+  const template = (
+    stepIn(packageReportSteps, 'resolve_package_summary')?.with as Record<string, string>
+  ).package_summary;
+  const summary = (hasConfirmedHit: boolean) =>
+    createWorkflowLiquidEngine()
+      .parseAndRenderSync(template, {
+        inputs: {
+          huntStatus: 'retired_incomplete',
+          hasConfirmedHit,
+          coverageGaps: [{ reason: 'hunt_unfinished', detail: 'no result was recorded' }],
+        },
+        steps: {
+          decide_and_package: {
+            output: {
+              status: 'packaged',
+              dismiss: !hasConfirmedHit,
+              dismissHold: 'none',
+              mintSuppression: 'none',
+              converged: [],
+              proposals: [],
+              coverage: { written: hasConfirmedHit ? [] : [1], skipped: [] },
+            },
+          },
+        },
+        variables: { package_status: 'success', dispatch_failed_count: 0 },
+      })
+      .trim();
+
+  it('says the earlier hit is kept and nothing was changed, not that the outcome is unknown', () => {
+    const text = summary(true);
+    expect(text).toBe(
+      'The hunt did not finish, but the report keeps the confirmed hit an earlier run recorded, so packaging left this Investigation, its Proposals and its coverage knowledge as that run left them.'
+    );
+    expect(text).not.toContain('unknown whether');
+  });
+
+  it('still says the outcome is unknown when the report has no hit', () => {
+    const text = summary(false);
+    expect(text).toContain('it is unknown whether the environment has a hit');
+    expect(text).not.toContain('keeps the confirmed hit');
   });
 });
 

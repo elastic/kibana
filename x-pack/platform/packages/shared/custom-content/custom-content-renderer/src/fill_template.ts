@@ -9,13 +9,15 @@ import { CUSTOM_CONTENT_LIQUID_OPTIONS } from '@kbn/custom-content-common';
 import type { ESQLColumn } from '@kbn/es-types';
 
 /**
- * Loaded on demand so liquidjs ships in its own chunk instead of being embedded in every
- * chunk that renders custom content — a static import lands it in the shared `vendors`
- * chunk once three chunks use it, which is far wider than this feature.
+ * Loaded on demand, so liquidjs is only fetched where custom content renders once nothing else
+ * imports it statically. Today other shared code still imports it, so it ships in the shared
+ * `vendors` chunk regardless.
  */
 const getEngine = async () => {
-  const { Liquid } = await import('liquidjs');
-  return new Liquid(CUSTOM_CONTENT_LIQUID_OPTIONS);
+  const { createSafeLiquidEngine } = await import('@kbn/liquid-engine');
+  // No file loading and only the allowed tags: any other tag, `include` and `render` among them,
+  // is a parse error.
+  return createSafeLiquidEngine(CUSTOM_CONTENT_LIQUID_OPTIONS);
 };
 
 function isFiniteNumber(value: unknown): value is number {

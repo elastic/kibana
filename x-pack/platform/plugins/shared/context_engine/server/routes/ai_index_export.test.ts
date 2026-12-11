@@ -17,6 +17,7 @@ import { registerAiIndexExportRoute } from './ai_index_export';
 
 describe('AI index export route', () => {
   let readService: jest.Mocked<Pick<AiIndexDataReadServiceApi, 'export'>>;
+  let analyticsService: { reportAiIndexExport: jest.Mock };
   let handler: RequestHandler;
   let config: { path: string; access: string; security: unknown };
   let enabled: boolean;
@@ -47,8 +48,10 @@ describe('AI index export route', () => {
       export: jest.fn().mockResolvedValue({
         asOf: '2026-12-08T09:00:00.000Z',
         items: yielding([{ id: 'a', content: 'First' }]),
+        managed: false,
       }),
     };
+    analyticsService = { reportAiIndexExport: jest.fn() };
     registerAiIndexExportRoute({
       router: {
         versioned: {
@@ -62,6 +65,7 @@ describe('AI index export route', () => {
       } as unknown as IRouter,
       logger: loggingSystemMock.createLogger(),
       getAiIndexDataReadService: () => readService as unknown as AiIndexDataReadServiceApi,
+      analyticsService,
     });
   });
 
@@ -95,6 +99,27 @@ describe('AI index export route', () => {
       { id: 'a', content: 'First' },
       { end: { items: 1 } },
     ]);
+
+    // The export is reported once the whole file has been read, not when the route answers.
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(analyticsService.reportAiIndexExport.mock.calls).toEqual([
+      [
+        {
+          aiIndexId: 'flights',
+          managed: false,
+          outcome: 'success',
+          totalMs: expect.any(Number),
+          itemsWritten: 1,
+          bytesWritten: Buffer.concat(chunks).length,
+        },
+      ],
+    ]);
+  });
+
+  it('reports nothing until the response has been read', async () => {
+    await call();
+
+    expect(analyticsService.reportAiIndexExport).not.toHaveBeenCalled();
   });
 
   it('answers 404 for an unknown AI index and 403 for one the caller cannot read', async () => {
@@ -103,11 +128,31 @@ describe('AI index export route', () => {
 
     readService.export.mockRejectedValueOnce(new AiIndexNotReadableError('flights'));
     expect((await call()).forbidden).toHaveBeenCalled();
+
+    expect(analyticsService.reportAiIndexExport.mock.calls).toEqual([
+      [
+        {
+          aiIndexId: 'flights',
+          outcome: 'failure',
+          errorType: 'AiIndexNotFoundError',
+          totalMs: expect.any(Number),
+        },
+      ],
+      [
+        {
+          aiIndexId: 'flights',
+          outcome: 'failure',
+          errorType: 'AiIndexNotReadableError',
+          totalMs: expect.any(Number),
+        },
+      ],
+    ]);
   });
 
   it('answers 404 while Context Engine is turned off', async () => {
     enabled = false;
     expect((await call()).notFound).toHaveBeenCalled();
     expect(readService.export).not.toHaveBeenCalled();
+    expect(analyticsService.reportAiIndexExport).not.toHaveBeenCalled();
   });
 });

@@ -63,10 +63,10 @@ actions:
                       "type": "line",
                       "data_source": {
                         "type": "esql",
-                        "query": "FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
+                        "query": "FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
                       },
                       "x": {
-                        "column": "BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
+                        "column": "t"
                       },
                       "y": [
                         {
@@ -88,7 +88,11 @@ actions:
           }'
         ```
 
+        The query groups log entries into time buckets named `t`, and the chart reads its x-axis from the `t` column. The `?_tstart` and `?_tend` parameters take the start and end of the dashboard time range, and `BUCKET` splits that range into up to 75 buckets. When you change the time range, the chart rescales to it. For more about these parameters, refer to [Custom time parameters](https://www.elastic.co/docs/explore-analyze/query-filter/languages/esql-kibana#_custom_time_parameters).
+
         All examples on this page use [Kibana sample datasets](https://www.elastic.co/docs/manage-data/ingest/sample-data) (`kibana_sample_data_logs`, `kibana_sample_data_ecommerce`, `kibana_sample_data_flights`). To use your own data, replace the `FROM` pattern and field references.
+
+        You can also start from a dashboard that you build in Kibana. Export its JSON and use it as a template for your code, or edit it and save it back with the [Upsert a dashboard](../operation/operation-upsert-dashboard) endpoint. For the steps, refer to [Edit a dashboard with the Dashboards API](https://www.elastic.co/docs/explore-analyze/dashboards/edit-dashboard-with-api).
 
         ### Dashboard structure
 
@@ -99,8 +103,8 @@ actions:
           - **Panel**: any content type, including visualizations, Discover sessions, images, markdown, and filter controls. The `type` field determines the panel's content and the structure of its `config`.
           - **Section**: a collapsible group of panels. Use sections to organize a large dashboard into logical groups. A section has a `grid.y` position and its own nested `panels` array.
 
-          The grid is 48 columns wide. Use `w: 48` for a full-width panel, `w: 24` for half-width, and so on. Height (`h`) and vertical position (`y`) are in grid rows with no fixed maximum.
-        - **`pinned_panels`**: filter controls pinned at the top of the dashboard that apply to all panels. Filter controls placed in `panels` apply only to panels in the same section.
+          The grid is 48 columns wide. Use `w: 48` for a full-width panel, `w: 24` for half-width, and so on. Height (`h`) and vertical position (`y`) are in grid rows with no fixed maximum. For recommended sizes for each chart type and sample layouts, refer to [Dashboard grid layout and best practices](https://www.elastic.co/docs/explore-analyze/dashboards/arrange-panels#dashboard-grid-layout).
+        - **`pinned_panels`**: filter controls pinned at the top of the dashboard. They filter the whole dashboard. A control in `panels` also filters the whole dashboard, unless it's inside a [collapsible section](https://www.elastic.co/docs/explore-analyze/dashboards/arrange-panels#collapsible-sections). There, it filters only the panels in that section. For how pinned and unpinned controls differ, refer to [Pinned and unpinned controls](https://www.elastic.co/docs/explore-analyze/visualize/dashboard-controls#pinned-unpinned-controls).
         - **`filters`**, **`query`**, **`time_range`**: filter the data displayed across all panels.
 
         ### Panel types
@@ -253,7 +257,7 @@ actions:
           }
           ```
 
-        - **`xy` charts**: `data_source` goes inside each layer. Use `BUCKET(@timestamp, 75, ?_tstart, ?_tend)` to align time-series buckets with the dashboard's selected time range. For a complete xy chart example, see the [Create a dashboard](../operation/operation-create-dashboard) endpoint.
+        - **`xy` charts**: `data_source` goes inside each layer. To align time-series buckets with the dashboard time range, group by `BUCKET(@timestamp, 75, ?_tstart, ?_tend)` and name the result, for example `t = BUCKET(...)`. Then set the layer's `x.column` to that name. For a complete xy chart, refer to the example in [Try it now](#try-it-now).
 
       externalDocs:
         description: Dashboards documentation

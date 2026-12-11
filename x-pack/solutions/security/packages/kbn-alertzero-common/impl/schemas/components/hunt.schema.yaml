@@ -39,6 +39,7 @@ components:
         - input_truncated
         - extraction_pending
         - index_not_searched
+        - hunt_unfinished
       description: >-
         Why a hunt could not corroborate part of what it was asked to look at, or
         could not show what it found. Ten are transient, named rather than
@@ -69,7 +70,11 @@ components:
         but it filters on no extracted indicator and none of the rows is on a host
         or user where IOC Hunt matched an indicator, so nothing ties them to the
         report and they are not counted as a hit; the same report and environment
-        reproduce it.
+        reproduce it. `hunt_unfinished` is in neither group because the
+        coordinator never reports it: the hunt workflow adds it when the
+        coordinator run it started did not finish (the workflow stopped polling
+        while the run was still going), so no result was recorded and it is
+        unknown whether the environment has a hit.
 
     HuntIncompleteness:
       type: object

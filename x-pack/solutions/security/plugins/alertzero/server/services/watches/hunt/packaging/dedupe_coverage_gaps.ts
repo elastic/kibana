@@ -37,6 +37,7 @@ export const GAP_REASON_PHRASES: Record<HuntIncompleteReason, string> = {
   input_truncated: 'input truncated',
   extraction_pending: 'extraction pending',
   index_not_searched: 'index not searched',
+  hunt_unfinished: 'hunt did not finish',
 };
 
 const isKnownReason = (reason: string): reason is HuntIncompleteReason =>
@@ -144,6 +145,10 @@ export const retiredPhrase = (deduped?: DedupedCoverageGaps): string =>
   deduped && onlyUnlinkedGaps(deduped)
     ? 'the report is retired'
     : 'the report is retired without a full search';
+
+/** Whether the hunt did not finish, so no result was recorded and its outcome is unknown. */
+export const isHuntUnfinished = (deduped: DedupedCoverageGaps | undefined): boolean =>
+  deduped?.gaps.some(({ reason }) => reason === 'hunt_unfinished') ?? false;
 
 /**
  * One gap as prose. `detail` is shown when it is the only thing that names what was missed:
