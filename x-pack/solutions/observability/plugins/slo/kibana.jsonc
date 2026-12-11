@@ -53,6 +53,7 @@
       "observabilityAgentBuilder"
     ],
     "requiredBundles": [
+      "esql",
       "embeddable",
       "ingestPipelines",
       "kibanaReact",

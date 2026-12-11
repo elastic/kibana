@@ -26,6 +26,7 @@ import {
   INDICATOR_APM_AVAILABILITY,
   INDICATOR_APM_LATENCY,
   INDICATOR_SYNTHETICS_AVAILABILITY,
+  INDICATOR_CUSTOM_ESQL,
   INDICATOR_CUSTOM_KQL,
   INDICATOR_CUSTOM_METRIC,
   INDICATOR_HISTOGRAM,
@@ -45,6 +46,10 @@ export const SLI_OPTIONS: Array<{
   {
     value: 'sli.kql.custom',
     text: INDICATOR_CUSTOM_KQL,
+  },
+  {
+    value: 'sli.esql.custom',
+    text: INDICATOR_CUSTOM_ESQL,
   },
   {
     value: 'sli.metric.custom',

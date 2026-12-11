@@ -16,6 +16,7 @@
     "@kbn/i18n-react",
     "@kbn/shared-ux-router",
     "@kbn/core",
+    "@kbn/esql",
     "@kbn/esql-utils",
     "@kbn/rule-data-utils",
     "@kbn/triggers-actions-ui-plugin",

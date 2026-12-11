@@ -14,6 +14,7 @@ const APM_INDEX = 'apm-metrics-*';
 describe('getIndicatorTypeDefaultValues', () => {
   it.each<IndicatorType>([
     'sli.kql.custom',
+    'sli.esql.custom',
     'sli.metric.custom',
     'sli.metric.timeslice',
     'sli.histogram.custom',

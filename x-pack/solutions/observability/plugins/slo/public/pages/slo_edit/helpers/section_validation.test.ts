@@ -6,6 +6,7 @@
  */
 
 import type {
+  ESQLCustomIndicator,
   HistogramIndicator,
   Indicator,
   MetricCustomIndicator,
@@ -113,6 +114,16 @@ const SYNTHETICS: SyntheticsAvailabilityIndicator = {
   },
 };
 
+const ESQL: ESQLCustomIndicator = {
+  type: 'sli.esql.custom',
+  params: {
+    query: 'FROM logs-*',
+    good: 'COUNT(*) WHERE http.response.status_code < 500',
+    total: 'COUNT(*)',
+    timestampField: '@timestamp',
+  },
+};
+
 const withTimesliceMetrics = (
   metrics: TimesliceMetricIndicator['params']['metric']['metrics']
 ): TimesliceMetricIndicator =>
@@ -133,6 +144,16 @@ describe('isIndicatorSectionComplete', () => {
       [
         'indicator.params.index',
         'indicator.params.filter',
+        'indicator.params.total',
+        'indicator.params.timestampField',
+      ],
+    ],
+    [
+      'sli.esql.custom',
+      ESQL,
+      [
+        'indicator.params.query',
+        'indicator.params.good',
         'indicator.params.total',
         'indicator.params.timestampField',
       ],
@@ -203,6 +224,10 @@ describe('isIndicatorSectionComplete', () => {
     ['kql: good is empty', buildCustomKqlIndicator({ good: '' })],
     ['kql: index is empty', buildCustomKqlIndicator({ index: '' })],
     ['kql: timestampField is empty', buildCustomKqlIndicator({ timestampField: '' })],
+    ['esql: query is empty', withParams(ESQL, { query: '' })],
+    ['esql: good is empty', withParams(ESQL, { good: '' })],
+    ['esql: total is empty', withParams(ESQL, { total: '' })],
+    ['esql: timestampField is empty', withParams(ESQL, { timestampField: '' })],
     ['custom metric: index is empty', withParams(CUSTOM_METRIC, { index: '' })],
     ['custom metric: timestampField is empty', withParams(CUSTOM_METRIC, { timestampField: '' })],
     [
