@@ -14,6 +14,7 @@ import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
 import { I18nProvider } from '@kbn/i18n-react';
+import type { ReplayMarker } from '@kbn/session-replay-player';
 import { RouterProvider } from '@kbn/typed-react-router-config';
 import { emptyFrustration } from '../../../common/frustration';
 import {
@@ -46,6 +47,14 @@ jest.mock('../../breadcrumbs/use_route_breadcrumb');
 jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_time_range');
 jest.mock('../../hooks/use_digital_experience_router');
+// The player is tested in its package; it needs a browser to play.
+const mockReplayPlayer = jest.fn<void, [{ markers: ReplayMarker[] }]>();
+jest.mock('@kbn/session-replay-player', () => ({
+  SessionReplayPlayer: (props: { markers: ReplayMarker[] }) => {
+    mockReplayPlayer(props);
+    return null;
+  },
+}));
 
 const mockFetch = jest.fn();
 const mockDetail = jest.fn();
@@ -75,6 +84,9 @@ interface Fixture {
   pageVisits: Array<Omit<SessionPageVisit, 'requestCount' | 'failedRequestCount' | 'transferSize'>>;
   requests: SessionRequest[];
   requestsTruncated: boolean;
+  /** What the session-level search for the replay's clicks returns, if the test sets it. */
+  clickMarkers?: SessionTimelineEvent[];
+  clickMarkersTruncated?: boolean;
 }
 
 /** The visit an event happened in: the last one that started at or before it. */
@@ -113,6 +125,8 @@ const toSkeleton = (fixture: Fixture): SessionDetailResponse => {
     pageVisitsTruncated: fixture.timelineTruncated,
     markers: fixture.timeline.filter(({ kind }) => kind === 'error' || kind === 'frustration'),
     markersTruncated: false,
+    clickMarkers: fixture.clickMarkers ?? [],
+    clickMarkersTruncated: fixture.clickMarkersTruncated ?? false,
     counts,
   };
 };
@@ -476,6 +490,120 @@ beforeEach(() => {
 });
 
 describe('SessionDetailPage', () => {
+  describe('session replay', () => {
+    const withReplay = (hasReplay: boolean | null) => {
+      const base = detail();
+      return { ...base, session: { ...base.session, hasReplay } };
+    };
+
+    it('plays the replay above the timeline when the session has one', async () => {
+      mockDetail.mockResolvedValue(withReplay(true));
+      renderPage();
+
+      const replay = await screen.findByTestId('digitalExperienceSessionReplay');
+      expect(screen.getByRole('heading', { name: 'Replay' })).toBeInTheDocument();
+      const timeline = screen.getByRole('heading', { name: 'Timeline' });
+      expect(replay.compareDocumentPosition(timeline)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    describe('click markers', () => {
+      const click = (offsetMs: number, label: string): SessionTimelineEvent => ({
+        kind: 'click',
+        name: 'browser.user_action.click',
+        timestamp: new Date(
+          Date.parse(withReplay(true).session.startTime) + offsetMs
+        ).toISOString(),
+        offsetMs,
+        page: '/',
+        detail: label,
+        clickCount: null,
+        stacktrace: null,
+        traceId: null,
+        spanId: null,
+      });
+      const lastMarkers = (): ReplayMarker[] =>
+        mockReplayPlayer.mock.calls[mockReplayPlayer.mock.calls.length - 1][0].markers;
+
+      beforeEach(() => mockReplayPlayer.mockClear());
+
+      it('marks the clicks on the replay, labelled with what was clicked, next to the errors', async () => {
+        mockDetail.mockResolvedValue({
+          ...withReplay(true),
+          clickMarkers: [click(2_000, 'button.add'), click(4_000, '#pay')],
+        });
+        renderPage();
+
+        await screen.findByTestId('digitalExperienceSessionReplay');
+
+        const clicks = lastMarkers().filter(({ kind }) => kind === 'click');
+        expect(clicks.map(({ label }) => label)).toEqual(['button.add', '#pay']);
+        expect(screen.queryByTestId('digitalExperienceSessionClickMarkersTruncated')).toBeNull();
+      });
+
+      it('says the replay marks only the first clicks when there are more', async () => {
+        mockDetail.mockResolvedValue({
+          ...withReplay(true),
+          clickMarkers: [click(2_000, 'button.add')],
+          clickMarkersTruncated: true,
+        });
+        renderPage();
+
+        expect(
+          await screen.findByTestId('digitalExperienceSessionClickMarkersTruncated')
+        ).toHaveTextContent('more clicks than the replay can mark, so it marks only the first 1');
+      });
+    });
+
+    describe('focus on the replay', () => {
+      const scrollIntoView = jest.fn();
+      beforeEach(() => {
+        scrollIntoView.mockClear();
+        window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+      });
+
+      it('brings the replay into view and focuses it when the link asks for it', async () => {
+        mockDetail.mockResolvedValue(withReplay(true));
+        renderPage('&focus=replay');
+
+        const section = await screen.findByTestId('digitalExperienceSessionReplaySection');
+
+        await waitFor(() => expect(section).toHaveFocus());
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+      });
+
+      it('leaves the page where it is without the focus', async () => {
+        mockDetail.mockResolvedValue(withReplay(true));
+        renderPage();
+
+        const section = await screen.findByTestId('digitalExperienceSessionReplaySection');
+
+        expect(scrollIntoView).not.toHaveBeenCalledWith({ block: 'start' });
+        expect(section).not.toHaveFocus();
+      });
+
+      it('has nothing to focus when the session has no replay', async () => {
+        mockDetail.mockResolvedValue(withReplay(false));
+        renderPage('&focus=replay');
+
+        await screen.findByTestId('digitalExperienceSessionSummary');
+
+        expect(scrollIntoView).not.toHaveBeenCalledWith({ block: 'start' });
+      });
+    });
+
+    it.each([false, null])(
+      'leaves the replay out when the session has none (%s)',
+      async (hasReplay) => {
+        mockDetail.mockResolvedValue(withReplay(hasReplay));
+        renderPage();
+
+        await screen.findByTestId('digitalExperienceSessionSummary');
+        expect(screen.queryByTestId('digitalExperienceSessionReplay')).not.toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Replay' })).not.toBeInTheDocument();
+      }
+    );
+  });
+
   it('leads back to the sessions list it was opened from', async () => {
     mockDetail.mockResolvedValue(detail());
     renderPage();
@@ -688,6 +816,26 @@ describe('SessionDetailPage', () => {
     expect(
       within(rail).getByTestId('digitalExperienceSessionsRailItem-first111')
     ).toHaveTextContent('1 frustration signal');
+  });
+
+  it('gives the sessions of the list that have a replay a button that opens it with the player in focus', async () => {
+    mockDetail.mockResolvedValue(detail());
+    mockList.mockResolvedValue({
+      sessions: [
+        { ...listedSession('abcdef123456', 'jane@example.com'), hasReplay: true },
+        { ...listedSession('first111', 'sam@example.com'), hasReplay: false },
+      ],
+      total: 2,
+      page: 0,
+      perPage: 25,
+    });
+    renderPage();
+
+    const rail = await screen.findByTestId('digitalExperienceSessionsRail');
+    await within(rail).findByTestId('digitalExperienceSessionsRailItem-first111');
+    const buttons = within(rail).getAllByTestId('digitalExperienceSessionPlayReplay');
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].getAttribute('href')).toMatch(/\/sessions\/abcdef123456\?.*focus=replay/);
   });
 
   it('says a session without frustration signals was reported by EDOT Browser with detection', async () => {

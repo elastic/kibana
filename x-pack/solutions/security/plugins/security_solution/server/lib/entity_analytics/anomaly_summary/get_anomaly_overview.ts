@@ -28,7 +28,7 @@ import {
   buildScoreRangeFilter,
   getIdentityFieldsByEntityId,
   getJobConfig,
-  getSecurityMlJobIds,
+  getSecurityMlModuleJobs,
   resolveRecordFields,
 } from '../ml_anomaly_detection';
 import type { RawAnomalyRecord } from '../ml_anomaly_detection/types';
@@ -117,12 +117,12 @@ export const getEntityAnomalyOverview = async ({
   };
 
   const mlSystem = ml.mlSystemProvider(request, soClient);
-  const allSecurityJobIds = await getSecurityMlJobIds({ ml, request, soClient });
+  const securityModuleJobs = await getSecurityMlModuleJobs({ ml, request, soClient });
 
-  if (allSecurityJobIds.length === 0) return empty;
+  if (securityModuleJobs.length === 0) return empty;
 
   const allJobConfigs = await getJobConfig({
-    jobIds: allSecurityJobIds,
+    securityModuleJobs,
     logger,
     ml,
     request,
@@ -132,7 +132,7 @@ export const getEntityAnomalyOverview = async ({
 
   // getJobConfig uses the space-aware anomalyDetectorsProvider and silently drops any job
   // not installed in the current space, so its keys are the installed security job IDs.
-  // Using template IDs from getSecurityMlJobIds directly would match anomaly records from
+  // Using template IDs from getSecurityMlModuleJobs directly would match anomaly records from
   // other spaces whose jobs share the same template-defined IDs.
   const installedSecurityJobIds = [...allJobConfigs.keys()];
   if (installedSecurityJobIds.length === 0) return empty;

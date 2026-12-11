@@ -102,6 +102,7 @@ export default ({ getService }: FtrProviderContext) => {
   const esArchiver = getService('esArchiver');
   const es = getService('es');
   const log = getService('log');
+  const kibanaServer = getService('kibanaServer');
   const esDeleteAllIndices = getService('esDeleteAllIndices');
   const entityStoreV2 = EntityStoreV2EnrichmentSetup(getService);
   // TODO: add a new service for loading archiver files similar to "getService('es')"
@@ -2973,6 +2974,7 @@ export default ({ getService }: FtrProviderContext) => {
         await setAdvancedSettings(supertest, {
           [INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION]: ['namespace1', 'namespace2'],
         });
+        await kibanaServer.uiSettings.waitForEventualCacheRefresh();
 
         const rule: QueryRuleCreateProps = {
           ...getRuleForAlertTesting(['ecs_compliant']),
@@ -3042,6 +3044,7 @@ export default ({ getService }: FtrProviderContext) => {
         await setAdvancedSettings(supertest, {
           [INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION]: [],
         });
+        await kibanaServer.uiSettings.waitForEventualCacheRefresh();
 
         const rule: QueryRuleCreateProps = {
           ...getRuleForAlertTesting(['ecs_compliant']),

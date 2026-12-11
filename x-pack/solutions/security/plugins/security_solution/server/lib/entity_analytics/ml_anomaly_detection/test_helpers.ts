@@ -5,7 +5,22 @@
  * 2.0.
  */
 
+import type { ModuleJob } from '@kbn/ml-common-types/modules';
 import type { AnomalyHit } from './types';
+
+// ---------------------------------------------------------------------------
+// ModuleJob (a job template from an ML module definition)
+// ---------------------------------------------------------------------------
+
+export const makeModuleJob = (
+  id: string,
+  config: Partial<ModuleJob['config']> = {}
+): ModuleJob => ({
+  id,
+  config: config as ModuleJob['config'],
+});
+
+export const makeModuleJobs = (ids: string[]): ModuleJob[] => ids.map((id) => makeModuleJob(id));
 
 // ---------------------------------------------------------------------------
 // AnomalyHit

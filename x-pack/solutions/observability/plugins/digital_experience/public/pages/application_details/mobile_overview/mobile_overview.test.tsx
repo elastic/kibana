@@ -12,6 +12,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import type { MobileKpisResponse } from '../../../../common/types/mobile';
 import { EnvironmentFilter } from '../../../components/environment_filter';
 import { SingleSelectFilter } from '../../../components/single_select_filter';
+import { useSessionsStatus } from '../../../application/sessions_status_provider';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useDigitalExperienceParams } from '../../../hooks/use_digital_experience_params';
 import { useEnvironment } from '../../../hooks/use_environment';
@@ -39,6 +40,7 @@ jest.mock('./stability/use_mobile_freeze_rates');
 jest.mock('./release_health/release_health', () => ({
   ReleaseHealth: jest.fn(() => <div data-test-subj="digitalExperienceMobileReleaseHealth" />),
 }));
+jest.mock('../../../application/sessions_status_provider');
 jest.mock('../../../hooks/use_api_client');
 jest.mock('../../../hooks/use_digital_experience_params');
 jest.mock('../../../hooks/use_environment');
@@ -86,6 +88,7 @@ const KPIS: MobileKpisResponse = {
 
 const fetch = jest.fn();
 const updateUrlQuery = jest.fn();
+const refreshSessionsStatus = jest.fn();
 
 const mockParams = (query: { release?: string; osName?: string; compare?: 'true' } = {}) =>
   jest.mocked(useDigitalExperienceParams).mockReturnValue({
@@ -169,10 +172,44 @@ beforeEach(() => {
     .mockReturnValue({ environment: undefined, setEnvironment: jest.fn() });
   jest.mocked(useFormatters).mockReturnValue(createFormatters(createUiSettingsMock()));
   jest.mocked(useUpdateUrlQuery).mockReturnValue(updateUrlQuery);
+  jest.mocked(useSessionsStatus).mockReturnValue({
+    status: { mobile: { installed: true, rebuilding: true, retentionDays: 30 } },
+    refresh: refreshSessionsStatus,
+    enable: jest.fn(),
+    enabling: false,
+    enableError: undefined,
+  } as unknown as ReturnType<typeof useSessionsStatus>);
   mockParams();
 });
 
+/** The default status has the summaries being built; this one has them built and healthy. */
+const mockBuiltSummaries = () =>
+  jest.mocked(useSessionsStatus).mockReturnValue({
+    status: {
+      mobile: {
+        installed: true,
+        rebuilding: false,
+        disabled: false,
+        apiKeyInvalid: false,
+        health: 'healthy',
+        retentionDays: 30,
+      },
+    },
+    refresh: refreshSessionsStatus,
+    enable: jest.fn(),
+    enabling: false,
+    enableError: undefined,
+  } as unknown as ReturnType<typeof useSessionsStatus>);
+
 describe('MobileOverview', () => {
+  it('explains what the mobile summaries cannot show', async () => {
+    renderPage();
+
+    expect(
+      await screen.findByTestId('digitalExperienceMobileSummariesRebuilding')
+    ).toBeInTheDocument();
+  });
+
   it('shows the KPIs in order, with two-decimal crash and crash-free percentages', async () => {
     renderPage();
 
@@ -228,6 +265,21 @@ describe('MobileOverview', () => {
         /Share of distinct app installations \(app\.installation\.id\) without a native crash/
       )
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['explains a comparison the summaries cannot cover', null, true],
+    ['says nothing of a comparison the summaries cover', 10, false],
+  ])('%s', async (_title, previous, explains) => {
+    mockBuiltSummaries();
+    mockParams({ compare: 'true' });
+    fetch.mockResolvedValue({ ...KPIS, sessions: { value: 12, previous, delta: null } });
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    expect(screen.queryByTestId('digitalExperienceMobileSummariesNoComparison') !== null).toBe(
+      explains
+    );
   });
 
   it('shows the average cold and warm start, and the starts each is based on in its tooltip', async () => {
@@ -620,6 +672,8 @@ describe('MobileOverview', () => {
     expect(FREEZES_STATE.refresh).toHaveBeenCalled();
     expect(FREEZE_RATES_STATE.refresh).toHaveBeenCalled();
     expect(APP_STARTS_STATE.refresh).toHaveBeenCalled();
+    // So the summaries' freshness and state are those of the data just read.
+    expect(refreshSessionsStatus).toHaveBeenCalled();
   });
 
   it('shows the Stability section between the release health and the Performance section', async () => {
@@ -644,7 +698,18 @@ describe('MobileOverview', () => {
     expect(screen.queryByTestId('digitalExperienceMobileStability')).toBeNull();
   });
 
+  it('says the data shows up as the summaries are built, rather than to instrument the app', async () => {
+    fetch.mockResolvedValue({ ...KPIS, hasData: false });
+    renderPage();
+
+    expect(
+      await screen.findByTestId('digitalExperienceMobileSummariesNotReady')
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileEmpty')).toBeNull();
+  });
+
   it('links to the EDOT Android and iOS docs without mobile data', async () => {
+    mockBuiltSummaries();
     fetch.mockResolvedValue({ ...KPIS, hasData: false });
     renderPage();
 

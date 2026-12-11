@@ -43,6 +43,43 @@
           "failRelativeChange": 0.15,
           "warnRelativeChange": 0.08,
           "alpha": 0.05
+        },
+        "excludeEvaluators": [
+          "HitRate@10",
+          "Precision@10",
+          "Recall@10",
+          "F1@10",
+          "Cached Tokens"
+        ],
+        "evaluators": {
+          "Factuality": {
+            "warnRelativeChange": 0.121,
+            "failRelativeChange": 0.145
+          },
+          "Groundedness": {
+            "warnRelativeChange": 0.094,
+            "failRelativeChange": 0.112
+          },
+          "Relevance": {
+            "warnRelativeChange": 0.28,
+            "failRelativeChange": 0.335
+          },
+          "Sequence Accuracy": {
+            "warnRelativeChange": 0.061,
+            "failRelativeChange": 0.073
+          },
+          "Latency": {
+            "warnRelativeChange": 0.069,
+            "failRelativeChange": 0.083
+          },
+          "Input Tokens": {
+            "warnRelativeChange": 0.299,
+            "failRelativeChange": 0.359
+          },
+          "Output Tokens": {
+            "warnRelativeChange": 0.055,
+            "failRelativeChange": 0.066
+          }
         }
       },
       "description": "Fixed regression datasets run per-PR to detect cost/speed/quality regressions.",
@@ -596,6 +633,20 @@
       ],
       "ciLabels": [
         "evals:security-alert-analysis-workflow-batch"
+      ],
+      "stepTimeoutInMinutes": 120
+    },
+    {
+      "id": "security-alert-analysis-workflow-behavior",
+      "name": "Alert Analysis Workflow (standalone behavior baseline)",
+      "slackChannel": "#security-generative-ai-evals",
+      "configPath": "x-pack/solutions/security/packages/kbn-evals-suite-alert-analysis-workflow/behavior.playwright.config.ts",
+      "tags": [
+        "security",
+        "alert-analysis"
+      ],
+      "ciLabels": [
+        "evals:security-alert-analysis-workflow-behavior"
       ],
       "stepTimeoutInMinutes": 120
     },

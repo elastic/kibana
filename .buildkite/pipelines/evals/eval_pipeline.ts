@@ -80,6 +80,8 @@ interface EvalsRegressionReportThresholds {
 export interface EvalsRegressionReportGates {
   defaults?: EvalsRegressionReportThresholds;
   evaluators?: Record<string, EvalsRegressionReportThresholds>;
+  /** Evaluators reported but never gated (noise floor above any useful threshold). */
+  excludeEvaluators?: string[];
 }
 
 function pathExistsInGitTree(repoRelativePath: string): boolean {

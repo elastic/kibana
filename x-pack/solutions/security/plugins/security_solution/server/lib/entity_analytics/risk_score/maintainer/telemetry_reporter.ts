@@ -40,7 +40,7 @@ const toTelemetryDistributionField = (
 const ERROR_MESSAGE_MAX_LENGTH = 500;
 
 type GlobalSkipReason = 'feature_disabled' | 'license_insufficient';
-type StageSkipReason = 'reset_to_zero_disabled' | 'lookup_empty' | 'resolution_disabled';
+type StageSkipReason = 'reset_to_zero_disabled' | 'no_alias_groups' | 'resolution_disabled';
 export type MaintainerErrorKind =
   | 'esql_query_failed'
   | 'bulk_write_failed'
