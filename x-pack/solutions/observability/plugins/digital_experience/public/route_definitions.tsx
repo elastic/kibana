@@ -37,6 +37,7 @@ export interface DigitalExperienceRouteElements {
   reportsScorecard: ReactElement;
   reports: ReactElement;
   crashes: ReactElement;
+  alerts: ReactElement;
   overview: ReactElement;
   applicationsList: ReactElement;
 }
@@ -53,6 +54,7 @@ const emptyElements: DigitalExperienceRouteElements = {
   reportsScorecard: emptyElement,
   reports: emptyElement,
   crashes: emptyElement,
+  alerts: emptyElement,
   overview: emptyElement,
   applicationsList: emptyElement,
 };
@@ -151,6 +153,9 @@ export const createDigitalExperienceRoutes = (
               params: t.type({
                 query: t.partial({ crashGroup: boundedParamRt(MAX_CRASH_FINGERPRINT_LENGTH) }),
               }),
+            },
+            '/{serviceName}/alerts': {
+              element: elements.alerts,
             },
             '/{serviceName}': {
               element: elements.overview,

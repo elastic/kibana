@@ -347,7 +347,10 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
 
           if (remainingGap.asMilliseconds() > 0) {
             const gapDuration = `${remainingGap.humanize()} (${remainingGap.asMilliseconds()}ms)`;
-            const gapErrorMessage = `${gapDuration} were not queried between this rule execution and the last execution, so signals may have been missed. Consider increasing your look behind time or adding more Kibana instances`;
+            // The run itself completes, saves its state and advances the catch-up anchor, and the
+            // uncovered period is already recorded as a gap by the alerting framework, so this is
+            // a warning (partial failure) rather than a failed execution.
+            const gapWarningMessage = `${gapDuration} were not queried between this rule execution and the last execution, so signals may have been missed. Consider increasing your look behind time or adding more Kibana instances`;
             if (analytics) {
               try {
                 sendGapDetectedTelemetryEvent({
@@ -366,7 +369,7 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
                 logger.info(`Failed to send gap detected telemetry event: ${error}`);
               }
             }
-            ruleExecutionLogger.error(gapErrorMessage, { userError: true });
+            ruleExecutionLogger.warn(gapWarningMessage);
           }
 
           try {

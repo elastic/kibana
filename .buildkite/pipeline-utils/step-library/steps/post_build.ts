@@ -11,12 +11,16 @@ import { genericStep, waitStep } from '../helpers.ts';
 import { k8sMinimalAgent } from '../presets.ts';
 import type { Step } from '../types.ts';
 
-export const postBuildSteps = (): readonly Step[] => [
+// `timeoutInMinutes` sets the Post-Build step's timeout; without it the step has none.
+export const postBuildSteps = ({
+  timeoutInMinutes,
+}: { timeoutInMinutes?: number } = {}): readonly Step[] => [
   waitStep({ continue_on_failure: true }),
   // The post-build command has no key, so it cannot use commandStep.
   genericStep({
     command: '.buildkite/scripts/lifecycle/post_build.sh',
     label: 'Post-Build',
+    ...(timeoutInMinutes === undefined ? {} : { timeout_in_minutes: timeoutInMinutes }),
     agents: k8sMinimalAgent(),
     plugins: [
       {

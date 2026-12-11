@@ -47,6 +47,7 @@ const router = createRouter(
     reportsScorecard: emptyElement,
     reports: emptyElement,
     crashes: emptyElement,
+    alerts: emptyElement,
     overview: emptyElement,
   })
 );

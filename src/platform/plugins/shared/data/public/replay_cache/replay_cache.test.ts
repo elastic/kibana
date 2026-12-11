@@ -22,6 +22,7 @@ describe('ReplayCache', () => {
     },
   };
   const hasSession = jest.fn<boolean, [string]>();
+  const isSessionStored = jest.fn<boolean, [string]>();
   const hasResponseCacheForSession = jest.fn<boolean, [string]>();
   const evictResponseCacheForSession = jest.fn<void, [string]>();
   let cache: ReplayCache;
@@ -29,10 +30,12 @@ describe('ReplayCache', () => {
   beforeEach(() => {
     jest.useFakeTimers({ now: new Date(lastFetched) });
     hasSession.mockReset().mockReturnValue(true);
+    isSessionStored.mockReset().mockReturnValue(false);
     hasResponseCacheForSession.mockReset().mockReturnValue(true);
     evictResponseCacheForSession.mockReset();
     cache = new ReplayCache({
       hasSession,
+      isSessionStored,
       hasResponseCacheForSession,
       evictResponseCacheForSession,
     });
@@ -82,6 +85,15 @@ describe('ReplayCache', () => {
       });
     }
   );
+
+  it('returns a miss without eviction for a session sent to background', () => {
+    cache.set('asset', entry);
+    isSessionStored.mockReturnValue(true);
+
+    expect(cache.get('asset', 'context')).toEqual({ hit: false });
+    expect(isSessionStored).toHaveBeenCalledWith(entry.sessionId);
+    expect(evictResponseCacheForSession).not.toHaveBeenCalled();
+  });
 
   it('evicts the previous session whenever an asset is registered again', () => {
     cache.set('asset', entry);

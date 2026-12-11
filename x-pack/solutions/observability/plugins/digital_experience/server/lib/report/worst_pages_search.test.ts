@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../common/indices';
 import { CORE_WEB_VITAL_THRESHOLDS } from '../../../common/core_web_vitals';
 import { MAX_WORST_PAGE_LENGTH, MAX_WORST_PAGES } from '../../../common/types/scorecard';
 import type { ApplicationSearch } from '../../routes/application_tab_route';
@@ -15,7 +16,12 @@ import {
   type WorstPagesAggregations,
 } from './worst_pages_search';
 
-const search = { serviceName: 'shop', start: 1000, end: 2000 } as ApplicationSearch;
+const search = {
+  serviceName: 'shop',
+  start: 1000,
+  end: 2000,
+  indices: LOCAL_INDICES,
+} as ApplicationSearch;
 
 describe('worstPagesSearch', () => {
   const request = worstPagesSearch(search);
@@ -113,6 +119,18 @@ describe('toWorstPages', () => {
         ])
       )
     ).toEqual([]);
+  });
+
+  it('cuts a query string or a fragment an app reports in a route, as the page filter reads it', () => {
+    expect(
+      toWorstPages(
+        aggregations([
+          bucket('/orders/{id}?email=alice@example.com&token=abc#section', 100, { lcp: 4000 }),
+          bucket('/cart#/step/2', 90, { lcp: 4000 }),
+          bucket('?only=query', 80, { lcp: 4000 }),
+        ])
+      ).map(({ page }) => page)
+    ).toEqual(['/orders/{id}', '/cart#/step/2']);
   });
 
   it('keeps at most five pages, and leaves out one too long to be a route', () => {

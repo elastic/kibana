@@ -65,6 +65,63 @@ secrets redacted), `--skip-connector` (only the config, Kibana not running yet),
 `elastic:changeme`, then `elastic_serverless:changeme`), `--es-url` (default
 `http://localhost:9200`), `--kibana-config`.
 
+The script also runs the Relay dev container (`docker.elastic.co/cloud-ci/k8s-arch/relay-dev`, from
+elastic/relay-service) as `nightshift-relay-dev`, with the dev Relay cert from `@kbn/dev-utils`
+mounted, and sets `xpack.actions.relay.url: http://localhost:3000` in the block, unless
+`xpack.actions.relay` is already set elsewhere in the config. It needs Docker, and
+`docker login docker.elastic.co` for the image. A Slack stub runs on `:3100`
+(`GET :3100/_stub/messages` shows what the Relay posted). The container keeps its state in memory.
+After it restarts, run the script again without `--connector-only`: only a full run starts the
+container and so knows to reset Slack. With `--connector-only`, Kibana still reports Slack as
+connected and the step is skipped, but the new Relay doesn't know the workspace. When the Kibana on `--kibana-url` is a local Serverless
+project (start it first), the block also sets `xpack.actions.relay.uiam.enabled: true` with Kibana's
+observability UIAM certificate as `xpack.actions.relay.ssl`, and the container gets
+`RELAY_UIAM_URL=https://host.docker.internal:8443`; re-run after switching between stateful and
+Serverless. The container forwards its loopback Kibana port (`DEV_HOST_FORWARD_PORTS`, taken from
+`--kibana-url`) to the host, so the Relay reaches Kibana at the `localhost` URL Kibana reports.
+The container publishes its ports on loopback only; on native Linux without `--river` it uses host networking instead.
+The setup skips the container and the Slack step when `xpack.actions.relay` is already set in
+`config/kibana.yml` or `kibana.dev.yml`, and `--remove` disconnects only the stub's workspace. Run
+`docker pull docker.elastic.co/cloud-ci/k8s-arch/relay-dev:latest` to update the image.
+`--skip-relay` leaves all of this out, and `--remove` stops the container.
+
+Once Kibana is up with the Relay, the script also connects the stub's Slack workspace (`T0STUB`:
+connect, approve through the stub, confirm) and binds its `#general` channel, through the same
+routes as the Nightshift settings page. Re-running changes nothing. A Relay with a real Slack app is
+left alone, and the step only warns when it fails. `#general` needs a `relay-dev` image whose stub
+ships that channel (relay-service `feat/slack-stub-ui` or later); with an older image the workspace
+connects and the script warns about the missing channel. `--remove` disconnects the workspace
+first.
+
+### Drive the Slack stub
+
+The stub's UI is `http://localhost:3100/_stub/`. To act as a Slack user (`U0HUMAN`), post to it:
+
+```bash
+# A mention starts a conversation in a new thread; pass thread_ts to follow up in it
+curl -s -XPOST localhost:3100/_stub/events -H 'content-type: application/json' \
+  -d '{"channel":"C0GENERAL","mention":true,"text":"Is checkout healthy?"}'   # -> {"ts":"<thread ts>"}
+```
+
+- Pass the channel id, `C0GENERAL` for `#general`. A name creates a new, unbound channel, and the
+  bot answers that it isn't connected.
+- Without `mention`, the message is only forwarded as a `slack2.message` event, which is what
+  Slack-triggered automations (a `kind: slack` trigger row) listen to.
+- `GET :3100/_stub/messages` lists every message (`channel`, `ts`, `thread_ts`, `text`, `blocks`;
+  `chat.update` edits in place) and `GET :3100/_stub/calls` lists the Slack API calls the Relay
+  made. Answers take 20 to 90 s; poll for a `U0RELAYBOT` message with your `thread_ts`.
+- To add a channel: `POST :3100/_stub/channels` with `{"name":"alerts"}` (returns its `id`),
+  `POST :3100/_stub/channels/<id>/members` (the bot joins), then
+  `POST /internal/elastic_apps/slack/bindings/<id>/bind` on Kibana.
+- Also available: `POST /_stub/dm`, `/_stub/app-home`, `/_stub/uninstall`,
+  `/_stub/channels/<id>/archive`.
+- When an investigation posts nothing to Slack, read the `nightshift.notification_routing`
+  attachment of its conversation (`GET /api/agent_builder/conversations/<investigation id>`): every
+  delivery attempt is recorded there with its error.
+
+Limits: the Relay doesn't act on button clicks yet, so the stub can't click (link buttons work).
+The stub doesn't validate Block Kit, so check new layouts once in real Slack.
+
 On a local Serverless observability project with UIAM, the same script works:
 
 ```bash
