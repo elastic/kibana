@@ -6,6 +6,8 @@
  */
 
 module.exports = {
+  // A Kibana root leaves handles open after its shutdown, which keeps Jest from exiting.
+  forceExit: true,
   preset: '@kbn/jest/jest_integration_node',
   rootDir: '../../../../..',
   roots: ['<rootDir>/x-pack/platform/plugins/shared/agent_builder'],
