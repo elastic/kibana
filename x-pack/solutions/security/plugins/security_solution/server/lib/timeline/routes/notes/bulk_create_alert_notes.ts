@@ -59,20 +59,42 @@ const findAlertIdsByQuery = async ({
 const ALERT_SELECTOR_VALIDATION_ERROR = i18n.translate(
   'xpack.securitySolution.api.bulkCreateAlertNotes.selectorValidationError',
   {
-    defaultMessage: 'Either alert_ids or query must be provided and not both in the same request.',
+    defaultMessage:
+      'Either notes, or query with note, must be provided and not both in the same request.',
   }
 );
 
 const validateWithZod = buildRouteValidationWithZod(BulkCreateAlertNotesRequestBody);
 
-// The generated schema has both selectors optional, so it accepts a body with both or neither.
+const hasValidSelector = (body: object): boolean =>
+  'notes' in body ? !('query' in body) && !('note' in body) : 'query' in body && 'note' in body;
+
+// The generated schema has every selector field optional, so it accepts any combination of them.
 const validateBody: RouteValidationFunction<BulkCreateAlertNotesRequestBody> = (
   body,
   validation
 ) =>
-  typeof body === 'object' && body !== null && 'alert_ids' in body === 'query' in body
+  typeof body === 'object' && body !== null && !hasValidSelector(body)
     ? validation.badRequest(ALERT_SELECTOR_VALIDATION_ERROR)
     : validateWithZod(body, validation);
+
+const mapNotesToAlertIds = (
+  notes: NonNullable<BulkCreateAlertNotesRequestBody['notes']>
+): { noteByAlertId: Map<string, string> } | { error: string } => {
+  const noteByAlertId = new Map<string, string>();
+  for (const { alert_ids: alertIds, note } of notes) {
+    for (const alertId of new Set(alertIds)) {
+      if (noteByAlertId.has(alertId)) {
+        return { error: `Alert [id=${alertId}] is listed in more than one notes entry` };
+      }
+      if (noteByAlertId.size === BULK_CREATE_ALERT_NOTES_LIMIT) {
+        return { error: `notes list more than ${BULK_CREATE_ALERT_NOTES_LIMIT} alerts` };
+      }
+      noteByAlertId.set(alertId, note);
+    }
+  }
+  return { noteByAlertId };
+};
 
 export const bulkCreateAlertNotesRoute = (
   router: SecuritySolutionPluginRouter,
@@ -102,7 +124,7 @@ export const bulkCreateAlertNotesRoute = (
       ): Promise<IKibanaResponse<BulkCreateAlertNotesResponse>> => {
         const siemResponse = buildSiemResponse(response);
         const {
-          alert_ids: requestAlertIds,
+          notes,
           query,
           runtime_fields: runtimeFields,
           runtime_mappings: passthroughRuntimeMappings,
@@ -128,10 +150,10 @@ export const bulkCreateAlertNotesRoute = (
           const esClient = core.elasticsearch.client.asCurrentUser;
           const index = securitySolution.getAppClient().getAlertsIndex();
 
-          let alertIds: string[];
+          let noteByAlertId: Map<string, string>;
           let notFoundErrors: BulkCreateAlertNotesResponse['errors'] = [];
-          if (query != null) {
-            alertIds = await findAlertIdsByQuery({
+          if (query != null && note != null) {
+            const alertIds = await findAlertIdsByQuery({
               esClient,
               index,
               query: query as estypes.QueryDslQueryContainer,
@@ -146,15 +168,21 @@ export const bulkCreateAlertNotesRoute = (
                 body: `The query matches more than ${BULK_CREATE_ALERT_NOTES_LIMIT} alerts`,
               });
             }
+            noteByAlertId = new Map(alertIds.map((alertId) => [alertId, note]));
           } else {
-            const requestedAlertIds = requestAlertIds ?? [];
+            const mapped = mapNotesToAlertIds(notes ?? []);
+            if ('error' in mapped) {
+              return siemResponse.error({ statusCode: 400, body: mapped.error });
+            }
             const readableAlertIds = await findReadableAlertIds({
               esClient,
               index,
-              alertIds: requestedAlertIds,
+              alertIds: [...mapped.noteByAlertId.keys()],
             });
-            alertIds = [...readableAlertIds];
-            notFoundErrors = [...new Set(requestedAlertIds)]
+            noteByAlertId = new Map(
+              [...mapped.noteByAlertId].filter(([alertId]) => readableAlertIds.has(alertId))
+            );
+            notFoundErrors = [...mapped.noteByAlertId.keys()]
               .filter((alertId) => !readableAlertIds.has(alertId))
               .map((alertId) => ({
                 alert_id: alertId,
@@ -166,8 +194,7 @@ export const bulkCreateAlertNotesRoute = (
           const frameworkRequest = await buildFrameworkRequest(context, request);
           const { created, errors } = await bulkCreateAlertNotes({
             request: frameworkRequest,
-            alertIds,
-            note,
+            noteByAlertId,
           });
           const result = { created, errors: [...notFoundErrors, ...errors] };
           auditAlertNotesCreate(securitySolution.getAuditLogger(), result);

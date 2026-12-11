@@ -328,16 +328,19 @@ apiTest.describe(
       }
     );
 
-    apiTest('rejects a request with both alert_ids and query', async ({ apiClient, samlAuth }) => {
+    apiTest('rejects a request with both notes and query', async ({ apiClient, samlAuth }) => {
       const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
         headers: await headersFor(samlAuth, notesRole('all')),
         responseType: 'json',
-        body: { alert_ids: alertIds, query: idsQuery(queryAlertIds), note: 'invalid' },
+        body: {
+          notes: [{ alert_ids: alertIds, note: 'invalid' }],
+          query: idsQuery(queryAlertIds),
+        },
       });
 
       expect(response.statusCode).toBe(400);
       expect((response.body as { message: string }).message).toContain(
-        'Either alert_ids or query must be provided and not both in the same request.'
+        'Either notes, or query with note, must be provided and not both in the same request.'
       );
     });
 

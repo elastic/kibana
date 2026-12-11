@@ -22,6 +22,29 @@ import {
   RuntimeFieldMapping,
 } from '../../detection_engine/signals/set_signal_status/set_signals_status_route.gen';
 
+export const BulkCreateAlertNotesEntry = lazySchema(() =>
+  z.object({
+    /**
+     * Elasticsearch `_id`s of the alerts to add the note to.
+     */
+    alert_ids: z
+      .array(z.string().min(1).max(256).superRefine(isNonEmptyString))
+      .min(1)
+      .max(2000)
+      .describe('Elasticsearch `_id`s of the alerts to add the note to.'),
+    /**
+     * The text of the note.
+     */
+    note: z
+      .string()
+      .min(1)
+      .max(60000)
+      .superRefine(isNonEmptyString)
+      .describe('The text of the note.'),
+  })
+);
+export type BulkCreateAlertNotesEntry = z.infer<typeof BulkCreateAlertNotesEntry>;
+
 /**
  * A created note. The note text is not repeated per alert.
  */
@@ -53,22 +76,22 @@ export type BulkCreateAlertNotesResult = z.infer<typeof BulkCreateAlertNotesResu
 export const BulkCreateAlertNotesRequestBody = lazySchema(() =>
   z.object({
     /**
-     * Elasticsearch `_id`s of the alerts to add the note to.
+     * The notes to create, each with the alerts it goes on.
      */
-    alert_ids: z
-      .array(z.string().min(1).max(256).superRefine(isNonEmptyString))
+    notes: z
+      .array(BulkCreateAlertNotesEntry)
       .min(1)
       .max(2000)
       .optional()
-      .describe('Elasticsearch `_id`s of the alerts to add the note to.'),
+      .describe('The notes to create, each with the alerts it goes on.'),
     /**
-     * Elasticsearch query that selects the alerts to add the note to.
+     * Elasticsearch query that selects the alerts to add `note` to.
      */
     query: z
       .object({})
       .catchall(z.unknown())
       .optional()
-      .describe('Elasticsearch query that selects the alerts to add the note to.'),
+      .describe('Elasticsearch query that selects the alerts to add `note` to.'),
     /**
      * Map of field name to runtime field type, read from `_source`, for fields that `query` references.
      */
@@ -90,14 +113,15 @@ export const BulkCreateAlertNotesRequestBody = lazySchema(() =>
         'Runtime field mappings with scripts, for data view runtime fields that `query` references.'
       ),
     /**
-     * The text of the note.
+     * The text of the note to add to every alert that `query` matches.
      */
     note: z
       .string()
       .min(1)
       .max(60000)
       .superRefine(isNonEmptyString)
-      .describe('The text of the note.'),
+      .optional()
+      .describe('The text of the note to add to every alert that `query` matches.'),
   })
 );
 export type BulkCreateAlertNotesRequestBody = z.infer<typeof BulkCreateAlertNotesRequestBody>;
