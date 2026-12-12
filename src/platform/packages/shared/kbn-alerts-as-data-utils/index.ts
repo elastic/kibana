@@ -10,3 +10,10 @@
 export * from './src/field_maps';
 export * from './src/schemas';
 export * from './src/search';
+export { DataViewFieldCache, fetchDataViewBase } from './src/kql_data_view';
+export type {
+  CachedDataViewField,
+  DataViewFieldCacheOptions,
+  FetchDataViewBaseParams,
+  FieldCapsClient,
+} from './src/kql_data_view';
