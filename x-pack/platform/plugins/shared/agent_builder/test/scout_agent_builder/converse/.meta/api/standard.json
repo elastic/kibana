@@ -1,5 +1,5 @@
 {
-  "sha1": "8a8f5464452bdc2ea6655b88b6894021d361a7f1",
+  "sha1": "9f1156913f2583b6ece0cc15e928dd8f641c0c01",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -454,8 +454,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/bound_agent_session_events_api.spec.ts",
-        "line": 217,
-        "column": 13
+        "line": 261,
+        "column": 28
       }
     },
     {
