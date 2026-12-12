@@ -216,6 +216,7 @@ function TraceMetricsGrid({
           services={services}
           actions={actions}
           isChartLoading={isChartLoading}
+          onChartLoaded={onChartLoaded}
           expandedDocId={expandedDocId}
         />
       </ChartsGrid>
