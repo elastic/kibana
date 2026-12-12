@@ -44,3 +44,20 @@ export type FpTpOutcome = (typeof FP_TP_OUTCOMES)[number];
 export const SUMMARY_MARKDOWN_MAX_LENGTH = 8000;
 
 export const RATIONALE_MARKDOWN_MAX_LENGTH = 50000;
+
+/**
+ * Agent Builder tools that reach the agent regardless of the tools it declares: the generic
+ * attachment tools, which a workflow's `tools: []` override does not remove, and `write_todos`,
+ * a planning scratchpad that older runtimes attached and that still shows up in their traces.
+ * They read no evidence and are not domain tool calls, so the zero-tool guardrail ignores them.
+ * Inlined, like the ids above, to mirror `attachmentTools` in @kbn/agent-builder-common without
+ * depending on it; a new attachment tool must be added here too.
+ */
+export const HARNESS_TOOL_IDS: readonly string[] = [
+  'write_todos',
+  'attachments.read',
+  'attachments.update',
+  'attachments.add',
+  'attachments.list',
+  'attachments.diff',
+];
