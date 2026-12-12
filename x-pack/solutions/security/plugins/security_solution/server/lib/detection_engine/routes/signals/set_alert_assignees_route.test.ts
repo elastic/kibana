@@ -20,6 +20,7 @@ import {
   MAX_ASSIGNEES_PER_OPERATION,
 } from '../../../../../common/workflows/triggers';
 import { MAX_ASSIGNEES_PER_REQUEST } from '../../../../../common/api/detection_engine';
+import { MAX_RUNTIME_FIELDS_PER_REQUEST } from './bulk_close_runtime_mappings';
 
 const openAlertsQuery = {
   bool: { filter: [{ term: { 'kibana.alert.workflow_status': 'open' } }] },
@@ -279,6 +280,48 @@ describe('setAlertAssigneesRoute', () => {
       expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).not.toHaveBeenCalled();
     });
 
+    test('sends the runtime mappings to Elasticsearch', async () => {
+      // The query can reference a data view runtime field. Without the mappings Elasticsearch
+      // matches no alert, and the caller sees a silent no-op.
+      const converted = {
+        'threat.score': {
+          type: 'long',
+          on_script_error: 'continue',
+          script: { source: 'emit(1)' },
+        },
+      };
+
+      await server.inject(
+        postQuery(
+          getQueryRequestBody({
+            runtime_mappings: {
+              'threat.score': { type: 'long', script: { source: 'emit(1)' } },
+            },
+          })
+        ),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ runtime_mappings: converted })
+      );
+    });
+
+    test('returns 400 when the request holds more runtime fields than the limit', async () => {
+      // Each entry runs a script on every candidate alert, so the count needs a limit.
+      const runtimeMappings = Object.fromEntries(
+        userIds(MAX_RUNTIME_FIELDS_PER_REQUEST + 1).map((name) => [name, { type: 'long' }])
+      );
+
+      const response = await server.inject(
+        postQuery(getQueryRequestBody({ runtime_mappings: runtimeMappings })),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(response.status).toEqual(400);
+      expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).not.toHaveBeenCalled();
+    });
+
     test('returns 500 if Elasticsearch throws', async () => {
       context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockRejectedValue(
         new Error('Test error')
@@ -499,6 +542,26 @@ describe('setAlertAssigneesRoute', () => {
             assigneesRemoved: [],
             truncated: false,
           })
+        );
+      });
+
+      test('reads the same runtime fields in the prefetch as in the update', async () => {
+        // The update attaches the mappings too. If only one of the two reads them, the search
+        // and the update match different alerts, and the event names the wrong ones.
+        const withRuntimeMappings = requestMock.create({
+          method: 'post',
+          path: DETECTION_ENGINE_ALERT_ASSIGNEES_URL,
+          body: getQueryRequestBody({
+            assignees: { add: ['user-1'], remove: [] },
+            runtime_mappings: { 'threat.score': { type: 'long' } },
+          }),
+        });
+
+        await server.inject(withRuntimeMappings, requestContextMock.convertContext(context));
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(context.core.elasticsearch.client.asCurrentUser.search).toHaveBeenCalledWith(
+          expect.objectContaining({ runtime_mappings: { 'threat.score': { type: 'long' } } })
         );
       });
 

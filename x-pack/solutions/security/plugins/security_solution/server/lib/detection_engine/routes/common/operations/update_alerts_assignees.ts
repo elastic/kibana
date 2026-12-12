@@ -6,7 +6,12 @@
  */
 
 import { uniq } from 'lodash/fp';
-import type { Indices, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+import type {
+  Indices,
+  MappingRuntimeFields,
+  QueryDslQueryContainer,
+  UpdateByQueryRequest,
+} from '@elastic/elasticsearch/lib/api/types';
 
 import type { SecuritySolutionRequestHandlerContext } from '../../../../../types';
 import type { SetAlertAssigneesRequestBody } from '../../../../../../common/api/detection_engine/alert_assignees';
@@ -21,7 +26,14 @@ type UpdateAlertsAssigneesArgs = {
   context: SecuritySolutionRequestHandlerContext;
   index: Indices;
   assignees: SetAlertAssigneesRequestBody['assignees'];
-} & ({ ids: string[] } | { query: QueryDslQueryContainer; conflicts?: 'abort' | 'proceed' });
+} & (
+  | { ids: string[] }
+  | {
+      query: QueryDslQueryContainer;
+      conflicts?: 'abort' | 'proceed';
+      runtimeMappings?: MappingRuntimeFields;
+    }
+);
 
 /**
  * Adds/removes assignees on the alerts matching the provided `ids` or `query` within `index`.
@@ -37,15 +49,21 @@ export const updateAlertsAssignees = async (args: UpdateAlertsAssigneesArgs) => 
 
   auditAlertUpdateIntent(auditLogger, target);
 
+  const runtimeMappings = 'query' in args ? args.runtimeMappings : undefined;
+  // `runtime_mappings` is valid on `_update_by_query`, but the JS client does not type it yet.
+  // Widen the request here rather than suppress the error.
+  const request: UpdateByQueryRequest & { runtime_mappings?: MappingRuntimeFields } = {
+    index,
+    refresh: true,
+    script: getUpdateAlertAssigneesScript(assignees),
+    query: { bool: { filter } },
+    ignore_unavailable: true,
+    ...('query' in args ? { conflicts: args.conflicts ?? 'proceed' } : {}),
+    ...(runtimeMappings ? { runtime_mappings: runtimeMappings } : {}),
+  };
+
   try {
-    const response = await esClient.updateByQuery({
-      index,
-      refresh: true,
-      script: getUpdateAlertAssigneesScript(assignees),
-      query: { bool: { filter } },
-      ignore_unavailable: true,
-      ...('query' in args ? { conflicts: args.conflicts ?? 'proceed' } : {}),
-    });
+    const response = await esClient.updateByQuery(request);
     auditAlertUpdateResponseFailure(auditLogger, target, response);
     return response;
   } catch (error) {

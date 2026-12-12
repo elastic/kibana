@@ -88,7 +88,8 @@ export const prefetchChangedListFieldIdsByQuery = async (
   rawToAdd: string[],
   rawToRemove: string[],
   validToAdd: string[],
-  validToRemove: string[]
+  validToRemove: string[],
+  runtimeMappings?: estypes.MappingRuntimeFields
 ): Promise<{
   changedIds: string[];
   actualAdded: string[];
@@ -106,6 +107,8 @@ export const prefetchChangedListFieldIdsByQuery = async (
   if (!changedOnlyQuery) {
     return { changedIds: [], actualAdded: [], actualRemoved: [], truncated: false };
   }
+  // The search must read the same fields as the update, or the two disagree on which alerts
+  // the query matches and the event reports the wrong alerts.
   const searchResponse = await esClient.search({
     index: resolveIndex(index),
     query: changedOnlyQuery,
@@ -113,6 +116,7 @@ export const prefetchChangedListFieldIdsByQuery = async (
     size: MAX_ALERTS_PER_TRIGGER,
     track_total_hits: MAX_ALERTS_PER_TRIGGER + 1,
     ignore_unavailable: true,
+    ...(runtimeMappings ? { runtime_mappings: runtimeMappings } : {}),
   });
   if (searchResponse.timed_out || (searchResponse._shards.failed ?? 0) > 0) {
     throw new Error('Incomplete prefetch response; suppressing event to avoid an incomplete delta');

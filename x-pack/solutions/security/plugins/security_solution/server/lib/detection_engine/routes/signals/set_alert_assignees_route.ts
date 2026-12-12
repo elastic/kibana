@@ -29,7 +29,14 @@ import {
   validateAlertAssigneesCount,
 } from '../common/validators/validate_alert_arrays';
 import { hasExactlyOneAlertSelector } from '../common/validators/validate_alert_selector';
-import { ALERT_SELECTOR_VALIDATION_ERROR } from './translations';
+import {
+  ALERT_RUNTIME_MAPPINGS_COUNT_VALIDATION_ERROR,
+  ALERT_SELECTOR_VALIDATION_ERROR,
+} from './translations';
+import {
+  mergeBulkCloseRuntimeMappings,
+  MAX_RUNTIME_FIELDS_PER_REQUEST,
+} from './bulk_close_runtime_mappings';
 import { updateAlertsAssignees } from '../common/operations/update_alerts_assignees';
 import { withSiemErrorHandling } from '../with_siem_error_handling';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
@@ -102,6 +109,22 @@ export const setAlertAssigneesRoute = (
           return siemResponse.error({ statusCode: 400, body: countError });
         }
 
+        // The schema says `maxProperties: 100`, but the generated Zod schema drops it, so the
+        // route counts the entries. Each one runs a script on every candidate alert.
+        const passthroughRuntimeMappings = 'query' in body ? body.runtime_mappings : undefined;
+        if (Object.keys(passthroughRuntimeMappings ?? {}).length > MAX_RUNTIME_FIELDS_PER_REQUEST) {
+          return siemResponse.error({
+            statusCode: 400,
+            body: ALERT_RUNTIME_MAPPINGS_COUNT_VALIDATION_ERROR(MAX_RUNTIME_FIELDS_PER_REQUEST),
+          });
+        }
+        // Reuses the bulk-close converter: it stamps `on_script_error: 'continue'` and forwards
+        // only `type`, `script.source` and `format`.
+        const runtimeMappings = mergeBulkCloseRuntimeMappings(
+          undefined,
+          passthroughRuntimeMappings
+        );
+
         const securitySolution = await context.securitySolution;
         const spaceId = securitySolution?.getSpaceId() ?? 'default';
         const index = `${DEFAULT_ALERTS_INDEX}-${spaceId}`;
@@ -153,7 +176,8 @@ export const setAlertAssigneesRoute = (
                     esClient,
                     index,
                     body.query as estypes.QueryDslQueryContainer,
-                    ...prefetchArgs
+                    ...prefetchArgs,
+                    runtimeMappings
                   );
             changedAlertIds = prefetched.changedIds;
             assigneesActuallyAdded = prefetched.actualAdded;
@@ -174,6 +198,7 @@ export const setAlertAssigneesRoute = (
                   query: body.query as estypes.QueryDslQueryContainer,
                   conflicts: body.conflicts,
                   assignees,
+                  runtimeMappings,
                 }
           );
           // Elasticsearch can skip every matched alert on a version conflict and still answer
