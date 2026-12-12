@@ -128,6 +128,12 @@ export const tlsAlertFactory: UptimeAlertTypeFactory<ActionGroupIds> = (
   validate: {
     params: uptimeTLSRuleParamsSchema,
   },
+  schemas: {
+    params: {
+      type: 'config-schema',
+      schema: uptimeTLSRuleParamsSchema,
+    },
+  },
   defaultActionGroupId: TLS.id,
   actionGroups: [
     {

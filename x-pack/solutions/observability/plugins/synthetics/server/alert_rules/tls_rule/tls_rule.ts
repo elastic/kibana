@@ -62,6 +62,12 @@ export const registerSyntheticsTLSCheckRule = (
     validate: {
       params: tlsRuleParamsSchema,
     },
+    schemas: {
+      params: {
+        type: 'config-schema',
+        schema: tlsRuleParamsSchema,
+      },
+    },
     defaultActionGroupId: TLS_CERTIFICATE.id,
     actionGroups: [TLS_CERTIFICATE],
     actionVariables: getActionVariables({ plugins, ruleType: 'tls' }),
