@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Frequency } from '@kbn/rrule';
 import type { SavedObject } from '@kbn/core/server';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import { createMockConnector } from '@kbn/actions-plugin/server/application/connector/mocks';
@@ -504,6 +505,24 @@ describe('bulkUpdateRules', () => {
       expect(unsecuredSavedObjectsClient.bulkCreate).toHaveBeenCalledTimes(1);
       expect(rulesClientParams.createAPIKey).toHaveBeenCalledTimes(10);
       expect(bulkMigrateLegacyActions).toHaveBeenCalledTimes(1);
+    });
+
+    test('counts the new interval of an enabled rule that moves from rrule to interval', async () => {
+      mockPit([
+        so('id-1', {
+          enabled: true,
+          schedule: { rrule: { freq: Frequency.DAILY, interval: 1, tzid: 'UTC', byhour: [9] } },
+        }),
+      ]);
+      (validateScheduleLimit as jest.Mock).mockResolvedValueOnce(null);
+
+      await rulesClient.bulkUpdateRules({
+        rules: [item('id-1', { schedule: { interval: '5m' } })],
+      });
+
+      expect(validateScheduleLimit).toHaveBeenCalledWith(
+        expect.objectContaining({ prevInterval: [], updatedInterval: ['5m'] })
+      );
     });
   });
 

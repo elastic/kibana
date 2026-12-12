@@ -6,6 +6,7 @@
  */
 
 export * from './rule_schemas';
+export * from './schedule_schema';
 export * from './action_schemas';
 export * from './notify_when_schema';
 export * from './flapping_schema';

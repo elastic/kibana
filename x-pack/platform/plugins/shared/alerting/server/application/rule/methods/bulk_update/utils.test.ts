@@ -158,6 +158,32 @@ describe('bulkUpdate utils', () => {
       expect(bulkUpdateSchedules).toHaveBeenCalledWith(['task-3'], { interval: '5m' });
     });
 
+    it('groups equal rrule schedules whatever their key order', async () => {
+      const bulkUpdateSchedules = jest.fn().mockResolvedValue(undefined);
+      const context = {
+        taskManager: { bulkUpdateSchedules },
+        logger: { debug: jest.fn(), error: jest.fn() },
+      } as unknown as RulesClientContext;
+      const mockRrule = { freq: 3, interval: 1, tzid: 'UTC', byhour: [9], byminute: [0] };
+      const mockReorderedRrule = { byminute: [0], byhour: [9], tzid: 'UTC', interval: 1, freq: 3 };
+
+      await updateTaskSchedules(context, [
+        prepared({
+          id: 'id-1',
+          scheduledTaskId: 'task-1',
+          newSchedule: { rrule: mockRrule },
+        }),
+        prepared({
+          id: 'id-2',
+          scheduledTaskId: 'task-2',
+          newSchedule: { rrule: mockReorderedRrule },
+        }),
+      ]);
+
+      expect(bulkUpdateSchedules).toHaveBeenCalledTimes(1);
+      expect(bulkUpdateSchedules).toHaveBeenCalledWith(['task-1', 'task-2'], { rrule: mockRrule });
+    });
+
     it('logs and swallows Task Manager errors', async () => {
       const bulkUpdateSchedules = jest.fn().mockRejectedValue(new Error('tm down'));
       const error = jest.fn();

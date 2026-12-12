@@ -1,0 +1,45 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import moment from 'moment';
+import { isIntervalSchedule, isRruleSchedule } from '@kbn/response-ops-scheduling-types';
+import {
+  calculateNextRunAtFromSchedule,
+  getFirstRunAtFromSchedule,
+} from '@kbn/task-manager-plugin/server';
+import type { RuleSchedule } from '../../common';
+import { parseDuration } from '../../common';
+
+/**
+ * Returns the next run time for a rule as an ISO 8601 string. Interval schedules add the
+ * interval to the start date, rrule schedules follow Task Manager.
+ */
+export const getNextRuleRun = ({
+  startDate = null,
+  schedule,
+}: {
+  startDate?: Date | null;
+  schedule: RuleSchedule;
+}): string => {
+  if (isIntervalSchedule(schedule)) {
+    return moment(startDate || new Date())
+      .add(parseDuration(schedule.interval), 'ms')
+      .toISOString();
+  }
+
+  if (isRruleSchedule(schedule)) {
+    // Use the same logic as Task Manager so nextRun matches when the task really runs:
+    // the first run when the rule is enabled, then the next one after each run.
+    const nextRun = startDate
+      ? new Date(calculateNextRunAtFromSchedule({ schedule, startDate }))
+      : getFirstRunAtFromSchedule(schedule);
+
+    return nextRun.toISOString();
+  }
+
+  throw new Error('Schedule is neither an interval nor an rrule, unable to calculate next run');
+};
