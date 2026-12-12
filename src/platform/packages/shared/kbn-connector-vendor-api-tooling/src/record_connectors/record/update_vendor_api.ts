@@ -138,8 +138,8 @@ export const updateVendorApi = async ({
   });
   const { raw, protocols, loaded } = sources;
 
-  // An overlay only applies to the OpenAPI sources, which are the ones in `raw`. A GraphQL or MCP
-  // source, captured or not, has nothing for it to match.
+  // An overlay only applies to the OpenAPI sources, which are the ones in `raw`. A GraphQL, MCP or
+  // JSON-RPC source, captured or not, has nothing for it to match.
   const fetchedEverySource = Object.keys(raw).every((name) => loaded.has(name));
   const { specs, unmatchedActions } = applyOverlayWithFindings(raw, overlay);
   // A snapshot only has the operations the connector calls, so an overlay action matching

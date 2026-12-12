@@ -8,8 +8,7 @@
  */
 
 import type { ConnectorSpec } from '@kbn/connector-specs';
-import type { GraphQLSpec } from '../../emulator/protocols/graphql/graphql_protocol';
-import type { McpSpec } from '../../emulator/protocols/mcp/mcp_protocol';
+import type { ProtocolSpec } from '../../emulator/fetch/protocol_spec';
 import type { OpenApiDocument } from '../../emulator/schema/types';
 import type { PaginatedOperation } from '../../emulator/engine/pagination_descriptor';
 import type { Responder } from '../../emulator/contract/types';
@@ -34,7 +33,7 @@ const ALL_MODES: readonly ResponseCheckMode[] = ['boundary', 'pagination', 'erro
 export interface CheckResponseHandlingOptions {
   readonly connector: ConnectorSpec;
   /** The vendor specs by source name, as in the manifest's `sources`. */
-  readonly specs: Readonly<Record<string, OpenApiDocument | GraphQLSpec | McpSpec>>;
+  readonly specs: Readonly<Record<string, OpenApiDocument | ProtocolSpec>>;
   readonly fixtures?: VendorApiFixtures;
   /** The paginated operations, from the manifest's `pagination` descriptors. */
   readonly pagination?: readonly PaginatedOperation[];

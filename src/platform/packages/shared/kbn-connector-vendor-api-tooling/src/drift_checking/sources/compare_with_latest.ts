@@ -158,7 +158,7 @@ const classifyChanges = async ({
   }
 };
 
-// Only GraphQL and MCP snapshots are named after their format; the rest are OpenAPI.
+// Only GraphQL, MCP and JSON-RPC snapshots are named after their format; the rest are OpenAPI.
 export const protocolFormat = (format: ManifestSource['format']): { format?: ProtocolFormat } =>
   isProtocolFormat(format) ? { format } : {};
 

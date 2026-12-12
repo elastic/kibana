@@ -38,8 +38,8 @@ import { areaLines, listPart } from './change_parts';
 export const changeAreas = (changes: readonly SpecChange[]): ChangeArea[] => {
   const entries: Entry[] = [];
   const otherRules = new Map<string, number>();
-  // An `oasdiff` text can carry a long schema path, so its rule stands for it; a GraphQL or MCP
-  // text is a short sentence, kept in a list the description's size can cut.
+  // An `oasdiff` text can carry a long schema path, so its rule stands for it; a GraphQL, MCP or
+  // JSON-RPC text is a short sentence, kept in a list the description's size can cut.
   const otherTexts = new Map<string, number>();
   for (const change of changes) {
     const found = entriesOf(change);

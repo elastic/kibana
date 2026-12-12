@@ -11,7 +11,11 @@ import type { ConnectorSpec } from '@kbn/connector-specs';
 import { connectorSpecHasEvents } from '@kbn/connector-specs';
 import type { ExemptApiType, VendorApiExemption } from './exemptions';
 import type { ManifestSource, VendorApiManifest } from '../../shared/common/manifest';
-import { isHtmlFormat, isMarkdownFormat } from '../../shared/common/manifest';
+import {
+  isHtmlFormat,
+  isJsonRpcReferenceFormat,
+  isMarkdownFormat,
+} from '../../shared/common/manifest';
 import { findAuthTypeSpec } from '../../shared/common/auth_type_specs';
 import { SIGNING_AUTH_TYPES } from '../../shared/common/signing_auth_types';
 import { isTestAction } from '../contract/recorded_actions';
@@ -238,6 +242,7 @@ export type ApiTypeActions = Partial<Record<CoverageApiType, number>>;
 const toApiType = (format: ManifestSource['format']): CoverageApiType => {
   if (isMarkdownFormat(format)) return 'markdown';
   if (isHtmlFormat(format)) return 'html';
+  if (format === 'openrpc' || isJsonRpcReferenceFormat(format)) return 'jsonrpc';
   return format;
 };
 

@@ -11,7 +11,8 @@ import type { ProtocolExchange } from '../protocols/types';
 import type { ContractCall } from './emulator_types';
 
 /**
- * The calls a GraphQL or MCP exchange records: one per operation it called and per protocol
+ * The calls a GraphQL, MCP or JSON-RPC exchange records: one per operation it called and per
+ * protocol
  * message, or one for the request when it called neither.
  */
 export const toProtocolCalls = (

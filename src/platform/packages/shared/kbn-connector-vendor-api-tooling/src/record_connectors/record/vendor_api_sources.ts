@@ -7,8 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { GraphQLSpec } from '../../emulator/protocols/graphql/graphql_protocol';
-import type { McpSpec } from '../../emulator/protocols/mcp/mcp_protocol';
+import type { ProtocolSpec } from '../../emulator/fetch/protocol_spec';
 import type { OpenApiDocument } from '../../emulator/schema/types';
 import type { OverlayDocument } from '../../emulator/protocols/openapi/overlay/apply_overlay';
 import type { UpdateVendorApiOptions } from './update_vendor_api_types';
@@ -20,7 +19,9 @@ import type {
 } from '../../shared/common/manifest';
 import {
   isHtmlFormat,
+  isJsonRpcReferenceFormat,
   isMarkdownFormat,
+  takesPages,
   isNamedCall,
   isProtocolFormat,
 } from '../../shared/common/manifest';
@@ -76,6 +77,11 @@ export const validateSourceFlags = (
     if (isMarkdownFormat(flags.formats[name] ?? known?.format)) {
       throw new Error(
         `${name} is a Markdown reference, read from an index and the pages it links to; --capture takes a single document`
+      );
+    }
+    if (isJsonRpcReferenceFormat(flags.formats[name] ?? known?.format)) {
+      throw new Error(
+        `${name} is a JSON-RPC reference, read from a page per method; --capture takes a single document`
       );
     }
   }
@@ -148,7 +154,7 @@ const requireCapture = (name: string): never => {
 
 interface LoadedSources {
   readonly raw: Record<string, OpenApiDocument>;
-  readonly protocols: Record<string, GraphQLSpec | McpSpec>;
+  readonly protocols: Record<string, ProtocolSpec>;
   readonly formats: Record<string, ManifestSource['format']>;
   /** The `info.version` of each source loaded in full, rather than read from its snapshot. */
   readonly loaded: Map<string, string | undefined>;
@@ -176,7 +182,7 @@ export const loadSources = async ({
 }): Promise<LoadedSources> => {
   const { isCaptured, fetchTextOf, referenceFormatOf, pagesOf, toolsOf } = settings;
   const raw: Record<string, OpenApiDocument> = {};
-  const protocols: Record<string, GraphQLSpec | McpSpec> = {};
+  const protocols: Record<string, ProtocolSpec> = {};
   const formats: Record<string, ManifestSource['format']> = {};
   const loaded = new Map<string, string | undefined>();
   for (const [name, url] of Object.entries(urls)) {
@@ -201,6 +207,10 @@ export const loadSources = async ({
       if (tools !== undefined && declaredFormat !== 'mcp') {
         throw new Error(`${name}: --tool only applies to MCP sources`);
       }
+      const pages = takesPages(declaredFormat) ? pagesOf(name) : undefined;
+      if (isJsonRpcReferenceFormat(declaredFormat) && pages === undefined) {
+        throw new Error(`${name}: a ${declaredFormat} source needs --pages, its method pages`);
+      }
       const snapshot = await readSnapshot(declaredFormat);
       if (snapshot === undefined) {
         if (captured && !capturing) {
@@ -213,15 +223,20 @@ export const loadSources = async ({
           format: declaredFormat,
           endpoints,
           tools,
+          pages,
         });
-        loaded.set(name, undefined);
+        const spec = protocols[name];
+        // OpenRPC documents name their API's version; GraphQL schemas and MCP tool lists don't.
+        loaded.set(name, spec.format === 'openrpc' ? spec.document.info.version : undefined);
       } else {
         protocols[name] = parseProtocolSnapshot(declaredFormat, snapshot, endpoints);
       }
       continue;
     }
     if (flags.endpoints[name] !== undefined) {
-      throw new Error(`${name}: --endpoint only applies to GraphQL and MCP sources; pass --format`);
+      throw new Error(
+        `${name}: --endpoint only applies to GraphQL, MCP and JSON-RPC sources; pass --format`
+      );
     }
     if (flags.tools[name] !== undefined) {
       throw new Error(`${name}: --tool only applies to MCP sources; pass --format`);
@@ -308,7 +323,7 @@ export const buildSources = async ({
     const known = previous?.sources[name];
     const unchanged = (await read(file)) === files[file];
     const apiVersion = loaded.has(name) ? loaded.get(name) : known?.apiVersion;
-    const pages = isMarkdownFormat(formats[name]) ? pagesOf(name) : undefined;
+    const pages = takesPages(formats[name]) ? pagesOf(name) : undefined;
     // A capture is never read through the spec cache, which may hold an older copy of its URL.
     const fetchedAt = unchanged
       ? known?.fetchedAt

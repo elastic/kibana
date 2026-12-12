@@ -8,11 +8,9 @@
  */
 
 import type { ContractCall, Emulator } from '../../emulator/fetch/emulator_types';
-import type { GraphQLSpec } from '../../emulator/protocols/graphql/graphql_protocol';
-import type { McpSpec } from '../../emulator/protocols/mcp/mcp_protocol';
+import type { ProtocolSpec } from '../../emulator/fetch/protocol_spec';
 import type { OpenApiDocument } from '../../emulator/schema/types';
-import { isGraphQLSpec } from '../../emulator/protocols/graphql/graphql_protocol';
-import { isMcpSpec } from '../../emulator/protocols/mcp/mcp_protocol';
+import { isProtocolSpec } from '../../emulator/fetch/protocol_spec';
 import type { ContractContextOptions } from '../contract/create_contract_context';
 import { createContractContext } from '../contract/create_contract_context';
 import type { FieldUse } from '../contract/field_use';
@@ -47,7 +45,7 @@ export interface RecordActionsOptions extends Omit<
   'specs' | 'fixtures' | 'recordings' | 'trackFields'
 > {
   /** The vendor specs by source name, as in the manifest's `sources`. */
-  readonly specs: Readonly<Record<string, OpenApiDocument | GraphQLSpec | McpSpec>>;
+  readonly specs: Readonly<Record<string, OpenApiDocument | ProtocolSpec>>;
   readonly fixtures?: VendorApiFixtures;
   /** Records which response fields each action reads, copies and returns. */
   readonly trackFields?: boolean;
@@ -133,10 +131,10 @@ export const recordActions = async ({
   trackFields = false,
   ...contextOptions
 }: RecordActionsOptions): Promise<ActionsRecording> => {
-  // GraphQL and MCP calls have no parameters to compare with an input's rules.
+  // GraphQL, MCP and JSON-RPC calls have no parameters to compare with an input's rules.
   const openApiDocuments = Object.fromEntries(
     Object.entries(specs).flatMap(([source, spec]) =>
-      isGraphQLSpec(spec) || isMcpSpec(spec) ? [] : [[source, spec]]
+      isProtocolSpec(spec) ? [] : [[source, spec]]
     )
   );
   const fieldUse = new Map<string, Map<string, FieldUse>>();

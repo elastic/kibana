@@ -9,8 +9,7 @@
 
 import type { OpenApiDocument } from '../schema/types';
 import { isRecord } from '../schema/schema_walk';
-import { isGraphQLSpec } from '../protocols/graphql/graphql_protocol';
-import { isMcpSpec } from '../protocols/mcp/mcp_protocol';
+import { isProtocolSpec } from './protocol_spec';
 import { loadContractOperations } from '../protocols/openapi/load_contract_operations';
 import type { EmulatorSpec } from './emulator_types';
 
@@ -44,9 +43,9 @@ export const fixedHttpsOrigin = (url: unknown): string | undefined =>
  * server.
  */
 export const fixedHttpsOrigins = (specs: Readonly<Record<string, EmulatorSpec>>): string[] => {
-  // GraphQL and MCP specs have no operations by path, and are served at their endpoints.
+  // GraphQL, MCP and JSON-RPC specs have no operations by path, and are served at their endpoints.
   const urls = Object.values(specs).flatMap((spec) =>
-    isGraphQLSpec(spec) || isMcpSpec(spec)
+    isProtocolSpec(spec)
       ? [...spec.endpoints]
       : [...rootServerUrlsOf(spec), ...operationServerUrlsOf(spec), ...tokenUrlsOf(spec)]
   );

@@ -34,15 +34,19 @@ import {
   printSchema,
   visit,
 } from 'graphql';
-import type { GraphQLSpec } from '../../emulator/protocols/graphql/graphql_protocol';
-import type { McpSpec, McpTool } from '../../emulator/protocols/mcp/mcp_protocol';
+import type { McpTool } from '../../emulator/protocols/mcp/mcp_protocol';
+import type { OpenRpcDocument, OpenRpcMethod } from '../../emulator/protocols/jsonrpc/openrpc';
+import { readOpenRpcDocument } from '../../emulator/protocols/jsonrpc/openrpc';
+import type { ProtocolSpec } from '../../emulator/fetch/protocol_spec';
 import type { ProtocolFormat } from '../common/manifest';
+import { protocolSnapshotFormat } from '../common/manifest';
 import { isMcpToolDefinition, loadMcpTools } from './load_mcp_tools';
 import { parseSpecText } from './parse_spec_text';
 import { toStableJson } from '../common/stable_json';
 import { isRecord } from '../../emulator/schema/schema_walk';
+import { loadJsonRpcReference } from '../convert/jsonrpc/load_jsonrpc_reference';
 
-export type ProtocolSpec = GraphQLSpec | McpSpec;
+export type { ProtocolSpec };
 
 const ROOT_OPERATIONS = ['query', 'mutation', 'subscription'] as const;
 type RootOperation = (typeof ROOT_OPERATIONS)[number];
@@ -86,13 +90,20 @@ export interface LoadProtocolSpecOptions {
   readonly endpoints: readonly string[];
   /** MCP only: tool documents to assemble the server's tools from, instead of reading `url`. */
   readonly tools?: readonly string[];
+  /** JSON-RPC references only: the method pages to convert, relative to `url`. */
+  readonly pages?: readonly string[];
 }
 
+/** Reads an OpenRPC document from a source or snapshot. */
+export const readOpenRpc = (text: string): OpenRpcDocument =>
+  readOpenRpcDocument(parseSpecText(text));
+
 /**
- * Reads a GraphQL or MCP spec from what its source URL serves: SDL or an introspection result, or a
- * `tools/list` result. The URL is only read, so servers that need a request of their own, or
- * credentials, are captured once and served from a file, or, where the vendor publishes a document
- * per tool, assembled from those with `tools`.
+ * Reads a GraphQL, MCP or JSON-RPC spec from what its source URL serves: SDL or an introspection
+ * result, a `tools/list` result, or an OpenRPC document. The URL is only read, so servers that need
+ * a request of their own, or credentials, are captured once and served from a file, or, where the
+ * vendor publishes a document per tool, assembled from those with `tools`. A JSON-RPC reference is
+ * converted to OpenRPC from its method `pages`.
  */
 export const loadProtocolSpec = async ({
   url,
@@ -100,7 +111,18 @@ export const loadProtocolSpec = async ({
   format,
   endpoints,
   tools,
+  pages,
 }: LoadProtocolSpecOptions): Promise<ProtocolSpec> => {
+  if (format === 'openrpc') {
+    return { format, document: readOpenRpc(await fetchText(url)), endpoints };
+  }
+  if (format === 'zabbix-html') {
+    if (pages === undefined) {
+      throw new Error('A JSON-RPC reference needs the pages of the methods to convert');
+    }
+    const document = await loadJsonRpcReference({ format, url, pages, fetchText });
+    return { format: 'openrpc', document, endpoints };
+  }
   if (format === 'mcp') {
     return {
       format,
@@ -127,10 +149,14 @@ export const parseProtocolSnapshot = (
   format: ProtocolFormat,
   snapshot: string,
   endpoints: readonly string[]
-): ProtocolSpec =>
-  format === 'mcp'
-    ? { format, tools: readTools(snapshot), endpoints }
-    : { format, sdl: snapshot, endpoints };
+): ProtocolSpec => {
+  const snapshotFormat = protocolSnapshotFormat(format);
+  return snapshotFormat === 'mcp'
+    ? { format: snapshotFormat, tools: readTools(snapshot), endpoints }
+    : snapshotFormat === 'openrpc'
+      ? { format: snapshotFormat, document: readOpenRpc(snapshot), endpoints }
+      : { format: snapshotFormat, sdl: snapshot, endpoints };
+};
 
 // The types a type's values and arguments can have; implemented interfaces aren't among them.
 const referencedTypesOf = (type: GraphQLNamedType): GraphQLNamedType[] => {
@@ -387,14 +413,119 @@ const projectTools = (tools: readonly McpTool[], names: readonly string[]): stri
   return toStableJson({ tools: projected });
 };
 
+const COMPONENT_SCHEMA_REF = /^#\/components\/schemas\/(.+)$/;
+
+const refsIn = (node: unknown): string[] =>
+  Array.isArray(node)
+    ? node.flatMap(refsIn)
+    : isRecord(node)
+      ? [
+          ...(typeof node.$ref === 'string' ? [node.$ref] : []),
+          ...Object.values(node).flatMap(refsIn),
+        ]
+      : [];
+
+const componentOf = (document: OpenRpcDocument, ref: string): unknown => {
+  const name = COMPONENT_SCHEMA_REF.exec(ref)?.[1];
+  return name === undefined ? undefined : document.components?.schemas?.[name];
+};
+
+// The component schemas that reach themselves through refs, which can't be inlined.
+const recursiveRefsOf = (document: OpenRpcDocument): Set<string> => {
+  const refs = Object.keys(document.components?.schemas ?? {}).map(
+    (name) => `#/components/schemas/${name}`
+  );
+  const reaches = (from: string, target: string, seen: Set<string>): boolean =>
+    refsIn(componentOf(document, from)).some(
+      (ref) => ref === target || (!seen.has(ref) && reaches(ref, target, seen.add(ref)))
+    );
+  return new Set(refs.filter((ref) => reaches(ref, ref, new Set())));
+};
+
+// Replaces each ref to a component schema with the schema, so a projected method's schemas stand
+// alone. Refs to recursive schemas stay, and are added to `kept`.
+const inlineRefs = (
+  document: OpenRpcDocument,
+  node: unknown,
+  recursive: ReadonlySet<string>,
+  kept: Set<string>
+): unknown => {
+  if (Array.isArray(node)) {
+    return node.map((item) => inlineRefs(document, item, recursive, kept));
+  }
+  if (!isRecord(node)) {
+    return node;
+  }
+  const { $ref: ref } = node;
+  if (typeof ref === 'string') {
+    const target = componentOf(document, ref);
+    if (recursive.has(ref) || target === undefined) {
+      if (target === undefined) {
+        throw new Error(`The OpenRPC document has no schema at ${ref}`);
+      }
+      kept.add(ref);
+      return node;
+    }
+    return inlineRefs(document, target, recursive, kept);
+  }
+  return Object.fromEntries(
+    Object.entries(node).map(([key, value]) => [key, inlineRefs(document, value, recursive, kept)])
+  );
+};
+
+const projectOpenRpc = (document: OpenRpcDocument, names: readonly string[]): string => {
+  const used = new Set(names);
+  const recursive = recursiveRefsOf(document);
+  const kept = new Set<string>();
+  const contract = (schema: unknown) =>
+    contractOfSchema(inlineRefs(document, schema, recursive, kept)) as Record<string, unknown>;
+  const methods = document.methods
+    .filter(({ name }) => used.has(name))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map(({ name, params, paramStructure, result, ...method }): OpenRpcMethod => ({
+      name,
+      params: params.map(({ name: param, schema, required }) => ({
+        name: param,
+        schema: contract(schema),
+        ...(required ? { required } : {}),
+      })),
+      ...(paramStructure === undefined ? {} : { paramStructure }),
+      ...(result === undefined
+        ? {}
+        : { result: { name: result.name, schema: contract(result.schema) } }),
+      ...(method['x-params-value'] ? { 'x-params-value': true as const } : {}),
+      ...(method['x-params-list'] ? { 'x-params-list': true as const } : {}),
+      ...(method['x-read-only'] ? { 'x-read-only': true as const } : {}),
+    }));
+  // The recursive schemas kept refs reach, and those their own refs reach.
+  const schemas: Record<string, unknown> = {};
+  for (const ref of kept) {
+    const name = COMPONENT_SCHEMA_REF.exec(ref)?.[1];
+    if (name !== undefined && !(name in schemas)) {
+      schemas[name] = contract(componentOf(document, ref));
+    }
+  }
+  return toStableJson({
+    openrpc: document.openrpc,
+    info: { title: document.info.title, version: document.info.version },
+    methods,
+    ...(Object.keys(schemas).length > 0 ? { components: { schemas } } : {}),
+  });
+};
+
 /**
  * What a source's snapshot holds: the operations the connector calls, by name as the emulator names
  * them, and what they reference, without documentation. `namedTypes` are the types GraphQL
- * requests name, which they need to validate against the snapshot.
+ * requests name, which they need to validate against the snapshot. JSON-RPC methods are kept with
+ * their schemas' refs inlined.
  */
 export const projectProtocolSpec = (
   spec: ProtocolSpec,
   names: readonly string[],
   namedTypes: readonly string[] = []
 ): string =>
-  spec.format === 'mcp' ? projectTools(spec.tools, names) : projectSdl(spec.sdl, names, namedTypes);
+  spec.format === 'mcp'
+    ? projectTools(spec.tools, names)
+    : spec.format === 'openrpc'
+      ? projectOpenRpc(spec.document, names)
+      : projectSdl(spec.sdl, names, namedTypes);

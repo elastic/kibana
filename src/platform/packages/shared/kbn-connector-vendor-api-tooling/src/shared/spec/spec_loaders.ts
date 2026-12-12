@@ -50,8 +50,8 @@ export const createSpecLoadersOnce = (): SpecLoaders => {
       return structuredClone(await loaded);
     },
     protocol: async (options) => {
-      const { url, format, endpoints, tools } = options;
-      const key = JSON.stringify([url, format, endpoints, tools ?? null]);
+      const { url, format, endpoints, tools, pages } = options;
+      const key = JSON.stringify([url, format, endpoints, tools ?? null, pages ?? null]);
       const loaded = protocolSpecs.get(key) ?? loadProtocolSpec(options);
       protocolSpecs.set(key, loaded);
       return structuredClone(await loaded);

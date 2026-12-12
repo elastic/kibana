@@ -160,7 +160,7 @@ describe('Markdown reference sources', () => {
   it('rejects pages on other sources, and an empty list of pages', () => {
     expect(() =>
       parseManifest(withSource({ format: 'openapi', url: 'https://x.com/a.json', pages: ['a/'] }))
-    ).toThrow('only applies to Markdown references');
+    ).toThrow('applies to Markdown references, and JSON-RPC references need it');
     expect(() =>
       parseManifest(
         withSource({ format: 'brave-markdown', url: 'https://x.com/llms.txt', pages: [] })
@@ -193,7 +193,7 @@ describe('HTML reference sources', () => {
       parseManifest(
         withSource({ format: 'threatq-html', url: 'https://x.com/a.html', pages: ['a/'] })
       )
-    ).toThrow('only applies to Markdown references');
+    ).toThrow('applies to Markdown references, and JSON-RPC references need it');
   });
 });
 

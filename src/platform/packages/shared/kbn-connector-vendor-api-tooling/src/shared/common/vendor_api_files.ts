@@ -23,6 +23,8 @@ export const RECORDINGS = 'recordings';
 const SNAPSHOT_EXTENSIONS: Partial<Record<ManifestSource['format'], string>> = {
   graphql: 'graphql',
   mcp: 'mcp.json',
+  openrpc: 'openrpc.json',
+  'zabbix-html': 'openrpc.json',
 };
 
 export const snapshotFile = (source: string, format?: ManifestSource['format']) =>

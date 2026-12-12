@@ -27,7 +27,8 @@ export const MAX_REQUESTS = 100;
 export const isOperation = (operation: ContractOperation, called: MatchedOperation) =>
   sameOperation({ ...operation, source: operation.spec.source }, called);
 
-// The HTTP operation a call matched, so GraphQL and MCP calls, which have no status to vary, are left out.
+// The HTTP operation a call matched, so GraphQL, MCP and JSON-RPC calls, which have no status to
+// vary, are left out.
 export const httpOperationOf = ({ matched }: ContractCall): MatchedOperation | undefined => {
   const operation = matchedOperationOf(matched);
   return operation && !isGraphQLOperation(operation)

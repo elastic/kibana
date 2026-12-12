@@ -190,15 +190,18 @@ export const withSubtypeChanges = (entries: readonly Entry[]): Entry[] => {
   return [...others, ...merged];
 };
 
-// An MCP tool's change: `search: input.limit was added`, `search: output.items[] type changed`. A
-// property name may hold spaces, so the path runs up to the words that say what changed.
+// An MCP tool's change, such as `search: input.limit was added` or `search: output.items[] type
+// changed`, or a JSON-RPC method's, such as `host.get: params.limit was added`. A property name may
+// hold spaces, so the path runs up to the words that say what changed.
 const MCP_CHANGE =
-  /^[^:]+: ((?:input|output).*?) (was added|was removed|is now required|may now be missing|changed from or to required|\w+ changed|changed|now only takes .+|is no longer limited to .+|no longer takes .+|can now return .+)$/;
+  /^[^:]+: ((?:input|output|params|result).*?) (was added|was removed|is now required|may now be missing|changed from or to required|\w+ changed|changed|now only takes .+|is no longer limited to .+|no longer takes .+|can now return .+)$/;
 
-/** A change to an MCP tool's input or output, as a line of the request or the response. */
+/**
+ * A change to an MCP tool's or JSON-RPC method's input or output, as a request or response line.
+ */
 const mcpEntriesOf = ({ id, text, type }: SpecChange): Entry[] | undefined => {
   const match = MCP_CHANGE.exec(text);
-  const direction = /^mcp-(input|output)-/.exec(id)?.[1];
+  const direction = /^(?:mcp|jsonrpc)-(input|output)-/.exec(id)?.[1];
   if (match === null || direction === undefined) return undefined;
   const [, at, what] = match;
   const path = at.replace(/\[\]/g, '').split('.');
@@ -210,8 +213,8 @@ const mcpEntriesOf = ({ id, text, type }: SpecChange): Entry[] | undefined => {
   return [{ area, sign: '!', name, type, details: [what] }];
 };
 
-/** A rule of a GraphQL or MCP source, whose text is short enough to show as it is. */
-export const isProtocolRule = (id: string): boolean => /^mcp-|^[A-Z][A-Z_]+$/.test(id);
+/** A rule of a GraphQL, MCP or JSON-RPC source, whose text is short enough to show as it is. */
+export const isProtocolRule = (id: string): boolean => /^mcp-|^jsonrpc-|^[A-Z][A-Z_]+$/.test(id);
 
 export const entriesOf = (change: SpecChange): Entry[] | undefined => {
   const { id, text, type } = change;
@@ -221,7 +224,7 @@ export const entriesOf = (change: SpecChange): Entry[] | undefined => {
   if (isGrantChange(change)) {
     return []; // Netted out over every security change of the endpoint, in `scopeEntries`.
   }
-  if (id.startsWith('mcp-')) {
+  if (id.startsWith('mcp-') || id.startsWith('jsonrpc-')) {
     return mcpEntriesOf(change);
   }
   if (id === 'response-non-success-status-added' || id === 'response-non-success-status-removed') {
