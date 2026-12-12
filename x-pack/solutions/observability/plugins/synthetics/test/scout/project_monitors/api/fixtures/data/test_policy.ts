@@ -573,6 +573,73 @@ const OMITTED_WHEN_FALSY_FIELDS = [
 // values so golden fixtures work against either package version.
 const OPTIONAL_EMPTY_PACKAGE_VARS = ['secret_stores'] as const;
 
+// Synthetics 1.14.0 (elastic/integrations#22804) switched these vars to `type: yaml` and
+// marked sensitive monitor vars `secret: true`. Normalize both so golden fixtures stay green
+// across 1.13.0 and 1.14.0+.
+const YAML_UPGRADED_PACKAGE_VARS = new Set(['username', 'password', 'check.send', 'check.receive']);
+
+const SECRET_PACKAGE_VARS = new Set([
+  'username',
+  'password',
+  'kerberos',
+  'ntlm',
+  'check.request.body',
+  'check.response.json',
+  'check.send',
+  'check.receive',
+  'ssl.key',
+  'ssl.key_passphrase',
+  'source.inline.script',
+  'source.project.content',
+]);
+
+interface FleetSecretRef {
+  isSecretRef: true;
+  id?: string;
+  ids?: string[];
+  yaml?: string;
+}
+
+const SECRET_PLACEHOLDER_RE = /^\$co\.elastic\.secret\{([^}]+)\}$/;
+
+const isFleetSecretRef = (value: unknown): value is FleetSecretRef =>
+  value != null &&
+  typeof value === 'object' &&
+  (value as { isSecretRef?: unknown }).isSecretRef === true;
+
+const assertStructuredSecretCompiledValue = (
+  actual: unknown,
+  expected: unknown,
+  allowedIds: ReadonlySet<string>
+): void => {
+  if (typeof expected === 'string' && expected.length > 0) {
+    expect(typeof actual).toBe('string');
+    const match = SECRET_PLACEHOLDER_RE.exec(actual as string);
+    expect(match).not.toBeNull();
+    expect(allowedIds.has(match?.[1] ?? '')).toBe(true);
+    return;
+  }
+  if (Array.isArray(expected)) {
+    expect(Array.isArray(actual)).toBe(true);
+    expect(actual as unknown[]).toHaveLength(expected.length);
+    expected.forEach((item, idx) => {
+      assertStructuredSecretCompiledValue((actual as unknown[])[idx], item, allowedIds);
+    });
+    return;
+  }
+  if (expected != null && typeof expected === 'object') {
+    expect(actual != null && typeof actual === 'object' && !Array.isArray(actual)).toBe(true);
+    const actualObj = actual as Record<string, unknown>;
+    const expectedObj = expected as Record<string, unknown>;
+    expect(Object.keys(actualObj).sort()).toStrictEqual(Object.keys(expectedObj).sort());
+    Object.keys(expectedObj).forEach((k) => {
+      assertStructuredSecretCompiledValue(actualObj[k], expectedObj[k], allowedIds);
+    });
+    return;
+  }
+  expect(actual).toStrictEqual(expected);
+};
+
 const isEmptyPackageVar = (entry: unknown): boolean => {
   if (entry == null || typeof entry !== 'object') {
     return true;
@@ -603,6 +670,77 @@ const normalizeOptionalPackageVars = (vars: Record<string, unknown> | undefined)
       delete vars[key];
     }
   }
+  for (const key of YAML_UPGRADED_PACKAGE_VARS) {
+    const entry = vars[key];
+    if (entry != null && typeof entry === 'object' && 'type' in entry) {
+      (entry as { type: string }).type = 'yaml';
+    }
+  }
+};
+
+const normalizeSecretVarsForStreamPair = (
+  actualStream: {
+    vars?: Record<string, { value?: unknown; type?: string }>;
+    compiled_stream?: Record<string, unknown>;
+  },
+  expectedStream: {
+    vars?: Record<string, { value?: unknown; type?: string }>;
+    compiled_stream?: Record<string, unknown>;
+  },
+  collectedSecretIds: Set<string>
+): void => {
+  const actualVars = actualStream.vars;
+  const expectedVars = expectedStream.vars;
+  if (!actualVars || !expectedVars) {
+    return;
+  }
+
+  for (const key of SECRET_PACKAGE_VARS) {
+    const actualEntry = actualVars[key];
+    if (!actualEntry || !isFleetSecretRef(actualEntry.value)) {
+      continue;
+    }
+
+    const expectedEntry = expectedVars[key];
+    expect(expectedEntry).toBeDefined();
+    expect(isEmptyPackageVar(expectedEntry)).toBe(false);
+    if (!expectedEntry) {
+      continue;
+    }
+
+    const ref = actualEntry.value;
+    const actualCompiled = actualStream.compiled_stream;
+    const expectedCompiled = expectedStream.compiled_stream;
+
+    if (typeof ref.id === 'string' && ref.id.length > 0) {
+      collectedSecretIds.add(ref.id);
+      if (actualCompiled && expectedCompiled && key in actualCompiled && key in expectedCompiled) {
+        expect(actualCompiled[key]).toBe(`$co.elastic.secret{${ref.id}}`);
+        actualCompiled[key] = '<secret-ref>';
+        expectedCompiled[key] = '<secret-ref>';
+      }
+    } else if (Array.isArray(ref.ids) && ref.ids.length > 0 && typeof ref.yaml === 'string') {
+      ref.ids.forEach((id) => {
+        expect(typeof id).toBe('string');
+        expect(id.length).toBeGreaterThan(0);
+        collectedSecretIds.add(id);
+      });
+      if (actualCompiled && expectedCompiled && key in actualCompiled && key in expectedCompiled) {
+        assertStructuredSecretCompiledValue(
+          actualCompiled[key],
+          expectedCompiled[key],
+          new Set(ref.ids)
+        );
+        actualCompiled[key] = '<structured-secret-ref>';
+        expectedCompiled[key] = '<structured-secret-ref>';
+      }
+    } else {
+      throw new Error(`Unexpected Fleet secret ref shape for var "${key}": ${JSON.stringify(ref)}`);
+    }
+
+    actualEntry.value = '<secret-ref>';
+    expectedEntry.value = '<secret-ref>';
+  }
 };
 
 export const comparePolicies = (aPolicy: PackagePolicy | undefined, bPolicy: PackagePolicy) => {
@@ -630,6 +768,34 @@ export const comparePolicies = (aPolicy: PackagePolicy | undefined, bPolicy: Pac
     });
   });
 
+  const collectedSecretIds = new Set<string>();
+  actualInputs.forEach((actualInput, inputIdx) => {
+    const expectedInput = expectedInputs[inputIdx];
+    if (!expectedInput || actualInput.type !== expectedInput.type) {
+      return;
+    }
+    actualInput.streams?.forEach((actualStream, streamIdx) => {
+      const expectedStream = expectedInput.streams?.[streamIdx];
+      if (
+        !expectedStream ||
+        actualStream.data_stream?.dataset !== expectedStream.data_stream?.dataset
+      ) {
+        return;
+      }
+      normalizeSecretVarsForStreamPair(
+        actualStream as {
+          vars?: Record<string, { value?: unknown; type?: string }>;
+          compiled_stream?: Record<string, unknown>;
+        },
+        expectedStream as {
+          vars?: Record<string, { value?: unknown; type?: string }>;
+          compiled_stream?: Record<string, unknown>;
+        },
+        collectedSecretIds
+      );
+    });
+  });
+
   expect(actualInputs).toStrictEqual(expectedInputs);
 
   // delete inputs to compare rest of policy
@@ -639,6 +805,13 @@ export const comparePolicies = (aPolicy: PackagePolicy | undefined, bPolicy: Pac
   // delete package  to compare rest of policy
   delete a.package;
   delete b.package;
+
+  if (collectedSecretIds.size > 0) {
+    const actualSecretIds = (a.secret_references ?? []).map((ref) => ref.id).sort();
+    expect(actualSecretIds).toStrictEqual([...collectedSecretIds].sort());
+    delete a.secret_references;
+    delete b.secret_references;
+  }
 
   expect(a).toStrictEqual(b);
 };
