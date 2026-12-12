@@ -2,7 +2,7 @@
 
 When the data is an external dataset, these rules override the default dashboard guidance:
 
-- **Pass `esql` on every data panel.** Omitting it makes the generator look up an index and return "No resource found".
+- **Pass `esql` on every data panel** from `generate_esql`, including discovery context in its `context` parameter.
 - **Do not add a trendline on a single metric.** A KPI panel is one number (`chartType: "metric"`). In the panel `query`, say "metric only, no trendline". A trendline is a second time-series query against the dataset and runs on every dashboard open. Put the trend in its own `xy` time-series panel.
 - **Set `collapsed: true` on detail sections** so their panels do not query the external service on dashboard open.
 - **`BUCKET()` works on this path.** Time series are `xy` charts grouped with `BUCKET(@timestamp, 100, ?_tstart, ?_tend)`. Do not substitute `DATE_TRUNC`.
