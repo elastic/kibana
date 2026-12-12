@@ -6063,6 +6063,9 @@ importers:
       '@kbn/security-mitre-attack-mocks':
         specifier: workspace:*
         version: link:x-pack/solutions/security/packages/security-mitre-attack-mocks
+      '@kbn/security-mock-llm-server':
+        specifier: workspace:*
+        version: link:x-pack/solutions/security/packages/kbn-security-mock-llm-server
       '@kbn/security-solution-test-api-clients':
         specifier: workspace:*
         version: link:x-pack/solutions/security/packages/test-api-clients
@@ -10078,6 +10081,8 @@ importers:
   x-pack/solutions/security/packages/kbn-security-evals-matrix: {}
 
   x-pack/solutions/security/packages/kbn-security-evals-workflow-traces: {}
+
+  x-pack/solutions/security/packages/kbn-security-mock-llm-server: {}
 
   x-pack/solutions/security/packages/kbn-securitysolution-alerts-page-url: {}
 

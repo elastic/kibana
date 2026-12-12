@@ -1,0 +1,125 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { fromJSONSchema } from '@kbn/zod/v4/from_json_schema';
+
+import { generateValue } from './generate_from_schema';
+import { createRandomSource } from './random';
+import type { JsonSchema } from './types';
+
+// The Alert Triage batch reply schema (alert_analysis_workflow.yaml `batch_reply_schema`),
+// wrapped the way `ai.prompt` wraps it for the `extract_structured_response` tool.
+const triageToolParameters: JsonSchema = {
+  type: 'object',
+  properties: {
+    response: {
+      type: 'object',
+      properties: {
+        verdicts: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', maxLength: 512 },
+              classification: {
+                type: 'string',
+                enum: ['false_positive', 'true_positive', 'inconclusive'],
+              },
+              confidence_score: { type: 'number', minimum: 0, maximum: 1 },
+              rationale: { type: 'string', maxLength: 500 },
+              contributing_factors: {
+                type: 'array',
+                maxItems: 3,
+                items: { type: 'string', maxLength: 100 },
+              },
+            },
+            required: ['id', 'classification', 'confidence_score', 'rationale'],
+          },
+        },
+        batch_summary: { type: 'string', maxLength: 600 },
+      },
+      required: ['verdicts', 'batch_summary'],
+    },
+  },
+  required: ['response'],
+};
+
+const validate = (schema: JsonSchema, value: ReturnType<typeof generateValue>) => {
+  const zodSchema = fromJSONSchema({ ...schema });
+  if (!zodSchema) {
+    throw new Error('Could not convert the JSON schema');
+  }
+  return zodSchema.safeParse(value);
+};
+
+describe('generateValue', () => {
+  const ids = ['alert-1', 'alert-2', 'alert-3'];
+
+  it('builds triage verdicts that pass tool call validation, one per alert', () => {
+    const value = generateValue(triageToolParameters, { ids, random: createRandomSource(1) });
+
+    expect(validate(triageToolParameters, value).success).toBe(true);
+    expect(value).toMatchObject({
+      response: {
+        verdicts: ids.map((id) => ({ id })),
+      },
+    });
+  });
+
+  it('fills id arrays from the prompt ids', () => {
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: { alertIds: { type: 'array', items: { type: 'string' } } },
+    };
+
+    expect(generateValue(schema, { ids, random: createRandomSource(1) })).toEqual({
+      alertIds: ids,
+    });
+  });
+
+  it('respects array, string and number bounds', () => {
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: {
+        tags: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'string', maxLength: 5 } },
+        code: { type: 'string', minLength: 40 },
+        count: { type: 'integer', minimum: 3, maximum: 7 },
+      },
+    };
+
+    for (let seed = 0; seed < 20; seed++) {
+      const value = generateValue(schema, { ids: [], random: createRandomSource(seed) });
+      expect(validate(schema, value).success).toBe(true);
+    }
+  });
+
+  it('handles const, anyOf with null, allOf and booleans', () => {
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: {
+        kind: { const: 'summary' },
+        note: { anyOf: [{ type: 'null' }, { type: 'string' }] },
+        merged: {
+          allOf: [
+            { type: 'object', properties: { a: { type: 'string' } } },
+            { type: 'object', properties: { b: { type: 'number' } } },
+          ],
+        },
+        propose: { type: 'boolean' },
+      },
+    };
+
+    const value = generateValue(schema, { ids: [], random: createRandomSource(1) });
+
+    expect(value).toMatchObject({
+      kind: 'summary',
+      note: expect.any(String),
+      merged: { a: expect.any(String), b: expect.any(Number) },
+      propose: false,
+    });
+  });
+});

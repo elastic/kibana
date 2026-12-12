@@ -1,0 +1,233 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { MockLlmServer, MockLlmServerOptions } from './server';
+import { createMockLlmServer } from './server';
+import type { ChatCompletionRequest } from './types';
+
+const forcedToolRequest: ChatCompletionRequest = {
+  model: 'mock-frontier',
+  messages: [
+    { role: 'system', content: 'Classify each alert.' },
+    { role: 'user', content: '<alert id="a1">\n...\n</alert>\n<alert id="a2">\n...\n</alert>' },
+  ],
+  tools: [
+    {
+      type: 'function',
+      function: {
+        name: 'extract_structured_response',
+        parameters: {
+          type: 'object',
+          properties: {
+            response: {
+              type: 'object',
+              properties: {
+                verdicts: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      id: { type: 'string' },
+                      classification: {
+                        type: 'string',
+                        enum: ['false_positive', 'true_positive', 'inconclusive'],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  ],
+  tool_choice: 'required',
+};
+
+interface StreamChunk {
+  object: string;
+  choices: Array<{
+    delta: {
+      content?: string;
+      tool_calls?: Array<{ function: { name?: string; arguments?: string } }>;
+    };
+    finish_reason: string | null;
+  }>;
+  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+}
+
+describe('createMockLlmServer', () => {
+  const servers: MockLlmServer[] = [];
+
+  const start = async (options: MockLlmServerOptions = {}) => {
+    const server = await createMockLlmServer({ seed: 1, ...options });
+    servers.push(server);
+    return server;
+  };
+
+  const post = (
+    { url }: MockLlmServer,
+    body: ChatCompletionRequest,
+    headers: Record<string, string> = {}
+  ) =>
+    fetch(`${url}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    });
+
+  afterEach(async () => {
+    await Promise.all(servers.splice(0).map((server) => server.close()));
+  });
+
+  it('answers a non-streaming forced tool call with arguments and usage', async () => {
+    const mock = await start();
+
+    const response = await post(mock, forcedToolRequest);
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.choices[0].finish_reason).toBe('tool_calls');
+    const [toolCall] = body.choices[0].message.tool_calls;
+    expect(toolCall.function.name).toBe('extract_structured_response');
+    expect(JSON.parse(toolCall.function.arguments)).toEqual({
+      response: {
+        verdicts: [
+          { id: 'a1', classification: expect.any(String) },
+          { id: 'a2', classification: expect.any(String) },
+        ],
+      },
+    });
+    expect(body.usage).toEqual({
+      prompt_tokens: expect.any(Number),
+      completion_tokens: expect.any(Number),
+      total_tokens: body.usage.prompt_tokens + body.usage.completion_tokens,
+    });
+  });
+
+  it('streams a tool call ending with a usage chunk and [DONE]', async () => {
+    const mock = await start();
+
+    const response = await post(mock, { ...forcedToolRequest, stream: true });
+    const events = (await response.text())
+      .split('\n\n')
+      .filter(Boolean)
+      .map((event) => event.replace(/^data: /, ''));
+
+    expect(response.headers.get('content-type')).toBe('text/event-stream');
+    expect(events.at(-1)).toBe('[DONE]');
+
+    const chunks: StreamChunk[] = events.slice(0, -1).map((event) => JSON.parse(event));
+    expect(chunks.every(({ object }) => object === 'chat.completion.chunk')).toBe(true);
+
+    const usageChunk = chunks.at(-1);
+    expect(usageChunk?.choices).toEqual([]);
+    expect(usageChunk?.usage?.total_tokens).toBeGreaterThan(0);
+
+    const toolCallDeltas = chunks.flatMap(({ choices }) =>
+      choices.flatMap(({ delta }) => delta.tool_calls ?? [])
+    );
+    const name = toolCallDeltas.find(({ function: fn }) => fn.name)?.function.name;
+    const args = toolCallDeltas.map(({ function: fn }) => fn.arguments ?? '').join('');
+    expect(name).toBe('extract_structured_response');
+    expect(JSON.parse(args).response.verdicts).toHaveLength(2);
+    expect(chunks.some(({ choices }) => choices[0]?.finish_reason === 'tool_calls')).toBe(true);
+  });
+
+  it('counts requests, tools and tokens in the stats', async () => {
+    const mock = await start();
+
+    await post(mock, forcedToolRequest);
+    await post(mock, { messages: [{ role: 'user', content: 'Hello' }] });
+    const stats = await (await fetch(`${mock.url}/_mock/stats`)).json();
+
+    expect(stats).toMatchObject({
+      requests: 2,
+      inFlight: 0,
+      byKind: { text: 1, tool_call: 1, attack_discovery: 0 },
+      byTool: { extract_structured_response: 1 },
+      byModel: { 'mock-frontier': 1, 'mock-llm': 1 },
+    });
+    expect(stats.promptTokens).toBeGreaterThan(0);
+
+    const recent = await (await fetch(`${mock.url}/_mock/requests`)).json();
+    expect(recent.map(({ response }: { response: { kind: string } }) => response.kind)).toEqual([
+      'text',
+      'tool_call',
+    ]);
+
+    mock.resetStats();
+    expect(mock.stats().requests).toBe(0);
+    expect(mock.recentRequests()).toEqual([]);
+  });
+
+  it('requires the API key when one is configured', async () => {
+    const mock = await start({ apiKey: 'secret' });
+
+    expect((await post(mock, forcedToolRequest)).status).toBe(401);
+    expect((await post(mock, forcedToolRequest, { authorization: 'Bearer secret' })).status).toBe(
+      200
+    );
+    expect((await post(mock, forcedToolRequest, { 'api-key': 'secret' })).status).toBe(200);
+    expect((await post(mock, forcedToolRequest, { authorization: 'Bearer secre' })).status).toBe(
+      401
+    );
+  });
+
+  it('requires the API key for every route but the health check', async () => {
+    const mock = await start({ apiKey: 'secret' });
+
+    expect((await fetch(`${mock.url}/health`)).status).toBe(200);
+    for (const [method, path] of [
+      ['GET', '/_mock/stats'],
+      ['GET', '/_mock/requests'],
+      ['POST', '/_mock/reset'],
+    ]) {
+      expect((await fetch(`${mock.url}${path}`, { method })).status).toBe(401);
+    }
+    const stats = await fetch(`${mock.url}/_mock/stats`, {
+      headers: { authorization: 'Bearer secret' },
+    });
+    expect(stats.status).toBe(200);
+  });
+
+  it('injects errors at the configured rate', async () => {
+    const mock = await start({ errorRate: 1, errorStatuses: [429] });
+
+    const response = await post(mock, forcedToolRequest);
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe('1');
+    expect(mock.stats().errors).toBe(1);
+  });
+
+  it('rejects requests over the concurrency limit with a 429', async () => {
+    const mock = await start({ maxConcurrent: 1, latency: { p50Ms: 200, p95Ms: 200 } });
+
+    const statuses = await Promise.all([
+      post(mock, forcedToolRequest).then(({ status }) => status),
+      post(mock, forcedToolRequest).then(({ status }) => status),
+    ]);
+
+    expect(statuses.sort()).toEqual([200, 429]);
+    expect(mock.stats()).toMatchObject({ maxInFlight: 1, rejectedOverCapacity: 1 });
+  });
+
+  it('returns 400 for malformed requests and 404 for unknown routes', async () => {
+    const mock = await start();
+
+    const malformed = await fetch(`${mock.url}/v1/chat/completions`, {
+      method: 'POST',
+      body: '{not json',
+    });
+    const unknown = await fetch(`${mock.url}/v1/embeddings`, { method: 'POST', body: '{}' });
+
+    expect(malformed.status).toBe(400);
+    expect(unknown.status).toBe(404);
+  });
+});
