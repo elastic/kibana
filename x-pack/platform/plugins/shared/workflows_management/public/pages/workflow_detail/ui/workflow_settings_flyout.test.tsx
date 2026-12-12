@@ -104,6 +104,40 @@ describe('WorkflowSettingsFlyout', () => {
     expect(screen.getByTestId('workflowSettingsTagsInput')).toBeInTheDocument();
   });
 
+  describe('run name', () => {
+    it('writes the run name as the top-level run-name and removes it when emptied', () => {
+      const { store } = renderFlyout();
+      const input = screen.getByTestId('workflowSettingsRunNameInput');
+
+      fireEvent.change(input, { target: { value: 'Triage {{ event.host.name }}' } });
+      fireEvent.blur(input);
+      expect(selectYamlString(store.getState())).toMatch(
+        /^run-name: Triage \{\{ event\.host\.name \}\}$/m
+      );
+
+      fireEvent.change(input, { target: { value: '' } });
+      fireEvent.blur(input);
+      expect(selectYamlString(store.getState())).not.toContain('run-name');
+    });
+
+    it('shows the run name the workflow already has', () => {
+      renderFlyout(`${BASE_YAML}run-name: nightly\n`);
+
+      expect(screen.getByTestId('workflowSettingsRunNameInput')).toHaveValue('nightly');
+    });
+
+    it('does not write a run name longer than the limit', () => {
+      const { store } = renderFlyout();
+      const input = screen.getByTestId('workflowSettingsRunNameInput');
+
+      fireEvent.change(input, { target: { value: 'x'.repeat(1025) } });
+      fireEvent.blur(input);
+
+      expect(selectYamlString(store.getState())).not.toContain('run-name');
+      expect(screen.getByText('The run name can be at most 1024 characters.')).toBeInTheDocument();
+    });
+  });
+
   describe('execution settings', () => {
     const settle = (testId: string, value: string) => {
       const input = screen.getByTestId(testId);
@@ -127,6 +161,18 @@ describe('WorkflowSettingsFlyout', () => {
       expect(yaml).toMatch(/key: case-\{\{ event\.id \}\}/);
       expect(yaml).toMatch(/strategy: drop/);
       expect(yaml).toMatch(/max: 1/);
+    });
+
+    it('writes the time zone into the workflow settings and keeps the other settings', () => {
+      const { store } = renderFlyout(`${BASE_YAML}settings:\n  timeout: 5m\n`);
+
+      fireEvent.change(screen.getByTestId('workflowSettingsTimezoneSelect'), {
+        target: { value: 'Europe/Rome' },
+      });
+
+      expect(selectYamlString(store.getState())).toMatch(
+        /settings:\n\s+timeout: 5m\n\s+timezone: Europe\/Rome/
+      );
     });
 
     it('shows the settings a workflow already has and removes one that is emptied', () => {

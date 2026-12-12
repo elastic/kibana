@@ -242,6 +242,8 @@ export function FieldEditorSubFlyout({
     inset: 0,
     boxSizing: 'border-box',
     overflow: 'hidden',
+    // Keeps the text clear of the Insert data control pinned in the top right corner.
+    paddingRight: euiTheme.size.xxl,
     cursor: isDragOver ? 'text' : undefined,
     border: `${euiTheme.border.width.thin} solid ${
       isDragOver ? euiTheme.colors.borderStrongPrimary : euiTheme.colors.borderBasePlain

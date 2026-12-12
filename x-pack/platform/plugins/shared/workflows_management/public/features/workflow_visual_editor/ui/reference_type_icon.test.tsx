@@ -26,4 +26,14 @@ describe('ReferenceTypeIcon', () => {
 
     expect(screen.getByTitle('mystery')).toBeInTheDocument();
   });
+
+  it.each(['string', 'array'])('draws the %s token at the pixel size it is given', (type) => {
+    render(<ReferenceTypeIcon type={type} size={14} />);
+
+    const token = screen.getByTitle(type).closest('.euiToken');
+    expect(token).not.toBeNull();
+    const style = getComputedStyle(token as Element);
+    expect(style.inlineSize).toBe('14px');
+    expect(style.blockSize).toBe('14px');
+  });
 });

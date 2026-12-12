@@ -19,7 +19,12 @@ import type { NodePortTargets } from './compute_insertion_points';
 import { deslugifyStepName } from './deslugify_step_name';
 import { NodeActionCluster, NodeRunActions } from './node_action_menu';
 import type { NodeKind, NodeMenuState } from './node_action_menu';
-import { NodeConfigWarningIndicator, NodeFailureBadge, NodeStatusIcon } from './node_badges';
+import {
+  NodeConfigWarningIndicator,
+  NodeFailureBadge,
+  NodeSkippedIcon,
+  NodeStatusIcon,
+} from './node_badges';
 import { NodeIconChip, NodeStepIcon } from './node_icon_chip';
 import { NodeSourceHandles } from './node_source_handles';
 import { nodeLabelTypography, selectionRingStyle } from './node_styles';
@@ -45,6 +50,8 @@ export interface WorkflowGraphNodeData extends Record<string, unknown> {
   readonly stepType: string;
   readonly isTrigger?: boolean;
   readonly stepExecution?: WorkflowStepExecutionDto;
+  /** Execution view: the step has no execution because its `if:` guard was false. */
+  readonly skippedByGuard?: boolean;
   /** Icon-only compact render (workflow-list popover). */
   readonly preview?: boolean;
   /**
@@ -195,6 +202,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
     label,
     isTrigger,
     stepExecution,
+    skippedByGuard,
     preview,
     step,
     fallbackOf,
@@ -326,6 +334,8 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
           setMenu({ open: true, at: { x: e.clientX, y: e.clientY } });
         }}
         data-test-subj={`workflowGraphNode-${node.id}`}
+        data-execution-status={stepExecution?.status}
+        data-skipped={skippedByGuard ? 'true' : undefined}
         css={[
           {
             position: 'relative',
@@ -390,7 +400,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
             css={{
               ...nodeLabelTypography(euiTheme, '24px'),
               fontStyle: 'normal',
-              color: colors.stepLabelColor,
+              color: skippedByGuard ? euiTheme.colors.textSubdued : colors.stepLabelColor,
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -411,6 +421,8 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
             failColor={colors.statusFailColor}
           />
         )}
+
+        {skippedByGuard && <NodeSkippedIcon />}
 
         {hasFailureBadge && (
           <NodeFailureBadge
@@ -487,6 +499,7 @@ function nodePropsAreEqual(
     prev.data.stepType === next.data.stepType &&
     prev.data.isTrigger === next.data.isTrigger &&
     prev.data.stepExecution?.status === next.data.stepExecution?.status &&
+    prev.data.skippedByGuard === next.data.skippedByGuard &&
     prev.data.preview === next.data.preview &&
     prev.data.step === next.data.step &&
     prev.data.fallbackOf === next.data.fallbackOf &&

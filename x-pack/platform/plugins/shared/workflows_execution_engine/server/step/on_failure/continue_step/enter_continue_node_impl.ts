@@ -41,6 +41,14 @@ export class EnterContinueNodeImpl implements NodeImplementation, NodeWithErrorC
     }
 
     this.workflowLogger.logDebug(`Error caught, continuing execution.`);
+    // The failed step's record says it FAILED and nothing else; note that the run went on past it,
+    // so a reader (the execution graph) can tell this failure from one that ended the run.
+    if (failedContext.stepExecutionExists()) {
+      failedContext.setCurrentStepState({
+        ...failedContext.getCurrentStepState(),
+        continued: true,
+      });
+    }
     // Continue step should always go to exit continue node to continue execution
     // regardless of any errors that occurred within its scope
     this.workflowRuntime.navigateToNode(this.node.exitNodeId);

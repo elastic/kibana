@@ -12,6 +12,8 @@ import { STEP_CHILD_CONTAINER_KEYS } from '@kbn/workflows';
 import { detectIndent } from '@kbn/workflows-yaml';
 import { detectYamlFormat, stringifyWithFormat } from './yaml_format';
 import type { YamlFormat } from './yaml_format';
+import { applyTextEdit, hasContentOf, planListEdit } from './yaml_text_edit';
+import type { TextEdit } from './yaml_text_edit';
 
 /**
  * Canvas edit-mode mutations. Every function takes the full workflow YAML,
@@ -19,10 +21,11 @@ import type { YamlFormat } from './yaml_format';
  * the new YAML string. The Document is the only model: callers dispatch the
  * result straight back into the editor's `yamlString`.
  *
- * The whole document is written back, in the list indentation, flow-collection
- * spacing and line endings the file was written in. Comments and unknown keys
- * survive; folded (`>`) text is joined onto one line. ADR-0015 records the
- * target of writing back only the changed text.
+ * Only the lines of the step or trigger that changes are written back: the rest of the file,
+ * its comments, folded (`>`) text and list indentation included, stays as it was. Where the
+ * change is not that local (the first step of an empty list, a list written in flow style) the
+ * whole document is written back instead, in the list indentation, flow-collection spacing and
+ * line endings the file was written in.
  */
 
 /**
@@ -71,6 +74,8 @@ interface ParsedOk {
   readonly doc: Document;
   /** Read before the mutation, while the nodes still map to the source text. */
   readonly format: YamlFormat;
+  /** The edit of the source text that makes the change; none means the whole document is written. */
+  edit?: TextEdit;
 }
 
 type ParsedDocument = ParsedOk | { readonly success: false; readonly error: MutationError };
@@ -87,10 +92,32 @@ const parse = (yaml: string): ParsedDocument => {
 };
 
 /**
- * Writes the mutated document back in the formatting of `yaml`. A document that cannot be written
- * (an alias whose anchor the mutation removed) is a failed result, so callers never see a throw.
+ * Changes `list` as `splice` does (`deleteCount` items from `index` replaced by `inserted`) and,
+ * where the change is local to those items, records the edit of the source text that makes it.
  */
-const finish = (yaml: string, { doc, format }: ParsedOk): MutationResult => {
+const changeList = (
+  parsed: ParsedOk,
+  yaml: string,
+  list: YAMLSeq,
+  index: number,
+  deleteCount: 0 | 1,
+  inserted?: Node
+): void => {
+  parsed.edit = planListEdit(yaml, list, index, deleteCount, inserted, parsed.format);
+  list.items.splice(index, deleteCount, ...(inserted ? [inserted] : []));
+};
+
+/**
+ * Returns the mutated YAML: the source with the recorded edit applied, or, when there is none or
+ * it does not give the mutated document, the whole document written in the formatting of `yaml`.
+ * A document that cannot be written (an alias whose anchor the mutation removed) is a failed
+ * result, so callers never see a throw.
+ */
+const finish = (yaml: string, { doc, format, edit }: ParsedOk): MutationResult => {
+  if (edit) {
+    const text = applyTextEdit(yaml, edit);
+    if (hasContentOf(text, doc)) return { success: true, yaml: text };
+  }
   try {
     return { success: true, yaml: stringifyWithFormat(doc, format) };
   } catch (error) {
@@ -265,7 +292,7 @@ export const prependStep = (yaml: string, stepFragment: string): MutationResult 
   const fragment = parseStepFragment(stepFragment);
   if (!fragment.success) return fail(yaml, fragment.error);
   const seq = ensureTopLevelSeq(parsed.doc, 'steps');
-  seq.items.unshift(fragment.node);
+  changeList(parsed, yaml, seq, 0, 0, fragment.node);
   return finish(yaml, parsed);
 };
 
@@ -285,7 +312,7 @@ export const insertStepAfterName = (
   if (!fragment.success) return fail(yaml, fragment.error);
   const location = locateStepForWrite(parsed.doc, anchorStepName);
   if (!location) return fail(yaml, { code: 'step-not-found', stepName: anchorStepName });
-  location.seq.items.splice(location.index + 1, 0, fragment.node);
+  changeList(parsed, yaml, location.seq, location.index + 1, 0, fragment.node);
   return finish(yaml, parsed);
 };
 
@@ -356,11 +383,8 @@ export const insertStepIntoBranch = (
   if (!location) return fail(yaml, { code: 'step-not-found', stepName: ownerStepName });
   const branch = resolveBranchSeq(location.node, slot);
   if (!branch.success) return fail(yaml, branch.error);
-  if (position === 'start') {
-    branch.seq.items.unshift(fragment.node);
-  } else {
-    branch.seq.items.push(fragment.node);
-  }
+  const index = position === 'start' ? 0 : branch.seq.items.length;
+  changeList(parsed, yaml, branch.seq, index, 0, fragment.node);
   return finish(yaml, parsed);
 };
 
@@ -372,7 +396,7 @@ export const appendTrigger = (yaml: string, triggerFragment: string): MutationRe
   if (!fragment.success) return fail(yaml, fragment.error);
 
   const triggers = ensureTopLevelSeq(parsed.doc, 'triggers');
-  triggers.items.push(fragment.node);
+  changeList(parsed, yaml, triggers, triggers.items.length, 0, fragment.node);
   return finish(yaml, parsed);
 };
 
@@ -392,9 +416,11 @@ export const deleteTrigger = (yaml: string, triggerIndex: number): MutationResul
   if (!isSeq(triggers) || triggerIndex < 0 || triggerIndex >= triggers.items.length) {
     return fail(yaml, { code: 'trigger-not-found', triggerIndex });
   }
-  triggers.items.splice(triggerIndex, 1);
+  changeList(parsed, yaml, triggers, triggerIndex, 1);
   if (triggers.items.length === 0 && isMap(doc.contents)) {
+    // The `triggers` key goes with its last trigger, which is more than that trigger's lines.
     doc.contents.delete('triggers');
+    parsed.edit = undefined;
   }
   return finish(yaml, parsed);
 };
@@ -421,6 +447,24 @@ export const getTriggerFragment = (yaml: string, triggerIndex: number): string |
 };
 
 /**
+ * Source character range `[start, end)` of the trigger at `triggerIndex`, like
+ * `getStepSourceRange` is for a step.
+ */
+export const getTriggerSourceRange = (
+  yaml: string,
+  triggerIndex: number
+): readonly [number, number] | undefined => {
+  const doc = parseDocument(yaml);
+  const triggers = isMap(doc.contents) ? doc.contents.get('triggers') : undefined;
+  if (!isSeq(triggers) || triggerIndex < 0 || triggerIndex >= triggers.items.length) {
+    return undefined;
+  }
+  const item = triggers.items[triggerIndex];
+  if (!isMap(item) || !item.range) return undefined;
+  return [item.range[0], item.range[1]];
+};
+
+/**
  * Replaces the trigger at `triggerIndex` with the parsed fragment. Comments and
  * unknown keys inside the fragment are carried over verbatim.
  */
@@ -441,7 +485,7 @@ export const replaceTriggerFragment = (
 
   const replaced = triggers.items[triggerIndex];
   if (isMap(replaced)) fragment.node.spaceBefore = replaced.spaceBefore;
-  triggers.items[triggerIndex] = fragment.node;
+  changeList(parsed, yaml, triggers, triggerIndex, 1, fragment.node);
   return finish(yaml, parsed);
 };
 
@@ -466,6 +510,8 @@ export const setStepFallback = (
   const onFailure = isMap(existing) ? existing : new YAMLMap();
   onFailure.set('fallback', doc.createNode([fragment.node]));
   if (!isMap(existing)) location.node.set('on-failure', onFailure);
+  // The step itself changes, so its lines are written again.
+  changeList(parsed, yaml, location.seq, location.index, 1, location.node);
   return finish(yaml, parsed);
 };
 
@@ -480,10 +526,14 @@ export const deleteStepByName = (yaml: string, stepName: string): MutationResult
   const location = locateStepForWrite(doc, stepName);
   if (!location) return fail(yaml, { code: 'step-not-found', stepName });
 
-  location.seq.items.splice(location.index, 1);
+  changeList(parsed, yaml, location.seq, location.index, 1);
 
+  if (location.seq.items.length > 0) return finish(yaml, parsed);
+
+  // The last step of a list goes with the key that held it, which is more than the step's lines.
+  parsed.edit = undefined;
   const { onFailureOwner } = location;
-  if (onFailureOwner && location.seq.items.length === 0) {
+  if (onFailureOwner) {
     onFailureOwner.delete('fallback');
     if (onFailureOwner.items.length === 0) {
       removeChildMap(doc, onFailureOwner);
@@ -563,6 +613,6 @@ export const replaceStepFragment = (
   if (!fragment.success) return fail(yaml, fragment.error);
 
   fragment.node.spaceBefore = location.node.spaceBefore;
-  location.seq.items[location.index] = fragment.node;
+  changeList(parsed, yaml, location.seq, location.index, 1, fragment.node);
   return finish(yaml, parsed);
 };

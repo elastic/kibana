@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useEuiFontSize, useEuiTheme } from '@elastic/eui';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import React from 'react';
 import { ReferenceValueBox } from './reference_value_box';
 import { insertIntoActiveDataReferenceTarget } from '../../../shared/lib/active_data_reference_insert_target';
@@ -64,6 +65,32 @@ const renderBox = (
 };
 
 describe('ReferenceValueBox', () => {
+  describe('how the box looks', () => {
+    const useTokens = () => ({ theme: useEuiTheme().euiTheme, font: useEuiFontSize('s').fontSize });
+
+    it('has the radius of the Fixed controls next to it', () => {
+      const { result } = renderHook(useTokens, { wrapper: TestProvider });
+      renderBox(undefined);
+      expect(getComputedStyle(screen.getByTestId(TEST_ID)).borderRadius).toBe(
+        result.current.theme.border.radius.control
+      );
+    });
+
+    it('sets the placeholder and an expression typed in the same size as the Fixed controls', () => {
+      const { result } = renderHook(useTokens, { wrapper: TestProvider });
+      const placeholder = renderBox(undefined);
+      expect(getComputedStyle(screen.getByText('Select data from an earlier step')).fontSize).toBe(
+        result.current.font
+      );
+      placeholder.unmount();
+
+      renderBox('{% if consts.name %}x{% endif %}');
+      expect(getComputedStyle(screen.getByTestId(`${TEST_ID}-expression`)).fontSize).toBe(
+        result.current.font
+      );
+    });
+  });
+
   describe('what the box shows', () => {
     it('asks to select data while there is no value, with nothing to clear', () => {
       renderBox(undefined);
@@ -90,6 +117,20 @@ describe('ReferenceValueBox', () => {
       renderBox('${{ steps.other.output }}');
       expect(screen.getByTestId(`${TEST_ID}-chip`)).toHaveAccessibleName(
         'Reference steps.other.output, unknown'
+      );
+    });
+
+    it('shows a reference followed by a trailing space as typed, not as empty', () => {
+      renderBox('{{ consts.name }} ');
+      expect(screen.getByTestId(`${TEST_ID}-expression`)).toHaveTextContent('{{ consts.name }}');
+      expect(screen.queryByText('Select data from an earlier step')).not.toBeInTheDocument();
+      expect(screen.getByTestId(`${TEST_ID}-clear`)).toBeInTheDocument();
+    });
+
+    it('shows a reference surrounded by text as typed', () => {
+      renderBox('prefix-{{ consts.name }}-suffix');
+      expect(screen.getByTestId(`${TEST_ID}-expression`)).toHaveTextContent(
+        'prefix-{{ consts.name }}-suffix'
       );
     });
 

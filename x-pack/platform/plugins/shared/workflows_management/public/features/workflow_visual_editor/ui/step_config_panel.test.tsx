@@ -47,6 +47,13 @@ jest.mock('@kbn/esql-editor', () => {
       }),
   };
 });
+// The ES|QL query field validates with the workflow's callbacks; these tests are not about that.
+jest.mock('../../../hooks/use_kibana', () => ({ useKibana: () => ({ services: {} }) }));
+jest.mock(
+  '../../../widgets/workflow_yaml_editor/lib/esql_validation/use_workflow_esql_callbacks',
+  () => ({ useWorkflowEsqlCallbacks: () => ({}) })
+);
+
 jest.mock('@kbn/workflows-ui', () =>
   jest.requireActual('../test_utils/mock_workflows_ui').createWorkflowsUiModuleMock()
 );
@@ -176,6 +183,30 @@ describe('StepConfigPanel', () => {
     });
     expect(screen.getByTestId('workflowStepConfigPanelTitle')).toHaveTextContent('Slack Message');
     expect(screen.getByTestId('workflowStepConfigPanelTypeSubtitle')).toHaveTextContent(/^slack$/);
+  });
+
+  describe('empty required fields', () => {
+    const EMPTY_MESSAGE = 'name: notify\ntype: slack\nconnector-id: abc\nwith:\n  message: ""\n';
+
+    it('flags an empty required field as soon as an existing step is opened', () => {
+      renderPanel({ mode: 'edit', initialFragment: EMPTY_MESSAGE });
+      expect(screen.getByText('Message is required')).toBeInTheDocument();
+    });
+
+    it('leaves a step that was just inserted alone until its field is left', () => {
+      renderPanel({ mode: 'insert', initialFragment: EMPTY_MESSAGE });
+      expect(screen.queryByText('Message is required')).not.toBeInTheDocument();
+    });
+
+    it('does not flag it in a read-only panel', () => {
+      renderPanel({ mode: 'edit', readOnly: true, initialFragment: EMPTY_MESSAGE });
+      expect(screen.queryByText('Message is required')).not.toBeInTheDocument();
+    });
+
+    it('does not flag a required field that has a value', () => {
+      renderPanel({ mode: 'edit' });
+      expect(screen.queryByText(/is required/)).not.toBeInTheDocument();
+    });
   });
 
   describe('read-only', () => {
@@ -888,6 +919,82 @@ with:
     });
   });
 
+  describe('step max-step-size in Advanced', () => {
+    const baseFragment = 'name: n\ntype: slack\nconnector-id: a\nwith:\n  message: hi\n';
+    const lastFragment = (spy: jest.Mock) => spy.mock.calls[spy.mock.calls.length - 1][0] as string;
+
+    it('sits between the Timeout and Error handling, with a Size control', () => {
+      renderPanel({ initialFragment: baseFragment });
+      expandSettingsAccordion();
+      const timeout = screen.getByTestId('workflowStepConfigTimeoutSection');
+      const size = screen.getByTestId('workflowStepConfigMaxStepSizeSection');
+      const errorHandling = screen.getByTestId('workflowStepConfigErrorHandlingSection');
+      expect(within(size).getByRole('heading', { name: 'Maximum step size' })).toBeInTheDocument();
+      expect(within(size).getByTestId('workflowStepConfigField-max-step-size')).toBeInTheDocument();
+      expect(timeout.compareDocumentPosition(size)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(size.compareDocumentPosition(errorHandling)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('writes the size as the step-level `max-step-size`, and removes the key when cleared', () => {
+      const { onFragmentChange } = renderPanel({ initialFragment: baseFragment });
+      expandSettingsAccordion();
+      fireEvent.change(activateField('workflowStepConfigField-max-step-size'), {
+        target: { value: '10mb' },
+      });
+      const written = parseDocument(lastFragment(onFragmentChange));
+      expect(written.get('max-step-size')).toBe('10mb');
+      expect(written.getIn(['with', 'max-step-size'])).toBeUndefined();
+
+      fireEvent.change(activateField('workflowStepConfigField-max-step-size'), {
+        target: { value: '' },
+      });
+      expect(parseDocument(lastFragment(onFragmentChange)).has('max-step-size')).toBe(false);
+    });
+
+    it('reports a value that is not a size once the field is left', () => {
+      renderPanel({ initialFragment: baseFragment });
+      expandSettingsAccordion();
+      const input = activateField('workflowStepConfigField-max-step-size');
+      fireEvent.change(input, { target: { value: '10xx' } });
+      fireEvent.blur(input);
+      expect(screen.getByText('Must be a size, e.g. 10mb or 1gb')).toBeInTheDocument();
+    });
+
+    it('is offered by a step that takes no timeout', () => {
+      renderPanel({
+        stepType: 'wait',
+        connectors: [],
+        initialFragment: 'name: w\ntype: wait\nwith:\n  duration: 1s\n',
+      });
+      expandSettingsAccordion();
+      expect(screen.queryByTestId('workflowStepConfigTimeoutSection')).not.toBeInTheDocument();
+      expect(screen.getByTestId('workflowStepConfigMaxStepSizeSection')).toBeInTheDocument();
+    });
+
+    it('is still offered for a step inside a parallel branch, which takes no timeout or condition', () => {
+      const definition = {
+        version: '1',
+        name: 'demo',
+        enabled: true,
+        triggers: [{ type: 'manual' }],
+        steps: [
+          {
+            name: 'fan',
+            type: 'parallel',
+            branches: [
+              { name: 'a', steps: [{ name: 'n', type: 'slack', 'connector-id': 'a', with: {} }] },
+              { name: 'b', steps: [{ name: 'other', type: 'console', with: { message: 'x' } }] },
+            ],
+          },
+        ],
+      } as unknown as WorkflowYaml;
+      renderPanel({ initialFragment: baseFragment, workflowDefinition: definition });
+      expandSettingsAccordion();
+      expect(screen.queryByTestId('workflowStepConfigTimeoutSection')).not.toBeInTheDocument();
+      expect(screen.getByTestId('workflowStepConfigMaxStepSizeSection')).toBeInTheDocument();
+    });
+  });
+
   describe('error handling for loops', () => {
     const body = 'steps:\n  - name: a\n    type: console\n    with:\n      message: hi\n';
     const loopFragments = {
@@ -1037,7 +1144,10 @@ with:
   });
 
   it('validates on blur; incomplete/misconfigured edits still live-apply (no Done gate)', () => {
+    // A step just inserted waits for blur; an existing one is flagged on open (see
+    // 'empty required fields').
     const { onFragmentChange } = renderPanel({
+      mode: 'insert',
       initialFragment: 'name: n\ntype: slack\nconnector-id: abc\nwith: {}\n',
     });
     const messageField = () => screen.getByTestId('workflowStepConfigField-with.message');

@@ -17,6 +17,7 @@ import {
   getStepFragment,
   getStepSourceRange,
   getTriggerFragment,
+  getTriggerSourceRange,
   insertStepAfterName,
   insertStepIntoBranch,
   prependStep,
@@ -46,6 +47,46 @@ const failureOf = (result: MutationResult): MutationError => {
   if (result.success) throw new Error('expected the mutation to fail');
   return result.error;
 };
+
+const BASE_WITH_COMMENTS = `name: demo
+steps:
+  # the first step
+  - name: first
+    type: console
+
+  # the second step
+  - name: second
+    type: console
+    with:
+      message: hi # keep
+`;
+
+const LIBRARY_LIKE = `name: demo
+description: >
+  A folded
+  description
+tags: [a, b]
+triggers:
+  - type: manual
+steps:
+  # first
+  - name: first
+    type: console
+    with:
+      message: >
+        one
+        two
+
+  # branching
+  - name: branching
+    type: if
+    condition: "{{ true }}"
+    steps:
+      - name: inner
+        type: console
+  - name: last
+    type: console
+`;
 
 describe('yaml_mutations', () => {
   describe('appendTrigger / deleteTrigger', () => {
@@ -198,6 +239,34 @@ describe('yaml_mutations', () => {
 
       expect(fragment).toContain('&hdr');
       expect(fragment).toContain('*hdr');
+    });
+  });
+
+  describe('getTriggerSourceRange', () => {
+    const WITH_TRIGGERS = `name: demo
+triggers:
+  - type: manual
+  - type: scheduled
+    with:
+      every: 5m
+steps:
+  - name: first
+    type: console
+`;
+
+    it('returns the range of a trigger by index, slicing to its own text', () => {
+      const first = getTriggerSourceRange(WITH_TRIGGERS, 0);
+      expect(first && WITH_TRIGGERS.slice(first[0], first[1])).toBe('type: manual\n');
+      const second = getTriggerSourceRange(WITH_TRIGGERS, 1);
+      expect(second && WITH_TRIGGERS.slice(second[0], second[1])).toBe(
+        'type: scheduled\n    with:\n      every: 5m\n'
+      );
+    });
+
+    it('returns undefined for an index with no trigger, or when there are none', () => {
+      expect(getTriggerSourceRange(WITH_TRIGGERS, 2)).toBeUndefined();
+      expect(getTriggerSourceRange(WITH_TRIGGERS, -1)).toBeUndefined();
+      expect(getTriggerSourceRange('name: demo\nsteps: []\n', 0)).toBeUndefined();
     });
   });
 
@@ -928,6 +997,202 @@ triggers:
     it('leaves the other steps ranges as they were', () => {
       const [start, end] = getStepSourceRange(NESTED, 'b') as readonly [number, number];
       expect(NESTED.slice(start, end)).toBe('name: b\n    type: console\n');
+    });
+  });
+
+  describe('only the changed lines are written back', () => {
+    const STEP = 'name: added\ntype: console\nwith:\n  message: added\n';
+    const linesOf = (text: string) => text.split('\n');
+    const written = (result: MutationResult): string => {
+      if (!result.success) throw new Error(`mutation failed: ${result.error.code}`);
+      return result.yaml;
+    };
+
+    it('keeps a list that is not indented under its key, and folded text, as written', () => {
+      const source = `name: demo
+description: >
+  A folded
+  description
+triggers:
+- type: manual
+steps:
+- name: first
+  type: console
+  with:
+    message: >
+      one
+      two
+- name: second
+  type: console
+`;
+      const result = written(insertStepAfterName(source, STEP, 'first'));
+      expect(result).toBe(`name: demo
+description: >
+  A folded
+  description
+triggers:
+- type: manual
+steps:
+- name: first
+  type: console
+  with:
+    message: >
+      one
+      two
+- name: added
+  type: console
+  with:
+    message: added
+- name: second
+  type: console
+`);
+    });
+
+    it('keeps flow collections elsewhere in the file as written', () => {
+      const source = `name: demo
+tags: [a, b]
+steps:
+  - name: first
+    type: console
+    with: {message: hi}
+`;
+      expect(
+        written(deleteStepByName(insertStepAfterName(source, STEP, 'first').yaml, 'added'))
+      ).toBe(source);
+      expect(written(insertStepAfterName(source, STEP, 'first'))).toContain('tags: [a, b]\n');
+      expect(written(insertStepAfterName(source, STEP, 'first'))).toContain(
+        'with: {message: hi}\n'
+      );
+    });
+
+    it('keeps the line endings of a CRLF file on every line', () => {
+      const source = 'name: demo\r\nsteps:\r\n  - name: first\r\n    type: console\r\n';
+      const result = written(insertStepAfterName(source, STEP, 'first'));
+      expect(result).toBe(
+        `${source}  - name: added\r\n    type: console\r\n    with:\r\n      message: added\r\n`
+      );
+    });
+
+    it('leaves the comments and blank lines around the other steps alone', () => {
+      const fragment = (getStepFragment(BASE_WITH_COMMENTS, 'first') ?? '').replace(
+        'type: console',
+        'type: wait'
+      );
+      const result = written(replaceStepFragment(BASE_WITH_COMMENTS, 'first', fragment));
+      expect(result).toBe(BASE_WITH_COMMENTS.replace('type: console\n\n', 'type: wait\n\n'));
+    });
+
+    describe.each([
+      ['insertStepAfterName', (yaml: string) => insertStepAfterName(yaml, STEP, 'first')],
+      ['prependStep', (yaml: string) => prependStep(yaml, STEP)],
+      [
+        'insertStepIntoBranch',
+        (yaml: string) => insertStepIntoBranch(yaml, STEP, 'branching', { kind: 'steps' }),
+      ],
+      ['appendTrigger', (yaml: string) => appendTrigger(yaml, 'type: manual\n')],
+    ])('%s', (_name, mutate) => {
+      it('adds lines and removes none', () => {
+        const result = written(mutate(LIBRARY_LIKE));
+        const before = linesOf(LIBRARY_LIKE);
+        const after = linesOf(result);
+        expect(after.length).toBeGreaterThan(before.length);
+        // Every line of the file is still there, in order: the change only added lines between them.
+        let at = 0;
+        for (const line of before) {
+          at = after.indexOf(line, at);
+          expect(at).not.toBe(-1);
+          at += 1;
+        }
+      });
+    });
+
+    it('saves a step unchanged without touching its comments or the next step', () => {
+      const source = `steps:
+  - name: a
+    type: console
+    # timeout: 30s
+
+  # about b
+  - name: b
+    type: console
+`;
+      const fragment = getStepFragment(source, 'a') ?? '';
+      expect(written(replaceStepFragment(source, 'a', fragment))).toBe(source);
+    });
+
+    it('writes a step whose only change is a comment', () => {
+      const source =
+        'steps:\n  - name: a\n    type: console\n    # timeout: 30s\n  - name: b\n    type: console\n';
+      const fragment = (getStepFragment(source, 'a') ?? '').replace('30s', '60s');
+      expect(written(replaceStepFragment(source, 'a', fragment))).toBe(
+        source.replace('30s', '60s')
+      );
+    });
+
+    it('gives back the file after an insert and a delete of the same step', () => {
+      const withStep = written(insertStepAfterName(LIBRARY_LIKE, STEP, 'first'));
+      expect(written(deleteStepByName(withStep, 'added'))).toBe(LIBRARY_LIKE);
+    });
+
+    it('changes only the lines of the step that is replaced or given a fallback', () => {
+      const replaced = written(
+        replaceStepFragment(LIBRARY_LIKE, 'first', 'name: first\ntype: wait\n')
+      );
+      expect(linesOf(replaced).filter((line) => !linesOf(LIBRARY_LIKE).includes(line))).toEqual([
+        '    type: wait',
+      ]);
+      const withFallback = written(
+        setStepFallback(LIBRARY_LIKE, 'first', 'name: recover\ntype: console\n')
+      );
+      expect(linesOf(withFallback).filter((line) => !linesOf(LIBRARY_LIKE).includes(line))).toEqual(
+        expect.arrayContaining(['    on-failure:', '      fallback:'])
+      );
+      expect(withFallback).toContain('tags: [a, b]\n');
+    });
+
+    it.each([
+      ['an empty list', 'name: demo\nsteps: []\n'],
+      ['a missing list', 'name: demo\n'],
+      ['a list in flow style', 'name: demo\nsteps: [{name: a, type: console}]\n'],
+    ])('writes the whole document for %s', (_name, source) => {
+      const result = written(prependStep(source, STEP));
+      expect(parse(result).steps.map((step: { name: string }) => step.name)).toEqual(
+        expect.arrayContaining(['added'])
+      );
+    });
+
+    it('writes the whole document when the last step or trigger goes with the key that held it', () => {
+      expect(
+        parse(written(deleteTrigger('name: demo\ntriggers:\n  - type: manual\nsteps: []\n', 0)))
+      ).toEqual({
+        name: 'demo',
+        steps: [],
+      });
+    });
+
+    it('writes the whole document when the edit would not give the mutated document back', () => {
+      // A step whose anchor another step reads goes away: no edit of the text can be right.
+      const source = 'steps:\n  - &s\n    name: a\n    type: console\n  - *s\n';
+      const result = deleteStepByName(source, 'a');
+      expect(result.success ? parse(result.yaml) : result.error.code).toBeDefined();
+    });
+
+    it('applies to a long workflow: the steps around the one that is changed keep every line', () => {
+      const steps = Array.from(
+        { length: 40 },
+        (_, i) => `  # step ${i}
+  - name: step_${i}
+    type: console
+    with:
+      message: >
+        text of
+        step ${i}
+`
+      ).join('\n');
+      const source = `name: long\ntags: [a, b]\nsteps:\n${steps}`;
+      const result = written(insertStepAfterName(source, STEP, 'step_17'));
+      expect(linesOf(result).length - linesOf(source).length).toBe(4);
+      expect(written(deleteStepByName(result, 'added'))).toBe(source);
     });
   });
 });

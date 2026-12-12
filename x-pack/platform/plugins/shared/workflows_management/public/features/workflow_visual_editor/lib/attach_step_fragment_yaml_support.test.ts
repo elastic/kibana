@@ -151,6 +151,65 @@ describe('attachStepFragmentYamlSupport', () => {
     handle.dispose();
   });
 
+  describe('for a trigger', () => {
+    const TRIGGER_FRAGMENT = 'type: scheduled\nwith:\n  every: 5m\n';
+
+    it('resolves the shadow target with the fragment spliced back under triggers', () => {
+      const editor = createFakeEditor(monaco.editor.createModel(TRIGGER_FRAGMENT, YAML_LANG_ID));
+      inputs = { ...inputs, stepName: undefined, triggerIndex: 0 };
+      const handle = attachStepFragmentYamlSupport(editor, () => inputs);
+
+      const target = resolveStepFragmentTarget(editor.getModel()!);
+      expect(target).toBeDefined();
+      expect(target?.computed.workflowDefinition?.triggers?.[0]).toMatchObject({
+        type: 'scheduled',
+        with: { every: '5m' },
+      });
+      expect(target?.computed.workflowDefinition?.steps?.[0]).toMatchObject({ name: 'first' });
+
+      handle.dispose();
+    });
+
+    it('has no target when neither a step nor a trigger is open', () => {
+      const editor = createFakeEditor(monaco.editor.createModel(TRIGGER_FRAGMENT, YAML_LANG_ID));
+      inputs = { ...inputs, stepName: undefined, triggerIndex: undefined };
+      const handle = attachStepFragmentYamlSupport(editor, () => inputs);
+
+      expect(resolveStepFragmentTarget(editor.getModel()!)).toBeUndefined();
+
+      handle.dispose();
+    });
+
+    it('publishes a result inside the trigger, mapped to fragment coordinates', async () => {
+      const editor = createFakeEditor(monaco.editor.createModel(TRIGGER_FRAGMENT, YAML_LANG_ID));
+      inputs = { ...inputs, stepName: undefined, triggerIndex: 0 };
+      const handle = attachStepFragmentYamlSupport(editor, () => inputs);
+      const fragmentModel = editor.getModel()!;
+      const target = resolveStepFragmentTarget(fragmentModel)!;
+      // `every` is the third line of the fragment.
+      mockCollectFullWorkflowYamlValidationResults.mockResolvedValue([
+        makeResult({
+          startLineNumber: target.virtual.startLineNumber + 2,
+          startColumn: target.virtual.columnOffset + 3,
+          endLineNumber: target.virtual.startLineNumber + 2,
+          endColumn: target.virtual.columnOffset + 8,
+        }),
+      ]);
+
+      handle.revalidate();
+      await jest.advanceTimersByTimeAsync(300);
+
+      expect(
+        monaco.editor.getModelMarkers({
+          resource: fragmentModel.uri,
+          owner: BATCHED_CUSTOM_MARKER_OWNER,
+        })
+      ).toEqual([expect.objectContaining({ startLineNumber: 3, startColumn: 3, endColumn: 8 })]);
+
+      handle.dispose();
+    });
+  });
+
   it('publishes a validation result inside the step, mapped to fragment coordinates', async () => {
     const originalModel = monaco.editor.createModel('name: first\ntype: console\n', YAML_LANG_ID);
     const editor = createFakeEditor(originalModel);
@@ -335,6 +394,22 @@ describe('attachStepFragmentYamlSupport', () => {
 
     expect(resolveStepFragmentTarget(fragmentModel)).toBeUndefined();
     expect(targetBeforeDispose!.model.isDisposed()).toBe(true);
+  });
+
+  it('does nothing when asked to revalidate after it was disposed', async () => {
+    const originalModel = monaco.editor.createModel('name: first\ntype: console\n', YAML_LANG_ID);
+    const editor = createFakeEditor(originalModel);
+    const handle = attachStepFragmentYamlSupport(editor, () => inputs);
+    const fragmentModel = editor.getModel()!;
+    handle.dispose();
+    // What the panel does on close: the editor takes its model with it.
+    fragmentModel.dispose();
+    const readFragment = jest.spyOn(fragmentModel, 'getValue');
+
+    handle.revalidate();
+    await jest.advanceTimersByTimeAsync(300);
+
+    expect(readFragment).not.toHaveBeenCalled();
   });
 
   it('disposes via the editor-level onDidDispose event, cleaning up the shadow model', () => {

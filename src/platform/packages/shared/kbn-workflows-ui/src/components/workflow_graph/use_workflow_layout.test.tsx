@@ -28,12 +28,14 @@ const minimal = (overrides: Partial<WorkflowYaml> = {}): WorkflowYaml =>
 const stepExec = (
   stepId: string,
   status: ExecutionStatus,
-  branchScope?: { gate: string; scopeId: string }
+  branchScope?: { gate: string; scopeId: string },
+  state?: Record<string, unknown>
 ): WorkflowStepExecutionDto =>
   ({
     id: stepId,
     stepId,
     status,
+    state,
     scopeStack: branchScope
       ? [
           {
@@ -48,6 +50,12 @@ const stepExec = (
 
 const traversedOf = (edge: { data?: unknown } | undefined): boolean | undefined =>
   (edge?.data as Record<string, unknown> | undefined)?.traversed as boolean | undefined;
+
+const continuedOf = (edge: { data?: unknown } | undefined): boolean | undefined =>
+  (edge?.data as Record<string, unknown> | undefined)?.continued as boolean | undefined;
+
+const labelOf = (edge: { data?: unknown } | undefined): string | undefined =>
+  (edge?.data as Record<string, unknown> | undefined)?.label as string | undefined;
 
 describe('useWorkflowLayout', () => {
   describe('isMerge / hideEndMarker edge tagging', () => {
@@ -430,7 +438,7 @@ describe('useWorkflowLayout', () => {
         stepExec('after', ExecutionStatus.COMPLETED),
       ];
       const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
-      const { edges, nodes } = result.current;
+      const { edges } = result.current;
 
       const thenEdge = findForkEdge(edges, 'gate', 'then');
       const elseEdge = findForkEdge(edges, 'gate', 'else');
@@ -443,10 +451,6 @@ describe('useWorkflowLayout', () => {
       // The un-taken then step and its leaf edge stay grey.
       const thenLeafEdge = edges.find((e) => e.source === 'then-step' && e.target === 'gate-join');
       expect(traversedOf(thenLeafEdge)).toBe(false);
-
-      // The bypass lane node itself is marked traversed so the bridge line greens.
-      const bypassNode = nodes.find((n) => n.id === bypassId);
-      expect((bypassNode?.data as Record<string, unknown>)?.traversed).toBe(true);
     });
 
     it('highlights only the executed branch when both branches are populated', () => {
@@ -568,7 +572,7 @@ describe('useWorkflowLayout', () => {
         stepExec('after', ExecutionStatus.COMPLETED),
       ];
       const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
-      const { edges, nodes } = result.current;
+      const { edges } = result.current;
 
       const caseEdge = edges.find(
         (e) => e.source === 'sw' && (e.data as Record<string, unknown> | undefined)?.label === 'a'
@@ -584,8 +588,6 @@ describe('useWorkflowLayout', () => {
       expect(traversedOf(edges.find((e) => e.source === bypassId && e.target === 'sw-join'))).toBe(
         true
       );
-      const bypassNode = nodes.find((n) => n.id === bypassId);
-      expect((bypassNode?.data as Record<string, unknown>)?.traversed).toBe(true);
     });
 
     it('orders edges so traversed ones paint last (over the shared fork/merge trunk)', () => {
@@ -656,6 +658,436 @@ describe('useWorkflowLayout', () => {
       expect(traversedOf(findForkEdge(edges, 'gate', 'then'))).toBe(false);
       expect(traversedOf(findForkEdge(edges, 'gate', 'else'))).toBe(false);
     });
+
+    it('highlights the taken branch of a failed gate whose child ran', () => {
+      const workflow = minimal({
+        steps: [
+          {
+            name: 'gate',
+            type: 'if',
+            condition: 'x',
+            steps: [{ name: 'then_step', type: 'http' }],
+          },
+          { name: 'after', type: 'http' },
+        ] as unknown as WorkflowYaml['steps'],
+      });
+      const stepExecutions = [
+        stepExec('gate', ExecutionStatus.FAILED),
+        stepExec('then_step', ExecutionStatus.FAILED, { gate: 'gate', scopeId: 'true' }),
+      ];
+      const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
+      const { edges } = result.current;
+
+      expect(traversedOf(findForkEdge(edges, 'gate', 'then'))).toBe(true);
+      expect(traversedOf(findForkEdge(edges, 'gate', 'else'))).toBe(false);
+      // The join only lights once the engine has completed the gate.
+      expect(traversedOf(edges.find((e) => e.source === 'gate-join'))).toBe(false);
+    });
+
+    describe('a step behind an `if:` guard', () => {
+      // The engine records a guard as its own `if_<step>` execution; a step whose guard was false
+      // has no execution of its own, yet execution continues past it.
+      const workflow = minimal({
+        steps: [
+          { name: 'first', type: 'http' },
+          { name: 'guarded', type: 'http', if: 'false' },
+          { name: 'last', type: 'http' },
+        ] as unknown as WorkflowYaml['steps'],
+      });
+      const edgeAfterGuarded = (
+        stepExecutions: WorkflowStepExecutionDto[]
+      ): boolean | undefined => {
+        const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
+        return traversedOf(
+          result.current.edges.find((e) => e.source === 'guarded' && e.target === 'last')
+        );
+      };
+
+      it('highlights the edge after a step whose guard was false', () => {
+        expect(
+          edgeAfterGuarded([
+            stepExec('first', ExecutionStatus.COMPLETED),
+            stepExec('if_guarded', ExecutionStatus.COMPLETED),
+            stepExec('last', ExecutionStatus.COMPLETED),
+          ])
+        ).toBe(true);
+      });
+
+      it('leaves the edge grey when the step itself ran and failed', () => {
+        expect(
+          edgeAfterGuarded([
+            stepExec('first', ExecutionStatus.COMPLETED),
+            stepExec('if_guarded', ExecutionStatus.COMPLETED),
+            stepExec('guarded', ExecutionStatus.FAILED),
+          ])
+        ).toBe(false);
+      });
+
+      it('leaves the edge grey while the guard has not been evaluated', () => {
+        expect(edgeAfterGuarded([stepExec('first', ExecutionStatus.COMPLETED)])).toBe(false);
+      });
+
+      describe('the node itself', () => {
+        const skippedOf = (stepExecutions: WorkflowStepExecutionDto[]): unknown => {
+          const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
+          return result.current.nodes.find((n) => n.id === 'guarded')?.data.skippedByGuard;
+        };
+
+        it('is marked as skipped when its guard was false', () => {
+          expect(
+            skippedOf([
+              stepExec('first', ExecutionStatus.COMPLETED),
+              stepExec('if_guarded', ExecutionStatus.COMPLETED),
+              stepExec('last', ExecutionStatus.COMPLETED),
+            ])
+          ).toBe(true);
+        });
+
+        it('is not marked when the step itself ran', () => {
+          expect(
+            skippedOf([
+              stepExec('if_guarded', ExecutionStatus.COMPLETED),
+              stepExec('guarded', ExecutionStatus.FAILED),
+            ])
+          ).toBeFalsy();
+        });
+
+        it('is not marked while the guard has not been evaluated, or with no run at all', () => {
+          expect(skippedOf([stepExec('first', ExecutionStatus.COMPLETED)])).toBeFalsy();
+          expect(skippedOf([])).toBeFalsy();
+        });
+      });
+    });
+
+    describe('a step that failed but continued', () => {
+      // The engine marks the failed step's `state` with `continued` when `on-failure: continue`
+      // caught the error; the run goes on to the next node, and the edge there says so.
+      const CONTINUED = { continued: true };
+
+      it('draws the edge to the next step as continued, with a label', () => {
+        const workflow = minimal({
+          steps: [
+            { name: 'flaky', type: 'http' },
+            { name: 'next', type: 'http' },
+            { name: 'last', type: 'http' },
+          ] as unknown as WorkflowYaml['steps'],
+        });
+        const stepExecutions = [
+          stepExec('flaky', ExecutionStatus.FAILED, undefined, CONTINUED),
+          stepExec('next', ExecutionStatus.COMPLETED),
+          stepExec('last', ExecutionStatus.COMPLETED),
+        ];
+        const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
+        const { edges } = result.current;
+
+        const out = edges.find((e) => e.source === 'flaky' && e.target === 'next');
+        expect(continuedOf(out)).toBe(true);
+        expect(labelOf(out)).toBe('continued');
+        // It ends at the next node: the edge after that one is an ordinary green one.
+        const onwards = edges.find((e) => e.source === 'next' && e.target === 'last');
+        expect(continuedOf(onwards)).toBeFalsy();
+        expect(traversedOf(onwards)).toBe(true);
+      });
+
+      it('carries the continued path through the join of an if to the node after it', () => {
+        const workflow = minimal({
+          steps: [
+            {
+              name: 'gate',
+              type: 'if',
+              condition: 'x > 1',
+              steps: [{ name: 'flaky', type: 'http' }],
+              else: [{ name: 'other', type: 'http' }],
+            },
+            { name: 'after', type: 'http' },
+          ] as unknown as WorkflowYaml['steps'],
+        });
+        const stepExecutions = [
+          stepExec('gate', ExecutionStatus.COMPLETED),
+          stepExec('flaky', ExecutionStatus.FAILED, { gate: 'gate', scopeId: 'true' }, CONTINUED),
+          stepExec('after', ExecutionStatus.COMPLETED),
+        ];
+        const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
+        const { edges } = result.current;
+
+        const intoJoin = edges.find((e) => e.source === 'flaky' && e.target === 'gate-join');
+        const outOfJoin = edges.find((e) => e.source === 'gate-join' && e.target === 'after');
+        expect(continuedOf(intoJoin)).toBe(true);
+        expect(labelOf(intoJoin)).toBe('continued');
+        // Same colour all the way to the next node, but the label is said once.
+        expect(continuedOf(outOfJoin)).toBe(true);
+        expect(labelOf(outOfJoin)).toBeUndefined();
+        // The branch that did not run stays grey.
+        const notTaken = edges.find((e) => e.source === 'other' && e.target === 'gate-join');
+        expect(continuedOf(notTaken)).toBeFalsy();
+        expect(traversedOf(notTaken)).toBe(false);
+      });
+
+      it('leaves a failure that was not continued past grey, with no label', () => {
+        const workflow = minimal({
+          steps: [
+            { name: 'flaky', type: 'http' },
+            { name: 'next', type: 'http' },
+          ] as unknown as WorkflowYaml['steps'],
+        });
+        const stepExecutions = [stepExec('flaky', ExecutionStatus.FAILED)];
+        const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
+
+        const out = result.current.edges.find((e) => e.source === 'flaky' && e.target === 'next');
+        expect(continuedOf(out)).toBeFalsy();
+        expect(labelOf(out)).toBeUndefined();
+        expect(traversedOf(out)).toBe(false);
+      });
+
+      it('still sees the marker when a later execution of the same step carries none', () => {
+        // With a fallback the engine writes two records for the step; the marker is on the first.
+        const workflow = minimal({
+          steps: [
+            { name: 'flaky', type: 'http' },
+            { name: 'next', type: 'http' },
+          ] as unknown as WorkflowYaml['steps'],
+        });
+        const stepExecutions = [
+          stepExec('flaky', ExecutionStatus.FAILED, undefined, CONTINUED),
+          stepExec('flaky', ExecutionStatus.FAILED),
+          stepExec('next', ExecutionStatus.COMPLETED),
+        ];
+        const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
+
+        const out = result.current.edges.find((e) => e.source === 'flaky' && e.target === 'next');
+        expect(continuedOf(out)).toBe(true);
+      });
+
+      describe('with a fallback', () => {
+        // The failure goes down the fallback lane and the run then goes on because of `continue`,
+        // so the lane leads nowhere: only the edge leaving the step may be lit into the next one.
+        const withFallback = (
+          fallback: Array<{ name: string; type: string }>,
+          onFailure: Record<string, unknown> = { continue: true }
+        ) =>
+          minimal({
+            steps: [
+              { name: 'flaky', type: 'http', 'on-failure': { fallback, ...onFailure } },
+              { name: 'next', type: 'http' },
+            ] as unknown as WorkflowYaml['steps'],
+          });
+        const edgeBetween = (
+          edges: ReturnType<typeof useWorkflowLayout>['edges'],
+          source: string,
+          target: string
+        ) => edges.find((e) => e.source === source && e.target === target);
+
+        it('does not light the way out of the fallback lane when the step continued', () => {
+          const workflow = withFallback([{ name: 'notify', type: 'console' }]);
+          const stepExecutions = [
+            stepExec('flaky', ExecutionStatus.FAILED, undefined, CONTINUED),
+            stepExec('flaky', ExecutionStatus.FAILED),
+            stepExec('notify', ExecutionStatus.COMPLETED),
+            stepExec('next', ExecutionStatus.COMPLETED),
+          ];
+          const { edges } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions })).result
+            .current;
+
+          const intoFallback = edgeBetween(edges, 'flaky', 'notify');
+          const fromStep = edgeBetween(edges, 'flaky', 'next');
+          const fromFallback = edgeBetween(edges, 'notify', 'next');
+          expect(traversedOf(intoFallback)).toBe(true);
+          expect(continuedOf(fromStep)).toBe(true);
+          expect(labelOf(fromStep)).toBe('continued');
+          expect(traversedOf(fromFallback)).toBe(false);
+          expect(continuedOf(fromFallback)).toBeFalsy();
+        });
+
+        it('re-evaluates the lane exit when the marker arrives after the fallback ran', () => {
+          // A live run: the fallback has finished, and the engine writes the marker a moment later.
+          const workflow = withFallback([{ name: 'notify', type: 'console' }]);
+          const fallbackRan = [
+            stepExec('flaky', ExecutionStatus.RUNNING),
+            stepExec('flaky', ExecutionStatus.FAILED),
+            stepExec('notify', ExecutionStatus.COMPLETED),
+          ];
+          const { result, rerender } = renderHook(
+            ({ stepExecutions }) => useWorkflowLayout({ workflow, stepExecutions }),
+            { initialProps: { stepExecutions: fallbackRan } }
+          );
+          expect(traversedOf(edgeBetween(result.current.edges, 'notify', 'next'))).toBe(true);
+
+          rerender({
+            stepExecutions: [
+              stepExec('flaky', ExecutionStatus.FAILED, undefined, CONTINUED),
+              stepExec('flaky', ExecutionStatus.FAILED),
+              stepExec('notify', ExecutionStatus.COMPLETED),
+            ],
+          });
+
+          expect(traversedOf(edgeBetween(result.current.edges, 'notify', 'next'))).toBe(false);
+          expect(continuedOf(edgeBetween(result.current.edges, 'flaky', 'next'))).toBe(true);
+        });
+
+        it('still lights the edge into the lane for a step that did not continue', () => {
+          // Without `continue` the lane has no way out in the graph: the failure ends the run.
+          const workflow = withFallback([{ name: 'notify', type: 'console' }], {});
+          const stepExecutions = [
+            stepExec('flaky', ExecutionStatus.FAILED),
+            stepExec('notify', ExecutionStatus.COMPLETED),
+          ];
+          const { edges } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions })).result
+            .current;
+
+          expect(traversedOf(edgeBetween(edges, 'flaky', 'notify'))).toBe(true);
+          expect(continuedOf(edgeBetween(edges, 'flaky', 'next'))).toBeFalsy();
+        });
+
+        it('only unlights the edge that leaves a lane of several steps', () => {
+          const workflow = withFallback([
+            { name: 'notify', type: 'console' },
+            { name: 'cleanup', type: 'console' },
+          ]);
+          const stepExecutions = [
+            stepExec('flaky', ExecutionStatus.FAILED, undefined, CONTINUED),
+            stepExec('flaky', ExecutionStatus.FAILED),
+            stepExec('notify', ExecutionStatus.COMPLETED),
+            stepExec('cleanup', ExecutionStatus.COMPLETED),
+            stepExec('next', ExecutionStatus.COMPLETED),
+          ];
+          const { edges } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions })).result
+            .current;
+
+          expect(traversedOf(edgeBetween(edges, 'notify', 'cleanup'))).toBe(true);
+          expect(traversedOf(edgeBetween(edges, 'cleanup', 'next'))).toBe(false);
+        });
+      });
+
+      it('paints continued edges last, over the grey ones sharing their trunk', () => {
+        const workflow = minimal({
+          steps: [
+            {
+              name: 'gate',
+              type: 'if',
+              condition: 'x > 1',
+              steps: [{ name: 'flaky', type: 'http' }],
+              else: [{ name: 'other', type: 'http' }],
+            },
+            { name: 'after', type: 'http' },
+          ] as unknown as WorkflowYaml['steps'],
+        });
+        const stepExecutions = [
+          stepExec('gate', ExecutionStatus.COMPLETED),
+          stepExec('flaky', ExecutionStatus.FAILED, { gate: 'gate', scopeId: 'true' }, CONTINUED),
+        ];
+        const { edges } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions })).result
+          .current;
+
+        const order = (source: string, target: string) =>
+          edges.findIndex((e) => e.source === source && e.target === target);
+        expect(order('flaky', 'gate-join')).toBeGreaterThan(order('other', 'gate-join'));
+      });
+    });
+
+    describe('with several triggers', () => {
+      const workflow = minimal({
+        triggers: [
+          { type: 'manual', enabled: true },
+          { type: 'scheduled', enabled: true, with: { every: '1d' } },
+        ] as unknown as WorkflowYaml['triggers'],
+        steps: [{ name: 'first', type: 'http' }] as unknown as WorkflowYaml['steps'],
+      });
+      const stepExecutions = [stepExec('first', ExecutionStatus.COMPLETED)];
+      const triggerStatus = (
+        nodes: ReturnType<typeof useWorkflowLayout>['nodes'],
+        id: string
+      ): string | undefined =>
+        (
+          nodes.find((n) => n.id === id)?.data as
+            | { stepExecution?: { status?: string } }
+            | undefined
+        )?.stepExecution?.status;
+
+      it('lights only the trigger that fired the run', () => {
+        const { result } = renderHook(() =>
+          useWorkflowLayout({ workflow, stepExecutions, triggeredBy: 'manual' })
+        );
+        const { nodes, edges } = result.current;
+
+        expect(triggerStatus(nodes, 'manual')).toBe(ExecutionStatus.COMPLETED);
+        expect(triggerStatus(nodes, 'scheduled')).toBeUndefined();
+        expect(traversedOf(edges.find((e) => e.source === 'manual'))).toBe(true);
+        expect(traversedOf(edges.find((e) => e.source === 'scheduled'))).toBe(false);
+      });
+
+      it('lights no trigger when triggeredBy matches none of them', () => {
+        const { result } = renderHook(() =>
+          useWorkflowLayout({ workflow, stepExecutions, triggeredBy: 'alert' })
+        );
+        const { nodes, edges } = result.current;
+
+        expect(triggerStatus(nodes, 'manual')).toBeUndefined();
+        expect(triggerStatus(nodes, 'scheduled')).toBeUndefined();
+        expect(traversedOf(edges.find((e) => e.source === 'manual'))).toBe(false);
+        expect(traversedOf(edges.find((e) => e.source === 'scheduled'))).toBe(false);
+      });
+
+      it('lights every trigger when the caller does not say which one fired', () => {
+        const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
+
+        expect(triggerStatus(result.current.nodes, 'manual')).toBe(ExecutionStatus.COMPLETED);
+        expect(triggerStatus(result.current.nodes, 'scheduled')).toBe(ExecutionStatus.COMPLETED);
+      });
+    });
+  });
+  describe('join and bypass lane anchors', () => {
+    interface HandleBox {
+      type: string;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }
+    // Where React Flow puts an edge end: the near side of the box for a target, the far side for a source.
+    const anchorOf = (handle: HandleBox, horizontal: boolean): number[] =>
+      handle.type === 'target'
+        ? horizontal
+          ? [handle.x, handle.y + handle.height / 2]
+          : [handle.x + handle.width / 2, handle.y]
+        : horizontal
+          ? [handle.x + handle.width, handle.y + handle.height / 2]
+          : [handle.x + handle.width / 2, handle.y + handle.height];
+    const laneAnchors = (direction: 'TB' | 'LR') => {
+      const workflow = minimal({
+        steps: [
+          {
+            name: 'gate',
+            type: 'if',
+            condition: 'x',
+            steps: [{ name: 'then_step', type: 'http' }],
+          },
+          { name: 'after', type: 'http' },
+        ] as unknown as WorkflowYaml['steps'],
+      });
+      const { result } = renderHook(() => useWorkflowLayout({ workflow, direction }));
+      const join = result.current.nodes.find((n) => n.id === 'gate-join');
+      const handles = (join as unknown as { handles: HandleBox[] }).handles;
+      const horizontal = direction === 'LR';
+      return {
+        target: anchorOf(
+          handles.find((h) => h.type === 'target')!,
+          horizontal
+        ),
+        source: anchorOf(
+          handles.find((h) => h.type === 'source')!,
+          horizontal
+        ),
+      };
+    };
+
+    it.each(['TB', 'LR'] as const)(
+      'ends the edges into a join where the edge out of it starts (%s)',
+      (direction) => {
+        const { target, source } = laneAnchors(direction);
+
+        expect(source).toEqual(target);
+      }
+    );
   });
   describe('layout cache key', () => {
     const switchWorkflow = (cases: unknown[]) =>

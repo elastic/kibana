@@ -28,12 +28,17 @@ import {
   formatDataReferenceToken,
   formatValueReferenceToken,
 } from '../lib/build_data_reference_catalog';
+import { scanReferenceSpans } from '../lib/reference_grammar';
 import type { ReferenceForm } from '../lib/reference_value';
 import {
   isContainerReference,
   lookupReferenceTypeLabel,
   parseWholeReference,
 } from '../lib/reference_value';
+
+/** A whole reference, or text with a reference in it (a trailing space, surrounding text). */
+const containsReference = (value: unknown): boolean =>
+  isReferenceValue(value) || (typeof value === 'string' && scanReferenceSpans(value).length > 0);
 
 /**
  * The "Data" side of a Fixed | Data switch: one box holding a single reference chip that
@@ -70,13 +75,13 @@ export function ReferenceValueBox({
   readonly 'data-test-subj': string;
 }) {
   const { euiTheme } = useEuiTheme();
-  const { fontSize } = useEuiFontSize('xs');
+  const { fontSize } = useEuiFontSize('s');
   const [isOpen, setIsOpen] = useState(false);
   const pickButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const whole = parseWholeReference(value);
   // A typed value kept while the switch sits on Data is not a reference, so it isn't shown here.
-  const hasValue = isReferenceValue(value);
+  const hasValue = containsReference(value);
   const typeLabel = whole ? lookupReferenceTypeLabel(catalog, whole.expression) : undefined;
   const needsKeepType =
     whole?.form === 'text' &&
@@ -156,7 +161,7 @@ export function ReferenceValueBox({
       {String(value)}
     </span>
   ) : (
-    <EuiText size="xs" color="subdued">
+    <EuiText size="s" color="subdued">
       {i18n.translate('workflows.stepConfigPanel.referenceBox.placeholder', {
         defaultMessage: 'Select data from an earlier step',
       })}
@@ -174,7 +179,7 @@ export function ReferenceValueBox({
         minBlockSize: euiTheme.size.xl,
         paddingInline: euiTheme.size.s,
         boxSizing: 'border-box',
-        borderRadius: euiTheme.border.radius.small,
+        borderRadius: euiTheme.border.radius.control,
         border: `${euiTheme.border.width.thin} solid ${
           isInvalid ? euiTheme.colors.borderStrongDanger : euiTheme.colors.borderBasePlain
         }`,

@@ -10,7 +10,7 @@ import type { UseEuiTheme } from '@elastic/eui';
 import type { CSSObject } from '@emotion/react';
 import { useEffect, useRef, useState } from 'react';
 import { monaco } from '@kbn/code-editor';
-import { loadTypeIconMasks } from '@kbn/workflows-ui';
+import { getWorkflowsEditorSelectionColor, loadTypeIconMasks } from '@kbn/workflows-ui';
 import { getReferenceChipColors } from '../lib/reference_chip_styles';
 import type { ReferenceChipTone } from '../lib/reference_chip_styles';
 import type { ReferenceToken } from '../lib/reference_tokens';
@@ -21,8 +21,52 @@ const CHIP = 'workflowRefChip';
 /** Two non-breaking spaces: the icon's slot, measured by Monaco like any other text. */
 const ICON_SLOT = '\u00a0\u00a0';
 
-const classNamesFor = (token: ReferenceToken, part: 'start' | 'mid' | 'end'): string =>
-  [CHIP, `${CHIP}--${part}`, `${CHIP}--${token.tone}`].join(' ');
+const classNamesFor = (
+  token: ReferenceToken,
+  part: 'start' | 'mid' | 'end',
+  isSelected: boolean
+): string =>
+  [
+    CHIP,
+    `${CHIP}--${part}`,
+    `${CHIP}--${token.tone}`,
+    ...(isSelected ? [`${CHIP}--selected`] : []),
+  ].join(' ');
+
+/** A selected span of the text, as offsets. */
+interface OffsetRange {
+  readonly from: number;
+  readonly to: number;
+}
+
+const overlaps = (selections: readonly OffsetRange[], from: number, to: number): boolean =>
+  selections.some((selection) => selection.from < to && selection.to > from);
+
+/**
+ * The expression of a chip as pieces, each saying whether the selection covers it. Without a
+ * selection it is one piece. The delimiters and the icon are not split: they light up whole.
+ */
+const expressionPieces = (
+  from: number,
+  to: number,
+  selections: readonly OffsetRange[]
+): ReadonlyArray<OffsetRange & { readonly isSelected: boolean }> => {
+  const pieces: Array<OffsetRange & { isSelected: boolean }> = [];
+  let cursor = from;
+  selections
+    .map((selection) => ({ from: Math.max(selection.from, from), to: Math.min(selection.to, to) }))
+    .filter((covered) => covered.from < covered.to)
+    .sort((a, b) => a.from - b.from)
+    .forEach((covered) => {
+      if (covered.to <= cursor) return;
+      const coveredFrom = Math.max(covered.from, cursor);
+      if (coveredFrom > cursor) pieces.push({ from: cursor, to: coveredFrom, isSelected: false });
+      pieces.push({ from: coveredFrom, to: covered.to, isSelected: true });
+      cursor = covered.to;
+    });
+  if (cursor < to || pieces.length === 0) pieces.push({ from: cursor, to, isSelected: false });
+  return pieces;
+};
 
 const rangeOf = (model: monaco.editor.ITextModel, from: number, to: number) => {
   const start = model.getPositionAt(from);
@@ -44,18 +88,27 @@ const rangeOf = (model: monaco.editor.ITextModel, from: number, to: number) => {
  * knows nothing about CSS padding or borders. So the box is drawn with inset shadows, and the
  * icon is *injected text* (a real two-character slot Monaco lays out and wraps around) that
  * the caret skips, with the glyph painted inside it.
+ *
+ * Monaco draws the selection under the text, so the chip's own background would hide it. The
+ * parts the selection covers get a `--selected` class that layers the selection colour over
+ * that background instead. The expression is split at the selection edges (its box has no side
+ * edges to repeat); the delimiters and the icon, which have them, are lit whole.
  */
 const buildDecorations = (
   model: monaco.editor.ITextModel,
-  tokens: readonly ReferenceToken[]
+  tokens: readonly ReferenceToken[],
+  selections: readonly OffsetRange[]
 ): monaco.editor.IModelDeltaDecoration[] =>
   tokens.flatMap((token) => {
     const openEnd = token.start + token.openLength;
     const closeStart = token.end - 2;
-    const part = (kind: 'start' | 'mid' | 'end') => ({
-      inlineClassName: classNamesFor(token, kind),
+    const part = (kind: 'start' | 'mid' | 'end', isSelected: boolean) => ({
+      inlineClassName: classNamesFor(token, kind, isSelected),
       ...(kind === 'mid' ? { hoverMessage: { value: token.hover } } : {}),
     });
+    const isIconSelected = selections.some(
+      (selection) => selection.from <= token.start && selection.to > token.start
+    );
     return [
       {
         range: rangeOf(model, token.start, token.start),
@@ -68,16 +121,68 @@ const buildDecorations = (
               `${CHIP}Icon`,
               `${CHIP}Icon--${token.tone}`,
               `${CHIP}Icon--${token.iconType}`,
+              ...(isIconSelected ? [`${CHIP}Icon--selected`] : []),
             ].join(' '),
             cursorStops: monaco.editor.InjectedTextCursorStops.None,
           },
         },
       },
-      { range: rangeOf(model, token.start, openEnd), options: part('start') },
-      { range: rangeOf(model, openEnd, closeStart), options: part('mid') },
-      { range: rangeOf(model, closeStart, token.end), options: part('end') },
+      {
+        range: rangeOf(model, token.start, openEnd),
+        options: part('start', overlaps(selections, token.start, openEnd)),
+      },
+      ...expressionPieces(openEnd, closeStart, selections).map((piece) => ({
+        range: rangeOf(model, piece.from, piece.to),
+        options: part('mid', piece.isSelected),
+      })),
+      {
+        range: rangeOf(model, closeStart, token.end),
+        options: part('end', overlaps(selections, closeStart, token.end)),
+      },
     ];
   });
+
+const NO_SELECTIONS: readonly OffsetRange[] = [];
+
+/** The non-empty selections of the editor, as offsets; one stable empty list when there are none. */
+const useEditorSelections = (editor: Editor | null | undefined): readonly OffsetRange[] => {
+  const [selections, setSelections] = useState<readonly OffsetRange[]>(NO_SELECTIONS);
+
+  useEffect(() => {
+    if (
+      !editor ||
+      typeof editor.onDidChangeCursorSelection !== 'function' ||
+      typeof editor.getSelections !== 'function'
+    ) {
+      return;
+    }
+    const read = () => {
+      const model = editor.getModel();
+      if (!model) return;
+      const covered = (editor.getSelections() ?? [])
+        .filter(
+          ({ startLineNumber, startColumn, endLineNumber, endColumn }) =>
+            startLineNumber !== endLineNumber || startColumn !== endColumn
+        )
+        .map(({ startLineNumber, startColumn, endLineNumber, endColumn }) => ({
+          from: model.getOffsetAt({ lineNumber: startLineNumber, column: startColumn }),
+          to: model.getOffsetAt({ lineNumber: endLineNumber, column: endColumn }),
+        }));
+      // A caret that only moves must not re-render the field.
+      setSelections((current) =>
+        covered.length === 0 && current.length === 0 ? current : covered
+      );
+    };
+    read();
+    const subscription = editor.onDidChangeCursorSelection(read);
+    return () => {
+      subscription.dispose();
+      setSelections(NO_SELECTIONS);
+    };
+  }, [editor]);
+
+  return selections;
+};
 
 /** Draws reference chips over the real text of a Monaco editor (ES|QL FROM-badge pattern). */
 export const useReferenceDecorations = (
@@ -86,6 +191,7 @@ export const useReferenceDecorations = (
   tokens: readonly ReferenceToken[]
 ): void => {
   const collectionRef = useRef<monaco.editor.IEditorDecorationsCollection | undefined>(undefined);
+  const selections = useEditorSelections(editor);
 
   useEffect(() => {
     if (!editor || typeof editor.createDecorationsCollection !== 'function') return;
@@ -93,12 +199,14 @@ export const useReferenceDecorations = (
     // The decoration offsets come from `text`; wait for the model to hold the same value.
     if (!model || model.getValue() !== text) return;
     collectionRef.current?.clear();
-    collectionRef.current = editor.createDecorationsCollection(buildDecorations(model, tokens));
+    collectionRef.current = editor.createDecorationsCollection(
+      buildDecorations(model, tokens, selections)
+    );
     return () => {
       collectionRef.current?.clear();
       collectionRef.current = undefined;
     };
-  }, [editor, text, tokens]);
+  }, [editor, text, tokens, selections]);
 };
 
 /** Type glyph masks, loaded once; empty until the icon chunks resolve. */
@@ -147,6 +255,12 @@ export const getReferenceChipEditorCss = (
         return `inset ${x}px ${y}px 0 0 ${color}`;
       })
       .join(', ');
+  // The editor's own selection colour, layered over a selected part so it shows through the
+  // chip's background.
+  const selectionColor = getWorkflowsEditorSelectionColor(euiTheme, colorMode);
+  const selectionLayer = {
+    backgroundImage: `linear-gradient(${selectionColor}, ${selectionColor})`,
+  };
   const toneRules = TONES.map((tone) => {
     const colors = getReferenceChipColors(euiTheme, tone);
     return {
@@ -205,6 +319,8 @@ export const getReferenceChipEditorCss = (
       WebkitMaskRepeat: 'no-repeat',
       WebkitMaskPosition: 'center',
     },
+    [`.${CHIP}--selected`]: selectionLayer,
+    [`.${CHIP}Icon--selected, .${CHIP}Icon--selected::before`]: selectionLayer,
     ...iconRules,
   };
 };
