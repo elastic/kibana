@@ -213,9 +213,9 @@ describe('MobileApplicationPage', () => {
 
     fireEvent.mouseOver(screen.getByTestId('digitalExperienceMobileOpenInDiscover'));
 
-    expect(await screen.findByText(/Discover lists the events without the KQL query/)).toHaveTextContent(
-      /Discover filters each event by its own network and country/
-    );
+    expect(
+      await screen.findByText(/Discover lists the events without the KQL query/)
+    ).toHaveTextContent(/Discover filters each event by its own network and country/);
     expect(useMobileKuery).toHaveBeenLastCalledWith('overview');
   });
 

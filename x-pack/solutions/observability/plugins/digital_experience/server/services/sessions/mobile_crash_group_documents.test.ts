@@ -66,9 +66,7 @@ describe('toMobileCrashGroupDocuments', () => {
 
   it('flags a group with a JavaScript crash, and reads an unknown kind as a crash', () => {
     const [document] = toMobileCrashGroupDocuments(
-      [
-      { ...ROW, ios_reports: 0, javascript_crashes: 1, kind: 'other', os_name: 'Android' },
-      ],
+      [{ ...ROW, ios_reports: 0, javascript_crashes: 1, kind: 'other', os_name: 'Android' }],
       []
     );
 
@@ -112,9 +110,7 @@ describe('toMobileCrashGroupDocuments', () => {
 
   it('keeps the time of a group with one crash as a list', () => {
     const [document] = toMobileCrashGroupDocuments(
-      [
-      { ...ROW, count: 1, times: '2026-11-10T10:00:00.000Z' },
-      ],
+      [{ ...ROW, count: 1, times: '2026-11-10T10:00:00.000Z' }],
       []
     );
 
@@ -123,9 +119,7 @@ describe('toMobileCrashGroupDocuments', () => {
 
   it('reads the platform of a group without an OS by its SDK name', () => {
     const [document] = toMobileCrashGroupDocuments(
-      [
-      { ...ROW, os_name: null, sdk_name: 'android' },
-      ],
+      [{ ...ROW, os_name: null, sdk_name: 'android' }],
       []
     );
 
@@ -135,8 +129,8 @@ describe('toMobileCrashGroupDocuments', () => {
   it('keeps hangs and ANRs by their kind', () => {
     const kinds = toMobileCrashGroupDocuments(
       [
-      { ...ROW, kind: 'anr' },
-      { ...ROW, kind: 'hang', fingerprint: 'f2' },
+        { ...ROW, kind: 'anr' },
+        { ...ROW, kind: 'hang', fingerprint: 'f2' },
       ],
       []
     ).map(({ kind }) => kind);

@@ -220,19 +220,16 @@ apiTest.describe(
       }
     );
 
-    apiTest(
-      'narrows the filter values by the environment',
-      async ({ apiClient, samlAuth }) => {
-        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
-        const optionsIn = (environment: string) =>
-          getFilterOptions(apiClient, cookieHeader, { ...rangeQuery(1), environment });
+    apiTest('narrows the filter values by the environment', async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+      const optionsIn = (environment: string) =>
+        getFilterOptions(apiClient, cookieHeader, { ...rangeQuery(1), environment });
 
-        expect(await optionsIn(SUMMARIES_ENVIRONMENT)).toStrictEqual(
-          SUMMARIES_EXPECTED.filterOptions
-        );
-        expect(await optionsIn('dx-no-such-environment')).toStrictEqual(NO_FILTER_OPTIONS);
-      }
-    );
+      expect(await optionsIn(SUMMARIES_ENVIRONMENT)).toStrictEqual(
+        SUMMARIES_EXPECTED.filterOptions
+      );
+      expect(await optionsIn('dx-no-such-environment')).toStrictEqual(NO_FILTER_OPTIONS);
+    });
 
     apiTest(
       'narrows the KPIs and the filter values by a KQL query on the session summaries',

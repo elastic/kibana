@@ -63,7 +63,8 @@ describe('facetSelectableOptions', () => {
 
   it('names the click on an included value an exclusion in telemetry', () => {
     const options = optionsFor([...include('Chrome'), ...exclude('Safari')]);
-    const ebtOf = (action: string) => expect.objectContaining(getEbtProps({ action, element: 'test' }));
+    const ebtOf = (action: string) =>
+      expect.objectContaining(getEbtProps({ action, element: 'test' }));
 
     expect(options).toEqual([
       ebtOf(DIGITAL_EXPERIENCE_EBT_ACTIONS.EXCLUDE_FILTER_VALUE),
