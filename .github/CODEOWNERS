@@ -1553,7 +1553,7 @@ x-pack/solutions/security/plugins/discoveries @elastic/siem-beacon
 x-pack/solutions/security/plugins/ecs_data_quality_dashboard @elastic/security-investigations
 x-pack/solutions/security/plugins/elastic_assistant @elastic/security-investigations
 x-pack/solutions/security/plugins/elastic_assistant_shared_state @elastic/security-investigations
-x-pack/solutions/security/plugins/kubernetes_security @elastic/contextual-security-apps
+x-pack/solutions/security/plugins/kubernetes_security @elastic/contextual-security-apps @elastic/security-defend-workflows
 x-pack/solutions/security/plugins/lists @elastic/security-detection-engineering
 x-pack/solutions/security/plugins/mitre_attack @elastic/security-detection-engineering
 x-pack/solutions/security/plugins/security_solution @elastic/security-solution
@@ -3886,7 +3886,7 @@ x-pack/solutions/security/packages/siem-readiness @elastic/contextual-security-a
 ## Plugins
 x-pack/solutions/security/plugins/cloud_defend @elastic/contextual-security-apps @elastic/siem-beacon
 x-pack/solutions/security/plugins/cloud_security_posture @elastic/contextual-security-apps @elastic/siem-beacon
-x-pack/solutions/security/plugins/kubernetes_security @elastic/contextual-security-apps @elastic/siem-beacon
+x-pack/solutions/security/plugins/kubernetes_security @elastic/contextual-security-apps @elastic/siem-beacon @elastic/security-defend-workflows
 x-pack/solutions/security/plugins/session_view @elastic/contextual-security-apps @elastic/siem-beacon
 ## Security Solution sub teams
 x-pack/solutions/security/plugins/security_solution/public/common/components/sessions_viewer @elastic/contextual-security-apps @elastic/siem-beacon
@@ -3909,14 +3909,14 @@ x-pack/platform/plugins/shared/fleet/public/applications/fleet/sections/agent_po
 x-pack/platform/plugins/shared/fleet/public/applications/integrations/sections/epm/screens/detail/components/cloud_posture_third_party_support_callout.* @elastic/streams-ui @elastic/contextual-security-apps @elastic/siem-beacon
 ## SessionView tests
 x-pack/solutions/security/test/fixtures/es_archives/session_view @elastic/contextual-security-apps @elastic/siem-beacon
-x-pack/solutions/security/test/fixtures/es_archives/kubernetes_security @elastic/contextual-security-apps @elastic/siem-beacon
+x-pack/solutions/security/test/fixtures/es_archives/kubernetes_security @elastic/contextual-security-apps @elastic/siem-beacon @elastic/security-defend-workflows
 x-pack/solutions/security/test/session_view @elastic/contextual-security-apps @elastic/siem-beacon # Assigned per https://github.com/elastic/kibana/blob/main/api_docs/session_view.mdx#L18
 ## CSP tests
 x-pack/solutions/security/test/api_integration/apis/cloud_security_posture/ @elastic/contextual-security-apps @elastic/siem-beacon
 x-pack/solutions/security/test/cloud_security_posture_functional/ @elastic/contextual-security-apps @elastic/siem-beacon
 x-pack/solutions/security/test/cloud_security_posture_api/ @elastic/contextual-security-apps @elastic/siem-beacon
 ## Kubernetes Security tests
-x-pack/solutions/security/test/kubernetes_security/ @elastic/contextual-security-apps @elastic/siem-beacon
+x-pack/solutions/security/test/kubernetes_security/ @elastic/contextual-security-apps @elastic/siem-beacon @elastic/security-defend-workflows
 ## CSP Serverless tests
 x-pack/solutions/security/test/serverless/functional/configs/config.cloud_security_posture.* @elastic/contextual-security-apps @elastic/siem-beacon
 x-pack/solutions/security/test/serverless/functional/test_suites/ftr/cloud_security_posture/ @elastic/contextual-security-apps @elastic/siem-beacon
