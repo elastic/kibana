@@ -1636,7 +1636,7 @@
     "markdown-it": "15.0.3",
     "memoize-one": "6.0.0",
     "mime-types": "2.1.35",
-    "minimatch": "11.0.8",
+    "minimatch": "11.0.10",
     "moment": "2.31.0",
     "moment-duration-format": "2.3.2",
     "moment-timezone": "0.6.6",
