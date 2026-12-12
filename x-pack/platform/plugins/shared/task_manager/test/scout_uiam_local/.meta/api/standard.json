@@ -1,5 +1,5 @@
 {
-  "sha1": "f252249dd6e988b6b80ff0a7a733534ee37a51a3",
+  "sha1": "1fb091daf575acaa52e4f6bfbcd6e775d7fcf34a",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -41,6 +41,90 @@
         "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/api_key_invalidation.spec.ts",
         "line": 214,
         "column": 16
+      }
+    },
+    {
+      "id": "3e163577a869bc6-ea43f477b211bc0",
+      "title": "[NON-MKI] Profile ID of background work background task scheduled from a session resolves the session profile ID",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/background_profile_id.spec.ts",
+        "line": 98,
+        "column": 23
+      }
+    },
+    {
+      "id": "3e163577a869bc6-bdec74d95bf534a",
+      "title": "[NON-MKI] Profile ID of background work background task scheduled with an internal key and a copy of it resolves the key creator profile ID",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/background_profile_id.spec.ts",
+        "line": 104,
+        "column": 25
+      }
+    },
+    {
+      "id": "3e163577a869bc6-1112e9020af901b",
+      "title": "[NON-MKI] Profile ID of background work background task scheduled with an external key resolves the profile ID of a user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/background_profile_id.spec.ts",
+        "line": 112,
+        "column": 13
+      }
+    },
+    {
+      "id": "3e163577a869bc6-2712ebbd68e615b",
+      "title": "[NON-MKI] Profile ID of background work background task scheduled with a copy of an external key resolves the profile ID of a user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/background_profile_id.spec.ts",
+        "line": 115,
+        "column": 7
+      }
+    },
+    {
+      "id": "3e163577a869bc6-783b138ba7a3cc1",
+      "title": "[NON-MKI] Profile ID of background work background task scheduled by another task resolves the profile ID of the parent",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/background_profile_id.spec.ts",
+        "line": 123,
+        "column": 27
+      }
+    },
+    {
+      "id": "3e163577a869bc6-b03b9d0501c849c",
+      "title": "[NON-MKI] Profile ID of background work background task scheduled by a task with a copy of an internal key resolves the key creator profile ID",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/background_profile_id.spec.ts",
+        "line": 140,
+        "column": 10
       }
     },
     {
@@ -97,6 +181,34 @@
         "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/ensure_scheduled_api_keys.spec.ts",
         "line": 38,
         "column": 68
+      }
+    },
+    {
+      "id": "cd16d3c171979cc-20efc625f830f24",
+      "title": "[NON-MKI] Task Manager copies the UIAM API key of the request that schedules a task keeps the creator of an internal key",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/grant_or_clone_uiam_api_key_task.spec.ts",
+        "line": 64,
+        "column": 13
+      }
+    },
+    {
+      "id": "cd16d3c171979cc-7a11966fd0fcbdf",
+      "title": "[NON-MKI] Task Manager copies the UIAM API key of the request that schedules a task keeps a user as the creator of an external key",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/grant_or_clone_uiam_api_key_task.spec.ts",
+        "line": 77,
+        "column": 47
       }
     },
     {

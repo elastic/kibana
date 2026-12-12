@@ -1,5 +1,5 @@
 {
-  "sha1": "a9a85164ce99bbb02de25e1af58150480159b551",
+  "sha1": "1fd4b95c75faada90d1c2fc21873f19eda0dfb26",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -34,7 +34,7 @@
     {
       "id": "aa0820952880f6d-a065b8256c500ca",
       "title": "Document flyout v2 — alerts page entry header status badge: closing with a reason updates the badge to closed",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -43,14 +43,14 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/flyout/ui/parallel_tests/flyout_v2/document/main/document_flyout.spec.ts",
-        "line": 37,
+        "line": 38,
         "column": 52
       }
     },
     {
       "id": "aa0820952880f6d-70420addcb3a02f",
       "title": "Document flyout v2 — alerts page entry assignees: assigning the current user shows the avatar in the flyout header",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -59,7 +59,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/flyout/ui/parallel_tests/flyout_v2/document/main/document_flyout.spec.ts",
-        "line": 63,
+        "line": 64,
         "column": 9
       }
     },

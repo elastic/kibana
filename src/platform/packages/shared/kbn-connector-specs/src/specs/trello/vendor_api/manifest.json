@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/members/{id}",
+        "source": "v3"
+      }
+    ],
     "addComment": [
       {
         "method": "post",

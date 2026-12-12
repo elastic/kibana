@@ -10,6 +10,7 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { ExecutionStatus, StepCategory } from '@kbn/workflows';
 import {
   NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
+  NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
   NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import {
@@ -348,7 +349,7 @@ const setup = (failure?: Failure, persistenceFailures = 0, eventWriteFailure = f
           ({
             management: {
               getWorkflow: async () => ({
-                originManagedWorkflowId: NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+                originManagedWorkflowId: NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
                 createdAt: '2026-01-01T00:00:00.000Z',
               }),
               getWorkflowExecutions: async () => ({ results: [] }),

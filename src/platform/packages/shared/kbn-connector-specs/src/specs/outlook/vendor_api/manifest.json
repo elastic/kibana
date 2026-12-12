@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/me",
+        "source": "v1"
+      }
+    ],
     "getAttachment": [
       {
         "method": "get",
@@ -111,7 +118,7 @@
   "sources": {
     "v1": {
       "apiVersion": "v1.0",
-      "fetchedAt": "2026-10-07T20:21:22.762Z",
+      "fetchedAt": "2026-12-11T23:26:04.569Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/microsoftgraph/msgraph-metadata/master/openapi/v1.0/openapi.yaml"
     }

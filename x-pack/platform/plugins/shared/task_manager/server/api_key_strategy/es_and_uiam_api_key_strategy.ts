@@ -72,7 +72,7 @@ export class EsAndUiamApiKeyStrategy implements ApiKeyStrategy {
     // Invariant: when this flag is true, the same flag must govern invalidation
     // for every credential (ES and UIAM) that this strategy persists on the task.
     // This holds for each path below. A cloned UIAM request and a UIAM service
-    // account both get a single freshly granted UIAM key (flag false). A raw
+    // account both get a single fresh UIAM key (flag false). A raw
     // user-created Cloud key is reused as-is (flag true). The ES path either
     // reuses the caller's key pair or grants both keys anew. If future changes
     // allow the ES and UIAM credentials to have different ownership (e.g., mint
@@ -109,15 +109,16 @@ export class EsAndUiamApiKeyStrategy implements ApiKeyStrategy {
     const authorizationHeader = HTTPAuthorizationHeader.parseFromRequest(request);
     const isUiamRequest = !!authorizationHeader && isUiamCredential(authorizationHeader);
 
-    // A UIAM credential that must not be reused as-is gets a single freshly granted UIAM key
-    // and skips the ES path: UIAM has no clone endpoint, and `cloneAsInternalUser` rejects raw
-    // `essu_` credentials. That is every clone, and every fake request. A fake request's key
-    // belongs to another task, and a fake request's bearer token has no principal (unless the
-    // service accounts backend minted it), so a UIAM service-account token on one (e.g. the
-    // Actions inbound events route scheduling on behalf of Relay) cannot be told apart from a
-    // session token, and the ES grant fails for the former. Until all fake requests carry a
-    // principal, the UIAM grant is the only one that works for every `essu_` bearer. Real
-    // non-clone requests keep the existing ES (+ UIAM) behavior.
+    // A UIAM credential that must not be reused as-is gets a single freshly copied UIAM key
+    // and skips the ES path: `cloneAsInternalUser` rejects raw `essu_` credentials. The copy
+    // keeps the creator of a UIAM API key, where a grant from it would belong to the key. That
+    // is every clone, and every fake request. A fake request's key belongs to another task, and a
+    // fake request's bearer token has no principal (unless the service accounts backend minted
+    // it), so a UIAM service-account token on one (e.g. the Actions inbound events route
+    // scheduling on behalf of Relay) cannot be told apart from a session token, and the ES grant
+    // fails for the former. Until all fake requests carry a principal, the UIAM copy is the only
+    // one that works for every `essu_` bearer. Real non-clone requests keep the existing ES
+    // (+ UIAM) behavior.
     const mintsFreshUiamKey = isUiamRequest && (cloneApiKey || request.isFakeRequest);
 
     // A UIAM service account takes the same branch, cloned or not: Elasticsearch cannot grant a
@@ -129,8 +130,10 @@ export class EsAndUiamApiKeyStrategy implements ApiKeyStrategy {
     const uiamOnlyRequest = (mintsFreshUiamKey || isUiamServiceAccount) && opts?.onEsKey !== true;
 
     if (uiamOnlyRequest) {
-      // The UIAM key is the only credential the task gets on this branch, so a refused grant
-      // must surface UIAM's own error to the caller rather than the generic one below.
+      // The UIAM key is the only credential the task gets on this branch, so a refused copy
+      // must surface its own error to the caller rather than the generic one below: UIAM's
+      // error, or the server error `grantOrClone` throws when UIAM refuses to clone with a 401,
+      // 403 or 404.
       const uiamOnlyKeys = await this.grantUiamApiKeys(
         taskInstances,
         request,
@@ -147,7 +150,7 @@ export class EsAndUiamApiKeyStrategy implements ApiKeyStrategy {
         // Fail loud, matching the ES path (`createApiKey` throws). A missing key here
         // would otherwise schedule a task that can never authenticate at run time.
         if (!uiamKey) {
-          throw new Error(`Failed to grant UIAM API key for task "${task.id}"`);
+          throw new Error(`Failed to create UIAM API key for task "${task.id}"`);
         }
         uiamOnlyResult.set(task.id!, {
           uiamApiKey: uiamKey.apiKey,
@@ -281,7 +284,7 @@ export class EsAndUiamApiKeyStrategy implements ApiKeyStrategy {
       const apiKeyName = user ? `${apiKeyNamePrefix} - ${user.username}` : apiKeyNamePrefix;
 
       try {
-        const uiamResult = await uiam.grant(request, {
+        const uiamResult = await uiam.grantOrClone(request, {
           name: truncate(apiKeyName, { length: 256 }),
         });
         if (!uiamResult) {

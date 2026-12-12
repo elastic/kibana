@@ -24,7 +24,7 @@ import type { PageStepTimings } from '../instrumentation/page_timing_types';
 import type { ScopedLogger } from '../utils/with_log_context';
 import { parseEsqlResolutionScoreRow } from './parse_esql_row';
 import type { ParsedResolutionScore } from './parse_esql_row';
-import type { RiskScoreModifierEntity } from './pipeline_types';
+import type { ResolutionCounts, RiskScoreModifierEntity } from './pipeline_types';
 import {
   MAX_RESOLUTION_PAGE_MEMBERS,
   getResolutionPageMemberFilter,
@@ -63,9 +63,13 @@ interface MemberFetchCursor {
   storeDone: boolean;
 }
 
-interface Scored {
+interface Scored extends ResolutionCounts {
   parsedScores: ParsedResolutionScore[];
   memberEntities: Map<string, RiskScoreModifierEntity>;
+}
+
+export interface ResolutionScorePage extends ResolutionCounts {
+  scores: EntityRiskScoreRecord[];
 }
 
 export const RESOLVED_TO = 'entity.relationships.resolution.resolved_to';
@@ -79,19 +83,23 @@ export function aliasesOf(targetIds: string[]): QueryDslQueryContainer {
 export async function* calculateResolutionGroupScores(
   scoring: ResolutionScoring,
   aliasFilter: QueryDslQueryContainer
-): AsyncGenerator<EntityRiskScoreRecord[]> {
+): AsyncGenerator<ResolutionScorePage> {
   const { pageTimings, entityType, now, calculationRunId, watchlistConfigs } = scoring;
   const limit = resolutionPageLimit(scoring.pageSize);
   for await (const page of resolutionPages(scoring, aliasFilter, limit)) {
     const scored = await scorePage(scoring, limit, page);
-    yield applyResolutionModifiers({
-      ...scored,
-      now,
-      entityType,
-      calculationRunId,
-      watchlistConfigs,
-      pageTimings,
-    });
+    yield {
+      scores: applyResolutionModifiers({
+        ...scored,
+        now,
+        entityType,
+        calculationRunId,
+        watchlistConfigs,
+        pageTimings,
+      }),
+      resolutionTargetsCount: scored.resolutionTargetsCount,
+      resolutionAliasesCount: scored.resolutionAliasesCount,
+    };
   }
 }
 
@@ -197,7 +205,11 @@ async function scorePage(
   );
   const rows = await runScoringQuery(scoring, limit, targets, members);
   const aliases = new Map(page.map(({ alias }) => [alias.entity.id, alias] as const));
-  return parsePage(rows, aliases, scoring.pageTimings, scoring.alertsIndex, scoring.sampleSize);
+  return {
+    ...parsePage(rows, aliases, scoring.pageTimings, scoring.alertsIndex, scoring.sampleSize),
+    resolutionTargetsCount: targets.length,
+    resolutionAliasesCount: aliases.size,
+  };
 }
 
 async function runScoringQuery(
@@ -255,7 +267,7 @@ function parsePage(
   pageTimings: PageStepTimings,
   alertsIndex: string,
   sampleSize: number
-): Scored {
+): Pick<Scored, 'parsedScores' | 'memberEntities'> {
   const { parsedScores, targets } = pageTimings.timeSync(['parse'], () => ({
     parsedScores: rows.map(parseEsqlResolutionScoreRow(alertsIndex, sampleSize)),
     targets: readStoreJoin(rows, RESOLUTION_SCORE_ROW_COLUMNS),

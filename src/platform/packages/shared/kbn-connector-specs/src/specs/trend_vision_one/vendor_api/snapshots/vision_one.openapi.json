@@ -6986,6 +6986,86 @@
         }
       }
     },
+    "/v3.0/healthcheck/connectivity": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "available"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "InternalServerError"
+                          ],
+                          "type": "string"
+                        },
+                        "innererror": {
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "InternalServerError"
+                              ],
+                              "type": "string"
+                            },
+                            "service": {
+                              "enum": [
+                                "svp"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "service"
+                          ],
+                          "type": "object"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "innererror"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v3.0/oat/detections": {
       "get": {
         "parameters": [

@@ -168,6 +168,115 @@
           "type": "boolean"
         }
       },
+      "cluster.health___query.awareness_attribute": {
+        "in": "query",
+        "name": "awareness_attribute",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "cluster.health___query.cluster_manager_timeout": {
+        "in": "query",
+        "name": "cluster_manager_timeout",
+        "schema": {
+          "$ref": "#/components/schemas/_common___Duration"
+        }
+      },
+      "cluster.health___query.expand_wildcards": {
+        "in": "query",
+        "name": "expand_wildcards",
+        "schema": {
+          "$ref": "#/components/schemas/_common___ExpandWildcards",
+          "default": "open"
+        },
+        "style": "form"
+      },
+      "cluster.health___query.level": {
+        "in": "query",
+        "name": "level",
+        "schema": {
+          "$ref": "#/components/schemas/cluster.health___Level",
+          "default": "cluster"
+        },
+        "style": "form"
+      },
+      "cluster.health___query.local": {
+        "in": "query",
+        "name": "local",
+        "schema": {
+          "default": false,
+          "type": "boolean"
+        },
+        "style": "form"
+      },
+      "cluster.health___query.master_timeout": {
+        "deprecated": true,
+        "in": "query",
+        "name": "master_timeout",
+        "schema": {
+          "$ref": "#/components/schemas/_common___Duration"
+        },
+        "style": "form"
+      },
+      "cluster.health___query.timeout": {
+        "in": "query",
+        "name": "timeout",
+        "schema": {
+          "$ref": "#/components/schemas/_common___Duration"
+        },
+        "style": "form"
+      },
+      "cluster.health___query.wait_for_active_shards": {
+        "in": "query",
+        "name": "wait_for_active_shards",
+        "schema": {
+          "$ref": "#/components/schemas/_common___WaitForActiveShards",
+          "default": 0
+        },
+        "style": "form"
+      },
+      "cluster.health___query.wait_for_events": {
+        "in": "query",
+        "name": "wait_for_events",
+        "schema": {
+          "$ref": "#/components/schemas/_common___WaitForEvents"
+        },
+        "style": "form"
+      },
+      "cluster.health___query.wait_for_no_initializing_shards": {
+        "in": "query",
+        "name": "wait_for_no_initializing_shards",
+        "schema": {
+          "default": false,
+          "type": "boolean"
+        },
+        "style": "form"
+      },
+      "cluster.health___query.wait_for_no_relocating_shards": {
+        "in": "query",
+        "name": "wait_for_no_relocating_shards",
+        "schema": {
+          "default": false,
+          "type": "boolean"
+        },
+        "style": "form"
+      },
+      "cluster.health___query.wait_for_nodes": {
+        "in": "query",
+        "name": "wait_for_nodes",
+        "schema": {
+          "$ref": "#/components/schemas/cluster._common___WaitForNodes"
+        },
+        "style": "form"
+      },
+      "cluster.health___query.wait_for_status": {
+        "in": "query",
+        "name": "wait_for_status",
+        "schema": {
+          "$ref": "#/components/schemas/_common___HealthStatus"
+        },
+        "style": "form"
+      },
       "index___path.id": {
         "in": "path",
         "name": "id",
@@ -1009,6 +1118,15 @@
           "text/plain": {
             "schema": {
               "type": "string"
+            }
+          }
+        }
+      },
+      "cluster.health___200": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/cluster.health___HealthResponseBody"
             }
           }
         }
@@ -10730,6 +10848,9 @@
       "_common___DurationLarge": {
         "type": "string"
       },
+      "_common___DurationValueUnitMillis": {
+        "$ref": "#/components/schemas/_common___UnitMillis"
+      },
       "_common___DurationValueUnitNanos": {
         "$ref": "#/components/schemas/_common___UnitNanos"
       },
@@ -11235,6 +11356,14 @@
             "type": "string"
           }
         ]
+      },
+      "_common___PercentageNumber": {
+        "format": "double",
+        "type": "number"
+      },
+      "_common___PercentageString": {
+        "pattern": "\\d+(\\.\\d+)?",
+        "type": "string"
       },
       "_common___PhaseTook": {
         "properties": {
@@ -11772,6 +11901,34 @@
           {
             "$ref": "#/components/schemas/_common___WaitForActiveShardOptions",
             "title": "option"
+          }
+        ]
+      },
+      "_common___WaitForEvents": {
+        "oneOf": [
+          {
+            "const": "immediate",
+            "type": "string"
+          },
+          {
+            "const": "urgent",
+            "type": "string"
+          },
+          {
+            "const": "high",
+            "type": "string"
+          },
+          {
+            "const": "normal",
+            "type": "string"
+          },
+          {
+            "const": "low",
+            "type": "string"
+          },
+          {
+            "const": "languid",
+            "type": "string"
           }
         ]
       },
@@ -14755,6 +14912,245 @@
         },
         "type": "object"
       },
+      "cluster._common___WaitForNodes": {
+        "oneOf": [
+          {
+            "format": "int32",
+            "title": "count",
+            "type": "integer"
+          },
+          {
+            "title": "comparison",
+            "type": "string"
+          }
+        ]
+      },
+      "cluster.health___AwarenessAttributeStats": {
+        "properties": {
+          "active_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "data_nodes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "initializing_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "relocating_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "unassigned_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "weight": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "cluster.health___HealthResponseBody": {
+        "properties": {
+          "active_primary_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "active_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "active_shards_percent": {
+            "$ref": "#/components/schemas/_common___PercentageString"
+          },
+          "active_shards_percent_as_number": {
+            "$ref": "#/components/schemas/_common___PercentageNumber"
+          },
+          "awareness_attributes": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/cluster.health___AwarenessAttributeStats"
+            },
+            "type": "object"
+          },
+          "cluster_name": {
+            "$ref": "#/components/schemas/_common___Name"
+          },
+          "delayed_unassigned_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "discovered_cluster_manager": {
+            "type": "boolean"
+          },
+          "discovered_master": {
+            "type": "boolean"
+          },
+          "indices": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/cluster.health___IndexHealthStats"
+            },
+            "type": "object"
+          },
+          "initializing_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "number_of_data_nodes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "number_of_in_flight_fetch": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "number_of_nodes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "number_of_pending_tasks": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "relocating_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/_common___HealthStatus"
+          },
+          "task_max_waiting_in_queue": {
+            "$ref": "#/components/schemas/_common___Duration"
+          },
+          "task_max_waiting_in_queue_millis": {
+            "$ref": "#/components/schemas/_common___DurationValueUnitMillis"
+          },
+          "timed_out": {
+            "type": "boolean"
+          },
+          "unassigned_shards": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "active_primary_shards",
+          "active_shards",
+          "active_shards_percent_as_number",
+          "cluster_name",
+          "delayed_unassigned_shards",
+          "initializing_shards",
+          "number_of_data_nodes",
+          "number_of_in_flight_fetch",
+          "number_of_nodes",
+          "number_of_pending_tasks",
+          "relocating_shards",
+          "status",
+          "task_max_waiting_in_queue_millis",
+          "timed_out",
+          "unassigned_shards"
+        ],
+        "type": "object"
+      },
+      "cluster.health___IndexHealthStats": {
+        "properties": {
+          "active_primary_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "active_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "initializing_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "number_of_replicas": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "number_of_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "relocating_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "shards": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/cluster.health___ShardHealthStats"
+            },
+            "type": "object"
+          },
+          "status": {
+            "$ref": "#/components/schemas/_common___HealthStatus"
+          },
+          "unassigned_shards": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "active_primary_shards",
+          "active_shards",
+          "initializing_shards",
+          "number_of_replicas",
+          "number_of_shards",
+          "relocating_shards",
+          "status",
+          "unassigned_shards"
+        ],
+        "type": "object"
+      },
+      "cluster.health___Level": {
+        "enum": [
+          "awareness_attributes",
+          "cluster",
+          "indices",
+          "shards"
+        ],
+        "type": "string"
+      },
+      "cluster.health___ShardHealthStats": {
+        "properties": {
+          "active_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "initializing_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "primary_active": {
+            "type": "boolean"
+          },
+          "relocating_shards": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/_common___HealthStatus"
+          },
+          "unassigned_shards": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "active_shards",
+          "initializing_shards",
+          "primary_active",
+          "relocating_shards",
+          "status",
+          "unassigned_shards"
+        ],
+        "type": "object"
+      },
       "security_analytics.findings___DetectionType": {
         "enum": [
           "rule",
@@ -15022,6 +15418,72 @@
         "responses": {
           "200": {
             "$ref": "#/components/responses/cat.indices___200"
+          }
+        }
+      }
+    },
+    "/_cluster/health": {
+      "get": {
+        "operationId": "cluster.health.0",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster.health___query.awareness_attribute"
+          },
+          {
+            "$ref": "#/components/parameters/cluster.health___query.cluster_manager_timeout"
+          },
+          {
+            "$ref": "#/components/parameters/cluster.health___query.expand_wildcards"
+          },
+          {
+            "$ref": "#/components/parameters/cluster.health___query.level"
+          },
+          {
+            "$ref": "#/components/parameters/cluster.health___query.local"
+          },
+          {
+            "$ref": "#/components/parameters/cluster.health___query.master_timeout"
+          },
+          {
+            "$ref": "#/components/parameters/cluster.health___query.timeout"
+          },
+          {
+            "$ref": "#/components/parameters/cluster.health___query.wait_for_active_shards"
+          },
+          {
+            "$ref": "#/components/parameters/cluster.health___query.wait_for_events"
+          },
+          {
+            "$ref": "#/components/parameters/cluster.health___query.wait_for_no_initializing_shards"
+          },
+          {
+            "$ref": "#/components/parameters/cluster.health___query.wait_for_no_relocating_shards"
+          },
+          {
+            "$ref": "#/components/parameters/cluster.health___query.wait_for_nodes"
+          },
+          {
+            "$ref": "#/components/parameters/cluster.health___query.wait_for_status"
+          },
+          {
+            "$ref": "#/components/parameters/_global___query.pretty"
+          },
+          {
+            "$ref": "#/components/parameters/_global___query.human"
+          },
+          {
+            "$ref": "#/components/parameters/_global___query.error_trace"
+          },
+          {
+            "$ref": "#/components/parameters/_global___query.source"
+          },
+          {
+            "$ref": "#/components/parameters/_global___query.filter_path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/cluster.health___200"
           }
         }
       }
