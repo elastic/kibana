@@ -13,6 +13,7 @@ import {
   type StatsFixtureScenario,
 } from '../../../../../services/unit_stats_client/fixture_unit_stats_client';
 import { StatsManagerProvider } from '../../../../unit_stats/state_management/use_stats_manager';
+import { StoryAwaitingActivityContext } from '../../../../../../.storybook/mock_use_is_awaiting_activity';
 import type { SourceNodeData, SourceNode as SourceNodeType } from '../types';
 import { PendingConnectionProvider } from '../canvas_connection_highlight';
 import { SourceNode } from './source_node';
@@ -23,28 +24,37 @@ import { SourceNode } from './source_node';
  */
 function SourceNodeStory({
   scenario,
+  statsDelayMs = 0,
+  isAwaitingActivity = false,
   data,
 }: {
   scenario: StatsFixtureScenario;
+  statsDelayMs?: number;
+  isAwaitingActivity?: boolean;
   data: SourceNodeData;
 }) {
-  const client = useMemo(() => createFixtureUnitStatsClient({ scenario }), [scenario]);
+  const client = useMemo(
+    () => createFixtureUnitStatsClient({ scenario, delayMs: statsDelayMs }),
+    [scenario, statsDelayMs]
+  );
 
   return (
     <ReactFlowProvider>
       <StatsManagerProvider unitId="default" client={client}>
-        <PendingConnectionProvider value={null}>
-          <div style={{ position: 'relative', inlineSize: 'fit-content' }}>
-            <SourceNode
-              {...({
-                id: 'story-source',
-                data,
-                selected: false,
-                dragging: false,
-              } as NodeProps<SourceNodeType>)}
-            />
-          </div>
-        </PendingConnectionProvider>
+        <StoryAwaitingActivityContext.Provider value={isAwaitingActivity}>
+          <PendingConnectionProvider value={null}>
+            <div style={{ position: 'relative', inlineSize: 'fit-content' }}>
+              <SourceNode
+                {...({
+                  id: 'story-source',
+                  data,
+                  selected: false,
+                  dragging: false,
+                } as NodeProps<SourceNodeType>)}
+              />
+            </div>
+          </PendingConnectionProvider>
+        </StoryAwaitingActivityContext.Provider>
       </StatsManagerProvider>
     </ReactFlowProvider>
   );
@@ -58,6 +68,9 @@ const meta: Meta<typeof SourceNodeStory> = {
 export default meta;
 type Story = StoryObj<typeof SourceNodeStory>;
 
+/** A stats response that does not come back while the story is open. */
+const NEVER_ARRIVES_MS = 60 * 60 * 1000;
+
 const OTLP: SourceNodeData = {
   title: 'otlp-input',
   subtitle: 'OTLP',
@@ -67,21 +80,38 @@ const OTLP: SourceNodeData = {
   signals: ['logs'],
 };
 
-/** Receiving data: `Live` and the rate. */
-export const Live: Story = {
+/** Receiving data: the accepted rate. */
+export const Running: Story = {
   args: { scenario: 'data', data: OTLP },
 };
 
-/** Nothing has arrived in the window. */
-export const WaitingForData: Story = {
+/** Nothing has arrived in the window: `0/s`. */
+export const NoData: Story = {
   args: { scenario: 'noData', data: OTLP },
 };
 
+/** The stats have not arrived yet: pulsing "Loading", shown after a short delay. */
+export const Loading: Story = {
+  args: { scenario: 'data', statsDelayMs: NEVER_ARRIVES_MS, data: OTLP },
+};
+
+/** Added by a save, with nothing received yet: "Waiting for data" and a pulse. */
+export const Waiting: Story = {
+  args: { scenario: 'noData', isAwaitingActivity: true, data: OTLP },
+};
+
+/** The stats query failed: red text, with the code and reason on hover. */
+export const SomethingWentWrong: Story = {
+  args: { scenario: 'kindError', data: OTLP },
+};
+
+/** Nothing is accepted, and every request fails authentication: `0/s` and the auth failures badge. */
 export const Rejecting: Story = {
   args: { scenario: 'sourceFailures', data: OTLP },
 };
 
-export const LiveWithFailures: Story = {
+/** Accepting items, with some requests failing authentication: the rate and the badge. */
+export const RunningWithFailures: Story = {
   args: {
     scenario: 'sourceFailures',
     data: {

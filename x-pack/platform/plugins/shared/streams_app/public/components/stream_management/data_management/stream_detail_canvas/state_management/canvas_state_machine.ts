@@ -49,6 +49,12 @@ import {
 } from '../../../../../services/unit_repository';
 import { applySourceCreate } from '../../../../../services/unit_component_save';
 import {
+  clearAwaitingActivity,
+  getComponentsAwaitingActivity,
+  endUnfedDestinationWaits,
+  recordAwaitingActivity,
+} from '../activity/awaiting_activity';
+import {
   UNCONNECTED_PIPELINE_REASON,
   getUnconnectedPipelines,
   getUnfedDestinations,
@@ -141,6 +147,18 @@ class CanvasSaveError extends Error {
 const getReservedIds = ({ reservedIds = [], nextUnit }: CanvasState): string[] => [
   ...new Set([...reservedIds, ...collectUnitComponentIds(nextUnit.unit)]),
 ];
+
+/** The unit a save returned, from the full save or the save of a source create. */
+const getSavedUnit = (event: CanvasUrlEvent): Unit | undefined => {
+  switch (event.type) {
+    case 'xstate.done.actor.persistUnitDefinition':
+      return event.output.unit;
+    case 'xstate.done.actor.persistSourceCreate':
+      return event.output;
+    default:
+      return undefined;
+  }
+};
 
 const COMPONENT_CHANGE_TRANSITIONS = [
   { guard: and(['isSourceCreate', 'isSaveOutcomeUnknown']), actions: 'rejectSourceCreate' },
@@ -313,6 +331,30 @@ export const canvasStateMachine = setup({
             error: undefined,
           }
         : context
+    ),
+    // Runs before the store actions, while `context.unit` is still the unit before the save.
+    recordAwaitingActivity: assign(({ context, event }) => {
+      const saved = getSavedUnit(event);
+      if (!saved) {
+        return {};
+      }
+      return {
+        awaitingActivity: endUnfedDestinationWaits(
+          recordAwaitingActivity(
+            context.awaitingActivity,
+            getComponentsAwaitingActivity(context.unit, saved),
+            Date.now()
+          ),
+          saved
+        ),
+      };
+    }),
+    clearAwaitingActivity: assign(({ context, event }) =>
+      event.type === 'component.activityObserved'
+        ? {
+            awaitingActivity: clearAwaitingActivity(context.awaitingActivity, event.kind, event.id),
+          }
+        : {}
     ),
     storePersistedUnitDefinition: assign(({ event }) => {
       if (event.type !== 'xstate.done.actor.persistUnitDefinition') {
@@ -517,6 +559,9 @@ export const canvasStateMachine = setup({
         },
         'nodes.positions.restore': {
           actions: 'restoreNodePositions',
+        },
+        'component.activityObserved': {
+          actions: 'clearAwaitingActivity',
         },
         'unit.stage': {
           guard: 'canEditUnit',
@@ -734,6 +779,7 @@ export const canvasStateMachine = setup({
                 onDone: {
                   target: 'ready',
                   actions: [
+                    'recordAwaitingActivity',
                     'storePersistedUnitDefinition',
                     'syncNextUnitToSources',
                     'syncNextUnitToDestinations',
@@ -758,6 +804,7 @@ export const canvasStateMachine = setup({
                 onDone: {
                   target: 'ready',
                   actions: [
+                    'recordAwaitingActivity',
                     'rebaseHistoryOnSavedSource',
                     'storeSavedSource',
                     'notifySourceSaved',

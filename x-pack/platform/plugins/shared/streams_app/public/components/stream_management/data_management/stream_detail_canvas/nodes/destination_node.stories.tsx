@@ -18,7 +18,13 @@ import {
 } from '../../../../../services/unit_stats_client/fixture_unit_stats_client';
 import { StreamsAppContextProvider } from '../../../../streams_app_context_provider';
 import type { StatsFixtureScenario } from '../../../../../services/unit_stats_client/fixture_unit_stats_client';
+import {
+  createFixtureUnitHealthClient,
+  type HealthFixtureScenario,
+} from '../../../../../services/unit_health_client/fixture_unit_health_client';
 import { StatsManagerProvider } from '../../../../unit_stats/state_management/use_stats_manager';
+import { UnitHealthProvider } from '../../../../unit_stats/unit_health/unit_health_provider';
+import { StoryAwaitingActivityContext } from '../../../../../../.storybook/mock_use_is_awaiting_activity';
 import type { DestinationNodeData, DestinationNode as DestinationNodeType } from '../types';
 import { PendingConnectionProvider, type PendingConnection } from '../canvas_connection_highlight';
 import { withFlowHighlight } from '../canvas_flow_highlight';
@@ -71,32 +77,49 @@ function FixtureRepositoryClient({
  */
 function DestinationNodeStory({
   scenario,
+  healthScenario = 'up',
+  statsDelayMs = 0,
+  isAwaitingActivity = false,
   data,
   pendingConnection = null,
 }: {
   scenario: StatsFixtureScenario;
+  healthScenario?: HealthFixtureScenario;
+  statsDelayMs?: number;
+  isAwaitingActivity?: boolean;
   data: DestinationNodeData;
   pendingConnection?: PendingConnection | null;
 }) {
-  const client = useMemo(() => createFixtureUnitStatsClient({ scenario }), [scenario]);
+  const client = useMemo(
+    () => createFixtureUnitStatsClient({ scenario, delayMs: statsDelayMs }),
+    [scenario, statsDelayMs]
+  );
+  const healthClient = useMemo(
+    () => createFixtureUnitHealthClient({ scenario: healthScenario }),
+    [healthScenario]
+  );
 
   return (
     <RouterProvider history={storyHistory} router={storyRouter}>
       <FixtureRepositoryClient scenario={scenario}>
         <ReactFlowProvider>
           <StatsManagerProvider unitId="default" client={client}>
-            <PendingConnectionProvider value={pendingConnection}>
-              <div style={{ inlineSize: 280, paddingBlockStart: 260 }}>
-                <FlowHighlightedDestinationNode
-                  {...({
-                    id: 'story-destination',
-                    data,
-                    selected: false,
-                    dragging: false,
-                  } as NodeProps<DestinationNodeType>)}
-                />
-              </div>
-            </PendingConnectionProvider>
+            <UnitHealthProvider unitId="default" client={healthClient}>
+              <StoryAwaitingActivityContext.Provider value={isAwaitingActivity}>
+                <PendingConnectionProvider value={pendingConnection}>
+                  <div style={{ inlineSize: 280, paddingBlockStart: 260 }}>
+                    <FlowHighlightedDestinationNode
+                      {...({
+                        id: 'story-destination',
+                        data,
+                        selected: false,
+                        dragging: false,
+                      } as NodeProps<DestinationNodeType>)}
+                    />
+                  </div>
+                </PendingConnectionProvider>
+              </StoryAwaitingActivityContext.Provider>
+            </UnitHealthProvider>
           </StatsManagerProvider>
         </ReactFlowProvider>
       </FixtureRepositoryClient>
@@ -111,6 +134,9 @@ const meta: Meta<typeof DestinationNodeStory> = {
 
 export default meta;
 type Story = StoryObj<typeof DestinationNodeStory>;
+
+/** A stats response that does not come back while the story is open. */
+const NEVER_ARRIVES_MS = 60 * 60 * 1000;
 
 const ELASTICSEARCH: DestinationNodeData = {
   title: 'logs-stuff',
@@ -181,17 +207,32 @@ export const PartialStats: Story = {
   },
 };
 
-/** Nothing has arrived in the window. */
-export const DataNotFlowingIn: Story = {
+/** Nothing has arrived in the window: `0/s`, with no latency. */
+export const NoData: Story = {
   args: { scenario: 'noData', data: ELASTICSEARCH },
 };
 
-/** The stats could not be loaded: a warning and no numbers. */
-export const StatsCouldNotBeLoaded: Story = {
+/** The stats have not arrived yet: pulsing "Loading", shown after a short delay. */
+export const Loading: Story = {
+  args: { scenario: 'data', statsDelayMs: NEVER_ARRIVES_MS, data: ELASTICSEARCH },
+};
+
+/** Added by a save, with nothing received yet: "Waiting for data" and a pulse. */
+export const Waiting: Story = {
+  args: { scenario: 'noData', isAwaitingActivity: true, data: ELASTICSEARCH },
+};
+
+/** The unit is down: red text in place of the stats, even though the window holds rows. No tooltip. */
+export const SomethingWentWrongUnitDown: Story = {
+  args: { scenario: 'data', healthScenario: 'down', data: ELASTICSEARCH },
+};
+
+/** The stats could not be loaded: the same red text, with the code and reason on hover. */
+export const SomethingWentWrongStatsFailed: Story = {
   args: { scenario: 'kindError', data: ELASTICSEARCH },
 };
 
-/** No source feeds the destination in the saved unit, so nothing is requested. */
+/** No source feeds the destination in the saved unit, so nothing is requested and it shows `0/s`. */
 export const NoSavedSource: Story = {
   args: { scenario: 'data', data: { ...ELASTICSEARCH, hasSavedSource: false } },
 };

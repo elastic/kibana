@@ -246,6 +246,7 @@ export type StatsFixtureScenario =
   | 'noData'
   | 'partial'
   | 'kindError'
+  | 'processorError'
   | 'unsupportedDestination'
   | 'notFound'
   | 'authFailures'
@@ -304,6 +305,20 @@ export const STATS_FIXTURE_RESPONSES: Record<StatsFixtureScenario, StreamsUnit.S
           error: { code: 'unavailable', reason: 'Elasticsearch is unavailable' },
         }),
       },
+    },
+    meta: META,
+  },
+  // A failed search for the processor stats: the slot has no instances, so it has no numbers.
+  processorError: {
+    components: {
+      destinations: {},
+      processors: {
+        'uppercase-message': {
+          error: { code: 'unavailable', reason: 'Elasticsearch is unavailable' },
+          instances: [],
+        },
+      },
+      sources: {},
     },
     meta: META,
   },

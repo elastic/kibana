@@ -13,7 +13,15 @@ import type { StreamsUnit } from '@kbn/streams-schema';
  */
 export type StatsWindow = { kind: 'default' } | { kind: 'range'; start: string; end: string };
 
-export type StatsStatus = 'loading' | 'ready' | 'noData' | 'error' | 'stale';
+export const STATS_STATUS = {
+  loading: 'loading',
+  ready: 'ready',
+  noData: 'noData',
+  error: 'error',
+  stale: 'stale',
+} as const;
+
+export type StatsStatus = (typeof STATS_STATUS)[keyof typeof STATS_STATUS];
 
 /**
  * What failed, per second, and what share of the attempts that is. `unit` says what `rate` counts:

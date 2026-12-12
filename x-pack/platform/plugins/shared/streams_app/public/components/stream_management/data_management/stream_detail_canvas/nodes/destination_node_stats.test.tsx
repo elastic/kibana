@@ -6,13 +6,20 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { EMPTY_DESTINATION_FAILED } from '../../../../../services/unit_stats_client/map_stats_response';
-import type {
-  DestinationFailedView,
-  DestinationStatsView,
+import {
+  STATS_STATUS,
+  type DestinationFailedView,
+  type DestinationStatsView,
 } from '../../../../../services/unit_stats_client/types';
+import { STATS_BATCH_DEBOUNCE_MS } from '../../../../unit_stats/state_management/constants';
 import type { StatsEntry } from '../../../../unit_stats/state_management/types';
+import {
+  LIVENESS_STATE,
+  type UnitHealth,
+} from '../../../../unit_stats/unit_health/unit_health_stream';
+import { COMPONENT_WITH_ACTIVITY_KIND } from '../activity/component_with_activity_kind';
 import { DestinationNodeStats } from './destination_node_stats';
 
 // The sparklines are charts, which need the services of the page, and have tests of their own.
@@ -25,9 +32,19 @@ jest.mock('../../../../unit_stats/use_destination_popover_failures', () => ({
 }));
 
 const mockUseDestinationStats = jest.fn();
+const mockUseUnitHealth = jest.fn();
+const mockUseIsAwaitingActivity = jest.fn();
 
 jest.mock('../../../../unit_stats/state_management/use_stats_manager', () => ({
   useDestinationStats: (id: string | undefined) => mockUseDestinationStats(id),
+}));
+
+jest.mock('../../../../unit_stats/unit_health/unit_health_provider', () => ({
+  useUnitHealth: () => mockUseUnitHealth(),
+}));
+
+jest.mock('../activity/use_is_awaiting_activity', () => ({
+  useIsAwaitingActivity: (kind: string, key: string) => mockUseIsAwaitingActivity(kind, key),
 }));
 
 const statsWith = ({
@@ -44,11 +61,19 @@ const statsWith = ({
 const statsWithRate = (eventsRate: number | null): DestinationStatsView =>
   statsWith({ eventsRate });
 
+interface Options {
+  hasSavedSource?: boolean;
+  health?: UnitHealth;
+  isAwaitingActivity?: boolean;
+}
+
 const renderFooter = (
   entry: StatsEntry<DestinationStatsView> | undefined,
-  { hasSavedSource = true }: { hasSavedSource?: boolean } = {}
+  { hasSavedSource = true, health = LIVENESS_STATE.up, isAwaitingActivity = false }: Options = {}
 ) => {
   mockUseDestinationStats.mockReturnValue(entry);
+  mockUseUnitHealth.mockReturnValue(health);
+  mockUseIsAwaitingActivity.mockReturnValue(isAwaitingActivity);
   return render(<DestinationNodeStats destinationId="es-prod" hasSavedSource={hasSavedSource} />);
 };
 
@@ -57,13 +82,83 @@ const isShown = (testId: string) => screen.queryByTestId(testId) !== null;
 
 beforeEach(() => {
   mockUseDestinationStats.mockReset();
+  mockUseUnitHealth.mockReset();
+  mockUseIsAwaitingActivity.mockReset();
 });
 
 describe('DestinationNodeStats', () => {
-  it('reads the stats of its destination', () => {
+  it('reads the stats of its destination, and asks whether it is new', () => {
     renderFooter(undefined);
 
     expect(mockUseDestinationStats).toHaveBeenCalledWith('es-prod');
+    expect(mockUseIsAwaitingActivity).toHaveBeenCalledWith(
+      COMPONENT_WITH_ACTIVITY_KIND.destination,
+      'es-prod'
+    );
+  });
+
+  describe('running: a destination that receives items', () => {
+    it('shows the rate and the latency, and no status', () => {
+      renderFooter({
+        status: STATS_STATUS.ready,
+        stats: statsWith({ eventsRate: 3700, latencyAverage: 0.012 }),
+      });
+
+      expect(text('streamsCanvasDestinationRate')).toBe('3.7k/s');
+      expect(text('streamsCanvasDestinationLatency')).toBe('12ms');
+      expect(isShown('streamsCanvasDestinationStatus')).toBe(false);
+      expect(isShown('streamsCanvasDestinationStale')).toBe(false);
+    });
+
+    it('keeps the values while a refresh has failed, and marks them as stale', () => {
+      renderFooter({
+        status: STATS_STATUS.stale,
+        stats: statsWith({ eventsRate: 3700, latencyAverage: 0.012 }),
+      });
+
+      expect(text('streamsCanvasDestinationRate')).toBe('3.7k/s');
+      expect(text('streamsCanvasDestinationLatency')).toBe('12ms');
+      expect(isShown('streamsCanvasDestinationStale')).toBe(true);
+    });
+
+    it('shows a dash for a latency that is missing', () => {
+      renderFooter({ status: STATS_STATUS.ready, stats: statsWithRate(3700) });
+
+      expect(text('streamsCanvasDestinationRate')).toBe('3.7k/s');
+      expect(text('streamsCanvasDestinationLatency')).toBe('-');
+    });
+  });
+
+  describe('no data: a destination that has received no items', () => {
+    it.each<[string, StatsEntry<DestinationStatsView>]>([
+      ['a result with no data', { status: STATS_STATUS.noData, stats: statsWith({}) }],
+      [
+        'a latency and no rate',
+        { status: STATS_STATUS.ready, stats: statsWith({ latencyAverage: 0.012 }) },
+      ],
+    ])('shows 0/s, and no latency and no status, for %s', (_description, entry) => {
+      renderFooter(entry);
+
+      expect(text('streamsCanvasDestinationRate')).toBe('0/s');
+      expect(isShown('streamsCanvasDestinationLatency')).toBe(false);
+      expect(isShown('streamsCanvasDestinationStatus')).toBe(false);
+    });
+
+    it('marks a stale no-data value as stale', () => {
+      renderFooter({ status: STATS_STATUS.stale, stats: statsWith({}) });
+
+      expect(isShown('streamsCanvasDestinationStale')).toBe(true);
+    });
+
+    it('shows Waiting for data, and no rate, for a destination that is new', () => {
+      renderFooter(
+        { status: STATS_STATUS.noData, stats: statsWith({}) },
+        { isAwaitingActivity: true }
+      );
+
+      expect(text('streamsCanvasDestinationStatus')).toBe('Waiting for data');
+      expect(isShown('streamsCanvasDestinationRate')).toBe(false);
+    });
   });
 
   describe('a destination that no source feeds in the saved unit', () => {
@@ -74,22 +169,24 @@ describe('DestinationNodeStats', () => {
       expect(mockUseDestinationStats).not.toHaveBeenCalledWith('es-prod');
     });
 
-    it('shows Data not flowing in, and no numbers', () => {
+    it('shows 0/s, and no latency', () => {
       renderFooter(undefined, { hasSavedSource: false });
 
-      expect(text('streamsCanvasDestinationNotFlowing')).toBe('Data not flowing in');
-      expect(isShown('streamsCanvasDestinationRate')).toBe(false);
+      expect(text('streamsCanvasDestinationRate')).toBe('0/s');
       expect(isShown('streamsCanvasDestinationLatency')).toBe(false);
     });
 
     it('shows no numbers even when an entry is returned', () => {
       renderFooter(
-        { status: 'ready', stats: statsWith({ eventsRate: 3700, latencyAverage: 0.012 }) },
+        {
+          status: STATS_STATUS.ready,
+          stats: statsWith({ eventsRate: 3700, latencyAverage: 0.012 }),
+        },
         { hasSavedSource: false }
       );
 
-      expect(text('streamsCanvasDestinationNotFlowing')).toBe('Data not flowing in');
-      expect(isShown('streamsCanvasDestinationRate')).toBe(false);
+      expect(text('streamsCanvasDestinationRate')).toBe('0/s');
+      expect(isShown('streamsCanvasDestinationLatency')).toBe(false);
     });
 
     it('reads the stats again once a source feeds it', () => {
@@ -97,130 +194,81 @@ describe('DestinationNodeStats', () => {
       rerender(<DestinationNodeStats destinationId="es-prod" hasSavedSource />);
 
       expect(mockUseDestinationStats).toHaveBeenLastCalledWith('es-prod');
-      expect(isShown('streamsCanvasDestinationNotFlowing')).toBe(false);
     });
   });
 
-  describe('a destination with data', () => {
-    it('shows the rate and the latency', () => {
-      renderFooter({
-        status: 'ready',
-        stats: statsWith({ eventsRate: 3700, latencyAverage: 0.012 }),
-      });
-
-      expect(text('streamsCanvasDestinationRate')).toBe('3.7k/s');
-      expect(text('streamsCanvasDestinationLatency')).toBe('12ms');
+  describe('loading: nothing is known yet', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
     });
 
-    it('keeps showing the values while a refresh has failed, and marks them as stale', () => {
-      renderFooter({
-        status: 'stale',
-        stats: statsWith({ eventsRate: 3700, latencyAverage: 0.012 }),
-      });
-
-      expect(text('streamsCanvasDestinationRate')).toBe('3.7k/s');
-      expect(text('streamsCanvasDestinationLatency')).toBe('12ms');
-      expect(isShown('streamsCanvasDestinationStale')).toBe(true);
+    afterEach(() => {
+      jest.useRealTimers();
     });
 
-    it('shows no stale mark for values that are current', () => {
-      renderFooter({ status: 'ready', stats: statsWithRate(3700) });
-
-      expect(isShown('streamsCanvasDestinationStale')).toBe(false);
-    });
-  });
-
-  describe('a destination with no rate and no latency', () => {
-    it.each<[string, StatsEntry<DestinationStatsView>]>([
-      ['a result with no data', { status: 'noData', stats: statsWith({}) }],
-      ['a value that went stale', { status: 'stale', stats: statsWith({}) }],
-    ])('shows Data not flowing in, and no numbers, for %s', (_description, entry) => {
-      renderFooter(entry);
-
-      expect(text('streamsCanvasDestinationNotFlowing')).toBe('Data not flowing in');
-      expect(isShown('streamsCanvasDestinationRate')).toBe(false);
-      expect(isShown('streamsCanvasDestinationLatency')).toBe(false);
-    });
-
-    it('marks a stale no-data value as stale, like any other value', () => {
-      renderFooter({ status: 'stale', stats: statsWith({}) });
-
-      expect(isShown('streamsCanvasDestinationStale')).toBe(true);
-    });
-
-    it('shows no not-flowing message once there is a value to show', () => {
-      renderFooter({ status: 'ready', stats: statsWith({ eventsRate: 3700 }) });
-
-      expect(isShown('streamsCanvasDestinationNotFlowing')).toBe(false);
-    });
-  });
-
-  describe('a destination with missing values', () => {
-    it.each<[string, StatsEntry<DestinationStatsView>, string, string]>([
-      [
-        'a rate of exactly 0, which is data',
-        { status: 'ready', stats: statsWith({ eventsRate: 0, latencyAverage: 0.012 }) },
-        '0/s',
-        '12ms',
-      ],
-      [
-        'a rate and no latency',
-        { status: 'ready', stats: statsWith({ eventsRate: 3700 }) },
-        '3.7k/s',
-        '-',
-      ],
-      [
-        'a latency and no rate',
-        { status: 'ready', stats: statsWith({ latencyAverage: 0.012 }) },
-        '-',
-        '12ms',
-      ],
-    ])('shows %s as a dash for what is missing', (_description, entry, rate, latency) => {
-      renderFooter(entry);
-
-      expect(text('streamsCanvasDestinationRate')).toBe(rate);
-      expect(text('streamsCanvasDestinationLatency')).toBe(latency);
-    });
-  });
-
-  describe('when nothing is known yet', () => {
     it.each<[string, StatsEntry<DestinationStatsView> | undefined]>([
       ['no entry yet', undefined],
-      ['a request in flight', { status: 'loading' }],
-    ])('shows no numbers for %s, and keeps its row', (_description, entry) => {
+      ['a request in flight', { status: STATS_STATUS.loading }],
+    ])('keeps its row, and shows Loading only after the delay, for %s', (_description, entry) => {
       renderFooter(entry);
 
       expect(isShown('streamsCanvasDestinationStats')).toBe(true);
-      expect(isShown('streamsCanvasDestinationNotFlowing')).toBe(false);
+      expect(isShown('streamsCanvasDestinationStatus')).toBe(false);
       expect(isShown('streamsCanvasDestinationRate')).toBe(false);
-      expect(isShown('streamsCanvasDestinationLatency')).toBe(false);
-      expect(isShown('streamsCanvasDestinationError')).toBe(false);
+
+      act(() => {
+        jest.advanceTimersByTime(STATS_BATCH_DEBOUNCE_MS);
+      });
+
+      expect(text('streamsCanvasDestinationStatus')).toBe('Loading');
+      expect(isShown('streamsCanvasDestinationRate')).toBe(false);
     });
   });
 
-  describe('when the stats could not be loaded', () => {
+  describe('something went wrong: the stats could not be loaded', () => {
     const FAILED: StatsEntry<DestinationStatsView> = {
-      status: 'error',
+      status: STATS_STATUS.error,
       error: { code: 'unavailable', reason: 'Elasticsearch is unavailable' },
     };
 
-    it('marks the node with a warning, and shows no numbers', () => {
+    it('shows Something went wrong in place of the numbers', () => {
       renderFooter(FAILED);
 
-      expect(isShown('streamsCanvasDestinationStats')).toBe(true);
-      expect(isShown('streamsCanvasDestinationError')).toBe(true);
-      expect(isShown('streamsCanvasDestinationNotFlowing')).toBe(false);
+      expect(text('streamsCanvasDestinationStatus')).toBe('Something went wrong.');
       expect(isShown('streamsCanvasDestinationRate')).toBe(false);
       expect(isShown('streamsCanvasDestinationLatency')).toBe(false);
     });
 
-    it('explains why in the tooltip of the warning', async () => {
+    it('explains why, with the code, in a tooltip', async () => {
       renderFooter(FAILED);
 
-      fireEvent.mouseOver(screen.getByTestId('streamsCanvasDestinationError'));
+      fireEvent.mouseOver(screen.getByTestId('streamsCanvasDestinationStatus'));
 
-      expect(await screen.findByText(/Could not load stats\./)).toBeTruthy();
-      expect(await screen.findByText(/Elasticsearch is unavailable/)).toBeTruthy();
+      expect(await screen.findByText('Elasticsearch is unavailable (unavailable)')).toBeTruthy();
+    });
+
+    it('shows no failure icon', () => {
+      renderFooter(FAILED);
+
+      expect(isShown('streamsCanvasDestinationFailures')).toBe(false);
+    });
+  });
+
+  describe('something went wrong: the unit is down', () => {
+    it.each<[string, StatsEntry<DestinationStatsView>]>([
+      [
+        'data',
+        {
+          status: STATS_STATUS.ready,
+          stats: statsWith({ eventsRate: 3700, latencyAverage: 0.012 }),
+        },
+      ],
+      ['no data', { status: STATS_STATUS.noData, stats: statsWith({}) }],
+    ])('replaces the numbers when there is %s', (_description, entry) => {
+      renderFooter(entry, { health: LIVENESS_STATE.down });
+
+      expect(text('streamsCanvasDestinationStatus')).toBe('Something went wrong.');
+      expect(isShown('streamsCanvasDestinationRate')).toBe(false);
     });
   });
 
@@ -238,7 +286,7 @@ describe('DestinationNodeStats', () => {
         latencyAverage = 0.17,
       }: { eventsRate?: number | null; latencyAverage?: number | null } = {}
     ): StatsEntry<DestinationStatsView> => ({
-      status: 'ready',
+      status: STATS_STATUS.ready,
       stats: {
         ...statsWith({ eventsRate, latencyAverage }),
         failed: { ...EMPTY_DESTINATION_FAILED, ...failed },
@@ -295,7 +343,7 @@ describe('DestinationNodeStats', () => {
       expect(text('streamsCanvasDestinationLatency')).toBe('170ms');
     });
 
-    it('does not say that data is not flowing in when there are failures and no rate or latency', () => {
+    it('shows the failure icon next to 0/s when there are failures and no rate', () => {
       renderFooter(
         withFailed(
           { authentication: failureClass(0.5, null) },
@@ -303,35 +351,22 @@ describe('DestinationNodeStats', () => {
         )
       );
 
-      expect(isShown('streamsCanvasDestinationNotFlowing')).toBe(false);
+      expect(text('streamsCanvasDestinationRate')).toBe('0/s');
       expect(isShown('streamsCanvasDestinationFailures')).toBe(true);
-    });
-
-    it('still says that data is not flowing in when there are no failures and no rate or latency', () => {
-      renderFooter(withFailed({}, { eventsRate: null, latencyAverage: null }));
-
-      expect(isShown('streamsCanvasDestinationNotFlowing')).toBe(true);
-      expect(isShown('streamsCanvasDestinationFailures')).toBe(false);
     });
 
     it('shows the failure icon next to the stale icon of old values', () => {
       const entry = withFailed({ authentication: failureClass(0.5, 11.9) });
-      renderFooter({ ...entry, status: 'stale' });
+      renderFooter({ ...entry, status: STATS_STATUS.stale });
 
       expect(isShown('streamsCanvasDestinationFailures')).toBe(true);
       expect(isShown('streamsCanvasDestinationStale')).toBe(true);
-    });
-
-    it('shows no failure icon when the stats could not be loaded', () => {
-      renderFooter({ status: 'error', error: { code: 'unavailable', reason: 'Unavailable' } });
-
-      expect(isShown('streamsCanvasDestinationFailures')).toBe(false);
     });
   });
 
   describe('stats that loaded in part', () => {
     const PARTIAL: StatsEntry<DestinationStatsView> = {
-      status: 'ready',
+      status: STATS_STATUS.ready,
       stats: statsWith({ eventsRate: 3700, latencyAverage: 0.012 }),
       error: { code: 'error', reason: 'The stats query failed.' },
     };
@@ -342,7 +377,6 @@ describe('DestinationNodeStats', () => {
       expect(text('streamsCanvasDestinationRate')).toBe('3.7k/s');
       expect(text('streamsCanvasDestinationLatency')).toBe('12ms');
       expect(isShown('streamsCanvasDestinationPartial')).toBe(true);
-      expect(isShown('streamsCanvasDestinationError')).toBe(false);
     });
 
     it('says what is missing in the tooltip', async () => {
@@ -355,14 +389,24 @@ describe('DestinationNodeStats', () => {
     });
 
     it('shows only the stale icon when the values are also old', () => {
-      renderFooter({ ...PARTIAL, status: 'stale' });
+      renderFooter({ ...PARTIAL, status: STATS_STATUS.stale });
 
       expect(isShown('streamsCanvasDestinationStale')).toBe(true);
       expect(isShown('streamsCanvasDestinationPartial')).toBe(false);
     });
 
+    it('shows Something went wrong when the incoming rate is missing', () => {
+      renderFooter({
+        ...PARTIAL,
+        stats: statsWith({ eventsRate: null, latencyAverage: 0.012 }),
+      });
+
+      expect(isShown('streamsCanvasDestinationRate')).toBe(false);
+      expect(isShown('streamsCanvasDestinationStatus')).toBe(true);
+    });
+
     it('shows no partial icon for stats with no error', () => {
-      renderFooter({ status: 'ready', stats: statsWithRate(3700) });
+      renderFooter({ status: STATS_STATUS.ready, stats: statsWithRate(3700) });
 
       expect(isShown('streamsCanvasDestinationPartial')).toBe(false);
     });

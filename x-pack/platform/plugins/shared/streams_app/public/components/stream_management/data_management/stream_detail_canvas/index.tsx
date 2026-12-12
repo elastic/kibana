@@ -143,6 +143,7 @@ import { RoutingFlyout } from '../../../stream_routing_flyout';
 import { ProcessingFlyout } from '../../../stream_processing_flyout';
 import { STATS_POLL_INTERVAL_MS } from '../../../unit_stats/state_management/constants';
 import { StatsManagerProvider } from '../../../unit_stats/state_management/use_stats_manager';
+import { UnitHealthProvider } from '../../../unit_stats/unit_health/unit_health_provider';
 
 const KEYBOARD_INSTRUCTIONS_ID = 'streamsCanvasKbdInstructions';
 
@@ -204,7 +205,9 @@ export function StreamsCanvas() {
       persistUnitDefinition={unitDefinitionRepository.persist}
     >
       <StatsManagerProvider unitId={unitId} pollIntervalMs={STATS_POLL_INTERVAL_MS}>
-        <StreamsCanvasInner />
+        <UnitHealthProvider unitId={unitId}>
+          <StreamsCanvasInner />
+        </UnitHealthProvider>
       </StatsManagerProvider>
     </CanvasStateContextProvider>
   );
