@@ -181,6 +181,7 @@ toc:
           - file: connectors-kibana/solarwinds-platform-action-type.md
           - file: connectors-kibana/sophos-central-action-type.md
           - file: connectors-kibana/sublime-security-action-type.md
+          - file: connectors-kibana/supabase-action-type.md
           - file: connectors-kibana/tavily-action-type.md
           - file: connectors-kibana/threatq-action-type.md
           - file: connectors-kibana/trello-action-type.md

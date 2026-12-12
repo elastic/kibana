@@ -166,6 +166,28 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-01-31T00:00:00Z', '2026-01-31T00:00:00+01:00'],
     rejects: ['2026-01-31T00:00:00', '2026-01-31'],
   })),
+  {
+    connector: '.supabase',
+    field: 'projectId',
+    accepts: ['abcdefghijklmnopqrst', 'zyxwvutsrqponmlkjihg'],
+    rejects: [
+      'ABCDEFGHIJKLMNOPQRST',
+      'abcdefghijklmnopqrs',
+      'https://abcdefghijklmnopqrst.supabase.co',
+    ],
+  },
+  {
+    connector: '.supabase',
+    field: 'functionSlug',
+    accepts: ['send-email', 'hello_world2'],
+    rejects: ['send/email', 'send email', ''],
+  },
+  ...['timestampStart', 'timestampEnd'].map((field) => ({
+    connector: '.supabase',
+    field,
+    accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
+    rejects: ['2026-12-01T08:00:00', '2026-12-01'],
+  })),
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);
