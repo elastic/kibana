@@ -90,6 +90,7 @@ export {
   getChangePointOutputColumnNames,
   getChangePointSeriesColumns,
   getChangePointByColumns,
+  getChangePointTableColumns,
   buildChangePointLineDataQuery,
   narrowChangePointEsqlToEntity,
   appendEntityFiltersToChangePointLineEsql,

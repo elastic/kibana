@@ -11,6 +11,7 @@ import {
   getChangePointOutputColumnNames,
   getChangePointSeriesColumns,
   getChangePointByColumns,
+  getChangePointTableColumns,
   buildChangePointLineDataQuery,
   narrowChangePointEsqlToEntity,
   appendEntityFiltersToChangePointLineEsql,
@@ -77,6 +78,67 @@ describe('getChangePointOutputColumnNames', () => {
     expect(result?.typeColumn).toBe('change_type');
     expect(result?.pvalueColumn).toBe('p_value');
   });
+
+  it('follows RENAME commands after CHANGE_POINT', () => {
+    expect(
+      getChangePointOutputColumnNames(
+        'FROM a | CHANGE_POINT value | RENAME type AS change_type, pvalue AS p'
+      )
+    ).toEqual({ typeColumn: 'change_type', pvalueColumn: 'p' });
+  });
+
+  it('follows separate RENAME commands in pipeline order', () => {
+    expect(
+      getChangePointOutputColumnNames(
+        'FROM a | CHANGE_POINT value | RENAME type AS a | RENAME a AS b'
+      )
+    ).toEqual({ typeColumn: 'b', pvalueColumn: 'pvalue' });
+  });
+
+  it('chains pairs left to right within one RENAME command', () => {
+    expect(
+      getChangePointOutputColumnNames('FROM a | CHANGE_POINT value | RENAME type AS a, a AS b')
+    ).toEqual({ typeColumn: 'b', pvalueColumn: 'pvalue' });
+  });
+
+  it('follows a swap through a temporary name', () => {
+    expect(
+      getChangePointOutputColumnNames(
+        'FROM a | CHANGE_POINT value | RENAME type AS tmp, pvalue AS type, tmp AS pvalue'
+      )
+    ).toEqual({ typeColumn: 'pvalue', pvalueColumn: 'type' });
+  });
+
+  it('ignores RENAME commands before CHANGE_POINT', () => {
+    expect(
+      getChangePointOutputColumnNames('FROM a | RENAME type AS other | CHANGE_POINT value')
+    ).toEqual({ typeColumn: 'type', pvalueColumn: 'pvalue' });
+  });
+
+  it('supports assignment syntax and renames of inline CHANGE_POINT aliases', () => {
+    expect(
+      getChangePointOutputColumnNames(
+        'FROM a | CHANGE_POINT value AS t, p | RENAME change_type = t, p AS change_pvalue'
+      )
+    ).toEqual({ typeColumn: 'change_type', pvalueColumn: 'change_pvalue' });
+  });
+
+  it('returns dotted and quoted renamed names as result column names', () => {
+    expect(
+      getChangePointOutputColumnNames(
+        'FROM a | CHANGE_POINT value | RENAME type AS change.type, pvalue AS `change pvalue`'
+      )
+    ).toEqual({ typeColumn: 'change.type', pvalueColumn: 'change pvalue' });
+    expect(
+      getChangePointOutputColumnNames(
+        'FROM a | CHANGE_POINT value | RENAME type AS `change.type` | RENAME `change.type` AS t'
+      )
+    ).toEqual({ typeColumn: 't', pvalueColumn: 'pvalue' });
+  });
+
+  it('returns undefined for invalid ES|QL without a CHANGE_POINT command', () => {
+    expect(getChangePointOutputColumnNames('FROM a | RENAME')).toBeUndefined();
+  });
 });
 
 describe('getChangePointSeriesColumns', () => {
@@ -123,6 +185,82 @@ describe('getChangePointByColumns', () => {
         'FROM idx | STATS avg_bytes = AVG(bytes) BY host, service, bucket = BUCKET(@timestamp, 1 day) | CHANGE_POINT avg_bytes ON bucket BY host, service'
       )
     ).toEqual(['host', 'service']);
+  });
+});
+
+describe('getChangePointTableColumns', () => {
+  const statsByHost =
+    'FROM idx | STATS avg_bytes = AVG(bytes) BY host, service, bucket = BUCKET(@timestamp, 1 day)';
+
+  it('returns type, Summary, and pvalue when the query has no split', () => {
+    expect(
+      getChangePointTableColumns(
+        'FROM idx | STATS avg_bytes = AVG(bytes) BY bucket = BUCKET(@timestamp, 1 day) | CHANGE_POINT avg_bytes ON bucket',
+        '_source'
+      )
+    ).toEqual(['type', '_source', 'pvalue']);
+  });
+
+  it('puts BY columns first', () => {
+    expect(
+      getChangePointTableColumns(
+        `${statsByHost} | CHANGE_POINT avg_bytes ON bucket BY host`,
+        '_source'
+      )
+    ).toEqual(['host', 'type', '_source', 'pvalue']);
+    expect(
+      getChangePointTableColumns(
+        `${statsByHost} | CHANGE_POINT avg_bytes ON bucket BY host, service`,
+        '_source'
+      )
+    ).toEqual(['host', 'service', 'type', '_source', 'pvalue']);
+  });
+
+  it('uses final names after later RENAME commands', () => {
+    expect(
+      getChangePointTableColumns(
+        `${statsByHost} | CHANGE_POINT avg_bytes ON bucket BY host | RENAME host AS server, type AS t`,
+        '_source'
+      )
+    ).toEqual(['server', 't', '_source', 'pvalue']);
+  });
+
+  it('keeps a BY column named type before the aliased output columns', () => {
+    expect(
+      getChangePointTableColumns(
+        'FROM idx | STATS avg_bytes = AVG(bytes) BY `type`, bucket = BUCKET(@timestamp, 1 day) | CHANGE_POINT avg_bytes ON bucket AS change_point_type, change_point_pvalue BY `type`',
+        '_source'
+      )
+    ).toEqual(['type', 'change_point_type', '_source', 'change_point_pvalue']);
+  });
+
+  it('removes duplicates when a rename collides with an output column', () => {
+    expect(
+      getChangePointTableColumns(
+        `${statsByHost} | CHANGE_POINT avg_bytes ON bucket BY host | RENAME host AS pvalue`,
+        '_source'
+      )
+    ).toEqual(['pvalue', 'type', '_source']);
+  });
+
+  it('falls back to type, Summary, and pvalue for invalid queries or queries without CHANGE_POINT', () => {
+    expect(getChangePointTableColumns('FROM idx | STATS c = COUNT()', '_source')).toEqual([
+      'type',
+      '_source',
+      'pvalue',
+    ]);
+    expect(getChangePointTableColumns('FROM | | CHANGE_POINT', '_source')).toEqual([
+      'type',
+      '_source',
+      'pvalue',
+    ]);
+  });
+
+  it('falls back to the default output columns for an incomplete RENAME', () => {
+    const esql = 'FROM a | CHANGE_POINT value | RENAME type AS t, pvalue AS';
+
+    expect(getChangePointOutputColumnNames(esql)).toBeUndefined();
+    expect(getChangePointTableColumns(esql, '_source')).toEqual(['type', '_source', 'pvalue']);
   });
 });
 
