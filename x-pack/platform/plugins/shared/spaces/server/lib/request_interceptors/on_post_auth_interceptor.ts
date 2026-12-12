@@ -45,7 +45,7 @@ export function initSpacesOnPostAuthRequestInterceptor({
 
     const spacesService = getSpacesService();
 
-    const spaceId = spacesService.getSpaceId(request);
+    const spaceId = request.spaceId;
 
     // The root of kibana is also the root of the default space,
     // since the default space does not have a URL Identifier (i.e., `/s/foo`).
@@ -63,7 +63,7 @@ export function initSpacesOnPostAuthRequestInterceptor({
     if (shouldCheckInitialSolutionSetup) {
       const next = isRequestingApplication
         ? `${request.url.pathname}${request.url.search}`
-        : request.url.searchParams.get('next') ?? undefined;
+        : (request.url.searchParams.get('next') ?? undefined);
       const setupRedirect = await maybeRedirectForInitialSolutionSetup({
         request,
         response,

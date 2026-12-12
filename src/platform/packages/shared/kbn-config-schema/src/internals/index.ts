@@ -8,12 +8,24 @@
  */
 
 import Joi from 'joi';
-import type { JoiRoot, CustomHelpers } from 'joi';
+import type { JoiRoot, CustomHelpers, Schema } from 'joi';
 import { isPlainObject } from 'lodash';
 import { isDuration } from 'moment';
 import { Stream } from 'stream';
 import { ByteSizeValue, ensureByteSizeValue } from '../byte_size_value';
 import { ensureDuration } from '../duration';
+
+function isOverMaxLength(value: unknown, maxLength: number | undefined): boolean {
+  return typeof value === 'string' && maxLength !== undefined && value.length > maxLength;
+}
+
+const hasOwnChecks = (schema: Schema): boolean => {
+  const { _rules: rules, _invalids: invalids } = schema as unknown as {
+    _rules: unknown[];
+    _invalids: unknown | null;
+  };
+  return rules.length > 0 || Boolean(invalids);
+};
 
 function isMap<K, V>(o: any): o is Map<K, V> {
   return o instanceof Map;
@@ -134,7 +146,15 @@ export const internals: JoiRoot = Joi.extend(
   },
   {
     type: 'duration',
-    coerce(value, { error }) {
+    coerce(value, { error, schema }) {
+      // the string parser is recursive, so reject over-long input before parsing it
+      const maxLength = schema.$_getFlag('maxLength');
+      if (isOverMaxLength(value, maxLength)) {
+        return {
+          errors: [error('duration.maxLength', { limit: maxLength })],
+        };
+      }
+
       try {
         if (typeof value === 'string' || typeof value === 'number') {
           return { value: ensureDuration(value) };
@@ -146,7 +166,14 @@ export const internals: JoiRoot = Joi.extend(
       }
       return { value };
     },
-    validate(value, { error }) {
+    validate(value, { error, schema }) {
+      // `coerce` is skipped when `convert` is false, so enforce the length limit here as well
+      const maxLength = schema.$_getFlag('maxLength');
+      if (isOverMaxLength(value, maxLength)) {
+        return {
+          errors: [error('duration.maxLength', { limit: maxLength })],
+        };
+      }
       if (!isDuration(value)) {
         return {
           errors: [error('duration.base')],
@@ -155,6 +182,11 @@ export const internals: JoiRoot = Joi.extend(
       return { value };
     },
     rules: {
+      maxLength: {
+        method(limit: number) {
+          return this.$_setFlag('maxLength', limit);
+        },
+      },
       min: {
         args: [
           {
@@ -218,6 +250,19 @@ export const internals: JoiRoot = Joi.extend(
       }
 
       return { value };
+    },
+  },
+  {
+    type: 'alternatives',
+    base: Joi.alternatives(),
+    prepare(value: unknown, { schema }) {
+      // Flags starting with `_` aren't part of `describe()`, which Saved Objects model version snapshots hash.
+      // An empty errors array ends the validation successfully without trying the alternatives. It also skips
+      // the rules and invalid values of the schema (e.g. a `validate` callback, or one merged from a
+      // conditional selecting this branch), so only take the shortcut when there are none.
+      if (value === null && schema.$_getFlag('_acceptNull') && !hasOwnChecks(schema)) {
+        return { value, errors: [] };
+      }
     },
   },
   {

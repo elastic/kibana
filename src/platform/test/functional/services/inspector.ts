@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { APP_MENU_TEST_SUBJECTS } from '@kbn/app-header';
+import { APP_MENU_TEST_SUBJECTS } from '@kbn/app-header/test_subjects';
 import expect from '@kbn/expect';
 import { FtrService } from '../ftr_provider_context';
 
@@ -140,9 +140,11 @@ export class InspectorService extends FtrService {
    */
   public async getTableData(): Promise<string[][]> {
     // TODO: we should use datat-test-subj=inspectorTable as soon as EUI supports it
-    const inspectorPanel = await this.testSubjects.find('inspectorPanel');
-    const tableBody = await this.retry.try(async () => inspectorPanel.findByTagName('tbody'));
-    const $ = await tableBody.parseDomContent();
+    const $ = await this.retry.try(async () => {
+      const inspectorPanel = await this.testSubjects.find('inspectorPanel');
+      const tableBody = await inspectorPanel.findByTagName('tbody');
+      return await tableBody.parseDomContent();
+    });
     return $('tr')
       .toArray()
       .map((tr) => {
@@ -279,9 +281,8 @@ export class InspectorService extends FtrService {
 
   public async getTableDataWithId(tableTestSubj: string): Promise<string[][]> {
     const chooserDataTestId = 'inspectorTableChooser';
-    if (!(await this.testSubjects.exists(chooserDataTestId))) {
-      return [];
-    }
+    // The chooser renders only after every table registers, so an instant probe races the data.
+    await this.testSubjects.existOrFail(chooserDataTestId, { timeout: 20_000 });
 
     return await this.retry.try(async () => {
       await this.testSubjects.click(chooserDataTestId);
@@ -295,9 +296,8 @@ export class InspectorService extends FtrService {
    */
   public async getSelectedOption(): Promise<string> {
     await this.openInspectorRequestsView();
-    const selectedOption = await this.comboBox.getComboBoxSelectedOptions(
-      'inspectorRequestChooser'
-    );
+    const selectedOption =
+      await this.comboBox.getComboBoxSelectedOptions('inspectorRequestChooser');
 
     if (selectedOption.length !== 1) {
       return 'Combobox has multiple options';

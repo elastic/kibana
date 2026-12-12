@@ -7,7 +7,7 @@
 
 import type { NotificationsStart, FatalErrorsSetup } from '@kbn/core/public';
 import type { UiCounterMetricType } from '@kbn/analytics';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/common';
+import { createGetterSetter } from '@kbn/kibana-utils-common';
 
 let notifications: NotificationsStart | null = null;
 let fatalErrors: FatalErrorsSetup | null = null;

@@ -5,54 +5,140 @@
  * 2.0.
  */
 
-import { conflict, forbidden, internal, notFound } from '@hapi/boom';
-import type { Logger } from '@kbn/core/server';
-import { isResponseError } from '@kbn/es-errors';
+import { badRequest, forbidden, internal, notFound } from '@hapi/boom';
+import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+import type { SecurityRequestHandlerContext } from '@kbn/core-security-server';
 import { i18n } from '@kbn/i18n';
 import { isoDateTime, lazySchema, z } from '@kbn/zod/v4';
 import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import {
-  SESSIONS_INDEX_PATTERN,
-  SESSIONS_SOURCE_INDICES,
+  SESSIONS_LIST_DEFAULT_PER_PAGE,
+  SESSIONS_LIST_MAX_DURATION_MS,
+  SESSIONS_LIST_MAX_FACET_LENGTHS,
+  SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH,
+  SESSIONS_LIST_MAX_PAGE,
+  SESSIONS_LIST_MAX_PER_PAGE,
+  SESSIONS_LIST_MAX_SEARCH_LENGTH,
+  SESSIONS_MAX_ID_LENGTH,
+  SESSION_ACTIVITY_KINDS,
   SESSION_SORT_FIELDS,
+  SESSION_VISITS_MAX_PER_REQUEST,
   type SessionDetailResponse,
   type SessionListResponse,
+  type SessionReplayEventsResponse,
   type SessionsStatus,
+  type SessionsStatusResponse,
+  type SessionVisitMatchesResponse,
+  type SessionVisitsResponse,
 } from '../../../common/sessions';
-import { getSession } from '../../sessions/get_session';
-import { listSessions } from '../../sessions/list_sessions';
-import { enableSessions, getSessionsStatus } from '../../sessions/sessions_setup';
-import { SessionsNewerVersionError } from '../../sessions/sessions_newer_version_error';
-import { SessionsPrivilegesError } from '../../sessions/sessions_privileges_error';
-import { SessionsRestrictedReadError } from '../../sessions/sessions_restricted_read_error';
+import {
+  NO_ENCRYPTION_KEY_MESSAGE,
+  SessionsEnableError,
+  canEnableSessions,
+  enableSessions,
+  type SessionsEnableStep,
+} from '../../services/sessions/enable_sessions';
+import { disableSessions } from '../../services/sessions/disable_sessions';
+import { runSessionsSoon } from '../../services/sessions/run_sessions_soon';
+import {
+  hasPlatformsSourceData,
+  hasSessionsSourceData,
+} from '../../services/sessions/has_sessions_source_data';
+import { canManageSessionsInAllSpaces } from '../../services/sessions/manage_sessions_privilege';
+import { SessionsPrivilegesError } from '../../services/sessions/sessions_privileges_error';
+import { SessionsRestrictedReadError } from '../../services/sessions/sessions_restricted_read_error';
+import {
+  BROWSER_SESSIONS_PLATFORM,
+  MOBILE_SESSIONS_PLATFORM,
+  SESSIONS_PLATFORMS,
+  type SessionsPlatform,
+} from '../../services/sessions/sessions_platforms';
+import { getSessionsStatusResponse } from '../../services/sessions/sessions_status';
+import { MAX_ENVIRONMENT_LENGTH } from '../../lib/constants';
+import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
+import { describeError } from '../../lib/helpers/errors';
+import { getBackendTraceIndices } from '../../lib/otel/backend_spans';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
+import { LOAD_FAILED_MESSAGE, toReadError } from '../read_error';
+import { serviceNameParam } from '../params';
+import {
+  REMOTE_CLUSTER_NAME_MAX_LENGTH,
+  REMOTE_CLUSTER_NAME_PATTERN,
+  indicesOfSession,
+  searchesCluster,
+} from '../../../common/indices';
+import { getIndices } from '../../lib/helpers/get_indices';
+import { getSession, getSessionVisitMatches, getSessionVisits } from './get_session';
+import { listSessions } from './list_sessions';
+import { InvalidReplayCursorError, getSessionReplayEvents } from './session_replay';
+import { withBackendSpans } from './with_backend_spans';
 
 export const SESSIONS_STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
 export const SESSIONS_ENABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/enable';
+export const SESSIONS_DISABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/disable';
+export const SESSIONS_RUN_ENDPOINT = 'POST /internal/digital_experience/sessions/run';
 export const SESSIONS_LIST_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions';
 export const SESSION_DETAIL_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}';
-
-const MAX_PER_PAGE = 100;
-const MAX_SERVICE_NAME_LENGTH = 1024;
-
-const NO_ACCESS_MESSAGE = i18n.translate('xpack.digitalExperience.sessions.api.noAccess', {
-  defaultMessage:
-    'Reading sessions requires the read index privilege on {sessionsIndex}, and on {sourceIndices} for the session timeline.',
-  values: {
-    sessionsIndex: SESSIONS_INDEX_PATTERN,
-    sourceIndices: SESSIONS_SOURCE_INDICES.join(', '),
-  },
-});
-
-const LOAD_FAILED_MESSAGE = i18n.translate('xpack.digitalExperience.sessions.api.loadFailed', {
-  defaultMessage: 'Could not load the sessions. Check the Kibana server logs for details.',
-});
+export const SESSION_REPLAY_EVENTS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/replay/events';
+export const SESSION_VISITS_ENDPOINT =
+  'POST /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/visits';
+export const SESSION_VISIT_MATCHES_ENDPOINT =
+  'POST /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/visit_matches';
 
 const ENABLE_FAILED_MESSAGE = i18n.translate('xpack.digitalExperience.sessions.api.enableFailed', {
   defaultMessage: 'Could not enable sessions. Check the Kibana server logs for details.',
 });
+
+const MANAGE_IN_ALL_SPACES_MESSAGE = i18n.translate(
+  'xpack.digitalExperience.sessions.api.manageInAllSpaces',
+  {
+    defaultMessage:
+      'Turning sessions off or back on requires the Manage session summaries privilege of Digital Experience in all spaces.',
+  }
+);
+
+const TURNED_OFF_MESSAGE = i18n.translate('xpack.digitalExperience.sessions.api.turnedOff', {
+  defaultMessage:
+    'Sessions were turned off. Turning them back on requires the Manage session summaries privilege of Digital Experience in all spaces.',
+});
+
+const DISABLE_FAILED_MESSAGE = i18n.translate(
+  'xpack.digitalExperience.sessions.api.disableFailed',
+  {
+    defaultMessage: 'Could not turn sessions off. Check the Kibana server logs for details.',
+  }
+);
+
+const NOT_SET_UP_MESSAGE = i18n.translate('xpack.digitalExperience.sessions.api.notSetUp', {
+  defaultMessage: 'Sessions are not set up.',
+});
+
+const NO_TASK_MANAGER_MESSAGE = i18n.translate(
+  'xpack.digitalExperience.sessions.api.noTaskManager',
+  {
+    defaultMessage:
+      'Sessions need the Task Manager plugin, which builds the session summaries in the background.',
+  }
+);
+
+const ENABLE_STEP_FAILED_MESSAGES: Record<SessionsEnableStep, string> = {
+  credentials: NO_ENCRYPTION_KEY_MESSAGE,
+  template: i18n.translate('xpack.digitalExperience.sessions.api.enableFailed.template', {
+    defaultMessage:
+      'Could not enable sessions: putting the sessions index template failed. Check the Kibana server logs for details, then try again.',
+  }),
+  index: i18n.translate('xpack.digitalExperience.sessions.api.enableFailed.index', {
+    defaultMessage:
+      'Could not enable sessions: creating the sessions index failed. Check the Kibana server logs for details, then try again.',
+  }),
+  task: i18n.translate('xpack.digitalExperience.sessions.api.enableFailed.task', {
+    defaultMessage:
+      'Could not enable sessions: scheduling the summaries task with an API key on your behalf failed. Check the Kibana server logs for details, then try again.',
+  }),
+};
 
 const sessionNotFoundMessage = (sessionId: string) =>
   i18n.translate('xpack.digitalExperience.sessions.api.sessionNotFound', {
@@ -60,22 +146,10 @@ const sessionNotFoundMessage = (sessionId: string) =>
     values: { sessionId },
   });
 
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
-
 /**
- * Maps a read failure to a client error: an Elasticsearch 403 names the index privileges the
- * reads need; anything else is logged and hidden, as Elasticsearch details name users and indices.
+ * Maps an enable failure to a client error: the privilege checks explain themselves, and a failed
+ * step is named, with its details in the logs.
  */
-const toReadError = (error: unknown, logger: Logger, what: string) => {
-  if (isResponseError(error) && error.statusCode === 403) {
-    return forbidden(NO_ACCESS_MESSAGE);
-  }
-  logger.error(`Could not load ${what}: ${messageOf(error)}`);
-  return internal(LOAD_FAILED_MESSAGE);
-};
-
-/** Maps an enable failure to a client error; the setup errors explain themselves. */
 const toEnableError = (error: unknown, logger: Logger) => {
   if (error instanceof SessionsPrivilegesError) {
     return forbidden(error.message, { missingPrivileges: error.missingPrivileges });
@@ -86,29 +160,30 @@ const toEnableError = (error: unknown, logger: Logger) => {
       reason: error.reason,
     });
   }
-  if (error instanceof SessionsNewerVersionError) {
-    return conflict(error.message, {
-      installedVersion: error.installedVersion,
-      currentVersion: error.currentVersion,
-    });
+  logger.error(`Could not enable sessions: ${describeError(error)}`);
+  if (error instanceof SessionsEnableError) {
+    return internal(ENABLE_STEP_FAILED_MESSAGES[error.step], { step: error.step });
   }
-  logger.error(`Could not enable sessions: ${messageOf(error)}`);
   return internal(ENABLE_FAILED_MESSAGE);
 };
 
-/** Status without who enabled sessions or whose access the transforms run with. */
-const withoutEnabler = (status: SessionsStatus): SessionsStatus => ({
-  ...status,
-  enabledBy: null,
-  enabledAt: null,
-  authorization: null,
-  transforms: status.transforms.map((transform) => ({
-    ...transform,
-    enabledBy: null,
-    enabledAt: null,
-    authorization: null,
-  })),
-});
+const needsSetUp = ({ installed, apiKeyInvalid, disabled }: SessionsStatus): boolean =>
+  !installed || (apiKeyInvalid && !disabled);
+
+/**
+ * The platforms any reader may set up: those not set up yet, or whose key no longer works. None
+ * once sessions were turned off, which only managers turn back on.
+ */
+const platformsToSetUp = (status: SessionsStatusResponse): SessionsPlatform[] => {
+  if (status.disabled) {
+    return [];
+  }
+  const statuses: Record<string, SessionsStatus> = {
+    [BROWSER_SESSIONS_PLATFORM.name]: status,
+    [MOBILE_SESSIONS_PLATFORM.name]: status.mobile,
+  };
+  return SESSIONS_PLATFORMS.filter(({ name }) => needsSetUp(statuses[name]));
+};
 
 const statusRoute = createDigitalExperienceServerRoute({
   endpoint: SESSIONS_STATUS_ENDPOINT,
@@ -116,67 +191,241 @@ const statusRoute = createDigitalExperienceServerRoute({
   security: {
     authz: {
       requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read],
-      // Only users who can set sessions up also see who did, and whose access the transforms use.
+      // Only users who manage sessions also see who set them up, whose access the task runs with.
       extendedPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manageSessions],
     },
   },
-  handler: async ({ context, request, sessionsSettings, logger }): Promise<SessionsStatus> => {
-    const { elasticsearch } = await context.core;
+  handler: async ({
+    context,
+    request,
+    getSessionsSettings,
+    getSessionsServices,
+    sessionsSetUpBackoff,
+    isServerless,
+    logger,
+  }): Promise<SessionsStatusResponse> => {
+    const { taskManager, canEncrypt, authz } = await getSessionsServices();
+    let status: SessionsStatusResponse;
     try {
-      // Transform metadata only; no session data is read with the internal user.
-      const status = await getSessionsStatus(elasticsearch.client.asInternalUser, {
-        settings: sessionsSettings,
+      // The tasks and their state only; no session data is read with the internal user.
+      status = await getSessionsStatusResponse({
+        taskManager,
+        settings: await getSessionsSettings(),
+        canManage: await canManageSessionsInAllSpaces(authz, request),
       });
-      const canManage =
-        request.authzResult?.[DIGITAL_EXPERIENCE_API_PRIVILEGES.manageSessions] === true;
-      return canManage ? status : withoutEnabler(status);
     } catch (error) {
-      logger.error(`Could not read the sessions status: ${messageOf(error)}`);
+      logger.error(`Could not read the sessions status: ${describeError(error)}`);
       throw internal(LOAD_FAILED_MESSAGE);
     }
+    const { elasticsearch } = await context.core;
+    const client = elasticsearch.client.asCurrentUser;
+    const { mobile } = status;
+    // Read once: the status reports it, and setting sessions up by itself needs events.
+    const mobileHasEvents =
+      mobile.installed && !mobile.rebuilding
+        ? undefined
+        : await hasPlatformsSourceData(client, logger, [MOBILE_SESSIONS_PLATFORM]);
+    const withMobileEvents = (response: SessionsStatusResponse): SessionsStatusResponse =>
+      mobileHasEvents === undefined ? response : { ...response, mobileHasEvents };
+    if (platformsToSetUp(status).length === 0) {
+      return withMobileEvents(status);
+    }
+    // Mirrored on the mobile status when it is one of the platforms being set up.
+    const mobileNeedsSetUp = platformsToSetUp(status).some(
+      ({ name }) => name === MOBILE_SESSIONS_PLATFORM.name
+    );
+    if (!taskManager || !canEncrypt) {
+      const setUpBlocker = taskManager ? 'encryptionKey' : 'taskManager';
+      return withMobileEvents({
+        ...status,
+        setUpBlocker,
+        mobile: mobileNeedsSetUp ? { ...mobile, setUpBlocker } : mobile,
+      });
+    }
+    const canEnable = await canEnableSessions({ client, canEncrypt, isServerless, logger });
+    // Only set up by itself with events to summarize, and not again on every visit while it fails.
+    const autoEnable =
+      canEnable &&
+      !sessionsSetUpBackoff.isBackingOff() &&
+      (mobileHasEvents === undefined
+        ? await hasSessionsSourceData(client, logger)
+        : mobileHasEvents ||
+          (await hasPlatformsSourceData(
+            client,
+            logger,
+            SESSIONS_PLATFORMS.filter((platform) => platform !== MOBILE_SESSIONS_PLATFORM)
+          )));
+    return withMobileEvents({
+      ...status,
+      canEnable,
+      autoEnable,
+      mobile: {
+        ...mobile,
+        canEnable: mobileNeedsSetUp && canEnable,
+        autoEnable: mobileNeedsSetUp && autoEnable,
+      },
+    });
   },
 });
 
-const enableRoute = createDigitalExperienceServerRoute({
-  endpoint: SESSIONS_ENABLE_ENDPOINT,
-  options: { access: 'internal' },
-  security: {
-    authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manageSessions] },
-  },
-  handler: async ({ context, sessionsSettings, logger }): Promise<SessionsStatus> => {
-    const { elasticsearch, security } = await context.core;
-    const enabledBy = security.authc.getCurrentUser()?.username ?? null;
-    const audit = (outcome: 'success' | 'failure', error?: Error) =>
+/** Logs turning sessions on or off to the audit log, as the user it's done as. */
+const sessionsAudit = (security: SecurityRequestHandlerContext, verb: 'enable' | 'disable') => {
+  const username = security.authc.getCurrentUser()?.username ?? null;
+  return {
+    username,
+    log: (outcome: 'success' | 'failure', error?: Error) =>
       security.audit.logger.log({
         message:
           outcome === 'success'
-            ? `User [${enabledBy}] enabled Digital Experience sessions`
-            : `Failed attempt by user [${enabledBy}] to enable Digital Experience sessions`,
+            ? `User [${username}] ${verb}d Digital Experience sessions`
+            : `Failed attempt by user [${username}] to ${verb} Digital Experience sessions`,
         event: {
-          action: 'digital_experience_sessions_enable',
+          action: `digital_experience_sessions_${verb}`,
           category: ['configuration'],
           type: ['change'],
           outcome,
         },
         ...(error ? { error: { code: error.name, message: error.message } } : {}),
-      });
+      }),
+  };
+};
 
+/**
+ * `status` with whether there are mobile events to summarize while the mobile summaries aren't
+ * ready, as the status route reports it: the app opens the Mobile tab on it.
+ */
+const withMobileEventsOf = async (
+  client: ElasticsearchClient,
+  logger: Logger,
+  status: SessionsStatusResponse
+): Promise<SessionsStatusResponse> =>
+  status.mobile.installed && !status.mobile.rebuilding
+    ? status
+    : {
+        ...status,
+        mobileHasEvents: await hasPlatformsSourceData(client, logger, [MOBILE_SESSIONS_PLATFORM]),
+      };
+
+const enableRoute = createDigitalExperienceServerRoute({
+  endpoint: SESSIONS_ENABLE_ENDPOINT,
+  options: { access: 'internal' },
+  security: {
+    authz: {
+      // Setting sessions up is gated by the index privileges the task needs, which it checks.
+      requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read],
+      extendedPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manageSessions],
+    },
+  },
+  handler: async ({
+    context,
+    request,
+    getSessionsSettings,
+    getSessionsServices,
+    sessionsSetUpBackoff,
+    isServerless,
+    logger,
+  }): Promise<SessionsStatusResponse> => {
+    const { elasticsearch, security } = await context.core;
+    const { taskManager, canEncrypt, authz } = await getSessionsServices();
+    if (!taskManager) {
+      throw internal(NO_TASK_MANAGER_MESSAGE);
+    }
+    const canManage = await canManageSessionsInAllSpaces(authz, request);
+    const settings = await getSessionsSettings();
+    const getStatus = async () => {
+      try {
+        return await getSessionsStatusResponse({
+          taskManager,
+          settings,
+          canManage,
+        });
+      } catch (error) {
+        throw toReadError(error, logger, 'the sessions status');
+      }
+    };
+
+    // Anyone can set sessions up or give them a working key again. Turning them back on, or
+    // changing whose access a working task runs with, is for managers.
+    const current = await getStatus();
+    const platforms = canManage ? SESSIONS_PLATFORMS : platformsToSetUp(current);
+    if (platforms.length === 0) {
+      if (current.disabled) {
+        throw forbidden(TURNED_OFF_MESSAGE);
+      }
+      // Set up by someone else since the app asked, as when two users open it at once.
+      return withMobileEventsOf(elasticsearch.client.asCurrentUser, logger, current);
+    }
+
+    const audit = sessionsAudit(security, 'enable');
     try {
       await enableSessions({
         esClient: elasticsearch.client,
+        request,
+        taskManager,
+        canEncrypt,
+        settings,
+        isServerless,
         logger,
-        settings: sessionsSettings,
-        enabledBy,
+        platforms,
       });
     } catch (error) {
-      audit('failure', error);
-      throw toEnableError(error, logger);
+      audit.log('failure', error);
+      const clientError = toEnableError(error, logger);
+      // Privilege failures are already caught by the status checks, before setting up by itself.
+      if (clientError.output.statusCode >= 500) {
+        sessionsSetUpBackoff.failed();
+      }
+      throw clientError;
     }
-    audit('success');
-    logger.info(`Sessions enabled by [${enabledBy}]`);
+    sessionsSetUpBackoff.succeeded();
+    audit.log('success');
+    logger.info(`Sessions enabled by [${audit.username}]`);
+    // The app replaces its status with this one, so it keeps the Mobile tab while it builds.
+    return withMobileEventsOf(elasticsearch.client.asCurrentUser, logger, await getStatus());
+  },
+});
+
+const disableRoute = createDigitalExperienceServerRoute({
+  endpoint: SESSIONS_DISABLE_ENDPOINT,
+  options: { access: 'internal' },
+  security: {
+    authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manageSessions] },
+  },
+  handler: async ({
+    context,
+    request,
+    getSessionsSettings,
+    getSessionsServices,
+    logger,
+  }): Promise<SessionsStatusResponse> => {
+    const { security } = await context.core;
+    const { taskManager, authz } = await getSessionsServices();
+    if (!taskManager) {
+      throw internal(NO_TASK_MANAGER_MESSAGE);
+    }
+    if (!(await canManageSessionsInAllSpaces(authz, request))) {
+      throw forbidden(MANAGE_IN_ALL_SPACES_MESSAGE);
+    }
+
+    const audit = sessionsAudit(security, 'disable');
+    let disabled: boolean;
     try {
-      return await getSessionsStatus(elasticsearch.client.asInternalUser, {
-        settings: sessionsSettings,
+      disabled = await disableSessions({ taskManager, request });
+    } catch (error) {
+      audit.log('failure', error);
+      logger.error(`Could not disable sessions: ${describeError(error)}`);
+      throw internal(DISABLE_FAILED_MESSAGE);
+    }
+    if (!disabled) {
+      throw notFound(NOT_SET_UP_MESSAGE);
+    }
+    audit.log('success');
+    logger.info(`Sessions disabled by [${audit.username}]`);
+    try {
+      return await getSessionsStatusResponse({
+        taskManager,
+        settings: await getSessionsSettings(),
+        canManage: true,
       });
     } catch (error) {
       throw toReadError(error, logger, 'the sessions status');
@@ -184,8 +433,33 @@ const enableRoute = createDigitalExperienceServerRoute({
   },
 });
 
-const serviceName = () => z.string().min(1).max(MAX_SERVICE_NAME_LENGTH);
+/**
+ * Runs the browser summaries task now, for a user waiting for the first sessions of an application
+ * to show up. Best effort: it answers whether it started, and never fails, as the task runs on its
+ * interval anyway.
+ */
+const runRoute = createDigitalExperienceServerRoute({
+  endpoint: SESSIONS_RUN_ENDPOINT,
+  options: { access: 'internal' },
+  security: { authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] } },
+  handler: async ({ getSessionsServices, logger }): Promise<{ started: boolean }> => {
+    const { taskManager } = await getSessionsServices();
+    if (!taskManager) {
+      return { started: false };
+    }
+    try {
+      return { started: await runSessionsSoon({ taskManager, logger }) };
+    } catch (error) {
+      // Every open empty tab asks every few seconds, so a task that can't be read doesn't flood the log.
+      logger.debug(`Could not run the sessions task now: ${describeError(error)}`);
+      return { started: false };
+    }
+  },
+});
+
 const facetValue = (maxLength: number) => z.string().min(1).max(maxLength).optional();
+const durationMs = () =>
+  z.coerce.number().int().min(0).max(SESSIONS_LIST_MAX_DURATION_MS).optional();
 
 const listRoute = createDigitalExperienceServerRoute({
   endpoint: SESSIONS_LIST_ENDPOINT,
@@ -193,35 +467,86 @@ const listRoute = createDigitalExperienceServerRoute({
   security: { authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] } },
   params: lazySchema(() =>
     z.object({
-      path: z.object({ serviceName: serviceName() }),
+      path: z.object({ serviceName: serviceNameParam() }),
       query: z
         .object({
           start: isoDateTime(),
           end: isoDateTime(),
-          query: z.string().max(256).optional(),
-          browser: facetValue(256),
-          os: facetValue(256),
-          country: facetValue(16),
-          entryPage: facetValue(1024),
+          query: z.string().max(SESSIONS_LIST_MAX_SEARCH_LENGTH).optional(),
+          browser: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
+          os: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
+          country: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
+          entryPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
+          // All environments when left out, as in the applications list.
+          environment: z.string().min(1).max(MAX_ENVIRONMENT_LENGTH).optional(),
+          withJsErrors: z.stringbool().optional(),
+          withFailedRequests: z.stringbool().optional(),
+          withFrustration: z.stringbool().optional(),
+          withReplay: z.stringbool().optional(),
+          withoutUser: z.stringbool().optional(),
+          frustrationTarget: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
+          frustrationPage: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
+          minDurationMs: durationMs(),
+          maxDurationMs: durationMs(),
           sortField: z.enum(SESSION_SORT_FIELDS).default('start_time'),
           sortDirection: z.enum(['asc', 'desc']).default('desc'),
-          page: z.coerce.number().int().min(0).max(1000).default(0),
-          perPage: z.coerce.number().int().min(1).max(MAX_PER_PAGE).default(25),
+          page: z.coerce.number().int().min(0).max(SESSIONS_LIST_MAX_PAGE).default(0),
+          perPage: z.coerce
+            .number()
+            .int()
+            .min(1)
+            .max(SESSIONS_LIST_MAX_PER_PAGE)
+            .default(SESSIONS_LIST_DEFAULT_PER_PAGE),
         })
         .refine(({ start, end }) => Date.parse(start) < Date.parse(end), {
           message: '`start` must be before `end`',
           path: ['end'],
-        }),
+        })
+        .refine(
+          ({ minDurationMs, maxDurationMs }) =>
+            minDurationMs === undefined ||
+            maxDurationMs === undefined ||
+            minDurationMs < maxDurationMs,
+          { message: '`minDurationMs` must be below `maxDurationMs`', path: ['maxDurationMs'] }
+        ),
     })
   ),
   handler: async ({ context, params, logger }): Promise<SessionListResponse> => {
     const { elasticsearch } = await context.core;
-    const { browser, os, country, entryPage, ...query } = params.query;
+    const indices = await getIndices(context.core, logger);
+    const {
+      browser,
+      os,
+      country,
+      entryPage,
+      withJsErrors,
+      withFailedRequests,
+      withFrustration,
+      withReplay,
+      withoutUser,
+      frustrationTarget,
+      frustrationPage,
+      minDurationMs,
+      maxDurationMs,
+      ...query
+    } = params.query;
     try {
       return await listSessions(elasticsearch.client.asCurrentUser, {
         ...query,
+        indices,
         serviceName: params.path.serviceName,
         facets: { browsers: browser, os, countries: country, entryPages: entryPage },
+        filters: {
+          withJsErrors,
+          withFailedRequests,
+          withFrustration,
+          withReplay,
+          withoutUser,
+          frustrationTarget,
+          frustrationPage,
+          minDurationMs,
+          maxDurationMs,
+        },
       });
     } catch (error) {
       throw toReadError(error, logger, 'the sessions list');
@@ -235,14 +560,18 @@ const detailRoute = createDigitalExperienceServerRoute({
   security: { authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] } },
   params: lazySchema(() =>
     z.object({
-      path: z.object({ serviceName: serviceName(), sessionId: z.string().min(1).max(256) }),
+      path: z.object({
+        serviceName: serviceNameParam(),
+        sessionId: z.string().min(1).max(SESSIONS_MAX_ID_LENGTH),
+      }),
     })
   ),
   handler: async ({ context, params, logger }): Promise<SessionDetailResponse> => {
     const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
     let session: SessionDetailResponse | null;
     try {
-      session = await getSession(elasticsearch.client.asCurrentUser, params.path);
+      session = await getSession(elasticsearch.client.asCurrentUser, { ...params.path, indices });
     } catch (error) {
       throw toReadError(error, logger, `session [${params.path.sessionId}]`);
     }
@@ -253,10 +582,159 @@ const detailRoute = createDigitalExperienceServerRoute({
   },
 });
 
+/** What happened in some of a session's page visits, loaded as the user opens them. */
+const visitsRoute = createDigitalExperienceServerRoute({
+  endpoint: SESSION_VISITS_ENDPOINT,
+  options: { access: 'internal' },
+  security: { authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] } },
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        serviceName: serviceNameParam(),
+        sessionId: z.string().min(1).max(SESSIONS_MAX_ID_LENGTH),
+      }),
+      body: z.object({
+        /** The `startTime` of each page visit, which names it. */
+        startTimes: z.array(z.string().min(1).max(64)).min(1).max(SESSION_VISITS_MAX_PER_REQUEST),
+      }),
+    })
+  ),
+  handler: async ({ context, params, logger, plugins }): Promise<SessionVisitsResponse> => {
+    const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
+    let visits: SessionVisitsResponse | null;
+    try {
+      visits = await getSessionVisits(
+        elasticsearch.client.asCurrentUser,
+        { ...params.path, indices },
+        params.body.startTimes
+      );
+    } catch (error) {
+      throw toReadError(error, logger, `the page visits of session [${params.path.sessionId}]`);
+    }
+    if (!visits) {
+      throw notFound(sessionNotFoundMessage(params.path.sessionId));
+    }
+    return withBackendSpans(visits, {
+      esClient: createDigitalExperienceTracedEsClient({
+        client: elasticsearch.client.asCurrentUser,
+        logger,
+      }),
+      getBackendIndices: async () => {
+        const { savedObjects } = await context.core;
+        return getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client);
+      },
+      logger,
+    });
+  },
+});
+
+/** Which of a session's page visits have activity matching a search, across the whole session. */
+const visitMatchesRoute = createDigitalExperienceServerRoute({
+  endpoint: SESSION_VISIT_MATCHES_ENDPOINT,
+  options: { access: 'internal' },
+  security: { authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] } },
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        serviceName: serviceNameParam(),
+        sessionId: z.string().min(1).max(SESSIONS_MAX_ID_LENGTH),
+      }),
+      body: z.object({
+        search: z.string().min(1).max(SESSIONS_LIST_MAX_SEARCH_LENGTH),
+        kinds: z.array(z.enum(SESSION_ACTIVITY_KINDS)).max(SESSION_ACTIVITY_KINDS.length),
+      }),
+    })
+  ),
+  handler: async ({ context, params, logger }): Promise<SessionVisitMatchesResponse> => {
+    const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
+    let matches: SessionVisitMatchesResponse | null;
+    try {
+      matches = await getSessionVisitMatches(
+        elasticsearch.client.asCurrentUser,
+        { ...params.path, indices },
+        params.body
+      );
+    } catch (error) {
+      throw toReadError(error, logger, `a search of session [${params.path.sessionId}]`);
+    }
+    if (!matches) {
+      throw notFound(sessionNotFoundMessage(params.path.sessionId));
+    }
+    return matches;
+  },
+});
+
+/** A cursor holds a tab id and the sort values of one record, far below this. */
+const REPLAY_CURSOR_MAX_LENGTH = 2048;
+
+const replayEventsRoute = createDigitalExperienceServerRoute({
+  endpoint: SESSION_REPLAY_EVENTS_ENDPOINT,
+  options: { access: 'internal' },
+  security: { authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] } },
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        serviceName: serviceNameParam(),
+        sessionId: z.string().min(1).max(SESSIONS_MAX_ID_LENGTH),
+      }),
+      // Optional as a request without a query string has none; the first page has no cursor.
+      query: z
+        .object({
+          cursor: z.string().min(1).max(REPLAY_CURSOR_MAX_LENGTH).optional(),
+          /** The remote cluster the session lives on, whose records the recording is read from. */
+          cluster: z
+            .string()
+            .min(1)
+            .max(REMOTE_CLUSTER_NAME_MAX_LENGTH)
+            .regex(REMOTE_CLUSTER_NAME_PATTERN)
+            .optional(),
+        })
+        .optional(),
+    })
+  ),
+  handler: async ({ context, params, logger }): Promise<SessionReplayEventsResponse> => {
+    const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
+    const cluster = params.query?.cluster;
+    // A session lives on one cluster, so its recording is read from that one alone: another
+    // cluster being down must not fail it, a session of this cluster included, which names none.
+    // Only a cluster the space searches can be named. Under
+    // cross-project search the name is the prefix of a linked project, which the space's routing
+    // scopes, so there is no list of clusters to hold it against.
+    if (
+      cluster !== undefined &&
+      !indices.isCrossProjectSearch &&
+      !searchesCluster(indices, cluster)
+    ) {
+      throw badRequest(`The space does not search the cluster [${cluster}]`);
+    }
+    try {
+      return await getSessionReplayEvents(elasticsearch.client.asCurrentUser, {
+        ...params.path,
+        indices: indicesOfSession(indices, cluster),
+        cursor: params.query?.cursor,
+        logger,
+      });
+    } catch (error) {
+      if (error instanceof InvalidReplayCursorError) {
+        throw badRequest(error.message);
+      }
+      throw toReadError(error, logger, `the replay of session [${params.path.sessionId}]`);
+    }
+  },
+});
+
 /** The sessions routes, keyed by endpoint; `plugin.ts` registers them. */
 export const sessionsRouteRepository = {
   ...statusRoute,
   ...enableRoute,
+  ...disableRoute,
+  ...runRoute,
   ...listRoute,
   ...detailRoute,
+  ...replayEventsRoute,
+  ...visitsRoute,
+  ...visitMatchesRoute,
 };

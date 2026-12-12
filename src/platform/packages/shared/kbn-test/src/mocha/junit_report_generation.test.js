@@ -15,7 +15,7 @@ import { parseString } from 'xml2js';
 import del from 'del';
 import Mocha from 'mocha';
 import { ToolingLog, ToolingLogCollectingWriter } from '@kbn/tooling-log';
-import { getUniqueJunitReportPath } from '../report_path';
+import { getUniqueJunitReportPath } from '@kbn/jest';
 
 import { setupJUnitReportGeneration } from './junit_report_generation';
 
@@ -160,6 +160,25 @@ describe('dev/mocha/junit report generation', () => {
     expect(cascading.failure[0]).toMatch(/Timeout of 1ms exceeded/);
     expect(cascading.$.name).toBe('TIMEOUT_SUITE "after all" hook: cascading for "never runs"');
     expect(cascading.$['cascading-failure']).toBe('true');
+  });
+
+  it('records the test target on the root element', async () => {
+    const xmlPath = getUniqueJunitReportPath(PROJECT_DIR, 'target');
+    const mocha = new Mocha({
+      reporter: function Runner(runner) {
+        setupJUnitReportGeneration(runner, {
+          reportName: 'target',
+          rootDirectory: PROJECT_DIR,
+          target: 'cloud-serverless-search',
+        });
+      },
+    });
+
+    mocha.addFile(resolve(PROJECT_DIR, 'target.js'));
+    await new Promise((resolve) => mocha.run(resolve));
+    const report = await parseStringAsync(await readFile(xmlPath));
+
+    expect(report.testsuites.$).toMatchObject({ name: 'ftr', target: 'cloud-serverless-search' });
   });
 
   it('logs report generation errors without blocking the mocha run callback', async () => {

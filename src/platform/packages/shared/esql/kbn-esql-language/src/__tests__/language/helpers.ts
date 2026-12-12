@@ -15,7 +15,7 @@ import type {
   InferenceEndpointAutocompleteItem,
   EsqlDataset,
 } from '@kbn/esql-types';
-import { METADATA_FIELDS } from '../../..';
+import { METADATA_FIELDS } from '../../commands/registry/options/metadata/fields';
 
 export const metadataFields: ESQLFieldWithMetadata[] = METADATA_FIELDS.map((field) => ({
   name: field,
@@ -39,7 +39,7 @@ export const enrichFields: ESQLFieldWithMetadata[] = [
   { name: 'yetAnotherField', type: 'double', userDefined: false },
 ];
 
-// eslint-disable-next-line @typescript-eslint/naming-convention
+// eslint-disable-next-line @kbn/compat/typescript-naming-convention
 export const unsupported_field: ESQLFieldWithMetadata[] = [
   { name: 'unsupported_field', type: 'unsupported', userDefined: false },
 ];

@@ -15,7 +15,7 @@ import type {
   SerializedConcreteTaskInstance,
   PartialConcreteTaskInstance,
 } from './task';
-import { TaskStatus, TaskLifecycleResult } from './task';
+import { TaskStatus, TaskLifecycleResult, TaskCost } from './task';
 import type { ElasticsearchClientMock } from '@kbn/core/server/mocks';
 import {
   coreMock,
@@ -274,6 +274,43 @@ describe('TaskStore', () => {
         .calls[0][1] as SerializedConcreteTaskInstance;
       expect(attributes.params).toEqual('{}');
       expect(attributes.state).toEqual('{}');
+    });
+
+    test('stores the instance cost as its string form and returns it as a TaskCost', async () => {
+      const result = await testSchedule({
+        taskType: 'report',
+        params: {},
+        state: {},
+        cost: TaskCost.Large,
+      });
+
+      const attributes = savedObjectsClient.create.mock
+        .calls[0][1] as SerializedConcreteTaskInstance;
+      expect(attributes.cost).toEqual('large');
+      expect(result.cost).toEqual(TaskCost.Large);
+    });
+
+    test('does not store a cost when the instance does not set one', async () => {
+      const result = await testSchedule({ taskType: 'report', params: {}, state: {} });
+
+      expect(savedObjectsClient.create.mock.calls[0][1]).not.toHaveProperty('cost');
+      expect(result).not.toHaveProperty('cost');
+    });
+
+    test('passes refresh through to saved objects create', async () => {
+      const task = {
+        id: 'id',
+        params: {},
+        state: {},
+        taskType: 'report',
+        traceparent: 'apmTraceparent',
+      };
+      await testSchedule(task, { refresh: true });
+
+      expect(savedObjectsClient.create).toHaveBeenCalledWith('task', expect.any(Object), {
+        id: 'id',
+        refresh: true,
+      });
     });
 
     test('schedule a task without API key if request is provided but security disabled', async () => {
@@ -1071,6 +1108,43 @@ describe('TaskStore', () => {
       expect(result.docs[0]).not.toHaveProperty('state');
       expect(result.docs[0]).not.toHaveProperty('params');
       expect(result.docs[0]).not.toHaveProperty('apiKey');
+    });
+
+    test('returns the stored cost of claim candidates as a TaskCost', async () => {
+      const { result } = await testMsearch(
+        [{}],
+        [
+          {
+            hits: [
+              {
+                _index: '.kibana_task_manager_8.16.0_001',
+                _source: { task: { ...mockTask, cost: 'tiny' } },
+              },
+            ],
+          },
+        ]
+      );
+
+      expect(result.docs[0].cost).toEqual(TaskCost.Tiny);
+    });
+
+    test('drops a stored cost of a claim candidate that it does not recognize', async () => {
+      const { result } = await testMsearch(
+        [{}],
+        [
+          {
+            hits: [
+              {
+                _index: '.kibana_task_manager_8.16.0_001',
+                // a cost tier added by a newer version of Kibana
+                _source: { task: { ...mockTask, cost: 'huge' } },
+              },
+            ],
+          },
+        ]
+      );
+
+      expect(result.docs[0]).not.toHaveProperty('cost');
     });
 
     test('does not decrypt API keys, even when candidates carry one', async () => {
@@ -2906,6 +2980,96 @@ describe('TaskStore', () => {
         expect(mockScopedClient.bulkUpdate).toHaveBeenCalledWith([], { refresh: false });
       });
     });
+
+    describe('unrecognized cost', () => {
+      // a cost tier added by a newer version of Kibana
+      const unrecognizedCostTask = { ...bulkUpdateTask, unrecognizedCost: 'huge' };
+
+      const toSavedObject = (task: typeof bulkUpdateTask, cost?: string) => ({
+        id: task.id,
+        type: 'task',
+        attributes: {
+          ...task,
+          state: '{"foo":"bar"}',
+          params: '{"hello":"world"}',
+          ...(cost ? { cost } : {}),
+        },
+        references: [],
+        version: '123',
+      });
+
+      test('writes it back as the cost when the whole document is replaced', async () => {
+        savedObjectsClient.bulkUpdate.mockResolvedValue({
+          saved_objects: [toSavedObject(bulkUpdateTask, 'huge')],
+        });
+
+        const result = await store.bulkUpdate([unrecognizedCostTask], {
+          validate: false,
+          mergeAttributes: false,
+        });
+
+        expect(savedObjectsClient.bulkUpdate).toHaveBeenCalledWith(
+          [
+            {
+              id: bulkUpdateTask.id,
+              mergeAttributes: false,
+              type: 'task',
+              version: bulkUpdateTask.version,
+              attributes: {
+                ...taskInstanceToAttributes(bulkUpdateTask, bulkUpdateTask.id),
+                cost: 'huge',
+              },
+            },
+          ],
+          { refresh: false }
+        );
+        expect(result).toEqual([
+          asOk(expect.objectContaining({ id: bulkUpdateTask.id, unrecognizedCost: 'huge' })),
+        ]);
+        expect(result[0]).not.toHaveProperty('value.cost');
+      });
+
+      test('does not send it when attributes are merged', async () => {
+        savedObjectsClient.bulkUpdate.mockResolvedValue({
+          saved_objects: [toSavedObject(bulkUpdateTask, 'huge')],
+        });
+
+        await store.bulkUpdate([unrecognizedCostTask], { validate: false });
+
+        expect(savedObjectsClient.bulkUpdate).toHaveBeenCalledWith(
+          [
+            {
+              id: bulkUpdateTask.id,
+              mergeAttributes: true,
+              type: 'task',
+              version: bulkUpdateTask.version,
+              attributes: taskInstanceToAttributes(bulkUpdateTask, bulkUpdateTask.id),
+            },
+          ],
+          { refresh: false }
+        );
+      });
+
+      test('does not replace a cost set on the task', async () => {
+        savedObjectsClient.bulkUpdate.mockResolvedValue({
+          saved_objects: [toSavedObject(bulkUpdateTask, 'tiny')],
+        });
+
+        await store.bulkUpdate([{ ...unrecognizedCostTask, cost: TaskCost.Tiny }], {
+          validate: false,
+          mergeAttributes: false,
+        });
+
+        expect(savedObjectsClient.bulkUpdate).toHaveBeenCalledWith(
+          [
+            expect.objectContaining({
+              attributes: expect.objectContaining({ cost: 'tiny' }),
+            }),
+          ],
+          { refresh: false }
+        );
+      });
+    });
   });
 
   describe('bulkPartialUpdate', () => {
@@ -3054,6 +3218,45 @@ describe('TaskStore', () => {
       expect(result).toEqual([asOk({ ...task, version: 'Wzg0LDFd' })]);
     });
 
+    test(`should store the instance cost as its string form`, async () => {
+      const task = {
+        id: '324242',
+        version: 'WzQsMV0=',
+        cost: TaskCost.Tiny,
+      };
+
+      esClient.bulk.mockResolvedValue({
+        errors: false,
+        took: 0,
+        items: [
+          {
+            update: {
+              _index: '.kibana_task_manager_8.16.0_001',
+              _id: 'task:324242',
+              _version: 2,
+              result: 'updated',
+              _shards: { total: 1, successful: 1, failed: 0 },
+              _seq_no: 84,
+              _primary_term: 1,
+              status: 200,
+            },
+          },
+        ],
+      });
+
+      const result = await store.bulkPartialUpdate([task]);
+
+      expect(esClient.bulk).toHaveBeenCalledWith({
+        body: [
+          { update: { _id: 'task:324242', if_primary_term: 1, if_seq_no: 4 } },
+          { doc: { task: { cost: 'tiny' } } },
+        ],
+        index: 'tasky',
+        refresh: false,
+      });
+      expect(result).toEqual([asOk({ ...task, version: 'Wzg0LDFd' })]);
+    });
+
     test(`should not send the credential fields`, async () => {
       const task = {
         id: '324242',
@@ -3068,6 +3271,40 @@ describe('TaskStore', () => {
         },
         encryptedCredential: 'encrypted-value',
       };
+
+      esClient.bulk.mockResolvedValue({
+        errors: false,
+        took: 0,
+        items: [
+          {
+            update: {
+              _index: '.kibana_task_manager_8.16.0_001',
+              _id: 'task:324242',
+              _version: 2,
+              result: 'updated',
+              _shards: { total: 1, successful: 1, failed: 0 },
+              _seq_no: 84,
+              _primary_term: 1,
+              status: 200,
+            },
+          },
+        ],
+      });
+
+      await store.bulkPartialUpdate([task]);
+
+      expect(esClient.bulk).toHaveBeenCalledWith({
+        body: [
+          { update: { _id: 'task:324242', if_primary_term: 1, if_seq_no: 4 } },
+          { doc: { task: { attempts: 3 } } },
+        ],
+        index: 'tasky',
+        refresh: false,
+      });
+    });
+
+    test(`should not send the unrecognized cost`, async () => {
+      const task = { id: '324242', version: 'WzQsMV0=', attempts: 3, unrecognizedCost: 'huge' };
 
       esClient.bulk.mockResolvedValue({
         errors: false,
@@ -4104,6 +4341,46 @@ describe('TaskStore', () => {
       expect(savedObjectsClient.get).toHaveBeenCalledWith('task', task.id);
     });
 
+    function mockStoredCost(cost: string) {
+      savedObjectsClient.get.mockImplementation(async (type: string, objectId: string) => ({
+        id: objectId,
+        type,
+        attributes: {
+          runAt: mockedDate,
+          scheduledAt: mockedDate,
+          startedAt: null,
+          retryAt: null,
+          params: '{}',
+          state: '{}',
+          taskType: 'report',
+          attempts: 0,
+          status: 'idle',
+          ownerId: null,
+          cost,
+        },
+        references: [],
+        version: '123',
+      }));
+    }
+
+    test('returns the stored cost as a TaskCost', async () => {
+      mockStoredCost('extralarge');
+
+      const result = await store.get(randomId());
+
+      expect(result.cost).toEqual(TaskCost.ExtraLarge);
+    });
+
+    test('returns a stored cost that it does not recognize as unrecognizedCost', async () => {
+      // a cost tier added by a newer version of Kibana
+      mockStoredCost('huge');
+
+      const result = await store.get(randomId());
+
+      expect(result).not.toHaveProperty('cost');
+      expect(result.unrecognizedCost).toEqual('huge');
+    });
+
     test('pushes error from saved objects client to errors$', async () => {
       const firstErrorPromise = store.errors$.pipe(first()).toPromise();
       savedObjectsClient.get.mockRejectedValue(new Error('Failure'));
@@ -4477,7 +4754,10 @@ describe('TaskStore', () => {
 
       // Each call to the decrypting finder yields the next batch, so a test can describe a
       // first search that misses a key and a post-refresh search that finds it.
-      const mockDecryptedApiKeys = (batches: Array<Record<string, string>>) => {
+      const mockDecryptedApiKeys = (
+        batches: Array<Record<string, string>>,
+        apiKeyId = 'EJYCtpUBGuyFd3FroZmZ'
+      ) => {
         let callCount = 0;
         esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest
           .fn()
@@ -4489,7 +4769,8 @@ describe('TaskStore', () => {
                 yield {
                   saved_objects: Object.entries(batch).map(([id, apiKey]) => ({
                     id,
-                    attributes: { apiKey },
+                    version: '123',
+                    attributes: { apiKey, userScope: { apiKeyId } },
                   })),
                 };
               },
@@ -4521,12 +4802,156 @@ describe('TaskStore', () => {
           apiKeyStrategy: new EsApiKeyStrategy(),
         });
         decryptingStore.registerEncryptedSavedObjectsClient(esoClient);
+        esoClient.getDecryptedAsInternalUser = jest.fn();
 
         savedObjectsClient.bulkGet.mockResolvedValue({
           saved_objects: [
             taskWithApiKey('task1', 'encryptedKey1'),
             taskWithApiKey('task2', 'encryptedKey2'),
           ],
+        });
+      });
+
+      describe('keys of another snapshot of the task', () => {
+        const currentKeyOf = (apiKey: string, apiKeyId = 'EJYCtpUBGuyFd3FroZmZ') => ({
+          id: 'task1',
+          type: 'task',
+          version: '123',
+          references: [],
+          attributes: { apiKey, userScope: { apiKeyId } },
+        });
+
+        beforeEach(() => {
+          savedObjectsClient.bulkGet.mockResolvedValue({
+            saved_objects: [taskWithApiKey('task1', 'encryptedKey1')],
+          });
+          // The search still sees the task as it was before it was replaced.
+          mockDecryptedApiKeys([{ task1: 'otherKey1' }], 'OTHERKEYID');
+        });
+
+        test('reads the task again and uses the keys that belong to it', async () => {
+          esoClient.getDecryptedAsInternalUser = jest
+            .fn()
+            .mockResolvedValue(currentKeyOf('currentKey1'));
+
+          expect(apiKeysOf(await decryptingStore.bulkGet(['task1']))).toEqual(['currentKey1']);
+          expect(esoClient.getDecryptedAsInternalUser).toHaveBeenCalledWith('task', 'task1');
+        });
+
+        test('withholds the keys and reports a conflict when the task changed after it was read', async () => {
+          esoClient.getDecryptedAsInternalUser = jest
+            .fn()
+            .mockResolvedValue(currentKeyOf('newerKey1', 'NEWERKEYID'));
+
+          expect(await decryptingStore.bulkGet(['task1'])).toEqual([
+            asErr({
+              type: 'task',
+              id: 'task1',
+              error: {
+                error: 'Conflict',
+                message:
+                  'The task changed after it was read, so its API keys no longer belong to it',
+                statusCode: 409,
+              },
+            }),
+          ]);
+        });
+
+        test('withholds the keys and reports a failure when the task cannot be read again', async () => {
+          const errors: Error[] = [];
+          decryptingStore.errors$.subscribe((error) => errors.push(error));
+          esoClient.getDecryptedAsInternalUser = jest.fn().mockRejectedValue(new Error('es down'));
+
+          expect(await decryptingStore.bulkGet(['task1'])).toEqual([
+            asErr({
+              type: 'task',
+              id: 'task1',
+              error: {
+                error: 'Internal Server Error',
+                message: "Unable to read the task's API keys: es down",
+                statusCode: 500,
+              },
+            }),
+          ]);
+          expect(errors).toHaveLength(1);
+        });
+
+        test('reports a task deleted after it was read as not found, without pushing it to errors$', async () => {
+          const errors: Error[] = [];
+          decryptingStore.errors$.subscribe((error) => errors.push(error));
+          esoClient.getDecryptedAsInternalUser = jest
+            .fn()
+            .mockRejectedValue(
+              SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'task1')
+            );
+
+          expect(await decryptingStore.bulkGet(['task1'])).toEqual([
+            asErr({
+              type: 'task',
+              id: 'task1',
+              error: { error: 'Not Found', message: 'Task task1 not found', statusCode: 404 },
+            }),
+          ]);
+          expect(errors).toEqual([]);
+        });
+
+        describe('for a task from before key ids were recorded', () => {
+          const withoutKeyIds = () => {
+            const task = taskWithApiKey('task1', 'encryptedKey1');
+            return { ...task, attributes: { ...task.attributes, userScope: undefined } };
+          };
+          const searchFinds = (version: string) => {
+            esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest.fn().mockResolvedValue({
+              close: jest.fn(),
+              find: function* finder() {
+                yield {
+                  saved_objects: [{ id: 'task1', version, attributes: { apiKey: 'otherKey1' } }],
+                };
+              },
+            });
+          };
+
+          beforeEach(() => {
+            savedObjectsClient.bulkGet.mockResolvedValue({ saved_objects: [withoutKeyIds()] });
+          });
+
+          test('uses the keys of the search when they are of the same version of the task', async () => {
+            searchFinds('123');
+
+            expect(apiKeysOf(await decryptingStore.bulkGet(['task1']))).toEqual(['otherKey1']);
+            expect(esoClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+          });
+
+          test('reads the task again when the keys of the search are of another version', async () => {
+            searchFinds('122');
+            esoClient.getDecryptedAsInternalUser = jest
+              .fn()
+              .mockResolvedValue({ ...currentKeyOf('currentKey1'), version: '123' });
+
+            expect(apiKeysOf(await decryptingStore.bulkGet(['task1']))).toEqual(['currentKey1']);
+            expect(esoClient.getDecryptedAsInternalUser).toHaveBeenCalledWith('task', 'task1');
+          });
+        });
+
+        test('returns the task as stored when nothing could be decrypted for it', async () => {
+          // For example a task whose key was not encrypted by this Kibana, or whose encryption key
+          // was lost: the search finds the task, but without any key.
+          esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest.fn().mockResolvedValue({
+            close: jest.fn(),
+            find: function* finder() {
+              yield { saved_objects: [{ id: 'task1', version: '123', attributes: {} }] };
+            },
+          });
+
+          expect(apiKeysOf(await decryptingStore.bulkGet(['task1']))).toEqual(['encryptedKey1']);
+          expect(esoClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+        });
+
+        test('leaves reads that do not turn the keys into a request as they were', async () => {
+          savedObjectsClient.get.mockResolvedValue(taskWithApiKey('task1', 'encryptedKey1'));
+
+          expect((await decryptingStore.get('task1')).apiKey).toBe('otherKey1');
+          expect(esoClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
         });
       });
 

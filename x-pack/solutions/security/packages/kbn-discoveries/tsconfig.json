@@ -26,7 +26,6 @@
     "@kbn/logging-mocks",
     "@kbn/rule-data-utils",
     "@kbn/discoveries-schemas",
-    "@kbn/spaces-plugin",
     "@kbn/utility-types",
     "@kbn/zod",
     "@kbn/i18n",
@@ -42,6 +41,7 @@
     "@kbn/event-log-plugin",
     "@kbn/workflows-management-plugin",
     "@kbn/datemath",
-    "@kbn/core-security-common"
+    "@kbn/core-security-common",
+    "@kbn/inference-tracing"
   ]
 }

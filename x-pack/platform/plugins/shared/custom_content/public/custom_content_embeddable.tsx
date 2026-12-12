@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { HttpStart } from '@kbn/core/public';
 import type {
   DefaultEmbeddableApi,
   EmbeddablePublicDefinition,
@@ -12,6 +13,7 @@ import type {
 import { RequestAdapter } from '@kbn/inspector-plugin/common';
 import type { HasInspectorAdapters } from '@kbn/inspector-plugin/public';
 import type {
+  FetchContext,
   HasTypeDisplayName,
   HasEditCapabilities,
   PublishesDataSources,
@@ -27,7 +29,7 @@ import {
   timeRangeComparators,
   initializeStateApi,
   useBatchedPublishingSubjects,
-  apiPublishesReload,
+  apiPublishesPauseFetch,
   apiPublishesTimeRange,
   apiIsPresentationContainer,
   fetch$,
@@ -44,7 +46,9 @@ import {
   combineLatest,
   distinctUntilChanged,
   EMPTY,
+  filter,
   finalize,
+  firstValueFrom,
   from,
   map,
   merge,
@@ -54,23 +58,30 @@ import {
 } from 'rxjs';
 import {
   isExecutionTerminalEvent,
+  isToolCallEvent,
   isToolUiEvent,
   type ToolUiEvent,
 } from '@kbn/agent-builder-common';
 import type { BrowserChatEvent } from '@kbn/agent-builder-browser';
+import type { PublishesDiscoverParams } from '@kbn/discover-utils';
 import {
   CUSTOM_CONTENT_EMBEDDABLE_TYPE,
-  readEsqlQuery,
+  CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID,
+  CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID,
   toEsqlQueryState,
 } from '@kbn/custom-content-common';
 import {
   CustomContentComponent,
   type CustomContentRendererServices,
 } from '@kbn/custom-content-renderer';
-import type { DataView } from '@kbn/data-views-plugin/common';
-import { getESQLAdHocDataview } from '@kbn/esql-utils';
+import { EsqlSource } from '@kbn/data-source';
+import type { FilterableSource } from '@kbn/data-source';
+import { getSourceCommandQueryFromESQLQuery } from '@kbn/esql-utils';
+import { getEsqlDiscoverParams } from '@kbn/esql-controls-utils';
 import { css } from '@emotion/react';
+import { compact, uniqBy } from 'lodash';
 import { getServices } from './services';
+import { readContextQueries } from '../common/panel_context_queries';
 import { getTelemetry } from './telemetry';
 import { MAX_PREVIEW_HEIGHT } from '../common/panel_context_attachment';
 import {
@@ -83,6 +94,56 @@ import {
 } from './utils/chat_integration';
 import { registerPanelPreviewHandler } from './utils/panel_preview_registry';
 import type { CustomContentEmbeddableState } from '../server';
+
+// One source per dataset, whose identity is the whole dataset (index pattern, project routing and time
+// field), not just the index. Two queries on one index can resolve different time fields, and the one
+// that has a time field is what makes the dashboard offer its time picker.
+/** The range a panel shows: the dashboard's time slice when one is set, as the other panels do. */
+const toPanelTimeRange = ({
+  timeRange,
+  timeslice,
+}: Pick<FetchContext, 'timeRange' | 'timeslice'>): TimeRange | undefined =>
+  timeslice
+    ? {
+        from: new Date(timeslice[0]).toISOString(),
+        to: new Date(timeslice[1]).toISOString(),
+        mode: 'absolute',
+      }
+    : timeRange;
+
+const resolveEsqlSources = async (
+  queries: readonly string[],
+  http: HttpStart,
+  projectRouting: string | undefined
+): Promise<FilterableSource[]> => {
+  const sources = await Promise.all(
+    queries.map(async (query) => {
+      // One query that cannot be resolved must not hide the sources of the others, or end the
+      // subscription.
+      try {
+        // A query without a source command (e.g. `ROW`) reads no dataset, so there is nothing to publish.
+        if (!getSourceCommandQueryFromESQLQuery(query)) return undefined;
+        const source = await EsqlSource.forDataset({ query, http, projectRouting });
+        return await source.toFilterableSource(http);
+      } catch {
+        return undefined;
+      }
+    })
+  );
+  return uniqBy(compact(sources), 'id');
+};
+
+const isToolCallForPanel = (event: BrowserChatEvent, panelId: string): boolean => {
+  if (!isToolCallEvent(event)) return false;
+  const { tool_id: toolId, params } = event.data;
+  if (toolId === CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID) return params.embeddable_id === panelId;
+  if (toolId !== CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID || !Array.isArray(params.panels))
+    return false;
+  return params.panels.some(
+    (panel: unknown) =>
+      typeof panel === 'object' && panel !== null && 'id' in panel && panel.id === panelId
+  );
+};
 
 const isCustomContentUpdatedUiEvent = (
   event: BrowserChatEvent
@@ -99,11 +160,12 @@ const panelMeasureCss = css({
 export type CustomContentApi = DefaultEmbeddableApi<CustomContentEmbeddableState> &
   HasTypeDisplayName &
   HasEditCapabilities &
-  PublishesDataSources<DataView> &
+  PublishesDataSources &
   PublishesDataLoading &
   PublishesEsql &
   PublishesWritableTimeRange &
-  HasInspectorAdapters;
+  HasInspectorAdapters &
+  PublishesDiscoverParams;
 
 export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
   CustomContentEmbeddableState,
@@ -111,11 +173,12 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
 > = {
   type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
   buildEmbeddable: async ({ initialState, finalizeApi, parentApi, uuid }) => {
-    const { core, search, dataViews, agentBuilder } = getServices();
+    const { core, search, nowProvider, agentBuilder } = getServices();
     const rendererServices: CustomContentRendererServices = {
       http: core.http,
       uiSettings: core.uiSettings,
       search,
+      getNow: () => nowProvider.get(),
     };
     // The panel's own container is outside the sandboxed iframe, so its height is readable.
     // Captured when the panel is sent to chat so the preview there starts at the size the
@@ -136,47 +199,82 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
     const titleManager = initializeTitleManager(initialState);
     const timeRangeManager = initializeTimeRangeManager(initialState);
     let isRetained = false;
-    const esqlQuery$ = new BehaviorSubject<string | undefined>(readEsqlQuery(initialState));
+    // The other queries extend the first, so a panel with no first query, or an empty one, has none.
+    const keepIfMainQuery = (queries: readonly string[]): string[] =>
+      queries[0] ? [...queries] : [];
+    // The panel's queries, the first of which is `rows` in its template.
+    const esqlQueries$ = new BehaviorSubject<string[]>(
+      keepIfMainQuery(initialState.esql_query ?? [])
+    );
+    // Sets the queries only when they change, so an update that leaves them as they are neither fires
+    // a state change nor hands subscribers a new list.
+    const setEsqlQueries = (queries: readonly string[]) => {
+      const next = keepIfMainQuery(queries);
+      const current = esqlQueries$.getValue();
+      const isSame =
+        current.length === next.length && current.every((query, index) => query === next[index]);
+      if (!isSame) esqlQueries$.next(next);
+    };
     const template$ = new BehaviorSubject<string | undefined>(initialState.template);
     const requestAdapter = new RequestAdapter();
     const previewHtml$ = new BehaviorSubject<string | null>(null);
     const isGenerating$ = new BehaviorSubject<boolean>(false);
-    const chatGeneratingCallbacks = {
-      onSubmit: () => isGenerating$.next(true),
-      onClose: () => {
-        if (isGenerating$.getValue()) isGenerating$.next(false);
-      },
+    const createChatGeneratingCallbacks = () => {
+      let hasSubmitted = false;
+      return {
+        onSubmit: () => {
+          if (hasSubmitted) return;
+          hasSubmitted = true;
+          isGenerating$.next(true);
+        },
+        onClose: () => {
+          if (isGenerating$.getValue()) isGenerating$.next(false);
+        },
+      };
     };
     const esql$ = new BehaviorSubject<AggregateQuery[]>([]);
+    // Discover opens one query, so, as Lens does for charts with several data layers, a panel with
+    // several queries is not offered it.
+    const canOpenInDiscover$ = new BehaviorSubject<boolean>(false);
     const approximationApplied$ = new BehaviorSubject<boolean | undefined>(undefined);
     const isApproximate$ = new BehaviorSubject<boolean>(false);
     const projectRouting$ = new BehaviorSubject<ProjectRouting | undefined>(undefined);
+    const searchSessionId$ = new BehaviorSubject<string | undefined>(undefined);
     const query$ = new BehaviorSubject<Query | AggregateQuery | undefined>(undefined);
     const filters$ = new BehaviorSubject<Filter[] | undefined>(undefined);
     const esqlVariables$ = new BehaviorSubject<ESQLControlVariable[] | undefined>(undefined);
+    const isFetchContextReady$ = new BehaviorSubject<boolean>(false);
+    // The chat gets the panel's controls and filters, which the dashboard publishes only once loaded.
+    const whenFetchContextReady = () => firstValueFrom(isFetchContextReady$.pipe(filter(Boolean)));
     // The range the panel actually renders with: fetch$ resolves the panel's own override over the
     // dashboard's. Seeded from the parent for the first render.
     const effectiveTimeRange$ = new BehaviorSubject<TimeRange | undefined>(
       timeRangeManager.api.timeRange$.getValue() ??
         (apiPublishesTimeRange(parentApi)
-          ? parentApi.timeRange$.getValue() ?? undefined
+          ? (parentApi.timeRange$.getValue() ?? undefined)
           : undefined)
     );
-    const dataSources$ = new BehaviorSubject<DataView[] | undefined>(undefined);
+    const dataSources$ = new BehaviorSubject<FilterableSource[] | undefined>(undefined);
     // Starts true so the panel is not reported as render-complete before its first fetch resolves;
     // screenshotting would otherwise capture an empty panel.
     const dataLoading$ = new BehaviorSubject<boolean | undefined>(true);
+    const isComponentLoading$ = new BehaviorSubject<boolean>(true);
+    const reloadCount$ = new BehaviorSubject<number>(0);
 
     const serializeState = (): CustomContentEmbeddableState => ({
       ...titleManager.getLatestState(),
       ...timeRangeManager.getLatestState(),
-      esql_query: toEsqlQueryState(esqlQuery$.getValue()),
+      esql_query: toEsqlQueryState(esqlQueries$.getValue()),
       template: template$.getValue(),
     });
 
-    const applyConfigUpdate = (update: { esqlQuery?: string; template?: string }) => {
-      if ('esqlQuery' in update) esqlQuery$.next(update.esqlQuery);
-      if ('template' in update) template$.next(update.template);
+    const applyAttachmentData = (
+      data: Parameters<typeof readContextQueries>[0] & {
+        panel_template: string;
+      }
+    ) => {
+      template$.next(data.panel_template);
+      setEsqlQueries(readContextQueries(data));
     };
 
     const stateApi = initializeStateApi<CustomContentEmbeddableState>({
@@ -186,7 +284,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       anyStateChange$: merge(
         titleManager.anyStateChange$,
         timeRangeManager.anyStateChange$,
-        esqlQuery$.pipe(
+        esqlQueries$.pipe(
           skip(1),
           map(() => undefined)
         ),
@@ -204,7 +302,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       applySerializedState: (lastSaved) => {
         titleManager.reinitializeState(lastSaved ?? {});
         timeRangeManager.reinitializeState(lastSaved ?? {});
-        esqlQuery$.next(lastSaved ? readEsqlQuery(lastSaved) : undefined);
+        setEsqlQueries(lastSaved?.esql_query ?? []);
         template$.next(lastSaved?.template);
       },
     });
@@ -218,9 +316,20 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       approximationApplied$,
       dataSources$,
       dataLoading$,
+      canOpenInDiscover$,
+      getDiscoverParams: async () => {
+        const [esql, ...otherQueries] = esqlQueries$.getValue();
+        if (!esql || otherQueries.length) return;
+        const { filters, query, timeRange, isApproximate } = currentFetchContext();
+        return {
+          ...getEsqlDiscoverParams({ esql, query, filters, parentApi }),
+          timeRange,
+          esqlApproximation: Boolean(isApproximate),
+        };
+      },
       // A static panel makes no request, so it offers no Inspect entry.
       getInspectorAdapters: () =>
-        esqlQuery$.getValue() ? { requests: requestAdapter } : undefined,
+        esqlQueries$.getValue().length ? { requests: requestAdapter } : undefined,
       getTypeDisplayName: () =>
         i18n.translate('xpack.customContent.embeddable.typeDisplayName', {
           defaultMessage: 'Custom panel',
@@ -228,8 +337,9 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       onEdit: async ({ isNewPanel = false, returnFocus } = {}) => {
         getTelemetry().trackEditFlyoutOpened({
           isNewPanel,
-          hasTemplate: Boolean(template$.getValue()),
-          hasEsqlQuery: Boolean(esqlQuery$.getValue()),
+          hasTemplate: Boolean(template$.getValue()?.trim()),
+          hasEsqlQuery: esqlQueries$.getValue().length > 0,
+          esqlQueryCount: esqlQueries$.getValue().length,
         });
         let hasSaved = false;
         const flyoutRef = openLazyFlyout({
@@ -237,16 +347,13 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           parentApi,
           returnFocus,
           loadContent: async ({ closeFlyout, ariaLabelledBy }) => {
-            const { EditCustomContentFlyout } = await import(
-              './components/edit_custom_content_flyout'
-            );
+            const { EditCustomContentFlyout } =
+              await import('./components/edit_custom_content_flyout');
 
-            const handleSave = (
-              newEsqlQuery: string | undefined,
-              newTemplate: string | undefined
-            ) => {
+            const handleSave = (newEsqlQueries: string[], newTemplate: string | undefined) => {
               hasSaved = true;
-              applyConfigUpdate({ esqlQuery: newEsqlQuery, template: newTemplate });
+              setEsqlQueries(newEsqlQueries);
+              template$.next(newTemplate);
               closeFlyout();
             };
 
@@ -254,20 +361,21 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               closeFlyout();
             };
 
-            const handleGenerateWithChatFromFlyout = (
+            const handleGenerateWithChatFromFlyout = async (
               draftTemplate: string,
-              draftEsqlQuery: string | undefined
+              newEsqlQueries: string[]
             ) => {
               if (!agentBuilder) return;
               hasSaved = true;
               closeFlyout();
+              await whenFetchContextReady();
               agentBuilder.openChat({
                 newConversation: true,
-                ...chatGeneratingCallbacks,
+                ...createChatGeneratingCallbacks(),
                 attachments: [
                   buildCustomContentContextAttachment({
                     template: draftTemplate,
-                    esqlQuery: draftEsqlQuery,
+                    esqlQueries: newEsqlQueries,
                     embeddableId: uuid,
                     panelTitle: titleManager.api.title$.getValue() ?? undefined,
                     panelHeight: measurePanelHeight(),
@@ -301,7 +409,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
 
               return (
                 <EditCustomContentFlyout
-                  esqlQuery={esqlQuery$.getValue()}
+                  esqlQueries={esqlQueries$.getValue()}
                   template={template$.getValue()}
                   timeRange={timeRange}
                   isApproximate={isApproximate}
@@ -346,42 +454,52 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       isEditingEnabled: () => true,
     });
 
-    const esqlUsageSubscription = esqlQuery$
-      .pipe(
-        map((q) => (q ? [{ esql: q }] : [])),
-        distinctUntilChanged((a, b) => a.length === b.length && a[0]?.esql === b[0]?.esql)
-      )
-      .subscribe(esql$);
+    // Lets an ES|QL control find the panels whose queries use its variable, whichever query that is.
+    const esqlUsageSubscription = esqlQueries$.subscribe((queries) => {
+      esql$.next(queries.map((query) => ({ esql: query })));
+      canOpenInDiscover$.next(queries.length === 1);
+    });
 
-    // Important for unified search support — KQL bar and filter builder suggestions.
-    const dataViewsSubscription = combineLatest([esqlQuery$, projectRouting$])
+    // Important for unified search support: KQL bar and filter builder suggestions, and whether the
+    // dashboard offers its time picker. Every query counts, since every query is fetched with the
+    // dashboard's time range, so a source is published for each one.
+    const dataSourcesSubscription = combineLatest([esqlQueries$, projectRouting$])
       .pipe(
-        distinctUntilChanged(([q1, r1], [q2, r2]) => q1 === q2 && r1 === r2),
-        switchMap(([esqlQueryValue, routingValue]) => {
-          if (!esqlQueryValue) return of(undefined);
-          return from(
-            getESQLAdHocDataview({
-              dataViewsService: dataViews,
-              query: esqlQueryValue,
-              http: core.http,
-              projectRouting: routingValue,
-            })
-          ).pipe(catchError(() => of(undefined)));
-        })
+        map(([queries, routingValue]) => ({ queries, routingValue })),
+        distinctUntilChanged(
+          (a, b) => a.routingValue === b.routingValue && a.queries === b.queries
+        ),
+        switchMap(({ queries, routingValue }) =>
+          queries.length === 0 ? of([]) : from(resolveEsqlSources(queries, core.http, routingValue))
+        )
       )
-      .subscribe((dataView) => dataSources$.next(dataView ? [dataView] : undefined));
+      .subscribe((sources) => dataSources$.next(sources.length ? sources : undefined));
 
     const fetchSubscription = fetch$(api).subscribe((ctx) => {
       isApproximate$.next(ctx.isApproximate);
       projectRouting$.next(ctx.projectRouting);
+      searchSessionId$.next(ctx.searchSessionId);
       query$.next(ctx.query);
       filters$.next(ctx.filters);
       esqlVariables$.next(ctx.esqlVariables);
-      effectiveTimeRange$.next(ctx.timeRange);
-      if (!ctx.isReload) {
+      effectiveTimeRange$.next(toPanelTimeRange(ctx));
+      if (ctx.isReload) {
+        reloadCount$.next(reloadCount$.getValue() + 1);
+      } else {
         previewHtml$.next(null);
       }
+      isFetchContextReady$.next(true);
     });
+
+    // An offscreen panel that has never fetched (deferred loading) must not hold up the dashboard's
+    // auto-refresh; one waiting for the dashboard's controls, or with a request in flight, is loading.
+    const dataLoadingSubscription = combineLatest([
+      isComponentLoading$,
+      apiPublishesPauseFetch(api) ? api.isFetchPaused$ : of(false),
+      isFetchContextReady$,
+    ]).subscribe(([isLoading, isPausedOffscreen, isFetchContextReady]) =>
+      dataLoading$.next(isLoading && !(isPausedOffscreen && !isFetchContextReady))
+    );
 
     const viewMode$ = getViewModeSubject(api) ?? new BehaviorSubject<ViewMode>('edit');
 
@@ -389,56 +507,49 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       api,
       Component: function CustomContentEmbeddableComponent() {
         const [
-          esqlQuery,
+          esqlQueries,
           savedTemplate,
           panelTitle,
           isApproximate,
           projectRouting,
+          searchSessionId,
           query,
           filters,
           esqlVariables,
+          isFetchContextReady,
+          generationVersion,
           previewHtml,
           timeRange,
           isGenerating,
           viewMode,
         ] = useBatchedPublishingSubjects(
-          esqlQuery$,
+          esqlQueries$,
           template$,
           titleManager.api.title$,
           isApproximate$,
           projectRouting$,
+          searchSessionId$,
           query$,
           filters$,
           esqlVariables$,
+          isFetchContextReady$,
+          reloadCount$,
           previewHtml$,
           effectiveTimeRange$,
           isGenerating$,
           viewMode$
         );
-        const [generationVersion, setGenerationVersion] = useState(0);
 
         useEffect(() => {
           return () => {
             esqlUsageSubscription.unsubscribe();
-            dataViewsSubscription.unsubscribe();
+            dataSourcesSubscription.unsubscribe();
             fetchSubscription.unsubscribe();
+            dataLoadingSubscription.unsubscribe();
           };
         }, []);
 
-        useEffect(() => {
-          if (!apiPublishesReload(parentApi)) return;
-          const sub = parentApi.reload$.subscribe(() => setGenerationVersion((v) => v + 1));
-          return () => sub.unsubscribe();
-        }, []);
-
-        useEffect(
-          () =>
-            registerPanelPreviewHandler(uuid, (data) => {
-              template$.next(data.panel_template);
-              esqlQuery$.next(data.esql_query);
-            }),
-          []
-        );
+        useEffect(() => registerPanelPreviewHandler(uuid, applyAttachmentData), []);
 
         useEffect(() => {
           if (!agentBuilder) return;
@@ -466,6 +577,11 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
                 return;
               }
 
+              if (isToolCallForPanel(event, uuid)) {
+                isGenerating$.next(true);
+                return;
+              }
+
               if (!isCustomContentUpdatedUiEvent(event)) return;
 
               const {
@@ -473,11 +589,11 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               } = event.data;
               if (data.embeddable_id !== uuid) return;
 
-              template$.next(data.panel_template);
-              esqlQuery$.next(data.esql_query);
+              applyAttachmentData(data);
               if (isGenerating$.getValue()) isGenerating$.next(false);
               getTelemetry().trackAgentUpdateApplied({
                 hasEsqlQuery: Boolean(data.esql_query),
+                esqlQueryCount: esqlQueries$.getValue().length,
                 templateSizeBytes: data.panel_template.length,
               });
             });
@@ -486,7 +602,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
         }, []);
 
         const handleLoadingChange = useCallback((isLoading: boolean) => {
-          dataLoading$.next(isLoading);
+          isComponentLoading$.next(isLoading);
         }, []);
 
         const setApproximationApplied = useCallback((value: boolean | undefined) => {
@@ -495,7 +611,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           }
         }, []);
 
-        const handleGenerateWithChat = useCallback(() => {
+        const handleGenerateWithChat = useCallback(async () => {
           if (!agentBuilder) return;
           getTelemetry().trackGenerateWithChatClicked({
             triggerSource: 'empty_panel',
@@ -503,9 +619,10 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           });
           isRetained = true;
           if (tracksOverlays(parentApi)) parentApi.clearOverlays();
+          await whenFetchContextReady();
           agentBuilder.openChat({
             newConversation: true,
-            ...chatGeneratingCallbacks,
+            ...createChatGeneratingCallbacks(),
             attachments: [
               buildCustomContentContextAttachment({
                 template: '',
@@ -528,15 +645,17 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
             <CustomContentComponent
               services={rendererServices}
               embeddableId={uuid}
-              esqlQuery={esqlQuery}
+              esqlQueries={esqlQueries}
               timeRange={timeRange}
               generationVersion={generationVersion}
               savedTemplate={savedTemplate}
               isApproximate={isApproximate}
               projectRouting={projectRouting}
+              searchSessionId={searchSessionId}
               query={query}
               filters={filters}
               esqlVariables={esqlVariables}
+              isFetchContextReady={isFetchContextReady}
               previewHtml={previewHtml}
               isAiAvailable={Boolean(agentBuilder) && viewMode === 'edit'}
               isGenerating={isGenerating}

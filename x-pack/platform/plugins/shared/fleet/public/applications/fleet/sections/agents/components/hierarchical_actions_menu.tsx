@@ -33,7 +33,7 @@ export interface MenuItem {
   iconColor?: EuiIconProps['color'];
   /** Whether the item is disabled */
   disabled?: boolean;
-  /** Tooltip shown on hover, typically to explain why the item is disabled */
+  /** Optional tooltip content, e.g. to explain why the item is disabled */
   toolTipContent?: React.ReactNode;
   /** Click handler for action items (not used if children are present) */
   onClick?: (event: React.MouseEvent) => void;

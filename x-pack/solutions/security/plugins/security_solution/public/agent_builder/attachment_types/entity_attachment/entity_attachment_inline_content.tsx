@@ -18,8 +18,7 @@ import { EntityCard } from './entity_card/entity_card';
 import { EntityTable } from './entity_table/entity_table';
 import { entityAttachmentQueryClient } from './query_client';
 
-export interface EntityAttachmentInlineContentProps
-  extends AttachmentRenderProps<EntityAttachment> {
+export interface EntityAttachmentInlineContentProps extends AttachmentRenderProps<EntityAttachment> {
   experimentalFeatures: ExperimentalFeatures;
 }
 
@@ -99,7 +98,6 @@ export const EntityAttachmentInlineContent: React.FC<EntityAttachmentInlineConte
   }
 
   const watchlistsEnabled = experimentalFeatures.entityAnalyticsWatchlistEnabled;
-  const privmonModifierEnabled = experimentalFeatures.enableRiskScorePrivmonModifier;
 
   return (
     <>
@@ -112,7 +110,6 @@ export const EntityAttachmentInlineContent: React.FC<EntityAttachmentInlineConte
               riskStats={parsed.riskStats}
               resolutionRiskStats={parsed.resolutionRiskStats}
               watchlistsEnabled={watchlistsEnabled}
-              privmonModifierEnabled={privmonModifierEnabled}
             />
           ) : (
             <EntityTable entities={parsed.entities} />

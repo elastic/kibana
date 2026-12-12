@@ -20,12 +20,11 @@ export { ACTION_EDIT_PANEL } from './ui_actions/edit_panel_action/constants';
 export { ACTION_INSPECT_PANEL } from './ui_actions/inspect_panel_action/constants';
 export { ACTION_REMOVE_PANEL } from './ui_actions/remove_panel_action/constants';
 export {
-  isMultiValueClickTriggerContext,
   isRangeSelectTriggerContext,
   isRowClickTriggerContext,
   isValueClickTriggerContext,
 } from './ui_actions/triggers';
-export { EXPORT_ACTION_GROUP } from './ui_actions/constants';
+export { ADD_TO_CHAT_ACTION_ID, EXPORT_ACTION_GROUP } from './ui_actions/constants';
 
 export type {
   CellValueContext,

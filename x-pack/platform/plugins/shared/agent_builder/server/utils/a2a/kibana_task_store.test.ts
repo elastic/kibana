@@ -7,6 +7,8 @@
 
 import { AgentExecutionMode, ChatEventType, ExecutionStatus } from '@kbn/agent-builder-common';
 import type { AgentExecution } from '@kbn/agent-builder-server/execution';
+import { httpServerMock } from '@kbn/core/server/mocks';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import { KibanaTaskStore } from './kibana_task_store';
 
 describe('KibanaTaskStore', () => {
@@ -22,7 +24,7 @@ describe('KibanaTaskStore', () => {
       executionMode: AgentExecutionMode.conversation,
       agentParams: { nextInput: { message: 'hello' } },
       ...overrides,
-    } as AgentExecution);
+    }) as AgentExecution;
 
   const createStore = (
     getExecution: jest.Mock,
@@ -31,9 +33,10 @@ describe('KibanaTaskStore', () => {
     const getInternalServices = () =>
       ({
         execution: { getExecution },
-        spaces: { spacesService: { getSpaceId: jest.fn().mockReturnValue(currentSpaceId) } },
-      } as any);
-    const kibanaRequest = {} as any;
+      }) as any;
+    const kibanaRequest = httpServerMock.createKibanaRequest({
+      spaceId: asSpaceId(currentSpaceId),
+    });
     return new KibanaTaskStore(getInternalServices, kibanaRequest);
   };
 

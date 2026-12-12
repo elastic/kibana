@@ -6,9 +6,9 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
-import { CHAT_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
+import { AGENT_BUILDER_EVENT_TYPES, CHAT_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
 import { ConversationInput } from './conversation_input';
 import { useConversationStream } from '../../../hooks/use_conversation_stream';
 import { useAgentBuilderAgents } from '../../../hooks/agents/use_agents';
@@ -23,6 +23,8 @@ import {
   useHasActiveConversation,
   useIsSharedConversation,
 } from '../../../hooks/use_conversation';
+import { useIsThread } from '../../../hooks/threads/use_thread';
+import { useExperimentalFeatures } from '../../../hooks/use_experimental_features';
 import { useIsAwaitingPrompt } from '../../../hooks/use_is_awaiting_prompt';
 import { useConversationId } from '../../../context/conversation/use_conversation_id';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
@@ -33,7 +35,11 @@ import { useMessageEditor } from './message_editor';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
 import { ChatTriggerMode } from '../../../../../common/http_api/chat';
 import { useInputDraft } from '../../../hooks/use_input_draft';
+import { useSlashCommands } from './slash_commands/use_slash_commands';
 
+jest.mock('./slash_commands/use_slash_commands', () => ({
+  useSlashCommands: jest.fn(),
+}));
 jest.mock('../../../hooks/use_conversation_stream', () => ({
   useConversationStream: jest.fn(),
 }));
@@ -59,6 +65,12 @@ jest.mock('../../../hooks/use_conversation', () => ({
   useHasActiveConversation: jest.fn(),
   useIsSharedConversation: jest.fn(),
 }));
+jest.mock('../../../hooks/threads/use_thread', () => ({
+  useIsThread: jest.fn(),
+}));
+jest.mock('../../../hooks/use_experimental_features', () => ({
+  useExperimentalFeatures: jest.fn(),
+}));
 jest.mock('../../../hooks/use_is_awaiting_prompt', () => ({
   useIsAwaitingPrompt: jest.fn(),
 }));
@@ -71,17 +83,43 @@ jest.mock('../../../context/conversation/conversation_context', () => ({
 jest.mock('../../../hooks/use_submit_message', () => ({
   useSubmitMessage: jest.fn(),
 }));
+const mockSendSteer = jest.fn();
+const mockSteerIfBusy = jest.fn();
+const mockIsUnansweredSteer = jest.fn();
+jest.mock('../../../hooks/use_send_steer', () => ({
+  useSendSteer: () => ({
+    sendSteer: mockSendSteer,
+    steerIfBusy: mockSteerIfBusy,
+    isUnansweredSteer: mockIsUnansweredSteer,
+    isSending: false,
+  }),
+}));
 jest.mock('../../../hooks/use_send_user_message', () => ({
   useSendUserMessage: jest.fn(),
 }));
 jest.mock('../../../hooks/use_toasts', () => ({
   useToasts: jest.fn(),
 }));
+const steerIfBusyHandler = jest.fn();
 const mockOnEditorRender = jest.fn();
+const mockEditorProps: {
+  ariaLabel?: string;
+  onPasteFile?: (file: File) => string | undefined;
+} = {};
 jest.mock('./message_editor', () => ({
   useMessageEditor: jest.fn(),
-  MessageEditor: ({ onSubmit }: { onSubmit: () => void }) => {
+  MessageEditor: ({
+    ariaLabel,
+    onSubmit,
+    onPasteFile,
+  }: {
+    ariaLabel?: string;
+    onSubmit: () => void;
+    onPasteFile?: (file: File) => string | undefined;
+  }) => {
     mockOnEditorRender();
+    mockEditorProps.ariaLabel = ariaLabel;
+    mockEditorProps.onPasteFile = onPasteFile;
     return (
       <button data-test-subj="mock-message-editor-submit" type="button" onClick={onSubmit}>
         submit
@@ -90,6 +128,28 @@ jest.mock('./message_editor', () => ({
   },
   CommandBadgeSerializationError: class extends Error {},
 }));
+const mockHandlePasteFile = jest.fn();
+jest.mock('./use_image_upload', () => {
+  const actual = jest.requireActual('./use_image_upload');
+  return {
+    ...actual,
+    useImageUpload: (params: unknown) => ({
+      ...actual.useImageUpload(params),
+      handlePasteFile: mockHandlePasteFile,
+    }),
+  };
+});
+let mockFileDropParams: { onDropFiles: (files: File[]) => void; disabled?: boolean } | undefined;
+jest.mock('./file_drop/use_file_drop', () => {
+  const actual = jest.requireActual('./file_drop/use_file_drop');
+  return {
+    ...actual,
+    useFileDrop: (params: NonNullable<typeof mockFileDropParams>) => {
+      mockFileDropParams = params;
+      return actual.useFileDrop(params);
+    },
+  };
+});
 jest.mock('./input_actions/connector_selector', () => ({
   ConnectorSelector: () => <div data-test-subj="mockConnectorSelector" />,
 }));
@@ -99,21 +159,41 @@ jest.mock('./input_actions', () => ({
     showTriggerModeSelector,
     triggerMode,
     onTriggerModeChange,
+    onMentionClick,
+    onAttachFiles,
+    isAttachDisabled,
   }: {
     showTriggerModeSelector: boolean;
     triggerMode: string;
     onTriggerModeChange: (mode: string) => void;
-  }) =>
-    showTriggerModeSelector ? (
-      <select
-        data-test-subj="mock-trigger-mode-selector"
-        value={triggerMode}
-        onChange={(event) => onTriggerModeChange(event.target.value)}
-      >
-        <option value="always">Include agent</option>
-        <option value="never">Skip agent</option>
-      </select>
-    ) : null,
+    onMentionClick?: () => void;
+    onAttachFiles?: (files: File[]) => void;
+    isAttachDisabled?: boolean;
+  }) => (
+    <>
+      {onAttachFiles && (
+        <input
+          type="file"
+          data-test-subj="mock-attach-input"
+          disabled={isAttachDisabled}
+          onChange={(event) => onAttachFiles(Array.from(event.target.files ?? []))}
+        />
+      )}
+      {onMentionClick && (
+        <button type="button" data-test-subj="mock-mention-button" onClick={onMentionClick} />
+      )}
+      {showTriggerModeSelector && (
+        <select
+          data-test-subj="mock-trigger-mode-selector"
+          value={triggerMode}
+          onChange={(event) => onTriggerModeChange(event.target.value)}
+        >
+          <option value="always">Ask agent</option>
+          <option value="never">Skip agent</option>
+        </select>
+      )}
+    </>
+  ),
 }));
 jest.mock('./attachment_pill', () => ({
   AttachmentPill: ({
@@ -133,6 +213,10 @@ jest.mock('./attachment_pill', () => ({
 jest.mock('./attachment_group_pill', () => ({
   AttachmentGroupPill: () => null,
 }));
+const mockReportEvent = jest.fn();
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({ services: { analytics: { reportEvent: mockReportEvent } } }),
+}));
 jest.mock('../../../hooks/use_agent_builder_service', () => ({
   useAgentBuilderServices: jest.fn(),
 }));
@@ -142,9 +226,12 @@ jest.mock('../../../hooks/use_current_user', () => ({
     .mockReturnValue({ currentUser: { user: { username: 'test-user' } }, isLoading: false }),
 }));
 jest.mock('../../../hooks/use_input_draft', () => ({
-  useInputDraft: jest
-    .fn()
-    .mockReturnValue({ draft: null, saveDraft: jest.fn(), clearDraft: jest.fn() }),
+  useInputDraft: jest.fn().mockReturnValue({
+    draft: null,
+    saveDraft: jest.fn(),
+    clearDraft: jest.fn(),
+    keepUnsentFor: jest.fn(),
+  }),
 }));
 jest.mock('../../../context/active_space_context', () => ({
   useActiveSpaceId: jest.fn().mockReturnValue('default'),
@@ -178,6 +265,8 @@ const mockedUseConversationReadOnly = jest.mocked(useConversationReadOnly);
 const mockedUseConversationTitle = jest.mocked(useConversationTitle);
 const mockedUseHasActiveConversation = jest.mocked(useHasActiveConversation);
 const mockedUseIsSharedConversation = jest.mocked(useIsSharedConversation);
+const mockedUseIsThread = jest.mocked(useIsThread);
+const mockedUseExperimentalFeatures = jest.mocked(useExperimentalFeatures);
 const mockedUseIsAwaitingPrompt = jest.mocked(useIsAwaitingPrompt);
 const mockedUseConversationId = jest.mocked(useConversationId);
 const mockedUseConversationContext = jest.mocked(useConversationContext);
@@ -187,18 +276,22 @@ const mockedUseToasts = jest.mocked(useToasts);
 const mockedUseMessageEditor = jest.mocked(useMessageEditor);
 const mockedUseAgentBuilderServices = jest.mocked(useAgentBuilderServices);
 const mockedUseInputDraft = jest.mocked(useInputDraft);
+const mockedUseSlashCommands = jest.mocked(useSlashCommands);
 
 const submitMessage = jest.fn();
 const sendUserMessage = jest.fn();
 const addErrorToast = jest.fn();
+const mockKeepUnsentFor = jest.fn();
 const editorController = {
   focus: jest.fn(),
   getContent: jest.fn().mockReturnValue('hello agent'),
   setContent: jest.fn(),
   clear: jest.fn(),
   isEmpty: false,
-  getPlaceholderNames: jest.fn(() => []),
+  getPlaceholderNames: jest.fn((): string[] => []),
   removePlaceholderByName: jest.fn(),
+  insertText: jest.fn(),
+  insertImagePlaceholder: jest.fn(),
 };
 
 const renderInput = (ui: React.ReactElement) => render(ui, { wrapper: EuiProvider });
@@ -235,6 +328,8 @@ describe('ConversationInput', () => {
     mockedUseConversationTitle.mockReturnValue({ title: '', isLoading: false } as never);
     mockedUseHasActiveConversation.mockReturnValue(false);
     mockedUseIsSharedConversation.mockReturnValue(false);
+    mockedUseIsThread.mockReturnValue(false);
+    mockedUseExperimentalFeatures.mockReturnValue(false);
     mockedUseIsAwaitingPrompt.mockReturnValue(false);
     mockedUseConversationId.mockReturnValue(undefined);
     mockedUseConversationContext.mockReturnValue({
@@ -253,6 +348,9 @@ describe('ConversationInput', () => {
     } as never);
     mockedUseSubmitMessage.mockReturnValue({ submitMessage, isCreatingConversation: false });
     sendUserMessage.mockResolvedValue({ id: 'conv-1' });
+    mockSendSteer.mockResolvedValue(true);
+    mockIsUnansweredSteer.mockReturnValue(false);
+    mockSteerIfBusy.mockReturnValue(steerIfBusyHandler);
     mockedUseSendUserMessage.mockReturnValue({
       mutateAsync: sendUserMessage,
       isLoading: false,
@@ -266,6 +364,10 @@ describe('ConversationInput', () => {
       controller: editorController,
       overLimitCharacterCount: 0,
     } as never);
+    mockedUseSlashCommands.mockReturnValue({
+      runSlashCommand: jest.fn().mockReturnValue(false),
+      isRunningSlashCommand: false,
+    });
   });
 
   it('calls onSubmitOverride with editor content and skips submitMessage when override is provided', () => {
@@ -281,14 +383,92 @@ describe('ConversationInput', () => {
     expect(editorController.clear).toHaveBeenCalledTimes(1);
   });
 
+  it('uses "New thread, Message input" as the editor label for an untitled thread', () => {
+    mockedUseConversationId.mockReturnValue('thread-1');
+    mockedUseIsThread.mockReturnValue(true);
+    mockedUseConversationTitle.mockReturnValue({ title: '', isLoading: false });
+
+    renderInput(<ConversationInput />);
+
+    expect(mockEditorProps.ariaLabel).toBe('New thread, Message input');
+  });
+
+  it('uses "New conversation, Message input" as the editor label for a saved conversation without a title', () => {
+    mockedUseConversationId.mockReturnValue('conv-1');
+    mockedUseIsThread.mockReturnValue(false);
+    mockedUseConversationTitle.mockReturnValue({ title: '', isLoading: false });
+
+    renderInput(<ConversationInput />);
+
+    expect(mockEditorProps.ariaLabel).toBe('New conversation, Message input');
+  });
+
   it('routes to submitMessage when no override is provided', () => {
     renderInput(<ConversationInput />);
 
     fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
 
     expect(submitMessage).toHaveBeenCalledTimes(1);
-    expect(submitMessage).toHaveBeenCalledWith('hello agent');
+    expect(submitMessage).toHaveBeenCalledWith('hello agent', { onRejected: steerIfBusyHandler });
     expect(editorController.clear).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a send refused as busy steer the run that took the conversation', () => {
+    renderInput(<ConversationInput />);
+
+    fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+    expect(mockSteerIfBusy).toHaveBeenCalledWith('hello agent', {
+      onUnsent: expect.any(Function),
+      steerable: true,
+    });
+    const { onUnsent } = mockSteerIfBusy.mock.calls[0][1];
+    onUnsent('hello agent');
+    expect(editorController.setContent).toHaveBeenCalledWith('hello agent');
+  });
+
+  it('does not steer a busy run with a send that carries attachments', () => {
+    mockedUseConversationContext.mockReturnValue({
+      attachments: [{ id: 'a1', type: 'text', data: {} }],
+      upsertAttachments: jest.fn(),
+      removeAttachment: jest.fn(),
+      resetAttachments: jest.fn(),
+      isEmbeddedContext: false,
+      conversationActions: {} as never,
+    } as never);
+    renderInput(<ConversationInput />);
+
+    fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+    expect(mockSteerIfBusy).toHaveBeenCalledWith('hello agent', {
+      onUnsent: expect.any(Function),
+      steerable: false,
+    });
+  });
+
+  it('does not steer a busy run with a send that carries a pasted image', () => {
+    editorController.getPlaceholderNames.mockReturnValueOnce(['shot.png']);
+    renderInput(<ConversationInput />);
+
+    fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+    expect(mockSteerIfBusy).toHaveBeenCalledWith('hello agent', {
+      onUnsent: expect.any(Function),
+      steerable: false,
+    });
+  });
+
+  it('retries an unanswered steer through the steer path once the run has ended', async () => {
+    mockedUseConversationId.mockReturnValue('conv-1');
+    mockIsUnansweredSteer.mockImplementation((message: string) => message === 'hello agent');
+    renderInput(<ConversationInput />);
+
+    fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+    expect(mockIsUnansweredSteer).toHaveBeenCalledWith('hello agent');
+    expect(mockSendSteer).toHaveBeenCalledWith('hello agent', { onUnsent: expect.any(Function) });
+    expect(submitMessage).not.toHaveBeenCalled();
+    await waitFor(() => expect(editorController.clear).toHaveBeenCalledTimes(1));
   });
 
   it('holds the submit until it knows whether the agent picks its own model', () => {
@@ -425,7 +605,7 @@ describe('ConversationInput', () => {
       selectTalkToUsers();
 
       expect(header).toHaveAttribute('aria-hidden', 'false');
-      expect(header).toHaveTextContent('Leaving a post to the team');
+      expect(header).toHaveTextContent("Agent won't respond to this message.");
     });
 
     it('falls back to running the agent once the conversation is no longer shared', () => {
@@ -442,7 +622,7 @@ describe('ConversationInput', () => {
 
       fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
 
-      expect(submitMessage).toHaveBeenCalledWith('hello agent');
+      expect(submitMessage).toHaveBeenCalledWith('hello agent', expect.anything());
       expect(sendUserMessage).not.toHaveBeenCalled();
     });
 
@@ -499,8 +679,431 @@ describe('ConversationInput', () => {
 
       fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
 
-      expect(submitMessage).toHaveBeenCalledWith('hello agent');
+      expect(submitMessage).toHaveBeenCalledWith('hello agent', expect.anything());
       expect(sendUserMessage).not.toHaveBeenCalled();
+    });
+
+    describe('while the agent runs', () => {
+      beforeEach(() => {
+        mockedUseConversationStream.mockReturnValue({
+          pendingMessage: undefined,
+          isResuming: false,
+          isResponseLoading: true,
+          canCancel: true,
+        } as never);
+      });
+
+      it('posts to the team instead of steering the running agent when skipping the agent', async () => {
+        renderInput(<ConversationInput />);
+
+        selectTalkToUsers();
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+        expect(sendUserMessage).toHaveBeenCalledWith('hello agent');
+        expect(mockSendSteer).not.toHaveBeenCalled();
+        expect(submitMessage).not.toHaveBeenCalled();
+        await waitFor(() => expect(editorController.clear).toHaveBeenCalledTimes(1));
+      });
+
+      it('steers the running agent when asking the agent', async () => {
+        renderInput(<ConversationInput />);
+
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+        expect(mockSendSteer).toHaveBeenCalledWith('hello agent', {
+          onUnsent: expect.any(Function),
+        });
+        expect(sendUserMessage).not.toHaveBeenCalled();
+        expect(submitMessage).not.toHaveBeenCalled();
+        await waitFor(() => expect(editorController.clear).toHaveBeenCalledTimes(1));
+      });
+
+      it('steers while the attachments of the active turn are still staged in the composer', async () => {
+        mockedUseConversationContext.mockReturnValue({
+          attachments: [{ id: 'a1', type: 'text', data: {} }],
+          upsertAttachments: jest.fn(),
+          removeAttachment: jest.fn(),
+          resetAttachments: jest.fn(),
+          isEmbeddedContext: false,
+          conversationActions: {} as never,
+        } as never);
+        renderInput(<ConversationInput />);
+
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+        expect(mockSendSteer).toHaveBeenCalledWith('hello agent', {
+          onUnsent: expect.any(Function),
+        });
+        expect(addErrorToast).not.toHaveBeenCalled();
+        await waitFor(() => expect(editorController.clear).toHaveBeenCalledTimes(1));
+      });
+
+      it('refuses an image paste instead of uploading it', () => {
+        renderInput(<ConversationInput />);
+
+        const pasted = mockEditorProps.onPasteFile?.(
+          new File([''], 'shot.png', { type: 'image/png' })
+        );
+
+        expect(pasted).toBeUndefined();
+        expect(addErrorToast).toHaveBeenCalledTimes(1);
+        expect(mockHandlePasteFile).not.toHaveBeenCalled();
+      });
+
+      it('refuses an image paste before the run can be steered', () => {
+        mockedUseConversationStream.mockReturnValue({
+          pendingMessage: undefined,
+          isResuming: false,
+          isResponseLoading: true,
+          canCancel: false,
+        } as never);
+        renderInput(<ConversationInput />);
+
+        const pasted = mockEditorProps.onPasteFile?.(
+          new File([''], 'shot.png', { type: 'image/png' })
+        );
+
+        expect(pasted).toBeUndefined();
+        expect(addErrorToast).toHaveBeenCalledTimes(1);
+        expect(mockHandlePasteFile).not.toHaveBeenCalled();
+      });
+
+      it('keeps the draft and refuses the steer when it holds a pasted image', () => {
+        editorController.getPlaceholderNames.mockReturnValueOnce(['shot.png']);
+        renderInput(<ConversationInput />);
+
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+        expect(mockSendSteer).not.toHaveBeenCalled();
+        expect(editorController.clear).not.toHaveBeenCalled();
+        expect(addErrorToast).toHaveBeenCalledTimes(1);
+      });
+
+      it('still uploads a pasted image when skipping the agent', () => {
+        mockHandlePasteFile.mockReturnValue('shot.png');
+        renderInput(<ConversationInput />);
+        selectTalkToUsers();
+
+        const file = new File([''], 'shot.png', { type: 'image/png' });
+        const pasted = mockEditorProps.onPasteFile?.(file);
+
+        expect(pasted).toBe('shot.png');
+        expect(mockHandlePasteFile).toHaveBeenCalledWith(file);
+        expect(addErrorToast).not.toHaveBeenCalled();
+      });
+
+      it('puts the text back when the steer fails after the submit', () => {
+        renderInput(<ConversationInput />);
+
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+        const { onUnsent } = mockSendSteer.mock.calls[0][1];
+        onUnsent('hello agent');
+
+        expect(editorController.setContent).toHaveBeenCalledWith('hello agent');
+      });
+
+      it('keeps the text for the conversation it was sent to when the composer has moved on', () => {
+        mockedUseConversationId.mockReturnValue('conv-1');
+        mockedUseInputDraft.mockReturnValue({
+          draft: null,
+          saveDraft: jest.fn(),
+          clearDraft: jest.fn(),
+          keepUnsentFor: mockKeepUnsentFor,
+        });
+        const { rerender } = renderInput(<ConversationInput />);
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+        const { onUnsent } = mockSendSteer.mock.calls[0][1];
+
+        mockedUseConversationId.mockReturnValue('conv-2');
+        rerenderInput(rerender);
+        onUnsent('hello agent');
+
+        expect(mockKeepUnsentFor).toHaveBeenCalledWith(
+          { agentId: 'elastic-ai-agent', conversationId: 'conv-1' },
+          'hello agent'
+        );
+        expect(editorController.setContent).not.toHaveBeenCalled();
+      });
+
+      it('keeps the text for its conversation when the composer is gone', () => {
+        mockedUseConversationId.mockReturnValue('conv-1');
+        mockedUseInputDraft.mockReturnValue({
+          draft: null,
+          saveDraft: jest.fn(),
+          clearDraft: jest.fn(),
+          keepUnsentFor: mockKeepUnsentFor,
+        });
+        const { unmount } = renderInput(<ConversationInput />);
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+        const { onUnsent } = mockSendSteer.mock.calls[0][1];
+
+        unmount();
+        onUnsent('hello agent');
+
+        expect(mockKeepUnsentFor).toHaveBeenCalledWith(
+          { agentId: 'elastic-ai-agent', conversationId: 'conv-1' },
+          'hello agent'
+        );
+      });
+
+      it('puts the text back into an empty composer when the steer is refused', async () => {
+        mockSendSteer.mockResolvedValue(false);
+        renderInput(<ConversationInput />);
+
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+        await waitFor(() =>
+          expect(editorController.setContent).toHaveBeenCalledWith('hello agent')
+        );
+      });
+
+      describe('with text typed while the steer is pending', () => {
+        const typeMeanwhile = (content: string) => {
+          editorController.getContent.mockReturnValue(content);
+          const lastOptions =
+            mockedUseMessageEditor.mock.calls[mockedUseMessageEditor.mock.calls.length - 1][0];
+          act(() => lastOptions?.onContentChange?.());
+        };
+
+        it('clears the composer at the submit and keeps the newer text on success', async () => {
+          let settle: (sent: boolean) => void = () => {};
+          mockSendSteer.mockReturnValue(new Promise<boolean>((resolve) => (settle = resolve)));
+          renderInput(<ConversationInput />);
+
+          fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+          expect(editorController.clear).toHaveBeenCalledTimes(1);
+          typeMeanwhile('a second thought');
+
+          await act(async () => settle(true));
+
+          expect(editorController.clear).toHaveBeenCalledTimes(1);
+          expect(editorController.setContent).not.toHaveBeenCalled();
+        });
+
+        it('keeps the newer text when the steer fails', async () => {
+          let settle: (sent: boolean) => void = () => {};
+          mockSendSteer.mockReturnValue(new Promise<boolean>((resolve) => (settle = resolve)));
+          renderInput(<ConversationInput />);
+
+          fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+          typeMeanwhile('a second thought');
+
+          await act(async () => settle(false));
+
+          expect(editorController.setContent).not.toHaveBeenCalled();
+          expect(editorController.clear).toHaveBeenCalledTimes(1);
+        });
+      });
+    });
+  });
+
+  describe('mentions', () => {
+    it('shows the mention button only in a shared chat with the experimental flag on', () => {
+      const { rerender } = renderInput(<ConversationInput />);
+      expect(screen.queryByTestId('mock-mention-button')).not.toBeInTheDocument();
+
+      mockedUseIsSharedConversation.mockReturnValue(true);
+      rerenderInput(rerender);
+      expect(screen.queryByTestId('mock-mention-button')).not.toBeInTheDocument();
+
+      mockedUseExperimentalFeatures.mockReturnValue(true);
+      rerenderInput(rerender);
+      expect(screen.getByTestId('mock-mention-button')).toBeInTheDocument();
+
+      mockedUseIsSharedConversation.mockReturnValue(false);
+      rerenderInput(rerender);
+      expect(screen.queryByTestId('mock-mention-button')).not.toBeInTheDocument();
+    });
+
+    it('types an @ in the editor when the mention button is clicked', () => {
+      mockedUseExperimentalFeatures.mockReturnValue(true);
+      mockedUseIsSharedConversation.mockReturnValue(true);
+      renderInput(<ConversationInput />);
+
+      fireEvent.click(screen.getByTestId('mock-mention-button'));
+
+      expect(editorController.insertText).toHaveBeenCalledWith('@');
+    });
+
+    describe('switching the trigger mode with a mention at the start', () => {
+      const julian = '[@Julian Rosado](mention://u_julian_0?kind=user)';
+      const agent = '[@Elastic AI Agent](mention://elastic-ai-agent?kind=agent)';
+
+      const modeValue = () => screen.getByTestId('mock-trigger-mode-selector');
+      const type = (content: string) => {
+        editorController.getContent.mockReturnValue(content);
+        const lastOptions =
+          mockedUseMessageEditor.mock.calls[mockedUseMessageEditor.mock.calls.length - 1][0];
+        act(() => lastOptions?.onContentChange?.());
+      };
+
+      beforeEach(() => {
+        mockedUseInputDraft.mockReturnValue({
+          draft: null,
+          saveDraft: jest.fn(),
+          clearDraft: jest.fn(),
+          keepUnsentFor: mockKeepUnsentFor,
+        });
+        mockedUseConversationId.mockReturnValue('conv-1');
+        mockedUseExperimentalFeatures.mockReturnValue(true);
+        mockedUseIsSharedConversation.mockReturnValue(true);
+      });
+
+      it('posts to the team when the message starts with a user', () => {
+        renderInput(<ConversationInput />);
+
+        type(`${julian} look`);
+
+        expect(modeValue()).toHaveValue('never');
+        expect(screen.getByTestId('agentBuilderConversationInputPostToTeamHeader')).toHaveAttribute(
+          'aria-hidden',
+          'false'
+        );
+      });
+
+      it('lets a mention switch the mode again after a steered send', async () => {
+        mockedUseConversationStream.mockReturnValue({
+          pendingMessage: undefined,
+          isResuming: false,
+          isResponseLoading: true,
+          canCancel: true,
+        } as never);
+        renderInput(<ConversationInput />);
+        fireEvent.change(modeValue(), { target: { value: 'always' } });
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+        expect(mockSendSteer).toHaveBeenCalledTimes(1);
+
+        type(`${julian} look`);
+
+        expect(modeValue()).toHaveValue('never');
+      });
+
+      it('asks the agent when the message starts with the agent, also after skipping the agent', async () => {
+        renderInput(<ConversationInput />);
+        fireEvent.change(modeValue(), { target: { value: 'never' } });
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+        await waitFor(() => expect(editorController.clear).toHaveBeenCalled());
+        expect(modeValue()).toHaveValue('never');
+
+        type(`${agent} summarize`);
+
+        expect(modeValue()).toHaveValue('always');
+      });
+
+      it('ignores spaces and new lines before the mention', () => {
+        renderInput(<ConversationInput />);
+
+        type(`  \n${julian} look`);
+
+        expect(modeValue()).toHaveValue('never');
+      });
+
+      it.each([
+        ['text before it', `hey ${julian} look`],
+        ['an image before it', `[photo.png](image://photo.png) ${julian}`],
+        ['typed @name text', '@julian look'],
+      ])('does not switch with %s', (_name, content) => {
+        renderInput(<ConversationInput />);
+
+        type(content);
+
+        expect(modeValue()).toHaveValue('always');
+      });
+
+      it('goes back to the earlier mode once the message stops starting with a mention', () => {
+        renderInput(<ConversationInput />);
+
+        type(`${julian}, talk to ${agent} please`);
+        expect(modeValue()).toHaveValue('never');
+
+        type(`, talk to ${agent} please`);
+        expect(modeValue()).toHaveValue('always');
+      });
+
+      it('stops switching once the user flips the toggle by hand, until the message is sent', async () => {
+        renderInput(<ConversationInput />);
+
+        fireEvent.change(modeValue(), { target: { value: 'always' } });
+        type(`${julian} look`);
+        expect(modeValue()).toHaveValue('always');
+
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+        type(`${julian} look again`);
+        expect(modeValue()).toHaveValue('never');
+      });
+
+      it('locks the toggle when it is flipped in an empty input', () => {
+        renderInput(<ConversationInput />);
+
+        fireEvent.change(modeValue(), { target: { value: 'never' } });
+        type(`${agent} summarize`);
+
+        expect(modeValue()).toHaveValue('never');
+      });
+
+      it('keeps the mode after the message is sent', async () => {
+        renderInput(<ConversationInput />);
+
+        type(`${julian} look`);
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+        expect(sendUserMessage).toHaveBeenCalledWith(`${julian} look`);
+        await waitFor(() => expect(editorController.clear).toHaveBeenCalled());
+        expect(modeValue()).toHaveValue('never');
+      });
+
+      it('keeps the mention switch when the send fails', async () => {
+        sendUserMessage.mockRejectedValue(new Error('boom'));
+        renderInput(<ConversationInput />);
+
+        type(`${julian} look`);
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+        await waitFor(() => expect(addErrorToast).toHaveBeenCalled());
+        expect(modeValue()).toHaveValue('never');
+      });
+
+      it('checks a restored draft once, after it loads', () => {
+        mockedUseInputDraft.mockReturnValue({
+          draft: `${julian} look`,
+          saveDraft: jest.fn(),
+          clearDraft: jest.fn(),
+          keepUnsentFor: mockKeepUnsentFor,
+        });
+
+        renderInput(<ConversationInput />);
+
+        expect(editorController.setContent).toHaveBeenCalledWith(`${julian} look`);
+        expect(modeValue()).toHaveValue('never');
+      });
+
+      it('does not carry the switch over to another conversation', () => {
+        const { rerender } = renderInput(<ConversationInput />);
+        type(`${julian} look`);
+
+        mockedUseConversationId.mockReturnValue('conv-2');
+        rerenderInput(rerender);
+
+        expect(modeValue()).toHaveValue('always');
+      });
+
+      it('does not switch with the experimental flag off', () => {
+        mockedUseExperimentalFeatures.mockReturnValue(false);
+        renderInput(<ConversationInput />);
+
+        type(`${julian} look`);
+
+        expect(modeValue()).toHaveValue('always');
+      });
+
+      it('still lets the user flip the toggle by hand with the experimental flag off', () => {
+        mockedUseExperimentalFeatures.mockReturnValue(false);
+        renderInput(<ConversationInput />);
+
+        fireEvent.change(modeValue(), { target: { value: 'never' } });
+
+        expect(modeValue()).toHaveValue('never');
+      });
     });
   });
 
@@ -539,6 +1142,20 @@ describe('ConversationInput', () => {
       expect(editorController.focus).not.toHaveBeenCalled();
       jest.useRealTimers();
     });
+
+    it('does not steal focus from an editable control the user is already in', () => {
+      jest.useFakeTimers();
+      const titleInput = document.createElement('input');
+      document.body.appendChild(titleInput);
+      titleInput.focus();
+      renderInput(<ConversationInput />);
+
+      jest.advanceTimersByTime(200);
+      expect(editorController.focus).not.toHaveBeenCalled();
+
+      titleInput.remove();
+      jest.useRealTimers();
+    });
   });
 
   describe('sending a message without the agent', () => {
@@ -555,6 +1172,127 @@ describe('ConversationInput', () => {
         'aria-disabled',
         'true'
       );
+    });
+  });
+
+  describe('dropping images', () => {
+    const image = (name: string) => new File([''], name, { type: 'image/png' });
+
+    afterEach(() => {
+      mockHandlePasteFile.mockReset();
+    });
+
+    it('uploads each dropped image and puts a placeholder for it in the editor', () => {
+      mockHandlePasteFile.mockImplementation((file: File) => file.name);
+      renderInput(<ConversationInput />);
+
+      act(() => {
+        mockFileDropParams?.onDropFiles([image('a.png'), image('b.png')]);
+      });
+
+      expect(editorController.insertImagePlaceholder.mock.calls).toEqual([['a.png'], ['b.png']]);
+    });
+
+    it('tells the user when a dropped file is not an image', () => {
+      renderInput(<ConversationInput />);
+
+      act(() => {
+        mockFileDropParams?.onDropFiles([
+          new File([''], 'report.pdf', { type: 'application/pdf' }),
+        ]);
+      });
+
+      expect(mockHandlePasteFile).not.toHaveBeenCalled();
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+      expect(mockReportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
+        reason: 'invalid_type',
+        mime_type: 'application/pdf',
+      });
+    });
+
+    it('refuses dropped images while the agent responds', () => {
+      mockedUseConversationStream.mockReturnValue({
+        pendingMessage: undefined,
+        isResuming: false,
+        isResponseLoading: true,
+        canCancel: false,
+      } as never);
+      renderInput(<ConversationInput />);
+
+      act(() => {
+        mockFileDropParams?.onDropFiles([image('a.png')]);
+      });
+
+      expect(mockHandlePasteFile).not.toHaveBeenCalled();
+      expect(editorController.insertImagePlaceholder).not.toHaveBeenCalled();
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not take drops while the input is disabled', () => {
+      mockedUseIsAwaitingPrompt.mockReturnValue(true);
+      renderInput(<ConversationInput />);
+
+      expect(mockFileDropParams?.disabled).toBe(true);
+    });
+  });
+
+  describe('attach button', () => {
+    beforeEach(() => {
+      mockedUseConversationContext.mockReturnValue({
+        attachments: [],
+        upsertAttachments: jest.fn(),
+        removeAttachment: jest.fn(),
+        resetAttachments: jest.fn(),
+        isEmbeddedContext: false,
+        conversationActions: {} as never,
+      } as never);
+    });
+
+    afterEach(() => {
+      mockHandlePasteFile.mockReset();
+    });
+
+    it('uploads the picked images and puts a placeholder for each in the editor', () => {
+      mockHandlePasteFile.mockImplementation((file: File) => file.name);
+      renderInput(<ConversationInput />);
+
+      fireEvent.change(screen.getByTestId('mock-attach-input'), {
+        target: { files: [new File([''], 'a.png', { type: 'image/png' })] },
+      });
+
+      expect(mockHandlePasteFile).toHaveBeenCalledTimes(1);
+      expect(editorController.insertImagePlaceholder).toHaveBeenCalledWith('a.png');
+    });
+
+    it('refuses picked images while the agent responds', () => {
+      mockedUseConversationStream.mockReturnValue({
+        pendingMessage: undefined,
+        isResuming: false,
+        isResponseLoading: true,
+        canCancel: false,
+      } as never);
+      renderInput(<ConversationInput />);
+
+      fireEvent.change(screen.getByTestId('mock-attach-input'), {
+        target: { files: [new File([''], 'a.png', { type: 'image/png' })] },
+      });
+
+      expect(mockHandlePasteFile).not.toHaveBeenCalled();
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not offered when attachments cannot be added', () => {
+      mockedUseConversationContext.mockReturnValue({
+        attachments: [],
+        upsertAttachments: undefined,
+        removeAttachment: jest.fn(),
+        resetAttachments: jest.fn(),
+        isEmbeddedContext: false,
+        conversationActions: {} as never,
+      } as never);
+      renderInput(<ConversationInput />);
+
+      expect(screen.queryByTestId('mock-attach-input')).not.toBeInTheDocument();
     });
   });
 
@@ -585,6 +1323,7 @@ describe('ConversationInput', () => {
         draft: 'saved draft text',
         saveDraft: jest.fn(),
         clearDraft: jest.fn(),
+        keepUnsentFor: mockKeepUnsentFor,
       });
 
       renderInput(<ConversationInput />);
@@ -597,6 +1336,7 @@ describe('ConversationInput', () => {
         draft: 'stale draft',
         saveDraft: jest.fn(),
         clearDraft: jest.fn(),
+        keepUnsentFor: mockKeepUnsentFor,
       });
       mockedUseConversationContext.mockReturnValue({
         attachments: [],
@@ -616,7 +1356,12 @@ describe('ConversationInput', () => {
 
     it('clears the draft on submit via the default path', () => {
       const clearDraft = jest.fn();
-      mockedUseInputDraft.mockReturnValue({ draft: null, saveDraft: jest.fn(), clearDraft });
+      mockedUseInputDraft.mockReturnValue({
+        draft: null,
+        saveDraft: jest.fn(),
+        clearDraft,
+        keepUnsentFor: jest.fn(),
+      });
 
       renderInput(<ConversationInput />);
       fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
@@ -628,7 +1373,12 @@ describe('ConversationInput', () => {
       const clearDraft = jest.fn();
       mockedUseConversationId.mockReturnValue('conv-1');
       mockedUseIsSharedConversation.mockReturnValue(true);
-      mockedUseInputDraft.mockReturnValue({ draft: null, saveDraft: jest.fn(), clearDraft });
+      mockedUseInputDraft.mockReturnValue({
+        draft: null,
+        saveDraft: jest.fn(),
+        clearDraft,
+        keepUnsentFor: jest.fn(),
+      });
 
       renderInput(<ConversationInput />);
       fireEvent.change(screen.getByTestId('mock-trigger-mode-selector'), {
@@ -644,6 +1394,7 @@ describe('ConversationInput', () => {
         draft: null,
         saveDraft: jest.fn(),
         clearDraft: jest.fn(),
+        keepUnsentFor: mockKeepUnsentFor,
       });
 
       const { rerender } = renderInput(<ConversationInput />);
@@ -655,9 +1406,129 @@ describe('ConversationInput', () => {
       expect(editorController.clear).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('slash commands', () => {
+    const runSlashCommand = jest.fn();
+    const clearDraft = jest.fn();
+    const saveDraft = jest.fn();
+
+    beforeEach(() => {
+      mockedUseConversationId.mockReturnValue('conv-1');
+      runSlashCommand.mockReturnValue(true);
+      mockedUseSlashCommands.mockReturnValue({
+        runSlashCommand,
+        isRunningSlashCommand: false,
+      });
+      mockedUseInputDraft.mockReturnValue({
+        draft: null,
+        saveDraft,
+        clearDraft,
+        keepUnsentFor: mockKeepUnsentFor,
+      });
+    });
+
+    it('delegates to runSlashCommand instead of sending a message', () => {
+      editorController.getContent.mockReturnValue('/thread dig into this');
+      renderInput(<ConversationInput />);
+
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      expect(runSlashCommand).toHaveBeenCalledWith('/thread dig into this', {
+        onBeforeRun: expect.any(Function),
+        onRestore: expect.any(Function),
+      });
+      expect(submitMessage).not.toHaveBeenCalled();
+      expect(mockSendSteer).not.toHaveBeenCalled();
+    });
+
+    it('runs the command instead of steering a running agent', () => {
+      mockedUseConversationStream.mockReturnValue({
+        isResponseLoading: true,
+        canCancel: true,
+      } as never);
+      editorController.getContent.mockReturnValue('/thread dig into this');
+      renderInput(<ConversationInput />);
+
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      expect(runSlashCommand).toHaveBeenCalledTimes(1);
+      expect(mockSendSteer).not.toHaveBeenCalled();
+    });
+
+    it('runs the command instead of posting to the team in trigger mode Never', () => {
+      mockedUseIsSharedConversation.mockReturnValue(true);
+      editorController.getContent.mockReturnValue('/thread dig into this');
+      renderInput(<ConversationInput />);
+      fireEvent.change(screen.getByTestId('mock-trigger-mode-selector'), {
+        target: { value: 'never' },
+      });
+
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      expect(runSlashCommand).toHaveBeenCalledTimes(1);
+      expect(sendUserMessage).not.toHaveBeenCalled();
+    });
+
+    it('clears the editor and draft in onBeforeRun and restores and persists them in onRestore', () => {
+      editorController.getContent.mockReturnValue('/thread dig into this');
+      renderInput(<ConversationInput />);
+
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      const { onBeforeRun, onRestore } = runSlashCommand.mock.calls[0][1];
+      onBeforeRun();
+      expect(editorController.clear).toHaveBeenCalledTimes(1);
+      expect(clearDraft).toHaveBeenCalledTimes(1);
+
+      onRestore('/thread dig into this');
+      expect(editorController.setContent).toHaveBeenCalledWith('/thread dig into this');
+      expect(saveDraft).toHaveBeenCalledWith('/thread dig into this');
+    });
+
+    it('holds further submits and disables the input while a slash command is running', () => {
+      mockedUseSlashCommands.mockReturnValue({
+        runSlashCommand,
+        isRunningSlashCommand: true,
+      });
+      editorController.getContent.mockReturnValue('/thread dig into this');
+      renderInput(<ConversationInput />);
+
+      expect(screen.getByTestId('agentBuilderConversationInputForm')).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+      expect(runSlashCommand).not.toHaveBeenCalled();
+      expect(submitMessage).not.toHaveBeenCalled();
+    });
+
+    it('sends the text as a message when runSlashCommand does not match', () => {
+      runSlashCommand.mockReturnValue(false);
+      editorController.getContent.mockReturnValue('/threads are great');
+      renderInput(<ConversationInput />);
+
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      expect(runSlashCommand).toHaveBeenCalledTimes(1);
+      expect(submitMessage).toHaveBeenCalledWith('/threads are great', expect.anything());
+    });
+  });
 });
 
 describe('InputActions', () => {
+  const renderActions = (props: Partial<React.ComponentProps<typeof InputActions>> = {}) =>
+    renderInput(
+      <InputActions
+        onSubmit={jest.fn()}
+        isSubmitDisabled={false}
+        isSubmitting={false}
+        showTriggerModeSelector
+        triggerMode={ChatTriggerMode.Always}
+        onTriggerModeChange={jest.fn()}
+        {...props}
+      />
+    );
+
   beforeEach(() => {
     mockedUseConversationStream.mockReturnValue({
       canCancel: false,
@@ -698,5 +1569,96 @@ describe('InputActions', () => {
     );
 
     expect(screen.queryByTestId('mockConnectorSelector')).not.toBeInTheDocument();
+  });
+
+  describe('attach button', () => {
+    it('is shown when files can be attached', () => {
+      renderActions({ onAttachFiles: jest.fn(), attachAccept: 'image/png' });
+
+      expect(screen.getByTestId('agentBuilderConversationInputAttachButton')).toBeInTheDocument();
+    });
+
+    it('is not shown without a handler', () => {
+      renderActions();
+
+      expect(
+        screen.queryByTestId('agentBuilderConversationInputAttachButton')
+      ).not.toBeInTheDocument();
+    });
+
+    it('is disabled when asked to be', () => {
+      renderActions({ onAttachFiles: jest.fn(), isAttachDisabled: true });
+
+      expect(screen.getByTestId('agentBuilderConversationInputAttachButton')).toBeDisabled();
+    });
+
+    it('sits before the mention button', () => {
+      renderActions({ onAttachFiles: jest.fn(), onMentionClick: jest.fn() });
+
+      const attach = screen.getByTestId('agentBuilderConversationInputAttachButton');
+      const mention = screen.getByTestId('agentBuilderConversationInputMentionButton');
+
+      expect(attach.compareDocumentPosition(mention)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+  });
+
+  describe('mention button', () => {
+    it('is hidden without onMentionClick', () => {
+      renderActions();
+
+      expect(
+        screen.queryByTestId('agentBuilderConversationInputMentionButton')
+      ).not.toBeInTheDocument();
+    });
+
+    it.each([ChatTriggerMode.Always, ChatTriggerMode.Never])(
+      'is shown with onMentionClick, and calls it on click (%s)',
+      (triggerMode) => {
+        const onMentionClick = jest.fn();
+        renderActions({ onMentionClick, triggerMode });
+
+        fireEvent.click(screen.getByTestId('agentBuilderConversationInputMentionButton'));
+
+        expect(onMentionClick).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    it('is disabled and does not call onMentionClick while isMentionDisabled', () => {
+      const onMentionClick = jest.fn();
+      renderActions({ onMentionClick, isMentionDisabled: true });
+
+      const button = screen.getByTestId('agentBuilderConversationInputMentionButton');
+      fireEvent.click(button);
+
+      expect(button).toBeDisabled();
+      expect(onMentionClick).not.toHaveBeenCalled();
+    });
+
+    it('is named for screen readers', () => {
+      renderActions({ onMentionClick: jest.fn() });
+
+      expect(screen.getByTestId('agentBuilderConversationInputMentionButton')).toHaveAccessibleName(
+        'Mention a user or the agent'
+      );
+    });
+
+    it('does not take the focus from the editor on mouse down', () => {
+      renderActions({ onMentionClick: jest.fn() });
+
+      const wasNotPrevented = fireEvent.mouseDown(
+        screen.getByTestId('agentBuilderConversationInputMentionButton')
+      );
+
+      expect(wasNotPrevented).toBe(false);
+    });
+
+    it('sits before the connector selector', () => {
+      renderActions({ onMentionClick: jest.fn() });
+
+      const button = screen.getByTestId('agentBuilderConversationInputMentionButton');
+      const connector = screen.getByTestId('mockConnectorSelector');
+
+      expect(button.compareDocumentPosition(connector)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
   });
 });

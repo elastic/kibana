@@ -25,7 +25,7 @@ import {
 } from '../../../common/services';
 import { NewAgentActionSchema } from '../models';
 
-import { validateKuery } from '../../routes/utils/filter_utils';
+import { validateAgentField, validateKuery } from '../../routes/utils/filter_utils';
 import { ListResponseSchema } from '../../routes/schema/utils';
 
 const validateAgentsKueryField = (value: string) => {
@@ -34,6 +34,8 @@ const validateAgentsKueryField = (value: string) => {
     return validationObj?.error;
   }
 };
+
+const AGENT_FIELD_MAX_LENGTH = 256;
 
 export const AGENT_ID_MAX_LENGTH = 512;
 // The Fleet UI "select all" bulk selection excludes every managed and agentless agent by ID
@@ -110,6 +112,10 @@ export const GetAgentsRequestSchema = {
         defaultValue: false,
         meta: { description: 'When true, include CPU and memory metrics in the response' },
       }),
+      withPendingRestart: schema.boolean({
+        defaultValue: false,
+        meta: { description: 'When true, include the pending restart action of each agent' },
+      }),
       showUpgradeable: schema.boolean({
         defaultValue: false,
         meta: { description: 'When true, only return agents that are upgradeable' },
@@ -122,6 +128,7 @@ export const GetAgentsRequestSchema = {
         schema.querySortField.warn({
           label: 'fleet.agents.sortField',
           meta: { description: 'Field to sort results by' },
+          validate: validateAgentField,
         })
       ),
       sortOrder: schema.maybe(
@@ -322,6 +329,13 @@ export const AgentResponseSchema = schema.object({
       memory_size_byte_avg: schema.maybe(schema.number()),
     })
   ),
+  pending_restart: schema.maybe(
+    schema.object({
+      action_id: schema.string(),
+      created_at: schema.string(),
+      expiration: schema.maybe(schema.string()),
+    })
+  ),
   type: schema.oneOf([
     schema.literal('PERMANENT'),
     schema.literal('EPHEMERAL'),
@@ -332,6 +346,7 @@ export const AgentResponseSchema = schema.object({
   enrolled_at: schema.string(),
   unenrolled_at: schema.maybe(schema.string()),
   unenrollment_started_at: schema.maybe(schema.string()),
+  unenrolled_reason: schema.maybe(schema.string()),
   audit_unenrolled_reason: schema.maybe(schema.string()),
   upgraded_at: schema.maybe(schema.oneOf([schema.literal(null), schema.string()])),
   upgrade_started_at: schema.maybe(schema.oneOf([schema.literal(null), schema.string()])),
@@ -475,6 +490,10 @@ export const GetOneAgentRequestSchema = {
     withMetrics: schema.boolean({
       defaultValue: false,
       meta: { description: 'When true, include CPU and memory metrics in the response' },
+    }),
+    withPendingRestart: schema.boolean({
+      defaultValue: false,
+      meta: { description: 'When true, include the pending restart action of the agent' },
     }),
   }),
 };
@@ -1237,6 +1256,17 @@ export const PostAgentRestartRequestSchema = {
       meta: { description: 'The agent ID to restart' },
     }),
   }),
+  body: schema.nullable(
+    schema.object({
+      force: schema.maybe(
+        schema.boolean({
+          meta: {
+            description: 'Restart the agent even if it already has a pending restart action.',
+          },
+        })
+      ),
+    })
+  ),
 };
 
 export const PostAgentRestartResponseSchema = ActionIdOrMessageSchema;
@@ -1246,6 +1276,13 @@ export const PostBulkAgentRestartRequestSchema = {
     agents: bulkAgentsSchema(),
     batchSize: schema.maybe(schema.number({ min: 1 })),
     includeInactive: schema.boolean({ defaultValue: false }),
+    force: schema.maybe(
+      schema.boolean({
+        meta: {
+          description: 'Restart agents even if they already have a pending restart action.',
+        },
+      })
+    ),
   }),
 };
 
@@ -1308,11 +1345,14 @@ export const PostGenerateAgentsReportRequestSchema = {
         },
       }),
     ]),
-    fields: schema.arrayOf(schema.string(), { maxSize: 100 }),
+    fields: schema.arrayOf(
+      schema.boundedString({ maxLength: AGENT_FIELD_MAX_LENGTH, validate: validateAgentField }),
+      { maxSize: 100 }
+    ),
     timezone: schema.maybe(schema.string()),
     sort: schema.maybe(
       schema.object({
-        field: schema.maybe(schema.string()),
+        field: schema.maybe(schema.querySortField({ validate: validateAgentField })),
         direction: schema.maybe(schema.oneOf([schema.literal('asc'), schema.literal('desc')])),
       })
     ),

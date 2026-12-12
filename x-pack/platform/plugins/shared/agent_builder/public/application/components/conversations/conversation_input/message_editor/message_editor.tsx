@@ -29,6 +29,7 @@ import {
   syncChipsUploadingState,
   IMAGE_PLACEHOLDER_ATTRIBUTE,
 } from './image_placeholder';
+import { ImagePlaceholderTooltip } from './image_placeholder_tooltip';
 import { useImagePlaceholderStyles } from './use_editor_styles';
 import { getSelectionRange } from './utils';
 import { handleEditorPaste } from './paste_handler';
@@ -163,6 +164,7 @@ export const MessageEditor: React.FC<MessageEditorProps> = ({
       commandMatch={commandMatch}
       editorRef={ref}
       onSelect={messageEditor.handleCommandSelect}
+      onReplaceText={messageEditor.handleCommandReplaceText}
       onContentChange={messageEditor.reportMenuContent}
       commandMenuRef={commandMenuRef}
       data-test-subj={`${dataTestSubj}-container`}
@@ -257,6 +259,7 @@ export const MessageEditor: React.FC<MessageEditorProps> = ({
           }
         }}
       />
+      <ImagePlaceholderTooltip editorRef={ref} />
     </CommandMenuContainer>
   );
 };
