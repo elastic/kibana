@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { DETONATE_RESPONSE_ACTION_TYPE_ID } from './get_supported_response_actions';
 import { ResponseActionTypesEnum } from '../../../common/api/detection_engine/model/rule_response_actions';
 
 export const getActionDetails = (actionTypeId: string) => {
@@ -13,6 +14,8 @@ export const getActionDetails = (actionTypeId: string) => {
       return { logo: 'logoOsquery', name: 'Osquery' };
     case ResponseActionTypesEnum['.endpoint']:
       return { logo: 'logoSecurity', name: 'Elastic Defend' };
+    case DETONATE_RESPONSE_ACTION_TYPE_ID:
+      return { logo: 'bug', name: 'Detonate' };
     // update when new responseActions are provided
     default:
       return { logo: 'logoOsquery', name: 'Osquery' };

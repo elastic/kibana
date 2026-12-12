@@ -116,6 +116,9 @@ export const DETECTIONS_PATH = '/detections' as const;
 // Investigate possibility of using `detections` instead
 export const ALERTS_PATH = '/alerts' as const;
 export const ATTACKS_PATH = '/attacks' as const;
+export const DETONATE_PATH = '/detonate' as const;
+export const THREAT_HUNTS_PATH = '/threat_hunts' as const;
+export const THREAT_COMMANDS_PATH = '/threat_commands' as const;
 export const ALERT_DETECTIONS = '/alert_detections' as const;
 
 export const ALERT_DETAILS_REDIRECT_PATH = `${ALERTS_PATH}/redirect` as const;
@@ -757,6 +760,7 @@ export enum SecurityAgentBuilderAttachments {
   alerts = 'security.alerts',
   attackDiscovery = 'security.attack_discovery',
   attackDiscoveryVerdict = 'security.attack_discovery.verdict',
+  detonation = 'security.detonation',
   entity = 'security.entity',
   entityAnalyticsDashboard = 'security.entity_analytics_dashboard',
   entityGraph = 'security.entity_graph',

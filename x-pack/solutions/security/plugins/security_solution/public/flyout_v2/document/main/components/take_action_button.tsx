@@ -6,6 +6,7 @@
  */
 
 import React, { memo, useCallback, useMemo, useState } from 'react';
+import type { EuiContextMenuPanelDescriptor } from '@elastic/eui';
 import { EuiButton, EuiPopover } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { DataTableRecord } from '@kbn/discover-utils';
@@ -38,7 +39,19 @@ import { getAlertDetailsFieldValue } from '../../../../common/lib/endpoint/utils
 import { useKibana } from '../../../../common/lib/kibana';
 import { getTimelineEventsDetailsFromRecord } from '../utils/get_timeline_events_details_from_record';
 import { useFlyoutTelemetry } from '../../../shared/hooks/use_flyout_telemetry';
-import { ADD_NOTE_ACTION_ID } from '../../../../common/constants/action_ids';
+import { ADD_NOTE_ACTION_ID, DETONATE_ACTION_ID } from '../../../../common/constants/action_ids';
+import { useFlyoutApi } from '../../../use_flyout_api';
+import { DETONATE_ACTION } from '../../../detonation/translations';
+import type { DetonateSample } from '../../../detonation/submit_modal';
+import { DetonateSubmitModal } from '../../../detonation/submit_modal';
+import type { DetonateFileOption } from '../../../detonation/select_file_panel';
+import {
+  DETONATE_FILE_PANEL_ID,
+  DETONATE_FILE_PANEL_WIDTH,
+  DetonateSelectFilePanel,
+} from '../../../detonation/select_file_panel';
+import * as detonateFileI18n from '../../../detonation/select_file_translations';
+import { getAlertFiles } from '../../../detonation/alert_files';
 import { FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID } from './test_ids';
 import { ActionMenu, getActionGroups } from './action_menu';
 
@@ -200,9 +213,70 @@ export const TakeActionButton = memo(
       closePopover: closePopoverHandler,
     });
 
-    const endpointResponseActionsConsoleItems = useResponderActionItem(
+    const responderActionItems = useResponderActionItem(
       dataFormattedForFieldBrowser,
       closePopoverHandler
+    );
+
+    // Prototype: "Detonate" opens a submit modal; submitting opens a fake detonation report flyout.
+    const { openDetonationFlyoutAsChild } = useFlyoutApi();
+    const [detonateSample, setDetonateSample] = useState<DetonateSample | null>(null);
+    const detonateFiles = useMemo<DetonateFileOption[]>(
+      () =>
+        getAlertFiles(hit).map(({ detonation, ...file }) => ({
+          ...file,
+          ...(detonation
+            ? { badge: detonateFileI18n.BADGE_DETONATED, badgeColor: 'danger', isDetonated: true }
+            : {}),
+        })),
+      [hit]
+    );
+    // Both flows start from the same "Select a file to detonate" panel, then the submit modal.
+    const detonateItems = useMemo(
+      () => [
+        {
+          'data-test-subj': DETONATE_ACTION_ID,
+          key: DETONATE_ACTION_ID,
+          name: DETONATE_ACTION,
+          panel: DETONATE_FILE_PANEL_ID,
+        },
+      ],
+      []
+    );
+    const detonatePanels = useMemo<EuiContextMenuPanelDescriptor[]>(
+      () => [
+        {
+          id: DETONATE_FILE_PANEL_ID,
+          title: detonateFileI18n.PANEL_TITLE,
+          width: DETONATE_FILE_PANEL_WIDTH,
+          content: (
+            <DetonateSelectFilePanel
+              files={detonateFiles}
+              onViewResults={() => {
+                closePopoverHandler();
+                openDetonationFlyoutAsChild({ skipDetonation: true });
+              }}
+              onContinue={(file) => {
+                closePopoverHandler();
+                setDetonateSample(file);
+              }}
+            />
+          ),
+        },
+      ],
+      [detonateFiles, closePopoverHandler, openDetonationFlyoutAsChild]
+    );
+    const handleDetonateSubmit = useCallback(() => {
+      setDetonateSample(null);
+      openDetonationFlyoutAsChild();
+    }, [openDetonationFlyoutAsChild]);
+    const handleSeeAnalysis = useCallback(() => {
+      setDetonateSample(null);
+      openDetonationFlyoutAsChild({ skipDetonation: true });
+    }, [openDetonationFlyoutAsChild]);
+    const endpointResponseActionsConsoleItems = useMemo(
+      () => [...responderActionItems, ...detonateItems],
+      [responderActionItems, detonateItems]
     );
 
     const [osqueryAgentId, setOsqueryAgentId] = useState<string | null>(null);
@@ -340,6 +414,14 @@ export const TakeActionButton = memo(
             onClose={() => setIsolateAction(null)}
           />
         )}
+        {detonateSample && (
+          <DetonateSubmitModal
+            sample={detonateSample}
+            onClose={() => setDetonateSample(null)}
+            onSubmit={handleDetonateSubmit}
+            onSeeAnalysis={handleSeeAnalysis}
+          />
+        )}
         {osqueryAgentId && (
           <OsqueryFlyout
             agentId={osqueryAgentId}
@@ -365,6 +447,7 @@ export const TakeActionButton = memo(
             alertAssigneePanels={alertAssigneesPanels}
             alertTagItems={alertTagsItems}
             alertTagPanels={alertTagsPanels}
+            detonatePanels={detonatePanels}
             documentWorkflowItems={documentWorkflowMenuItem}
             endpointResponseItems={endpointResponseActionsConsoleItems}
             exceptionItems={exceptionActionItems}

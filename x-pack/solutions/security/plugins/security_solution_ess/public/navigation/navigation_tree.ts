@@ -77,11 +77,7 @@ export const createNavigationTree = (
       defaultNavigationTree.entityAnalytics(),
       defaultNavigationTree.explore(),
       defaultNavigationTree.investigations(),
-      {
-        id: SecurityPageName.threatIntelligence,
-        icon: 'processor',
-        link: securityLink(SecurityPageName.threatIntelligence),
-      },
+      defaultNavigationTree.threatIntel(),
       {
         id: SecurityPageName.assetInventory,
         icon: 'listCheck',
