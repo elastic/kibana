@@ -45,6 +45,7 @@ export class GraphPage {
   private readonly emptyState: Locator;
   private readonly addFieldButton: Locator;
   private readonly fieldSearchInput: Locator;
+  private readonly sourceSearchInput: Locator;
   private readonly exploreButton: Locator;
   private readonly selectAllButton: Locator;
   private readonly invertSelectionButton: Locator;
@@ -93,6 +94,9 @@ export class GraphPage {
     this.datasourceButton = this.page.getByTestId('graphDatasourceButton');
     this.addFieldButton = this.page.getByTestId('graph-add-field-button');
     this.fieldSearchInput = this.page.getByTestId('graph-field-search');
+    this.sourceSearchInput = this.page
+      .getByRole('dialog', { name: 'Select a data source' })
+      .getByTestId('savedObjectFinderSearchInput');
     this.exploreButton = this.page.getByTestId('graph-explore-button');
     this.queryInput = this.page.getByTestId('queryInput');
 
@@ -180,6 +184,7 @@ export class GraphPage {
 
   async pickIndexPattern(indexPattern: string) {
     await this.datasourceButton.click();
+    await this.sourceSearchInput.pressSequentially(indexPattern);
     await this.page.getByTestId(`savedObjectTitle${indexPattern}`).click();
     // EuiBadge is not a native control, so toBeEnabled() ignores its aria-disabled state.
     await expect(this.addFieldButton).toHaveAttribute('aria-disabled', 'false');
