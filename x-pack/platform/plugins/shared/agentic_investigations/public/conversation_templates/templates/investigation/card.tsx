@@ -12,6 +12,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
+  EuiScreenReaderOnly,
   EuiText,
   EuiTextBlockTruncate,
   useEuiTheme,
@@ -22,7 +23,13 @@ import type { InvestigationSummary } from '../../../../common';
 import { GradientLabel } from './gradient_label';
 import { InvestigatingTypingDots } from './investigating_typing_dots';
 import { getInvestigationDisplayTitle } from './to_view_model';
-import { IN_PROGRESS_LABEL, moreEntitiesLabel, updatedAgoLabel } from './translations';
+import {
+  IN_PROGRESS_LABEL,
+  NEW_RESULT_SCREEN_READER_LABEL,
+  moreEntitiesLabel,
+  newResultCardAriaLabel,
+  updatedAgoLabel,
+} from './translations';
 
 const MAX_VISIBLE_ENTITIES = 3;
 
@@ -46,6 +53,11 @@ export interface InvestigationCardProps {
    * is when it last changed, shown as "Updated 2 hours ago", for hosts that rank by recency.
    */
   timestamp?: 'created' | 'updated';
+  /**
+   * The viewer has not seen this investigation since it finished. Marks the age with a dot in the
+   * primary colour, like an unread conversation; the host decides what counts as seen.
+   */
+  isNew?: boolean;
 }
 
 const EntityChips = ({ investigation }: { investigation: InvestigationSummary }) => {
@@ -91,6 +103,7 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
   actions,
   borderless = false,
   timestamp = 'created',
+  isNew = false,
 }) => {
   const { euiTheme } = useEuiTheme();
   const {
@@ -129,6 +142,27 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
       <InvestigatingTypingDots />
     </span>
   ) : undefined;
+
+  const renderBaseAge = timestamp === 'updated' ? updatedAgoLabel : undefined;
+  const renderAge = isNew
+    ? (age: React.ReactNode) => (
+        <span
+          data-test-subj="investigationCardNew"
+          css={css`
+            display: inline-flex;
+            align-items: center;
+            gap: ${euiTheme.size.xs};
+            color: ${euiTheme.colors.textPrimary};
+          `}
+        >
+          <EuiIcon type="dot" size="s" aria-hidden />
+          {renderBaseAge ? renderBaseAge(age) : age}
+          <EuiScreenReaderOnly>
+            <span>{NEW_RESULT_SCREEN_READER_LABEL}</span>
+          </EuiScreenReaderOnly>
+        </span>
+      )
+    : renderBaseAge;
 
   const hasActions = actions != null;
   const [actionsElement, setActionsElement] = useState<HTMLDivElement | null>(null);
@@ -180,7 +214,7 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
       <div
         role={isInteractive ? 'button' : undefined}
         tabIndex={isInteractive ? 0 : undefined}
-        aria-label={isInteractive ? title : undefined}
+        aria-label={isInteractive ? (isNew ? newResultCardAriaLabel(title) : title) : undefined}
         aria-pressed={isInteractive ? isSelected : undefined}
         data-test-subj={isInteractive ? 'investigationCardButton' : undefined}
         onClick={isInteractive ? () => onClick(investigation) : undefined}
@@ -205,7 +239,7 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
               <EuiFlexItem grow={false} css={{ minWidth: 0 }}>
                 <ConversationMetaInfo
                   timestamp={timestamp === 'updated' ? updatedAt : createdAt}
-                  renderAge={timestamp === 'updated' ? updatedAgoLabel : undefined}
+                  renderAge={renderAge}
                   inFlightStatus={inProgressStatus}
                 />
               </EuiFlexItem>
