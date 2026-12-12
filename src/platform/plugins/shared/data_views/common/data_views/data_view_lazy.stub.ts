@@ -54,7 +54,7 @@ export const createStubDataViewLazy = ({
     shortDotsEnable: opts?.shortDotsEnable,
     fieldFormats: deps?.fieldFormats ?? fieldFormatsMock,
     apiClient: {
-      getFieldsForWildcard: vi.fn().mockResolvedValue({ fields: [] }),
+      getFieldsForWildcard: jest.fn().mockResolvedValue({ fields: [] }),
       ...deps?.apiClient,
     },
     scriptedFieldsEnabled: true,

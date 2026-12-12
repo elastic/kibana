@@ -35,6 +35,8 @@ const SUPPORTED_KEYS = new Set([
   'collectCoverageFrom',
   'coverageDirectory',
   'coverageReporters',
+  // Same meaning in Vitest; carried over to vitest.config.js.
+  'testTimeout',
 ]);
 const SKIPPED_DIRS = new Set(['node_modules', 'target', 'integration_tests', '__fixtures__']);
 const SOURCE_FILE = /\.(ts|tsx|js)$/;
@@ -50,6 +52,12 @@ const LICENSE_HEADER = `/*
  * Public License v 1"; you may not use this file except in compliance with, at
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
+ */`;
+const XPACK_LICENSE_HEADER = `/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
  */`;
 
 class MigrationError extends Error {}
@@ -96,7 +104,7 @@ const readJestConfig = (dir) => {
   if (problems.length) {
     throw new MigrationError(problems.join('\n'));
   }
-  return { configPath, preset };
+  return { configPath, preset, testTimeout: config.testTimeout };
 };
 
 const resolveRelative = (from, specifier) => {
@@ -106,27 +114,72 @@ const resolveRelative = (from, specifier) => {
     .find((candidate) => Fs.existsSync(candidate) && Fs.statSync(candidate).isFile());
 };
 
+/** `@kbn/<id>/<subpath>` imports and `jest.mock()` targets of this package in other packages. */
+const findDeepImports = (dir) => {
+  const id = Fs.readFileSync(Path.join(dir, 'kibana.jsonc'), 'utf8').match(
+    /"id"\s*:\s*"([^"]+)"/
+  )?.[1];
+  if (!id) {
+    return [];
+  }
+  const escapedId = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const { stdout } = spawnSync(
+    'git',
+    [
+      'grep',
+      '-h',
+      '-o',
+      '-E',
+      `['"]${escapedId}/[^'"]+['"]`,
+      '--',
+      '*.ts',
+      '*.tsx',
+      '*.js',
+      `:(exclude)${Path.relative(REPO_ROOT, dir)}/**`,
+    ],
+    { cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  );
+  const subpaths = new Set(stdout.split('\n').map((match) => match.slice(id.length + 2, -1)));
+  subpaths.delete('');
+  return [...subpaths]
+    .map((subpath) => resolveRelative(Path.join(dir, 'kibana.jsonc'), `./${subpath}`))
+    .filter(Boolean);
+};
+
 /**
- * Files other packages can import: the package entry points and everything they reach through
- * relative imports. Rewriting `jest.*` in them to `vi.*` would break consumers still on Jest.
+ * Files other packages can import: the package entry points, files they import by subpath
+ * (`@kbn/<id>/common/stubs`), the `__mocks__` Jest substitutes for those, and everything these
+ * reach through relative imports. Rewriting `jest.*` in them to `vi.*` would break consumers
+ * still on Jest.
  */
 const findPublicFiles = (dir, files) => {
   const entryDirs = [dir, ...['public', 'server', 'common'].map((name) => Path.join(dir, name))];
-  const queue = files.filter(
-    (file) =>
-      entryDirs.includes(Path.dirname(file)) &&
-      /^(index|mocks)\.(ts|tsx|js)$/.test(Path.basename(file))
-  );
-  const reachable = new Set(queue);
+  const queue = [
+    ...files.filter(
+      (file) =>
+        entryDirs.includes(Path.dirname(file)) &&
+        /^(index|mocks)\.(ts|tsx|js)$/.test(Path.basename(file))
+    ),
+    ...findDeepImports(dir),
+  ];
+  const reachable = new Set();
   const specifiers = /(?:from\s+|import\(\s*|require\(\s*)['"](\.{1,2}\/[^'"]*|\.)['"]/g;
+  const add = (file) => {
+    if (!file || reachable.has(file) || TEST_FILE.test(file)) {
+      return;
+    }
+    reachable.add(file);
+    queue.push(file);
+    const moduleMock = Path.join(Path.dirname(file), '__mocks__', Path.basename(file));
+    if (Fs.existsSync(moduleMock)) {
+      add(moduleMock);
+    }
+  };
+  queue.splice(0).forEach(add);
   while (queue.length) {
     const file = queue.pop();
     for (const [, specifier] of Fs.readFileSync(file, 'utf8').matchAll(specifiers)) {
-      const resolved = resolveRelative(file, specifier);
-      if (resolved && !reachable.has(resolved) && !TEST_FILE.test(resolved)) {
-        reachable.add(resolved);
-        queue.push(resolved);
-      }
+      add(resolveRelative(file, specifier));
     }
   }
   return reachable;
@@ -289,7 +342,7 @@ const migrateTsconfig = (packageDir, { dryRun = false } = {}) => {
  */
 const migratePackage = (packageDir, { dryRun = false } = {}) => {
   const dir = Path.resolve(packageDir);
-  const { configPath, preset } = readJestConfig(dir);
+  const { configPath, preset, testTimeout } = readJestConfig(dir);
   const files = walk(dir);
 
   const nestedConfigs = files.filter(
@@ -336,14 +389,18 @@ const migratePackage = (packageDir, { dryRun = false } = {}) => {
   reportImplicitModuleMocks(dir, report);
 
   if (!dryRun) {
+    const testOptions = testTimeout === undefined ? '' : `, testTimeout: ${testTimeout}`;
+    const licenseHeader = Path.relative(REPO_ROOT, dir).startsWith(`x-pack${Path.sep}`)
+      ? XPACK_LICENSE_HEADER
+      : LICENSE_HEADER;
     Fs.writeFileSync(
       Path.join(dir, 'vitest.config.js'),
-      `${LICENSE_HEADER}
+      `${licenseHeader}
 
 const { defineConfig, mergeConfig } = require('vitest/config');
 const preset = require('${preset}');
 
-module.exports = mergeConfig(preset, defineConfig({ test: { root: __dirname } }));
+module.exports = mergeConfig(preset, defineConfig({ test: { root: __dirname${testOptions} } }));
 `
     );
     Fs.unlinkSync(configPath);

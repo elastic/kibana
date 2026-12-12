@@ -31,8 +31,15 @@ const isCallerAllowed = () => {
   return caller !== undefined && ALLOWED_CALLER.test(caller);
 };
 
-// eslint-disable-next-line no-eval -- replacing eval to block code generation
-const originalEval = global.eval;
+// Without test isolation this file runs once per test file in the same realm. Wrap the real
+// eval/Function each time instead of the previous guard: stacked guards push nwsapi's frame past
+// the stack trace limit, which blocks its calls.
+const originals = (global[Symbol.for('kbn.vitest.codeGeneration')] ??= {
+  // eslint-disable-next-line no-eval -- keeping the real eval to call when allowed
+  eval: global.eval,
+  Function: global.Function,
+});
+const originalEval = originals.eval;
 // eslint-disable-next-line no-eval -- replacing eval to block code generation
 global.eval = function (...args) {
   if (isCallerAllowed()) {
@@ -41,7 +48,7 @@ global.eval = function (...args) {
   throw new EvalError(ERROR_MESSAGE);
 };
 
-const OriginalFunction = global.Function;
+const OriginalFunction = originals.Function;
 const FunctionGuard = new Proxy(OriginalFunction, {
   apply(target, thisArg, args) {
     if (isCallerAllowed()) {
