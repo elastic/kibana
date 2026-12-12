@@ -401,6 +401,157 @@ describe('EntityStoreGlobalStateClient', () => {
     });
   });
 
+  describe('data view index patterns', () => {
+    const saved = ['logs-*', 'filebeat-*'];
+
+    it('returns undefined when the list has not been saved yet', async () => {
+      mockStored({ defaultsVersion: 'latest', logsExtraction: {} });
+
+      await expect(client.findDataViewIndexPatterns()).resolves.toBeUndefined();
+    });
+
+    it('returns undefined when no global state exists', async () => {
+      mockStored(undefined);
+
+      await expect(client.findDataViewIndexPatterns()).resolves.toBeUndefined();
+    });
+
+    it('returns the saved list', async () => {
+      mockStored({ defaultsVersion: 'latest', logsExtraction: {}, dataViewIndexPatterns: saved });
+
+      await expect(client.findDataViewIndexPatterns()).resolves.toEqual(saved);
+    });
+
+    it('keeps the saved list when an unrelated field is updated', async () => {
+      mockStored({ defaultsVersion: 'latest', logsExtraction: {}, dataViewIndexPatterns: saved });
+
+      await client.update({ excludedUserNames: ['svc-account'] });
+
+      expect(soClient.update).toHaveBeenCalledWith(
+        EntityStoreGlobalStateTypeName,
+        soId,
+        expect.objectContaining({ dataViewIndexPatterns: saved }),
+        expect.anything()
+      );
+    });
+
+    it('replaces the saved list when a new one is given', async () => {
+      mockStored({ defaultsVersion: 'latest', logsExtraction: {}, dataViewIndexPatterns: saved });
+
+      await client.update({ dataViewIndexPatterns: ['metrics-*'] });
+
+      expect(soClient.update).toHaveBeenCalledWith(
+        EntityStoreGlobalStateTypeName,
+        soId,
+        expect.objectContaining({ dataViewIndexPatterns: ['metrics-*'] }),
+        expect.anything()
+      );
+    });
+
+    it('saves the list on a fresh install', async () => {
+      mockStored(undefined);
+
+      await client.init({ dataViewIndexPatterns: saved });
+
+      expect(soClient.create).toHaveBeenCalledWith(
+        EntityStoreGlobalStateTypeName,
+        expect.objectContaining({ dataViewIndexPatterns: saved }),
+        { id: soId }
+      );
+    });
+
+    it('keeps the saved list when another entity type is installed', async () => {
+      mockStored({ defaultsVersion: 'latest', logsExtraction: {}, dataViewIndexPatterns: saved });
+
+      await client.init({ dataViewIndexPatterns: ['metrics-*'] });
+
+      expect(soClient.update).toHaveBeenCalledWith(
+        EntityStoreGlobalStateTypeName,
+        soId,
+        expect.objectContaining({ dataViewIndexPatterns: saved }),
+        expect.anything()
+      );
+    });
+
+    it('saves the list on re-init when none was saved before', async () => {
+      mockStored({ defaultsVersion: 'latest', logsExtraction: {} });
+
+      await client.init({ dataViewIndexPatterns: ['metrics-*'] });
+
+      expect(soClient.update).toHaveBeenCalledWith(
+        EntityStoreGlobalStateTypeName,
+        soId,
+        expect.objectContaining({ dataViewIndexPatterns: ['metrics-*'] }),
+        expect.anything()
+      );
+    });
+
+    describe('saveDataViewIndexPatternsIfMissing', () => {
+      it('saves the list and returns true when none is saved yet', async () => {
+        mockStored({ defaultsVersion: 'latest', logsExtraction: {} }, 'WzEsMV0=');
+
+        await expect(client.saveDataViewIndexPatternsIfMissing(saved)).resolves.toBe(true);
+
+        expect(soClient.update).toHaveBeenCalledWith(
+          EntityStoreGlobalStateTypeName,
+          soId,
+          expect.objectContaining({ dataViewIndexPatterns: saved }),
+          expect.objectContaining({ version: 'WzEsMV0=' })
+        );
+      });
+
+      it('leaves a saved list alone and returns false', async () => {
+        mockStored({
+          defaultsVersion: 'latest',
+          logsExtraction: {},
+          dataViewIndexPatterns: ['metrics-*'],
+        });
+
+        await expect(client.saveDataViewIndexPatternsIfMissing(saved)).resolves.toBe(false);
+
+        expect(soClient.update).not.toHaveBeenCalled();
+      });
+
+      it('throws when no global state exists', async () => {
+        mockStored(undefined);
+
+        await expect(client.saveDataViewIndexPatternsIfMissing(saved)).rejects.toThrow();
+        expect(soClient.update).not.toHaveBeenCalled();
+      });
+
+      it('keeps the first list when a concurrent run saved one between the read and the write', async () => {
+        soClient.get
+          .mockResolvedValueOnce({
+            id: soId,
+            type: EntityStoreGlobalStateTypeName,
+            attributes: { defaultsVersion: 'latest', logsExtraction: {} },
+            version: 'v1',
+            references: [],
+          } as SavedObject<EntityStoreGlobalStateOverrides>)
+          .mockResolvedValue({
+            id: soId,
+            type: EntityStoreGlobalStateTypeName,
+            attributes: {
+              defaultsVersion: 'latest',
+              logsExtraction: {},
+              dataViewIndexPatterns: ['metrics-*'],
+            },
+            version: 'v2',
+            references: [],
+          } as SavedObject<EntityStoreGlobalStateOverrides>);
+        soClient.update.mockRejectedValueOnce(
+          SavedObjectsErrorHelpers.createConflictError(EntityStoreGlobalStateTypeName, soId)
+        );
+
+        await expect(
+          client.saveDataViewIndexPatternsIfMissing(saved, { retries: 2, minTimeout: 0 })
+        ).resolves.toBe(false);
+
+        expect(soClient.update).toHaveBeenCalledTimes(1);
+      });
+    });
+  });
+
   describe('saved object id derivation', () => {
     it('uses the namespace to derive the saved object id for get and create calls', async () => {
       const space = 'team-a';

@@ -24,6 +24,11 @@ requestBody:
             historySnapshot:
               frequency: "12h"
               retentionDays: 90
+        refreshDataViewSourcesExample:
+          summary: "Refresh the Security data view sources"
+          description: "Re-read the index patterns of the Security data view and save them as the extraction sources. You need read access to every index in the list. Extraction reads the saved list, so later edits to the data view do not change it until you refresh."
+          value:
+            refreshDataViewSources: true
 responses:
   200:
     description: "Indicates a successful response."
@@ -35,6 +40,14 @@ responses:
             description: "The Entity Store configuration was successfully updated."
             value:
               ok: true
+          refreshDataViewSourcesSuccessExample:
+            summary: "Data view sources refreshed"
+            description: "A refresh also returns the index patterns it saved as the extraction sources."
+            value:
+              ok: true
+              dataViewIndexPatterns:
+                - "logs-*"
+                - "filebeat-*"
   400:
     description: "Bad request."
     content:
@@ -97,4 +110,16 @@ x-codeSamples:
           "frequency": "12h",
           "retentionDays": 90
         }
+      }
+  - lang: curl
+    source: |
+      curl -X PUT -H "kbn-xsrf: true" -H "Authorization: ApiKey ${API_KEY}" \
+        -H "Content-Type: application/json" \
+        -d '{"refreshDataViewSources":true}' \
+        "${KIBANA_URL}/api/security/entity_store"
+  - lang: Console
+    source: |
+      PUT kbn://api/security/entity_store
+      {
+        "refreshDataViewSources": true
       }

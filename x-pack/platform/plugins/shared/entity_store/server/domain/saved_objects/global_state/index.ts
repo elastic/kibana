@@ -58,6 +58,12 @@ const mergeOverrides = (
       overrides.excludedUserNames !== undefined
         ? overrides.excludedUserNames
         : raw.excludedUserNames,
+    // Carried over on every write, otherwise an unrelated update (the document is replaced, not
+    // merged) would drop the saved list and the next extraction run would read the data view again.
+    dataViewIndexPatterns:
+      overrides.dataViewIndexPatterns !== undefined
+        ? overrides.dataViewIndexPatterns
+        : raw.dataViewIndexPatterns,
   });
 
 // Read path: stored attributes in, full config out (missing fields get the current defaults).
@@ -102,10 +108,46 @@ export class EntityStoreGlobalStateClient {
     return raw === undefined ? {} : getLogsExtractionOverrides(raw.attributes);
   }
 
+  /** The saved Security data view index patterns, or `undefined` when none has been saved yet. */
+  async findDataViewIndexPatterns(): Promise<string[] | undefined> {
+    const raw = await this.findRaw();
+    return raw?.attributes.dataViewIndexPatterns;
+  }
+
+  /**
+   * Saves the list only when none is saved yet, so concurrent first runs keep the first one.
+   * Returns whether this call saved it.
+   */
+  async saveDataViewIndexPatternsIfMissing(
+    dataViewIndexPatterns: string[],
+    retryOpts?: RetryOnConflictOptions
+  ): Promise<boolean> {
+    return retryOnConflict(async () => {
+      const raw = await this.findRaw();
+      if (raw === undefined) {
+        throw SavedObjectsErrorHelpers.createGenericNotFoundError(
+          'No global state found for this namespace'
+        );
+      }
+      if (raw.attributes.dataViewIndexPatterns !== undefined) {
+        return false;
+      }
+      await this.replace(mergeOverrides(raw.attributes, { dataViewIndexPatterns }), raw.version);
+      return true;
+    }, retryOpts);
+  }
+
   async init(initialState?: GlobalStateOverridesInput): Promise<EntityStoreGlobalState> {
     const raw = await this.findRaw();
     if (raw !== undefined) {
-      return this.update(initialState ?? {});
+      // Installing another entity type must not change the extraction sources: only a refresh
+      // does. A list is taken here only when none is saved yet.
+      const { dataViewIndexPatterns, ...rest } = initialState ?? {};
+      return this.update(
+        raw.attributes.dataViewIndexPatterns === undefined
+          ? { ...rest, dataViewIndexPatterns }
+          : rest
+      );
     }
 
     const id = this.getSavedObjectId();

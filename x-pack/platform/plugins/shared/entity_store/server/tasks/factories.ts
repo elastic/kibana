@@ -56,13 +56,15 @@ export async function createLogsExtractionClient({
     projectRouting: 'space',
   }).asCurrentUser;
 
+  const globalStateClient = new EntityStoreGlobalStateClient(soClient, namespace, logger);
   const logsExtractionClient = new LogsExtractionClient({
     logger,
     namespace,
     esClient: isServerless ? cpsClient : esClient,
     dataViewsService,
     engineDescriptorClient: new EngineDescriptorClient(soClient, namespace, logger),
-    globalStateClient: new EntityStoreGlobalStateClient(soClient, namespace, logger),
+    globalStateClient,
+    dataViewSourcesReader: globalStateClient,
     extractionMode,
   });
 

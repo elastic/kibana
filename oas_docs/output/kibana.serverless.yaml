@@ -80849,7 +80849,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Update the Entity Store configuration without reinstalling. Send `logExtraction` to change log extraction settings. Omitting a log extraction field leaves it unchanged. Sending `null` for a log extraction field clears that override and reverts to the entity type default (for `frequency`: 1m for `host` and `user`, 10m for `service`, 30m for `generic`). Send `historySnapshot.frequency` to change the snapshot interval (at least 1 hour) and `historySnapshot.retentionDays` to change how long snapshots are kept. Omitting either history snapshot field leaves it unchanged. At least one of `logExtraction`, `excludedUserNames` or `historySnapshot` is required.<br/><br/>[Required authorization] Route required privileges: securitySolution.
+        Update the Entity Store configuration without reinstalling. Send `logExtraction` to change log extraction settings. Omitting a log extraction field leaves it unchanged. Sending `null` for a log extraction field clears that override and reverts to the entity type default (for `frequency`: 1m for `host` and `user`, 10m for `service`, 30m for `generic`). Send `historySnapshot.frequency` to change the snapshot interval (at least 1 hour) and `historySnapshot.retentionDays` to change how long snapshots are kept. Omitting either history snapshot field leaves it unchanged. Send `refreshDataViewSources: true` to re-read the index patterns of the Security data view and save them as the extraction sources. You need read access to every index in the list. Extraction reads the saved list, so later edits to the data view do not change it until you refresh. At least one of `logExtraction`, `excludedUserNames`, `historySnapshot` or `refreshDataViewSources` is required.<br/><br/>[Required authorization] Route required privileges: securitySolution.
       operationId: put-security-entity-store
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -80870,6 +80870,11 @@ paths:
                   logExtraction:
                     delay: null
                     frequency: null
+              refreshDataViewSourcesExample:
+                description: Re-read the index patterns of the Security data view and save them as the extraction sources. You need read access to every index in the list. Extraction reads the saved list, so later edits to the data view do not change it until you refresh.
+                summary: Refresh the Security data view sources
+                value:
+                  refreshDataViewSources: true
               updateHistorySnapshotExample:
                 description: Update the history snapshot interval and retention. Omit a field to leave it unchanged.
                 summary: Update history snapshot settings
@@ -80970,11 +80975,21 @@ paths:
                       nullable: true
                       pattern: '[smdh]$'
                       type: string
+                refreshDataViewSources:
+                  type: boolean
       responses:
         '200':
           content:
             application/json:
               examples:
+                refreshDataViewSourcesSuccessExample:
+                  description: A refresh also returns the index patterns it saved as the extraction sources.
+                  summary: Data view sources refreshed
+                  value:
+                    dataViewIndexPatterns:
+                      - logs-*
+                      - filebeat-*
+                    ok: true
                 updateSuccessExample:
                   description: The Entity Store configuration was successfully updated.
                   summary: Entity Store updated
@@ -81046,6 +81061,18 @@ paths:
                 "frequency": "12h",
                 "retentionDays": 90
               }
+            }
+        - lang: curl
+          source: |
+            curl -X PUT -H "kbn-xsrf: true" -H "Authorization: ApiKey ${API_KEY}" \
+              -H "Content-Type: application/json" \
+              -d '{"refreshDataViewSources":true}' \
+              "${KIBANA_URL}/api/security/entity_store"
+        - lang: Console
+          source: |
+            PUT kbn://api/security/entity_store
+            {
+              "refreshDataViewSources": true
             }
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
