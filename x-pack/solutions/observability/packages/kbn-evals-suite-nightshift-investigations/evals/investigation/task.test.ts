@@ -336,7 +336,11 @@ it('keeps polling while a pending proposal ends in_progress before the round rec
     traceId: 'agent-trace',
   });
   expect(output.execution_error).toBeUndefined();
-  expect(fetch).toHaveBeenCalledTimes(6);
+  expect(fetch).toHaveBeenCalledTimes(7);
+  expect(fetch).toHaveBeenLastCalledWith(
+    '/internal/nightshift/sandbox/sessions/proposal-first/_finish',
+    { method: 'POST', body: JSON.stringify({ reason: 'eval' }) }
+  );
 });
 
 it('reports an investigation start failure as execution evidence', async () => {
@@ -425,7 +429,11 @@ it('does not retry a poll that failed for a reason other than a transient server
   expect(await runInvestigation(fetch, example, connector)).toMatchObject({
     execution_error: 'bad investigation id',
   });
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(fetch).toHaveBeenLastCalledWith('/internal/nightshift/sandbox/sessions/rejected/_finish', {
+    method: 'POST',
+    body: JSON.stringify({ reason: 'eval' }),
+  });
 });
 
 it('retains the latest report and conversation when a later poll fails', async () => {
@@ -645,7 +653,8 @@ it('reads the investigation once more after a run that finished in time, and not
     .mockResolvedValueOnce({ investigation_id: 'investigation' })
     .mockResolvedValueOnce(investigation({ metadata: { status: 'open' } }))
     .mockResolvedValueOnce({ rounds: [{ trace_id: 'agent-trace', steps: [] }] })
-    .mockResolvedValueOnce(investigation());
+    .mockResolvedValueOnce(investigation())
+    .mockResolvedValueOnce({ released: true });
 
   const output = await runInvestigation(fetch, example, connector);
 
@@ -655,7 +664,11 @@ it('reads the investigation once more after a run that finished in time, and not
     structured_report: { conclusion: 'Synthetic timeouts increased.' },
     traceId: 'agent-trace',
   });
-  expect(fetch).toHaveBeenCalledTimes(4);
+  expect(fetch).toHaveBeenCalledTimes(5);
+  expect(fetch).toHaveBeenLastCalledWith(
+    '/internal/nightshift/sandbox/sessions/investigation/_finish',
+    { method: 'POST', body: JSON.stringify({ reason: 'eval' }) }
+  );
 });
 
 it('reports an investigation that never appeared', async () => {

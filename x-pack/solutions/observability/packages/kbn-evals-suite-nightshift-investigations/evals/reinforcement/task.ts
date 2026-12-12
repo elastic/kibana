@@ -33,6 +33,7 @@ import {
 import { NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID } from '@kbn/workflows/managed';
 import type { Hypothesis } from '@kbn/agentic-investigations-plugin/common';
 import { isTransientReadError, runInvestigation } from '../investigation/task';
+import { releaseEvalSandbox } from '../investigation/release_sandbox';
 import type { InvestigationExample } from '../investigation/types';
 import { parseSubmissions, treeIdsInSubmission } from './arguments';
 import type { ReinforcementExample, ReinforcementTaskOutput, SubmitArguments } from './types';
@@ -643,6 +644,7 @@ export const runReinforcementExample = async ({
       rollback_error: rollback,
     };
   }
+  await releaseEvalSandbox(fetch, conversationId);
   return result;
 };
 
@@ -907,6 +909,7 @@ export const runCustomer0Reinforcement = async ({
   const startedAtMs = Date.now();
   const investigation = await runInvestigation(fetch, example, connector, {
     timeoutMs: CUSTOMER0_REINFORCEMENT_TIMEOUT_MS,
+    releaseSandbox: false,
   });
   const conversationId = investigation.conversation_id;
   const base: ReinforcementTaskOutput = {
@@ -923,67 +926,75 @@ export const runCustomer0Reinforcement = async ({
     };
   }
 
-  const response = withHypotheses(
-    await investigatorResponse(fetch, conversationId, investigation.structured_report?.conclusion),
-    investigation.structured_report?.hypotheses
-  );
-  let execution: WorkflowExecutionDto | undefined;
   try {
-    execution = await findOptimizeExecution(fetch, conversationId, startedAtMs);
-  } catch (error) {
+    const response = withHypotheses(
+      await investigatorResponse(
+        fetch,
+        conversationId,
+        investigation.structured_report?.conclusion
+      ),
+      investigation.structured_report?.hypotheses
+    );
+    let execution: WorkflowExecutionDto | undefined;
+    try {
+      execution = await findOptimizeExecution(fetch, conversationId, startedAtMs);
+    } catch (error) {
+      return {
+        ...base,
+        response,
+        execution_error: error instanceof Error ? error.message : String(error),
+      };
+    }
+    if (!execution) {
+      return {
+        ...base,
+        response,
+        execution_error:
+          investigation.execution_error ??
+          'No post-execution reinforcement run was found for this investigation.',
+      };
+    }
+
+    const reinforce = reinforceStep(execution);
+    const output = reinforce?.output as
+      | {
+          submissions_json?: string;
+          skipped?: boolean;
+          trace_id?: string;
+          submit_rejected?: boolean;
+        }
+      | undefined;
+    const submissions = parseSubmissions(output?.submissions_json);
+    const trees = await treesAfterRun(esClient, submissions, conversationId, startedAtMs);
+    const reinforced = reinforce?.status === ExecutionStatus.COMPLETED && output?.skipped !== true;
+    const submitRejected = output?.submit_rejected === true;
+    const failed = execution.status !== ExecutionStatus.COMPLETED || !reinforced || submitRejected;
+
     return {
       ...base,
       response,
-      execution_error: error instanceof Error ? error.message : String(error),
+      execution_id: execution.id,
+      ...(output?.trace_id ? { traceId: output.trace_id } : {}),
+      workflow_status: execution.status,
+      execution_error: failed
+        ? submitRejected
+          ? 'The reinforcement submit was rejected, so this round is not a successful reinforcement.'
+          : execution.error?.message ||
+            (output?.skipped || reinforce?.status === ExecutionStatus.SKIPPED
+              ? 'Decision-tree reinforcement was skipped. Select NIGHTSHIFT_DATASETS=reinforcement so decision trees and the sandbox are enabled.'
+              : `Workflow ${execution.status}; reinforce step ${reinforce?.status ?? 'missing'}`)
+        : undefined,
+      submissions,
+      tree_id: trees[0]?.tree_id ?? '',
+      prior_mermaid: trees
+        .map((tree) => `# ${tree.tree_id}\n${tree.prior_mermaid ?? '(no prior tree)'}`)
+        .join('\n\n'),
+      submitted_mermaid: trees
+        .map((tree) => `# ${tree.tree_id}\n${tree.submitted_mermaid ?? ''}`)
+        .join('\n\n'),
+      trees,
     };
+  } finally {
+    await releaseEvalSandbox(fetch, conversationId);
   }
-  if (!execution) {
-    return {
-      ...base,
-      response,
-      execution_error:
-        investigation.execution_error ??
-        'No post-execution reinforcement run was found for this investigation.',
-    };
-  }
-
-  const reinforce = reinforceStep(execution);
-  const output = reinforce?.output as
-    | {
-        submissions_json?: string;
-        skipped?: boolean;
-        trace_id?: string;
-        submit_rejected?: boolean;
-      }
-    | undefined;
-  const submissions = parseSubmissions(output?.submissions_json);
-  const trees = await treesAfterRun(esClient, submissions, conversationId, startedAtMs);
-  const reinforced = reinforce?.status === ExecutionStatus.COMPLETED && output?.skipped !== true;
-  const submitRejected = output?.submit_rejected === true;
-  const failed = execution.status !== ExecutionStatus.COMPLETED || !reinforced || submitRejected;
-
-  return {
-    ...base,
-    response,
-    execution_id: execution.id,
-    ...(output?.trace_id ? { traceId: output.trace_id } : {}),
-    workflow_status: execution.status,
-    execution_error: failed
-      ? submitRejected
-        ? 'The reinforcement submit was rejected, so this round is not a successful reinforcement.'
-        : execution.error?.message ||
-          (output?.skipped || reinforce?.status === ExecutionStatus.SKIPPED
-            ? 'Decision-tree reinforcement was skipped. Select NIGHTSHIFT_DATASETS=reinforcement so decision trees and the sandbox are enabled.'
-            : `Workflow ${execution.status}; reinforce step ${reinforce?.status ?? 'missing'}`)
-      : undefined,
-    submissions,
-    tree_id: trees[0]?.tree_id ?? '',
-    prior_mermaid: trees
-      .map((tree) => `# ${tree.tree_id}\n${tree.prior_mermaid ?? '(no prior tree)'}`)
-      .join('\n\n'),
-    submitted_mermaid: trees
-      .map((tree) => `# ${tree.tree_id}\n${tree.submitted_mermaid ?? ''}`)
-      .join('\n\n'),
-    trees,
-  };
 };
