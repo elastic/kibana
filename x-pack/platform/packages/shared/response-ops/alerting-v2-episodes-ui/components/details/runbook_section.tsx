@@ -20,6 +20,7 @@ import { useFetchEpisodeQuery } from '../../hooks/use_fetch_episode_query';
 import { useFetchRule } from '../../hooks/use_fetch_rule';
 import { isRuleError, isRuleLoaded, isRuleLoading } from '../../types/rule_state';
 import { AlertEpisodeRunbook } from './runbook';
+import { RuleDashboardLinks } from './rule_dashboard_links';
 import { getPanelTextSize, getPanelTitleSize } from './panel_title_sizes';
 import type { AlertEpisodeDetailsServices } from './types';
 import * as i18n from './translations';
@@ -112,6 +113,12 @@ export const AlertEpisodeRunbookSection = ({
         </>
       )}
       <AlertEpisodeRunbook content={runbookContent} compressed={compressed} preview={isPreview} />
+      {/* Outside the preview clamp, so the links stay visible and clickable. */}
+      <RuleDashboardLinks
+        artifacts={ruleState.rule.artifacts}
+        http={services.http}
+        compressed={compressed}
+      />
     </>
   );
 };
