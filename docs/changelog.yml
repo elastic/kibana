@@ -401,7 +401,7 @@ rules:
   # match: any
   # Create — controls which PRs generate changelog entries.
   create:
-    exclude: 'release_note:skip, reverted, backport, Team:Docs'
+    exclude: 'release_note:skip, reverted, backport'
 
   # Bundle — filtering applied during 'changelog bundle' and 'changelog gh-release'.
   # Applied after the primary filter (--prs, --issues, --all, ...) has collected changelogs.
