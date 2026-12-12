@@ -6,9 +6,16 @@
  */
 
 import { defaultInferenceEndpoints } from '@kbn/inference-common';
-import { NightshiftModelBlockedError } from './nightshift_model_blocked_error';
 import { NightshiftModelNotFoundError } from './nightshift_model_not_found_error';
-import { NIGHTSHIFT_DEFAULT_MODELS } from './nightshift_models';
+import { NightshiftNoModelAvailableError } from './nightshift_no_model_available_error';
+import {
+  NIGHTSHIFT_DEFAULT_MODELS,
+  NIGHTSHIFT_INFERENCE_FEATURE_IDS,
+  NIGHTSHIFT_RECOMMENDED_MODELS,
+  type NightshiftModelStep,
+} from './nightshift_models';
+
+const steps = Object.keys(NIGHTSHIFT_DEFAULT_MODELS) as NightshiftModelStep[];
 
 describe('NIGHTSHIFT_DEFAULT_MODELS', () => {
   it('pins each Nightshift step to its recommended default inference endpoint', () => {
@@ -22,6 +29,32 @@ describe('NIGHTSHIFT_DEFAULT_MODELS', () => {
   });
 });
 
+describe('NIGHTSHIFT_RECOMMENDED_MODELS', () => {
+  it.each(steps)('puts the default model of %s first, followed by distinct fallbacks', (step) => {
+    const models = NIGHTSHIFT_RECOMMENDED_MODELS[step];
+    expect(models[0]).toBe(NIGHTSHIFT_DEFAULT_MODELS[step]);
+    expect(models.length).toBeGreaterThan(1);
+    expect(new Set(models).size).toBe(models.length);
+  });
+
+  it('keeps the online evals judge on a different provider than the investigation', () => {
+    for (const model of NIGHTSHIFT_RECOMMENDED_MODELS.onlineEvalsJudge) {
+      expect(model).toMatch(/^\.openai-/);
+    }
+    expect(NIGHTSHIFT_DEFAULT_MODELS.investigation).toMatch(/^\.anthropic-/);
+  });
+});
+
+describe('NIGHTSHIFT_INFERENCE_FEATURE_IDS', () => {
+  it('registers a distinct, valid inference feature id per step', () => {
+    const ids = steps.map((step) => NIGHTSHIFT_INFERENCE_FEATURE_IDS[step]);
+    expect(new Set(ids).size).toBe(steps.length);
+    for (const id of ids) {
+      expect(id).toMatch(/^[a-z][a-z0-9_]*$/);
+    }
+  });
+});
+
 describe('Nightshift model errors', () => {
   it('names a model that was not found and gives a valid example', () => {
     expect(new NightshiftModelNotFoundError('missing-model').message).toBe(
@@ -29,15 +62,9 @@ describe('Nightshift model errors', () => {
     );
   });
 
-  it('names the restriction, selected model, and allowed default', () => {
-    expect(new NightshiftModelBlockedError('selected-model', 'default-model').message).toBe(
-      `Nightshift can't use model "selected-model": the GenAI setting "Default connector only" (genAiSettings:defaultAIConnectorOnly) only allows "default-model". Turn that setting off to use Nightshift.`
-    );
-  });
-
-  it('explains that every model is blocked when no default is configured', () => {
-    expect(new NightshiftModelBlockedError('selected-model').message).toBe(
-      `Nightshift can't use model "selected-model": the GenAI setting "Default connector only" (genAiSettings:defaultAIConnectorOnly) is on but no default AI connector is set, so every model is blocked. Set a default AI connector or turn the setting off.`
+  it('points to the Feature settings when no configured model is available', () => {
+    expect(new NightshiftNoModelAvailableError('investigation').message).toBe(
+      'No model is available for the Nightshift step "investigation": none of the models configured for it exist. Pick an available model in GenAI Settings > Feature settings.'
     );
   });
 });

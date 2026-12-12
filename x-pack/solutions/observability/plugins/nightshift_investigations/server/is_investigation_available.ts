@@ -10,7 +10,11 @@ import type { FeatureFlagsStart, KibanaRequest, Logger } from '@kbn/core/server'
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { AgenticInvestigationsPluginStart } from '@kbn/agentic-investigations-plugin/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import { resolveNightshiftModel } from '@kbn/nightshift-ai';
+import {
+  getNightshiftConfiguredModels,
+  resolveNightshiftModel,
+  type NightshiftInferenceFeatureEndpoints,
+} from '@kbn/nightshift-ai';
 import type { ProposalsPluginStart } from '@kbn/proposals-plugin/server';
 import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
@@ -28,6 +32,7 @@ export interface InvestigationInfrastructureAvailabilityDependencies {
   /** The investigation agent proposes actions with the proposals plugin's tool. */
   proposals?: ProposalsPluginStart;
   inference?: InferenceServerStart;
+  searchInferenceEndpoints?: NightshiftInferenceFeatureEndpoints;
   logger: Logger;
   spaceId?: string;
   spaces?: SpacesPluginStart;
@@ -97,7 +102,7 @@ export const isInvestigationRunAvailable = async ({
     return false;
   }
 
-  const { inference, request, logger } = dependencies;
+  const { inference, searchInferenceEndpoints, request, logger } = dependencies;
   if (!inference) {
     return false;
   }
@@ -109,9 +114,10 @@ export const isInvestigationRunAvailable = async ({
       validateConnector: async (id) => ({
         connectorId: (await inference.getConnectorById(id, request)).connectorId,
       }),
-      // Availability reports whether the model resolves. The restriction is checked on start so
-      // a blocked model remains visible and produces the setting-specific error.
-      getModelRestriction: async () => ({ defaultOnly: false }),
+      // Availability only reports whether a model resolves; the start applies the GenAI settings.
+      isDefaultConnectorOnly: async () => false,
+      getConfiguredModels: () =>
+        getNightshiftConfiguredModels({ request, searchInferenceEndpoints, step: 'investigation' }),
     });
     return true;
   } catch (error) {

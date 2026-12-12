@@ -9,6 +9,7 @@ import React from 'react';
 import { act, render, screen } from '@testing-library/react';
 import type { NightshiftSource } from '@kbn/nightshift-shared';
 import {
+  NIGHTSHIFT_INFERENCE_FEATURE_IDS,
   SignificantEventsWorkflowStatus,
   type SignificantEventsWorkflowStatusResult,
 } from '@kbn/significant-events-schema';
@@ -39,6 +40,15 @@ jest.mock('../../../data/sources/use_fetch_sources', () => ({
     isLoading: false,
     isError: false,
     refetch: jest.fn(),
+  }),
+}));
+
+const mockStepModels: Record<string, string | undefined> = {};
+
+jest.mock('./use_step_model', () => ({
+  useStepModel: (featureId: string) => ({
+    resolvedConnectorId: mockStepModels[featureId],
+    loading: false,
   }),
 }));
 
@@ -143,5 +153,57 @@ describe('KiGenerationProvider status polling', () => {
     expect(screen.getByTestId('generating')).toHaveTextContent('');
     expect(screen.getByTestId('awaiting-run')).toHaveTextContent('');
     expect(mockBulkOnboarding.expectOnboardingStart).not.toHaveBeenCalled();
+  });
+});
+
+const OnboardingConfigProbe = () => {
+  const { onboardingConfig, setOnboardingConfig } = useKiGeneration();
+  return (
+    <>
+      <div data-test-subj="features-model">{onboardingConfig.connectors.features}</div>
+      <div data-test-subj="queries-model">{onboardingConfig.connectors.queries}</div>
+      <button
+        data-test-subj="pick-features-model"
+        onClick={() =>
+          setOnboardingConfig({
+            ...onboardingConfig,
+            connectors: { ...onboardingConfig.connectors, features: 'picked-model' },
+          })
+        }
+      />
+    </>
+  );
+};
+
+describe('KiGenerationProvider models', () => {
+  beforeEach(() => {
+    mockSources = [];
+    mockStepModels[NIGHTSHIFT_INFERENCE_FEATURE_IDS.kiExtraction] = 'extraction-model';
+    mockStepModels[NIGHTSHIFT_INFERENCE_FEATURE_IDS.kiQueryGeneration] = undefined;
+  });
+
+  it('uses the model configured for each step until one is picked', () => {
+    const { rerender } = render(
+      <KiGenerationProvider>
+        <OnboardingConfigProbe />
+      </KiGenerationProvider>
+    );
+    expect(screen.getByTestId('features-model')).toHaveTextContent('extraction-model');
+    expect(screen.getByTestId('queries-model')).toHaveTextContent('');
+
+    // The configured models load asynchronously.
+    mockStepModels[NIGHTSHIFT_INFERENCE_FEATURE_IDS.kiQueryGeneration] = 'query-model';
+    rerender(
+      <KiGenerationProvider>
+        <OnboardingConfigProbe />
+      </KiGenerationProvider>
+    );
+    expect(screen.getByTestId('queries-model')).toHaveTextContent('query-model');
+
+    act(() => {
+      screen.getByTestId('pick-features-model').click();
+    });
+    expect(screen.getByTestId('features-model')).toHaveTextContent('picked-model');
+    expect(screen.getByTestId('queries-model')).toHaveTextContent('query-model');
   });
 });

@@ -394,6 +394,7 @@ export const createNightshiftWorkflowFixture = ({
     }),
     resolveModelStepDefinition({
       getInference: () => ({}) as never,
+      getSearchInferenceEndpoints: () => undefined,
       getSavedObjects: () => ({}) as never,
       getUiSettings: () => ({}) as never,
       logger,

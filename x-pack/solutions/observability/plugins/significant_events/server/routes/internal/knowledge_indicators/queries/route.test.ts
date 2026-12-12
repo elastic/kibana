@@ -7,7 +7,7 @@
 
 import {
   MAX_ID_LENGTH,
-  NightshiftModelBlockedError,
+  NightshiftNoModelAvailableError,
   type QueryLink,
 } from '@kbn/significant-events-schema';
 import { forbidden } from '@hapi/boom';
@@ -765,9 +765,9 @@ describe('generateQueriesRoute', () => {
     expect(mockGenerateKIQueries).not.toHaveBeenCalled();
   });
 
-  it('maps a blocked model to a 400 response', async () => {
+  it('maps a missing configured model to a 400 response', async () => {
     mockGenerateKIQueries.mockRejectedValueOnce(
-      new NightshiftModelBlockedError('custom-model', 'default-model')
+      new NightshiftNoModelAvailableError('kiQueryGeneration')
     );
 
     await expect(

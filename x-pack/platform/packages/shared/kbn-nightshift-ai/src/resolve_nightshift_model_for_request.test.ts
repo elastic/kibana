@@ -11,11 +11,12 @@ import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY } from '@kbn/management-settings-ids';
 import {
   NIGHTSHIFT_DEFAULT_MODELS,
+  NIGHTSHIFT_INFERENCE_FEATURE_IDS,
   NightshiftModelNotFoundError,
 } from '@kbn/significant-events-schema';
 import {
-  getNightshiftModelRestriction,
   resolveNightshiftModelForRequest,
+  type NightshiftInferenceFeatureEndpoints,
 } from './resolve_nightshift_model_for_request';
 
 const request = {} as KibanaRequest;
@@ -33,25 +34,60 @@ const uiSettings = {
   asScopedToClient: jest.fn().mockReturnValue({ get: getSetting }),
 } as never;
 
+const getFeature = jest.fn();
+const getForFeature = jest.fn();
+const searchInferenceEndpoints: NightshiftInferenceFeatureEndpoints = {
+  features: { get: getFeature },
+  endpoints: { getForFeature },
+};
+
 beforeEach(() => {
   jest.clearAllMocks();
   getSetting.mockResolvedValue(false);
   getConnectorById.mockImplementation(async (connectorId: string) => ({ connectorId }));
+  getFeature.mockReturnValue({});
+  getForFeature.mockResolvedValue({
+    endpoints: [{ connectorId: 'configured-model' }, { connectorId: 'fallback-model' }],
+  });
 });
 
-it('resolves the code-owned default through the request-aware server lookup', async () => {
+it('uses the first model configured for the step on the Feature settings page', async () => {
   await expect(
     resolveNightshiftModelForRequest({
       request,
       inference,
+      searchInferenceEndpoints,
+      savedObjects,
+      uiSettings,
+      step: 'kiExtraction',
+    })
+  ).resolves.toBe('configured-model');
+
+  expect(getForFeature).toHaveBeenCalledWith(
+    NIGHTSHIFT_INFERENCE_FEATURE_IDS.kiExtraction,
+    request,
+    { onlyReturnConfigured: true }
+  );
+  expect(getConnectorById).not.toHaveBeenCalled();
+  expect(getClient).not.toHaveBeenCalled();
+});
+
+it('uses the code-owned default when the step feature is not registered', async () => {
+  getFeature.mockReturnValue(undefined);
+
+  await expect(
+    resolveNightshiftModelForRequest({
+      request,
+      inference,
+      searchInferenceEndpoints,
       savedObjects,
       uiSettings,
       step: 'kiExtraction',
     })
   ).resolves.toBe(NIGHTSHIFT_DEFAULT_MODELS.kiExtraction);
 
+  expect(getForFeature).not.toHaveBeenCalled();
   expect(getConnectorById).toHaveBeenCalledWith(NIGHTSHIFT_DEFAULT_MODELS.kiExtraction, request);
-  expect(getClient).not.toHaveBeenCalled();
 });
 
 it('returns the canonical connector ID for a strict override', async () => {
@@ -61,6 +97,7 @@ it('returns the canonical connector ID for a strict override', async () => {
     resolveNightshiftModelForRequest({
       request,
       inference,
+      searchInferenceEndpoints,
       savedObjects,
       uiSettings,
       step: 'discovery',
@@ -68,16 +105,52 @@ it('returns the canonical connector ID for a strict override', async () => {
     })
   ).resolves.toBe('canonical-model');
   expect(getConnectorById).toHaveBeenCalledWith('model-alias', request);
+  expect(getSetting).toHaveBeenCalledWith(GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY, {
+    request,
+  });
 });
 
-it('passes a round model and falls back to the code default if it is missing', async () => {
-  getConnectorById.mockImplementation(async (connectorId: string) => {
-    if (connectorId === 'removed-round-model') {
-      throw createInferenceRequestError('not found', 404);
-    }
-    return { connectorId };
-  });
+it('falls back to the configured model when the round model is missing', async () => {
+  getConnectorById.mockRejectedValue(createInferenceRequestError('not found', 404));
   const onFallback = jest.fn();
+
+  await expect(
+    resolveNightshiftModelForRequest({
+      request,
+      inference,
+      searchInferenceEndpoints,
+      savedObjects,
+      uiSettings,
+      step: 'investigation',
+      roundConnectorId: 'removed-round-model',
+      onFallback,
+    })
+  ).resolves.toBe('configured-model');
+
+  expect(onFallback).toHaveBeenCalledWith(new NightshiftModelNotFoundError('removed-round-model'));
+});
+
+it('uses the platform default instead of an override when default-only is on', async () => {
+  getSetting.mockResolvedValue(true);
+  getForFeature.mockResolvedValue({ endpoints: [{ connectorId: 'platform-default' }] });
+
+  await expect(
+    resolveNightshiftModelForRequest({
+      request,
+      inference,
+      searchInferenceEndpoints,
+      savedObjects,
+      uiSettings,
+      step: 'discovery',
+      requestedId: 'requested-model',
+    })
+  ).resolves.toBe('platform-default');
+  expect(getConnectorById).not.toHaveBeenCalled();
+});
+
+it('uses the platform default when default-only is on and the registry is unavailable', async () => {
+  getSetting.mockResolvedValue(true);
+  getDefaultConnector.mockResolvedValue({ connectorId: 'platform-default' });
 
   await expect(
     resolveNightshiftModelForRequest({
@@ -85,36 +158,9 @@ it('passes a round model and falls back to the code default if it is missing', a
       inference,
       savedObjects,
       uiSettings,
-      step: 'investigation',
-      roundConnectorId: 'removed-round-model',
-      onFallback,
+      step: 'discovery',
     })
-  ).resolves.toBe(NIGHTSHIFT_DEFAULT_MODELS.investigation);
-
-  expect(getConnectorById.mock.calls).toEqual([
-    ['removed-round-model', request],
-    [NIGHTSHIFT_DEFAULT_MODELS.investigation, request],
-  ]);
-  expect(onFallback).toHaveBeenCalledWith(new NightshiftModelNotFoundError('removed-round-model'));
-});
-
-it('does not load the platform default when the default-only setting is off', async () => {
-  await expect(
-    getNightshiftModelRestriction({ request, inference, savedObjects, uiSettings })
-  ).resolves.toEqual({ defaultOnly: false });
-
-  expect(getSetting).toHaveBeenCalledWith(GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY, {
-    request,
-  });
-  expect(getDefaultConnector).not.toHaveBeenCalled();
-});
-
-it('returns the canonical platform default when the restriction is on', async () => {
-  getSetting.mockResolvedValue(true);
-  getDefaultConnector.mockResolvedValue({ connectorId: 'canonical-default' });
-
-  await expect(
-    getNightshiftModelRestriction({ request, inference, savedObjects, uiSettings })
-  ).resolves.toEqual({ defaultOnly: true, defaultConnectorId: 'canonical-default' });
+  ).resolves.toBe('platform-default');
   expect(getDefaultConnector).toHaveBeenCalledWith(request);
+  expect(getConnectorById).not.toHaveBeenCalled();
 });

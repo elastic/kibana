@@ -11,6 +11,7 @@ import { isConversationNotFoundError } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { AgenticInvestigationsPluginStart } from '@kbn/agentic-investigations-plugin/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import type { NightshiftInferenceFeatureEndpoints } from '@kbn/nightshift-ai';
 import { NIGHTSHIFT_ALERT_OUTCOMES_USAGE_ID } from '@kbn/nightshift-shared';
 import { getInvestigatorConnectorIds } from '../agents/assistant/inherited_connectors';
 import { isAlertRecoveryRound } from '../client/build_investigation_message';
@@ -36,6 +37,7 @@ export interface AlertOutcomeServicesDeps {
   getAgentBuilder: () => AgentBuilderPluginStart | undefined;
   getAgenticInvestigations: () => AgenticInvestigationsPluginStart | undefined;
   getInference: () => InferenceServerStart | undefined;
+  getSearchInferenceEndpoints?: () => NightshiftInferenceFeatureEndpoints | undefined;
   getSavedObjects: () => CoreStart['savedObjects'] | undefined;
   getUiSettings: () => CoreStart['uiSettings'] | undefined;
   getInvestigationsClient: (
@@ -157,6 +159,7 @@ export const createAlertOutcomeServices = (
               roundConnectorId,
               agentBuilder,
               inference: deps.getInference(),
+              searchInferenceEndpoints: deps.getSearchInferenceEndpoints?.(),
               savedObjects: deps.getSavedObjects(),
               uiSettings: deps.getUiSettings(),
               telemetryMetadata: createInvestigationBackgroundTelemetry(
