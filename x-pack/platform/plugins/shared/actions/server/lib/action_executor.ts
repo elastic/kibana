@@ -557,6 +557,10 @@ export class ActionExecutor {
             }
           : {};
 
+        const executedSpecVersion = resolved.ok
+          ? resolved.actionType.spec?.metadata.specVersion
+          : undefined;
+
         const event = createActionEventLogRecordObject({
           actionId,
           action: EVENT_LOG_ACTIONS.execute,
@@ -579,6 +583,7 @@ export class ActionExecutor {
           isInMemory: this.actionInfo.isInMemory,
           ...(source ? { source } : {}),
           actionTypeId,
+          specVersion: executedSpecVersion,
         });
 
         eventLogger.startTiming(event);
@@ -646,7 +651,10 @@ export class ActionExecutor {
             errorType: err.reason === ActionExecutionErrorReason.SpecVersion ? 'other' : 'invalid',
             errorSource: err.result?.errorSource === TaskErrorSource.USER ? 'user' : 'framework',
           });
-          return err.result;
+          return {
+            ...err.result,
+            ...(executedSpecVersion !== undefined ? { specVersion: executedSpecVersion } : {}),
+          };
         }
 
         // secrets (and config) can be undefined for connectors without them, so read via the null-safe helper
@@ -754,7 +762,11 @@ export class ActionExecutor {
 
         event.event = event.event || {};
 
-        const { error, ...resultWithoutError } = result;
+        const { error, ...rawResultWithoutError } = result;
+        const resultWithoutError: ActionTypeExecutorResult<unknown> = {
+          ...rawResultWithoutError,
+          ...(executedSpecVersion !== undefined ? { specVersion: executedSpecVersion } : {}),
+        };
 
         function completeEventLogging() {
           eventLogger.stopTiming(event);

@@ -123,6 +123,36 @@ describe('executeConnectorRoute', () => {
     expect(res.noContent).toHaveBeenCalled();
   });
 
+  it('does not leak specVersion into the HTTP response body', async () => {
+    const licenseState = licenseStateMock.create();
+    const router = httpServiceMock.createRouter();
+
+    const actionsClient = actionsClientMock.create();
+    actionsClient.execute.mockResolvedValueOnce({
+      status: 'ok',
+      actionId: '1',
+      data: { foo: 'bar' },
+      specVersion: '1.2',
+    });
+
+    const [context, req, res] = mockHandlerArguments(
+      { actionsClient },
+      mockRequest({ body: { params: {} }, params: { id: '1' } }),
+      ['ok']
+    );
+
+    executeConnectorRoute(router, licenseState, actionsConfigMock.create());
+    const [, handler] = router.post.mock.calls[0];
+    await handler(context, req, res);
+
+    expect(res.ok).toHaveBeenCalledWith({
+      body: { connector_id: '1', status: 'ok', data: { foo: 'bar' } },
+    });
+    const [{ body }] = (res.ok as jest.Mock).mock.calls[0];
+    expect(body).not.toHaveProperty('specVersion');
+    expect(body).not.toHaveProperty('spec_version');
+  });
+
   it('ensures the license allows action execution', async () => {
     const licenseState = licenseStateMock.create();
     const router = httpServiceMock.createRouter();

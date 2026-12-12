@@ -3266,6 +3266,164 @@ describe('execute() - spec version dispatch', () => {
     expect(executor).toHaveBeenCalledTimes(1);
   });
 
+  describe('recording the executed spec version in the event log', () => {
+    const specTypeAt = (specVersion: string, executor = jest.fn()): ConnectorType => {
+      executor.mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
+      return {
+        ...connectorType,
+        validate: {
+          config: { schema: z.object({}).passthrough() },
+          secrets: { schema: z.object({}).passthrough() },
+          params: { schema: z.object({}).passthrough() },
+        },
+        executor,
+        spec: {
+          metadata: { id: 'test', specVersion },
+        } as unknown as ConnectorType['spec'],
+      };
+    };
+
+    const loggedActions = () =>
+      eventLogger.logEvent.mock.calls.map(([event]) => ({
+        action: event?.event?.action,
+        specVersion: event?.kibana?.action?.spec_version,
+        hasSpecVersion: Object.prototype.hasOwnProperty.call(
+          event?.kibana?.action ?? {},
+          'spec_version'
+        ),
+      }));
+
+    test('records the pinned version on execute-start and execute', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.0')
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.0'));
+
+      await actionExecutor.execute(executeParams);
+
+      expect(loggedActions()).toEqual([
+        { action: 'execute-start', specVersion: '1.0', hasSpecVersion: true },
+        { action: 'execute', specVersion: '1.0', hasSpecVersion: true },
+      ]);
+    });
+
+    test('records the resolved 1.y version when the connector has no pin', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin()
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.3'));
+
+      await actionExecutor.execute(executeParams);
+
+      expect(loggedActions()).toEqual([
+        { action: 'execute-start', specVersion: '1.3', hasSpecVersion: true },
+        { action: 'execute', specVersion: '1.3', hasSpecVersion: true },
+      ]);
+    });
+
+    test('omits spec_version for connector types without a spec version', async () => {
+      const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin()
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce({ ...connectorType, executor });
+
+      await actionExecutor.execute(executeParams);
+
+      expect(loggedActions()).toEqual([
+        { action: 'execute-start', specVersion: undefined, hasSpecVersion: false },
+        { action: 'execute', specVersion: undefined, hasSpecVersion: false },
+      ]);
+    });
+
+    test('omits spec_version when the version cannot be resolved', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.4')
+      );
+      connectorTypeRegistry.get.mockImplementationOnce(() => {
+        throw new SpecVersionUnavailableError({
+          reason: 'not_loaded',
+          actionTypeId: 'test',
+          specVersion: '1.4',
+        });
+      });
+
+      await actionExecutor.execute(executeParams);
+
+      expect(loggedActions()).toEqual([
+        { action: 'execute-start', specVersion: undefined, hasSpecVersion: false },
+        { action: 'execute', specVersion: undefined, hasSpecVersion: false },
+      ]);
+    });
+  });
+
+  describe('returning the executed spec version', () => {
+    const specTypeAt = (specVersion: string): ConnectorType => ({
+      ...connectorType,
+      validate: {
+        config: { schema: z.object({}).passthrough() },
+        secrets: { schema: z.object({}).passthrough() },
+        params: { schema: z.object({}).passthrough() },
+      },
+      executor: jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID }),
+      spec: { metadata: { id: 'test', specVersion } } as unknown as ConnectorType['spec'],
+    });
+
+    test('returns specVersion for a versioned spec-backed connector', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.0')
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.0'));
+
+      const result = await actionExecutor.execute(executeParams);
+
+      expect(result).toEqual({ actionId: CONNECTOR_ID, status: 'ok', specVersion: '1.0' });
+    });
+
+    test('returns specVersion on a validation failure after the version was resolved', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.0')
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce({
+        ...specTypeAt('1.0'),
+        validate: {
+          config: { schema: z.object({}).passthrough() },
+          secrets: { schema: z.object({}).passthrough() },
+          params: { schema: z.object({ foo: z.boolean() }) },
+        },
+      });
+
+      const result = await actionExecutor.execute({
+        ...executeParams,
+        params: { foo: 'not-a-boolean' },
+      });
+
+      expect(result.status).toBe('error');
+      expect(result.message).toMatch(/error validating action params/);
+      expect(result.specVersion).toBe('1.0');
+    });
+
+    test('omits specVersion for non-versioned connectors', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin()
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce({
+        ...connectorType,
+        validate: {
+          config: { schema: z.object({}).passthrough() },
+          secrets: { schema: z.object({}).passthrough() },
+          params: { schema: z.object({}).passthrough() },
+        },
+        executor: jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID }),
+      });
+
+      const result = await actionExecutor.execute(executeParams);
+
+      expect(result).toEqual({ actionId: CONNECTOR_ID, status: 'ok' });
+      expect(result).not.toHaveProperty('specVersion');
+    });
+  });
+
   describe('when the version is unavailable', () => {
     const mockUnavailableGet = (
       reason: 'not_loaded' | 'cannot_build' | 'invalid_version',

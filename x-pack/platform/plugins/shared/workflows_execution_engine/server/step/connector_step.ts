@@ -53,6 +53,35 @@ const getEstimatedOutputBytes = (
   return typeof estimatedOutputBytes === 'number' ? estimatedOutputBytes : undefined;
 };
 
+const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Adds the executed spec version under `metadata.specVersion`. Outputs that are not a plain
+ * object (or `undefined`), or that carry a non-object `metadata`, are returned unchanged and
+ * the version is dropped. When the vendor payload has its own `metadata` object, the version
+ * is merged into it and overrides a vendor `metadata.specVersion` key.
+ */
+const attachSpecVersionToStepOutput = (data: unknown, specVersion: string | undefined): unknown => {
+  if (specVersion === undefined) {
+    return data;
+  }
+  if (data === undefined) {
+    return { metadata: { specVersion } };
+  }
+  if (!isPlainRecord(data)) {
+    return data;
+  }
+  const { metadata } = data;
+  if (metadata !== undefined && !isPlainRecord(metadata)) {
+    return data;
+  }
+  return { ...data, metadata: { ...metadata, specVersion } };
+};
+
+const buildFailureStepOutput = (specVersion: string | undefined): unknown =>
+  specVersion === undefined ? undefined : { metadata: { specVersion } };
+
 const isSpecConnectorType = (connectorType: string): boolean =>
   getConnectorSpec(`.${connectorType}`) !== undefined;
 
@@ -188,15 +217,18 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
         }
       }
 
-      const { data, status, message, serviceMessage, errorMeta } = output;
+      const { data, status, message, serviceMessage, errorMeta, specVersion } = output;
 
       if (status === 'ok') {
         return {
           input: withInputs,
-          output: data,
+          output: attachSpecVersionToStepOutput(data, specVersion),
           error: undefined,
         };
       } else {
+        // Keep the version on failed steps so it is reachable via `steps.x.output.metadata`.
+        const failureOutput = buildFailureStepOutput(specVersion);
+
         // A bare connector error (no message) would otherwise surface as an
         // opaque 'Unknown error' in the failed-workflow event.
         const errorMsg =
@@ -209,7 +241,7 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
             const limitBytes = getActionsMaxContentLengthLimit(errorMsg);
             return {
               input: withInputs,
-              output: undefined,
+              output: failureOutput,
               error: new ActionsResponseContentLengthLimitError(step.name, {
                 limitBytes,
                 contentLengthBytes: getContentLengthBytes(errorMeta),
@@ -222,7 +254,7 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
           const limitBytes = this.getMaxResponseBytes();
           return {
             input: withInputs,
-            output: undefined,
+            output: failureOutput,
             error: new ResponseSizeLimitError(limitBytes, step.name, {
               contentLengthBytes: getContentLengthBytes(errorMeta),
               estimatedOutputBytes: getEstimatedOutputBytes(errorMeta),
@@ -232,7 +264,7 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
 
         return {
           input: withInputs,
-          output: undefined,
+          output: failureOutput,
           error: new ExecutionError({
             type: 'ConnectorExecutionError',
             message: errorMsg,

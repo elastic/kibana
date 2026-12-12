@@ -102,4 +102,65 @@ describe('#connectorAuditEvent', () => {
       }
     `);
   });
+
+  describe('connector_execute', () => {
+    test('includes kibana.action.spec_version when a versioned spec ran', () => {
+      expect(
+        connectorAuditEvent({
+          action: ConnectorAuditAction.EXECUTE,
+          savedObject: { type: 'action', id: 'ACTION_ID' },
+          specVersion: '1.2',
+        })
+      ).toEqual({
+        message: 'User has executed connector [id=ACTION_ID]',
+        event: {
+          action: 'connector_execute',
+          category: ['database'],
+          type: undefined,
+          outcome: 'success',
+        },
+        kibana: {
+          saved_object: { type: 'action', id: 'ACTION_ID' },
+          action: { spec_version: '1.2' },
+        },
+        error: undefined,
+      });
+    });
+
+    test('omits kibana.action when no spec version ran', () => {
+      const event = connectorAuditEvent({
+        action: ConnectorAuditAction.EXECUTE,
+        savedObject: { type: 'action', id: 'ACTION_ID' },
+      });
+
+      expect(event.event?.outcome).toBe('success');
+      expect(event.kibana).toEqual({ saved_object: { type: 'action', id: 'ACTION_ID' } });
+      expect(event.kibana).not.toHaveProperty('action');
+    });
+
+    test('creates a failure event with spec_version', () => {
+      const event = connectorAuditEvent({
+        action: ConnectorAuditAction.EXECUTE,
+        savedObject: { type: 'action', id: 'ACTION_ID' },
+        specVersion: '1.0',
+        error: new Error('boom'),
+      });
+
+      expect(event.message).toBe('Failed attempt to execute connector [id=ACTION_ID]');
+      expect(event.event?.outcome).toBe('failure');
+      expect(event.error).toEqual({ code: 'Error', message: 'boom' });
+      expect(event.kibana?.action).toEqual({ spec_version: '1.0' });
+    });
+
+    test('creates a failure event without kibana.action when no version resolved', () => {
+      const event = connectorAuditEvent({
+        action: ConnectorAuditAction.EXECUTE,
+        savedObject: { type: 'action', id: 'ACTION_ID' },
+        error: new Error('boom'),
+      });
+
+      expect(event.event?.outcome).toBe('failure');
+      expect(event.kibana).not.toHaveProperty('action');
+    });
+  });
 });

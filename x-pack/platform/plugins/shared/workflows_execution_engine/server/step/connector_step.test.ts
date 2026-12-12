@@ -684,4 +684,104 @@ describe('ConnectorStepImpl', () => {
       stepExecutionRuntime.contextManager.renderObjectAccordingToContextAsync
     ).toHaveBeenCalledWith({ text: 'hi {{ inputs.name }}' });
   });
+
+  describe('executed spec version in step output', () => {
+    const runStep = async (executorResult: Record<string, unknown>) => {
+      const { stepExecutionRuntime, connectorExecutor, workflowRuntime, workflowLogger } =
+        createMocks();
+      connectorExecutor.execute.mockResolvedValue(executorResult);
+      const impl = new ConnectorStepImpl(
+        {
+          name: 'my-connector',
+          stepId: 'my-connector',
+          type: 'abuseipdb',
+          'connector-id': 'conn-123',
+          with: { text: 'hi' },
+        },
+        stepExecutionRuntime as any,
+        connectorExecutor as any,
+        workflowRuntime as any,
+        workflowLogger as any
+      );
+      return (impl as any)._run({ text: 'hi' });
+    };
+
+    it('adds metadata.specVersion to a plain object output', async () => {
+      const result = await runStep({
+        status: 'ok',
+        data: { result: 'success' },
+        specVersion: '1.2',
+      });
+
+      expect(result.output).toEqual({ result: 'success', metadata: { specVersion: '1.2' } });
+      expect(result.error).toBeUndefined();
+    });
+
+    it('preserves existing metadata keys', async () => {
+      const result = await runStep({
+        status: 'ok',
+        data: { result: 'success', metadata: { connectorId: 'conn-123' } },
+        specVersion: '1.0',
+      });
+
+      expect(result.output).toEqual({
+        result: 'success',
+        metadata: { connectorId: 'conn-123', specVersion: '1.0' },
+      });
+    });
+
+    it('produces { metadata: { specVersion } } when the connector returned no data', async () => {
+      const result = await runStep({ status: 'ok', specVersion: '1.1' });
+
+      expect(result.output).toEqual({ metadata: { specVersion: '1.1' } });
+    });
+
+    it('returns data unchanged when no spec version ran', async () => {
+      const data = { result: 'success', metadata: { connectorId: 'conn-123' } };
+      const result = await runStep({ status: 'ok', data });
+
+      expect(result.output).toBe(data);
+      const noData = await runStep({ status: 'ok' });
+      expect(noData.output).toBeUndefined();
+    });
+
+    it('carries metadata.specVersion on the output of a failed step', async () => {
+      const result = await runStep({
+        status: 'error',
+        message: 'upstream failed',
+        specVersion: '1.2',
+      });
+
+      expect(result.error).toBeDefined();
+      expect(result.output).toEqual({ metadata: { specVersion: '1.2' } });
+    });
+
+    it('has no output on a failed step when no spec version ran', async () => {
+      const result = await runStep({ status: 'error', message: 'upstream failed' });
+
+      expect(result.error).toBeDefined();
+      expect(result.output).toBeUndefined();
+    });
+
+    it.each([
+      ['an array', [1, 2, 3]],
+      ['a string', 'plain text'],
+      ['a number', 42],
+    ])('returns %s output unchanged', async (_label, data) => {
+      const result = await runStep({ status: 'ok', data, specVersion: '1.2' });
+
+      expect(result.output).toBe(data);
+    });
+
+    it.each([
+      ['a string', 'oops'],
+      ['an array', ['oops']],
+      ['null', null],
+    ])('returns output unchanged when metadata is %s', async (_label, metadata) => {
+      const data = { result: 'success', metadata };
+      const result = await runStep({ status: 'ok', data, specVersion: '1.2' });
+
+      expect(result.output).toBe(data);
+    });
+  });
 });

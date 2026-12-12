@@ -376,6 +376,32 @@ describe('actionTypeRegistry', () => {
       expect(mockTaskManager.registerTaskDefinitions).toHaveBeenCalledTimes(1);
     });
 
+    test('stamps spec.metadata.specVersion on pinned and default lookups', () => {
+      const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0');
+      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.2'), '1.2');
+      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '2.0'), '2.0');
+
+      expect(actionTypeRegistry.get('catalog-type', '1.0').spec?.metadata.specVersion).toBe('1.0');
+      expect(actionTypeRegistry.get('catalog-type', '1.2').spec?.metadata.specVersion).toBe('1.2');
+      expect(actionTypeRegistry.get('catalog-type', '2.0').spec?.metadata.specVersion).toBe('2.0');
+      expect(actionTypeRegistry.get('catalog-type').spec?.metadata.specVersion).toBe('1.2');
+      expect(
+        actionTypeRegistry.get('catalog-type', undefined, { requireMajorOne: true }).spec?.metadata
+          .specVersion
+      ).toBe('1.2');
+      expect(actionTypeRegistry.getSpec('catalog-type', '1.0')?.metadata.specVersion).toBe('1.0');
+      expect(actionTypeRegistry.getSpec('catalog-type', '2.0')?.metadata.specVersion).toBe('2.0');
+    });
+
+    test('does not mutate the spec object passed to registerNewVersion', () => {
+      const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+      const actionType = buildSpecType('catalog-type', '1.0');
+      actionTypeRegistry.registerNewVersion(actionType, '1.0');
+
+      expect(actionType.spec?.metadata.specVersion).toBeUndefined();
+    });
+
     test('a version added later is visible via get(), specs, and getSpec()', () => {
       const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
       actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0');
