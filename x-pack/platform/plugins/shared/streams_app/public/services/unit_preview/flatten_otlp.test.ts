@@ -11,7 +11,12 @@ import {
   LOG_RECORDS,
   SPAN_RECORDS,
 } from '../unit_preview_client/fixture_otlp_records';
-import { defaultColumnOrder, flattenSampledRecord, inferFieldTypes } from './flatten_otlp';
+import {
+  defaultColumnOrder,
+  flattenOtlpItem,
+  flattenSampledRecord,
+  inferFieldTypes,
+} from './flatten_otlp';
 
 const logWith = (logRecord: Record<string, unknown>): UnitPreviewRecord => ({
   id: '0-1-0',
@@ -173,6 +178,19 @@ describe('flattenSampledRecord', () => {
   });
 
   it.each([
+    ['a record without an item', { id: 'x' }],
+    ['a record whose item is not an object', { id: 'x', otlp: 'no' }],
+    ['a record whose item is a list', { id: 'x', otlp: [] }],
+    ['a record that is not an object', null],
+  ])('gives an empty row for %s, on every signal', (_name, malformed) => {
+    const record = malformed as unknown as UnitPreviewRecord;
+
+    expect(flattenSampledRecord(record, 'logs')).toEqual({});
+    expect(flattenSampledRecord(record, 'docs')).toEqual({});
+    expect(flattenSampledRecord(record, 'traces')).toEqual({});
+  });
+
+  it.each([
     ['logs', LOG_RECORDS[0]],
     ['docs', DOC_RECORDS[0]],
     ['traces', SPAN_RECORDS[0]],
@@ -184,6 +202,22 @@ describe('flattenSampledRecord', () => {
     Object.values(row).forEach((value) => Array.isArray(value) && value.push('changed'));
 
     expect(record).toEqual(before);
+  });
+});
+
+describe('flattenOtlpItem', () => {
+  it('gives the row of a bare item, which is what a simulated record returns', () => {
+    expect(flattenOtlpItem(LOG_RECORDS[0].otlp, 'logs')).toEqual(
+      flattenSampledRecord(LOG_RECORDS[0], 'logs')
+    );
+    expect(flattenOtlpItem(SPAN_RECORDS[0].otlp, 'traces')).toEqual(
+      flattenSampledRecord(SPAN_RECORDS[0], 'traces')
+    );
+  });
+
+  it('gives an empty row for an item that is not an object', () => {
+    expect(flattenOtlpItem(undefined, 'logs')).toEqual({});
+    expect(flattenOtlpItem('no', 'traces')).toEqual({});
   });
 });
 

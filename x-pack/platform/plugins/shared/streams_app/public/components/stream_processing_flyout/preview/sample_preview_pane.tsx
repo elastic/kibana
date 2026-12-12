@@ -20,17 +20,11 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import type {
-  UnitPreviewProblemEffect,
-  UnitPreviewSampleProblem,
-} from '@kbn/streams-plugin/common';
+import type { UnitPreviewRecord, UnitPreviewSampleProblem } from '@kbn/streams-plugin/common';
+import type { DocSimulationStatus } from '@kbn/streams-schema';
 import { KbnWarningCallout } from '@kbn/ui-callout';
-import { useActorRef, useSelector } from '@xstate/react';
-import { sortBy } from 'lodash';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ProcessingNodeRef } from '../../../services/unit_graph';
 import type { UnitSignal } from '../../../services/unit_pipeline';
-import type { Unit } from '../../../services/unit_repository';
 import {
   defaultColumnOrder,
   flattenSampledRecord,
@@ -38,63 +32,54 @@ import {
   type FlattenableSignal,
 } from '../../../services/unit_preview/flatten_otlp';
 import {
-  getPreviewNodeSignals,
   locateDiagnostics,
-  toPreviewRequestTarget,
   type PreviewRequestTarget,
 } from '../../../services/unit_preview/preview_node';
-import { canSampleUnit } from '../../../services/unit_preview_client/can_sample';
 import {
-  SAMPLE_FAILURE_KIND,
-  type SampleFailure,
-} from '../../../services/unit_preview_client/sample_failure';
-import type { UnitPreviewClient } from '../../../services/unit_preview_client/types';
+  countRecordStatuses,
+  indexesOfStatus,
+  simulatedColumnOrder,
+  toSimulatedRows,
+} from '../../../services/unit_preview/simulate_results';
+import {
+  PREVIEW_FAILURE_KIND,
+  type PreviewFailure,
+} from '../../../services/unit_preview_client/preview_failure';
 import { MemoPreviewTable } from '../../stream_management/data_management/shared';
-import type { PreviewColumnsSorting } from '../../stream_management/data_management/shared/preview_table';
-import { ROUTING_SIGNAL_LABELS } from '../../stream_routing_flyout/signal_labels';
-import { SAMPLE_EMPTY_VIEW, SampleEmptyState, type SampleEmptyView } from './sample_empty_state';
 import {
-  SAMPLE_STATUS,
-  unitSampleMachine,
-  type SignalSampleState,
-  type UnitPreviewSession,
-} from './state_management/unit_sample_machine';
-import { WithUnitPreview } from './unit_preview_client_provider';
-
-// The switcher lists the signals the preview shows first, in the order of the Map.
-const SIGNAL_ORDER: readonly UnitSignal[] = ['logs', 'docs', 'traces', 'metrics', 'profiles'];
+  RowSelectionContext,
+  type PreviewColumnsSorting,
+} from '../../stream_management/data_management/shared/preview_table';
+import { ROUTING_SIGNAL_LABELS } from '../../stream_routing_flyout/signal_labels';
+import { PROBLEM_EFFECT_LABELS } from './problem_effect_labels';
+import { RecordDiffPanel } from './record_diff_panel';
+import { renderRecordStatusCell } from './record_status_badge';
+import { RecordStatusFilter } from './record_status_filter';
+import { SAMPLE_EMPTY_VIEW, SampleEmptyState, type SampleEmptyView } from './sample_empty_state';
+import { SimulateNotes } from './simulate_notes';
+import type { SimulateView } from './state_management/simulate_view';
+import { SAMPLE_STATUS, type SignalSampleState } from './state_management/unit_sample_machine';
+import type { UnitPreviewState } from './use_unit_preview';
 
 const MAX_LISTED_PROBLEMS = 3;
 
 const isFlattenable = (signal: UnitSignal): signal is FlattenableSignal =>
   signal === 'logs' || signal === 'docs' || signal === 'traces';
 
-const PROBLEM_EFFECT_LABELS: Record<UnitPreviewProblemEffect, string> = {
-  continued: i18n.translate('xpack.streams.processingFlyout.preview.problems.continued', {
-    defaultMessage: 'processing continued',
-  }),
-  misrouted: i18n.translate('xpack.streams.processingFlyout.preview.problems.misrouted', {
-    defaultMessage: 'the route did not match',
-  }),
-  batch_dropped: i18n.translate('xpack.streams.processingFlyout.preview.problems.batchDropped', {
-    defaultMessage: 'the batch was dropped',
-  }),
-};
-
 const refreshLabel = i18n.translate('xpack.streams.processingFlyout.preview.refresh', {
   defaultMessage: 'Refresh sample',
 });
 
 /** What to show for a failed call. The diagnostics of a draft are split by where they point. */
-const toFailureView = (failure: SampleFailure, target: PreviewRequestTarget): SampleEmptyView => {
+const toFailureView = (failure: PreviewFailure, target: PreviewRequestTarget): SampleEmptyView => {
   switch (failure.kind) {
-    case SAMPLE_FAILURE_KIND.rejectedDraft:
+    case PREVIEW_FAILURE_KIND.rejectedDraft:
       return {
         kind: SAMPLE_EMPTY_VIEW.rejectedDraft,
         diagnostics: locateDiagnostics(failure.diagnostics, target),
       };
-    case SAMPLE_FAILURE_KIND.refused:
-    case SAMPLE_FAILURE_KIND.failed:
+    case PREVIEW_FAILURE_KIND.refused:
+    case PREVIEW_FAILURE_KIND.failed:
       return { kind: failure.kind, detail: failure.detail };
     default:
       return { kind: failure.kind };
@@ -168,21 +153,97 @@ function SampleProblems({ problems }: { problems: UnitPreviewSampleProblem[] }) 
 function SampleTable({
   state,
   signal,
+  simulate,
+  onRetrySimulate,
 }: {
   state: Extract<SignalSampleState, { status: typeof SAMPLE_STATUS.loaded }>;
   signal: FlattenableSignal;
+  simulate: SimulateView;
+  onRetrySimulate: () => void;
 }) {
   const { euiTheme } = useEuiTheme();
   const [sorting, setSorting] = useState<PreviewColumnsSorting>({ direction: 'asc' });
-  // The rows are copies for the table. The records stay as they came, for `simulate`.
-  const rows = useMemo(
-    () => state.records.map((record) => flattenSampledRecord(record, signal)),
-    [state.records, signal]
+  const { result } = simulate;
+  // The rows are copies for the table. The records stay as they came, for `simulate`. With an
+  // answer for these records, a row is the record as it leaves the processors.
+  const allRows = useMemo(
+    () =>
+      result
+        ? toSimulatedRows(result.pairs, signal)
+        : state.records.map((record) => flattenSampledRecord(record, signal)),
+    [result, state.records, signal]
   );
-  const columnOrderHint = useMemo(() => defaultColumnOrder(signal, rows), [signal, rows]);
-  const fieldTypes = useMemo(() => inferFieldTypes(rows), [rows]);
+  // The columns are those of every record, so that they stay when the records are filtered.
+  const columnOrderHint = useMemo(
+    () =>
+      result
+        ? simulatedColumnOrder(signal, allRows, result.response.detected_fields)
+        : defaultColumnOrder(signal, allRows),
+    [result, signal, allRows]
+  );
+  const fieldTypes = useMemo(() => inferFieldTypes(allRows), [allRows]);
+
+  // The status whose records are shown. It is kept over the answers, as while a processor is
+  // typed, and given up when no record has it any more, so that the table is never left empty.
+  const [wantedStatus, setWantedStatus] = useState<DocSimulationStatus>();
+  const statusCounts = useMemo(
+    () => (result ? countRecordStatuses(result.pairs) : undefined),
+    [result]
+  );
+  const shownStatus =
+    wantedStatus !== undefined && statusCounts && statusCounts[wantedStatus] > 0
+      ? wantedStatus
+      : undefined;
+  const isStatusGone = wantedStatus !== undefined && statusCounts && shownStatus === undefined;
+  useEffect(() => {
+    if (isStatusGone) {
+      setWantedStatus(undefined);
+    }
+  }, [isStatusGone]);
+  // Where each row of the table is in the sampled records. `undefined` when every record is shown.
+  const shownIndexes = useMemo(
+    () => (result && shownStatus ? indexesOfStatus(result.pairs, shownStatus) : undefined),
+    [result, shownStatus]
+  );
+  const rows = useMemo(() => {
+    if (!shownIndexes) {
+      return allRows;
+    }
+    // The table takes its columns from the rows it is given. The first row names every column,
+    // so that the columns of all records stay, with no value where the shown records have none.
+    const [first, ...rest] = shownIndexes.map((index) => allRows[index]);
+    const everyColumn = Object.fromEntries(
+      allRows.flatMap((row) => Object.keys(row)).map((column) => [column, undefined])
+    );
+    return first ? [{ ...everyColumn, ...first }, ...rest] : [];
+  }, [shownIndexes, allRows]);
   // Given so that the column headers offer to hide and move a column. The table keeps the columns.
   const setVisibleColumns = useCallback(() => {}, []);
+
+  // The row whose diff is open. It is a row of these sampled records: a new sample closes it,
+  // and a new answer for the same records, as while a processor is typed, does not.
+  const [expanded, setExpanded] = useState<{ records: UnitPreviewRecord[]; index: number }>();
+  const expandedPair =
+    expanded?.records === state.records ? result?.pairs[expanded.index] : undefined;
+  const rowSelection = useMemo(
+    () => ({
+      onRowSelected: (row: number) => {
+        const index = shownIndexes ? shownIndexes[row] : row;
+        if (index !== undefined) {
+          setExpanded({ records: state.records, index });
+        }
+      },
+    }),
+    [state.records, shownIndexes]
+  );
+  const closeDiff = useCallback(() => setExpanded(undefined), []);
+  // Forgotten once it shows nothing, so that a later answer does not open it again.
+  const isDiffGone = expanded !== undefined && expandedPair === undefined;
+  useEffect(() => {
+    if (isDiffGone) {
+      setExpanded(undefined);
+    }
+  }, [isDiffGone]);
 
   return (
     <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
@@ -197,75 +258,97 @@ function SampleTable({
         </EuiFlexItem>
       ) : null}
       <EuiFlexItem
+        grow={false}
         css={css`
+          padding: 0 ${euiTheme.size.l};
+          &:empty {
+            display: none;
+          }
+        `}
+      >
+        <SimulateNotes simulate={simulate} onRetry={onRetrySimulate} />
+      </EuiFlexItem>
+      {/* Not under the diff of a record, which is one record and takes the place of the table. */}
+      {result && statusCounts && !expandedPair ? (
+        <EuiFlexItem
+          grow={false}
+          css={css`
+            padding: 0 ${euiTheme.size.l};
+          `}
+        >
+          <RecordStatusFilter
+            counts={statusCounts}
+            total={result.pairs.length}
+            selected={shownStatus}
+            onChange={setWantedStatus}
+          />
+        </EuiFlexItem>
+      ) : null}
+      <EuiFlexItem
+        // The table is hidden under an open diff and not removed, so that it keeps its place,
+        // its sorting and its hidden and moved columns for the way back.
+        css={css`
+          position: relative;
           box-sizing: border-box;
           min-height: 0;
           padding: 0 ${euiTheme.size.l} ${euiTheme.size.l};
+          visibility: ${expandedPair ? 'hidden' : 'visible'};
         `}
         data-test-subj="streamsSamplePreviewTable"
       >
-        <MemoPreviewTable
-          documents={rows}
-          height="100%"
-          columnOrderHint={columnOrderHint}
-          sorting={sorting}
-          setSorting={setSorting}
-          setVisibleColumns={setVisibleColumns}
-          toolbarVisibility
-          showLeadingControlColumns={false}
-          dataViewFieldTypes={fieldTypes}
-        />
+        <RowSelectionContext.Provider value={rowSelection}>
+          <MemoPreviewTable
+            documents={rows}
+            height="100%"
+            columnOrderHint={columnOrderHint}
+            sorting={sorting}
+            setSorting={setSorting}
+            setVisibleColumns={setVisibleColumns}
+            toolbarVisibility
+            // A row opens its diff, which needs an answer to compare the record with.
+            showLeadingControlColumns={result !== undefined}
+            dataViewFieldTypes={fieldTypes}
+            renderCellValue={renderRecordStatusCell}
+          />
+        </RowSelectionContext.Provider>
+        {expandedPair ? (
+          <div
+            css={css`
+              position: absolute;
+              inset: 0;
+              box-sizing: border-box;
+              padding: 0 ${euiTheme.size.l} ${euiTheme.size.l};
+              visibility: visible;
+            `}
+          >
+            <RecordDiffPanel pair={expandedPair} signal={signal} onClose={closeDiff} />
+          </div>
+        ) : null}
       </EuiFlexItem>
     </EuiFlexGroup>
   );
 }
 
-function SamplePreview({
-  client,
-  session,
-  target,
-  canSample,
-  onNotConfigured,
-}: {
-  client: UnitPreviewClient;
-  session: UnitPreviewSession;
-  target: PreviewRequestTarget | undefined;
-  canSample: boolean;
-  onNotConfigured?: () => void;
-}) {
+/**
+ * The preview pane of the processing flyout: the records that reach the open node, one sample
+ * per signal. It shows the state of `useUnitPreview`, which the flyout owns, and calls nothing
+ * itself.
+ */
+export function SamplePreviewPane({ preview }: { preview: UnitPreviewState }) {
   const { euiTheme } = useEuiTheme();
-  const signals = useMemo(
-    () =>
-      target ? sortBy(getPreviewNodeSignals(target), (signal) => SIGNAL_ORDER.indexOf(signal)) : [],
-    [target]
-  );
-  const actorRef = useActorRef(unitSampleMachine, {
-    input: { client, target, signals, canSample, session },
-  });
-  const selectedSignal = useSelector(actorRef, ({ context }) => context.selectedSignal);
-  const state = useSelector(actorRef, ({ context }) =>
-    context.selectedSignal ? context.bySignal[context.selectedSignal] : undefined
-  );
-  const sessionStopped = useSelector(
-    actorRef,
-    ({ context }) => context.sessionStopped !== undefined
-  );
-
-  const isNotConfigured = useSelector(
-    actorRef,
-    ({ context }) => context.sessionStopped?.kind === SAMPLE_FAILURE_KIND.notConfigured
-  );
-  useEffect(() => {
-    if (isNotConfigured) {
-      onNotConfigured?.();
-    }
-  }, [isNotConfigured, onNotConfigured]);
-
-  const refresh = useCallback(() => {
-    if (selectedSignal) {
-      actorRef.send({ type: 'signal.refresh', signal: selectedSignal });
-    }
-  }, [actorRef, selectedSignal]);
+  const {
+    canSample,
+    target,
+    signals,
+    selectedSignal,
+    sample: state,
+    isSampleStopped,
+    simulate,
+    isAwaitingFirstSimulate,
+    selectSignal,
+    refresh,
+    retrySimulate,
+  } = preview;
 
   const signalOptions = useMemo(
     () =>
@@ -280,7 +363,7 @@ function SamplePreview({
   const canRefresh =
     canSample &&
     target !== undefined &&
-    !sessionStopped &&
+    !isSampleStopped &&
     state !== undefined &&
     state.status !== SAMPLE_STATUS.unsupported;
   const isLoading = state?.status === SAMPLE_STATUS.loading || state?.status === SAMPLE_STATUS.idle;
@@ -297,15 +380,21 @@ function SamplePreview({
     if (!target || !selectedSignal || !state) {
       return <SampleEmptyState view={{ kind: SAMPLE_EMPTY_VIEW.notConnected }} />;
     }
-    if (state.status === SAMPLE_STATUS.loaded) {
+    if (state.status === SAMPLE_STATUS.loaded && !isAwaitingFirstSimulate) {
       // A loaded signal is one the machine asked for, which it only does for these.
       // Keyed by the signal: the table keeps its sorting and its hidden and moved columns, and
       // the columns of one signal are not those of the next.
       return isFlattenable(selectedSignal) ? (
-        <SampleTable key={selectedSignal} state={state} signal={selectedSignal} />
+        <SampleTable
+          key={selectedSignal}
+          state={state}
+          signal={selectedSignal}
+          simulate={simulate}
+          onRetrySimulate={retrySimulate}
+        />
       ) : null;
     }
-    const view = toEmptyView(state, selectedSignal, target);
+    const view = isAwaitingFirstSimulate ? undefined : toEmptyView(state, selectedSignal, target);
     if (view) {
       const emptyState = (
         <SampleEmptyState view={view} onRetry={canRefresh ? refresh : undefined} />
@@ -341,9 +430,13 @@ function SamplePreview({
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiText size="s" color="subdued">
-            {i18n.translate('xpack.streams.processingFlyout.preview.loading', {
-              defaultMessage: 'Sampling the records that reach this node',
-            })}
+            {isAwaitingFirstSimulate
+              ? i18n.translate('xpack.streams.processingFlyout.preview.loadingSimulate', {
+                  defaultMessage: 'Running the processors on the sampled records',
+                })
+              : i18n.translate('xpack.streams.processingFlyout.preview.loading', {
+                  defaultMessage: 'Sampling the records that reach this node',
+                })}
           </EuiText>
         </EuiFlexItem>
       </EuiFlexGroup>
@@ -381,6 +474,17 @@ function SamplePreview({
               </EuiTab>
             </EuiTabs>
           </EuiFlexItem>
+          {simulate.isRunning && !isAwaitingFirstSimulate ? (
+            <EuiFlexItem grow={false} css={controlCss}>
+              <EuiLoadingSpinner
+                size="m"
+                aria-label={i18n.translate('xpack.streams.processingFlyout.preview.simulating', {
+                  defaultMessage: 'Simulating the processors',
+                })}
+                data-test-subj="streamsSamplePreviewSimulating"
+              />
+            </EuiFlexItem>
+          ) : null}
           {state?.status === SAMPLE_STATUS.loaded && state.partial ? (
             <EuiFlexItem grow={false} css={controlCss}>
               <EuiToolTip
@@ -408,7 +512,7 @@ function SamplePreview({
                 onChange={(id) => {
                   const signal = signals.find((candidate) => candidate === id);
                   if (signal) {
-                    actorRef.send({ type: 'signal.select', signal });
+                    selectSignal(signal);
                   }
                 }}
                 buttonSize="compressed"
@@ -420,10 +524,12 @@ function SamplePreview({
             <EuiToolTip content={refreshLabel} disableScreenReaderOutput>
               <EuiButtonIcon
                 iconType="refresh"
-                color="text"
+                // As the refresh buttons of the Sources and Destinations pages.
+                color="primary"
                 display="base"
                 size="s"
                 aria-label={refreshLabel}
+                isLoading={canRefresh && isLoading}
                 isDisabled={!canRefresh || isLoading}
                 onClick={refresh}
                 data-test-subj="streamsSamplePreviewRefresh"
@@ -458,49 +564,4 @@ function SamplePreview({
       </EuiFlexItem>
     </EuiFlexGroup>
   );
-}
-
-/**
- * The preview pane of the processing flyout: the records that reach the open node, one sample
- * per signal. It samples the staged `unit` as save would send it, so a node that is not in that
- * unit yet, and a user who may not manage the unit, get a message and no call.
- */
-export function SamplePreviewPane({
-  unit,
-  slot,
-  readOnly,
-  onNotConfigured,
-}: {
-  unit: Unit;
-  slot: ProcessingNodeRef;
-  readOnly: boolean;
-  /** Called when Kibana has no preview service (`xpack.streams.preview.url` is not set). */
-  onNotConfigured?: () => void;
-}) {
-  const canSample = canSampleUnit({ readOnly });
-  const target = useMemo(() => toPreviewRequestTarget(unit, slot), [unit, slot]);
-
-  return (
-    <WithUnitPreview>
-      {({ client, session }) => (
-        <KeyedSamplePreview
-          client={client}
-          session={session}
-          target={target}
-          canSample={canSample}
-          onNotConfigured={onNotConfigured}
-        />
-      )}
-    </WithUnitPreview>
-  );
-}
-
-/** Starts the sample over when what it is about changes: the machine reads its input once. */
-function KeyedSamplePreview(props: React.ComponentProps<typeof SamplePreview>) {
-  const { client, target, canSample } = props;
-  const [sampled, setSampled] = useState({ client, target, canSample, generation: 0 });
-  if (sampled.client !== client || sampled.target !== target || sampled.canSample !== canSample) {
-    setSampled({ client, target, canSample, generation: sampled.generation + 1 });
-  }
-  return <SamplePreview key={sampled.generation} {...props} />;
 }

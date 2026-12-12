@@ -56,6 +56,16 @@ export interface ProcessingFlyoutContext {
   hasChanges: boolean;
   /** The processor open in the editor was changed, and the change is not committed yet. */
   hasEditorChanges: boolean;
+  /**
+   * The changed processor as the editor has it, for the preview. `undefined` while the editor
+   * cannot make a processor of what it holds.
+   */
+  editorDraft?: DraftProcessor;
+  /**
+   * Key of the step whose output the preview shows. `undefined` for the output of the last step,
+   * which is what leaves the node.
+   */
+  selectedKey?: string;
   diagnostics: ProcessingDiagnostic[];
   saveError?: string;
   nextKey: number;
@@ -67,6 +77,8 @@ export type ProcessingFlyoutEvent =
   | { type: 'step.edit'; key: string }
   | { type: 'step.cancel' }
   | { type: 'step.change' }
+  | { type: 'step.draft'; draft: DraftProcessor | undefined }
+  | { type: 'step.select'; key: string }
   | {
       type: 'step.commit';
       processor: DraftProcessor;
@@ -95,19 +107,33 @@ export const processingFlyoutMachine = setup({
     events: {} as ProcessingFlyoutEvent,
   },
   actions: {
+    // An editor shows what it does to the output of the node, so no processor stays selected.
     openEditor: assign((_, params: { key?: string }) => ({
+      selectedKey: undefined,
       editingKey: params.key,
       hasEditorChanges: false,
+      editorDraft: undefined,
     })),
     openCreator: assign((_, params: { position?: ProcessingStepPosition }) => ({
+      selectedKey: undefined,
       editingKey: undefined,
       createPosition: params.position ?? SLOT_POSITION.end,
       initialCreate: undefined,
       hasEditorChanges: false,
+      editorDraft: undefined,
     })),
     closeEditor: assign({ editingKey: undefined }),
     markEditorChanges: assign({ hasEditorChanges: true }),
-    clearEditorChanges: assign({ hasEditorChanges: false }),
+    clearEditorChanges: assign({ hasEditorChanges: false, editorDraft: undefined }),
+    toggleSelectedStep: assign(({ context, event }) => {
+      if (event.type !== 'step.select' || !context.steps.some(({ key }) => key === event.key)) {
+        return {};
+      }
+      return { selectedKey: context.selectedKey === event.key ? undefined : event.key };
+    }),
+    storeEditorDraft: assign(({ event }) =>
+      event.type === 'step.draft' ? { editorDraft: event.draft } : {}
+    ),
     commitStep: assign(({ context, event }) => {
       if (event.type !== 'step.commit') {
         return {};
@@ -152,11 +178,17 @@ export const processingFlyoutMachine = setup({
         ? {
             steps: context.steps.filter(({ key }) => key !== event.key),
             editingKey: context.editingKey === event.key ? undefined : context.editingKey,
+            selectedKey: context.selectedKey === event.key ? undefined : context.selectedKey,
             hasChanges: true,
           }
         : {}
     ),
-    deleteAllSteps: assign({ steps: [], editingKey: undefined, hasChanges: true }),
+    deleteAllSteps: assign({
+      steps: [],
+      editingKey: undefined,
+      selectedKey: undefined,
+      hasChanges: true,
+    }),
     duplicateStep: assign(({ context, event }) => {
       if (event.type !== 'step.duplicate') {
         return {};
@@ -225,6 +257,8 @@ export const processingFlyoutMachine = setup({
     initialCreate: input.initialCreate,
     hasChanges: false,
     hasEditorChanges: false,
+    editorDraft: undefined,
+    selectedKey: undefined,
     diagnostics: input.diagnostics ?? [],
     saveError: undefined,
     nextKey: input.processors.length,
@@ -267,6 +301,8 @@ export const processingFlyoutMachine = setup({
           actions: 'duplicateStep',
         },
         'step.reorder': { actions: 'reorderStep' },
+        // Looking at the output of a step changes nothing, so a read-only node can do it too.
+        'step.select': { actions: 'toggleSelectedStep' },
         'flyout.save': {
           guard: 'canSave',
           target: 'saving',
@@ -277,6 +313,7 @@ export const processingFlyoutMachine = setup({
       exit: 'clearEditorChanges',
       on: {
         'step.change': { actions: 'markEditorChanges' },
+        'step.draft': { actions: 'storeEditorDraft' },
         'step.commit': { target: 'idle', actions: 'commitStep' },
         'step.cancel': { target: 'idle', actions: 'closeEditor' },
         'step.delete': [
