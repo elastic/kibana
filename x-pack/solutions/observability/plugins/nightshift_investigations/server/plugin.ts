@@ -113,6 +113,8 @@ import { registerAssistantAgentType } from './agents/assistant';
 import { getInvestigatorConnectorIds } from './agents/assistant/inherited_connectors';
 import { createDecisionTreeTools } from './tools/decision_tree';
 import { createTimeConverterTool } from './tools/time_converter/tool';
+import { createTraceGrepTool } from './tools/trace_grep/tool';
+import { registerTraceSearchAgent } from './agents/trace_search';
 import { createSlackReadTool } from './tools/slack_read/tool';
 import { createSandboxBashTool } from './tools/sandbox_bash/tool';
 import { createSandboxViewFileTool } from './tools/sandbox_bash/view_file_tool';
@@ -480,6 +482,8 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         });
       }
       plugins.agentBuilder.tools.register(createTimeConverterTool());
+      plugins.agentBuilder.tools.register(createTraceGrepTool());
+      registerTraceSearchAgent(plugins.agentBuilder);
       const sandboxToolAvailability = createSandboxToolAvailability({
         getDeps: () => ({ featureFlags: this.featureFlags, security: this.securityStart }),
       });

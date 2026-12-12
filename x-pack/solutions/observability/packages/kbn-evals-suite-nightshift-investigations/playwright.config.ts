@@ -12,6 +12,9 @@ import { selectStoredDatasets } from './src/datasets/stored_datasets';
 
 // The suite's scout hook exports SANDBOX_API_KEY together with SANDBOX_KIBANA_CONFIG, which is what
 // makes the `evals_nightshift_investigations` config set start the investigation server.
+// The trace recall eval needs no sandbox or Nightshift selection: when it is requested it is the
+// only spec that runs.
+const runTraceRecall = process.env.NIGHTSHIFT_TRACE_RECALL === 'true';
 const {
   runInvestigations,
   runOrca,
@@ -19,7 +22,16 @@ const {
   runWikiOptimize,
   runReinforcement,
   storedDatasetIds,
-} = resolveEvalSelection();
+} = runTraceRecall
+  ? {
+      runInvestigations: false,
+      runOrca: false,
+      runConnectorProbes: false,
+      runWikiOptimize: false,
+      runReinforcement: false,
+      storedDatasetIds: [],
+    }
+  : resolveEvalSelection();
 const runStoredInvestigations = selectStoredDatasets('investigation', storedDatasetIds).length > 0;
 const runStoredRecovery = selectStoredDatasets('recovery', storedDatasetIds).length > 0;
 const runRecoveryProduction =
@@ -46,6 +58,7 @@ export default createPlaywrightEvalsConfig({
     ...(runWikiOptimize ? [] : ['**/wiki_optimize/**']),
     // The writeup eval has its own suite and config: writeup.playwright.config.ts.
     '**/writeup/**',
+    ...(runTraceRecall ? [] : ['**/trace_recall/**']),
     ...(runReinforcement ? [] : ['**/reinforcement/**']),
   ],
 });
