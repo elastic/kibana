@@ -16,6 +16,7 @@
   "exclude": ["target/**/*"],
   "kbn_references": [
     "@kbn/actions-plugin",
+    "@kbn/agent-builder-elastic-ai-index-ki-types",
     "@kbn/data-plugin",
     "@kbn/data-views-plugin",
     "@kbn/spaces-plugin",
