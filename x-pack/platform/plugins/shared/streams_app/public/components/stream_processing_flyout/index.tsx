@@ -536,11 +536,19 @@ function ProcessingFlyoutContent({
                   <EuiResizablePanel
                     initialSize={processorShare}
                     minSize={`${PROCESSOR_PANE_MIN_WIDTH}px`}
-                    paddingSize="l"
+                    // The padding is inside the scroll area and not on it: on it, the action bar
+                    // of the editor would stick above the padding, with the form showing below.
+                    paddingSize="none"
                     tabIndex={0}
                     data-test-subj="streamsProcessingFlyoutProcessors"
                   >
-                    {processors}
+                    <div
+                      css={css`
+                        padding: ${euiTheme.size.l};
+                      `}
+                    >
+                      {processors}
+                    </div>
                   </EuiResizablePanel>
                   <EuiResizableButton
                     indicator="border"

@@ -134,6 +134,24 @@ describe('RecordDiffPanel', () => {
     );
   });
 
+  it('names the processor that dropped the record', () => {
+    const [pair] = pairsOf('dropped');
+    renderPanel(pair);
+
+    expect(pair.droppedAt).toBeDefined();
+    expect(screen.getByTestId('streamsRecordDiffNote')).toHaveTextContent(
+      `Processor ${(pair.droppedAt ?? 0) + 1} dropped this record`
+    );
+  });
+
+  it('does not name a processor for a record that was lost with its batch', () => {
+    renderPanel(pairsOf('batchDropped')[2]);
+
+    expect(screen.getByTestId('streamsRecordDiffNote')).toHaveTextContent(
+      'A processor dropped this record'
+    );
+  });
+
   it('shows no failure for a record that no processor failed on', () => {
     renderPanel(pairsOf('changed')[0]);
 
@@ -144,7 +162,7 @@ describe('RecordDiffPanel', () => {
     [
       'was dropped',
       () => pairsOf('dropped')[0],
-      'A processor dropped this record',
+      'dropped this record, so nothing leaves the processors',
       'streamsSimulatePreviewStatus-dropped',
     ],
     [

@@ -223,6 +223,10 @@ describe('pairRecords', () => {
     const cut = pairRecords(RECORDS, simulate('truncated'));
 
     expect(dropped[0]).toMatchObject({ status: 'dropped', after: { kind: RECORD_AFTER.dropped } });
+    expect(dropped[0].droppedAt).toBe(
+      simulate('dropped').records[0].steps.findIndex(({ result }) => result === 'dropped')
+    );
+    expect(dropped[1].droppedAt).toBeUndefined();
     expect(dropped[1].after.kind).toBe(RECORD_AFTER.output);
     expect(cut[0].after.kind).toBe(RECORD_AFTER.output);
     expect(cut[11]).toMatchObject({ status: 'parsed', after: { kind: RECORD_AFTER.cut } });

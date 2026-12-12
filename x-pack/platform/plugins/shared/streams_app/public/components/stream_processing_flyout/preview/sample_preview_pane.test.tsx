@@ -474,7 +474,7 @@ describe('SamplePreviewPane', () => {
         await openRow(1);
 
         expect(screen.getByTestId('streamsRecordDiffNote')).toHaveTextContent(
-          'A processor dropped this record'
+          /^Processor \d+ dropped this record, so nothing leaves the processors/
         );
         expect(screen.queryByTestId('streamsRecordDiffSummary')).not.toBeInTheDocument();
         expect(screen.getByTestId('diffAfter').textContent).toBe(

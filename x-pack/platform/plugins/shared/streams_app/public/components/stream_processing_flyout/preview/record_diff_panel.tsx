@@ -30,13 +30,20 @@ import { RecordDiffEditor } from './record_diff_editor';
 import { RecordStatusBadge } from './record_status_badge';
 
 /** Why the record is shown without an "after", or that the "after" is one record of several. */
-const getNote = ({ after }: RecordPair): string | undefined => {
+const getNote = ({ after, droppedAt }: RecordPair): string | undefined => {
   switch (after.kind) {
     case RECORD_AFTER.dropped:
-      return i18n.translate('xpack.streams.processingFlyout.preview.diff.dropped', {
-        defaultMessage:
-          'A processor dropped this record, so nothing leaves the processors. It is shown as it was sampled.',
-      });
+      // A record that was lost with its batch has no step that dropped it.
+      return droppedAt === undefined
+        ? i18n.translate('xpack.streams.processingFlyout.preview.diff.dropped', {
+            defaultMessage:
+              'A processor dropped this record, so nothing leaves the processors. It is shown as it was sampled.',
+          })
+        : i18n.translate('xpack.streams.processingFlyout.preview.diff.droppedAt', {
+            defaultMessage:
+              'Processor {position} dropped this record, so nothing leaves the processors. It is shown as it was sampled.',
+            values: { position: droppedAt + 1 },
+          });
     case RECORD_AFTER.cut:
       return i18n.translate('xpack.streams.processingFlyout.preview.diff.cut', {
         defaultMessage:

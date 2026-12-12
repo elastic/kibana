@@ -199,6 +199,8 @@ export interface RecordPair {
   after: RecordAfter;
   /** The steps that failed on the record, in their order. */
   failures: RecordFailure[];
+  /** The step that dropped the record. `undefined` when none did. */
+  droppedAt?: number;
 }
 
 /**
@@ -254,6 +256,13 @@ const toAfter = (
     : { kind: RECORD_AFTER.output, item, itemCount: output.length };
 };
 
+const toDroppedAt = (
+  steps: readonly UnitPreviewRecordStepResult[]
+): Pick<RecordPair, 'droppedAt'> => {
+  const step = steps.findIndex(({ result }) => result === 'dropped');
+  return step === -1 ? {} : { droppedAt: step };
+};
+
 /**
  * Each sampled record with its result, in the order of the sample. The answer does not have to
  * hold every record, or in that order, so they are matched by id.
@@ -275,6 +284,7 @@ export const pairRecords = (
       ...(result ? { status: getRecordStatus(result.steps ?? []) } : {}),
       after: toAfter(result, response.truncated === true),
       failures: toFailures(result?.steps ?? [], response.problems),
+      ...toDroppedAt(result?.steps ?? []),
     };
   });
 };
