@@ -126,6 +126,8 @@ apiTest.describe(
 
     apiTest('project monitors - handles browser monitors', async ({ apiClient }) => {
       const monitors = withUniqueIds(projectBrowserMonitorFixture.monitors);
+      const processors = [{ add_fields: { target: 'host', fields: { environment: 'test' } } }];
+      monitors[0] = { ...monitors[0], processors };
       const successfulMonitors = [monitors[0]];
       const project = `test-project-${uuidv4()}`;
 
@@ -172,6 +174,7 @@ apiTest.describe(
           origin: 'project',
           original_space: 'default',
           playwright_options: '{"headless":true,"chromiumSandbox":false}',
+          processors,
           playwright_text_assertion: '',
           project_id: project,
           params: '',
@@ -360,6 +363,8 @@ apiTest.describe(
     apiTest('project monitors - handles http monitors', async ({ apiClient, kbnClient }) => {
       const kibanaVersion = await kbnClient.version.get();
       const monitors = withUniqueIds(projectHttpMonitorFixture.monitors);
+      const processors = [{ add_fields: { target: 'host', fields: { environment: 'test' } } }];
+      monitors[1] = { ...monitors[1], processors };
       const successfulMonitors = [monitors[1]];
       const project = `test-project-${uuidv4()}`;
 
@@ -434,6 +439,7 @@ apiTest.describe(
             origin: 'project',
             original_space: 'default',
             project_id: project,
+            processors,
             username: '',
             password: '',
             [ConfigKey.KERBEROS]: DEFAULT_HTTP_ADVANCED_FIELDS[ConfigKey.KERBEROS],
