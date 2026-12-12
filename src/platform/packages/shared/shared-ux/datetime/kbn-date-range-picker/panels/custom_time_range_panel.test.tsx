@@ -9,6 +9,7 @@
 
 import React, { useState } from 'react';
 import { act, fireEvent, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { renderWithEuiTheme } from '@kbn/test-jest-helpers';
 
 import type { DateRangePickerProps } from '../date_range_picker';
@@ -184,6 +185,95 @@ describe('CustomTimeRangePanel', () => {
       expect(
         within(getEndFieldset()).getByText(customTimeRangePanelTexts.nowEndHelpText)
       ).toBeInTheDocument();
+    });
+  });
+
+  describe('relative count editing', () => {
+    const getStartCount = () => within(getStartFieldset()).getByLabelText('Count');
+    const getStartUnitDirection = () =>
+      within(getStartFieldset()).getByLabelText(customTimeRangePanelTexts.unitDirectionAriaLabel);
+    const getText = () => screen.getByTestId('currentDateRangeText').textContent;
+
+    it('lets the count be cleared without applying it', () => {
+      renderCustomTimeRangePanel({ defaultValue: '-15m' });
+      openCustomPanel();
+      const textBefore = getText();
+
+      fireEvent.change(getStartCount(), { target: { value: '' } });
+
+      expect(getStartCount()).toHaveValue(null);
+      expect(getStartUnitDirection()).toHaveValue('m_past');
+      expect(getText()).toBe(textBefore);
+    });
+
+    it('applies a count typed after clearing the field, keeping the direction', () => {
+      renderCustomTimeRangePanel({ defaultValue: '-15m' });
+      openCustomPanel();
+
+      fireEvent.change(getStartCount(), { target: { value: '' } });
+      fireEvent.change(getStartCount(), { target: { value: '30' } });
+
+      expect(getStartCount()).toHaveValue(30);
+      expect(getStartUnitDirection()).toHaveValue('m_past');
+      expect(screen.getByTestId('currentDateRangeText')).toHaveTextContent('-30m to now');
+    });
+
+    it('does not apply a zero count or flip the direction', () => {
+      renderCustomTimeRangePanel({ defaultValue: '-15m' });
+      openCustomPanel();
+      const textBefore = getText();
+
+      fireEvent.change(getStartCount(), { target: { value: '0' } });
+
+      expect(getStartUnitDirection()).toHaveValue('m_past');
+      expect(getText()).toBe(textBefore);
+    });
+
+    it('goes back to the count it had on focus when cleared with Backspace and left', async () => {
+      const user = userEvent.setup();
+      renderCustomTimeRangePanel({ defaultValue: '-30m' });
+      openCustomPanel();
+
+      await user.click(getStartCount());
+      await user.keyboard('{Backspace}{Backspace}');
+
+      expect(getStartCount()).toHaveValue(null);
+      expect(getText()).toBe('-30m to now');
+
+      await user.tab();
+
+      expect(getStartCount()).toHaveValue(30);
+      expect(getText()).toBe('-30m to now');
+    });
+
+    it('does not apply a decimal count', async () => {
+      const user = userEvent.setup();
+      renderCustomTimeRangePanel({ defaultValue: '-30m' });
+      openCustomPanel();
+
+      await user.clear(getStartCount());
+      await user.type(getStartCount(), '1.5');
+
+      expect(getText()).toBe('-30m to now');
+
+      await user.tab();
+
+      expect(getStartCount()).toHaveValue(30);
+    });
+
+    it('applies the count it had on focus when submitted with an empty field', async () => {
+      const user = userEvent.setup();
+      const onChange = jest.fn();
+      renderCustomTimeRangePanel({ defaultValue: '-30m', onChange });
+      openCustomPanel();
+
+      await user.click(getStartCount());
+      await user.keyboard('{Backspace}{Backspace}');
+      fireEvent.submit(screen.getByTestId('dateRangePickerCustomRangeForm'));
+
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ start: 'now-30m', end: 'now' })
+      );
     });
   });
 
