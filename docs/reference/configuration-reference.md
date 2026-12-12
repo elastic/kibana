@@ -11,6 +11,7 @@ For information about how to update these settings, refer to the appropriate ins
 The settings are grouped by feature or purpose, for example:
 
 
+- [Agent Builder](/reference/configuration-reference/agent-builder-settings.md)
 - [Alerting](/reference/configuration-reference/alerting-settings.md)
 - [APM](/reference/configuration-reference/apm-settings.md)
 - [Background search and search sessions](/reference/configuration-reference/search-sessions-settings.md)
