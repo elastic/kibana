@@ -27,6 +27,14 @@ const eventFixtureSchema = lazySchema(() =>
     .object({
       ...requestFields,
       description: z.string().optional(),
+      /**
+       * The webhook of a source's spec that describes the request, which its body must fit and
+       * which recording keeps in the source's snapshot.
+       */
+      webhook: z
+        .object({ source: z.string(), name: z.string().min(1) })
+        .strict()
+        .optional(),
       /** The keys of the event definitions the request emits; empty when the connector ignores it. */
       emits: z.array(z.string()),
       /** Set as runtime fixtures when the event is sent, in fixtures.json's response format. */
@@ -67,7 +75,7 @@ export const toConnectorEvents = (
   connectorTypeId,
   ...(handshake === undefined ? {} : { handshake }),
   events: Object.fromEntries(
-    Object.entries(events).map(([key, { responses, ...fixture }]) => [
+    Object.entries(events).map(([key, { responses, webhook, ...fixture }]) => [
       key,
       {
         ...fixture,
@@ -76,3 +84,16 @@ export const toConnectorEvents = (
     ])
   ),
 });
+
+/** The names of the webhooks the event fixtures name, by source. */
+export const webhooksBySource = (fixtures: EventFixtures | undefined): Record<string, string[]> => {
+  const bySource: Record<string, Set<string>> = {};
+  for (const { webhook } of Object.values(fixtures?.events ?? {})) {
+    if (webhook) {
+      (bySource[webhook.source] ??= new Set()).add(webhook.name);
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(bySource).map(([source, names]) => [source, [...names].sort()])
+  );
+};

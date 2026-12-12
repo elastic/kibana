@@ -14,6 +14,7 @@ import type { ResponseProblems } from './response_problems';
 import { updateVendorApi } from '../../record_connectors/record/update_vendor_api';
 import { offlineFetch, SILENT_LOG } from '../../shared/common/vendor_api_files';
 import { problemsOfFailure, responseProblemsOf } from './response_problems';
+import { eventProblemsOf } from '../../record_connectors/events/check_event_fixtures';
 import { errorMessage } from '../../emulator/schema/error_message';
 import type { NewerSource, SourceDrift } from '../drift_types';
 import type { NewerVersion } from './newer_version';
@@ -32,6 +33,8 @@ export interface SnapshotCheck {
   /** The recording's problems, then the response handling ones. */
   readonly problems: readonly string[];
   readonly responses: ResponseProblems;
+  /** What the event checks find against the snapshots, which a later run leaves out as known. */
+  readonly events: readonly string[];
 }
 
 export const checkSnapshot = async (
@@ -52,7 +55,13 @@ export const checkSnapshot = async (
     (error) => ({ failure: problemsOfFailure(error), problems: [errorMessage(error)] })
   );
   const responses = await responseProblemsOf(connector, directory);
-  return { ...recorded, problems: [...recorded.problems, ...responses.all], responses };
+  const events = await eventProblemsOf(connector, directory);
+  return {
+    ...recorded,
+    problems: [...recorded.problems, ...responses.all, ...events],
+    responses,
+    events,
+  };
 };
 
 interface SourceChecks {

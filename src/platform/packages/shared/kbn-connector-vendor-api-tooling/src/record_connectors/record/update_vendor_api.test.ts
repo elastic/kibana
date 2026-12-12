@@ -747,6 +747,57 @@ actions:
     expect(await update({ connector: withLegacy })).toMatchObject({ changed: [], problems: [] });
   });
 
+  it('keeps the webhooks event fixtures name in the snapshot, and reports those it lacks', async () => {
+    documents[SPEC_URL] = `${specYaml('1.0')}
+    Event: { type: object, required: [id], properties: { id: { type: string } } }
+x-webhooks:
+  item-created:
+    post:
+      description: An item was created
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Event' }
+      responses: { '200': { description: ok } }
+  item-deleted:
+    post:
+      responses: { '200': { description: ok } }
+`;
+    await fs.writeFile(
+      path.join(directory, 'events.json'),
+      JSON.stringify({
+        events: {
+          created: { emits: [], body: {}, webhook: { source: 'main', name: 'item-created' } },
+          renamed: { emits: [], body: {}, webhook: { source: 'main', name: 'item-renamed' } },
+          elsewhere: { emits: [], body: {}, webhook: { source: 'other', name: 'item-created' } },
+        },
+      })
+    );
+
+    const { problems } = await update({ sources: { main: SPEC_URL } });
+    const snapshot = await readJson('snapshots/main.openapi.json');
+
+    expect(problems).toEqual([
+      'events.json: main describes no webhook item-renamed',
+      'events.json: webhook item-created names other, which is no OpenAPI source of manifest.json',
+    ]);
+    expect(snapshot['x-webhooks']).toEqual({
+      'item-created': {
+        post: {
+          requestBody: {
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/Event' } },
+            },
+          },
+          responses: { '200': {} },
+        },
+      },
+    });
+    expect(snapshot.components.schemas.Event).toMatchObject({ required: ['id'] });
+    expect(snapshot.components.schemas.Legacy).toBeUndefined();
+    expect((await update()).changed).toEqual([]);
+  });
+
   it('reports what would change in check mode without writing', async () => {
     await update({ sources: { main: SPEC_URL } });
     await fs.writeFile(path.join(directory, 'snapshots/old.openapi.json'), '{}');
