@@ -32,7 +32,7 @@ const ruleRunEvent: AlertStatusChangedEvent = {
       previousStatus: 'pending',
       severity: 'high',
     },
-    rule: { id: 'rule-1', name: 'Rule 1', tags: ['k8s'] },
+    rule: { id: 'rule-1', name: 'Rule 1', version: 3, tags: ['k8s'] },
     execution: { executionId: 'execution-uuid', scheduledAt: '2025-01-01T00:00:00.000Z' },
   },
 };

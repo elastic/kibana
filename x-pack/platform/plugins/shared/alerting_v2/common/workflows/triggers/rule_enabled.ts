@@ -26,7 +26,7 @@ export const ruleEnabledTriggerCommonDefinition: CommonTriggerDefinition<
   documentation: {
     details: i18n.translate('xpack.alertingV2.workflowTriggers.ruleEnabled.documentation.details', {
       defaultMessage:
-        'Emitted when a rule transitions to enabled. The payload includes event.rule with ruleId, spaceId, and tags.',
+        'Emitted when a rule transitions to enabled. The payload includes event.rule with ruleId, spaceId, version, and tags.',
     }),
     examples: [
       i18n.translate('xpack.alertingV2.workflowTriggers.ruleEnabled.documentation.example', {
