@@ -9,4 +9,4 @@
 
 import { createVitestNodeConfig } from './src/create_vitest_node_config';
 
-export default createVitestNodeConfig(__dirname);
+export default createVitestNodeConfig(import.meta.dirname);

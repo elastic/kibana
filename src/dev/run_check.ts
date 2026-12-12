@@ -538,6 +538,11 @@ run(
         jestProgress.writeResult(line('jest', '—', 'no changed files', jestProgress.elapsed()));
       } else if (
         changedFiles.every(isTestFile) &&
+        changedFiles.every((f) => !findJestUnitConfig(f) && Boolean(findVitestUnitConfig(f)))
+      ) {
+        jestProgress.writeResult(line('jest', '—', 'no affected configs', jestProgress.elapsed()));
+      } else if (
+        changedFiles.every(isTestFile) &&
         (() => {
           // Fast path only safe when all test files share exactly one jest unit config.
           // findJestUnitConfig returns undefined for integration and Scout test files.
@@ -714,6 +719,13 @@ run(
       } else if (changedFiles.length === 0) {
         vitestProgress.writeResult(
           line('vitest', '—', 'no changed files', vitestProgress.elapsed())
+        );
+      } else if (
+        changedFiles.every(isTestFile) &&
+        changedFiles.every((f) => !findVitestUnitConfig(f) && Boolean(findJestUnitConfig(f)))
+      ) {
+        vitestProgress.writeResult(
+          line('vitest', '—', 'no affected configs', vitestProgress.elapsed())
         );
       } else if (
         changedFiles.every(isTestFile) &&

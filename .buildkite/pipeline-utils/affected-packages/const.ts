@@ -75,6 +75,7 @@ export const CRITICAL_FILES_VITEST_UNIT_TESTS = [
   '.moon/tasks/vitest-unit-tests.yml',
   'package.json',
   'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
   'tsconfig.json',
   '.nvmrc',
   'src/setup_node_env/**/*',

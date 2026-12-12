@@ -16,10 +16,13 @@ export {
   VITEST_TEST_EXCLUDE,
   VITEST_TEST_INCLUDE,
 } from './src/create_vitest_node_config';
+export type { VitestNodeConfigOverrides } from './src/create_vitest_node_config';
 
 export {
   extractMockedKbnPackages,
+  getFlattenableBarrelKey,
   getKbnPackageMap,
+  GLOBAL_MOCKED_BARREL_TARGETS,
   inlineComputedEnumValues,
   kbnAssetsPlugin,
   KbnBarrelFlattener,
@@ -27,6 +30,7 @@ export {
   kbnImportReportPlugin,
   kbnResolverPlugin,
   kbnSyntaxTransformsPlugin,
+  resolveEuiTestEnvImport,
   resolveFilesystemTarget,
   resolveKbnPackageImport,
   rewriteLazyObjects,
@@ -80,6 +84,7 @@ export {
   findVitestConfig,
   getTestsForVitestConfig,
   getVitestConfigs,
+  isRootWorkspaceVitestConfig,
   VITEST_CONFIG_NAMES,
 } from './src/configs';
 export type {

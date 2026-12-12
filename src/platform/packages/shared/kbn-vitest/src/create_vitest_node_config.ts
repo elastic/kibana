@@ -35,7 +35,7 @@ export const VITEST_TEST_EXCLUDE = [
   '**/dist/**',
 ];
 
-export const VITEST_FS_MODULE_CACHE_PATH = Path.resolve(REPO_ROOT, 'data/vitest-fs-cache');
+export const VITEST_FS_MODULE_CACHE_PATH = Path.resolve(REPO_ROOT, 'data/vitest-cache');
 export const VITEST_COVERAGE_DIR = Path.resolve(REPO_ROOT, 'target/kibana-coverage/vitest');
 
 const SETUP_DIR = Path.resolve(__dirname, 'setup');
@@ -46,6 +46,11 @@ const SCOUT_VITEST_REPORTER_PATH = Path.resolve(
 
 const isScoutReporterEnabled = (): boolean =>
   ['1', 'yes', 'true'].includes((process.env.SCOUT_REPORTER_ENABLED ?? '').toLowerCase());
+
+/** Overrides accepted by `createVitestNodeConfig`, including top-level `isolate` shorthand. */
+export interface VitestNodeConfigOverrides extends ViteUserConfig {
+  isolate?: boolean;
+}
 
 /** Builds the default Node setup file list for `@kbn/vitest`. */
 export const getDefaultNodeSetupFiles = (): string[] => [
@@ -95,21 +100,24 @@ const toArray = <T>(value: T | T[] | undefined): T[] => {
  *
  * Defaults to `environment: 'node'`, `pool: 'forks'`, `globals: false`, `@vitest/coverage-v8`
  * (`target/kibana-coverage/vitest`), legacy Jest-compatible `snapshotFormat`, Kibana Vite plugins,
- * Node setup files, and CI reporters.
+ * Node setup files, Node 24 externalized `node_modules`, and CI reporters.
  */
 export const createVitestNodeConfig = (
   dir: string,
-  overrides: ViteUserConfig = {}
+  overrides: VitestNodeConfigOverrides = {}
 ): ViteUserConfig => {
+  const { isolate: topLevelIsolate, ...viteOverrides } = overrides;
   const resolvedDir = Path.resolve(dir);
   const relDir = Path.relative(REPO_ROOT, resolvedDir).split(Path.sep).join('/');
   const projectName = relDir || 'root';
 
-  const overrideTest = overrides.test ?? {};
-  const overrideServer = overrides.server ?? {};
+  const overrideTest = viteOverrides.test ?? {};
+  const overrideServer = viteOverrides.server ?? {};
   const overrideFs = overrideServer.fs ?? {};
   const overrideCoverage = overrideTest.coverage;
   const overrideExperimental = overrideTest.experimental ?? {};
+  const overrideTestServer = overrideTest.server ?? {};
+  const overrideTestServerDeps = overrideTestServer.deps ?? {};
 
   const defaultPlugins = [
     ...(process.env.KBN_VITEST_IMPORT_REPORT_DIR ? [kbnImportReportPlugin()] : []),
@@ -125,11 +133,13 @@ export const createVitestNodeConfig = (
   const defaultAllow = [REPO_ROOT];
   const extraAllow = toArray(overrideFs.allow);
 
+  const resolvedIsolate = overrideTest.isolate ?? topLevelIsolate;
+
   return {
-    ...overrides,
-    root: overrides.root ?? resolvedDir,
-    cacheDir: overrides.cacheDir ?? Path.resolve(REPO_ROOT, 'data/vitest-vite-cache'),
-    plugins: [...defaultPlugins, ...toArray(overrides.plugins)],
+    ...viteOverrides,
+    root: viteOverrides.root ?? resolvedDir,
+    cacheDir: viteOverrides.cacheDir ?? Path.resolve(REPO_ROOT, 'data/vitest-vite-cache'),
+    plugins: [...defaultPlugins, ...toArray(viteOverrides.plugins)],
     server: {
       ...overrideServer,
       fs: {
@@ -143,7 +153,7 @@ export const createVitestNodeConfig = (
       pool: 'forks',
       globals: false,
       retry: process.env.CI ? 3 : 0,
-      teardownTimeout: 10_000,
+      teardownTimeout: Number(process.env.VITEST_TEARDOWN_TIMEOUT_MS ?? 10_000),
       include: VITEST_TEST_INCLUDE,
       exclude: VITEST_TEST_EXCLUDE,
       snapshotFormat: {
@@ -152,7 +162,15 @@ export const createVitestNodeConfig = (
       },
       reporters: createDefaultVitestReporters(),
       ...overrideTest,
+      ...(resolvedIsolate !== undefined ? { isolate: resolvedIsolate } : {}),
       setupFiles: [...defaultSetupFiles, ...extraSetupFiles],
+      server: {
+        ...overrideTestServer,
+        deps: {
+          external: [/\/node_modules\//],
+          ...overrideTestServerDeps,
+        },
+      },
       experimental: {
         fsModuleCache: !process.env.KBN_VITEST_IMPORT_REPORT_DIR,
         fsModuleCachePath: VITEST_FS_MODULE_CACHE_PATH,

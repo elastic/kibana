@@ -74,14 +74,17 @@ export const VITEST_NEGATIVE_SCENARIOS: VitestNegativeScenario[] = [
   {
     name: 'log_buffer_overload',
     description:
-      'output larger than a JS string (~512MB) is bounded cleanly and fails with exit 10',
+      '600MB stdout streams through ring-buffered logs cleanly without OOMing and exits 10',
     configPath: fixtureConfig('log_buffer_overload'),
     expectedExitCode: VITEST_ALL_FAILURE_EXIT_CODE,
     env: {
-      VITEST_MAX_OUTPUT_BYTES: String(512 * 1024 * 1024),
       NEGATIVE_LOG_MB: '600',
     },
-    expectedPatterns: [/log_buffer_overload/, /output limit exceeded/i],
+    expectedPatterns: [
+      /log_buffer_overload/,
+      /ring-buffered log file/,
+      /log_buffer_overload.*caught/i,
+    ],
   },
   {
     name: 'test_timeout',

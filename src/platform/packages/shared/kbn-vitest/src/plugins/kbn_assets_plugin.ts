@@ -11,6 +11,7 @@ import Fs from 'node:fs';
 import Path from 'node:path';
 
 import type { Plugin } from 'vite';
+import * as DotText from '@kbn/dot-text';
 import * as Peggy from '@kbn/peggy';
 
 import { splitQuery } from './kbn_resolver_plugin';
@@ -39,7 +40,7 @@ const STATIC_MEDIA_EXTENSIONS = new Set([
 ]);
 
 const STYLE_EXTENSIONS = new Set(['.css', '.less', '.scss']);
-const RAW_TEXT_EXTENSIONS = new Set(['.text', '.yaml', '.yml', '.txt', '.html']);
+const RAW_TEXT_EXTENSIONS = new Set(['.yaml', '.yml', '.txt', '.html']);
 
 const CSS_MODULE_STUB_SOURCE = `
 const proxy = new Proxy(
@@ -83,9 +84,9 @@ const makeVirtualStubId = (
 ): string => `${VIRTUAL_STUB_PREFIX}${kind}:${source}`;
 
 /**
- * Vite plugin handling Kibana non-JS test imports: `.peggy` grammars, `.text`,
- * raw `.yaml`/`.yml`/`.txt`/`.html`, CSS/CSS-module stubs, static media/`?asUrl`
- * stubs, and editor/web worker stubs.
+ * Vite plugin handling Kibana non-JS test imports: `.peggy` grammars via `@kbn/peggy`,
+ * `.text` via `@kbn/dot-text`, raw `.yaml`/`.yml`/`.txt`/`.html`, CSS/CSS-module stubs,
+ * static media/`?asUrl` stubs, and editor/web worker stubs.
  */
 export const kbnAssetsPlugin = (): Plugin => ({
   name: 'kbn:assets',
@@ -166,6 +167,16 @@ export const kbnAssetsPlugin = (): Plugin => ({
         optimize: 'speed',
       });
       return { code: source, map: null };
+    }
+
+    if (ext === '.text') {
+      const content = Fs.readFileSync(cleanId, 'utf8');
+      const { source } = DotText.getJsSourceSync({
+        content,
+        path: cleanId,
+      });
+      const esmSource = source.replace(/^module\.exports\s*=\s*/, 'export default ');
+      return { code: esmSource, map: null };
     }
 
     if (RAW_TEXT_EXTENSIONS.has(ext)) {

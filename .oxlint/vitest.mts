@@ -82,6 +82,7 @@ export const vitestOverrides: OxlintOverride[] = [
             'vitest/no-focused-tests': 'error',
             'vitest/no-identical-title': 'error',
             'vitest/no-alias-methods': 'error',
+            'vitest/valid-describe-callback': 'error',
             'vitest/hoisted-apis-on-top': 'error',
             'vitest/no-import-node-test': 'error',
             'no-restricted-globals': [

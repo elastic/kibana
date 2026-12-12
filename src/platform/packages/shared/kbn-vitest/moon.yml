@@ -29,6 +29,7 @@ dependsOn:
   - '@kbn/repo-packages'
   - '@kbn/moon'
   - '@kbn/bench'
+  - '@kbn/dot-text'
 tags:
   - shared-common
   - package

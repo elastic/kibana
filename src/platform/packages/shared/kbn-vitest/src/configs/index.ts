@@ -11,6 +11,7 @@ export {
   findVitestConfig,
   getTestsForVitestConfig,
   getVitestConfigs,
+  isRootWorkspaceVitestConfig,
   VITEST_CONFIG_NAMES,
 } from './get_vitest_configs';
 export type {

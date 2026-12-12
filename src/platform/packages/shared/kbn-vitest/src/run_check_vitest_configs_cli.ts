@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { execFileSync } from 'node:child_process';
 import Path from 'node:path';
 
 import { createFailError } from '@kbn/dev-cli-errors';
@@ -21,15 +22,39 @@ const fmtMs = (ms: number): string =>
 const fmtList = (items: Iterable<string>): string =>
   [...items].map((item) => ` - ${item}`).join('\n');
 
+const findNewlyAddedJestConfigs = (baseRef: string): string[] => {
+  const output = execFileSync(
+    'git',
+    ['diff', '--name-only', '--diff-filter=A', `${baseRef}...HEAD`],
+    { cwd: REPO_ROOT, encoding: 'utf8' }
+  );
+  return output
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(
+      (line) =>
+        /(?:^|\/)jest\.config\.(?:js|cjs)$/.test(line) && !/(?:^|\/)__fixtures__\//.test(line)
+    );
+};
+
 /** CLI entrypoint for `scripts/check_vitest_configs`. */
 export const runCheckVitestConfigsCli = (): void => {
   run(
-    async ({ log }) => {
+    async ({ log, flagsReader }) => {
       const start = performance.now();
-      const { configsWithTests, emptyConfigs, duplicateTestFiles, jestVitestOverlaps } =
-        await getVitestConfigs();
+      const freezeJestBase = flagsReader.string('freeze-jest');
+
+      const {
+        configsWithTests,
+        emptyConfigs,
+        duplicateTestFiles,
+        jestVitestOverlaps,
+        orphanedUnitTestFiles,
+      } = await getVitestConfigs();
 
       const emptyRel = emptyConfigs.map((cfg) => Path.relative(REPO_ROOT, cfg));
+      const orphanedRel = orphanedUnitTestFiles.map((file) => Path.relative(REPO_ROOT, file));
+      const addedJestConfigs = freezeJestBase ? findNewlyAddedJestConfigs(freezeJestBase) : [];
 
       if (emptyRel.length > 0) {
         log.error(
@@ -64,15 +89,38 @@ export const runCheckVitestConfigsCli = (): void => {
         );
       }
 
+      if (orphanedRel.length > 0) {
+        log.error(
+          `The following unit test files are not covered by any Jest or Vitest config:\n${fmtList(
+            orphanedRel
+          )}`
+        );
+      }
+
+      if (addedJestConfigs.length > 0) {
+        log.error(
+          `Adding new unit jest.config.js files is frozen; create a vitest.config.ts instead:\n${fmtList(
+            addedJestConfigs
+          )}`
+        );
+      }
+
       log.info(
         `Summary\n` +
           `  - ${configsWithTests.length} Vitest config(s) with tests.\n` +
           `  - ${emptyRel.length} Vitest config(s) with no tests.\n` +
           `  - ${duplicateTestFiles.length} test file(s) covered by multiple Vitest configs.\n` +
-          `  - ${jestVitestOverlaps.length} test file(s) overlapping between Jest and Vitest.`
+          `  - ${jestVitestOverlaps.length} test file(s) overlapping between Jest and Vitest.\n` +
+          `  - ${orphanedRel.length} orphaned unit test file(s) across Jest + Vitest.`
       );
 
-      if (emptyRel.length > 0 || duplicateTestFiles.length > 0 || jestVitestOverlaps.length > 0) {
+      if (
+        emptyRel.length > 0 ||
+        duplicateTestFiles.length > 0 ||
+        jestVitestOverlaps.length > 0 ||
+        orphanedRel.length > 0 ||
+        addedJestConfigs.length > 0
+      ) {
         throw createFailError('Please resolve the previously logged Vitest config issues.');
       }
 
@@ -80,7 +128,13 @@ export const runCheckVitestConfigsCli = (): void => {
     },
     {
       description:
-        'Check that every Vitest config owns tests with zero duplicate or Jest/Vitest overlap',
+        'Check Vitest configs for empty configs, duplicate ownership, Jest/Vitest overlaps, combined orphaned unit tests, and optional --freeze-jest enforcement',
+      flags: {
+        string: ['freeze-jest'],
+        help: `
+          --freeze-jest <baseRef>   Reject newly added jest.config.{js,cjs} files since baseRef
+        `,
+      },
     }
   );
 };

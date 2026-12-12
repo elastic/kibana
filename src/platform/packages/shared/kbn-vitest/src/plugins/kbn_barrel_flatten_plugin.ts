@@ -16,6 +16,7 @@ import type { Plugin, ViteDevServer } from 'vite';
 
 import {
   getKbnPackageMap,
+  resolveEuiTestEnvImport,
   resolveFilesystemTarget,
   resolveKbnPackageImport,
   splitQuery,
@@ -23,6 +24,16 @@ import {
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.js', '.mjs']);
 const MAX_BARREL_DEPTH = 8;
+
+const KBN_SUB_BARREL_ENTRIES = new Set(['public', 'server', 'common']);
+
+/** Global setup mocks that must never be bypassed by barrel flattening. */
+export const GLOBAL_MOCKED_BARREL_TARGETS: readonly string[] = [
+  'moment-timezone',
+  'elastic-apm-node',
+  '@elastic/eui/es/services/react',
+  '@elastic/eui/test-env/services/react',
+];
 
 const MOCK_CALL_RE =
   /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|importActual|importMock)|jest\.(?:mock|doMock|unmock|dontMock|setMock|requireActual|requireMock))\s*\(/;
@@ -125,6 +136,10 @@ const resolveRelativeOrKbn = (
     }
   }
 
+  if (specifier === '@elastic/eui' || specifier.startsWith('@elastic/eui/es/')) {
+    return resolveEuiTestEnvImport(specifier);
+  }
+
   if (specifier.startsWith('.')) {
     return resolveFilesystemTarget(Path.resolve(Path.dirname(fromFile), specifier));
   }
@@ -132,15 +147,44 @@ const resolveRelativeOrKbn = (
   return undefined;
 };
 
-const getRootKbnPackageId = (specifier: string): string | undefined => {
+/**
+ * Returns the canonical barrel key for a flattenable `@kbn/*` entry barrel
+ * (`@kbn/<pkg>` or `@kbn/<pkg>/{public,server,common}`) or `@elastic/eui` root barrel.
+ */
+export const getFlattenableBarrelKey = (specifier: string): string | undefined => {
+  if (
+    specifier === '@elastic/eui' ||
+    specifier === '@elastic/eui/test-env' ||
+    specifier === '@elastic/eui/es'
+  ) {
+    return '@elastic/eui';
+  }
+
   if (!specifier.startsWith('@kbn/')) {
     return undefined;
   }
+
   const parts = specifier.split('/');
-  if (parts.length !== 2 || !parts[1]) {
-    return undefined;
+  if (parts.length === 2 && parts[1]) {
+    return specifier;
   }
-  return specifier;
+  if (parts.length === 3 && parts[1] && KBN_SUB_BARREL_ENTRIES.has(parts[2])) {
+    return specifier;
+  }
+  return undefined;
+};
+
+const normalizeMockTarget = (request: string): string => {
+  if (request.startsWith('@kbn/')) {
+    const parts = request.split('/');
+    if (parts.length >= 3 && KBN_SUB_BARREL_ENTRIES.has(parts[2])) {
+      return `@kbn/${parts[1]}/${parts[2]}`;
+    }
+    if (parts[1]) {
+      return `@kbn/${parts[1]}`;
+    }
+  }
+  return request;
 };
 
 const getStringArg = (arg: unknown): string | undefined => {
@@ -160,7 +204,6 @@ const getStringArg = (arg: unknown): string | undefined => {
     const quasi = arg.quasis[0] as { value?: { cooked?: string; raw?: string } };
     return quasi.value?.cooked ?? quasi.value?.raw;
   }
-  // Vitest supports `vi.mock(import('@kbn/foo'), ...)`
   if (arg.type === 'ImportExpression') {
     return getStringArg(arg.source);
   }
@@ -168,7 +211,7 @@ const getStringArg = (arg: unknown): string | undefined => {
 };
 
 /**
- * Extracts all `@kbn/<pkg>` root package specifiers mocked via `vi.*` or `jest.*` calls in a file.
+ * Extracts all mocked module specifiers from `vi.*` / `jest.*` mock calls in a file.
  */
 export const extractMockedKbnPackages = (program: AstNode): Set<string> => {
   const mocked = new Set<string>();
@@ -198,13 +241,20 @@ export const extractMockedKbnPackages = (program: AstNode): Set<string> => {
 
     const args = node.arguments as unknown[] | undefined;
     const request = getStringArg(args?.[0]);
-    if (!request || !request.startsWith('@kbn/')) {
+    if (!request) {
       return;
     }
 
-    const [, id] = request.split('/');
-    if (id) {
-      mocked.add(`@kbn/${id}`);
+    const normalized = normalizeMockTarget(request);
+    mocked.add(normalized);
+    if (request.startsWith('@kbn/')) {
+      const [, id] = request.split('/');
+      if (id) {
+        mocked.add(`@kbn/${id}`);
+      }
+    }
+    if (request.startsWith('@elastic/eui')) {
+      mocked.add('@elastic/eui');
     }
   });
 
@@ -217,7 +267,11 @@ export const extractMockedKbnPackages = (program: AstNode): Set<string> => {
 export class KbnBarrelFlattener {
   private readonly barrelCache = new Map<string, BarrelAnalysis>();
   private readonly leafExportCache = new Map<string, { mtimeMs: number; names: Set<string> }>();
-  private readonly mockedPackages = new Set<string>();
+  private readonly mockedPackages = new Set<string>(GLOBAL_MOCKED_BARREL_TARGETS);
+  private readonly mockedTargetSubstrings = new Set<string>([
+    '/services/react',
+    '\\services\\react',
+  ]);
   private readonly flattenedDependents = new Map<string, Set<string>>();
 
   constructor(private readonly pkgMap: Map<string, string> = getKbnPackageMap()) {}
@@ -227,13 +281,38 @@ export class KbnBarrelFlattener {
       return [];
     }
     this.mockedPackages.add(pkgId);
-    const affected = [...(this.flattenedDependents.get(pkgId) ?? [])];
-    this.flattenedDependents.delete(pkgId);
+    const affected: string[] = [];
+
+    for (const [depKey, files] of this.flattenedDependents.entries()) {
+      if (depKey === pkgId || depKey.startsWith(`${pkgId}/`)) {
+        affected.push(...files);
+        this.flattenedDependents.delete(depKey);
+      }
+    }
+
     return affected;
   }
 
   public isPackageMocked(pkgId: string): boolean {
-    return this.mockedPackages.has(pkgId);
+    if (this.mockedPackages.has(pkgId)) {
+      return true;
+    }
+    if (pkgId.startsWith('@kbn/')) {
+      const [, id] = pkgId.split('/');
+      if (id && this.mockedPackages.has(`@kbn/${id}`)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private isTargetPathMocked(targetPath: string): boolean {
+    for (const sub of this.mockedTargetSubstrings) {
+      if (targetPath.includes(sub)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private getMtime(filePath: string): number | undefined {
@@ -376,7 +455,6 @@ export class KbnBarrelFlattener {
           continue;
         }
 
-        // `export * from './sub'`
         if (entry.importName.kind === 'AllButDefault' && entry.exportName.kind === 'None') {
           const starExports = this.getExportedRuntimeNames(resolvedTarget, depth + 1, nextVisiting);
           for (const [starName, starTarget] of starExports.entries()) {
@@ -385,7 +463,6 @@ export class KbnBarrelFlattener {
           continue;
         }
 
-        // `export * as ns from './sub'`
         if (
           entry.importName.kind === 'All' &&
           entry.exportName.kind === 'Name' &&
@@ -399,7 +476,6 @@ export class KbnBarrelFlattener {
           continue;
         }
 
-        // `export { foo as bar } from './sub'` or `export { default as foo } from './sub'`
         if (entry.exportName.kind === 'Name' && entry.exportName.name) {
           const importedName = entry.importName.kind === 'Name' ? entry.importName.name : null;
           if (!importedName) {
@@ -433,9 +509,9 @@ export class KbnBarrelFlattener {
     map: string;
     newlyInvalidatedModules: string[];
   } | null {
-    const hasKbnImport = code.includes('@kbn/');
+    const hasFlattenableImport = code.includes('@kbn/') || code.includes('@elastic/eui');
     const hasMockCall = MOCK_CALL_RE.test(code);
-    if (!hasKbnImport && !hasMockCall) {
+    if (!hasFlattenableImport && !hasMockCall) {
       return null;
     }
 
@@ -453,7 +529,7 @@ export class KbnBarrelFlattener {
       }
     }
 
-    if (!hasKbnImport) {
+    if (!hasFlattenableImport) {
       return newlyInvalidatedModules.length > 0 ? { code, map: '', newlyInvalidatedModules } : null;
     }
 
@@ -479,8 +555,8 @@ export class KbnBarrelFlattener {
         continue;
       }
 
-      const pkgId = getRootKbnPackageId(stmt.source.value);
-      if (!pkgId || this.mockedPackages.has(pkgId)) {
+      const barrelKey = getFlattenableBarrelKey(stmt.source.value);
+      if (!barrelKey || this.isPackageMocked(barrelKey)) {
         continue;
       }
 
@@ -489,7 +565,6 @@ export class KbnBarrelFlattener {
         continue;
       }
 
-      // Only flatten named imports (`import { A, B as C } from '@kbn/pkg'`).
       if (!specifiers.every((spec) => spec.type === 'ImportSpecifier')) {
         continue;
       }
@@ -501,7 +576,10 @@ export class KbnBarrelFlattener {
 
       let barrelPath: string | undefined;
       try {
-        barrelPath = resolveKbnPackageImport(pkgId, this.pkgMap);
+        barrelPath =
+          barrelKey === '@elastic/eui'
+            ? resolveEuiTestEnvImport('@elastic/eui')
+            : resolveKbnPackageImport(barrelKey, this.pkgMap);
       } catch {
         continue;
       }
@@ -535,7 +613,7 @@ export class KbnBarrelFlattener {
         }
 
         const target = analysis.exports.get(importedName);
-        if (!target) {
+        if (!target || this.isTargetPathMocked(target.targetPath)) {
           canFlattenAll = false;
           break;
         }
@@ -567,9 +645,9 @@ export class KbnBarrelFlattener {
       magic.overwrite(stmt.start, stmt.end, directStatements.join('\n'));
       rewritten = true;
 
-      const dependents = this.flattenedDependents.get(pkgId) ?? new Set<string>();
+      const dependents = this.flattenedDependents.get(barrelKey) ?? new Set<string>();
       dependents.add(filePath);
-      this.flattenedDependents.set(pkgId, dependents);
+      this.flattenedDependents.set(barrelKey, dependents);
     }
 
     if (!rewritten) {
@@ -585,10 +663,8 @@ export class KbnBarrelFlattener {
 }
 
 /**
- * Vite plugin performing mock-aware Oxc barrel flattening over Kibana's `@kbn/*` entry barrels.
- * Rewrites named imports from pure `@kbn/*` entry barrels directly to their defining modules while
- * skipping any package mocked by `vi.mock` / `jest.mock` (and invalidating already-transformed
- * dependents if a mock is discovered dynamically).
+ * Vite plugin performing mock-aware Oxc barrel flattening over Kibana's `@kbn/*` entry barrels
+ * (including `{public,server,common}` sub-entries) and `@elastic/eui/test-env`.
  */
 export const kbnBarrelFlattenPlugin = (): Plugin => {
   const flattener = new KbnBarrelFlattener();

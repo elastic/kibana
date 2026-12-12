@@ -7,10 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
+// Emits >512 MiB (larger than V8's maximum string length) and then fails an assertion.
+// `scripts/vitest_all` must stream the 600 MiB output through its ring-buffered log file
+// without crashing with `RangeError: Invalid string length` and strictly report exit code 10.
 describe('negative canary: log buffer overload', () => {
-  it('emits more than a JS string can hold', async () => {
+  it('streams more than a JS string can hold without crashing the runner and reports failure', async () => {
     const oneMb = 'x'.repeat(1024 * 1024);
     const targetMb = Number(process.env.NEGATIVE_LOG_MB ?? 600);
 
@@ -19,5 +22,7 @@ describe('negative canary: log buffer overload', () => {
         await new Promise<void>((resolve) => process.stdout.once('drain', () => resolve()));
       }
     }
+
+    expect('log_buffer_overload').toBe('caught');
   }, 60_000);
 });

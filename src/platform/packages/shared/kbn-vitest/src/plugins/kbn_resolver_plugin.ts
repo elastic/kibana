@@ -8,6 +8,7 @@
  */
 
 import Fs from 'node:fs';
+import { createRequire } from 'node:module';
 import Path from 'node:path';
 
 import type { Plugin } from 'vite';
@@ -16,6 +17,12 @@ import { readPackageMap } from '@kbn/repo-packages';
 
 const RESOLVE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.js', '.mjs', '.cjs', '.json'];
 const APM_AGENT_MOCK_PATH = Path.resolve(__dirname, '../mocks/apm_agent_mock.ts');
+const MONACO_EDITOR_API_PATH = Path.resolve(
+  REPO_ROOT,
+  'node_modules/monaco-editor/esm/vs/editor/editor.api.js'
+);
+
+const repoRequire = createRequire(Path.join(REPO_ROOT, 'package.json'));
 
 let cachedPackageMap: Map<string, string> | undefined;
 
@@ -141,10 +148,33 @@ export const resolveKbnPackageImport = (
   return query ? `${resolved}${query}` : resolved;
 };
 
+/** Resolves `@elastic/eui` and `@elastic/eui/es/*` imports onto `@elastic/eui/test-env`. */
+export const resolveEuiTestEnvImport = (specifier: string): string | undefined => {
+  const [cleanSpecifier, query] = splitQuery(specifier);
+  let targetSpecifier: string | undefined;
+
+  if (cleanSpecifier === '@elastic/eui') {
+    targetSpecifier = '@elastic/eui/test-env';
+  } else if (cleanSpecifier.startsWith('@elastic/eui/es/')) {
+    targetSpecifier = cleanSpecifier.replace('@elastic/eui/es/', '@elastic/eui/test-env/');
+  }
+
+  if (!targetSpecifier) {
+    return undefined;
+  }
+
+  try {
+    const resolved = repoRequire.resolve(targetSpecifier);
+    return query ? `${resolved}${query}` : resolved;
+  } catch {
+    return undefined;
+  }
+};
+
 /**
- * Vite plugin providing O(1) `@kbn/*` package resolution via `package-map.json`
- * and mocking `elastic-apm-node` while leaving third-party `node_modules` to
- * native ESM resolution.
+ * Vite plugin providing O(1) `@kbn/*` package resolution via `package-map.json`,
+ * `@elastic/eui` -> `@elastic/eui/test-env` remapping, `monaco-editor` -> `editor.api.js`,
+ * and `elastic-apm-node` mocking while dropping Jest CJS `node_modules` workarounds.
  */
 export const kbnResolverPlugin = (): Plugin => {
   const pkgMap = getKbnPackageMap();
@@ -154,10 +184,18 @@ export const kbnResolverPlugin = (): Plugin => {
     enforce: 'pre',
 
     resolveId(source) {
-      const [cleanSource] = splitQuery(source);
+      const [cleanSource, query] = splitQuery(source);
 
       if (cleanSource === 'elastic-apm-node') {
         return APM_AGENT_MOCK_PATH;
+      }
+
+      if (cleanSource === 'monaco-editor' && isExistingFile(MONACO_EDITOR_API_PATH)) {
+        return query ? `${MONACO_EDITOR_API_PATH}${query}` : MONACO_EDITOR_API_PATH;
+      }
+
+      if (cleanSource === '@elastic/eui' || cleanSource.startsWith('@elastic/eui/es/')) {
+        return resolveEuiTestEnvImport(source) ?? null;
       }
 
       if (cleanSource.startsWith('@kbn/')) {

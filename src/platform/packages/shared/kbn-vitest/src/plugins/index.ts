@@ -10,6 +10,7 @@
 export {
   getKbnPackageMap,
   kbnResolverPlugin,
+  resolveEuiTestEnvImport,
   resolveFilesystemTarget,
   resolveKbnPackageImport,
   splitQuery,
@@ -23,6 +24,8 @@ export {
 } from './kbn_syntax_transforms_plugin';
 export {
   extractMockedKbnPackages,
+  getFlattenableBarrelKey,
+  GLOBAL_MOCKED_BARREL_TARGETS,
   KbnBarrelFlattener,
   kbnBarrelFlattenPlugin,
 } from './kbn_barrel_flatten_plugin';

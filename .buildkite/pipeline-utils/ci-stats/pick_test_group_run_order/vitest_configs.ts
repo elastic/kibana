@@ -79,6 +79,10 @@ export function discoverVitestUnitConfigs(limitSolutions: string[] | undefined):
         '**/vitest.config.js',
         '**/vitest.config.mjs',
         '!**/__fixtures__/**',
+        '!vitest.config.ts',
+        '!vitest.config.mts',
+        '!vitest.config.js',
+        '!vitest.config.mjs',
       ],
       limitSolutions
     ),

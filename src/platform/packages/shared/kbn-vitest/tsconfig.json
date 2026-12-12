@@ -28,6 +28,7 @@
     "@kbn/dev-proc-runner",
     "@kbn/repo-packages",
     "@kbn/moon",
-    "@kbn/bench"
+    "@kbn/bench",
+    "@kbn/dot-text"
   ]
 }

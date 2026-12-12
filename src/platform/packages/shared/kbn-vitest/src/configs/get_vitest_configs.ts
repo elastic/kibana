@@ -51,13 +51,18 @@ export interface VitestConfigsSummary {
   emptyConfigs: string[];
   duplicateTestFiles: DuplicateVitestTestFile[];
   jestVitestOverlaps: JestVitestOverlap[];
+  orphanedUnitTestFiles: string[];
   allVitestConfigs: string[];
 }
 
 const normalizePosix = (filePath: string): string => filePath.split(Path.sep).join('/');
 
-const isFixtureConfig = (repoRel: string): boolean =>
+const isFixturePath = (repoRel: string): boolean =>
   /(?:^|\/)__fixtures__\//.test(normalizePosix(repoRel));
+
+/** True for the repo-root workspace aggregator `vitest.config.{ts,mts,js,mjs}`. */
+export const isRootWorkspaceVitestConfig = (repoRel: string): boolean =>
+  VITEST_CONFIG_NAME_SET.has(normalizePosix(repoRel));
 
 const matchesDefaultVitestRules = (relFromConfigDir: string): boolean => {
   const posixRel = normalizePosix(relFromConfigDir);
@@ -73,7 +78,7 @@ const matchesDefaultVitestRules = (relFromConfigDir: string): boolean => {
   return true;
 };
 
-/** Walks up from a test file or directory to locate the nearest `vitest.config.*` file. */
+/** Walks up from a test file or directory to locate the nearest package `vitest.config.*` file. */
 export const findVitestConfig = (startPath: string): string | undefined => {
   const absStart = Path.isAbsolute(startPath) ? startPath : Path.resolve(REPO_ROOT, startPath);
   if (/(?:^|\/)integration_tests\//.test(normalizePosix(absStart))) {
@@ -86,6 +91,10 @@ export const findVitestConfig = (startPath: string): string | undefined => {
       : Path.dirname(absStart);
 
   while (true) {
+    if (dir === REPO_ROOT || dir === Path.dirname(dir)) {
+      return undefined;
+    }
+
     for (const configName of VITEST_CONFIG_NAMES) {
       const candidate = Path.join(dir, configName);
       if (Fs.existsSync(candidate)) {
@@ -93,9 +102,6 @@ export const findVitestConfig = (startPath: string): string | undefined => {
       }
     }
 
-    if (dir === REPO_ROOT || dir === Path.dirname(dir)) {
-      return undefined;
-    }
     dir = Path.dirname(dir);
   }
 };
@@ -163,20 +169,26 @@ const getJestRootsForConfig = (jestConfigAbsPath: string): string[] => {
     const loaded = requireFromConfig(jestConfigAbsPath) as {
       rootDir?: string;
       roots?: string[];
+      projects?: string[];
     };
     const rootDir = loaded.rootDir ? Path.resolve(configDir, loaded.rootDir) : configDir;
     const roots =
       Array.isArray(loaded.roots) && loaded.roots.length > 0 ? loaded.roots : ['<rootDir>'];
-    return roots.map((entry) => Path.resolve(entry.replace('<rootDir>', rootDir)));
+    return roots.map((entry) =>
+      entry.startsWith('<rootDir>')
+        ? Path.resolve(rootDir, entry.slice('<rootDir>'.length).replace(/^\/+/, ''))
+        : Path.resolve(configDir, entry)
+    );
   } catch {
     return [configDir];
   }
 };
 
 /**
- * Discovers Vitest configs in the repository (or validates an explicit config list),
- * resolves each config's matched test files, and checks for empty configs, duplicate
- * Vitest ownership, and Jest/Vitest overlap.
+ * Discovers Vitest configs in the repository (excluding the root workspace aggregator),
+ * resolves each config's matched test files, and checks for empty configs, duplicate Vitest
+ * ownership, Jest/Vitest overlap, and orphaned unit test files across the combined Jest + Vitest
+ * universe.
  */
 export const getVitestConfigs = async (
   explicitConfigs?: string[]
@@ -188,15 +200,22 @@ export const getVitestConfigs = async (
 
   for (const { repoRel, abs } of repoFiles) {
     const base = Path.basename(repoRel);
-    if (VITEST_CONFIG_NAME_SET.has(base) && !isFixtureConfig(repoRel)) {
+    if (
+      VITEST_CONFIG_NAME_SET.has(base) &&
+      !isFixturePath(repoRel) &&
+      !isRootWorkspaceVitestConfig(repoRel)
+    ) {
       discoveredVitestConfigs.push(abs);
       continue;
     }
-    if (JEST_UNIT_CONFIG_NAME_SET.has(base) && !isFixtureConfig(repoRel)) {
+    if (JEST_UNIT_CONFIG_NAME_SET.has(base) && !isFixturePath(repoRel)) {
       discoveredJestConfigs.push(abs);
       continue;
     }
-    if (INCLUDE_MATCHERS.some((matcher) => matcher.match(normalizePosix(repoRel)))) {
+    if (
+      !isFixturePath(repoRel) &&
+      INCLUDE_MATCHERS.some((matcher) => matcher.match(normalizePosix(repoRel)))
+    ) {
       allTestFiles.push(abs);
     }
   }
@@ -210,8 +229,6 @@ export const getVitestConfigs = async (
   const ownersByTestFile = new Map<string, string[]>();
 
   for (const configAbsPath of targetConfigs) {
-    // Explicit configs may live inside __fixtures__ (e.g. negative canary configs),
-    // so scan the config directory directly when explicitConfigs are passed.
     const testFiles = explicitConfigs
       ? getTestsForVitestConfig(configAbsPath)
       : getTestsForVitestConfig(configAbsPath, allTestFiles);
@@ -235,23 +252,49 @@ export const getVitestConfigs = async (
     }
   }
 
-  // Check Jest/Vitest dual-ownership overlap only on full-repo discovery.
   const jestVitestOverlaps: JestVitestOverlap[] = [];
-  if (!explicitConfigs && ownersByTestFile.size > 0) {
+  const orphanedUnitTestFiles: string[] = [];
+
+  if (!explicitConfigs) {
     const jestRoots = discoveredJestConfigs.map((jestConfig) => ({
       jestConfig,
       roots: getJestRootsForConfig(jestConfig),
     }));
 
-    for (const [testFile, vitestOwners] of ownersByTestFile.entries()) {
+    const isCoveredByJest = (testFile: string): string | undefined => {
       for (const { jestConfig, roots } of jestRoots) {
         if (roots.some((root) => testFile === root || testFile.startsWith(`${root}${Path.sep}`))) {
-          jestVitestOverlaps.push({
-            testFile,
-            vitestConfig: vitestOwners[0],
-            jestConfig,
-          });
+          return jestConfig;
         }
+      }
+      return undefined;
+    };
+
+    for (const [testFile, vitestOwners] of ownersByTestFile.entries()) {
+      const jestConfig = isCoveredByJest(testFile);
+      if (jestConfig) {
+        jestVitestOverlaps.push({
+          testFile,
+          vitestConfig: vitestOwners[0],
+          jestConfig,
+        });
+      }
+    }
+
+    // Verify every unit test file (excluding integration_tests and non-unit dist/fixtures)
+    // is covered by either a Jest or a Vitest config.
+    for (const testFile of allTestFiles) {
+      const rel = normalizePosix(Path.relative(REPO_ROOT, testFile));
+      if (
+        rel.includes('/integration_tests/') ||
+        rel.startsWith('packages/kbn-ui-framework/dist/') ||
+        rel.startsWith('packages/kbn-pm/dist/') ||
+        (!rel.endsWith('.ts') && !rel.endsWith('.tsx'))
+      ) {
+        continue;
+      }
+      if (!ownersByTestFile.has(testFile) && !isCoveredByJest(testFile)) {
+        orphanedUnitTestFiles.push(testFile);
       }
     }
   }
@@ -261,6 +304,7 @@ export const getVitestConfigs = async (
     emptyConfigs,
     duplicateTestFiles,
     jestVitestOverlaps,
+    orphanedUnitTestFiles,
     allVitestConfigs: targetConfigs,
   };
 };

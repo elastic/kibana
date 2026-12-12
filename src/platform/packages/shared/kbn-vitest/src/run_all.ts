@@ -21,7 +21,7 @@ import { ToolingLog } from '@kbn/tooling-log';
 
 import { isConfigCompleted, isInBuildkite, markConfigCompleted } from './buildkite_checkpoint';
 import { getVitestConfigs } from './configs';
-import type { VitestCompletionSummary } from './reporters';
+import type { SlowTestRecord, VitestCompletionSummary } from './reporters';
 import { annotateConfigWithShard, parseShardAnnotation } from './shard_config';
 
 export const VITEST_ALL_FAILURE_EXIT_CODE = 10;
@@ -30,9 +30,9 @@ const VITEST_BIN_PATH = Path.resolve(REPO_ROOT, 'node_modules/vitest/vitest.mjs'
 const ESM_CONFIG_HOOK_PATH = Path.resolve(__dirname, 'kbn_esm_config_hook.mjs');
 const DEFAULT_MAX_PARALLEL = 3;
 const DEFAULT_BATCH_SIZE = 8;
-const DEFAULT_MAX_OUTPUT_BYTES = 512 * 1024 * 1024; // 512 MiB cap prevents V8 string overflow
 const DEFAULT_TAIL_BUFFER_BYTES = 2 * 1024 * 1024; // Keep last 2 MiB in memory for diagnostics
-const DEFAULT_STREAM_PASSTHROUGH_BYTES = 4 * 1024 * 1024; // Stop echoing to stdout after 4 MiB
+const DEFAULT_RING_LOG_FILE_BYTES = 4 * 1024 * 1024; // Rotate temp log file every 4 MiB on disk
+const DEFAULT_STREAM_PASSTHROUGH_BYTES = 4 * 1024 * 1024;
 const DEFAULT_CONFIG_TIMEOUT_MS = 15 * 60 * 1000;
 const DEFAULT_TEARDOWN_WATCHDOG_MS = 10_000;
 
@@ -50,26 +50,50 @@ export interface VitestBatchRunResult {
   durationMs: number;
   failureReason?: string;
   tailOutput: string;
+  totalOutputBytes: number;
+  slowTests: SlowTestRecord[];
   completionSummary?: VitestCompletionSummary;
 }
 
 /**
- * Bounded rolling tail buffer that accumulates up to `maxRetainedBytes` without ever
- * allocating an unbounded JS string, while counting total streamed bytes against a hard limit.
+ * Bounded rolling tail buffer + optional ring-buffered log file writer that handles arbitrarily
+ * large child output (>512 MiB) without ever overflowing a V8 JS string or filling disk.
  */
 export class BoundedOutputTracker {
   private totalBytes = 0;
   private tailChunks: Buffer[] = [];
   private retainedBytes = 0;
   private overflowed = false;
+  private logFileFd: number | undefined;
+  private logFileBytes = 0;
 
   constructor(
     private readonly maxTotalBytes: number,
-    private readonly maxRetainedBytes: number
-  ) {}
+    private readonly maxRetainedBytes: number,
+    private readonly logFilePath?: string,
+    private readonly maxLogFileBytes: number = DEFAULT_RING_LOG_FILE_BYTES
+  ) {
+    if (this.logFilePath) {
+      Fs.mkdirSync(Path.dirname(this.logFilePath), { recursive: true });
+      this.logFileFd = Fs.openSync(this.logFilePath, 'w');
+    }
+  }
 
   public append(chunk: Buffer): boolean {
     this.totalBytes += chunk.length;
+
+    if (this.logFileFd !== undefined) {
+      if (this.logFileBytes + chunk.length > this.maxLogFileBytes) {
+        Fs.ftruncateSync(this.logFileFd, 0);
+        this.logFileBytes = 0;
+      }
+      const sliceToWrite =
+        chunk.length > this.maxLogFileBytes
+          ? chunk.subarray(chunk.length - this.maxLogFileBytes)
+          : chunk;
+      Fs.writeSync(this.logFileFd, sliceToWrite, 0, sliceToWrite.length, this.logFileBytes);
+      this.logFileBytes += sliceToWrite.length;
+    }
 
     if (chunk.length >= this.maxRetainedBytes) {
       this.tailChunks = [chunk.subarray(chunk.length - this.maxRetainedBytes)];
@@ -84,11 +108,22 @@ export class BoundedOutputTracker {
       }
     }
 
-    if (this.totalBytes > this.maxTotalBytes) {
+    if (Number.isFinite(this.maxTotalBytes) && this.totalBytes > this.maxTotalBytes) {
       this.overflowed = true;
     }
 
     return this.overflowed;
+  }
+
+  public close(): void {
+    if (this.logFileFd !== undefined) {
+      try {
+        Fs.closeSync(this.logFileFd);
+      } catch {
+        // Ignore already-closed descriptor.
+      }
+      this.logFileFd = undefined;
+    }
   }
 
   public getTotalBytes(): number {
@@ -146,12 +181,12 @@ const createBatchConfigFile = (
   return batchConfigPath;
 };
 
-const readCompletionSummary = (sentinelPath: string): VitestCompletionSummary | undefined => {
-  if (!Fs.existsSync(sentinelPath)) {
+const readJsonFile = <T>(filePath: string): T | undefined => {
+  if (!Fs.existsSync(filePath)) {
     return undefined;
   }
   try {
-    return JSON.parse(Fs.readFileSync(sentinelPath, 'utf8')) as VitestCompletionSummary;
+    return JSON.parse(Fs.readFileSync(filePath, 'utf8')) as T;
   } catch {
     return undefined;
   }
@@ -267,6 +302,8 @@ const runVitestBatch = async ({
   log.info(`Starting ${label}`);
 
   const sentinelPath = Path.join(batchDir, `completion-${batchIndex}-${Date.now()}.json`);
+  const slowTestsPath = Path.join(batchDir, `slow-tests-${batchIndex}-${Date.now()}.json`);
+  const ringLogPath = Path.join(batchDir, `output-${batchIndex}-${Date.now()}.log`);
   const configToPass =
     items.length === 1
       ? items[0].configAbsPath
@@ -287,7 +324,11 @@ const runVitestBatch = async ({
     ...extraArgs,
   ];
 
-  const maxOutputBytes = Number(process.env.VITEST_MAX_OUTPUT_BYTES ?? DEFAULT_MAX_OUTPUT_BYTES);
+  // Unbounded streaming by default (ring-buffered to disk + 2 MiB in-memory tail);
+  // callers can optionally set VITEST_MAX_OUTPUT_BYTES to enforce a hard byte ceiling.
+  const maxOutputBytes = process.env.VITEST_MAX_OUTPUT_BYTES
+    ? Number(process.env.VITEST_MAX_OUTPUT_BYTES)
+    : Number.POSITIVE_INFINITY;
   const configTimeoutMs = Number(process.env.VITEST_CONFIG_TIMEOUT_MS ?? DEFAULT_CONFIG_TIMEOUT_MS);
   const teardownWatchdogMs = Number(
     process.env.VITEST_TEARDOWN_WATCHDOG_MS ?? DEFAULT_TEARDOWN_WATCHDOG_MS
@@ -296,7 +337,7 @@ const runVitestBatch = async ({
     process.env.VITEST_PASSTHROUGH_BYTES ?? DEFAULT_STREAM_PASSTHROUGH_BYTES
   );
 
-  const tracker = new BoundedOutputTracker(maxOutputBytes, DEFAULT_TAIL_BUFFER_BYTES);
+  const tracker = new BoundedOutputTracker(maxOutputBytes, DEFAULT_TAIL_BUFFER_BYTES, ringLogPath);
   let passthroughBytes = 0;
   let passthroughTruncatedLogged = false;
   let timedOut = false;
@@ -306,6 +347,7 @@ const runVitestBatch = async ({
     ...process.env,
     NODE_ENV: process.env.NODE_ENV || 'test',
     KBN_VITEST_COMPLETION_FILE: sentinelPath,
+    SLOW_TESTS_OUTPUT_PATH: slowTestsPath,
     ...(items.length === 1 ? { VITEST_CONFIG_PATH: items[0].configAbsPath } : {}),
     ...(shard ? { KBN_VITEST_SHARD: shard } : {}),
   };
@@ -325,8 +367,6 @@ const runVitestBatch = async ({
     killProcessGroup(child.pid);
   }, configTimeoutMs);
 
-  // Poll for the completion sentinel while the child is still alive; once written,
-  // arm the teardown hang watchdog so an open handle can never hang CI indefinitely.
   sentinelPollTimer = setInterval(() => {
     if (!teardownTimer && Fs.existsSync(sentinelPath)) {
       if (sentinelPollTimer) {
@@ -355,7 +395,7 @@ const runVitestBatch = async ({
     } else if (!passthroughTruncatedLogged) {
       passthroughTruncatedLogged = true;
       log.warning(
-        `[vitest_all] Output for ${label} exceeded ${maxPassthroughBytes} bytes; suppressing console echo while continuing to monitor up to ${maxOutputBytes} bytes.`
+        `[vitest_all] Output for ${label} exceeded ${maxPassthroughBytes} bytes; streaming remaining output to ring-buffered log file.`
       );
     }
   };
@@ -374,17 +414,17 @@ const runVitestBatch = async ({
     });
   });
 
-  if (overallTimer) {
-    clearTimeout(overallTimer);
-  }
+  clearTimeout(overallTimer);
   if (teardownTimer) {
     clearTimeout(teardownTimer);
   }
   if (sentinelPollTimer) {
     clearInterval(sentinelPollTimer);
   }
+  tracker.close();
 
-  const summary = readCompletionSummary(sentinelPath);
+  const summary = readJsonFile<VitestCompletionSummary>(sentinelPath);
+  const slowTests = readJsonFile<SlowTestRecord[]>(slowTestsPath) ?? [];
   const evaluation = evaluateBatchOutcome({
     childExitCode,
     outputOverflowed: tracker.hasOverflowed(),
@@ -397,16 +437,24 @@ const runVitestBatch = async ({
   });
 
   const durationMs = Date.now() - started;
+  const durationLabel = `${(durationMs / 1000).toFixed(1)}s`;
 
   if (evaluation.passed) {
-    log.success(`Passed ${label} in ${(durationMs / 1000).toFixed(1)}s`);
+    log.write(`--- ✅ ${label} (${durationLabel})`);
     if (isInBuildkite()) {
       for (const item of items) {
         await markConfigCompleted(item.checkpointKey);
       }
     }
   } else {
+    log.write(`+++ ❌ ${label} (${durationLabel})`);
     log.error(`Failed ${label}: ${evaluation.failureReason ?? 'unknown error'}`);
+    if (summary?.failedTestDetails.length) {
+      for (const detail of summary.failedTestDetails.slice(0, 10)) {
+        log.error(`  ✗ ${Path.relative(REPO_ROOT, detail.filePath)} > ${detail.fullName}`);
+        log.error(`    ${detail.failureMessage.split('\n').slice(0, 6).join('\n    ')}`);
+      }
+    }
   }
 
   return {
@@ -416,6 +464,8 @@ const runVitestBatch = async ({
     durationMs,
     failureReason: evaluation.failureReason,
     tailOutput: tracker.getTailText(),
+    totalOutputBytes: tracker.getTotalBytes(),
+    slowTests,
     completionSummary: summary,
   };
 };
@@ -462,11 +512,23 @@ const writeSummaryTable = (results: VitestBatchRunResult[], log: ToolingLog): vo
   }
 
   log.info(`\n${table.toString()}`);
+
+  const allSlowTests = results
+    .flatMap((result) => result.slowTests)
+    .sort((left, right) => right.duration - left.duration);
+  if (allSlowTests.length > 0) {
+    log.info(`Top slow Vitest tests (>300ms): ${allSlowTests.length} total`);
+    for (const slow of allSlowTests.slice(0, 5)) {
+      log.info(
+        `  • ${Path.relative(REPO_ROOT, slow.filePath)} > ${slow.fullName} (${slow.duration} ms)`
+      );
+    }
+  }
 };
 
 /**
  * Runs multiple Vitest configs using batched Vitest `projects` with `experimental.fsModuleCache`,
- * streaming/bounded output tracking, worker completion checks, and teardown hang watchdogs.
+ * ring-buffered streaming output, worker completion checks, and teardown hang watchdogs.
  */
 export const runVitestAll = async (rawArgs: string[] = process.argv.slice(2)): Promise<void> => {
   const argv = getopts(rawArgs, {
@@ -558,7 +620,6 @@ export const runVitestAll = async (rawArgs: string[] = process.argv.slice(2)): P
     }
   }
 
-  // Buildkite checkpoint resume: filter out configs that already passed on an earlier attempt.
   const pendingItems: VitestBatchItem[] = [];
   for (const item of items) {
     if (isInBuildkite() && (await isConfigCompleted(item.checkpointKey))) {

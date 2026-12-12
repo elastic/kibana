@@ -45,6 +45,7 @@ steps:
       JEST_UNIT_SCRIPT: '.buildkite/scripts/steps/test/jest.sh'
       VITEST_UNIT_SCRIPT: '.buildkite/scripts/steps/test/vitest.sh'
       JEST_UNIT_MAX_MINUTES: '15.0'
+      VITEST_UNIT_MAX_MINUTES: '15.0'
       LIMIT_CONFIG_TYPE: 'unit'
       JEST_CONFIGS_DEPS: 'pick_test_group_run_order'
     retry:
