@@ -38,10 +38,6 @@ export const AUTOMATIONS_HASH = '#automations';
 export const getAiIndexAutomationsPath = (id: string): string =>
   `${getAiIndexSettingsPath(id)}${AUTOMATIONS_HASH}`;
 
-/** Path of the page for picking an example dreaming config for a new AI index with memory. */
-export const getAiIndexDreamingTemplatePath = (id: string): string =>
-  `/ai_index/${id}/dreaming_template`;
-
 /**
  * Path of the Knowledge documents tab with a backing index selected. Index names can't contain
  * `/`, `?`, `#` or spaces, so the index is safe in the path. Document ids are free text, so they

@@ -7,7 +7,6 @@
 
 import {
   EuiButton,
-  EuiCallOut,
   EuiContextMenuItem,
   EuiContextMenuPanel,
   EuiFlexGroup,
@@ -16,12 +15,17 @@ import {
   EuiPanel,
   EuiPopover,
   EuiSpacer,
+  EuiTable,
+  EuiTableBody,
+  EuiTableHeader,
+  EuiTableHeaderCell,
   EuiTitle,
   useEuiTheme,
 } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { WORKFLOWS_APP_ID } from '@kbn/deeplinks-workflows';
 import { i18n } from '@kbn/i18n';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import React, { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -30,19 +34,23 @@ import { css } from '@emotion/react';
 import { CONTEXT_ENGINE_APP_ID } from '../../../../common/features';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../common/telemetry';
 import { MAX_AI_INDEX_AUTOMATIONS } from '../../../../common/constants';
+import { isDreamingAutomation } from '../../../../common/dreaming';
+import type { RunSettingsWorkflow } from '../../../../common/http_api/run_settings';
 import type { GetAiIndexResponse } from '../../../../common/http_api/ai_indices';
 import { useAutomationsEditor } from '../../hooks/use_automations_editor';
 import { useKibana } from '../../hooks/use_kibana';
 import { useMemoryEnabled } from '../../hooks/use_memory_enabled';
+import { useRunSettings } from '../../hooks/use_run_settings';
+import { useRunSettingsActions } from '../../hooks/use_run_settings_actions';
 import { useSuggestAutomation } from '../../hooks/use_suggest_automation';
 import { useWorkflowSummaries } from '../../hooks/use_workflow_summaries';
-import { getVisibleAutomations, getVisibleWorkflowIds } from '../../utils/visible_automations';
+import { getVisibleAutomations } from '../../utils/visible_automations';
 import { AiIndexDetailPanelDescription } from './ai_index_detail_panel_description';
 import {
   AiIndexDetailPanelEmptyState,
   AiIndexDetailPanelEmptyStateSkeleton,
 } from './ai_index_detail_panel_empty_prompt';
-import { AutomationRow } from './automation_row';
+import { AutomationRow, columnLabels } from './automation_row';
 import { AUTOMATIONS_HEADING_ID, AUTOMATIONS_PANEL_ID } from './automations_panel_id';
 
 /**
@@ -84,15 +92,59 @@ export const AutomationsPanel = ({
     () => getVisibleAutomations(automations, isMemoryEnabled),
     [automations, isMemoryEnabled]
   );
-  const visibleWorkflowIds = useMemo(
-    () => getVisibleWorkflowIds(automations, isMemoryEnabled),
-    [automations, isMemoryEnabled]
-  );
+  const { runSettings, isLoading: isLoadingRunSettings } = useRunSettings(aiIndex?.id ?? '', {
+    enabled: aiIndex !== undefined,
+  });
+  const { setSchedule } = useRunSettingsActions(aiIndex?.id ?? '');
+  // The rows come from the run settings, which know the owner and the schedule of each automation.
+  // Without them, the attached automations still show, as custom ones.
+  const baseRows = useMemo<RunSettingsWorkflow[]>(() => {
+    if (runSettings) {
+      return runSettings.workflows.filter(
+        (row) =>
+          isMemoryEnabled ||
+          row.kind === 'feedback_analysis' ||
+          (row.kind === undefined &&
+            !isDreamingAutomation({ type: 'workflow', value: row.workflow_id }))
+      );
+    }
+    return visibleAutomations
+      .filter((automation) => automation.type === 'workflow')
+      .map(({ value }) => ({
+        workflow_id: value,
+        name: value,
+        owner: 'custom' as const,
+        scheduled: true,
+        enabled: true,
+        valid: true,
+        edited: false,
+        budget_controlled: false,
+      }));
+  }, [isMemoryEnabled, runSettings, visibleAutomations]);
+  const visibleWorkflowIds = useMemo(() => baseRows.map((row) => row.workflow_id), [baseRows]);
   const {
     summaries,
     isLoading: isLoadingSummaries,
     missingReadPrivilege,
   } = useWorkflowSummaries(visibleWorkflowIds);
+  // Without the run settings, what the workflow itself says about being enabled and scheduled.
+  const rows = useMemo<RunSettingsWorkflow[]>(
+    () =>
+      runSettings
+        ? baseRows
+        : baseRows.map((row) => {
+            const summary = summaries.get(row.workflow_id);
+            const triggers = summary?.definition?.triggers;
+            return {
+              ...row,
+              enabled: summary?.enabled ?? row.enabled,
+              scheduled: triggers
+                ? triggers.some(({ type }) => type === 'scheduled')
+                : row.scheduled,
+            };
+          }),
+    [baseRows, runSettings, summaries]
+  );
   const { canSuggest, isSuggesting, suggestAutomation } = useSuggestAutomation({
     aiIndex,
     isManaged,
@@ -123,7 +175,7 @@ export const AutomationsPanel = ({
   };
 
   const canAddMore = automations.length < MAX_AI_INDEX_AUTOMATIONS;
-  const hasAutomations = visibleAutomations.length > 0;
+  const hasAutomations = rows.length > 0;
   const showAddAutomation = !isManaged && headerAction === undefined;
   const createTooltip = !canCreateWorkflow
     ? i18n.translate('xpack.contextEngine.aiIndexDetail.automations.missingCreateWorkflowTooltip', {
@@ -250,11 +302,9 @@ export const AutomationsPanel = ({
       <EuiSpacer size="m" />
       {missingReadPrivilege && (
         <>
-          <EuiCallOut
+          <KbnWarningCallout
             announceOnMount
             size="s"
-            color="warning"
-            iconType="warning"
             title={i18n.translate(
               'xpack.contextEngine.aiIndexDetail.automations.missingWorkflowPrivilege',
               {
@@ -266,7 +316,7 @@ export const AutomationsPanel = ({
           <EuiSpacer size="m" />
         </>
       )}
-      {isLoading || isLoadingSummaries ? (
+      {isLoading || isLoadingSummaries || isLoadingRunSettings ? (
         <>
           <EuiSpacer size="m" />
           <AiIndexDetailPanelEmptyStateSkeleton dataTestSubj="contextAiIndexAutomationsLoading" />
@@ -279,34 +329,57 @@ export const AutomationsPanel = ({
               <AiIndexDetailPanelEmptyState
                 iconType="workflow"
                 dataTestSubj="contextAiIndexAutomationsEmpty"
-                message={i18n.translate(
-                  'xpack.contextEngine.aiIndexDetail.automations.emptyBodyManaged',
-                  { defaultMessage: 'No automations configured.' }
-                )}
+                message={
+                  isManaged
+                    ? i18n.translate(
+                        'xpack.contextEngine.aiIndexDetail.automations.emptyBodyManaged',
+                        { defaultMessage: 'No automations configured.' }
+                      )
+                    : i18n.translate('xpack.contextEngine.aiIndexDetail.automations.emptyBody', {
+                        defaultMessage:
+                          'No automations yet. Turn on dreaming or add an automation from a template.',
+                      })
+                }
                 action={showAddAutomation ? renderAddAutomationButton({ fill: true }) : undefined}
               />
             </>
           ) : (
-            visibleAutomations.map((automation, index) => {
-              const summary = summaries.get(automation.value);
-              return (
-                <React.Fragment key={automation.value}>
+            <EuiTable
+              tableLayout="auto"
+              aria-label={i18n.translate(
+                'xpack.contextEngine.aiIndexDetail.automations.tableAriaLabel',
+                { defaultMessage: 'Automations of this AI index' }
+              )}
+              data-test-subj="contextAiIndexAutomationsTable"
+            >
+              <EuiTableHeader>
+                <EuiTableHeaderCell>{columnLabels.automation}</EuiTableHeaderCell>
+                <EuiTableHeaderCell width="110px">{columnLabels.owner}</EuiTableHeaderCell>
+                <EuiTableHeaderCell>{columnLabels.runs}</EuiTableHeaderCell>
+                <EuiTableHeaderCell width="130px">{columnLabels.status}</EuiTableHeaderCell>
+                <EuiTableHeaderCell width="130px">{columnLabels.lastRun}</EuiTableHeaderCell>
+                <EuiTableHeaderCell width="130px">{columnLabels.nextRun}</EuiTableHeaderCell>
+                <EuiTableHeaderCell align="right">{columnLabels.actions}</EuiTableHeaderCell>
+              </EuiTableHeader>
+              <EuiTableBody>
+                {rows.map((row) => (
                   <AutomationRow
+                    key={row.workflow_id}
                     aiIndexId={aiIndex?.id}
-                    automation={automation}
-                    workflowSummary={summary}
+                    row={row}
+                    workflowSummary={summaries.get(row.workflow_id)}
                     editHref={application.getUrlForApp(WORKFLOWS_APP_ID, {
-                      path: `/${encodeURIComponent(automation.value)}${returnSearch}`,
+                      path: `/${encodeURIComponent(row.workflow_id)}${returnSearch}`,
                     })}
                     isReadOnly={isManaged}
                     isBusy={isBusy}
                     canRun={canExecuteWorkflow}
-                    onDelete={() => deleteAutomation(automation.value)}
+                    onDelete={() => deleteAutomation(row.workflow_id)}
+                    onChangeSchedule={(interval) => setSchedule(row.workflow_id, interval)}
                   />
-                  {index < visibleAutomations.length - 1 && <EuiSpacer size="s" />}
-                </React.Fragment>
-              );
-            })
+                ))}
+              </EuiTableBody>
+            </EuiTable>
           )}
         </>
       )}

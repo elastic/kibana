@@ -1,0 +1,212 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { RunSettingsValidationError } from './errors';
+import {
+  applyBudgetOnFirstSetup,
+  applyTierToDreaming,
+  overwritesOf,
+  planRunSettings,
+} from './translate';
+import { aiIndexOf, normalDreaming } from './test_helpers';
+
+const configured = aiIndexOf({
+  dreaming: {
+    ...normalDreaming,
+    maintenance: { enabled: true, mode: 'apply', schedule: { interval: '24h' } },
+  },
+  feedback_analysis: { enabled: true, schedule: { interval: '24h' } },
+  run_automations: { budget: 'normal' },
+});
+
+describe('planRunSettings', () => {
+  describe('a tier', () => {
+    it('writes the preset of Heavy onto the dreaming config, Link relationships and feedback analysis', () => {
+      const { patch, mode } = planRunSettings(configured, { budget: 'heavy' });
+      expect(mode).toBe('intent');
+      expect(patch.dreaming).toMatchObject({
+        enabled: true,
+        schedule: { interval: '6h' },
+        maintenance: {
+          enabled: true,
+          schedule: { interval: '6h' },
+          neighbors: 10,
+          sweep_size: 500,
+        },
+      });
+      expect(patch.run_automations).toEqual({ budget: 'heavy', link_relationships: true });
+      expect(patch.feedback_analysis).toMatchObject({ schedule: { interval: '12h' } });
+    });
+
+    it('keeps the Tidy up mode the user chose', () => {
+      const { patch } = planRunSettings(configured, { budget: 'light' });
+      expect(patch.dreaming?.maintenance).toMatchObject({ enabled: false, mode: 'apply' });
+    });
+
+    it('writes Light with the default depth and relationships off', () => {
+      const { patch } = planRunSettings(configured, { budget: 'light' });
+      expect(patch.dreaming?.schedule).toEqual({ interval: '48h' });
+      expect(patch.dreaming?.maintenance).not.toHaveProperty('neighbors');
+      expect(patch.dreaming?.maintenance).not.toHaveProperty('sweep_size');
+      expect(patch.run_automations?.link_relationships).toBe(false);
+      expect(patch.feedback_analysis?.schedule).toEqual({ interval: '7d' });
+    });
+
+    it('turns dreaming back on when it is configured but off', () => {
+      const off = { ...configured, dreaming: { ...configured.dreaming!, enabled: false } };
+      expect(planRunSettings(off, { budget: 'normal' }).patch.dreaming?.enabled).toBe(true);
+    });
+
+    it('stores only the budget on an index that never set dreaming up', () => {
+      const { patch } = planRunSettings(aiIndexOf(), { budget: 'heavy' });
+      expect(patch).toEqual({ run_automations: { budget: 'heavy' } });
+    });
+
+    it('drops the tier a Custom budget was based on', () => {
+      const custom = {
+        ...configured,
+        run_automations: { budget: 'custom' as const, based_on: 'light' as const },
+      };
+      expect(planRunSettings(custom, { budget: 'normal' }).patch.run_automations).toMatchObject({
+        budget: 'normal',
+      });
+      expect(
+        planRunSettings(custom, { budget: 'normal' }).patch.run_automations
+      ).not.toHaveProperty('based_on');
+    });
+  });
+
+  describe('knobs', () => {
+    it('writes the knob to its intent home, makes the budget Custom based on the tier, and forces its targets', () => {
+      const plan = planRunSettings(configured, { knobs: { learn_every: '6h' } });
+      expect(plan.mode).toBe('preserve');
+      expect(plan.patch.dreaming?.schedule).toEqual({ interval: '6h' });
+      expect(plan.patch.run_automations).toMatchObject({ budget: 'custom', based_on: 'normal' });
+      expect(plan.intervalOverrides).toEqual({
+        dreaming: '6h',
+        transcript_dreaming: '6h',
+        relationships: '6h',
+      });
+    });
+
+    it('writes Link relationships to run_automations and leaves the dreaming config alone', () => {
+      const { patch } = planRunSettings(configured, { knobs: { link_relationships: false } });
+      expect(patch.dreaming).toBeUndefined();
+      expect(patch.run_automations).toMatchObject({ link_relationships: false, budget: 'custom' });
+    });
+
+    it('writes Tidy up on, interval and mode together', () => {
+      const { patch, intervalOverrides } = planRunSettings(configured, {
+        knobs: { tidy_up: { enabled: true, every: '12h', mode: 'report' } },
+      });
+      expect(patch.dreaming?.maintenance).toMatchObject({
+        enabled: true,
+        mode: 'report',
+        schedule: { interval: '12h' },
+      });
+      expect(intervalOverrides).toEqual({ tidy_up: '12h' });
+    });
+
+    it('writes Analyze feedback every to the feedback analysis config', () => {
+      const { patch, intervalOverrides } = planRunSettings(configured, {
+        knobs: { analyze_feedback_every: '7d' },
+      });
+      expect(patch.feedback_analysis?.schedule).toEqual({ interval: '7d' });
+      expect(intervalOverrides).toEqual({ feedback_analysis: '7d' });
+    });
+
+    it('turns Dreaming off without touching the choices it remembers', () => {
+      const { patch } = planRunSettings(configured, { knobs: { dreaming: false } });
+      expect(patch.dreaming).toMatchObject({
+        enabled: false,
+        maintenance: { enabled: true },
+      });
+      expect(patch.run_automations?.link_relationships).toBeUndefined();
+    });
+
+    it('keeps the tier a Custom budget started from', () => {
+      const custom = {
+        ...configured,
+        run_automations: { budget: 'custom' as const, based_on: 'heavy' as const },
+      };
+      expect(
+        planRunSettings(custom, { knobs: { learn_every: '3h' } }).patch.run_automations
+      ).toMatchObject({ budget: 'custom', based_on: 'heavy' });
+    });
+
+    it.each([
+      ['an interval below the floor', { learn_every: '5m' }, configured],
+      ['a malformed interval', { tidy_up: { every: 'often' } }, configured],
+      ['a memory knob before dreaming is set up', { learn_every: '6h' }, aiIndexOf()],
+      [
+        'Dreaming on without a type to build',
+        { dreaming: true },
+        aiIndexOf({ dreaming: { enabled: false } }),
+      ],
+      [
+        'feedback analysis that is not set up',
+        { analyze_feedback_every: '7d' },
+        aiIndexOf({ dreaming: normalDreaming }),
+      ],
+    ])('rejects %s', (_name, knobs, aiIndex) => {
+      expect(() => planRunSettings(aiIndex, { knobs })).toThrow(RunSettingsValidationError);
+    });
+  });
+});
+
+describe('overwritesOf', () => {
+  it('lists what the tier changes, including dreaming that is off', () => {
+    const off = { ...configured, dreaming: { ...configured.dreaming!, enabled: false } };
+    expect(overwritesOf(off, 'heavy', undefined).map(({ knob }) => knob)).toEqual([
+      'dreaming',
+      'learn_every',
+      'tidy_up',
+      'analyze_feedback_every',
+    ]);
+  });
+
+  it('lists nothing for dreaming that is not set up', () => {
+    expect(overwritesOf(aiIndexOf(), 'heavy', undefined)).toEqual([]);
+  });
+});
+
+describe('applyTierToDreaming', () => {
+  it('does not turn maintenance on when there is nothing to build', () => {
+    expect(applyTierToDreaming({ enabled: false }, 'heavy')).toMatchObject({
+      enabled: false,
+      maintenance: { enabled: false },
+    });
+  });
+});
+
+describe('applyBudgetOnFirstSetup', () => {
+  const notSetUp = aiIndexOf({ run_automations: { budget: 'heavy' } });
+  const config = { enabled: true, facts: [{ type: 'preference' }] };
+
+  it('lands the first setup on the stored tier', () => {
+    const { dreaming, runAutomations } = applyBudgetOnFirstSetup(notSetUp, config);
+    expect(dreaming.schedule).toEqual({ interval: '6h' });
+    expect(dreaming.maintenance).toMatchObject({ enabled: true, schedule: { interval: '6h' } });
+    expect(runAutomations).toEqual({ budget: 'heavy', link_relationships: true });
+  });
+
+  it('leaves what the config sets alone', () => {
+    const { dreaming } = applyBudgetOnFirstSetup(notSetUp, {
+      ...config,
+      schedule: { interval: '2h' },
+    });
+    expect(dreaming.schedule).toEqual({ interval: '2h' });
+  });
+
+  it.each([
+    ['dreaming is already set up', configured],
+    ['no tier is stored', aiIndexOf()],
+    ['the budget is Custom', aiIndexOf({ run_automations: { budget: 'custom' } })],
+  ])('does nothing when %s', (_name, current) => {
+    expect(applyBudgetOnFirstSetup(current, config)).toEqual({ dreaming: config });
+  });
+});

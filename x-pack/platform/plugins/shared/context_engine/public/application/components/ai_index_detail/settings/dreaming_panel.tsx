@@ -5,296 +5,114 @@
  * 2.0.
  */
 
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCodeBlock,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiHorizontalRule,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  useEuiTheme,
-  useGeneratedHtmlId,
-  useIsWithinMaxBreakpoint,
-} from '@elastic/eui';
+import { EuiHorizontalRule, EuiPanel, EuiSkeletonText, EuiSpacer, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { FormattedMessage } from '@kbn/i18n-react';
+import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
-import React, { useCallback, useState } from 'react';
+import React from 'react';
 import { DREAMING_DISABLED, type AiIndexDreamingConfig } from '../../../../../common/dreaming';
 import type { AiIndexHttpItem } from '../../../../../common/http_api/ai_indices';
+import type { BudgetTier } from '../../../../../common/run_settings_model';
 import { useAiIndexDreaming } from '../../../hooks/use_ai_index_dreaming';
-import {
-  useLatestWorkflowExecution,
-  type LatestWorkflowExecution,
-} from '../../../hooks/use_latest_workflow_execution';
-import { useApplyDreamingTemplate } from '../../../hooks/use_apply_dreaming_template';
+import { useRunSettings } from '../../../hooks/use_run_settings';
 import { isDreamingSetUp } from '../../dreaming_config/dreaming_config_editor';
-import { discardChangesLabel, saveChangesLabel } from '../../dreaming_setup/translations';
+import { loadErrorTitle } from '../../dreaming_setup/translations';
 import { DreamingInstructionsRow } from './dreaming_instructions_row';
-import { DreamingLastRunStatus } from './dreaming_last_run_status';
 import { DreamingLearnsRows } from './dreaming_learns_rows';
-import { DreamingSetupForm } from './dreaming_setup_form';
-import { DreamingRunsSection } from './dreaming_runs_section';
-import { MaintenanceSettings } from './maintenance_settings';
-import { SettingsPanel } from './settings_panel';
+import { DreamingStatusHeader } from './dreaming_status_header';
 import { SettingsRow } from './settings_row';
-import { useDreamingEditor } from './use_dreaming_editor';
+import { useSaveBarSection } from './settings_save_bar';
+import { StartingPointSelect } from './starting_point_select';
+import { useDreamingContentEditor } from './use_dreaming_content_editor';
 
-/** Maximum height of the dreaming config JSON, in pixels, before it scrolls. */
-export const DREAMING_JSON_MAX_HEIGHT = 480;
-
-const enabledLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.enabledLabel', {
-  defaultMessage: 'Dream on a schedule',
-});
-const turnOnDreamingLabel = i18n.translate(
-  'xpack.contextEngine.aiIndexDetail.dreaming.setup.turnOnLabel',
-  { defaultMessage: 'Turn on dreaming' }
+const startingPointTitle = i18n.translate(
+  'xpack.contextEngine.aiIndexDetail.dreaming.startingPointTitle',
+  { defaultMessage: 'Starting point' }
 );
-const notSetUpDescription = i18n.translate(
-  'xpack.contextEngine.aiIndexDetail.dreaming.notSetUpDescription',
+
+const startingPointDescription = i18n.translate(
+  'xpack.contextEngine.aiIndexDetail.dreaming.startingPointDescription',
   {
-    defaultMessage:
-      'Dreaming is not set up. Turn it on to choose what this AI index learns from its memories. Nothing is saved until you save your changes.',
+    defaultMessage: 'Fills instructions and types for a common use. You can change both after.',
   }
 );
-const scheduleDescription = i18n.translate(
-  'xpack.contextEngine.aiIndexDetail.dreaming.scheduleDescription',
-  {
-    defaultMessage:
-      'How often dreaming runs when it is caught up. While memories are waiting, the next run is queued as soon as the previous one ends, and runs after any other dreaming workflow already queued for this AI index.',
-  }
-);
-const intervalPrependLabel = i18n.translate(
-  'xpack.contextEngine.aiIndexDetail.dreaming.intervalLabel',
-  {
-    defaultMessage: 'Every',
-  }
-);
-const intervalAriaLabel = i18n.translate(
-  'xpack.contextEngine.aiIndexDetail.dreaming.intervalAriaLabel',
-  { defaultMessage: 'Dreaming interval' }
-);
 
-const DreamingJsonModal = ({
-  dreaming,
-  onClose,
-}: {
-  dreaming: AiIndexDreamingConfig;
-  onClose: () => void;
-}) => {
-  const titleId = useGeneratedHtmlId();
-  return (
-    <EuiModal
-      aria-labelledby={titleId}
-      onClose={onClose}
-      style={{ width: 800 }}
-      data-test-subj="contextAiIndexDreamingJsonModal"
-    >
-      <EuiModalHeader>
-        <EuiModalHeaderTitle id={titleId}>
-          {i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.jsonTitle', {
-            defaultMessage: 'Dreaming config',
-          })}
-        </EuiModalHeaderTitle>
-      </EuiModalHeader>
-      <EuiModalBody>
-        <EuiCodeBlock
-          language="json"
-          fontSize="s"
-          paddingSize="m"
-          overflowHeight={DREAMING_JSON_MAX_HEIGHT}
-          isCopyable
-          data-test-subj="contextAiIndexDreamingJson"
-        >
-          {JSON.stringify(dreaming, null, 2)}
-        </EuiCodeBlock>
-      </EuiModalBody>
-      <EuiModalFooter>
-        <EuiButton onClick={onClose} data-test-subj="contextAiIndexDreamingJsonClose">
-          {i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.jsonClose', {
-            defaultMessage: 'Close',
-          })}
-        </EuiButton>
-      </EuiModalFooter>
-    </EuiModal>
-  );
-};
-
-interface DreamingEditorProps {
+interface DreamingContentProps {
   aiIndexId: string;
   dreaming: AiIndexDreamingConfig;
-  workflowIds: readonly string[];
-  latestExecution: LatestWorkflowExecution;
-  onStarted: (executionIds: string[]) => void;
+  isSetUp: boolean;
+  /** The tier the budget shows, stored with the first save. */
+  shownTier?: BudgetTier;
 }
 
-const DreamingEditor = ({
-  aiIndexId,
-  dreaming,
-  workflowIds,
-  latestExecution,
-  onStarted,
-}: DreamingEditorProps) => {
-  const {
-    draft,
-    setDraft,
-    suggestedEntities,
-    instructions,
-    setInstructions,
-    enabled,
-    setEnabled,
-    interval,
-    setScheduleInterval,
-    intervalError,
-    maintenance,
-    setMaintenance,
-    isDirty,
-    canSave,
-    isSaving,
-    save,
-    discard,
-  } = useDreamingEditor(aiIndexId, dreaming);
-  const { euiTheme } = useEuiTheme();
-  const isCompact = useIsWithinMaxBreakpoint('l');
-  const enabledSwitchId = useGeneratedHtmlId({ prefix: 'contextAiIndexDreamingEnabled' });
+const DreamingContent = ({ aiIndexId, dreaming, isSetUp, shownTier }: DreamingContentProps) => {
+  // Storing the budget changes workflows, which needs the Workflows update privilege. Without it,
+  // dreaming still sets up, on the defaults.
+  const { canUpdateWorkflow } = useWorkflowsCapabilities();
+  const editor = useDreamingContentEditor(aiIndexId, dreaming, {
+    isSetUp,
+    ...(shownTier && canUpdateWorkflow && { budgetOnFirstSave: shownTier }),
+  });
+  useSaveBarSection({
+    id: 'dreaming',
+    order: 1,
+    dirtyCount: editor.dirtyCount,
+    canSave: editor.canSave,
+    save: editor.save,
+    discard: editor.discard,
+  });
 
   return (
     <>
-      <SettingsRow
-        title={i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.scheduleTitle', {
-          defaultMessage: 'Schedule',
-        })}
-        description={scheduleDescription}
-      >
-        <div
-          css={{
-            display: 'grid',
-            gridTemplateColumns: isCompact ? '1fr' : 'auto 1fr',
-            alignItems: 'start',
-            rowGap: euiTheme.size.s,
-            columnGap: euiTheme.size.l,
-          }}
-        >
-          <div css={{ display: 'flex', alignItems: 'center', minHeight: euiTheme.size.xl }}>
-            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiText size="s">
-                  <label htmlFor={enabledSwitchId}>{enabledLabel}</label>
-                </EuiText>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiSwitch
-                  id={enabledSwitchId}
-                  showLabel={false}
-                  label={enabledLabel}
-                  checked={enabled}
-                  onChange={(event) => setEnabled(event.target.checked)}
-                  data-test-subj="contextAiIndexDreamingEnabled"
-                />
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </div>
-          {/* Spans the "Last run" row so help text and errors do not push it away from the toggle. */}
-          <div css={isCompact ? undefined : { gridRow: 'span 2' }}>
-            <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
-              {enabled ? (
-                <EuiFlexItem grow={isCompact ? true : 4}>
-                  <EuiFormRow
-                    display="rowCompressed"
-                    fullWidth
-                    isInvalid={intervalError !== undefined}
-                    error={intervalError}
-                  >
-                    <EuiFieldText
-                      compressed
-                      fullWidth
-                      prepend={intervalPrependLabel}
-                      aria-label={intervalAriaLabel}
-                      value={interval}
-                      isInvalid={intervalError !== undefined}
-                      onChange={(event) => setScheduleInterval(event.target.value)}
-                      data-test-subj="contextAiIndexDreamingInterval"
-                    />
-                  </EuiFormRow>
-                </EuiFlexItem>
-              ) : null}
-              {isCompact ? null : <EuiFlexItem grow={6} />}
-              <EuiFlexItem grow={false}>
-                <DreamingRunsSection
-                  aiIndexId={aiIndexId}
-                  savedDreaming={dreaming}
-                  latestIsRunning={latestExecution.isRunning}
-                  isDirty={isDirty}
-                  onStarted={onStarted}
-                />
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </div>
-          <DreamingLastRunStatus
-            workflowIds={workflowIds}
-            executions={latestExecution.executions}
-            unavailableWorkflowIds={latestExecution.unavailableWorkflowIds}
-          />
-        </div>
-      </SettingsRow>
-      <EuiHorizontalRule margin="m" />
-      <DreamingInstructionsRow value={instructions} onChange={setInstructions} />
-      <EuiHorizontalRule margin="m" />
-      <DreamingLearnsRows
-        draft={draft}
-        onChange={setDraft}
-        {...(suggestedEntities && { suggestedEntities })}
-      />
-      <EuiHorizontalRule margin="m" />
-      <SettingsRow
-        title={i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.maintenance.title', {
-          defaultMessage: 'Maintenance',
-        })}
-        description={i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.maintenance.help', {
-          defaultMessage:
-            'Merges duplicates, settles contradictions and removes items whose memories are gone. Items a person edited are never changed.',
-        })}
-      >
-        <MaintenanceSettings maintenance={maintenance} onChange={setMaintenance} />
-      </SettingsRow>
-      {isDirty && (
+      {!isSetUp && (
         <>
-          <EuiSpacer size="l" />
-          <EuiFlexGroup justifyContent="flexEnd" gutterSize="s" responsive={false}>
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty
-                onClick={discard}
-                isDisabled={isSaving}
-                data-test-subj="contextAiIndexDreamingDiscard"
+          <SettingsRow title={startingPointTitle} description={startingPointDescription}>
+            {editor.templatesError ? (
+              <KbnDangerCallout
+                announceOnMount={false}
+                title={loadErrorTitle}
+                data-test-subj="contextDreamingTemplatesError"
               >
-                {discardChangesLabel}
-              </EuiButtonEmpty>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiButton
-                fill
-                onClick={save}
-                isLoading={isSaving}
-                isDisabled={!canSave}
-                data-test-subj="contextAiIndexDreamingSave"
-              >
-                {saveChangesLabel}
-              </EuiButton>
-            </EuiFlexItem>
-          </EuiFlexGroup>
+                {editor.templatesError.message}
+              </KbnDangerCallout>
+            ) : (
+              <StartingPointSelect
+                templates={editor.templates}
+                value={editor.startingPoint}
+                isLoading={editor.isLoadingTemplates}
+                isDisabled={editor.isSaving}
+                onChange={editor.pickStartingPoint}
+              />
+            )}
+          </SettingsRow>
+          <EuiHorizontalRule margin="m" />
         </>
       )}
+      {!isSetUp && !canUpdateWorkflow && (
+        <>
+          <EuiText size="xs" color="subdued" data-test-subj="contextAiIndexDreamingNoBudgetAccess">
+            <p>
+              {i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.noBudgetAccess', {
+                defaultMessage:
+                  'You need the Workflows update privilege to set the budget. Dreaming will start on its default schedule.',
+              })}
+            </p>
+          </EuiText>
+          <EuiHorizontalRule margin="m" />
+        </>
+      )}
+      <DreamingInstructionsRow
+        value={editor.instructions}
+        onChange={editor.setInstructions}
+        isDisabled={editor.isSaving}
+      />
+      <EuiHorizontalRule margin="m" />
+      <DreamingLearnsRows
+        draft={editor.draft}
+        onChange={editor.setDraft}
+        isDisabled={editor.isSaving}
+        {...(editor.suggestedEntities && { suggestedEntities: editor.suggestedEntities })}
+      />
     </>
   );
 };
@@ -304,100 +122,43 @@ interface DreamingPanelProps {
 }
 
 /**
- * Shows and edits what an AI index's dreaming learns and how often it runs.
- * When dreaming is not set up, a switch reveals the setup form.
+ * What dreaming is doing and what it learns. How often it runs, and whether it runs, are the
+ * budget's to say, in Effort and cost. Edits are saved with the Settings tab's save bar.
  */
 export const DreamingPanel = ({ aiIndex }: DreamingPanelProps) => {
-  const [isJsonOpen, setIsJsonOpen] = useState(false);
-  const [isCreating, setIsCreating] = useState(false);
-  const { applyTemplate, isSaving: isApplying } = useApplyDreamingTemplate();
   const {
     dreaming: savedDreaming,
     workflowIds,
     isLoading,
   } = useAiIndexDreaming(aiIndex.id, { enabled: true });
-  const [startedExecutionIds, setStartedExecutionIds] = useState<string[]>();
-  const clearStartedExecutionIds = useCallback(() => setStartedExecutionIds(undefined), []);
-  const { canReadWorkflow, canReadWorkflowExecution, canReadManagedWorkflowExecution } =
-    useWorkflowsCapabilities();
-  const canReadRunHistory =
-    canReadWorkflow && canReadWorkflowExecution && canReadManagedWorkflowExecution;
-  const latestExecution = useLatestWorkflowExecution(workflowIds, {
-    enabled: workflowIds.length > 0 && canReadRunHistory,
-    awaitedExecutionIds: startedExecutionIds,
-    onAwaitedObserved: clearStartedExecutionIds,
-  });
+  const { runSettings } = useRunSettings(aiIndex.id);
   const dreaming = savedDreaming ?? DREAMING_DISABLED;
   const isSetUp = isDreamingSetUp(dreaming);
 
-  const renderContent = () => {
-    if (isLoading) {
-      return <EuiSkeletonText lines={3} data-test-subj="contextAiIndexDreamingLoading" />;
-    }
-    if (isSetUp) {
-      return (
-        <DreamingEditor
-          key={JSON.stringify(dreaming)}
-          aiIndexId={aiIndex.id}
-          dreaming={dreaming}
-          workflowIds={workflowIds}
-          latestExecution={latestExecution}
-          onStarted={setStartedExecutionIds}
-        />
-      );
-    }
-    return (
-      <>
-        <SettingsRow title={turnOnDreamingLabel} description={notSetUpDescription}>
-          <EuiSwitch
-            showLabel={false}
-            label={turnOnDreamingLabel}
-            checked={isCreating}
-            disabled={isApplying}
-            onChange={(event) => setIsCreating(event.target.checked)}
-            data-test-subj="contextAiIndexDreamingSetUpToggle"
-          />
-        </SettingsRow>
-        {isCreating ? (
-          <>
-            <EuiHorizontalRule margin="m" />
-            <DreamingSetupForm
-              isSaving={isApplying}
-              onApply={(config) => applyTemplate({ aiIndexId: aiIndex.id, config })}
-              onDiscard={() => setIsCreating(false)}
-            />
-          </>
-        ) : null}
-      </>
-    );
-  };
-
   return (
-    <>
-      <SettingsPanel
-        data-test-subj="contextAiIndexDreamingPanel"
-        title={
-          <FormattedMessage
-            id="xpack.contextEngine.aiIndexDetail.dreaming.title"
-            defaultMessage="Dreaming"
+    <EuiPanel hasBorder paddingSize="l" data-test-subj="contextAiIndexDreamingPanel">
+      {isLoading ? (
+        <EuiSkeletonText lines={3} data-test-subj="contextAiIndexDreamingLoading" />
+      ) : (
+        <>
+          <DreamingStatusHeader
+            aiIndexId={aiIndex.id}
+            runSettings={runSettings}
+            isSetUp={isSetUp}
+            workflowIds={workflowIds}
           />
-        }
-        headerAction={
-          <EuiButtonEmpty
-            size="s"
-            iconType="code"
-            onClick={() => setIsJsonOpen(true)}
-            data-test-subj="contextAiIndexDreamingViewJson"
-          >
-            {i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.viewJson', {
-              defaultMessage: 'View JSON',
-            })}
-          </EuiButtonEmpty>
-        }
-      >
-        {renderContent()}
-      </SettingsPanel>
-      {isJsonOpen && <DreamingJsonModal dreaming={dreaming} onClose={() => setIsJsonOpen(false)} />}
-    </>
+          <EuiSpacer size="m" />
+          <EuiHorizontalRule margin="m" />
+          <DreamingContent
+            key={`${aiIndex.id}:${isSetUp}:${JSON.stringify(dreaming)}`}
+            aiIndexId={aiIndex.id}
+            dreaming={dreaming}
+            isSetUp={isSetUp}
+            {...(runSettings &&
+              runSettings.budget !== 'custom' && { shownTier: runSettings.budget })}
+          />
+        </>
+      )}
+    </EuiPanel>
   );
 };

@@ -24099,6 +24099,7 @@ paths:
                                 type: string
                               type: array
                             enabled:
+                              deprecated: true
                               description: Whether the recurring feedback analysis is desired to run.
                               type: boolean
                             schedule:
@@ -24107,6 +24108,7 @@ paths:
                               type: object
                               properties:
                                 interval:
+                                  deprecated: true
                                   description: How often to analyze, for example `1h`.
                                   type: string
                               required:
@@ -24414,7 +24416,8 @@ paths:
                       maxItems: 9
                       type: array
                     enabled:
-                      description: Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running.
+                      deprecated: true
+                      description: Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running. While Run automations is off for the AI Index, this is still the intended state and a write keeps the workflow disabled until Run automations is turned back on.
                       type: boolean
                     schedule:
                       additionalProperties: false
@@ -24424,6 +24427,7 @@ paths:
                       type: object
                       properties:
                         interval:
+                          deprecated: true
                           description: How often to analyze, for example `1h` or `24h`. At least 15 minutes.
                           maxLength: 16
                           type: string
@@ -25299,6 +25303,7 @@ paths:
                           type: string
                         type: array
                       enabled:
+                        deprecated: true
                         description: Whether the recurring feedback analysis is desired to run.
                         type: boolean
                       schedule:
@@ -25307,6 +25312,7 @@ paths:
                         type: object
                         properties:
                           interval:
+                            deprecated: true
                             description: How often to analyze, for example `1h`.
                             type: string
                         required:
@@ -25592,7 +25598,8 @@ paths:
                       maxItems: 9
                       type: array
                     enabled:
-                      description: Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running.
+                      deprecated: true
+                      description: Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running. While Run automations is off for the AI Index, this is still the intended state and a write keeps the workflow disabled until Run automations is turned back on.
                       type: boolean
                     schedule:
                       additionalProperties: false
@@ -25602,6 +25609,7 @@ paths:
                       type: object
                       properties:
                         interval:
+                          deprecated: true
                           description: How often to analyze, for example `1h` or `24h`. At least 15 minutes.
                           maxLength: 16
                           type: string

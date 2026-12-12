@@ -1400,13 +1400,37 @@ describe('AiIndexService', () => {
         ).rejects.toBeInstanceOf(AiIndexNotFoundError);
       });
 
-      it('throws AiIndexConflictError when a concurrent write wins (409)', async () => {
+      it('reads again and writes again when a concurrent write wins, and keeps what that write changed', async () => {
+        mockSearchHitsOnce(storedHit(aiIndexDocument));
+        mockSearchHitsOnce(
+          storedHit(
+            { ...aiIndexDocument, automations: [{ type: 'workflow', value: 'wf-1' }] },
+            { seqNo: 8 }
+          )
+        );
+        storageClient.index.mockRejectedValueOnce(createConflictError());
+        storageClient.index.mockResolvedValueOnce({} as never);
+
+        await expect(
+          service.setDreaming('customer_support', DEFAULT_SPACE, dreaming)
+        ).resolves.toEqual(dreaming);
+
+        expect(storageClient.index).toHaveBeenCalledTimes(2);
+        const [retryArgs] = storageClient.index.mock.calls[1];
+        expect(retryArgs.if_seq_no).toBe(8);
+        expect(retryArgs.document).toEqual(
+          expect.objectContaining({ dreaming, automations: [{ type: 'workflow', value: 'wf-1' }] })
+        );
+      });
+
+      it('throws AiIndexConflictError when concurrent writes keep winning, after a bounded number of tries', async () => {
         mockSearchHits(storedHit(aiIndexDocument));
         storageClient.index.mockRejectedValue(createConflictError());
 
         await expect(
           service.setDreaming('customer_support', DEFAULT_SPACE, dreaming)
         ).rejects.toBeInstanceOf(AiIndexConflictError);
+        expect(storageClient.index).toHaveBeenCalledTimes(3);
       });
     });
 

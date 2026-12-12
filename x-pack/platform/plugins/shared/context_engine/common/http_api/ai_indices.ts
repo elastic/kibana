@@ -7,6 +7,7 @@
 
 import type { EsqlEsqlColumnInfo, FieldValue } from '@elastic/elasticsearch/lib/api/types';
 import type { AiIndexDreamingConfig } from '../dreaming';
+import type { AiIndexRunAutomations } from '../run_settings_model';
 import type { ImprovementAction } from './improvement_actions';
 
 /** The type of backing store an AI index is attached to. */
@@ -106,6 +107,8 @@ export interface AiIndexHttpItem extends Omit<AiIndexProperties, 'traces'> {
 export interface AiIndexItem extends AiIndexHttpItem {
   /** What the AI index learns from its memories, and how often. Set through the internal dreaming route. */
   dreaming?: AiIndexDreamingConfig;
+  /** The budget, the Link relationships intent and the pause state of the AI index's automations. Set through the run settings routes. */
+  run_automations?: AiIndexRunAutomations;
 }
 
 export type GetAiIndexResponse = AiIndexHttpItem;
