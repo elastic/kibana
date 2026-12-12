@@ -7,7 +7,7 @@
 
 import { schema } from '@kbn/config-schema';
 
-import { isDiffPathProtocol } from '../../../common/services';
+import { isDiffPathProtocol, isValidNamespace } from '../../../common/services';
 
 const EnrollmentSettingsProxySchema = schema.object({
   id: schema.string(),
@@ -229,6 +229,11 @@ export const PutSpaceSettingsRequestSchema = {
           validate: (v) => {
             if (v.includes('-')) {
               return 'Must not contain -';
+            }
+            // A prefix is the start of a namespace, so it must only contain characters allowed in one.
+            const { valid, error } = isValidNamespace(v);
+            if (!valid) {
+              return `Invalid prefix: ${error}`;
             }
           },
         }),
