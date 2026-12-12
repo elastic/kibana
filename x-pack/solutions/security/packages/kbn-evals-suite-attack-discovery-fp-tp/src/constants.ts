@@ -46,11 +46,12 @@ export const SUMMARY_MARKDOWN_MAX_LENGTH = 8000;
 export const RATIONALE_MARKDOWN_MAX_LENGTH = 50000;
 
 /**
- * Agent Builder tools the runtime can attach to any agent regardless of the tools the agent
- * declares: `write_todos`, a planning scratchpad, and the generic attachment tools, which a
- * workflow's `tools: []` override does not remove. They read no evidence and are not domain
- * tool calls, so the zero-tool guardrail ignores them. Inlined, like the ids above, to mirror
- * `internalTools` and `attachmentTools` in @kbn/agent-builder-common without depending on it.
+ * Agent Builder tools that reach the agent regardless of the tools it declares: the generic
+ * attachment tools, which a workflow's `tools: []` override does not remove, and `write_todos`,
+ * a planning scratchpad that older runtimes attached and that still shows up in their traces.
+ * They read no evidence and are not domain tool calls, so the zero-tool guardrail ignores them.
+ * Inlined, like the ids above, to mirror `attachmentTools` in @kbn/agent-builder-common without
+ * depending on it; a new attachment tool must be added here too.
  */
 export const HARNESS_TOOL_IDS: readonly string[] = [
   'write_todos',

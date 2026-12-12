@@ -85,13 +85,13 @@ const buildOrderedToolQuery = ({
   indexPattern,
   excludeToolIds,
   includeFailures,
-  unmappedColumns = new Set<string>(),
+  unmappedColumns,
 }: {
   conversationIds: string[];
   indexPattern: string;
   excludeToolIds: string[];
   includeFailures: boolean;
-  unmappedColumns?: ReadonlySet<string>;
+  unmappedColumns: ReadonlySet<string>;
 }): string => {
   const conversationClause =
     conversationIds.length === 1
@@ -234,7 +234,7 @@ export const readAgentToolCallsFromTraces = async ({
     // Built once, outside pRetry: query construction is deterministic, so a
     // rejected (unsafe) id is a permanent failure and must not burn retries.
     const queryParams = { conversationIds: ids, indexPattern, excludeToolIds, includeFailures };
-    buildOrderedToolQuery(queryParams); // validates ids; throws before any request
+    buildOrderedToolQuery({ ...queryParams, unmappedColumns: new Set() }); // validates ids; throws before any request
     const spanProbeQuery = buildSpanProbeQuery({ conversationIds: ids, indexPattern });
     const runOrderedToolQuery = async (unmappedColumns: Set<string>): Promise<EsqlResponse> => {
       for (;;) {
