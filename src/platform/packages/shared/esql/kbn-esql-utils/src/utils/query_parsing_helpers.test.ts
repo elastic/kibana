@@ -242,6 +242,26 @@ describe('esql query helpers', () => {
       expect(parseTimeFieldFromESQLQuery('PROMQL index = index1 step="5m" ')).toBe('@timestamp');
     });
 
+    it('should return the timestamp field of an EQL command', () => {
+      expect(
+        parseTimeFieldFromESQLQuery(
+          'EQL logs "any where true" WITH { "size": 10, "Timestamp_Field": "event.created" }'
+        )
+      ).toBe('event.created');
+    });
+
+    it('should return @timestamp for an EQL command without a timestamp field', () => {
+      expect(parseTimeFieldFromESQLQuery('EQL logs "any where true" | KEEP a')).toBe('@timestamp');
+    });
+
+    it('should prefer the time param field over the EQL timestamp field', () => {
+      expect(
+        parseTimeFieldFromESQLQuery(
+          'EQL logs "any where true" WITH { "timestamp_field": "ts" } | WHERE event.ingested >= ?_tstart'
+        )
+      ).toBe('event.ingested');
+    });
+
     it('should return the time field used inside a LET the query reads', () => {
       expect(
         parseTimeFieldFromESQLQuery(
@@ -1300,6 +1320,15 @@ describe('esql query helpers', () => {
     it('should return undefined for empty or undefined queries', () => {
       expect(getRemoteClustersFromESQLQuery('')).toBeUndefined();
       expect(getRemoteClustersFromESQLQuery()).toBeUndefined();
+    });
+
+    it('should extract remote clusters from the EQL targets, not its query string', () => {
+      expect(
+        getRemoteClustersFromESQLQuery('EQL cluster1:index1, index2 "any where a == \\"x:y\\""')
+      ).toEqual(['cluster1']);
+      expect(
+        getRemoteClustersFromESQLQuery('EQL index "any where a == \\"x:y\\""')
+      ).toBeUndefined();
     });
 
     it('should extract remote clusters from FROM command', () => {
