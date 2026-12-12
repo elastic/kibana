@@ -16,8 +16,8 @@ export const PROJECT_REF_PATTERN = /^[a-z]{20}$/;
 // Edge Function slugs: letters, digits, "-" and "_".
 export const FUNCTION_SLUG_PATTERN = /^[A-Za-z0-9_-]+$/;
 
-// Postgres identifiers are at most 63 bytes; schema names here are plain identifiers.
-export const SCHEMA_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_$]*$/;
+// Postgres identifiers are at most 63 bytes (NAMEDATALEN - 1).
+const POSTGRES_IDENTIFIER_MAX_BYTES = 63;
 
 const projectId = () =>
   z
@@ -69,13 +69,18 @@ export const ListTablesInputSchema = lazySchema(() =>
         z
           .string()
           .min(1)
-          .max(63)
-          .regex(SCHEMA_NAME_PATTERN, 'Must be a Postgres schema name, e.g. "public"')
+          .max(POSTGRES_IDENTIFIER_MAX_BYTES)
+          // list_tables binds schema names as query parameters, so names that need quoting in
+          // SQL (e.g. tenant-eu) are passed as is; only the identifier length is limited.
+          .refine(
+            (name) => Buffer.byteLength(name, 'utf8') <= POSTGRES_IDENTIFIER_MAX_BYTES,
+            `Must be at most ${POSTGRES_IDENTIFIER_MAX_BYTES} bytes, the Postgres identifier limit`
+          )
       )
       .max(50)
       .optional()
       .describe(
-        'Database schemas to include, e.g. ["public", "auth"]. Defaults to ["public"]. Pass [] to include every schema except the Postgres system schemas. At most 50 schemas.'
+        'Database schema names to include, as stored (without SQL quotes), e.g. ["public", "auth"]. Defaults to ["public"]. Pass [] to include every schema except the Postgres system schemas. At most 50 schemas.'
       ),
     verbose: z
       .boolean()

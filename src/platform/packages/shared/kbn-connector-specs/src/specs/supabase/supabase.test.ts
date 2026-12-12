@@ -275,10 +275,12 @@ describe('Supabase', () => {
     it.each([
       ['public', 'public', true],
       ['an underscored name', '_private_2', true],
-      ['a quoted name', '"public"', false],
-      ['a semicolon', 'public;drop', false],
-      ['a leading digit', '1schema', false],
-      ['64 characters', 'a'.repeat(64), false],
+      ['a name that needs quoting in SQL', 'tenant-eu', true],
+      ['a leading digit', '1schema', true],
+      ['63 bytes', 'a'.repeat(63), true],
+      ['64 bytes', 'a'.repeat(64), false],
+      ['32 two-byte characters (64 bytes)', 'é'.repeat(32), false],
+      ['an empty string', '', false],
     ])('listTables schema name: %s', (_label, schema, valid) => {
       expect(
         Supabase.actions.listTables.input.safeParse({ projectId: PROJECT, schemas: [schema] })
