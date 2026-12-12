@@ -14,8 +14,7 @@
     "requiredPlugins": [
       "embeddable",
       "files",
-      "uiActions",
-      "kibanaReact"
+      "uiActions"
     ],
     "optionalPlugins": [
       "security",
