@@ -1,0 +1,391 @@
+{
+  "handshake": {
+    "body": {
+      "token": "Jhj5dZrVaK7ZwHHjRyZWjbDl",
+      "challenge": "3eZbrw1aBm2rZgRNFdxV2595E9CY3gmdALWMmHkvFXO7tYXAYM8P",
+      "type": "url_verification"
+    },
+    "expect": {
+      "status": 200,
+      "body": {
+        "challenge": "3eZbrw1aBm2rZgRNFdxV2595E9CY3gmdALWMmHkvFXO7tYXAYM8P"
+      }
+    }
+  },
+  "events": {
+    "message": {
+      "description": "A message is posted in a channel.",
+      "emits": [
+        "message"
+      ],
+      "headers": {
+        "X-Slack-Request-Timestamp": "1765530000",
+        "X-Slack-Signature": "v0=a2114d57b48eac39b9ad189dd8316235a7b4a8d21a10bd27519666489c69b503"
+      },
+      "body": {
+        "token": "XXYYZZ",
+        "team_id": "T0001ABCD",
+        "context_team_id": "T0001ABCD",
+        "api_app_id": "A0KRD7HC3",
+        "event": {
+          "type": "message",
+          "channel": "C0AB12CDE",
+          "user": "U0G9QF9C6",
+          "text": "Is the checkout service down?",
+          "ts": "1765530000.000100",
+          "event_ts": "1765530000.000100",
+          "channel_type": "channel",
+          "client_msg_id": "c5e8f1a2-3b4c-4d5e-8f9a-0b1c2d3e4f5a",
+          "team": "T0001ABCD",
+          "blocks": []
+        },
+        "type": "event_callback",
+        "event_id": "Ev0PV52K21",
+        "event_time": 1765530000,
+        "event_context": "4-eyJldCI6Im1lc3NhZ2UiLCJ0aWQiOiJUMDAwMUFCQ0QifQ",
+        "authorizations": [
+          {
+            "team_id": "T0001ABCD",
+            "user_id": "U0BOT0001",
+            "is_bot": true,
+            "is_enterprise_install": false
+          }
+        ],
+        "is_ext_shared_channel": false
+      }
+    },
+    "app_mention": {
+      "description": "The app is mentioned in a channel.",
+      "emits": [
+        "app_mention"
+      ],
+      "headers": {
+        "X-Slack-Request-Timestamp": "1765530000",
+        "X-Slack-Signature": "v0=a2114d57b48eac39b9ad189dd8316235a7b4a8d21a10bd27519666489c69b503"
+      },
+      "body": {
+        "token": "XXYYZZ",
+        "team_id": "T0001ABCD",
+        "context_team_id": "T0001ABCD",
+        "api_app_id": "A0KRD7HC3",
+        "event": {
+          "type": "app_mention",
+          "user": "U0G9QF9C6",
+          "text": "<@U0BOT0001> what is the status of INC0010001?",
+          "ts": "1765530010.000200",
+          "channel": "C0AB12CDE",
+          "event_ts": "1765530010.000200",
+          "team": "T0001ABCD"
+        },
+        "type": "event_callback",
+        "event_id": "Ev0PV52K22",
+        "event_time": 1765530000,
+        "event_context": "4-eyJldCI6Im1lc3NhZ2UiLCJ0aWQiOiJUMDAwMUFCQ0QifQ",
+        "authorizations": [
+          {
+            "team_id": "T0001ABCD",
+            "user_id": "U0BOT0001",
+            "is_bot": true,
+            "is_enterprise_install": false
+          }
+        ],
+        "is_ext_shared_channel": false
+      }
+    },
+    "reaction_added": {
+      "description": "A reaction is added to a message.",
+      "emits": [
+        "reaction_added"
+      ],
+      "headers": {
+        "X-Slack-Request-Timestamp": "1765530000",
+        "X-Slack-Signature": "v0=a2114d57b48eac39b9ad189dd8316235a7b4a8d21a10bd27519666489c69b503"
+      },
+      "body": {
+        "token": "XXYYZZ",
+        "team_id": "T0001ABCD",
+        "context_team_id": "T0001ABCD",
+        "api_app_id": "A0KRD7HC3",
+        "event": {
+          "type": "reaction_added",
+          "user": "U0G9QF9C6",
+          "reaction": "eyes",
+          "item_user": "U0BOT0001",
+          "item": {
+            "type": "message",
+            "channel": "C0AB12CDE",
+            "ts": "1765530000.000100"
+          },
+          "event_ts": "1765530020.000300"
+        },
+        "type": "event_callback",
+        "event_id": "Ev0PV52K23",
+        "event_time": 1765530000,
+        "event_context": "4-eyJldCI6Im1lc3NhZ2UiLCJ0aWQiOiJUMDAwMUFCQ0QifQ",
+        "authorizations": [
+          {
+            "team_id": "T0001ABCD",
+            "user_id": "U0BOT0001",
+            "is_bot": true,
+            "is_enterprise_install": false
+          }
+        ],
+        "is_ext_shared_channel": false
+      }
+    },
+    "file_shared": {
+      "description": "A file is shared in a channel.",
+      "emits": [
+        "file_shared"
+      ],
+      "headers": {
+        "X-Slack-Request-Timestamp": "1765530000",
+        "X-Slack-Signature": "v0=a2114d57b48eac39b9ad189dd8316235a7b4a8d21a10bd27519666489c69b503"
+      },
+      "body": {
+        "token": "XXYYZZ",
+        "team_id": "T0001ABCD",
+        "context_team_id": "T0001ABCD",
+        "api_app_id": "A0KRD7HC3",
+        "event": {
+          "type": "file_shared",
+          "file_id": "F0ABC12DE",
+          "user_id": "U0G9QF9C6",
+          "file": {
+            "id": "F0ABC12DE"
+          },
+          "channel_id": "C0AB12CDE",
+          "event_ts": "1765530030.000400"
+        },
+        "type": "event_callback",
+        "event_id": "Ev0PV52K24",
+        "event_time": 1765530000,
+        "event_context": "4-eyJldCI6Im1lc3NhZ2UiLCJ0aWQiOiJUMDAwMUFCQ0QifQ",
+        "authorizations": [
+          {
+            "team_id": "T0001ABCD",
+            "user_id": "U0BOT0001",
+            "is_bot": true,
+            "is_enterprise_install": false
+          }
+        ],
+        "is_ext_shared_channel": false
+      }
+    },
+    "file_public": {
+      "description": "A file is made public.",
+      "emits": [
+        "file_public"
+      ],
+      "headers": {
+        "X-Slack-Request-Timestamp": "1765530000",
+        "X-Slack-Signature": "v0=a2114d57b48eac39b9ad189dd8316235a7b4a8d21a10bd27519666489c69b503"
+      },
+      "body": {
+        "token": "XXYYZZ",
+        "team_id": "T0001ABCD",
+        "context_team_id": "T0001ABCD",
+        "api_app_id": "A0KRD7HC3",
+        "event": {
+          "type": "file_public",
+          "file_id": "F0ABC12DE",
+          "user_id": "U0G9QF9C6",
+          "file": {
+            "id": "F0ABC12DE"
+          },
+          "event_ts": "1765530040.000500"
+        },
+        "type": "event_callback",
+        "event_id": "Ev0PV52K25",
+        "event_time": 1765530000,
+        "event_context": "4-eyJldCI6Im1lc3NhZ2UiLCJ0aWQiOiJUMDAwMUFCQ0QifQ",
+        "authorizations": [
+          {
+            "team_id": "T0001ABCD",
+            "user_id": "U0BOT0001",
+            "is_bot": true,
+            "is_enterprise_install": false
+          }
+        ],
+        "is_ext_shared_channel": false
+      }
+    },
+    "channel_created": {
+      "description": "A public channel is created.",
+      "emits": [
+        "channel_created"
+      ],
+      "headers": {
+        "X-Slack-Request-Timestamp": "1765530000",
+        "X-Slack-Signature": "v0=a2114d57b48eac39b9ad189dd8316235a7b4a8d21a10bd27519666489c69b503"
+      },
+      "body": {
+        "token": "XXYYZZ",
+        "team_id": "T0001ABCD",
+        "context_team_id": "T0001ABCD",
+        "api_app_id": "A0KRD7HC3",
+        "event": {
+          "type": "channel_created",
+          "channel": {
+            "id": "C0NEW1234",
+            "is_channel": true,
+            "name": "incident-1347",
+            "name_normalized": "incident-1347",
+            "created": 1765530050,
+            "creator": "U0G9QF9C6",
+            "is_shared": false,
+            "is_org_shared": false,
+            "context_team_id": "T0001ABCD",
+            "updated": 1765530050000
+          },
+          "event_ts": "1765530050.000600"
+        },
+        "type": "event_callback",
+        "event_id": "Ev0PV52K26",
+        "event_time": 1765530000,
+        "event_context": "4-eyJldCI6Im1lc3NhZ2UiLCJ0aWQiOiJUMDAwMUFCQ0QifQ",
+        "authorizations": [
+          {
+            "team_id": "T0001ABCD",
+            "user_id": "U0BOT0001",
+            "is_bot": true,
+            "is_enterprise_install": false
+          }
+        ],
+        "is_ext_shared_channel": false
+      }
+    },
+    "team_join": {
+      "description": "A user joins the workspace.",
+      "emits": [
+        "team_join"
+      ],
+      "headers": {
+        "X-Slack-Request-Timestamp": "1765530000",
+        "X-Slack-Signature": "v0=a2114d57b48eac39b9ad189dd8316235a7b4a8d21a10bd27519666489c69b503"
+      },
+      "body": {
+        "token": "XXYYZZ",
+        "team_id": "T0001ABCD",
+        "context_team_id": "T0001ABCD",
+        "api_app_id": "A0KRD7HC3",
+        "event": {
+          "type": "team_join",
+          "user": {
+            "id": "U0NEW5678",
+            "team_id": "T0001ABCD",
+            "name": "megan",
+            "deleted": false,
+            "real_name": "Megan Bowen",
+            "tz": "Europe/Amsterdam",
+            "profile": {
+              "real_name": "Megan Bowen",
+              "display_name": "megan",
+              "email": "megan@example.com",
+              "team": "T0001ABCD"
+            },
+            "is_admin": false,
+            "is_bot": false,
+            "updated": 1765530060
+          },
+          "event_ts": "1765530060.000700"
+        },
+        "type": "event_callback",
+        "event_id": "Ev0PV52K27",
+        "event_time": 1765530000,
+        "event_context": "4-eyJldCI6Im1lc3NhZ2UiLCJ0aWQiOiJUMDAwMUFCQ0QifQ",
+        "authorizations": [
+          {
+            "team_id": "T0001ABCD",
+            "user_id": "U0BOT0001",
+            "is_bot": true,
+            "is_enterprise_install": false
+          }
+        ],
+        "is_ext_shared_channel": false
+      }
+    },
+    "member_joined_channel": {
+      "description": "A user joins a channel.",
+      "emits": [
+        "member_joined_channel"
+      ],
+      "headers": {
+        "X-Slack-Request-Timestamp": "1765530000",
+        "X-Slack-Signature": "v0=a2114d57b48eac39b9ad189dd8316235a7b4a8d21a10bd27519666489c69b503"
+      },
+      "body": {
+        "token": "XXYYZZ",
+        "team_id": "T0001ABCD",
+        "context_team_id": "T0001ABCD",
+        "api_app_id": "A0KRD7HC3",
+        "event": {
+          "type": "member_joined_channel",
+          "user": "U0NEW5678",
+          "channel": "C0AB12CDE",
+          "channel_type": "C",
+          "team": "T0001ABCD",
+          "inviter": "U0G9QF9C6",
+          "event_ts": "1765530070.000800"
+        },
+        "type": "event_callback",
+        "event_id": "Ev0PV52K28",
+        "event_time": 1765530000,
+        "event_context": "4-eyJldCI6Im1lc3NhZ2UiLCJ0aWQiOiJUMDAwMUFCQ0QifQ",
+        "authorizations": [
+          {
+            "team_id": "T0001ABCD",
+            "user_id": "U0BOT0001",
+            "is_bot": true,
+            "is_enterprise_install": false
+          }
+        ],
+        "is_ext_shared_channel": false
+      }
+    },
+    "slash_command": {
+      "description": "A slash command is run, sent form-encoded.",
+      "emits": [
+        "slash_command"
+      ],
+      "contentType": "application/x-www-form-urlencoded",
+      "headers": {
+        "X-Slack-Request-Timestamp": "1765530080",
+        "X-Slack-Signature": "v0=b8a7f6e5d4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a291"
+      },
+      "body": {
+        "token": "gIkuvaNzQIHg97ATvDxqgjtO",
+        "team_id": "T0001ABCD",
+        "team_domain": "example",
+        "channel_id": "C0AB12CDE",
+        "channel_name": "deploys",
+        "user_id": "U0G9QF9C6",
+        "user_name": "adele",
+        "command": "/kibana",
+        "text": "status checkout",
+        "api_app_id": "A0KRD7HC3",
+        "is_enterprise_install": "false",
+        "response_url": "https://hooks.slack.com/commands/T0001ABCD/1234567890/zyxwvuTSRQ",
+        "trigger_id": "13345224609.738474920.8088930838d88f008e0"
+      }
+    },
+    "hitl_approve": {
+      "description": "A workflow's approval button is clicked, sent form-encoded as Slack's interactivity payload.",
+      "emits": [
+        "hitl_action"
+      ],
+      "contentType": "application/x-www-form-urlencoded",
+      "body": {
+        "payload": "{\"type\":\"block_actions\",\"user\":{\"id\":\"U0G9QF9C6\",\"username\":\"adele\",\"name\":\"adele\",\"team_id\":\"T0001ABCD\"},\"api_app_id\":\"A0KRD7HC3\",\"token\":\"XXYYZZ\",\"container\":{\"type\":\"message\",\"message_ts\":\"1765530000.000200\",\"channel_id\":\"C0AB12CDE\",\"is_ephemeral\":false},\"trigger_id\":\"13345224609.738474920.8088930838d88f008e0\",\"team\":{\"id\":\"T0001ABCD\",\"domain\":\"example\"},\"channel\":{\"id\":\"C0AB12CDE\",\"name\":\"deploys\"},\"response_url\":\"https://hooks.slack.com/actions/T0001ABCD/1234567890/abcdefGHIJKL\",\"actions\":[{\"action_id\":\"workflows.hitl.approve\",\"block_id\":\"hitl_actions\",\"text\":{\"type\":\"plain_text\",\"text\":\"Approve\",\"emoji\":true},\"value\":\"{\\\"v\\\":1,\\\"e\\\":\\\"a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d\\\",\\\"s\\\":\\\"approve_deploy\\\",\\\"t\\\":\\\"hitl-token-0123456789abcdef\\\",\\\"p\\\":\\\"default\\\",\\\"k\\\":\\\"a\\\"}\",\"style\":\"primary\",\"type\":\"button\",\"action_ts\":\"1765530060.123456\"}]}"
+      }
+    },
+    "button_other_app": {
+      "description": "A button of another app's message is clicked, which the connector ignores.",
+      "emits": [],
+      "contentType": "application/x-www-form-urlencoded",
+      "body": {
+        "payload": "{\"type\":\"block_actions\",\"user\":{\"id\":\"U0G9QF9C6\",\"username\":\"adele\",\"name\":\"adele\",\"team_id\":\"T0001ABCD\"},\"api_app_id\":\"A0KRD7HC3\",\"token\":\"XXYYZZ\",\"container\":{\"type\":\"message\",\"message_ts\":\"1765530000.000200\",\"channel_id\":\"C0AB12CDE\",\"is_ephemeral\":false},\"trigger_id\":\"13345224609.738474920.8088930838d88f008e0\",\"team\":{\"id\":\"T0001ABCD\",\"domain\":\"example\"},\"channel\":{\"id\":\"C0AB12CDE\",\"name\":\"deploys\"},\"response_url\":\"https://hooks.slack.com/actions/T0001ABCD/1234567890/abcdefGHIJKL\",\"actions\":[{\"action_id\":\"other.app.button\",\"block_id\":\"hitl_actions\",\"text\":{\"type\":\"plain_text\",\"text\":\"Approve\",\"emoji\":true},\"value\":\"x\",\"style\":\"primary\",\"type\":\"button\",\"action_ts\":\"1765530060.123456\"}]}"
+      }
+    }
+  }
+}

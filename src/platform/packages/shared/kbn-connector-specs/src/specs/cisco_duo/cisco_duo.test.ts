@@ -13,7 +13,7 @@ import { CiscoDuo } from './cisco_duo';
 import type { ActionContext } from '../../connector_spec';
 
 // Inject the Node.js Web Crypto API for the test environment (same pattern as
-// kbn-connector-specs/src/test/vendor_api/create_contract_context.ts).
+// kbn-connector-vendor-api/src/record_connectors/contract/create_contract_context.ts).
 if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
   Object.defineProperty(globalThis, 'crypto', {
     value: webcrypto,

@@ -193,3 +193,49 @@ actions:
                 application/json:
                   schema:
                     $ref: '#/components/schemas/microsoft.graph.sitePage'
+
+  - target: $.paths
+    description: >-
+      The service root, GET https://graph.microsoft.com/v1.0/, which the test calls to check the
+      token (Graph answers 401 to an invalid one). It serves the OData service document
+      (https://docs.oasis-open.org/odata/odata-json-format/v4.01/odata-json-format-v4.01.html#sec_ServiceDocument),
+      a `value` list of the entity sets and singletons, which the spec has no operation for.
+    update:
+      /:
+        get:
+          operationId: serviceRoot.GetServiceDocument
+          responses:
+            2XX:
+              description: The service document.
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    required:
+                      - value
+                    properties:
+                      '@odata.context':
+                        type: string
+                      value:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            - name
+                            - url
+                          properties:
+                            name:
+                              type: string
+                            kind:
+                              type: string
+                              enum:
+                                - EntitySet
+                                - Singleton
+                                - FunctionImport
+                                - ServiceDocument
+                            url:
+                              type: string
+            4XX:
+              $ref: '#/components/responses/error'
+            5XX:
+              $ref: '#/components/responses/error'

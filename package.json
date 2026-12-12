@@ -1825,7 +1825,7 @@
     "@kbn/code-editor-mock": "workspace:*",
     "@kbn/code-owners": "workspace:*",
     "@kbn/connector-cli": "workspace:*",
-    "@kbn/connector-emulate": "workspace:*",
+    "@kbn/connector-vendor-api": "workspace:*",
     "@kbn/content-list-docs": "workspace:*",
     "@kbn/content-list-mock-data": "workspace:*",
     "@kbn/content-list-scout": "workspace:*",

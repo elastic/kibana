@@ -305,7 +305,7 @@
       {
         "method": "post",
         "path": "/",
-        "reason": "The handler exchanges the client credentials for a Log Analytics token at secrets.tokenUrl, which the contract mock does not serve, and the Log Analytics spec uses x-ms-parameterized-host, so it has no matchable paths (https://github.com/elastic/kibana/issues/296286)"
+        "reason": "The handler exchanges the client credentials for a Log Analytics token at secrets.tokenUrl, which the contract emulator does not serve, and the Log Analytics spec uses x-ms-parameterized-host, so it has no matchable paths (https://github.com/elastic/kibana/issues/296286)"
       }
     ]
   }

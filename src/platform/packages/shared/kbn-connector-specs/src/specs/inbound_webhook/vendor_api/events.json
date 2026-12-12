@@ -1,0 +1,41 @@
+{
+  "handshake": {
+    "body": {
+      "type": "url_verification",
+      "challenge": "c7a3d1f9e2b84c6a"
+    },
+    "expect": {
+      "status": 200,
+      "body": {
+        "challenge": "c7a3d1f9e2b84c6a"
+      }
+    }
+  },
+  "events": {
+    "order_created": {
+      "description": "Any JSON payload is received as is.",
+      "emits": [
+        "received"
+      ],
+      "body": {
+        "eventType": "order.created",
+        "orderId": "ORD-10042",
+        "amount": 129.95,
+        "currency": "EUR",
+        "createdAt": "2026-12-12T09:00:00Z"
+      }
+    },
+    "nested_challenge": {
+      "description": "A challenge that isn't at the top level is an event, not a handshake.",
+      "emits": [
+        "received"
+      ],
+      "body": {
+        "type": "ping",
+        "payload": {
+          "challenge": "not-a-handshake"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,208 @@
+{
+  "handshake": {
+    "contentType": "text/plain",
+    "query": {
+      "validationToken": "Validation: Testing client application reachability for subscription Request-Id: 9f9d1ed0"
+    },
+    "body": "",
+    "expect": {
+      "status": 200,
+      "body": "Validation: Testing client application reachability for subscription Request-Id: 9f9d1ed0"
+    }
+  },
+  "events": {
+    "channel_message": {
+      "description": "A message is posted in a channel. Its follow-up response has the message, for a workflow that lists the channel's messages next.",
+      "emits": [
+        "channel_message"
+      ],
+      "body": {
+        "value": [
+          {
+            "subscriptionId": "9f9d1ed0-c9cc-42e7-8d80-a7fc4d3e4a6b",
+            "changeType": "created",
+            "clientState": "emulated-client-state",
+            "subscriptionExpirationDateTime": "2026-12-20T10:00:00.0000000+00:00",
+            "resource": "teams('fbe2bf47-16c8-47cf-b4a5-4b9b187c508b')/channels('19:4a95f7d8db4c4e7fae857bcebe0623e6@thread.tacv2')/messages('1765530000000')",
+            "resourceData": {
+              "id": "1765530000000",
+              "@odata.type": "#Microsoft.Graph.chatMessage",
+              "@odata.id": "teams('fbe2bf47-16c8-47cf-b4a5-4b9b187c508b')/channels('19:4a95f7d8db4c4e7fae857bcebe0623e6@thread.tacv2')/messages('1765530000000')"
+            },
+            "tenantId": "6babcaad-604b-40ac-a9d7-9fd97c0b779f",
+            "id": "ZjBlMjNmMWEtNTM4NC00NjU2LWJhNzctY2EwNGQwNmM1NzRk"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "source": "v1",
+          "method": "get",
+          "path": "/teams/{team-id}/channels/{channel-id}/messages",
+          "when": {
+            "path": {
+              "team-id": "fbe2bf47-16c8-47cf-b4a5-4b9b187c508b",
+              "channel-id": "19:4a95f7d8db4c4e7fae857bcebe0623e6@thread.tacv2"
+            }
+          },
+          "status": 200,
+          "body": {
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#teams('fbe2bf47-16c8-47cf-b4a5-4b9b187c508b')/channels('19:4a95f7d8db4c4e7fae857bcebe0623e6@thread.tacv2')/messages",
+            "@odata.count": 1,
+            "value": [
+              {
+                "id": "1765530000000",
+                "replyToId": null,
+                "etag": "1765530000000",
+                "messageType": "message",
+                "createdDateTime": "2026-12-12T09:00:00Z",
+                "lastModifiedDateTime": "2026-12-12T09:00:00Z",
+                "deletedDateTime": null,
+                "subject": null,
+                "summary": null,
+                "chatId": null,
+                "importance": "normal",
+                "locale": "en-us",
+                "webUrl": "https://teams.microsoft.com/l/message/19:4a95f7d8db4c4e7fae857bcebe0623e6@thread.tacv2/1765530000000",
+                "from": {
+                  "application": null,
+                  "device": null,
+                  "user": {
+                    "@odata.type": "#microsoft.graph.teamworkUserIdentity",
+                    "id": "97f62344-57dc-409c-88ad-c4af14158ff5",
+                    "displayName": "Adele Vance",
+                    "userIdentityType": "aadUser",
+                    "tenantId": "6babcaad-604b-40ac-a9d7-9fd97c0b779f"
+                  }
+                },
+                "body": {
+                  "contentType": "text",
+                  "content": "The checkout service is down again"
+                },
+                "channelIdentity": {
+                  "teamId": "fbe2bf47-16c8-47cf-b4a5-4b9b187c508b",
+                  "channelId": "19:4a95f7d8db4c4e7fae857bcebe0623e6@thread.tacv2"
+                },
+                "attachments": [],
+                "mentions": [],
+                "reactions": []
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "chat_message": {
+      "description": "A message is posted in a chat.",
+      "emits": [
+        "chat_message"
+      ],
+      "body": {
+        "value": [
+          {
+            "subscriptionId": "9f9d1ed0-c9cc-42e7-8d80-a7fc4d3e4a6b",
+            "changeType": "created",
+            "clientState": "emulated-client-state",
+            "subscriptionExpirationDateTime": "2026-12-20T10:00:00.0000000+00:00",
+            "resource": "chats('19:8ea0e38b-efb3-4757-924a-5f94061cf8c2_97f62344-57dc-409c-88ad-c4af14158ff5@unq.gbl.spaces')/messages('1765530100000')",
+            "resourceData": {
+              "id": "1765530100000",
+              "@odata.type": "#Microsoft.Graph.chatMessage",
+              "@odata.id": "chats('19:8ea0e38b-efb3-4757-924a-5f94061cf8c2_97f62344-57dc-409c-88ad-c4af14158ff5@unq.gbl.spaces')/messages('1765530100000')"
+            },
+            "tenantId": "6babcaad-604b-40ac-a9d7-9fd97c0b779f",
+            "id": "YjM0YjRlNjctMzI4Yi00ZWE2LTk2NjgtMTFiOTc4ZTU0YjQ5"
+          }
+        ]
+      }
+    },
+    "channel_created": {
+      "description": "A channel is created in a team.",
+      "emits": [
+        "channel_created"
+      ],
+      "body": {
+        "value": [
+          {
+            "subscriptionId": "9f9d1ed0-c9cc-42e7-8d80-a7fc4d3e4a6b",
+            "changeType": "created",
+            "clientState": "emulated-client-state",
+            "subscriptionExpirationDateTime": "2026-12-20T10:00:00.0000000+00:00",
+            "resource": "teams('fbe2bf47-16c8-47cf-b4a5-4b9b187c508b')/channels('19:a8f3c2e1d4b74e9f8a6b5c4d3e2f1a0b@thread.tacv2')",
+            "resourceData": {
+              "id": "19:a8f3c2e1d4b74e9f8a6b5c4d3e2f1a0b@thread.tacv2",
+              "@odata.type": "#Microsoft.Graph.channel",
+              "@odata.id": "teams('fbe2bf47-16c8-47cf-b4a5-4b9b187c508b')/channels('19:a8f3c2e1d4b74e9f8a6b5c4d3e2f1a0b@thread.tacv2')"
+            },
+            "tenantId": "6babcaad-604b-40ac-a9d7-9fd97c0b779f",
+            "id": "NWRiNDJkODctODc2NC00NDlkLWE2ZmEtYzQ1ZjMyZjA2OWEz"
+          }
+        ]
+      }
+    },
+    "chat_created": {
+      "description": "A chat is created.",
+      "emits": [
+        "chat_created"
+      ],
+      "body": {
+        "value": [
+          {
+            "subscriptionId": "9f9d1ed0-c9cc-42e7-8d80-a7fc4d3e4a6b",
+            "changeType": "created",
+            "clientState": "emulated-client-state",
+            "subscriptionExpirationDateTime": "2026-12-20T10:00:00.0000000+00:00",
+            "resource": "chats('19:8ea0e38b-efb3-4757-924a-5f94061cf8c2_97f62344-57dc-409c-88ad-c4af14158ff5@unq.gbl.spaces')",
+            "resourceData": {
+              "id": "19:8ea0e38b-efb3-4757-924a-5f94061cf8c2_97f62344-57dc-409c-88ad-c4af14158ff5@unq.gbl.spaces",
+              "@odata.type": "#Microsoft.Graph.chat",
+              "@odata.id": "chats('19:8ea0e38b-efb3-4757-924a-5f94061cf8c2_97f62344-57dc-409c-88ad-c4af14158ff5@unq.gbl.spaces')"
+            },
+            "tenantId": "6babcaad-604b-40ac-a9d7-9fd97c0b779f",
+            "id": "ODk3ZjYyMzQtNTdkYy00MDljLTg4YWQtYzRhZjE0MTU4ZmY1"
+          }
+        ]
+      }
+    },
+    "team_member_added": {
+      "description": "A user is added to a team.",
+      "emits": [
+        "team_member_added"
+      ],
+      "body": {
+        "value": [
+          {
+            "subscriptionId": "9f9d1ed0-c9cc-42e7-8d80-a7fc4d3e4a6b",
+            "changeType": "created",
+            "clientState": "emulated-client-state",
+            "subscriptionExpirationDateTime": "2026-12-20T10:00:00.0000000+00:00",
+            "resource": "teams('fbe2bf47-16c8-47cf-b4a5-4b9b187c508b')/members('MCMjMiMjZmJlMmJmNDctMTZjOC00N2NmLWI0YTUtNGI5YjE4N2M1MDhiIyM5N2Y2MjM0NC01N2RjLTQwOWMtODhhZC1jNGFmMTQxNThmZjU=')",
+            "resourceData": {
+              "id": "MCMjMiMjZmJlMmJmNDctMTZjOC00N2NmLWI0YTUtNGI5YjE4N2M1MDhiIyM5N2Y2MjM0NC01N2RjLTQwOWMtODhhZC1jNGFmMTQxNThmZjU=",
+              "@odata.type": "#Microsoft.Graph.aadUserConversationMember",
+              "@odata.id": "teams('fbe2bf47-16c8-47cf-b4a5-4b9b187c508b')/members('MCMjMiMjZmJlMmJmNDctMTZjOC00N2NmLWI0YTUtNGI5YjE4N2M1MDhiIyM5N2Y2MjM0NC01N2RjLTQwOWMtODhhZC1jNGFmMTQxNThmZjU=')",
+              "userId": "97f62344-57dc-409c-88ad-c4af14158ff5"
+            },
+            "tenantId": "6babcaad-604b-40ac-a9d7-9fd97c0b779f",
+            "id": "YzQ1ZjMyZjAtNjlhMy00NDlkLWE2ZmEtNWRiNDJkODc4NzY0"
+          }
+        ]
+      }
+    },
+    "reauthorization_required": {
+      "description": "A lifecycle notification asking to reauthorize the subscription, which the connector acknowledges without emitting.",
+      "emits": [],
+      "body": {
+        "value": [
+          {
+            "subscriptionId": "9f9d1ed0-c9cc-42e7-8d80-a7fc4d3e4a6b",
+            "subscriptionExpirationDateTime": "2026-12-20T10:00:00.0000000+00:00",
+            "tenantId": "6babcaad-604b-40ac-a9d7-9fd97c0b779f",
+            "clientState": "emulated-client-state",
+            "lifecycleEvent": "reauthorizationRequired"
+          }
+        ]
+      }
+    }
+  }
+}
