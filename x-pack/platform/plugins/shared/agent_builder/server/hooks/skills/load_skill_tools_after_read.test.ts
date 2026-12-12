@@ -15,11 +15,11 @@ import type {
   SkillReferencedContentFileEntry,
 } from '../../services/execution/runner/store/volumes/skills/types';
 import type { InternalSkillDefinition } from '@kbn/agent-builder-server/skills';
-import { ToolManagerToolType } from '@kbn/agent-builder-server/runner';
 import type { SkillBoundedTool } from '@kbn/agent-builder-server/skills';
-import { ToolOrigin, ToolType } from '@kbn/agent-builder-common';
+import { ToolType } from '@kbn/agent-builder-common';
 import type { AnalyticsService, TrackingService } from '../../telemetry';
 import { createToolHandlerContextMock, type ToolHandlerContextMock } from '../../test_utils/runner';
+import { createMockedExecutableTool } from '../../test_utils/tools';
 import { createLoadSkillToolsAfterRead } from './load_skill_tools_after_read';
 
 const createAnalyticsServiceMock = (): jest.Mocked<
@@ -121,7 +121,7 @@ describe('createLoadSkillToolsAfterRead', () => {
       await loadSkillToolsAfterRead(context);
 
       expect(toolHandlerContext.skillsStore.getEntry).not.toHaveBeenCalled();
-      expect(toolHandlerContext.toolManager.addTools).not.toHaveBeenCalled();
+      expect(toolHandlerContext.skillLoads.record).not.toHaveBeenCalled();
     });
 
     it('does nothing when path param is missing', async () => {
@@ -133,7 +133,7 @@ describe('createLoadSkillToolsAfterRead', () => {
       await loadSkillToolsAfterRead(context);
 
       expect(toolHandlerContext.skillsStore.getEntry).not.toHaveBeenCalled();
-      expect(toolHandlerContext.toolManager.addTools).not.toHaveBeenCalled();
+      expect(toolHandlerContext.skillLoads.record).not.toHaveBeenCalled();
     });
 
     it('does nothing when filestore returns no entry for the path', async () => {
@@ -146,7 +146,7 @@ describe('createLoadSkillToolsAfterRead', () => {
       expect(toolHandlerContext.skillsStore.getEntry).toHaveBeenCalledWith(
         '/platform/my-skill/SKILL.md'
       );
-      expect(toolHandlerContext.toolManager.addTools).not.toHaveBeenCalled();
+      expect(toolHandlerContext.skillLoads.record).not.toHaveBeenCalled();
     });
 
     it('does nothing when the file entry is not a skill file', async () => {
@@ -156,7 +156,7 @@ describe('createLoadSkillToolsAfterRead', () => {
 
       await loadSkillToolsAfterRead(context);
 
-      expect(toolHandlerContext.toolManager.addTools).not.toHaveBeenCalled();
+      expect(toolHandlerContext.skillLoads.record).not.toHaveBeenCalled();
     });
 
     it('logs a warning and does not add tools when skill is not found in registry', async () => {
@@ -171,14 +171,20 @@ describe('createLoadSkillToolsAfterRead', () => {
       expect(toolHandlerContext.logger.warn).toHaveBeenCalledWith(
         expect.stringContaining("Skill 'test-skill' not found in registry")
       );
-      expect(toolHandlerContext.toolManager.addTools).not.toHaveBeenCalled();
+      expect(toolHandlerContext.skillLoads.record).not.toHaveBeenCalled();
     });
   });
 
   describe('skill tool loading', () => {
-    it('loads inline tools as dynamic tools into the tool manager', async () => {
+    /** A converted tool, with what its definition is rendered from. */
+    const executableTool = (id: string) =>
+      ({ id, description: `${id} tool`, getSchema: () => z.object({}) }) as any;
+
+    const recordedLoad = { skill_id: 'test-skill', tool_call_id: 'call-1' };
+
+    it('records the load of a skill with inline tools, checking they convert', async () => {
       const inlineTool = { id: 'inline-1', type: ToolType.builtin } as SkillBoundedTool;
-      const convertedTool = { id: 'inline-1-converted' } as any;
+      const convertedTool = executableTool('inline-1-converted');
 
       const skill = createMockSkill({
         getInlineTools: jest.fn().mockReturnValue([inlineTool]),
@@ -195,18 +201,11 @@ describe('createLoadSkillToolsAfterRead', () => {
 
       expect(skill.getInlineTools).toHaveBeenCalled();
       expect(toolHandlerContext.skills.convertSkillTool).toHaveBeenCalledWith(inlineTool);
-      expect(toolHandlerContext.toolManager.addTools).toHaveBeenCalledWith(
-        {
-          type: ToolManagerToolType.executable,
-          tools: [{ ...convertedTool, origin: ToolOrigin.inline }],
-          logger: toolHandlerContext.logger,
-        },
-        { dynamic: true }
-      );
+      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledWith(recordedLoad);
     });
 
-    it('loads registry tools as dynamic tools into the tool manager', async () => {
-      const registryTool = { id: 'registry-tool-1' } as any;
+    it('records the load of a skill with registry tools', async () => {
+      const registryTool = executableTool('registry-tool-1');
       const skill = createMockSkill({
         getInlineTools: jest.fn().mockReturnValue([]),
         getRegistryTools: jest.fn().mockReturnValue(['registry-tool-1']),
@@ -221,19 +220,13 @@ describe('createLoadSkillToolsAfterRead', () => {
       await loadSkillToolsAfterRead(context);
 
       expect(skill.getRegistryTools).toHaveBeenCalled();
-      expect(toolHandlerContext.toolManager.addTools).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: ToolManagerToolType.executable,
-          tools: expect.arrayContaining([{ ...registryTool, origin: ToolOrigin.registry }]),
-        }),
-        { dynamic: true }
-      );
+      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledWith(recordedLoad);
     });
 
-    it('loads both inline and registry tools together', async () => {
+    it('records the load once for a skill with both inline and registry tools', async () => {
       const inlineTool = { id: 'inline-1', type: ToolType.builtin } as SkillBoundedTool;
-      const convertedInline = { id: 'inline-1-converted' } as any;
-      const registryTool = { id: 'registry-1' } as any;
+      const convertedInline = executableTool('inline-1-converted');
+      const registryTool = executableTool('registry-1');
 
       const skill = createMockSkill({
         getInlineTools: jest.fn().mockReturnValue([inlineTool]),
@@ -249,20 +242,11 @@ describe('createLoadSkillToolsAfterRead', () => {
 
       await loadSkillToolsAfterRead(context);
 
-      expect(toolHandlerContext.toolManager.addTools).toHaveBeenCalledWith(
-        {
-          type: ToolManagerToolType.executable,
-          tools: [
-            { ...convertedInline, origin: ToolOrigin.inline },
-            { ...registryTool, origin: ToolOrigin.registry },
-          ],
-          logger: toolHandlerContext.logger,
-        },
-        { dynamic: true }
-      );
+      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledTimes(1);
+      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledWith(recordedLoad);
     });
 
-    it('handles skills with no getInlineTools method', async () => {
+    it('records the load of a skill with no getInlineTools method and no tools', async () => {
       const skill = createMockSkill({
         getInlineTools: undefined,
         getRegistryTools: jest.fn().mockReturnValue([]),
@@ -275,29 +259,7 @@ describe('createLoadSkillToolsAfterRead', () => {
 
       await loadSkillToolsAfterRead(context);
 
-      expect(toolHandlerContext.toolManager.addTools).toHaveBeenCalledWith(
-        {
-          type: ToolManagerToolType.executable,
-          tools: [],
-          logger: toolHandlerContext.logger,
-        },
-        { dynamic: true }
-      );
-    });
-
-    it('adds tools as dynamic (not static)', async () => {
-      const skill = createMockSkill();
-
-      toolHandlerContext.skillsStore.getEntry.mockResolvedValue(createSkillFileEntry());
-      toolHandlerContext.skills.get.mockResolvedValue(skill);
-
-      const context = createHookContext({ toolHandlerContext });
-
-      await loadSkillToolsAfterRead(context);
-
-      expect(toolHandlerContext.toolManager.addTools).toHaveBeenCalledWith(expect.any(Object), {
-        dynamic: true,
-      });
+      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledWith(recordedLoad);
     });
 
     it('uses the skill_id from file entry metadata to look up the skill', async () => {
@@ -331,7 +293,7 @@ describe('createLoadSkillToolsAfterRead', () => {
       await expect(loadSkillToolsAfterRead(context)).rejects.toThrow(
         /returned 26 registry tools, exceeding the 25-tool limit/
       );
-      expect(toolHandlerContext.toolManager.addTools).not.toHaveBeenCalled();
+      expect(toolHandlerContext.skillLoads.record).not.toHaveBeenCalled();
     });
 
     it('does not throw when a skill returns exactly 25 registry tools', async () => {
@@ -342,12 +304,14 @@ describe('createLoadSkillToolsAfterRead', () => {
 
       toolHandlerContext.skillsStore.getEntry.mockResolvedValue(createSkillFileEntry());
       toolHandlerContext.skills.get.mockResolvedValue(skill);
-      toolHandlerContext.toolProvider.list.mockResolvedValue(toolIds.map((id) => ({ id }) as any));
+      toolHandlerContext.toolProvider.list.mockResolvedValue(
+        toolIds.map((id) => createMockedExecutableTool({ id }))
+      );
 
       const context = createHookContext({ toolHandlerContext });
 
       await expect(loadSkillToolsAfterRead(context)).resolves.not.toThrow();
-      expect(toolHandlerContext.toolManager.addTools).toHaveBeenCalled();
+      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalled();
     });
   });
 
@@ -404,8 +368,16 @@ describe('createLoadSkillToolsAfterRead', () => {
 
     it('passes the actual tool count (inline + registry) to reportSkillInvoked', async () => {
       const inlineTool = { id: 'inline-1', type: ToolType.builtin } as SkillBoundedTool;
-      const convertedInline = { id: 'inline-1-converted' } as any;
-      const registryTool = { id: 'registry-1' } as any;
+      const convertedInline = {
+        id: 'inline-1-converted',
+        description: 'inline',
+        getSchema: () => z.object({}),
+      } as any;
+      const registryTool = {
+        id: 'registry-1',
+        description: 'registry',
+        getSchema: () => z.object({}),
+      } as any;
 
       const skill = createMockSkill({
         getInlineTools: jest.fn().mockReturnValue([inlineTool]),
@@ -527,8 +499,8 @@ describe('createLoadSkillToolsAfterRead', () => {
       expect(toolHandlerContext.logger.warn).toHaveBeenCalledWith(
         expect.stringContaining('Failed to report SkillInvoked telemetry')
       );
-      // Tools were still added even though telemetry failed.
-      expect(toolHandlerContext.toolManager.addTools).toHaveBeenCalled();
+      // The load was still recorded even though telemetry failed.
+      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalled();
       expect(trackingService.trackSkillInvocation).not.toHaveBeenCalled();
     });
   });
@@ -558,11 +530,11 @@ describe('createLoadSkillToolsAfterRead', () => {
       await loadSkillToolsAfterRead(context);
 
       expect(toolHandlerContext.skills.get).not.toHaveBeenCalled();
-      expect(toolHandlerContext.toolManager.addTools).not.toHaveBeenCalled();
+      expect(toolHandlerContext.skillLoads.record).not.toHaveBeenCalled();
     });
   });
 
-  describe('with dynamic tools enabled', () => {
+  describe('the result of the read', () => {
     const inlineTool = { id: 'inline-1', type: ToolType.builtin } as SkillBoundedTool;
     const convertedInline = {
       id: 'inline-1',
@@ -572,7 +544,6 @@ describe('createLoadSkillToolsAfterRead', () => {
     const fileResult = { tool_result_id: 'r-1', type: 'other' as const, data: { body: 'skill' } };
 
     beforeEach(() => {
-      toolHandlerContext.experimentalFeatures.dynamicTools = true;
       toolHandlerContext.skillsStore.getEntry.mockResolvedValue(createSkillFileEntry());
       toolHandlerContext.skills.get.mockResolvedValue(
         createMockSkill({ getInlineTools: jest.fn().mockReturnValue([inlineTool]) })
@@ -580,36 +551,18 @@ describe('createLoadSkillToolsAfterRead', () => {
       toolHandlerContext.skills.convertSkillTool.mockReturnValue(convertedInline);
     });
 
-    it('registers the tools as dynamic tools and appends their definitions to the result', async () => {
+    it('leaves the result alone for a skill with tools: its skill_loaded event announces them', async () => {
       const context = createHookContext({ toolHandlerContext });
       context.toolReturn = { results: [fileResult] };
 
-      const hookResult = await loadSkillToolsAfterRead(context);
+      await expect(loadSkillToolsAfterRead(context)).resolves.toBeUndefined();
 
-      expect(toolHandlerContext.toolManager.addTools).toHaveBeenCalledTimes(1);
-      expect(toolHandlerContext.toolManager.addTools).toHaveBeenCalledWith({
-        type: ToolManagerToolType.dynamic,
-        tools: [{ ...convertedInline, origin: ToolOrigin.inline }],
+      expect(context.toolReturn).toEqual({ results: [fileResult] });
+      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledWith({
+        skill_id: 'test-skill',
+        tool_call_id: 'call-1',
       });
-      expect(hookResult).toEqual({
-        toolReturn: {
-          results: [
-            fileResult,
-            expect.objectContaining({
-              type: 'other',
-              data: {
-                dynamic_tools: [
-                  {
-                    tool_id: 'inline-1',
-                    description: 'Inline tool',
-                    parameters: expect.objectContaining({ required: ['query'] }),
-                  },
-                ],
-              },
-            }),
-          ],
-        },
-      });
+      expect(toolHandlerContext.toolManager.addTools).not.toHaveBeenCalled();
     });
 
     it('leaves the result alone when the skill has no tools', async () => {

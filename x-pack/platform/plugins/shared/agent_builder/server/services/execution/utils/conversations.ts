@@ -65,7 +65,7 @@ import { createConversationUpdatedEvent, createConversationCreatedEvent } from '
 import { getPendingResumeRound } from './pending_round';
 import { toClientError } from './convert_errors';
 import { serializeExecutionError } from './serialize_execution_error';
-import { interleaveAttachmentEvents } from './interleave_attachment_events';
+import { interleaveNoticeEvents } from './interleave_notice_events';
 
 /**
  * Resolves a persisted timeline event by id from the write result we just committed.
@@ -269,9 +269,9 @@ export const appendRoundTerminated$ = ({
             workspace_id: workspaceId,
           } = roundCompletedEvent.data;
 
-          const events = interleaveAttachmentEvents(
+          const events = interleaveNoticeEvents(
             roundToEvents(round, conversation),
-            roundCompletedEvent.data.attachment_events ?? []
+            roundCompletedEvent.data.notice_events ?? []
           );
 
           const resolvedTitle = title$ ? await firstValueFrom(title$) : undefined;
@@ -401,19 +401,17 @@ export const appendResumeExecution$ = ({
 
           // Attachment events were stamped with the initial execution id at round-complete time;
           // for a resume they belong to exec_k.
-          const attachmentEvents = (roundCompletedEvent.data.attachment_events ?? []).map(
-            (event) => ({ ...event, execution_id: resumeExecutionId(round.id, resumeIndex) })
-          );
+          const noticeEvents = (roundCompletedEvent.data.notice_events ?? []).map((event) => ({
+            ...event,
+            execution_id: resumeExecutionId(round.id, resumeIndex),
+          }));
 
           const resolvedTitle = title$ ? await firstValueFrom(title$) : undefined;
 
           const persisted = await conversationClient.appendEvents(
             {
               id: conversation.id,
-              events: interleaveAttachmentEvents(
-                [promptResponse, ...executionEvents],
-                attachmentEvents
-              ),
+              events: interleaveNoticeEvents([promptResponse, ...executionEvents], noticeEvents),
               status: round.status,
               ...(resolvedTitle !== undefined ? { title: resolvedTitle } : {}),
               ...(conversationState ? { state: conversationState } : {}),
@@ -572,7 +570,7 @@ export const persistExecutionInterruption = async (
     // On a resume, `completed.round` is the folded round, whose input can still hold legacy refs.
     const processedInput = interrupted?.input ?? completed?.resume_execution?.follow_up_round.input;
     const attachments = interrupted?.attachments ?? completed?.attachments;
-    const attachmentEvents = interrupted?.attachment_events ?? completed?.attachment_events ?? [];
+    const noticeEvents = interrupted?.notice_events ?? completed?.notice_events ?? [];
     const workspaceId = interrupted?.workspace_id ?? completed?.workspace_id;
 
     const attachmentsUpdate = attachments
@@ -638,7 +636,7 @@ export const persistExecutionInterruption = async (
         {
           id: conversation.id,
           roundId,
-          events: interleaveAttachmentEvents([userMessage, ...executionEvents], attachmentEvents),
+          events: interleaveNoticeEvents([userMessage, ...executionEvents], noticeEvents),
           status: ConversationRoundStatus.completed,
           skipIfTerminalExistsFor: executionId,
           activeExecution: { action: 'release', executionId: releaseExecutionId },
@@ -675,19 +673,16 @@ export const persistExecutionInterruption = async (
       interruption,
       conversation,
     });
-    // Attachment events were stamped with the initial execution id by the handler; they belong
+    // Notice events were stamped with the initial execution id by the handler; they belong
     // to exec_k on a resume, exactly as in `appendResumeExecution$`.
-    const resumeAttachmentEvents = attachmentEvents.map((event) => ({
+    const resumeNoticeEvents = noticeEvents.map((event) => ({
       ...event,
       execution_id: executionId,
     }));
     const persisted = await conversationClient.appendEvents(
       {
         id: conversation.id,
-        events: interleaveAttachmentEvents(
-          [promptResponse, ...executionEvents],
-          resumeAttachmentEvents
-        ),
+        events: interleaveNoticeEvents([promptResponse, ...executionEvents], resumeNoticeEvents),
         status: ConversationRoundStatus.completed,
         skipIfTerminalExistsFor: executionId,
         activeExecution: { action: 'release', executionId: releaseExecutionId },

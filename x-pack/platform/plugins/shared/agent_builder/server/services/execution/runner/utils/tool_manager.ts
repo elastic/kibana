@@ -12,20 +12,19 @@ import {
   toolToLangchain,
 } from '@kbn/agent-builder-genai-utils/langchain';
 import { reverseMap } from '@kbn/agent-builder-genai-utils/langchain/tools';
-import { LRUCache } from 'lru-cache';
 import type { ToolOrigin, ToolType } from '@kbn/agent-builder-common';
 import type { AgentEventEmitterFn, ExecutableTool } from '@kbn/agent-builder-server';
 import type { ToolReturnSummarizerFn } from '@kbn/agent-builder-server/tools/builtin';
 import type {
   ToolManager as IToolManager,
-  ToolManagerParams,
   ToolName,
-  AddToolOptions,
   AddToolInput,
-  ExecutableToolWithOrigin,
   ExecutableToolInput,
   BrowserToolInput,
+  DynamicTool,
   DynamicToolInput,
+  SyncDynamicToolsInput,
+  RemoveDynamicToolsInput,
 } from '@kbn/agent-builder-server/runner/tool_manager';
 import { ToolManagerToolType } from '@kbn/agent-builder-server/runner/tool_manager';
 import { browserToolsToLangchain } from '../../../tools/browser_tool_adapter';
@@ -43,40 +42,26 @@ interface ConvertedTools {
 }
 
 export const createToolManager = (): ToolManager => {
-  return new ToolManager({
-    dynamicToolCapacity: 15,
-  });
+  return new ToolManager();
 };
 
 /**
  * ToolManager is a class that manages tools for the agent.
- * It stores static tools and dynamic tools. Static tools do not change through out a round while dynamic tools can be added and removed.
  *
- * Dynamic tools are limited to a certain capacity to prevent too many tools from being added to the agent.
- * Least recently used tools are evicted when the capacity is reached.
- *
- * Tools added with a `DynamicToolInput` are a third kind: never bound to the model, only
- * reachable through the `execute_dynamic_tool` meta-tool (see `DynamicToolRegistry`).
+ * Natively bound tools are fixed for the run, so the bound tool list (and with it the prompt cache
+ * prefix) does not change mid-run. Tools that become available during a conversation (a skill's
+ * tools, an attachment's bound tools) are dynamic tools: never bound to the model, only reachable
+ * through the `execute_dynamic_tool` meta-tool (see `DynamicToolRegistry`).
  */
 export class ToolManager implements IToolManager {
   private staticTools: Map<ToolName, StructuredTool> = new Map<ToolName, StructuredTool>();
-  private dynamicTools: LRUCache<ToolName, StructuredTool>;
-  private toolIdMappings: Map<string, string>;
-  private toolOrigins: Map<string, ToolOrigin>;
-  private toolTypes: Map<string, ToolType>;
+  private toolIdMappings: Map<string, string> = new Map<string, string>();
+  private toolOrigins: Map<string, ToolOrigin> = new Map<string, ToolOrigin>();
+  private toolTypes: Map<string, ToolType> = new Map<string, ToolType>();
   private executableTools: Map<string, ExecutableTool> = new Map<string, ExecutableTool>();
   private dynamicToolRegistry = new DynamicToolRegistry();
   private eventEmitter?: AgentEventEmitterFn;
   private maxToolResultTokens: number = DEFAULT_MAX_TOOL_RESULT_TOKENS;
-
-  constructor(params: ToolManagerParams) {
-    this.dynamicTools = new LRUCache<ToolName, StructuredTool>({
-      max: params.dynamicToolCapacity,
-    });
-    this.toolIdMappings = new Map<string, string>();
-    this.toolOrigins = new Map<string, ToolOrigin>();
-    this.toolTypes = new Map<string, ToolType>();
-  }
 
   public setEventEmitter(eventEmitter: AgentEventEmitterFn): void {
     this.eventEmitter = eventEmitter;
@@ -91,11 +76,8 @@ export class ToolManager implements IToolManager {
    * Supports executable tools, browser API tools and dynamic tools (reachable only through the
    * `execute_dynamic_tool` meta-tool, see `DynamicToolRegistry`).
    * @param input - The tool input configuration (executable, browser or dynamic)
-   * @param options - Optional configuration for tool storage (static vs dynamic)
    */
-  public async addTools(input: AddToolInput, options: AddToolOptions = {}): Promise<void> {
-    const { dynamic = false } = options;
-
+  public async addTools(input: AddToolInput): Promise<void> {
     let langchainTools: StructuredTool[];
     let idMappings: Map<string, string>;
 
@@ -111,43 +93,49 @@ export class ToolManager implements IToolManager {
         return;
     }
 
-    this.toolIdMappings = new Map([...this.toolIdMappings, ...idMappings]);
-
+    const logger = input.type === ToolManagerToolType.executable ? input.logger : undefined;
     langchainTools.forEach((langchainTool) => {
       const { name } = langchainTool;
+      // a tool already bound keeps its first binding, and with it the id its name resolves to
       if (this.staticTools.has(name)) {
-        /**
-         * If tool already exists as static tool, don't need to add it again.
-         * Dynamic tools are re-added to update LRU eviction.
-         */
+        logger?.warn(
+          `Tool "${idMappings.get(
+            name
+          )}" is not bound: the agent already has a tool named "${name}"`
+        );
         return;
       }
-      if (dynamic) {
-        this.dynamicTools.set(name, langchainTool);
-      } else {
-        this.dynamicTools.delete(name);
-        this.staticTools.set(name, langchainTool);
+      this.staticTools.set(name, langchainTool);
+      const toolId = idMappings.get(name);
+      if (toolId !== undefined) {
+        this.toolIdMappings.set(name, toolId);
       }
     });
   }
 
   /**
-   * Lists all tools in the tool manager.
-   * @returns an array of all tools (static and dynamic)
+   * Removes the dynamic tools a source provides under the ids. An id another source provides too
+   * stays registered, with that source's tool. Natively bound and unknown ids are ignored.
    */
-  public list(): StructuredTool[] {
-    return [...this.staticTools.values(), ...this.dynamicTools.values()];
+  public removeDynamicTools({ source, toolIds }: RemoveDynamicToolsInput): void {
+    this.dynamicToolRegistry.unregister(source, toolIds);
   }
 
   /**
-   * Records the use of a tool, marking it as recently used.
-   * This affects LRU eviction for dynamic tools.
-   * @param langchainToolName - The name of the LangChain tool to record usage for.
+   * Makes the dynamic tools of a source the given ones: registers them and removes the ones the
+   * source registered before and no longer provides.
    */
-  public recordToolUse(langchainToolName: ToolName): void {
-    if (this.dynamicTools.has(langchainToolName)) {
-      this.dynamicTools.get(langchainToolName);
-    }
+  public syncDynamicTools({ source, tools, logger }: SyncDynamicToolsInput): void {
+    // Only the source's own tools go: an id another source provides too stays, with its tool
+    this.dynamicToolRegistry.replace(source, this.toDynamicTools({ source, tools, logger }));
+  }
+
+  /**
+   * Lists the tools bound to the model (not the dynamic tools).
+   * @returns an array of the natively bound tools
+   */
+  public list(): StructuredTool[] {
+    return [...this.staticTools.values()];
   }
 
   /**
@@ -157,6 +145,23 @@ export class ToolManager implements IToolManager {
    */
   public getToolIdMapping(): Map<string, string> {
     return this.toolIdMappings;
+  }
+
+  public resolveToolId(toolName: string): string {
+    // The mapping covers the natively bound tools; a dynamic tool has no model-facing name, so its
+    // sanitized id is matched on the fly. A native tool wins on a clash, as it does in the registry.
+    const nativeToolId = this.toolIdMappings.get(toolName);
+    if (nativeToolId !== undefined) {
+      return nativeToolId;
+    }
+    // An exact dynamic id wins over another dynamic tool whose id sanitizes to it.
+    if (this.dynamicToolRegistry.has(toolName)) {
+      return toolName;
+    }
+    return (
+      this.dynamicToolRegistry.ids().find((toolId) => sanitizeToolId(toolId) === toolName) ??
+      toolName
+    );
   }
 
   public getToolMeta(toolId: string): {
@@ -175,6 +180,10 @@ export class ToolManager implements IToolManager {
     return this.executableTools.get(toolId) ?? this.dynamicToolRegistry.get(toolId);
   }
 
+  public hasExecutableTool(toolId: string): boolean {
+    return this.executableTools.has(toolId);
+  }
+
   /**
    * Gets the summarizer function for a tool by its internal tool ID.
    * Returns undefined if the tool is not found or has no summarizer.
@@ -183,30 +192,32 @@ export class ToolManager implements IToolManager {
     return this.getExecutable(toolId)?.summarizeToolReturn;
   }
 
-  public getDynamicTool(toolId: string): ExecutableToolWithOrigin | undefined {
+  public getDynamicTool(toolId: string): DynamicTool | undefined {
     return this.dynamicToolRegistry.get(toolId);
   }
 
-  public listDynamicTools(): ExecutableToolWithOrigin[] {
+  public hasDynamicTool(toolId: string): boolean {
+    return this.dynamicToolRegistry.has(toolId);
+  }
+
+  public listDynamicTools(): DynamicTool[] {
     return this.dynamicToolRegistry.list();
   }
 
   /**
-   * Gets the internal tool IDs of all dynamic tools currently in the tool manager.
-   * Returns internal tool IDs (not LangChain names) for persistence.
+   * Gets the internal tool IDs of the dynamic tools to persist: the ones a source other than the
+   * attachments provides, also when an attachment's tool is the one registered under the id. The
+   * attachments' own tools are left out: each run registers them from the attachments active then.
    * @returns array of internal tool IDs
    */
   public getDynamicToolIds(): string[] {
-    const internalToolIds: string[] = [];
-    for (const tool of this.dynamicTools.values()) {
-      const langchainName = tool.name;
-      const internalId = this.toolIdMappings.get(langchainName);
-      if (internalId) {
-        internalToolIds.push(internalId);
-      }
-    }
-
-    return [...internalToolIds, ...this.dynamicToolRegistry.ids()];
+    const persistedIds = new Set(
+      this.dynamicToolRegistry
+        .listEntries()
+        .filter(({ source }) => source !== 'attachments')
+        .map(({ id }) => id)
+    );
+    return persistedIds.values().toArray();
   }
 
   private getMaxToolTokens(tool: ExecutableTool, dynamicToolId?: string): number {
@@ -265,12 +276,34 @@ export class ToolManager implements IToolManager {
     };
   }
 
-  private addDynamicTools(input: DynamicToolInput): void {
-    const tools = Array.isArray(input.tools) ? input.tools : [input.tools];
-    // ids bound natively are skipped: the model calls those directly
-    this.dynamicToolRegistry.register(tools.filter((tool) => !this.executableTools.has(tool.id)));
-    return;
+  private addDynamicTools({ source, tools, logger }: DynamicToolInput): void {
+    this.dynamicToolRegistry.register(
+      this.toDynamicTools({ source, tools: Array.isArray(tools) ? tools : [tools], logger })
+    );
+  }
+
+  /**
+   * The tools to register for a source, with the source on each: without the ids bound natively,
+   * and an id given twice keeps its last tool.
+   */
+  private toDynamicTools({ source, tools, logger }: SyncDynamicToolsInput): DynamicTool[] {
+    const registered = new Map<string, DynamicTool>();
+    for (const tool of tools) {
+      if (this.hasExecutableTool(tool.id)) {
+        // ids bound natively are skipped: the model calls those directly. Not a warning: skills
+        // commonly list tools the agent already has
+        logger?.debug(
+          `Dynamic tool "${tool.id}" provided by ${source} is skipped: the agent has a tool with this id in its tool list`
+        );
+      } else {
+        if (registered.has(tool.id)) {
+          logger?.warn(
+            `Dynamic tool "${tool.id}" is provided more than once by ${source}: the last one wins`
+          );
+        }
+        registered.set(tool.id, { ...tool, source });
+      }
+    }
+    return registered.values().toArray();
   }
 }
-
-export type { ToolManagerParams };

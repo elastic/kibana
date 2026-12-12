@@ -10,9 +10,10 @@ import { filter, finalize, from, merge, ReplaySubject, shareReplay, tap } from '
 import { Command, Overwrite } from '@langchain/langgraph';
 import { isStreamEvent, reverseMap } from '@kbn/agent-builder-genai-utils/langchain';
 import type {
-  AttachmentTimelineEvent,
+  NoticeTimelineEvent,
   BrowserApiToolMetadata,
   ChatAgentEvent,
+  DynamicToolDefinition,
   MetadataFieldValue,
   PreExecutionWorkflowStepData,
   RoundInput,
@@ -44,6 +45,7 @@ import {
   type PendingTurn,
 } from './utils';
 import { registerInternalTools } from './tools/register_internal_tools';
+import { createExecuteDynamicTool } from './tools/execute_dynamic_tool';
 import { resolveConfiguration } from './utils/configuration';
 import { areMemoryToolsEnabled } from './utils/memory_tools';
 import { getMemoryWritableAiIndexIds } from './utils/resolve_ai_index_catalog';
@@ -51,21 +53,23 @@ import { ensureValidInput } from './utils/preflight_checks';
 import { buildResumeInitialization } from './utils/resume_initialization';
 import { DEFAULT_MAX_TOOL_RESULT_TOKENS } from './utils/tool_result_guardrail';
 import { legacyEligibleRoundIds } from './utils/compaction_coverage';
-import { historyView, translateLegacySummary } from './utils/context_coverage';
+import {
+  historyView,
+  resolveVisibility,
+  translateLegacySummary,
+  visibleNoticeEvents,
+} from './utils/context_coverage';
 import type { PreviousRoundInfo } from './utils/context_management';
 import { createSummarizationTransformer } from './utils/tool_summarization';
-import { buildResumeAnchors, pausedItems, type PausedItem } from './utils/attachment_placement';
+import { buildResumeAnchors, pausedItems, type PausedItem } from './utils/notice_placement';
+import { DynamicTools } from './utils/dynamic_tools';
 import { sourceEvents } from '../../conversation/client/source_events';
 import {
   runTimelineExecutionId,
   userMessageActor,
 } from '../../conversation/client/rounds_to_events';
 import { createAgentGraph } from './graph';
-import {
-  RunAttachmentEvents,
-  inheritedAttachmentEvents,
-  runTriggerEventId,
-} from './run_attachment_events';
+import { RunNoticeEvents, inheritedNoticeEvents, runTriggerEventId } from './run_notice_events';
 import { CycleHookRuntime } from './cycle_hooks/cycle_hook_runtime';
 import { buildCycleHookExecutionContext } from './cycle_hooks/execution_context';
 import { convertGraphEvents } from './convert_graph_events';
@@ -257,8 +261,25 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
   });
   processedConversation.resumedRoundId = pendingTurn?.id;
   const pendingRound = pendingTurn?.compatRound;
-  const runAttachmentEvents = new RunAttachmentEvents({
+  // The tools an attachment makes available are announced by its events, and the tools of a
+  // loaded skill by its `skill_loaded` event.
+  const attachmentFormatContext = { request, spaceId: context.spaceId };
+  const dynamicTools = new DynamicTools({
     attachmentStateManager: context.attachmentStateManager,
+    attachmentsService: attachments,
+    formatContext: attachmentFormatContext,
+    toolProvider,
+    isNativeTool: (toolId) => toolManager.hasExecutableTool(toolId),
+    skillsService: skills,
+    skillsStore,
+    request,
+    logger,
+    // The skills the stored summary lists: it hides their `skill_loaded` events.
+    restoredSkillIds: conversation?.state?.compaction_summary?.loaded_skill_ids,
+  });
+  const runNoticeEvents = new RunNoticeEvents({
+    attachmentStateManager: context.attachmentStateManager,
+    skillLoads: context.skillLoads,
     roundId: pendingTurn?.id ?? roundId,
     triggerEventId,
     inputActor: userMessageActor(
@@ -271,9 +292,14 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
           }
     ),
     agentId: agentIdForEvents,
+    // An attachment added or changed by a tool is announced by its event: the tools bound to it
+    // are callable from the next model call, which renders their definitions. The tools of a
+    // deleted or replaced version stop being callable. A skill loaded by a tool is announced the
+    // same way: its tools are callable from the next model call.
+    onToolCallEvents: (toolCallEvents) => dynamicTools.announce(toolCallEvents, toolManager),
   });
   // Everything recorded so far came from the incoming message's attachments.
-  const chatInputEvents = runAttachmentEvents.drainChatInput();
+  const chatInputEvents = runNoticeEvents.drainChatInput();
 
   const beforeHookResult = await context.hooks.run(HookLifecycle.beforeAgent, {
     request,
@@ -300,14 +326,58 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
   // The stored summary, with a cursor when it predates cycle-based compaction. What it covers is
   // hidden at render time; the graph replaces it when it compacts.
   const storedSummary = conversation?.state?.compaction_summary;
+  const { entries: historyEntries } = historyView(processedConversation);
   const compactionSummary =
     conversation && storedSummary
       ? translateLegacySummary({
           summary: storedSummary,
-          entries: historyView(processedConversation).entries,
+          entries: historyEntries,
           legacyEligibleIds: legacyEligibleRoundIds(sourceEvents(conversation)),
         })
       : undefined;
+
+  // Resolve the definitions of the attachment events and skill loads that are about to be
+  // rendered: the history's but those the summary hides, then the incoming message's.
+  const renderedEvents = [
+    ...visibleNoticeEvents({
+      events: processedConversation.timeline,
+      entries: historyEntries,
+      visibility: resolveVisibility({
+        entries: historyEntries,
+        roundId: pendingTurn?.id ?? roundId,
+        steps: pendingTurn?.steps ?? [],
+        cursor: compactionSummary?.summarized_up_to,
+      }),
+      resumeAnchors: processedConversation.resumeAnchors,
+    }),
+    ...chatInputEvents,
+  ];
+  // Their definitions are prepared below, alongside the tool selection.
+  processedConversation.boundToolDefinitions = (event) => dynamicTools.get(event);
+  // The tools of the active attachments no rendered event describes get a notice ahead of the
+  // history: a conversation stored before attachment events existed carries its attachments on
+  // its messages, and a summary stored before bound tools were dynamic hides their events without
+  // carrying their definitions. Resolved once, on the first prompt build: the notice is part of
+  // the cached prompt prefix, so when a tool of the run updates one of these attachments, its
+  // event carries the new definitions and the notice keeps the old ones.
+  let unannouncedBoundToolDefinitions: Promise<DynamicToolDefinition[]> | undefined;
+  processedConversation.unannouncedBoundToolDefinitions = () =>
+    (unannouncedBoundToolDefinitions ??= dynamicTools.unannouncedDefinitions(renderedEvents));
+  // The same notice carries a summary's snapshot but the tools no longer registered (a deleted
+  // attachment's). Decided once per summary, on the first prompt build that renders it, for the
+  // same reason: when a tool of the run deletes an attachment, its event says so and the notice
+  // keeps the definitions until the next run.
+  const summaryDynamicToolDefinitions = new Map<string, DynamicToolDefinition[]>();
+  processedConversation.summaryDynamicToolDefinitions = (summary) => {
+    let definitions = summaryDynamicToolDefinitions.get(summary.created_at);
+    if (!definitions) {
+      definitions = (summary.dynamic_tools ?? []).filter((definition) =>
+        toolManager.hasDynamicTool(definition.tool_id)
+      );
+      summaryDynamicToolDefinitions.set(summary.created_at, definitions);
+    }
+    return definitions;
+  };
 
   // Started before the tool setup so a 'first' hook overlaps it, as the skill selection below does.
   const cycleHooks = new CycleHookRuntime({
@@ -330,21 +400,36 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
 
   // Closed on every exit so a late background append is refused rather than queued for nothing.
   try {
-    const { staticTools, dynamicTools } = await selectTools({
-      conversation: processedConversation,
-      previousDynamicToolIds: conversation?.state?.dynamic_tool_ids ?? [],
-      filteredSkills,
-      skills,
-      toolProvider,
-      agentConfiguration,
-      capabilities: resolvedConfiguration.capabilities,
-      attachmentsService: attachments,
-      request,
-      spaceId: context.spaceId,
-      runner: context.runner,
-    });
+    const [{ staticTools }, conversationTemplate] = await Promise.all([
+      selectTools({
+        toolProvider,
+        agentConfiguration,
+        capabilities: resolvedConfiguration.capabilities,
+        attachmentsService: attachments,
+        request,
+        spaceId: context.spaceId,
+        runner: context.runner,
+      }),
+      conversation?.template_id
+        ? context.conversationTemplates.get(conversation.template_id)
+        : undefined,
+      // Nothing reads the prepared definitions before the first prompt build, so this overlaps
+      // the tool selection. It is done before the dynamic tools are synced: the tool calls'
+      // events are prepared after these, so a tool's owner stays the same. The skills loaded in
+      // earlier rounds are the ones whose `skill_loaded` event is visible, and the ones the
+      // summary lists, which this restores first.
+      dynamicTools.prepare(renderedEvents),
+    ]);
 
-    // First add static tools
+    // `execute_dynamic_tool` first: always bound, so the native tool list stays the same however
+    // many dynamic tools appear, and ahead of the configured tools, so one whose id maps to its
+    // name cannot take its binding.
+    await toolManager.addTools({
+      type: ToolManagerToolType.executable,
+      tools: [createExecuteDynamicTool({ toolManager })],
+      logger,
+    });
+    // Then the static tools
     await Promise.all([
       toolManager.addTools({
         type: ToolManagerToolType.executable,
@@ -371,10 +456,6 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
             })
         : undefined;
 
-    const conversationTemplate = conversation?.template_id
-      ? await context.conversationTemplates.get(conversation.template_id)
-      : undefined;
-
     await registerInternalTools({
       context,
       agentId,
@@ -395,24 +476,10 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       aiIndexCatalog: resolvedConfiguration.aiIndexCatalog,
     });
 
-    // Then add the dynamic tools
-    if (experimentalFeatures.dynamicTools) {
-      // tools loaded in previous rounds in the registry behind
-      // `execute_dynamic_tool` when the feature is on
-      await toolManager.addTools({ type: ToolManagerToolType.dynamic, tools: dynamicTools });
-    } else {
-      // LRU bound tools with feature off
-      await toolManager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: dynamicTools,
-          logger,
-        },
-        {
-          dynamic: true,
-        }
-      );
-    }
+    // Then the dynamic tools, reachable only through `execute_dynamic_tool`: the ones of the
+    // skills loaded in earlier rounds, then the ones of the active attachments (last wins on an
+    // id clash)
+    await dynamicTools.sync(toolManager);
 
     const graphRecursionLimit = getRecursionLimit(CYCLE_LIMIT);
 
@@ -481,7 +548,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       backgroundExecutionService,
       subagentTracker,
       toolExecutionBuffer: tracker,
-      runAttachmentEvents,
+      runNoticeEvents,
       roundId,
       sessionId: conversation?.id ?? executionId,
       cacheControl: { type: 'ephemeral', ttl: '5m' },
@@ -496,6 +563,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
         agentId,
         executionId,
         toolManager,
+        loadedSkillIds: () => dynamicTools.loadedSkillIds(),
       },
       cycleHooks,
       incomingMessages,
@@ -515,9 +583,9 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
         compactionSummary,
         previousRound,
         preExecutionWorkflow,
-        initialAttachmentEvents: pendingTurn
+        initialNoticeEvents: pendingTurn
           ? [
-              ...inheritedAttachmentEvents(processedConversation.timeline, pendingTurn.id),
+              ...inheritedNoticeEvents(processedConversation.timeline, pendingTurn.id),
               ...chatInputEvents,
             ]
           : [],
@@ -585,7 +653,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
         mainConnectorId: model.connector.connectorId,
         configurationOverrides: effectiveOverrides,
         attachmentStateManager: context.attachmentStateManager,
-        runAttachmentEvents,
+        runNoticeEvents,
         getWorkspaceId: () => context.bashService?.getWorkspaceId(),
       });
 
@@ -599,7 +667,6 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
         getConversationState: () =>
           getConversationState({
             promptManager,
-            toolManager,
             compactionSummary: tracker.finalState().compactionSummary,
             backgroundExecutionService,
             subagents: subagentTracker.snapshot(),
@@ -612,7 +679,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
         configurationOverrides: effectiveOverrides,
         roundId,
         getWorkspaceId: () => context.bashService?.getWorkspaceId(),
-        runAttachmentEvents,
+        runNoticeEvents,
       }),
       emitRoundInterruptedOnError({ buildEvent: toRoundInterrupted, logger }),
       shareReplay()
@@ -668,13 +735,11 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
 
 const getConversationState = ({
   promptManager,
-  toolManager,
   backgroundExecutionService,
   compactionSummary,
   subagents,
 }: {
   promptManager: PromptManager;
-  toolManager: ToolManager;
   backgroundExecutionService: BackgroundExecutionService;
   compactionSummary?: CompactionSummary;
   subagents?: Record<string, SubagentEntry>;
@@ -682,7 +747,6 @@ const getConversationState = ({
   const bgState = backgroundExecutionService.getPendingState();
   return {
     prompt: promptManager.dump(),
-    dynamic_tool_ids: toolManager.getDynamicToolIds(),
     ...(compactionSummary ? { compaction_summary: compactionSummary } : {}),
     ...(Object.keys(bgState).length > 0 ? { background_executions: bgState } : {}),
     ...(subagents && Object.keys(subagents).length > 0 ? { subagents } : {}),
@@ -700,7 +764,7 @@ const createInitializerCommand = ({
   compactionSummary,
   previousRound,
   preExecutionWorkflow,
-  initialAttachmentEvents,
+  initialNoticeEvents,
 }: {
   pendingTurn?: PendingTurn;
   roundId: string;
@@ -712,7 +776,7 @@ const createInitializerCommand = ({
   compactionSummary?: CompactionSummary;
   previousRound?: PreviousRoundInfo;
   preExecutionWorkflow?: PreExecutionWorkflowStepData;
-  initialAttachmentEvents: AttachmentTimelineEvent[];
+  initialNoticeEvents: NoticeTimelineEvent[];
 }): Command => {
   if (!pendingTurn) {
     const preExecutionSteps = createPreExecutionSteps({ preExecutionWorkflow });
@@ -756,7 +820,7 @@ const createInitializerCommand = ({
     currentCycle: init.currentCycle,
     errorCount: init.errorCount,
     compactionSummary,
-    attachmentEvents: initialAttachmentEvents,
+    noticeEvents: initialNoticeEvents,
     // the paused execution's last call is what the resumed context starts from
     ...(lastCallInputTokens !== undefined
       ? { lastCallUsage: { inputTokens: lastCallInputTokens } }

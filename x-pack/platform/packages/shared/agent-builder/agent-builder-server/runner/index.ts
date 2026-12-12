@@ -64,10 +64,17 @@ export type { ContextEngineService } from './context_engine_service';
 export type { RenderersService } from './renderers_service';
 export type { ConversationEventTypesService } from './conversation_event_types_service';
 export type { ConversationTemplatesService } from './conversation_templates_service';
-export type { ToolManager } from './tool_manager';
+export type {
+  DynamicTool,
+  DynamicToolSource,
+  SyncDynamicToolsInput,
+  RemoveDynamicToolsInput,
+  ToolManager,
+} from './tool_manager';
 export type { ToolScope, ToolScopeExecuteParams } from './tool_scope';
 export { ToolManagerToolType } from './tool_manager';
 export type { SkillsStore, WritableSkillsStore } from './skills_store';
+export type { SkillLoad, SkillLoadLog } from './skill_load_log';
 export type {
   PromptManager,
   ToolPromptManager,

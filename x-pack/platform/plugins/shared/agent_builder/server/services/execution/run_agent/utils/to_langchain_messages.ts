@@ -17,6 +17,7 @@ import {
   getConversationRoundAuthorDisplayName,
   isAskUserQuestionStep,
   isAttachmentEvent,
+  isNoticeEvent,
 } from '@kbn/agent-builder-common';
 import { createAIMessage, createUserMessage } from '@kbn/agent-builder-genai-utils/langchain';
 import { generateXmlTree, type XmlNode } from '@kbn/agent-builder-genai-utils/tools/utils';
@@ -51,33 +52,37 @@ import type { ToolCallResultTransformer } from './tool_summarization';
 import { serializeCompactionSummary } from './compaction_serialize';
 import { renderHistorySteps } from './render_steps_to_messages';
 import { formatConversationEvent } from './conversation_event_presentation';
+import { createNoticeRenderer, type NoticeRenderer } from './notice_renderer';
 import {
-  createAttachmentNoticeRenderer,
-  type AttachmentNoticeRenderer,
-} from './attachment_event_presentation';
-import {
-  placeRoundAttachmentEvents,
+  placeRoundNoticeEvents,
   type ResumeAnchors,
-  type RoundAttachmentPlacement,
-} from './attachment_placement';
+  type RoundNoticePlacement,
+} from './notice_placement';
 
 /** The notice renderer of one prompt build; per-type instructions are given once across it. */
 export const noticeRendererFor = (
-  conversation: Pick<ProcessedConversation, 'attachmentTypes' | 'describeAttachmentType'>,
-  { withTypeInstructions = true }: { withTypeInstructions?: boolean } = {}
-): AttachmentNoticeRenderer => {
-  const renderer = createAttachmentNoticeRenderer({
+  conversation: Pick<
+    ProcessedConversation,
+    'attachmentTypes' | 'describeAttachmentType' | 'boundToolDefinitions'
+  >,
+  {
+    withTypeInstructions = true,
+    withToolDefinitions = true,
+  }: { withTypeInstructions?: boolean; withToolDefinitions?: boolean } = {}
+): NoticeRenderer => {
+  const renderer = createNoticeRenderer({
     describeType: (type) =>
       conversation.describeAttachmentType
         ? conversation.describeAttachmentType(type)
         : conversation.attachmentTypes.find((candidate) => candidate.type === type)?.description,
     withTypeInstructions,
+    boundToolDefinitions: withToolDefinitions ? conversation.boundToolDefinitions : undefined,
   });
   const listed = new Set(conversation.attachmentTypes.map(({ type }) => type));
   return {
     ...renderer,
-    // Stored data (legacy refs, standalone events) only gets the instructions of the types the
-    // conversation lists, as legacy refs always did.
+    // Legacy refs only get the instructions of the types the conversation lists, as they always
+    // did. Events go through `render`, unfiltered: the conversation lists the type of every event.
     typeInstructions: (types) =>
       renderer.typeInstructions(types.filter((type) => listed.has(type))),
   };
@@ -101,8 +106,10 @@ export interface ConversationToLangchainOptions {
    */
   compactionSummary?: CompactionSummary;
   /**
-   * Definitions of the dynamic tools still available, re-injected after the compaction summary
-   * since it hides the tool results that first carried them. Ignored without a summary.
+   * Definitions of the dynamic tools nothing in the history carries: after a compaction summary,
+   * the tools still available, since the summary hides the tool results that first carried them;
+   * without one, the tools bound to attachments no event announces. Rendered as a notice ahead of
+   * the history.
    */
   dynamicToolDefinitions?: DynamicToolDefinition[];
   /** What the summary leaves visible (see `resolveVisibility`); everything by default. */
@@ -115,7 +122,7 @@ export interface ConversationToLangchainOptions {
    */
   conversationTimestamp?: string;
   /** Shared with the current-run rendering of the same prompt; one per prompt build by default. */
-  attachmentNotices?: AttachmentNoticeRenderer;
+  noticeRenderer?: NoticeRenderer;
 }
 
 /**
@@ -130,10 +137,10 @@ export const prepareMessages = async ({
   dynamicToolDefinitions,
   visibility = FULLY_VISIBLE,
   conversationTimestamp,
-  attachmentNotices,
+  noticeRenderer,
 }: ConversationToLangchainOptions): Promise<BaseMessage[]> => {
   const messages: BaseMessage[] = [];
-  const notices = attachmentNotices ?? noticeRendererFor(conversation);
+  const notices = noticeRenderer ?? noticeRendererFor(conversation);
 
   // the round this run resumes is left to the graph
   const { entries, input, inputTimestamp } = historyView(conversation, conversationTimestamp);
@@ -146,6 +153,8 @@ export const prepareMessages = async ({
         dynamicToolDefinitions
       )
     );
+  } else if (dynamicToolDefinitions && dynamicToolDefinitions.length > 0) {
+    messages.push(createUserMessage(formatDynamicToolsNotice(dynamicToolDefinitions)));
   }
 
   const visibleEntries = entries.slice(visibility.hiddenEntryCount);
@@ -204,7 +213,7 @@ export const compactionSummaryMessages = (
 export interface RoundToLangchainOptions {
   resultTransformer?: ToolCallResultTransformer;
   ignoreSteps?: boolean;
-  notices: AttachmentNoticeRenderer;
+  notices: NoticeRenderer;
   resumeAnchors?: ResumeAnchors;
   /**
    * First step to render, for a round partially covered by the compaction summary. The user
@@ -223,7 +232,7 @@ export const roundToLangchain = async (
     fromStepIndex = 0,
   }: RoundToLangchainOptions
 ): Promise<BaseMessage[]> => {
-  const placement = roundAttachmentPlacement(round, resumeAnchors);
+  const placement = roundNoticePlacement(round, resumeAnchors);
   const messages: BaseMessage[] = [
     formatUserInput({
       input: round.userMessage.data,
@@ -236,7 +245,7 @@ export const roundToLangchain = async (
       ...(await renderHistorySteps({
         steps: round.steps.slice(fromStepIndex),
         resultTransformer,
-        attachments: { placement, notices },
+        notices: { placement, renderer: notices },
       }))
     );
   }
@@ -244,22 +253,22 @@ export const roundToLangchain = async (
   return messages;
 };
 
-/** Placement of a history round's attachment events. */
-export const roundAttachmentPlacement = (
+/** Placement of a history round's notice events: its attachment events and skill loads. */
+export const roundNoticePlacement = (
   round: TimelineRound<ProcessedTimelineEvent>,
   resumeAnchors: ResumeAnchors = new Map()
-): RoundAttachmentPlacement =>
-  placeRoundAttachmentEvents({
+): RoundNoticePlacement =>
+  placeRoundNoticeEvents({
     steps: round.steps,
-    events: round.events.filter(isAttachmentEvent),
+    events: round.events.filter(isNoticeEvent),
     resumeAnchors,
     userMessageId: round.userMessage.id,
   });
 
 /** The notice after a round's outcome: its changes made outside any tool call group. */
 export const roundOutcomeNotice = (
-  placement: RoundAttachmentPlacement,
-  notices: AttachmentNoticeRenderer
+  placement: RoundNoticePlacement,
+  notices: NoticeRenderer
 ): BaseMessage[] => {
   const notice = notices.render(placement.afterOutcome);
   return notice ? [createUserMessage(notice)] : [];
@@ -293,20 +302,23 @@ const unansweredQuestions = (steps: ConversationRoundStep[]): string[] =>
  */
 export const standaloneEventToLangchain = (
   event: ProcessedStandaloneEvent,
-  notices?: AttachmentNoticeRenderer
+  notices?: NoticeRenderer
 ): HumanMessage => {
-  const block = formatConversationEvent(event);
-  const instructions =
-    notices && isAttachmentEvent(event)
-      ? notices.typeInstructions([event.data.attachment_type])
-      : '';
-  return createUserMessage(instructions ? `${block}\n\n${instructions}` : block);
+  let content: string;
+  if (notices && isAttachmentEvent(event)) {
+    // the event's block (with the definitions of the tools it makes available), then its type's
+    // instructions
+    content = notices.render([event]);
+  } else {
+    content = formatConversationEvent(event);
+  }
+  return createUserMessage(content);
 };
 
 /** A standalone user message: a user turn, or earlier context when it is a steer its run never read. */
 export const standaloneUserMessageToLangchain = (
   event: ProcessedUserMessageEvent,
-  notices: AttachmentNoticeRenderer
+  notices: NoticeRenderer
 ): HumanMessage =>
   event.unread_steer
     ? createUserMessage(
@@ -321,7 +333,7 @@ export const formatUserInput = ({
 }: {
   input: ProcessedRoundInput;
   timestamp?: string;
-  notices: AttachmentNoticeRenderer;
+  notices: NoticeRenderer;
 }): HumanMessage => {
   const {
     message,

@@ -5,9 +5,10 @@
  * 2.0.
  */
 
-import type { AttachmentTimelineEvent, TimelineEvent } from '@kbn/agent-builder-common';
+import type { NoticeTimelineEvent, TimelineEvent } from '@kbn/agent-builder-common';
 import {
   TimelineEventType,
+  isAttachmentEvent,
   isExecutionTerminalEvent,
   isToolCallStep,
 } from '@kbn/agent-builder-common';
@@ -34,16 +35,16 @@ const groupEndByToolCall = (events: TimelineEvent[]): Map<string, number> => {
 };
 
 /**
- * Inserts an execution's attachment events into its persisted batch (trigger + execution events)
- * where they happened: input events right after their trigger, a tool call's events after its
- * tool call group, everything else right before the terminal event. Events sharing a position
- * keep their drain order.
+ * Inserts an execution's attachment events and skill loads into its persisted batch (trigger +
+ * execution events) where they happened: input events right after their trigger, a tool call's
+ * events after its tool call group, everything else right before the terminal event. Events
+ * sharing a position keep their drain order.
  */
-export const interleaveAttachmentEvents = (
+export const interleaveNoticeEvents = (
   events: TimelineEvent[],
-  attachmentEvents: AttachmentTimelineEvent[]
+  noticeEvents: NoticeTimelineEvent[]
 ): TimelineEvent[] => {
-  if (attachmentEvents.length === 0) {
+  if (noticeEvents.length === 0) {
     return events;
   }
   const indexById = new Map(events.map((event, index) => [event.id, index]));
@@ -51,8 +52,9 @@ export const interleaveAttachmentEvents = (
   const terminalIndex = events.findIndex(isExecutionTerminalEvent);
   const beforeTerminal = (terminalIndex === -1 ? events.length : terminalIndex) - 1;
 
-  const positionOf = ({ data, trigger_event_id: triggerEventId }: AttachmentTimelineEvent) => {
-    if (data.source === 'chat_input' && triggerEventId !== undefined) {
+  const positionOf = (event: NoticeTimelineEvent) => {
+    const { data, trigger_event_id: triggerEventId } = event;
+    if (isAttachmentEvent(event) && event.data.source === 'chat_input' && triggerEventId) {
       const triggerIndex = indexById.get(triggerEventId);
       if (triggerIndex !== undefined) {
         return triggerIndex;
@@ -67,8 +69,8 @@ export const interleaveAttachmentEvents = (
     return beforeTerminal;
   };
 
-  const insertedAfter = new Map<number, AttachmentTimelineEvent[]>();
-  for (const event of attachmentEvents) {
+  const insertedAfter = new Map<number, NoticeTimelineEvent[]>();
+  for (const event of noticeEvents) {
     const position = positionOf(event);
     insertedAfter.set(position, [...(insertedAfter.get(position) ?? []), event]);
   }

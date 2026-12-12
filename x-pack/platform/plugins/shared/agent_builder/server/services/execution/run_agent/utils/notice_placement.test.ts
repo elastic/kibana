@@ -12,14 +12,11 @@ import {
   attachmentEventFixture,
   pauseState,
   promptResponseEvent,
+  skillLoadedEventFixture,
   T0,
 } from '../../../../test_utils/timeline';
-import type { RoundAttachmentPlacement } from './attachment_placement';
-import {
-  buildResumeAnchors,
-  pausedItems,
-  placeRoundAttachmentEvents,
-} from './attachment_placement';
+import type { RoundNoticePlacement } from './notice_placement';
+import { buildResumeAnchors, pausedItems, placeRoundNoticeEvents } from './notice_placement';
 
 const call = (id: string): ConversationRoundStep => ({
   type: ConversationRoundStepType.toolCall,
@@ -59,7 +56,7 @@ const terminated = (nodes: string[], askPromptIds: string[] = []): ExecutionTerm
     },
   }) as unknown as ExecutionTerminatedEvent;
 
-const placedIds = (placement: RoundAttachmentPlacement): string[] =>
+const placedIds = (placement: RoundNoticePlacement): string[] =>
   [
     ...[...placement.afterToolCall.values()].flat(),
     ...[...placement.afterQuestion.values()].flat(),
@@ -87,7 +84,7 @@ describe('buildResumeAnchors', () => {
   });
 });
 
-describe('placeRoundAttachmentEvents', () => {
+describe('placeRoundNoticeEvents', () => {
   const anchors = new Map([['r1::prompt_response::1', pausedItems(terminated(['c1'], ['q1']))]]);
 
   it('places tool changes after their call, resume input after the last paused item, the rest after the outcome', () => {
@@ -100,7 +97,7 @@ describe('placeRoundAttachmentEvents', () => {
     const hookEvent = attachmentEventFixture({ id: 'h' });
     const nested = attachmentEventFixture({ id: 'n', toolCallId: 'generated-id' });
 
-    const placement = placeRoundAttachmentEvents({
+    const placement = placeRoundNoticeEvents({
       steps: [call('c1'), question('q1'), call('c2')],
       events: [toolEvent, resumeInput, hookEvent, nested],
       resumeAnchors: anchors,
@@ -112,7 +109,7 @@ describe('placeRoundAttachmentEvents', () => {
   });
 
   it('skips the input events rendered inside the user message, and legacy events', () => {
-    const placement = placeRoundAttachmentEvents({
+    const placement = placeRoundNoticeEvents({
       steps: [call('c1')],
       events: [
         attachmentEventFixture({
@@ -130,7 +127,7 @@ describe('placeRoundAttachmentEvents', () => {
   });
 
   it("places each of a round's events once, and its message's input nowhere", () => {
-    const placement = placeRoundAttachmentEvents({
+    const placement = placeRoundNoticeEvents({
       steps: [call('c1'), question('q1'), call('c2')],
       events: [
         attachmentEventFixture({
@@ -153,7 +150,7 @@ describe('placeRoundAttachmentEvents', () => {
   });
 
   it('places a resume input after the outcome when none of its paused items is in the steps', () => {
-    const placement = placeRoundAttachmentEvents({
+    const placement = placeRoundNoticeEvents({
       steps: [call('other')],
       events: [
         attachmentEventFixture({
@@ -165,5 +162,37 @@ describe('placeRoundAttachmentEvents', () => {
       resumeAnchors: anchors,
     });
     expect(placement.afterOutcome.map((e) => e.id)).toEqual(['in']);
+  });
+});
+
+describe('placeRoundNoticeEvents with skill_loaded events', () => {
+  it('places a skill load after the tool call that loaded it, with the changes of that call', () => {
+    const changed = attachmentEventFixture({ id: 'changed', toolCallId: 'c1' });
+    const loaded = skillLoadedEventFixture({ id: 'loaded', toolCallId: 'c1' });
+    const other = skillLoadedEventFixture({ id: 'other', skillId: 'skill-2', toolCallId: 'c2' });
+
+    const placement = placeRoundNoticeEvents({
+      steps: [call('c1'), call('c2')],
+      events: [changed, loaded, other],
+      resumeAnchors: new Map(),
+      userMessageId: 'r1::user_message',
+    });
+
+    expect(placement.afterToolCall.get('c1')?.map((e) => e.id)).toEqual(['changed', 'loaded']);
+    expect(placement.afterToolCall.get('c2')?.map((e) => e.id)).toEqual(['other']);
+    expect(placement.afterOutcome).toEqual([]);
+  });
+
+  it('places a skill load after the outcome when its tool call is not among the steps', () => {
+    const nested = skillLoadedEventFixture({ id: 'nested', toolCallId: 'generated-id' });
+
+    const placement = placeRoundNoticeEvents({
+      steps: [call('c1')],
+      events: [nested],
+      resumeAnchors: new Map(),
+    });
+
+    expect(placedIds(placement)).toEqual(['nested']);
+    expect(placement.afterOutcome.map((e) => e.id)).toEqual(['nested']);
   });
 });

@@ -81,6 +81,7 @@ export {
   createErrorResult,
   createNonInteractiveDeclinedResult,
   createOtherResult,
+  createDynamicToolsResult,
   isToolResultId,
   isToolHandlerStandardReturn,
 } from './tools';
