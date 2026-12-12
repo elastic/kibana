@@ -239,12 +239,63 @@ function convertToFilterGroup(storedFilter: StoredFilter): AsCodeGroupFilter['gr
  * Preserves original query structure to prevent data loss
  */
 function convertToRawDSL(storedFilter: StoredFilter): AsCodeDSLFilter['dsl'] {
-  if (!storedFilter.query) {
+  if (
+    !storedFilter.query ||
+    (typeof storedFilter.query === 'object' && Object.keys(storedFilter.query).length === 0)
+  ) {
+    // An empty query matches every document, so returning it as DSL would
+    // silently drop the restriction (and overwrite the stored filter on save).
     throw new FilterConversionError('Cannot convert to DSL: filter has no query property');
   }
   return {
     query: storedFilter.query,
   };
+}
+
+/**
+ * Build the equivalent bool query for a combined filter whose children cannot
+ * all be expressed as conditions/groups (e.g. custom, scripted, or spatial
+ * clauses). The restriction is preserved losslessly as DSL, even though the
+ * filter is no longer editable as a group.
+ *
+ * @throws FilterConversionError if any enabled child has no query to preserve
+ */
+function buildCombinedQuery(storedFilter: StoredFilter): Record<string, unknown> {
+  if (!isCombinedFilter(storedFilter)) {
+    throw new FilterConversionError('Combined filter must have valid meta.params array structure');
+  }
+
+  const operator = storedFilter.meta.relation?.toString().toLowerCase() === 'or' ? 'or' : 'and';
+  const params = storedFilter.meta.params as StoredFilter[];
+
+  const clauses: Array<Record<string, unknown>> = [];
+  for (const param of params) {
+    const child = migrateFilter(param) as StoredFilter;
+    if (child.meta?.disabled) {
+      continue;
+    }
+    const query = isCombinedFilter(child) ? buildCombinedQuery(child) : child.query;
+    if (!query || (typeof query === 'object' && Object.keys(query).length === 0)) {
+      throw new FilterConversionError(
+        'Cannot convert combined filter to DSL: a child filter has no query to preserve'
+      );
+    }
+    clauses.push(
+      child.meta?.negate
+        ? { bool: { must_not: [query] } }
+        : (query as Record<string, unknown>)
+    );
+  }
+
+  if (clauses.length === 0) {
+    throw new FilterConversionError(
+      'Cannot convert combined filter to DSL: no enabled child filters'
+    );
+  }
+
+  return operator === 'or'
+    ? { bool: { should: clauses, minimum_should_match: 1 } }
+    : { bool: { must: clauses } };
 }
 
 /**
@@ -388,6 +439,18 @@ function convertCombinedFilter(
       group,
     };
   } catch (error) {
+    if (isCombinedFilter(filter)) {
+      // A combined filter keeps its logic in meta.params and has no top-level
+      // query, so falling back to the raw query would produce an empty DSL
+      // query that matches everything. Preserve the combined structure as an
+      // equivalent bool DSL query instead. If a child has no query to
+      // preserve, this throws and fromStoredFilter logs a warning.
+      return {
+        ...baseProperties,
+        type: ASCODE_FILTER_TYPE.DSL,
+        dsl: { query: buildCombinedQuery(filter) },
+      };
+    }
     // If conversion fails, fall back to DSL
     return convertCustomFilter(filter, baseProperties);
   }
