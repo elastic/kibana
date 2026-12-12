@@ -264,6 +264,7 @@ export const createScenario = (options: ScenarioOptions = {}): Scenario => {
       uiSettings: deps.uiSettings,
       savedObjects: deps.savedObjects,
       actions: deps.actions,
+      security: deps.security,
       securityPlugin: undefined,
       getPrincipalKey,
     });
