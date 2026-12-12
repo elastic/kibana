@@ -102,12 +102,10 @@ describe('useMobileCrashGroups', () => {
 
 describe('the Crashes tab query', () => {
   it("sends the Crashes tab's own query with the list and the detail", async () => {
-    jest
-      .mocked(useMobileKuery)
-      .mockImplementation((tab) => ({
-        kuery: tab === 'crashes' ? 'kind : "crash"' : undefined,
-        setKuery: jest.fn(),
-      }));
+    jest.mocked(useMobileKuery).mockImplementation((tab) => ({
+      kuery: tab === 'crashes' ? 'kind : "crash"' : undefined,
+      setKuery: jest.fn(),
+    }));
 
     const list = renderHook(() => useMobileCrashGroups('trailmap-android'));
     await waitFor(() => expect(list.result.current.isLoading).toBe(false));

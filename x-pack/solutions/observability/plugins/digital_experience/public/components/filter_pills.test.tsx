@@ -36,9 +36,9 @@ describe('filterPillText', () => {
 
 describe('filterSelectionTexts', () => {
   it("names a filter's included values, then its excluded ones", () => {
-    expect(filterSelectionTexts('Browser', [...exclude('Safari'), ...include('Chrome', 'Edge')])).toEqual(
-      ['Browser: Chrome, Edge', 'NOT Browser: Safari']
-    );
+    expect(
+      filterSelectionTexts('Browser', [...exclude('Safari'), ...include('Chrome', 'Edge')])
+    ).toEqual(['Browser: Chrome, Edge', 'NOT Browser: Safari']);
   });
 
   it('has no text without a value', () => {

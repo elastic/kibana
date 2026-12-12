@@ -115,12 +115,8 @@ describe('mobileSessionSummaryQuery', () => {
       'is_native_crash = is_crash AND NOT COALESCE(attributes.exception.type LIKE "*JavascriptException" OR attributes.elastic.exception.source == "javascript", false)'
     );
     expect(query).toContain('error_kind = TO_STRING(attributes.elastic.error.kind)');
-    expect(query).toContain(
-      'is_anr = data_stream.type == "logs" AND error_kind == "anr"'
-    );
-    expect(query).toContain(
-      'is_hang = data_stream.type == "logs" AND error_kind == "hang"'
-    );
+    expect(query).toContain('is_anr = data_stream.type == "logs" AND error_kind == "anr"');
+    expect(query).toContain('is_hang = data_stream.type == "logs" AND error_kind == "hang"');
     expect(query).toContain('anr_count = COUNT(*) WHERE is_anr');
     expect(query).toContain('hang_count = COUNT(*) WHERE is_hang');
     expect(query).toContain(
