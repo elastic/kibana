@@ -4779,8 +4779,8 @@ importers:
         specifier: 5.0.0
         version: 5.0.0
       jquery:
-        specifier: 3.7.1
-        version: 3.7.1
+        specifier: 4.1.0
+        version: 4.1.0
       jsdom:
         specifier: 20.0.1
         version: 20.0.1(supports-color@10.2.2)
@@ -6445,8 +6445,8 @@ importers:
         specifier: 29.5.3
         version: 29.5.3
       '@types/jquery':
-        specifier: 3.5.33
-        version: 3.5.33
+        specifier: 4.0.1
+        version: 4.0.1
       '@types/jsdom':
         specifier: 20.0.1
         version: 20.0.1
@@ -15223,8 +15223,8 @@ packages:
   '@types/jest@29.5.3':
     resolution: {integrity: sha512-1Nq7YrO/vJE/FYnqYyw0FS8LdrjExSgIiHyKg7xPpn+yi8Q4huZryKnkJatN1ZRH89Kw2v33/8ZMB7DuZeSLlA==}
 
-  '@types/jquery@3.5.33':
-    resolution: {integrity: sha512-SeyVJXlCZpEki5F0ghuYe+L+PprQta6nRZqhONt9F13dWBtR/ftoaIbdRQ7cis7womE+X2LKhsDdDtkkDhJS6g==}
+  '@types/jquery@4.0.1':
+    resolution: {integrity: sha512-9a59A/tycXgYuPABcp6/3spSShn0NT2UOM4EfHvMumjYi4lJWTsK5SZWjhx3yRm9IHGCeWXdV2YfNsrWrft/CA==}
 
   '@types/js-cookie@3.0.6':
     resolution: {integrity: sha512-wkw9yd1kEXOPnvEeEV1Go1MmxtBJL0RR79aOTAApecWFVu7w0NNXNqhcWgvw2YgZDYadliXkl14pa3WXw5jlCQ==}
@@ -20163,8 +20163,8 @@ packages:
   jpeg-js@0.4.4:
     resolution: {integrity: sha512-WZzeDOEtTOBK4Mdsar0IqEU5sMr3vSV2RqkAIzUEV2BHnUfKGyswWFPFwK5EeDo93K3FohSHbLAjj0s1Wzd+dg==}
 
-  jquery@3.7.1:
-    resolution: {integrity: sha512-m4avr8yL8kmFN8psrbFFFmB/If14iN5o9nw/NgnnM+kybDJpRsAynV2BsfpTYrTRysYUdADVD7CkUUizgkpLfg==}
+  jquery@4.1.0:
+    resolution: {integrity: sha512-tnN2N83S+xD3yhmdBP4nnJ1XOO0Fl586rG23FA5h/JAe8XN3W9a1zGwDMltBptn+UpcqEKicnO61+jQ0EiF2fw==}
 
   js-cookie@3.0.8:
     resolution: {integrity: sha512-yeJd4aNAdYZQjaon2bpD/Gb0B/omw7HQOsynXXcOiWVCacbBcPlgn8S/d1X6blFSaHao7ozqtW7NZW19xpCtIw==}
@@ -31224,7 +31224,7 @@ snapshots:
 
   '@types/flot@0.0.31':
     dependencies:
-      '@types/jquery': 3.5.33
+      '@types/jquery': 4.0.1
 
   '@types/geojson@7946.0.10': {}
 
@@ -31299,9 +31299,7 @@ snapshots:
       expect: 29.7.0
       pretty-format: 29.7.0
 
-  '@types/jquery@3.5.33':
-    dependencies:
-      '@types/sizzle': 2.3.10
+  '@types/jquery@4.0.1': {}
 
   '@types/js-cookie@3.0.6': {}
 
@@ -37191,7 +37189,7 @@ snapshots:
 
   jpeg-js@0.4.4: {}
 
-  jquery@3.7.1: {}
+  jquery@4.1.0: {}
 
   js-cookie@3.0.8: {}
 
