@@ -66,10 +66,10 @@ export function SettingsPanel() {
   );
 
   const timePrecisionOptions = [
-    { id: 'none', label: settingsPanelTexts.timePrecisionNone },
+    { id: 'm', label: settingsPanelTexts.timePrecisionMinutes },
     { id: 's', label: settingsPanelTexts.timePrecisionSeconds },
     { id: 'ms', label: settingsPanelTexts.timePrecisionMilliseconds },
-  ];
+  ] satisfies Array<{ id: TimePrecision; label: string }>;
 
   const timeZoneDisplayAbbr = useTimeZoneDisplay(timeZone ?? 'Browser', null, true);
   const timeZoneDescription = getTimeZoneDescription(timeZone, timeZoneDisplayAbbr);
