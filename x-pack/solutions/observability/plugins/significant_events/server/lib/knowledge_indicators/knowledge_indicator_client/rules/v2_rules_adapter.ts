@@ -32,6 +32,9 @@ const FIND_PAGE_SIZE = 500;
 const RULE_EXISTS_CONCURRENCY = 10;
 const CONFLICT_UPDATE_CONCURRENCY = 10;
 
+/** Quotes a KQL value, escaping the quotes and backslashes that would end it early. */
+const quoteKqlValue = (value: string): string => `"${value.replace(/["\\]/g, '\\$&')}"`;
+
 const isScheduleLimitError = (error: unknown): boolean =>
   isBoom(error) &&
   error.output.statusCode === 400 &&
@@ -194,6 +197,44 @@ export class RulesAdapterV2 implements IRulesManagementClient {
         .map(sourceIdFromOwnershipTag)
         .filter((sourceId): sourceId is string => sourceId !== undefined)
     );
+  }
+
+  async findSourceIdsWithRulesInState(
+    sourceIds: readonly string[],
+    enabled: boolean
+  ): Promise<string[]> {
+    const requested = new Set(sourceIds);
+    const found = new Set<string>();
+    // Two ownership tags per source, so each chunk filters on at most FIND_PAGE_SIZE tags.
+    const sourcesPerChunk = FIND_PAGE_SIZE / 2;
+    for (let start = 0; start < sourceIds.length; start += sourcesPerChunk) {
+      const tagFilter = sourceIds
+        .slice(start, start + sourcesPerChunk)
+        .flatMap((sourceId) => [toSourceTag(sourceId), toLegacyStreamTag(sourceId)])
+        .map((tag) => `metadata.tags: ${quoteKqlValue(tag)}`)
+        .join(' or ');
+      let page = 1;
+      let seen = 0;
+      while (true) {
+        const { items, total } = await this.rulesClient.findRules({
+          filter: `enabled: ${enabled} and (${tagFilter})`,
+          perPage: FIND_PAGE_SIZE,
+          page,
+        });
+        for (const { metadata } of items) {
+          for (const tag of metadata.tags ?? []) {
+            const sourceId = sourceIdFromOwnershipTag(tag);
+            if (sourceId !== undefined && requested.has(sourceId)) {
+              found.add(sourceId);
+            }
+          }
+        }
+        seen += items.length;
+        if (items.length === 0 || seen >= total) break;
+        page++;
+      }
+    }
+    return [...found];
   }
 
   async findRuleIdsByTagPrefix(prefix: RuleOwnershipTagPrefix): Promise<string[]> {
