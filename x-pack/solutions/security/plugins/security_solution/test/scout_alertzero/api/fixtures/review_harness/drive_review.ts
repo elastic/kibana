@@ -26,9 +26,10 @@ import { waitForInvestigation, waitForReviewExecution } from './executions';
 
 /**
  * A proposal the review stops at for the analyst's decision: `entry_proposal` (manual mode only,
- * before the review's first model call) and `tuning_proposal` (the proposed change to the rule).
+ * before the review's first model call), `tuning_proposal` (the proposed change to the rule) and
+ * `creation_proposal` (the drafted rule of a coverage review).
  */
-export type ReviewGate = 'entry_proposal' | 'tuning_proposal';
+export type ReviewGate = 'entry_proposal' | 'tuning_proposal' | 'creation_proposal';
 
 export type ReviewAction = 'approve' | 'dismiss';
 
