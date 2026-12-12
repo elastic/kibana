@@ -8,15 +8,23 @@
 /**
  * Which engine renders a generated visualization. Lens is the default for
  * standard charts; Vega is used for requests Lens cannot express; custom content
- * is an HTML/Liquid template for layouts neither chart grammar can express.
+ * is an HTML/Liquid template for layouts neither chart grammar can express;
+ * embeddable is any other panel copied from Kibana as its serialized state.
  */
-export type VisualizationRenderer = 'lens' | 'vega' | 'custom_content';
+export type VisualizationRenderer = 'lens' | 'vega' | 'custom_content' | 'embeddable';
+
+/** The page query and filters a copied panel was shown with. */
+export interface VisualizationContext {
+  query?: { expression: string | Record<string, unknown>; language: string };
+  filters?: Array<Record<string, unknown>>;
+}
 
 interface VisualizationAttachmentDataBase {
   /** The display query */
   query: string;
   /** Optional time range for the visualization (e.g., { from: 'now-24h', to: 'now' }) */
   time_range?: { from: string; to: string };
+  context?: VisualizationContext;
   /** Differs per conversation round, so adding the same chart in a later round stores a new version. */
   request_id?: string;
 }
@@ -33,6 +41,14 @@ export interface ChartVisualizationAttachmentData extends VisualizationAttachmen
   chart_type?: string;
   /** The ES|QL query backing the visualization. */
   esql?: string;
+}
+
+/** Any other Kibana panel, stored as its embeddable type and serialized state. Read-only. */
+export interface EmbeddableVisualizationAttachmentData extends VisualizationAttachmentDataBase {
+  renderer: 'embeddable';
+  visualization: { type: string; config: Record<string, unknown> };
+  title?: string;
+  esql?: undefined;
 }
 
 /**
@@ -54,24 +70,33 @@ interface CustomContentVisualizationAttachmentData extends VisualizationAttachme
 
 export type VisualizationAttachmentData =
   | ChartVisualizationAttachmentData
-  | CustomContentVisualizationAttachmentData;
+  | CustomContentVisualizationAttachmentData
+  | EmbeddableVisualizationAttachmentData;
 
 /**
  * The renderer an attachment renders with. Attachments predating the field have none and are
  * Lens. Use this rather than defaulting inline: an inline `renderer !== 'vega' ? 'lens'`
  * check silently routes any new renderer into the Lens branch.
  */
-export const getEffectiveRenderer = (data: VisualizationAttachmentData): VisualizationRenderer =>
-  data.renderer ?? 'lens';
+export const getEffectiveRenderer = <Data extends VisualizationAttachmentData>(
+  data: Data
+): NonNullable<Data['renderer']> | 'lens' => data.renderer ?? 'lens';
 
 /** Narrows an attachment payload to the custom content member. */
 export const isCustomContentVisualization = (
   data: VisualizationAttachmentData
 ): data is CustomContentVisualizationAttachmentData => data.renderer === 'custom_content';
 
+/** Narrows an attachment payload to the embeddable member. */
+export const isEmbeddableVisualization = (
+  data: VisualizationAttachmentData
+): data is EmbeddableVisualizationAttachmentData => data.renderer === 'embeddable';
+
 /** Whether the agent can regenerate the visualization: only ES|QL-backed charts and custom content. */
-export const isEditableVisualization = (data: VisualizationAttachmentData): boolean =>
-  isCustomContentVisualization(data) || Boolean(data.esql);
+export const isAgentEditableVisualization = (data: VisualizationAttachmentData): boolean => {
+  if (isEmbeddableVisualization(data)) return false;
+  return isCustomContentVisualization(data) || Boolean(data.esql);
+};
 
 /**
  * The queries of an attachment's `esql`, whichever shape it was saved in: a chart has one string,
