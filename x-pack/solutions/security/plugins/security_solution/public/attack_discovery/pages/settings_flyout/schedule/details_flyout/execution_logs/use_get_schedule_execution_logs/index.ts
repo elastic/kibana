@@ -42,9 +42,9 @@ interface UseGetScheduleExecutionLogs {
   status: 'error' | 'idle' | 'loading' | 'success';
 }
 
-const getParsedDate = (date: string): string => {
+const getParsedDate = (date: string, roundUp = false): string => {
   if (date.includes('now')) {
-    return datemath.parse(date)?.toISOString() ?? date;
+    return datemath.parse(date, { roundUp })?.toISOString() ?? date;
   }
 
   return date;
@@ -73,7 +73,7 @@ export const useGetScheduleExecutionLogs = ({
       `${INTERNAL_BASE_ALERTING_API_PATH}/rule/${encodeURIComponent(ruleId)}/_execution_log`,
       {
         query: {
-          date_end: getParsedDate(dateEnd),
+          date_end: getParsedDate(dateEnd, true),
           date_start: getParsedDate(dateStart),
           page: 1,
           per_page: perPage,

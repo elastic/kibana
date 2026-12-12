@@ -6,6 +6,7 @@
  */
 
 import type { HttpSetup } from '@kbn/core/public';
+import datemath from '@kbn/datemath';
 import '@kbn/react-query/mock';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
@@ -60,6 +61,31 @@ describe('useGetScheduleExecutionLogs', () => {
         '/internal/alerting/rule/rule-1/_execution_log',
         expect.objectContaining({ query: expect.objectContaining({ page: 1 }) })
       );
+    });
+  });
+
+  describe.each([
+    ['Today', 'now/d'],
+    ['This week', 'now/w'],
+  ])('%s quick range', (_label, bound) => {
+    it('rounds the end bound up to the end of the period so the range is not empty', async () => {
+      (mockHttp.get as jest.Mock).mockResolvedValueOnce({ data: [], total: 0 });
+
+      renderHook(
+        () => useGetScheduleExecutionLogs({ ...defaultProps, dateEnd: bound, dateStart: bound }),
+        { wrapper }
+      );
+
+      await waitFor(() => {
+        expect(mockHttp.get).toHaveBeenCalled();
+      });
+
+      const { date_end: dateEnd, date_start: dateStart } = (mockHttp.get as jest.Mock).mock
+        .calls[0][1].query;
+
+      expect(dateStart).toBe(datemath.parse(bound)?.toISOString());
+      expect(dateEnd).toBe(datemath.parse(bound, { roundUp: true })?.toISOString());
+      expect(new Date(dateEnd).getTime()).toBeGreaterThan(new Date(dateStart).getTime());
     });
   });
 
