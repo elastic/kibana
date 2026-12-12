@@ -318,11 +318,28 @@ export const ApiKeysTable: FunctionComponent<ApiKeysTableProps> = ({
                 expired: {
                   type: 'boolean',
                 },
+                creation: {
+                  type: 'date',
+                },
               },
             },
           }}
           filters={filters}
           onChange={onSearchChange}
+          hint={{
+            content: i18n.translate(
+              'xpack.security.management.apiKeys.table.creationSearchHint',
+              {
+                defaultMessage:
+                  'Filter by creation date with {field}, for example {dayExample}. Quote the date; a timestamp such as {timestampExample} is read as UTC and keeps the time of day.',
+                values: {
+                  field: 'creation',
+                  dayExample: "creation>'2024-01-01'",
+                  timestampExample: "creation>'2024-04-18T14:46:00'",
+                },
+              }
+            ),
+          }}
           toolsLeft={
             selectedItems.length ? (
               <EuiButton
