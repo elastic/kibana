@@ -537,6 +537,7 @@ test.describe(
       });
 
       await test.step('lists the view for someone who can only read it, without a way to change it', async () => {
+        await page.goto('about:blank');
         await browserAuth.loginAsViewer();
         await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
           ...testData.TIME_RANGE,
@@ -550,6 +551,7 @@ test.describe(
       });
 
       await test.step('deletes the view after asking', async () => {
+        await page.goto('about:blank');
         await browserAuth.loginAsAdmin();
         await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
           ...testData.TIME_RANGE,
