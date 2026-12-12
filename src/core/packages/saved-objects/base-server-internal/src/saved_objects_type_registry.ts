@@ -170,7 +170,9 @@ const validateAccessPolicyType = ({
     return;
   }
 
-  // An object with a policy belongs to one space, so access decisions never span spaces.
+  // An object with a policy belongs to one space, so access decisions never span spaces. This also
+  // keeps `updateObjectsSpaces` free of OLS checks: it refuses non-shareable types. A shareable type
+  // with a policy would need its own check there.
   if (namespaceType !== 'multiple-isolated') {
     throw new Error(
       `Type ${name}: Cannot specify 'accessPolicy' unless 'namespaceType' is 'multiple-isolated'.`

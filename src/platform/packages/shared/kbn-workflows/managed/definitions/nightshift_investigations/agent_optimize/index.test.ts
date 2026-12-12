@@ -127,6 +127,22 @@ describe('nightshift agent optimize workflow', () => {
               }),
             ],
           }),
+          expect.objectContaining({
+            name: 'alert_outcomes',
+            steps: [
+              expect.objectContaining({
+                name: 'track_alert_outcome',
+                type: 'kibana.request',
+                with: expect.objectContaining({
+                  method: 'POST',
+                  path: '/s/{{ workflow.spaceId }}/internal/nightshift/alert_outcomes/_track',
+                  body: {
+                    execution_id: '{{ execution.id }}',
+                  },
+                }),
+              }),
+            ],
+          }),
         ],
       }),
       expect.objectContaining({
@@ -152,7 +168,7 @@ describe('nightshift agent optimize workflow', () => {
         'on-failure': { continue: true },
       }),
     ]);
-    expect(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW.version).toBe(5);
+    expect(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW.version).toBe(6);
   });
 
   // A parallel branch has no per-branch timeout: it inherits `branch-timeout`. Reinforcement
@@ -292,15 +308,17 @@ describe('nightshift agent optimize workflow', () => {
     );
     expect(agent?.stepType).toBe('nightshift.decisionTreeReinforce');
 
-    // Every step in the workflow is a leaf atomic step, and the reinforcement phase sits
-    // after the two optimizers — the ordering that keeps it out of the 120s branch budget.
-    const atomicStepIds = nodes
-      .filter((node) => node.type === 'atomic')
+    // Every step in the workflow is a leaf step (`atomic` for custom steps, `kibana.request` for
+    // the alert-outcomes internal call), and the reinforcement phase sits after the parallel
+    // branches — the ordering that keeps it out of the 120s branch budget.
+    const leafStepIds = nodes
+      .filter((node) => node.type === 'atomic' || node.type === 'kibana.request')
       .map((node) => (node as { stepId: string }).stepId);
-    expect(atomicStepIds).toEqual([
+    expect(leafStepIds).toEqual([
       'obtain_sandbox',
       'optimize_wiki',
       'optimize_memory',
+      'track_alert_outcome',
       'prepare_turn',
       'resolve_model',
       'ensure_reinforcement_agent',

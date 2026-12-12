@@ -10,7 +10,6 @@ import type { ElasticsearchServiceStart } from '@kbn/core/server';
 import { actionsClientMock } from '@kbn/actions-plugin/server/mocks';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { createOnboardingClient, OnboardingUnavailableError } from './onboarding_client';
@@ -86,13 +85,6 @@ const setup = ({
         ? ({ agents } as unknown as AgentBuilderPluginStart)
         : undefined,
       agentAvailability,
-      ...(spaceId
-        ? {
-            spaces: {
-              spacesService: { getSpaceId: () => spaceId },
-            } as unknown as SpacesPluginStart,
-          }
-        : {}),
       actions: withActions ? actions : undefined,
       elasticsearch,
       assistantEnabled,
@@ -107,7 +99,7 @@ const setup = ({
     actionsClient,
     esClient,
     logger,
-    request: httpServerMock.createKibanaRequest(),
+    request: httpServerMock.createKibanaRequest(spaceId ? { spaceId } : {}),
   };
 };
 

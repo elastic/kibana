@@ -12,6 +12,7 @@ import { BehaviorSubject } from 'rxjs';
 import type { CoreStart } from '@kbn/core/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
+import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 
 import type { ControlsPluginStartDeps } from '../types';
@@ -19,6 +20,7 @@ import type { ControlsPluginStartDeps } from '../types';
 export let coreServices: CoreStart;
 export let dataService: DataPublicPluginStart;
 export let dataViewsService: DataViewsPublicPluginStart;
+export let fieldFormatsService: FieldFormatsStart;
 export let uiActionsService: UiActionsStart;
 
 const servicesReady$ = new BehaviorSubject(false);
@@ -27,6 +29,7 @@ export const setKibanaServices = (kibanaCore: CoreStart, deps: ControlsPluginSta
   coreServices = kibanaCore;
   dataService = deps.data;
   dataViewsService = deps.dataViews;
+  fieldFormatsService = deps.fieldFormats;
   uiActionsService = deps.uiActions;
 
   servicesReady$.next(true);

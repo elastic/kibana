@@ -69,6 +69,18 @@ describe('PageTriggerSchema', () => {
     ]);
   });
 
+  it('accepts a password field as a display hint', () => {
+    const result = PageTriggerSchema.safeParse({
+      type: 'page',
+      title: 'Page',
+      inputs: {
+        properties: { secret: { type: 'string', format: 'password' } },
+      },
+    });
+
+    expect(result.success).toBe(true);
+  });
+
   it('rejects legacy array inputs', () => {
     const result = PageTriggerSchema.safeParse({
       type: 'page',

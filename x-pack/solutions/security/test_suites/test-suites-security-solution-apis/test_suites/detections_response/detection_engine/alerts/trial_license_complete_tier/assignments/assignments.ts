@@ -90,6 +90,121 @@ export default ({ getService }: FtrProviderContext) => {
       });
     });
 
+    describe('validation checks for the query option', () => {
+      const query = { match_all: {} };
+
+      it('should give errors when both ids and query are provided', async () => {
+        const { body } = await supertest
+          .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+          .set('kbn-xsrf', 'true')
+          .send({
+            ...setAlertAssignees({
+              assigneesToAdd: ['user-1'],
+              assigneesToRemove: [],
+              query,
+            }),
+            ids: ['123'],
+          })
+          .expect(400);
+
+        expect(body).to.eql({
+          error: 'Bad Request',
+          message:
+            '[request body]: Either ids or query must be provided and not both in the same request.',
+          statusCode: 400,
+        });
+      });
+
+      it('should give errors when neither ids nor query is provided', async () => {
+        const { body } = await supertest
+          .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+          .set('kbn-xsrf', 'true')
+          .send({ assignees: { add: ['user-1'], remove: [] } })
+          .expect(400);
+
+        expect(body.message).to.eql(
+          '[request body]: Either ids or query must be provided and not both in the same request.'
+        );
+      });
+
+      it('should give errors when duplicate assignees exist in both add and remove', async () => {
+        const { body } = await supertest
+          .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+          .set('kbn-xsrf', 'true')
+          .send(
+            setAlertAssignees({
+              assigneesToAdd: ['test-1'],
+              assigneesToRemove: ['test-1'],
+              query,
+            })
+          )
+          .expect(400);
+
+        expect(body).to.eql({
+          message: ['Duplicate assignees ["test-1"] were found in the add and remove parameters.'],
+          status_code: 400,
+        });
+      });
+
+      it('should give a client error when the query is not valid Elasticsearch query DSL', async () => {
+        // The route accepts any object as `query`. A malformed query must fail as a 400 and must
+        // not update any alert.
+        const { body } = await supertest
+          .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+          .set('kbn-xsrf', 'true')
+          .send(
+            setAlertAssignees({
+              assigneesToAdd: ['user-1'],
+              assigneesToRemove: [],
+              query: { unknown_query_type: {} },
+            })
+          )
+          .expect(400);
+
+        expect(body.message).to.contain('failed to parse');
+      });
+
+      it('should accept a query that is larger than the old size limit', async () => {
+        // The route had a 64 KiB limit on the query. The status route never had one, so the limit
+        // only made this route stricter. `server.maxPayload` and Elasticsearch restrain the
+        // request now.
+        const manyTerms = Array.from({ length: 8000 }, (_, index) => `host-${index}`);
+
+        await supertest
+          .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+          .set('kbn-xsrf', 'true')
+          .send(
+            setAlertAssignees({
+              assigneesToAdd: ['user-1'],
+              assigneesToRemove: [],
+              query: { bool: { filter: [{ terms: { 'host.name': manyTerms } }] } },
+            })
+          )
+          .expect(200);
+      });
+
+      it('should give errors when a list holds more than the maximum number of assignees', async () => {
+        const tooManyAssignees = Array.from({ length: 101 }, (_, index) => `user-${index}`);
+
+        const { body } = await supertest
+          .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+          .set('kbn-xsrf', 'true')
+          .send(
+            setAlertAssignees({
+              assigneesToAdd: tooManyAssignees,
+              assigneesToRemove: [],
+              query,
+            })
+          )
+          .expect(400);
+
+        expect(body).to.eql({
+          message: 'A request can add or remove at most 100 assignees.',
+          status_code: 400,
+        });
+      });
+    });
+
     describe('tests with auditbeat data', () => {
       before(async () => {
         await esArchiver.load(path);
@@ -512,6 +627,122 @@ export default ({ getService }: FtrProviderContext) => {
               'user-2',
             ]);
           });
+        });
+      });
+
+      describe('updating assignees by query', () => {
+        const createAlertsForRule = async () => {
+          const rule = {
+            ...getRuleForAlertTesting(['auditbeat-*']),
+            query: 'process.executable: "/usr/bin/sudo"',
+          };
+          const { id } = await createRule(supertest, log, rule);
+          await waitForRuleSuccess({ supertest, log, id });
+          await waitForAlertsToBePresent(supertest, log, 10, [id]);
+          const alerts = await getAlertsByIds(supertest, log, [id]);
+          return { ruleId: id, alertIds: alerts.hits.hits.map((alert) => alert._id!) };
+        };
+
+        const getAssignees = async (alertIds: string[]) => {
+          const { body }: { body: estypes.SearchResponse<DetectionAlert> } = await supertest
+            .post(DETECTION_ENGINE_QUERY_SIGNALS_URL)
+            .set('kbn-xsrf', 'true')
+            .send(getQueryAlertIds(alertIds))
+            .expect(200);
+
+          return body.hits.hits.map((alert) => ({
+            id: alert._id,
+            assignees: alert._source?.['kibana.alert.workflow_assignee_ids'],
+          }));
+        };
+
+        it('should add assignees to every alert the query matches', async () => {
+          const { ruleId, alertIds } = await createAlertsForRule();
+
+          const { body } = await supertest
+            .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+            .set('kbn-xsrf', 'true')
+            .send(
+              setAlertAssignees({
+                assigneesToAdd: ['user-1', 'user-2'],
+                assigneesToRemove: [],
+                query: { bool: { filter: [{ term: { 'kibana.alert.rule.uuid': ruleId } }] } },
+              })
+            )
+            .expect(200);
+
+          expect(body.updated).to.eql(alertIds.length);
+          const alerts = await getAssignees(alertIds);
+          expect(alerts.length).to.eql(alertIds.length);
+          alerts.forEach(({ assignees }) => expect(assignees).to.eql(['user-1', 'user-2']));
+        });
+
+        it('should remove assignees from every alert the query matches', async () => {
+          const { ruleId, alertIds } = await createAlertsForRule();
+          const query = { bool: { filter: [{ term: { 'kibana.alert.rule.uuid': ruleId } }] } };
+
+          await supertest
+            .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+            .set('kbn-xsrf', 'true')
+            .send(
+              setAlertAssignees({
+                assigneesToAdd: ['user-1', 'user-2'],
+                assigneesToRemove: [],
+                ids: alertIds,
+              })
+            )
+            .expect(200);
+          await supertest
+            .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+            .set('kbn-xsrf', 'true')
+            .send(setAlertAssignees({ assigneesToAdd: [], assigneesToRemove: ['user-2'], query }))
+            .expect(200);
+
+          const alerts = await getAssignees(alertIds);
+          expect(alerts.length).to.eql(alertIds.length);
+          alerts.forEach(({ assignees }) => expect(assignees).to.eql(['user-1']));
+        });
+
+        it('should only update the alerts the query matches', async () => {
+          // Encoding WHY: a query-based update must not touch alerts outside the query.
+          const { alertIds } = await createAlertsForRule();
+          const [matchedId, ...otherIds] = alertIds;
+
+          await supertest
+            .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+            .set('kbn-xsrf', 'true')
+            .send(
+              setAlertAssignees({
+                assigneesToAdd: ['user-1'],
+                assigneesToRemove: [],
+                query: { ids: { values: [matchedId] } },
+              })
+            )
+            .expect(200);
+
+          const alerts = await getAssignees(alertIds);
+          expect(alerts.find(({ id }) => id === matchedId)?.assignees).to.eql(['user-1']);
+          alerts
+            .filter(({ id }) => otherIds.includes(id!))
+            .forEach(({ assignees }) => expect(assignees ?? []).to.eql([]));
+        });
+
+        it('should return 200 and update nothing when the query matches no alerts', async () => {
+          await createAlertsForRule();
+
+          const { body } = await supertest
+            .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+            .set('kbn-xsrf', 'true')
+            .send(
+              setAlertAssignees({
+                assigneesToAdd: ['user-1'],
+                assigneesToRemove: [],
+                query: { ids: { values: ['no-such-alert'] } },
+              })
+            )
+            .expect(200);
+
+          expect(body.updated).to.eql(0);
         });
       });
     });

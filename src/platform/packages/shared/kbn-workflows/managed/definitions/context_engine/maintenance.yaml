@@ -10,6 +10,11 @@ tags:
   - scheduled
 settings:
   timeout: '1h'
+  max-step-size: '10mb'
+  liquid:
+    parseLimit: 150000
+    renderLimit: 2000
+    memoryLimit: 30000000
   concurrency:
     key: __CONCURRENCY_KEY__
     strategy: queue
@@ -21,8 +26,12 @@ consts:
   connector_id: __CONNECTOR_ID__
   instructions: __INSTRUCTIONS__
   mode: __MODE__
+  conflict_resolution: __CONFLICT_RESOLUTION__
+  max_listed_changes: __MAX_LISTED_CHANGES__
 outputs:
   - name: mode
+    type: string
+  - name: conflict_resolution
     type: string
   - name: reviewed
     type: number
@@ -66,6 +75,34 @@ triggers:
           type: string
           maxLength: 64
           description: Review the items and memories changed since this ISO 8601 time, instead of since the last successful run.
+        conflict_resolution:
+          type: string
+          enum:
+            - review_all
+            - conservative
+            - balanced
+            - auto
+          description: Override the conflict resolution slider preset for this run, from review_all to auto.
+        conflict_policy:
+          type: string
+          enum:
+            - none
+            - changed_only
+            - both
+          description: Override which contradiction labels maintenance may settle automatically in this run.
+        min_confidence:
+          type: string
+          enum:
+            - low
+            - medium
+            - high
+          description: Override the minimum model confidence required to auto-settle a contradiction in this run.
+        on_tie:
+          type: string
+          enum:
+            - needs_review
+            - auto
+          description: Override how exact ties on recency and sightings are handled in this run.
 steps:
   - name: status
     type: context-engine.getDreamingStatus
@@ -106,7 +143,7 @@ steps:
   - name: cursor
     type: data.set
     with:
-      restart: '${{ steps.last_output.output.context.output != blank and steps.last_output.output.context.output.mode != consts.mode }}'
+      restart: '${{ steps.last_output.output.context.output != blank and (steps.last_output.output.context.output.mode != consts.mode or (steps.last_output.output.context.output.conflict_resolution != blank and steps.last_output.output.context.output.conflict_resolution != consts.conflict_resolution)) }}'
 
   - name: gather
     type: context-engine.gatherMaintenance
@@ -130,6 +167,7 @@ steps:
       written: '${{ steps.plan_fixes.output.written }}'
       changes: '${{ steps.plan_fixes.output.changes }}'
       needs_review: '${{ steps.gather.output.needs_review }}'
+      review_items: '${{ steps.gather.output.review_items }}'
       rejected: '${{ steps.plan_fixes.output.rejected }}'
 
   - name: review
@@ -138,6 +176,7 @@ steps:
     steps:
       - name: batches
         type: foreach
+        max-iterations: 100
         foreach: '${{ steps.gather.output.batches }}'
         steps:
           - name: maintain
@@ -156,18 +195,20 @@ steps:
 
                 Return only changes, each with a short reason. Change nothing you are not sure about. When nothing needs to change, return every list empty.
                 - merges: items of the same kind that state or name the same thing. Keep the most complete one as survivor and list the others in absorbed. Give a title and content for the survivor that keep everything the group states, with exact names, numbers, codes and dates. Never merge items that are only related.
-                - contradictions: two facts that cannot both be true now.
+                - contradictions: two facts that cannot both be true now. Never mark items as contradicting when both can be true at once, such as owning two items or visiting two places. Give confidence high when both the contradiction and its label are clear, medium when they contradict but the label or scope is somewhat ambiguous, and low when they likely contradict with limited context.
                   - label changed: each was true at a different time, such as a plan that moved from Basic to Pro. Give content for the newer one that states the latest value and the earlier ones with when they held, such as "28 mpg as of May 2023, down from 30 in February 2023".
-                  - label conflict: they cannot both be true and nothing shows a change over time. The one seen last is kept.
-                - rewrites: a fact with lost_source_ids lost some of the memories it came from. Rewrite its content from its remaining_memories only, dropping what only the lost ones stated. Give a new title too when the current one states something only the lost ones stated.
+                  - label conflict: they cannot both be true and nothing shows a change over time.
+                - rewrites: every fact with lost_source_ids, which lost some of the memories it came from. Rewrite its content from its remaining_memories only, dropping what only the lost ones stated; when they still state all of it, give its content unchanged, so the lost memories are let go. Give a new title too when the current one states something only the lost ones stated.
                 - summaries: an entity whose facts changed (reasons has about_facts_changed). Give content that sums up its FACTS ABOUT and its own content, with exact values. An entity with lost_source_ids lost some of the memories it came from: sum up its FACTS ABOUT and remaining_memories only, not its own content.
                 - relationships: remove a relationship that repeats another between the same two items, or is the inverse of another, such as "Alex reports_to Priya" next to "Priya manages Alex". Keep the one that reads most naturally.
 
                 Rules:
                 - Use only ids shown below. Every change involves at least one of the ITEMS.
                 - Name each item in one change at most.
+                - An item with lost_source_ids can only be rewritten or summarized: never merge it or name it in a contradiction.
                 - Only facts contradict each other. Two entities for the same thing are a merge.
-                - An item with person_edited true was edited by a person: never absorb it, and never rewrite or summarize it. You may merge others into it.
+                - An item with person_edited true was edited by a person: never absorb it in merges, and never rewrite or summarize it. You may merge others into it, and still list contradicting facts in contradictions even when one has person_edited true.
+                - access_patterns show how to query an item. Use them to tell items apart, but never put them in a title or content: maintenance keeps them.
 
                 INSTRUCTIONS:
 
@@ -248,6 +289,13 @@ steps:
                           enum:
                             - changed
                             - conflict
+                        confidence:
+                          type: string
+                          enum:
+                            - high
+                            - medium
+                            - low
+                          description: How sure you are that the two facts contradict each other and match this label.
                         content:
                           type: string
                           description: For changed, the newer fact's content with the value history.
@@ -256,6 +304,7 @@ steps:
                       required:
                         - ids
                         - label
+                        - confidence
                         - reason
                   rewrites:
                     type: array
@@ -314,6 +363,11 @@ steps:
               batch: '${{ foreach.item }}'
               changes: '${{ steps.maintain.output.content }}'
               plan_only: true
+              planned_ids: "${{ variables.changes | concat: variables.needs_review | map: 'id' }}"
+              conflict_resolution: '${{ inputs.conflict_resolution }}'
+              conflict_policy: '${{ inputs.conflict_policy }}'
+              min_confidence: '${{ inputs.min_confidence }}'
+              on_tie: '${{ inputs.on_tie }}'
 
           - name: tally
             type: data.set
@@ -322,6 +376,7 @@ steps:
               written: '${{ variables.written | plus: steps.plan_batch.output.written }}'
               changes: '${{ variables.changes | concat: steps.plan_batch.output.changes }}'
               needs_review: '${{ variables.needs_review | concat: steps.plan_batch.output.needs_review }}'
+              review_items: '${{ variables.review_items | concat: steps.plan_batch.output.review_items | slice: 0, consts.max_listed_changes }}'
               rejected: '${{ variables.rejected | concat: steps.plan_batch.output.rejected }}'
 
   - name: dry_run_result
@@ -343,6 +398,7 @@ steps:
         status: cancelled
         with:
           mode: dry_run
+          conflict_resolution: '{{ consts.conflict_resolution }}'
           reviewed: '${{ steps.record_dry_run.output.reviewed }}'
           written: '${{ steps.record_dry_run.output.written }}'
           merged: '${{ steps.record_dry_run.output.merged }}'
@@ -354,6 +410,7 @@ steps:
           rejected: '${{ steps.record_dry_run.output.rejected }}'
           reason: 'Dry run: nothing was changed.'
           changes: '${{ variables.changes | concat: variables.needs_review }}'
+          review_items: '${{ variables.review_items }}'
 
   - name: report_result
     type: if
@@ -373,6 +430,7 @@ steps:
         type: workflow.output
         with:
           mode: report
+          conflict_resolution: '{{ consts.conflict_resolution }}'
           reviewed: '${{ steps.record_report.output.reviewed }}'
           written: '${{ steps.record_report.output.written }}'
           merged: '${{ steps.record_report.output.merged }}'
@@ -384,6 +442,7 @@ steps:
           rejected: '${{ steps.record_report.output.rejected }}'
           reason: 'Report only: nothing was changed.'
           changes: '${{ variables.changes | concat: variables.needs_review }}'
+          review_items: '${{ variables.review_items }}'
           resume_from: '{{ steps.gather.output.resume_from }}'
           resume_after_id: '{{ steps.gather.output.resume_after_id }}'
           sweep_after_id: '{{ steps.gather.output.sweep_after_id }}'
@@ -400,6 +459,7 @@ steps:
       written: '${{ steps.apply_fixes.output.written }}'
       changes: '${{ steps.apply_fixes.output.changes }}'
       needs_review: '${{ steps.gather.output.needs_review }}'
+      review_items: '${{ steps.gather.output.review_items }}'
       rejected: '${{ steps.apply_fixes.output.rejected }}'
 
   - name: apply
@@ -408,6 +468,7 @@ steps:
     steps:
       - name: plans
         type: foreach
+        max-iterations: 100
         foreach: '${{ variables.plans }}'
         steps:
           - name: apply_batch
@@ -416,6 +477,10 @@ steps:
               ai_index_id: '{{ consts.ai_index_id }}'
               batch: '${{ foreach.item.batch }}'
               changes: '${{ foreach.item.changes }}'
+              conflict_resolution: '${{ inputs.conflict_resolution }}'
+              conflict_policy: '${{ inputs.conflict_policy }}'
+              min_confidence: '${{ inputs.min_confidence }}'
+              on_tie: '${{ inputs.on_tie }}'
 
           - name: tally_applied
             type: data.set
@@ -423,7 +488,8 @@ steps:
               written: '${{ variables.written | plus: steps.apply_batch.output.written }}'
               changes: '${{ variables.changes | concat: steps.apply_batch.output.changes }}'
               needs_review: '${{ variables.needs_review | concat: steps.apply_batch.output.needs_review }}'
-              rejected: '${{ variables.rejected | concat: steps.apply_batch.output.rejected }}'
+              review_items: '${{ variables.review_items | concat: steps.apply_batch.output.review_items | slice: 0, consts.max_listed_changes }}'
+              rejected: '${{ variables.rejected | concat: foreach.item.rejected | concat: steps.apply_batch.output.rejected }}'
 
   - name: record
     type: context-engine.recordMaintenanceRun
@@ -440,6 +506,7 @@ steps:
     type: workflow.output
     with:
       mode: apply
+      conflict_resolution: '{{ consts.conflict_resolution }}'
       reviewed: '${{ steps.record.output.reviewed }}'
       written: '${{ steps.record.output.written }}'
       merged: '${{ steps.record.output.merged }}'
@@ -450,6 +517,7 @@ steps:
       needs_review: '${{ steps.record.output.needs_review }}'
       rejected: '${{ steps.record.output.rejected }}'
       changes: '${{ variables.changes | concat: variables.needs_review }}'
+      review_items: '${{ variables.review_items }}'
       resume_from: '{{ steps.gather.output.resume_from }}'
       resume_after_id: '{{ steps.gather.output.resume_after_id }}'
       sweep_after_id: '{{ steps.gather.output.sweep_after_id }}'
