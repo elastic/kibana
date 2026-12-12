@@ -7,12 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { AxiosResponseHeaders, RawAxiosResponseHeaders } from 'axios';
 import { z, lazySchema } from '@kbn/zod/v4';
-
-const tolerant = <T extends z.ZodType>(schema: T) => schema.nullish().catch(undefined);
-
-const RawUserSchema = lazySchema(() => z.looseObject({ login: tolerant(z.string()) }));
+import type { ActionDefinition } from '../../connector_spec';
+import { RawUserSchema, tolerant, withoutUndefined } from './normalize';
+import type { GithubListResponse } from './pagination';
+import { paramOfLink } from './pagination';
+import { githubRestGet } from './rest';
+import type { GetIssueTimelineInput } from './types';
+import { GetIssueTimelineInputSchema } from './types';
 
 const RawGitIdentitySchema = lazySchema(() =>
   z.looseObject({ name: tolerant(z.string()), date: tolerant(z.string()) })
@@ -95,11 +97,6 @@ export interface TimelineEvent {
   source?: { repo: string; number: number; isPullRequest: boolean; url: string };
 }
 
-export interface TimelineResponse {
-  data: readonly object[];
-  headers: RawAxiosResponseHeaders | AxiosResponseHeaders;
-}
-
 export interface TimelinePage {
   events: TimelineEvent[];
   page: number;
@@ -109,31 +106,15 @@ export interface TimelinePage {
   hasMore: boolean;
 }
 
-const LINK_PATTERN = /<([^>]+)>;\s*rel="([^"]+)"/g;
-
-/**
- * Reads the page number of one relation of a `Link` header, e.g. `rel="last"`. Only the number
- * is used: the URL itself is never requested.
- */
+/** Reads the page number of one relation of a `Link` header, e.g. `rel="last"`. */
 const pageOfLink = (link: unknown, rel: string): number | undefined => {
-  if (typeof link !== 'string') {
+  const value = paramOfLink(link, rel, 'page');
+  if (value === undefined) {
     return undefined;
   }
-  for (const [, url, name] of link.matchAll(LINK_PATTERN)) {
-    if (name === rel) {
-      try {
-        const page = Number(new URL(url, 'https://api.github.com').searchParams.get('page'));
-        return Number.isInteger(page) && page >= 1 ? page : undefined;
-      } catch {
-        return undefined;
-      }
-    }
-  }
-  return undefined;
+  const page = Number(value);
+  return Number.isInteger(page) && page >= 1 ? page : undefined;
 };
-
-const withoutUndefined = <T extends object>(value: T): T =>
-  Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
 
 const toSource = (source: RawTimelineEvent['source']): TimelineEvent['source'] => {
   const issue = source?.issue;
@@ -216,7 +197,7 @@ export const normalizeTimelineEvent = (raw: object): TimelineEvent | undefined =
 };
 
 export const toTimelinePage = (
-  { data, headers }: TimelineResponse,
+  { data, headers }: GithubListResponse<object>,
   { page, eventTypes }: { page: number; eventTypes?: readonly string[] }
 ): TimelinePage => {
   const events = data.flatMap((raw) => {
@@ -230,3 +211,26 @@ export const toTimelinePage = (
   const lastPage = pageOfLink(headers.link, 'last') ?? (!hasMore && data.length > 0 ? page : null);
   return { events, page, nextPage, lastPage, hasMore };
 };
+
+const getIssueTimeline: ActionDefinition<GetIssueTimelineInput> = {
+  isTool: true,
+  scope: 'read',
+  description:
+    'Get the timeline of an issue or pull request with exact timestamps: label added or removed, comments, cross-references from other issues or repositories, close and reopen with the reason, review requests and reviews. Use it to answer "when" and "who" questions about the history of an issue. Pass excludeEventTypes such as ["subscribed","mentioned"] to drop the noise before paging, and eventTypes to keep only some types. Returns one page of up to 100 events, oldest first, so the most recent events are on the last page: the result has lastPage, which you can pass as page to jump straight to them. Use page to read more while hasMore is true. When eventTypes is set, an empty page does not mean you are done: keep paging while hasMore is true. The connected and disconnected events show when and who, not which pull request or issue was linked. The line-commented and commit-commented events group several comments: createdAt, actor, id and url are those of the first comment, and commentCount says how many there are.',
+  input: GetIssueTimelineInputSchema,
+  handler: async (ctx, input: GetIssueTimelineInput) => {
+    const { owner, repo, issueNumber, eventTypes, excludeEventTypes, page, perPage } = input;
+    const response = await githubRestGet<object[]>(
+      ctx,
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}/timeline`,
+      {
+        page,
+        per_page: perPage,
+        exclude: excludeEventTypes?.length ? excludeEventTypes.join(',') : undefined,
+      }
+    );
+    return toTimelinePage(response, { page, eventTypes });
+  },
+};
+
+export const timelineActions = { getIssueTimeline };

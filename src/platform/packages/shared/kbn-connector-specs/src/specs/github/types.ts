@@ -401,6 +401,102 @@ export const GetIssueTimelineInputSchema = lazySchema(() =>
 );
 export type GetIssueTimelineInput = z.infer<typeof GetIssueTimelineInputSchema>;
 
+const projectOwnerFields = () => ({
+  owner: z
+    .string()
+    .min(1)
+    .max(200)
+    .describe('Login of the organization or user that owns the project, for example "elastic"'),
+  ownerType: z
+    .enum(['org', 'user'])
+    .optional()
+    .default('org')
+    .describe('Whether owner is an organization ("org", the default) or a user ("user")'),
+});
+
+const projectNumberField = () =>
+  z
+    .number()
+    .int()
+    .positive()
+    .describe(
+      'Project number, as in the project URL https://github.com/orgs/<owner>/projects/<number> or https://github.com/users/<owner>/projects/<number>'
+    );
+
+const cursorPagingFields = () => ({
+  perPage: z
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .optional()
+    .default(30)
+    .describe('Results per page (1 to 100, default 30)'),
+  after: z
+    .string()
+    .min(1)
+    .max(1000)
+    .optional()
+    .describe(
+      'Cursor of the page to read: nextCursor from the previous call. Omit for the first page.'
+    ),
+});
+
+export const ListProjectsInputSchema = lazySchema(() =>
+  z.object({
+    ...projectOwnerFields(),
+    query: z
+      .string()
+      .max(256)
+      .optional()
+      .describe(
+        'Filter the projects: words matched against the project, "is:open" or "is:closed", for example "roadmap is:open"'
+      ),
+    ...cursorPagingFields(),
+  })
+);
+export type ListProjectsInput = z.infer<typeof ListProjectsInputSchema>;
+
+export const GetProjectInputSchema = lazySchema(() =>
+  z.object({
+    ...projectOwnerFields(),
+    projectNumber: projectNumberField(),
+  })
+);
+export type GetProjectInput = z.infer<typeof GetProjectInputSchema>;
+
+export const ListProjectItemsInputSchema = lazySchema(() =>
+  z.object({
+    ...projectOwnerFields(),
+    projectNumber: projectNumberField(),
+    query: z
+      .string()
+      .max(1024)
+      .optional()
+      .describe(
+        'Filter the items with the project filter syntax, for example "status:Done", "is:issue is:open" or "assignee:octocat"'
+      ),
+    fieldIds: z
+      .array(z.number().int().positive())
+      .max(50)
+      .optional()
+      .describe(
+        'IDs of the fields whose values to return for each item (at most 50), from listProjectFields. Without it GitHub returns only the Title field.'
+      ),
+    ...cursorPagingFields(),
+  })
+);
+export type ListProjectItemsInput = z.infer<typeof ListProjectItemsInputSchema>;
+
+export const ListProjectFieldsInputSchema = lazySchema(() =>
+  z.object({
+    ...projectOwnerFields(),
+    projectNumber: projectNumberField(),
+    ...cursorPagingFields(),
+  })
+);
+export type ListProjectFieldsInput = z.infer<typeof ListProjectFieldsInputSchema>;
+
 export const CallToolInputSchema = lazySchema(() =>
   z.object({
     name: z.string().min(1).max(200).describe('Name of the MCP tool to call'),
