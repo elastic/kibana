@@ -44,9 +44,11 @@ function getFleetServerHostsEnrollArgs({
   const agentCertArg = fleetServerHostConfig?.ssl?.agent_certificate
     ? ` --elastic-agent-cert=${fleetServerHostConfig.ssl.agent_certificate} --elastic-agent-cert-key=PATH_TO_ELASTIC_AGENT_CERT_KEY`
     : '';
-  return `--url=${
-    fleetServerHost || `FLEET_SERVER_HOST`
-  } --enrollment-token=${apiKey}${proxyArgs}${showInstallServersArgs}${agentCAArg}${agentCertArg}`;
+  // IPv6 hosts contain `[`, which zsh treats as a glob pattern, so the URL must be quoted.
+  // The MSI args are already wrapped in double quotes, so they must not be quoted again.
+  const host = fleetServerHost || `FLEET_SERVER_HOST`;
+  const fleetUrl = host.includes('[') && platform !== 'windows_msi' ? `"${host}"` : host;
+  return `--url=${fleetUrl} --enrollment-token=${apiKey}${proxyArgs}${showInstallServersArgs}${agentCAArg}${agentCertArg}`;
 }
 
 export const getDownloadBaseUrl = (downloadSource?: DownloadSource) => {
