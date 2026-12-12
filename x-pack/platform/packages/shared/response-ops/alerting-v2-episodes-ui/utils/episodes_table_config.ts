@@ -45,14 +45,14 @@ export const EPISODES_TABLE_TIME_COLUMN_ID = '@timestamp';
 /** Columns users can show, hide, and reorder, in default display order. */
 export const EPISODES_TABLE_COLUMN_IDS = [
   'episode.status',
-  'alerting_source',
   'severity',
   'rule.id',
   'reason',
   'duration',
+  'alerting_source',
+  'assignees',
   'tags',
   'rule_tags',
-  'assignees',
   'suppressed',
 ] as const;
 
@@ -95,11 +95,13 @@ export const resolveSortForVisibleColumns = (
 export const DEFAULT_EPISODES_TABLE_COLUMN_SETTINGS: EpisodesTableColumnSettings = {
   duration: { width: 110 },
   assignees: { width: 120 },
-  'episode.status': { width: 110 },
+  'episode.status': { width: 170 },
   alerting_source: { width: 140 },
-  severity: { width: 100 },
+  severity: { width: 90 },
   suppressed: { width: 250 },
   reason: { width: 260 },
+  'rule.id': { width: 260 },
+  '@timestamp': { width: 180 },
 };
 
 export const DEFAULT_EPISODES_TABLE_CONFIG: EpisodesTableConfig = {
