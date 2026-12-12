@@ -8,4 +8,7 @@
 const { defineConfig, mergeConfig } = require('vitest/config');
 const preset = require('@kbn/vitest/jsdom_preset');
 
-module.exports = mergeConfig(preset, defineConfig({ test: { root: __dirname, testTimeout: 10000 } }));
+module.exports = mergeConfig(
+  preset,
+  defineConfig({ test: { root: __dirname, testTimeout: 10000 } })
+);
