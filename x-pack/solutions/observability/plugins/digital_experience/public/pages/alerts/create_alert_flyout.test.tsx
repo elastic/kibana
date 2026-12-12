@@ -394,6 +394,23 @@ describe('CreateAlertFlyout', () => {
     expect(screen.getByTestId('digitalExperienceAlertKueryIgnored')).toBeInTheDocument();
   });
 
+  it.each([
+    ['warns about', 'release : "1.0.0"', true],
+    ['says nothing of the URL query without', undefined, false],
+  ])("%s a mobile view's own KQL query", async (_, kuery, warns) => {
+    jest
+      .mocked(useOverviewKuery)
+      .mockReturnValue({ kuery: 'os.name : "Android"', setKuery: jest.fn() });
+    await renderFlyout({
+      serviceName: 'shop-mobile',
+      isMobile: true,
+      templateId: 'mobile_crash_free_sessions',
+      kuery,
+    });
+
+    expect(screen.queryByTestId('digitalExperienceAlertKueryIgnored') !== null).toBe(warns);
+  });
+
   it('warns when the view has filters alert rules cannot apply', async () => {
     await renderFlyout({
       serviceName: 'otel-shop',
@@ -406,6 +423,26 @@ describe('CreateAlertFlyout', () => {
     expect(screen.getByTestId('digitalExperienceAlertFiltersIgnored')).toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceAlertKueryIgnored')).not.toBeInTheDocument();
   });
+
+  it.each([
+    ['says it is mobile', { isMobile: true }],
+    ['has only a mobile template', {}],
+  ])(
+    'says a mobile rule applies a single OS and release only, when the view has more filters and %s',
+    async (_, prefill) => {
+      await renderFlyout({
+        serviceName: 'shop-mobile',
+        ...prefill,
+        templateId: 'mobile_crash_free_sessions',
+        osName: 'iOS',
+        hasUnsupportedFilters: true,
+      });
+
+      expect(screen.getByTestId('digitalExperienceAlertFiltersIgnored')).toHaveTextContent(
+        'Alert rules can only apply a single OS and release of this view'
+      );
+    }
+  );
 
   it('scopes mobile alerts to the selected release', async () => {
     await renderFlyout({

@@ -7,7 +7,6 @@
 
 import type { ReactNode } from 'react';
 import React from 'react';
-import { EuiFlexItem } from '@elastic/eui';
 import type { FilterValue } from '../../../../../common/filter_values';
 import type {
   OverviewFilterName,
@@ -15,24 +14,22 @@ import type {
   OverviewFilters,
 } from '../../../../../common/overview_filters';
 import { ApplicationTabToolbar } from '../../../../components/application_tab_toolbar';
-import { useFittingCount } from '../../../../hooks/use_fitting_count';
+import { ClearFiltersButton } from '../../../../components/clear_filters_button';
+import { APPLICATION_OVERVIEW_EBT_ELEMENTS } from '../../../../ebt_constants';
 import type { Formatters } from '../../../../hooks/use_formatters';
-import { limitFilters, OverviewFilterButtons, visibleFilters } from './overview_filters';
+import { countSelectedValues, OverviewFilterButtons } from './overview_filters';
 import { OverviewSearchBar } from './overview_search_bar';
 
 /**
- * The row of the Overview's query, environment, filters and date picker. It keeps to one row: when
- * it is too narrow, the filters give way, those without a selection first and the least important
- * first. What they select stays in the pills below, and every filter in "All filters".
- *
- * The fitting renders the row once per filter it takes away, so it lives here and not in the
- * Overview, whose charts would render with it.
+ * The Overview's toolbar: the query and the date picker on the first row, and the environment, the
+ * pinned filters, "All filters", the saved views and Clear filters on the row below.
  */
 export function OverviewToolbar({
   environments,
   filterOptions,
   filters,
   setFilter,
+  onClearFilters,
   onOpenAllFilters,
   isLoading,
   onRefresh,
@@ -44,48 +41,36 @@ export function OverviewToolbar({
   filterOptions: OverviewFilterOptions | undefined;
   filters: OverviewFilters;
   setFilter: (name: OverviewFilterName, values: FilterValue[]) => void;
+  onClearFilters: () => void;
   onOpenAllFilters: () => void;
   isLoading: boolean;
   onRefresh: () => void;
   formatters: Pick<Formatters, 'formatNumber'>;
   actions?: ReactNode;
 }) {
-  const pinnedFilters = visibleFilters(filterOptions, filters);
-  const {
-    count: fittingCount,
-    isWrapped,
-    containerRef,
-  } = useFittingCount({
-    total: pinnedFilters.length,
-    resetKey: `${pinnedFilters.join()}|${pinnedFilters
-      .filter((name) => (filters[name] ?? []).length > 0)
-      .join()}`,
-  });
-  const shownFilters = limitFilters(pinnedFilters, filters, fittingCount);
-
   return (
     <ApplicationTabToolbar
-      containerRef={containerRef}
-      isFiltersOnOwnRow={isWrapped}
       environments={environments}
       isLoading={isLoading}
       onRefresh={onRefresh}
       actions={actions}
-      leading={
-        // The bar is never narrower than 300px, which the row has to leave room for.
-        <EuiFlexItem grow css={{ minInlineSize: 300 }}>
-          <OverviewSearchBar onRefresh={onRefresh} />
-        </EuiFlexItem>
-      }
+      searchBar={<OverviewSearchBar onRefresh={onRefresh} />}
       filters={
         <OverviewFilterButtons
-          names={shownFilters}
           options={filterOptions}
           filters={filters}
           setFilter={setFilter}
           onOpenAllFilters={onOpenAllFilters}
           isLoading={isLoading}
           formatters={formatters}
+        />
+      }
+      clearFilters={
+        <ClearFiltersButton
+          onClear={onClearFilters}
+          isDisabled={countSelectedValues(filters) === 0}
+          ebtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.CLEAR_FILTERS}
+          data-test-subj="digitalExperienceOverviewClearFilters"
         />
       }
     />

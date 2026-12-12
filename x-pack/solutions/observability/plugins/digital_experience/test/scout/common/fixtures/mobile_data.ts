@@ -79,6 +79,10 @@ interface MobileDocument {
   sdkName?: string;
   sdkLanguage: string;
   osName?: string;
+  /** The resource `os.version`; none unless set. */
+  osVersion?: string;
+  /** The event's `network.connection.type`; none unless set. */
+  networkType?: string;
   version: string;
   /** Android `versionCode` and iOS `CFBundleVersion`, apart from the release as the SDKs send it. */
   buildId?: string;
@@ -237,15 +241,19 @@ const FREEZES: Array<{
 export const FREEZE_DEVICE_MODEL = 'SM-A145F';
 
 const MOBILE_DOCUMENTS: MobileDocument[] = [
-  // React Native, Android: `versionName` as the release, `versionCode` as the build.
-  ...['rn-a-1', 'rn-a-2'].map((sessionId, index) => ({
+  // React Native, Android: `versionName` as the release, `versionCode` as the build. Two Android
+  // versions, one session on Wi-Fi and one on a cellular connection.
+  ...[
+    { sessionId: 'rn-a-1', osVersion: '14', networkType: 'wifi' },
+    { sessionId: 'rn-a-2', osVersion: '15.0.1', networkType: 'cell' },
+  ].map((doc, index) => ({
     ...EDOT_MOBILE,
     serviceName: MOBILE_APPS.reactNative,
     sdkLanguage: 'java',
     osName: 'Android',
     buildId: '10',
     installationId: 'installation-rn-android',
-    sessionId,
+    ...doc,
     exception: index === 0,
   })),
   // A span of a session that has a log event too: still one session.
@@ -254,6 +262,8 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     serviceName: MOBILE_APPS.reactNative,
     sdkLanguage: 'java',
     osName: 'Android',
+    osVersion: '15.0.1',
+    networkType: 'cell',
     buildId: '10',
     installationId: 'installation-rn-android',
     sessionId: 'rn-a-2',
@@ -266,6 +276,8 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     serviceName: MOBILE_APPS.reactNative,
     sdkLanguage: 'swift',
     osName: 'iOS',
+    osVersion: '18.1',
+    networkType: 'wifi',
     buildId: '5',
     installationId: 'installation-rn-iphone',
     sessionId: 'RN-I-1',
@@ -275,6 +287,8 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     serviceName: MOBILE_APPS.reactNative,
     sdkLanguage: 'swift',
     osName: 'iPadOS',
+    osVersion: '17.5',
+    networkType: 'wifi',
     buildId: '5',
     installationId: 'installation-rn-ipad',
     sessionId: 'RN-I-2',
@@ -526,6 +540,7 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
         'telemetry.sdk.name': doc.sdkName ?? 'opentelemetry',
         'telemetry.sdk.language': doc.sdkLanguage,
         ...(doc.osName ? { 'os.name': doc.osName } : {}),
+        ...(doc.osVersion ? { 'os.version': doc.osVersion } : {}),
         ...(doc.installationId ? { 'app.installation.id': doc.installationId } : {}),
         ...(doc.environment ? { 'deployment.environment.name': doc.environment } : {}),
         ...(doc.deviceModel ? { 'device.model.identifier': doc.deviceModel } : {}),
@@ -533,6 +548,7 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
     },
     attributes: {
       'session.id': doc.sessionId,
+      ...(doc.networkType ? { 'network.connection.type': doc.networkType } : {}),
       ...(doc.exception ? { 'exception.type': 'java.lang.IllegalStateException' } : {}),
       ...(doc.freeze
         ? {
@@ -611,6 +627,17 @@ export const SUMMARIES_FINGERPRINTS_APP = 'dx-mobile-summaries-fingerprints-app'
 export const summariesFingerprintSession = (name: string): string =>
   `dx-summaries-case-${name.toLowerCase()}`;
 
+/**
+ * An app of `indexMobileSummariesFixture` whose sessions tell each filter's conditions apart: two
+ * iOS majors, a cellular session on Android 14 and one on Android 15, whose last network is a
+ * span's, and a Wi-Fi one on Android 15. The Android 14 session crashes twice in one group, and the
+ * cellular Android 15 one once in another.
+ */
+export const SUMMARIES_FILTERS_APP = 'dx-mobile-summaries-filters-app';
+export const SUMMARIES_FILTERS_RELEASE = '3.1.0';
+/** The device of the crashing sessions of `SUMMARIES_FILTERS_APP`, a name apart from its id. */
+export const SUMMARIES_FILTERS_DEVICE = { identifier: 'husky', name: 'Pixel 8 Pro' } as const;
+
 /** Where the summaries of `indexMobileSummariesFixture` are, kept in the URL as the app keeps it. */
 export const SUMMARIES_TIME_RANGE = { rangeFrom: 'now-24h', rangeTo: 'now' };
 
@@ -619,6 +646,12 @@ export const SUMMARIES_TIME_RANGE = { rangeFrom: 'now-24h', rangeTo: 'now' };
  * Android user has two), three crashed sessions on two users, three cold starts averaging 2 s and
  * one warm start of 400 ms.
  */
+/** The device model of the Android sessions of `SUMMARIES_APP`. */
+export const SUMMARIES_ANDROID_DEVICE_MODEL = 'Pixel 8';
+
+/** The country of the session of `SUMMARIES_APP`'s first Android crash, the only one with one. */
+export const SUMMARIES_COUNTRY = 'ES';
+
 export const SUMMARIES_EXPECTED = {
   sessions: 5,
   users: 4,
@@ -638,6 +671,27 @@ export const SUMMARIES_EXPECTED = {
   ],
   platforms: ['android', 'ios'],
   environments: [SUMMARIES_ENVIRONMENT],
+  /** The filter options of the sessions, the most first; one Android session has a country. */
+  filterOptions: {
+    release: [
+      { key: '2.0.0', count: 3 },
+      { key: '1.0.0', count: 2 },
+    ],
+    os: [
+      { key: 'Android', count: 3 },
+      { key: 'iOS', count: 2 },
+    ],
+    osVersion: [
+      { key: 'Android 15', count: 3 },
+      { key: 'iOS 18', count: 2 },
+    ],
+    device: [{ key: SUMMARIES_ANDROID_DEVICE_MODEL, count: 3 }],
+    network: [
+      { key: 'wifi', count: 2 },
+      { key: 'cell', count: 1 },
+    ],
+    country: [{ key: SUMMARIES_COUNTRY, count: 1 }],
+  },
   /** Two Android users, one with an ANR; two iOS users and sessions, one hang of 3 s at 250 ms. */
   freezeRates: {
     androidUsers: 2,
@@ -654,10 +708,12 @@ export const SUMMARIES_EXPECTED = {
   },
 };
 
-/** The device model of the Android sessions of `SUMMARIES_APP`. */
-export const SUMMARIES_ANDROID_DEVICE_MODEL = 'Pixel 8';
-
 const SUMMARIES_IOS_OS_VERSION = '18.1';
+/**
+ * The OS version in the iOS crash report of `SUMMARIES_APP`, a major apart from its session's: the
+ * crash groups filter by the OS that crashed, the sessions by their resource's.
+ */
+export const SUMMARIES_IOS_CRASH_OS_VERSION = '17.6';
 
 const SECOND_MS = 1000;
 const MINUTE_MS = 60 * SECOND_MS;
@@ -672,7 +728,8 @@ const summariesResource = (
   platform: 'ios' | 'android',
   release: string,
   installation: string,
-  service: string = SUMMARIES_APP
+  service: string = SUMMARIES_APP,
+  overrides: Record<string, string> = {}
 ) => ({
   attributes: {
     'service.name': service,
@@ -686,15 +743,56 @@ const summariesResource = (
     ...(platform === 'android'
       ? { 'device.model.identifier': SUMMARIES_ANDROID_DEVICE_MODEL }
       : {}),
+    ...overrides,
   },
 });
 
+const filtersResource = (
+  platform: 'ios' | 'android',
+  installation: string,
+  overrides: Record<string, string> = {}
+) =>
+  summariesResource(
+    platform,
+    SUMMARIES_FILTERS_RELEASE,
+    `dx-summaries-filters-install-${installation}`,
+    SUMMARIES_FILTERS_APP,
+    overrides
+  );
+
+const SUMMARIES_FILTERS_DEVICE_FIELDS = {
+  'device.model.identifier': ` ${SUMMARIES_FILTERS_DEVICE.identifier} `,
+  'device.model.name': SUMMARIES_FILTERS_DEVICE.name,
+};
+
+const SUMMARIES_FILTERS_RESOURCES = {
+  ios17: filtersResource('ios', 'ios-17', { 'os.version': '17.5' }),
+  ios18: filtersResource('ios', 'ios-18', { 'os.version': '18.2' }),
+  android14: filtersResource('android', 'android-14', {
+    'os.version': '14',
+    ...SUMMARIES_FILTERS_DEVICE_FIELDS,
+  }),
+  android15: filtersResource('android', 'android-15', SUMMARIES_FILTERS_DEVICE_FIELDS),
+  android15Wifi: filtersResource('android', 'android-15-wifi'),
+};
+
+const SUMMARIES_FILTERS_SESSIONS = {
+  ios17: 'dx-summaries-filters-ios-17',
+  ios18: 'dx-summaries-filters-ios-18',
+  android14: 'dx-summaries-filters-android-14',
+  android15: 'dx-summaries-filters-android-15',
+  android15Wifi: 'dx-summaries-filters-android-15-wifi',
+};
+
 const SUMMARIES_IOS_RELEASE = '1.0.0';
 
-/** The iOS crash report, with the release and OS version of the session that crashed. */
+/** The iOS crash report, with the release of the session that crashed and an OS of its own. */
 const SUMMARIES_IOS_REPORT = CRASH_FINGERPRINT_CASES.iosLaunchA.stacktrace
   .replace(/^Version:.*$/m, `Version:         ${SUMMARIES_IOS_RELEASE} (100)`)
-  .replace(/^OS Version:.*$/m, `OS Version:      iPhone OS ${SUMMARIES_IOS_OS_VERSION} (22B83)`);
+  .replace(
+    /^OS Version:.*$/m,
+    `OS Version:      iPhone OS ${SUMMARIES_IOS_CRASH_OS_VERSION} (21G80)`
+  );
 
 const ANDROID_CRASH_A = {
   'exception.type': 'java.lang.IllegalStateException',
@@ -714,14 +812,18 @@ const SUMMARIES_NPE_REQUEST_OFFSET_MS = 15 * SECOND_MS;
 /** When the busy app's sessions and the fingerprint cases start, before the iOS report is sent. */
 const SUMMARIES_BUSY_OFFSET_MS = MINUTE_MS;
 const SUMMARIES_FINGERPRINTS_OFFSET_MS = 3 * MINUTE_MS;
+const SUMMARIES_FILTERS_OFFSET_MS = 5 * MINUTE_MS;
 
 /**
  * The raw log records, `startMs` on. Of `SUMMARIES_APP`: an iOS session of 3 events with a native
  * crash whose report is sent later in uppercase, an iOS session with a hang and a cold and a warm
  * start, an Android session with a crash, an ANR and a cold start, another session of the same
  * Android user with a crash of a second group and a cold start, and a crash-free Android session.
+ * The iOS crash and first Android crash sessions are on Wi-Fi, the second Android crash's on cell,
+ * and the first Android crash's in `SUMMARIES_COUNTRY`.
  * Of `SUMMARIES_BUSY_APP`: sessions in one minute with an exception in every tenth, and two cold
  * and two warm starts. Of `SUMMARIES_FINGERPRINTS_APP`: a crash or freeze per fingerprint case.
+ * Of `SUMMARIES_FILTERS_APP`: a tap per session, on its network, and the crashes.
  */
 const summariesEvents = (startMs: number) => {
   const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
@@ -751,7 +853,9 @@ const summariesEvents = (startMs: number) => {
   };
 
   return [
-    log(iosCrash, SUMMARIES_IOS_CRASH_SESSION, 0, 'app.widget.click'),
+    log(iosCrash, SUMMARIES_IOS_CRASH_SESSION, 0, 'app.widget.click', {
+      'network.connection.type': 'wifi',
+    }),
     log(iosCrash, SUMMARIES_IOS_CRASH_SESSION, 5 * SECOND_MS, 'app.widget.click'),
     log(
       iosCrash,
@@ -780,7 +884,10 @@ const summariesEvents = (startMs: number) => {
       'exception.type': 'Hang',
       'exception.stacktrace': 'Hang\n0 App 0x1 Feed.load + 12',
     }),
-    log(android1, sessions.android1, 0, 'app.widget.click'),
+    log(android1, sessions.android1, 0, 'app.widget.click', {
+      'network.connection.type': 'wifi',
+      'client.geo.country_iso_code': SUMMARIES_COUNTRY,
+    }),
     log(android1, sessions.android1, SECOND_MS, 'elastic.app.start', {
       'start.type': 'cold',
       'elastic.app.start.duration': 1000,
@@ -793,7 +900,7 @@ const summariesEvents = (startMs: number) => {
       'elastic.error.fatal': true,
       'exception.type': 'ApplicationNotResponding',
     }),
-    log(android1, sessions.android2, 0, 'app.widget.click'),
+    log(android1, sessions.android2, 0, 'app.widget.click', { 'network.connection.type': 'cell' }),
     log(android1, sessions.android2, SECOND_MS, 'elastic.app.start', {
       'start.type': 'cold',
       'elastic.app.start.duration': 3000,
@@ -852,11 +959,64 @@ const summariesEvents = (startMs: number) => {
         );
       }
     ),
+    ...(
+      [
+        ['ios17', 'wifi'],
+        ['ios18', 'cell'],
+        ['android14', 'cell'],
+        ['android15', 'wifi'],
+        ['android15Wifi', 'wifi'],
+      ] as const
+    ).map(([name, network]) =>
+      log(
+        SUMMARIES_FILTERS_RESOURCES[name],
+        SUMMARIES_FILTERS_SESSIONS[name],
+        SUMMARIES_FILTERS_OFFSET_MS,
+        'app.widget.click',
+        { 'network.connection.type': network }
+      )
+    ),
+    ...[10, 20].map((seconds) =>
+      log(
+        SUMMARIES_FILTERS_RESOURCES.android14,
+        SUMMARIES_FILTERS_SESSIONS.android14,
+        SUMMARIES_FILTERS_OFFSET_MS + seconds * SECOND_MS,
+        'app.crash',
+        ANDROID_CRASH_A
+      )
+    ),
+    log(
+      SUMMARIES_FILTERS_RESOURCES.android15,
+      SUMMARIES_FILTERS_SESSIONS.android15,
+      SUMMARIES_FILTERS_OFFSET_MS + 20 * SECOND_MS,
+      'app.crash',
+      ANDROID_CRASH_B
+    ),
   ];
 };
 
-/** The request span of `SUMMARIES_NPE_SESSION`, before its crash. */
+/**
+ * The request span of `SUMMARIES_NPE_SESSION`, before its crash, and one of
+ * `SUMMARIES_FILTERS_APP`'s Android 15 session on cell, after its tap on Wi-Fi.
+ */
 const summariesSpans = (startMs: number) => [
+  {
+    '@timestamp': new Date(startMs + SUMMARIES_FILTERS_OFFSET_MS + 10 * SECOND_MS).toISOString(),
+    name: 'GET',
+    kind: 'Client',
+    trace_id: 'e'.repeat(32),
+    span_id: 'e'.repeat(16),
+    duration: 80_000_000,
+    resource: SUMMARIES_FILTERS_RESOURCES.android15,
+    attributes: {
+      'session.id': SUMMARIES_FILTERS_SESSIONS.android15,
+      'elastic.error.kind': 'anr',
+      'network.connection.type': 'cell',
+      'http.request.method': 'GET',
+      'url.full': 'https://api.example.com/feed',
+      'http.response.status_code': 200,
+    },
+  },
   {
     '@timestamp': new Date(startMs + SUMMARIES_NPE_REQUEST_OFFSET_MS).toISOString(),
     name: 'GET',
@@ -875,7 +1035,12 @@ const summariesSpans = (startMs: number) => [
 ];
 
 /** Every application of `indexMobileSummariesFixture`. */
-export const SUMMARIES_SERVICES = [SUMMARIES_APP, SUMMARIES_BUSY_APP, SUMMARIES_FINGERPRINTS_APP];
+export const SUMMARIES_SERVICES = [
+  SUMMARIES_APP,
+  SUMMARIES_BUSY_APP,
+  SUMMARIES_FINGERPRINTS_APP,
+  SUMMARIES_FILTERS_APP,
+];
 
 /** Removes the raw events `indexMobileSummariesFixture` writes. */
 export const deleteMobileSummariesEvents = async (esClient: EsClient): Promise<void> => {

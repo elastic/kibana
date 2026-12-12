@@ -8,9 +8,17 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiFilterGroup, EuiProvider } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { FILTER_VALUE_CAP } from '../../common/filter_values';
 import type { FilterValue } from '../../common/filter_values';
-import { facetRows, filterPillText, MultiFacetFilter } from './multi_facet_filter';
+import {
+  facetRows,
+  facetSelectableOptions,
+  MultiFacetFilter,
+  NO_COUNTRY_VALUES,
+  withCheckedFacetValue,
+} from './multi_facet_filter';
+import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../ebt_constants';
 
 const include = (...values: string[]): FilterValue[] =>
   values.map((value) => ({ value, exclude: false }));
@@ -22,23 +30,6 @@ const BUCKETS = [
   { key: 'Firefox', count: 333 },
   { key: 'Safari', count: 12 },
 ];
-
-describe('filterPillText', () => {
-  it('names the filter and its values', () => {
-    expect(filterPillText({ label: 'Browser', values: ['Chrome'], exclude: false })).toBe(
-      'Browser: Chrome'
-    );
-    expect(filterPillText({ label: 'Browser', values: ['Chrome', 'Edge'], exclude: false })).toBe(
-      'Browser: Chrome, Edge'
-    );
-  });
-
-  it('puts "NOT" before the filter of an exclusion', () => {
-    expect(filterPillText({ label: 'Browser', values: ['Chrome', 'Edge'], exclude: true })).toBe(
-      'NOT Browser: Chrome, Edge'
-    );
-  });
-});
 
 describe('facetRows', () => {
   it('lists the values with their counts', () => {
@@ -59,10 +50,81 @@ describe('facetRows', () => {
   });
 });
 
+describe('facetSelectableOptions', () => {
+  const formatNumber = (value: number) => value.toLocaleString('en-US');
+  const optionsFor = (selected: FilterValue[]) =>
+    facetSelectableOptions({
+      rows: facetRows(BUCKETS, selected),
+      selected,
+      formatNumber,
+      ebtElement: 'test',
+      'data-test-subj': 'filter',
+    });
+
+  it('names the click on an included value an exclusion in telemetry', () => {
+    const options = optionsFor([...include('Chrome'), ...exclude('Safari')]);
+    const ebtOf = (action: string) =>
+      expect.objectContaining(getEbtProps({ action, element: 'test' }));
+
+    expect(options).toEqual([
+      ebtOf(DIGITAL_EXPERIENCE_EBT_ACTIONS.EXCLUDE_FILTER_VALUE),
+      ebtOf(DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER),
+      ebtOf(DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER),
+    ]);
+  });
+
+  it('checks an included value on and an excluded one off', () => {
+    const options = optionsFor([...include('Chrome'), ...exclude('Safari')]);
+
+    expect(options.map(({ label, checked }) => ({ label, checked }))).toEqual([
+      { label: 'Chrome', checked: 'on' },
+      { label: 'Firefox', checked: undefined },
+      { label: 'Safari', checked: 'off' },
+    ]);
+  });
+
+  it('disables only the values left out once the selection is full', () => {
+    const selected = include(
+      ...Array.from({ length: FILTER_VALUE_CAP }, (_, index) => `v${index}`)
+    );
+    const options = optionsFor(selected);
+
+    expect(options.find(({ label }) => label === 'Chrome')?.disabled).toBe(true);
+    expect(options.find(({ label }) => label === 'v0')?.disabled).toBe(false);
+  });
+});
+
+describe('withCheckedFacetValue', () => {
+  it('includes a value checked on, at the end', () => {
+    expect(withCheckedFacetValue(include('Chrome'), { label: 'Firefox', checked: 'on' })).toEqual(
+      include('Chrome', 'Firefox')
+    );
+  });
+
+  it('excludes a value checked off', () => {
+    expect(withCheckedFacetValue(include('Chrome'), { label: 'Chrome', checked: 'off' })).toEqual(
+      exclude('Chrome')
+    );
+  });
+
+  it('takes off a value no longer checked', () => {
+    expect(
+      withCheckedFacetValue([...include('Chrome'), ...exclude('Safari')], {
+        label: 'Safari',
+        checked: undefined,
+      })
+    ).toEqual(include('Chrome'));
+  });
+});
+
 describe('MultiFacetFilter', () => {
   const formatters = { formatNumber: (value: number) => value.toLocaleString('en-US') };
 
-  const renderFilter = (values: FilterValue[] = [], onChange = jest.fn()) => {
+  const renderFilter = (
+    values: FilterValue[] = [],
+    onChange = jest.fn(),
+    props: Partial<React.ComponentProps<typeof MultiFacetFilter>> = {}
+  ) => {
     render(
       <EuiFilterGroup>
         <MultiFacetFilter
@@ -74,6 +136,7 @@ describe('MultiFacetFilter', () => {
           isLoading={false}
           ebtElement="test"
           data-test-subj="filter"
+          {...props}
         />
       </EuiFilterGroup>,
       { wrapper: EuiProvider }
@@ -81,6 +144,8 @@ describe('MultiFacetFilter', () => {
     fireEvent.click(screen.getByTestId('filter'));
     return onChange;
   };
+
+  const closePopover = () => fireEvent.click(screen.getByTestId('filter'));
 
   it('lists the values with their counts', async () => {
     renderFilter();
@@ -91,54 +156,67 @@ describe('MultiFacetFilter', () => {
     expect(screen.queryByTestId('filterClear')).not.toBeInTheDocument();
   });
 
-  it('includes a value when its count is clicked, as the count is part of the row', async () => {
-    const onChange = renderFilter();
-
-    const list = await screen.findByTestId('filterList');
-    fireEvent.click(within(list).getByText('1,200'));
-
-    expect(onChange).toHaveBeenLastCalledWith(include('Chrome'));
-  });
-
-  it('includes a value, and excludes another', async () => {
+  it('includes a clicked value once the popover closes', async () => {
     const onChange = renderFilter(include('Chrome'));
 
     fireEvent.click(await screen.findByTestId('filterOption-Firefox'));
-    expect(onChange).toHaveBeenLastCalledWith(include('Chrome', 'Firefox'));
+    expect(screen.getByTestId('filterOption-Firefox')).toHaveAttribute('aria-checked', 'true');
+    expect(onChange).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByTestId('filterOption-Safari-exclude'));
-    expect(onChange).toHaveBeenLastCalledWith([...include('Chrome'), ...exclude('Safari')]);
+    closePopover();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith(include('Chrome', 'Firefox'));
   });
 
-  it('shows an included value checked and an excluded one pressed', async () => {
-    renderFilter([...include('Chrome'), ...exclude('Safari')]);
+  it('excludes a value with a second click, applied once without the include on the way', async () => {
+    const onChange = renderFilter();
 
-    expect(await screen.findByTestId('filterOption-Chrome')).toBeChecked();
-    expect(screen.getByTestId('filterOption-Firefox')).not.toBeChecked();
-    expect(screen.getByTestId('filterOption-Safari-exclude')).toHaveAttribute(
-      'aria-pressed',
+    fireEvent.click(await screen.findByTestId('filterOption-Safari'));
+    fireEvent.click(screen.getByTestId('filterOption-Safari'));
+    closePopover();
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith(exclude('Safari'));
+  });
+
+  it('excludes an included value when it is clicked again, and takes an excluded one off', async () => {
+    const onChange = renderFilter([...include('Chrome'), ...exclude('Safari')]);
+
+    fireEvent.click(await screen.findByTestId('filterOption-Chrome'));
+    fireEvent.click(screen.getByTestId('filterOption-Safari'));
+    closePopover();
+
+    expect(onChange).toHaveBeenLastCalledWith(exclude('Chrome'));
+  });
+
+  it('changes nothing when the picks end as they were, in any order', async () => {
+    const onChange = renderFilter(include('Chrome', 'Firefox'));
+
+    // Chrome cycles through excluded and none back to included, now after Firefox.
+    for (let click = 0; click < 3; click++) {
+      fireEvent.click(await screen.findByTestId('filterOption-Chrome'));
+    }
+    closePopover();
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('shows an included value checked', async () => {
+    renderFilter(include('Chrome'));
+
+    expect(await screen.findByTestId('filterOption-Chrome')).toHaveAttribute(
+      'aria-checked',
       'true'
     );
-    expect(screen.getByTestId('filterOption-Chrome-exclude')).toHaveAttribute(
-      'aria-pressed',
-      'false'
-    );
+    expect(screen.getByTestId('filterOption-Firefox')).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('switches an included value to excluded, and removes a value picked again', async () => {
-    const onChange = renderFilter(include('Chrome'));
-
-    fireEvent.click(await screen.findByTestId('filterOption-Chrome-exclude'));
-    expect(onChange).toHaveBeenLastCalledWith(exclude('Chrome'));
-
-    fireEvent.click(screen.getByTestId('filterOption-Chrome'));
-    expect(onChange).toHaveBeenLastCalledWith([]);
-  });
-
-  it('clears the selection', async () => {
+  it('clears the selection once the popover closes', async () => {
     const onChange = renderFilter(include('Chrome', 'Firefox'));
 
     fireEvent.click(await screen.findByTestId('filterClear'));
+    expect(screen.getByTestId('filterOption-Chrome')).toHaveAttribute('aria-checked', 'false');
+    closePopover();
 
     expect(onChange).toHaveBeenCalledWith([]);
   });
@@ -157,7 +235,14 @@ describe('MultiFacetFilter', () => {
 
     fireEvent.change(await screen.findByTestId('filterSearch'), { target: { value: 'zzz' } });
 
-    expect(screen.getByText('No values')).toBeInTheDocument();
+    // The list says it, and so does its screen reader announcement.
+    expect(screen.getAllByText('No values')).not.toHaveLength(0);
+  });
+
+  it('says why the list is empty when the time range has no values', async () => {
+    renderFilter([], jest.fn(), { buckets: [], emptyMessage: NO_COUNTRY_VALUES });
+
+    expect(await screen.findAllByText(NO_COUNTRY_VALUES)).not.toHaveLength(0);
   });
 
   it('shows the filter and how many values it selects on the button, not the values', () => {
@@ -174,24 +259,65 @@ describe('MultiFacetFilter', () => {
     expect(screen.getByTestId('filter')).toHaveTextContent(/^Browser$/);
   });
 
+  it('lists the included and the excluded values in the tooltip of the closed button', async () => {
+    renderFilter([...include('Chrome', 'Firefox'), ...exclude('Safari')]);
+    closePopover();
+
+    fireEvent.mouseOver(screen.getByTestId('filter'));
+
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Browser: Chrome, Firefox');
+    expect(tooltip).toHaveTextContent('NOT Browser: Safari');
+  });
+
   it('says why a value cannot be picked once the filter has all the values it takes', async () => {
     const selected = include(
       ...Array.from({ length: FILTER_VALUE_CAP }, (_, index) => `v${index}`)
     );
-    renderFilter(selected);
+    const onChange = renderFilter(selected);
 
     expect(await screen.findByTestId('filterLimitNote')).toBeInTheDocument();
-    // Another value cannot be picked, nor left out; the ones picked can still be undone.
-    expect(screen.getByTestId('filterOption-Chrome')).toBeDisabled();
-    expect(screen.getByTestId('filterOption-Chrome-exclude')).toBeDisabled();
-    expect(screen.getByTestId('filterOption-v0')).toBeEnabled();
-    expect(screen.getByTestId('filterOption-v0-exclude')).toBeEnabled();
+    // The ones picked can still be undone; another value cannot be picked.
+    fireEvent.click(screen.getByTestId('filterOption-v0'));
+    fireEvent.change(screen.getByTestId('filterSearch'), { target: { value: 'Chrome' } });
+    fireEvent.click(screen.getByTestId('filterOption-Chrome'));
+    closePopover();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith([...selected.slice(1), ...exclude('v0')]);
+  });
+
+  it('counts the cap on the picks in the popover, so a value taken off frees its place', async () => {
+    const selected = include(
+      ...Array.from({ length: FILTER_VALUE_CAP - 1 }, (_, index) => `v${index}`)
+    );
+    const onChange = renderFilter(selected);
+    const search = (text: string) =>
+      fireEvent.change(screen.getByTestId('filterSearch'), { target: { value: text } });
+
+    search('Chrome');
+    fireEvent.click(await screen.findByTestId('filterOption-Chrome'));
+    expect(screen.getByTestId('filterLimitNote')).toBeInTheDocument();
+    // Excluding the tenth value keeps it the tenth.
+    fireEvent.click(screen.getByTestId('filterOption-Chrome'));
+    expect(screen.getByTestId('filterOption-Chrome')).toHaveTextContent('Excluded option');
+    search('Firefox');
+    expect(screen.getByTestId('filterOption-Firefox')).toHaveAttribute('aria-disabled', 'true');
+
+    // An included value is excluded by a click, and taken off by the next.
+    search('v0');
+    fireEvent.click(screen.getByTestId('filterOption-v0'));
+    fireEvent.click(screen.getByTestId('filterOption-v0'));
+    expect(screen.queryByTestId('filterLimitNote')).not.toBeInTheDocument();
+    closePopover();
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith([...selected.slice(1), ...exclude('Chrome')]);
   });
 
   it('says nothing about a limit below the cap', async () => {
     renderFilter(include('Chrome'));
 
-    expect(await screen.findByTestId('filterOption-Firefox')).toBeEnabled();
+    expect(await screen.findByTestId('filterOption-Firefox')).toBeInTheDocument();
     expect(screen.queryByTestId('filterLimitNote')).not.toBeInTheDocument();
   });
 });

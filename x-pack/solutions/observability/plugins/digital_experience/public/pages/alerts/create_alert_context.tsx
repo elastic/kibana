@@ -35,6 +35,8 @@ export interface CreateAlertPrefill {
   filters?: OverviewFilters;
   /** The view is also narrowed by filters that alert rules can't apply. */
   hasUnsupportedFilters?: boolean;
+  /** A mobile view's KQL query, which alert rules can't apply; a web view's is the URL's `kuery`. */
+  kuery?: string;
   groupBy?: readonly AlertGroupByField[];
   /** In the rule's unit, e.g. a ratio for rates. */
   threshold?: number;

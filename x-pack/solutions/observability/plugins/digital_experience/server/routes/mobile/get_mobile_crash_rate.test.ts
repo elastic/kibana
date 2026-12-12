@@ -35,7 +35,13 @@ const setup = ({
     getMobileCrashRate({
       esClient,
       indices: LOCAL_INDICES,
-      filters: { serviceName: 'shop-mobile', osName: 'iOS', release: '2.0.0' },
+      filters: {
+        serviceName: 'shop-mobile',
+        filters: {
+          os: [{ value: 'iOS', exclude: false }],
+          release: [{ value: '2.0.0', exclude: false }],
+        },
+      },
       start: START,
       end: END,
       environment: 'production',
@@ -124,8 +130,10 @@ describe('getMobileCrashRate', () => {
     expect(request.filter).toEqual(
       mobileSummariesScopeQuery({
         serviceName: 'shop-mobile',
-        osName: 'iOS',
-        release: '2.0.0',
+        filters: {
+          os: [{ value: 'iOS', exclude: false }],
+          release: [{ value: '2.0.0', exclude: false }],
+        },
         environment: 'production',
         start: START,
         end: END,

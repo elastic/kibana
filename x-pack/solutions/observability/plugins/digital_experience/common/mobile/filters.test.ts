@@ -8,31 +8,88 @@
 import { ENVIRONMENT_FIELDS } from '../otel_data';
 import { mobileDocuments } from './documents';
 import { MOBILE_FIELDS } from './fields';
-import { mobilePanelQuery, withEnvironment } from './filters';
+import { mobilePanelQuery, withEnvironment, withoutMobileFilters } from './filters';
+
+const include = (...values: string[]) => values.map((value) => ({ value, exclude: false }));
+const exclude = (...values: string[]) => values.map((value) => ({ value, exclude: true }));
 
 describe('mobilePanelQuery', () => {
-  it('sends the request values as params', () => {
-    const { query, params } = mobilePanelQuery({
-      serviceName: 'shop-mobile',
-      osName: 'iPadOS',
-      release: '1.2.3',
-    }).toRequest();
+  it('sends the application as a param', () => {
+    const { query, params } = mobilePanelQuery({ serviceName: 'shop-mobile' }).toRequest();
 
     expect(query).toContain('`service.name` == ?service_name');
-    expect(query).toContain('`resource.attributes.os.name` == ?os_name');
-    expect(query).toContain('`service.version` == ?release');
-    expect(params).toEqual([
-      { service_name: 'shop-mobile' },
-      { os_name: 'iPadOS' },
-      { release: '1.2.3' },
-    ]);
+    expect(params).toEqual([{ service_name: 'shop-mobile' }]);
   });
 
-  it('covers every platform without an OS filter', () => {
-    const { query } = mobilePanelQuery({ serviceName: 'shop-mobile' }).toRequest();
+  it('covers every platform, release and connection without filters', () => {
+    const { query } = mobilePanelQuery({ serviceName: 'shop-mobile', filters: {} }).toRequest();
 
-    expect(query).not.toContain('?os_name');
-    expect(query).not.toContain('platform ==');
+    expect(query).toBe(
+      `${mobileDocuments().toRequest().query} | WHERE \`service.name\` == ?service_name`
+    );
+  });
+
+  it('reads the device by its identifier and the country from the event or its resource', () => {
+    const { query } = mobilePanelQuery({
+      serviceName: 'shop-mobile',
+      filters: { device: include('iPhone15,2'), country: exclude('US') },
+    }).toRequest();
+
+    expect(query).toContain(
+      '| WHERE CASE(TRIM(TO_STRING(`resource.attributes.device.model.identifier`)) IN ("", "null"), NULL, TRIM(TO_STRING(`resource.attributes.device.model.identifier`))) IN ("iPhone15,2")'
+    );
+    expect(query).toContain(
+      'COALESCE(CASE(`attributes.client.geo.country_iso_code` != "", `attributes.client.geo.country_iso_code`, NULL), CASE(`resource.attributes.client.geo.country_iso_code` != "", `resource.attributes.client.geo.country_iso_code`, NULL)) IS NULL OR NOT ('
+    );
+  });
+
+  it('keeps the documents with any included value of each filter, as escaped literals', () => {
+    const { query } = mobilePanelQuery({
+      serviceName: 'shop-mobile',
+      filters: {
+        os: include('iPadOS'),
+        release: include('1.2.3', '2.0.0 "beta"'),
+        network: include('cell'),
+      },
+    }).toRequest();
+
+    expect(query).toContain('| WHERE `resource.attributes.os.name` IN ("iPadOS")');
+    expect(query).toContain('| WHERE `service.version` IN ("1.2.3", "2.0.0 \\"beta\\"")');
+    expect(query).toContain('| WHERE `attributes.network.connection.type` IN ("cell")');
+  });
+
+  it('leaves out the documents with an excluded value, but keeps those without the field', () => {
+    const { query } = mobilePanelQuery({
+      serviceName: 'shop-mobile',
+      filters: { release: [...include('2.0.0'), ...exclude('1.0.0')] },
+    }).toRequest();
+
+    expect(query).toContain('| WHERE `service.version` IN ("2.0.0")');
+    expect(query).toContain(
+      '| WHERE `service.version` IS NULL OR NOT (`service.version` IN ("1.0.0"))'
+    );
+  });
+
+  it('matches an OS version by the OS name and major, so Android and iOS majors stay apart', () => {
+    const { query } = mobilePanelQuery({
+      serviceName: 'shop-mobile',
+      filters: { osVersion: include('iOS 18') },
+    }).toRequest();
+
+    expect(query).toMatch(
+      /CONCAT\(`resource\.attributes\.os\.name`, " ", MV_FIRST\(SPLIT\(`resource\.attributes\.os\.version`, "\."\)\)\)\) IN \("iOS 18"\)/
+    );
+  });
+});
+
+describe('withoutMobileFilters', () => {
+  it('drops the named filters and keeps the others', () => {
+    expect(
+      withoutMobileFilters(
+        { serviceName: 'shop-mobile', filters: { os: include('iOS'), release: include('1.0.0') } },
+        ['release']
+      )
+    ).toEqual({ serviceName: 'shop-mobile', filters: { os: include('iOS') } });
   });
 });
 

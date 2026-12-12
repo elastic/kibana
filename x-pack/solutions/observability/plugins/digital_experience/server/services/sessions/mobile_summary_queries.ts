@@ -11,13 +11,15 @@ import { escapeStringValue } from '@kbn/esql-utils';
 import {
   BROWSER_SDK_LANGUAGE,
   CRASH_EVENTS,
+  DATA_STREAM_TYPE,
   ELASTIC_DISTRO,
   EVENT_WIDGET_CLICK,
+  LOGS_DATA_STREAM_TYPE,
   MOBILE_OS_NAMES,
   MOBILE_SDK_NAMES,
   OS_NAME,
-  OTEL_LOGS_INDEX,
   OTEL_SCOPE_NAME,
+  OTEL_LOGS_INDEX,
   OTEL_SPAN_ID,
   TELEMETRY_DISTRO_NAME,
   VIEW_CONTROLLER_SCOPE,
@@ -128,15 +130,17 @@ const MOBILE_SDK = `(${resourceAttributeField(TELEMETRY_SDK_NAME)} IN (${texts(M
       )})))`;
 
 /** The EDOT Android and EDOT iOS events with a session and an application, but late crashes. */
-export const mobileSessionEvents = sessionEventsOf(`${MOBILE_SDK}
-  AND NOT ${LATE_CRASH}`);
+const MOBILE_SESSION_CONDITION = `${MOBILE_SDK}
+  AND NOT ${LATE_CRASH}`;
+
+export const mobileSessionEvents = sessionEventsOf(MOBILE_SESSION_CONDITION);
 
 /** `mobileSessionEvents` of the logs alone, which hold every crash and freeze. */
-export const mobileSessionLogEvents = sessionEventsOf(
-  `${MOBILE_SDK}
-  AND NOT ${LATE_CRASH}`,
-  OTEL_LOGS_INDEX
-);
+export const mobileSessionLogEvents = sessionEventsOf(MOBILE_SESSION_CONDITION, OTEL_LOGS_INDEX);
+
+// A span can carry `elastic.error.kind` too, but only a log record is a freeze report, as the crash
+// groups and their detail read them.
+const IS_LOG_RECORD = `${DATA_STREAM_TYPE} == ${escapeStringValue(LOGS_DATA_STREAM_TYPE)}`;
 
 const {
   errorKind: ERROR_KIND,
@@ -244,8 +248,8 @@ ${mobileSessionEvents('rebuild_from', 'changed_to')}
        ${HTTP_REQUEST_EVALS},
        ${ATTRIBUTE_RANK},
        ${SEEN_EVALS.join(',\n       ')}
-| EVAL is_anr = error_kind == ${escapeStringValue(FREEZE_KINDS.anr)},
-       is_hang = error_kind == ${escapeStringValue(FREEZE_KINDS.hang)}
+| EVAL is_anr = ${IS_LOG_RECORD} AND error_kind == ${escapeStringValue(FREEZE_KINDS.anr)},
+       is_hang = ${IS_LOG_RECORD} AND error_kind == ${escapeStringValue(FREEZE_KINDS.hang)}
 | EVAL is_perceived_anr = is_anr AND COALESCE(TO_BOOLEAN(${ERROR_USER_PERCEIVED}), true),
        hang_duration_ms = TO_DOUBLE(${ERROR_DURATION}),
        hang_threshold_ms = TO_LONG(${ERROR_THRESHOLD}),

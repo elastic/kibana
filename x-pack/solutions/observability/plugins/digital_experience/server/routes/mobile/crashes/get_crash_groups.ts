@@ -16,21 +16,19 @@ import {
   type CrashGroupLabelsRow,
   type CrashGroupKind,
   type CrashGroupRow,
-  type CrashOsRow,
-  type CrashReleaseRow,
 } from '../../../../common/mobile/crash_groups';
 import { RESULT_COLUMNS } from '../../../../common/mobile/fields';
 import type { MobilePanelFilters } from '../../../../common/mobile/filters';
-import type { FacetBucket } from '../../../../common/sessions';
 import type { MobileCrashGroup, MobileCrashGroupsResponse } from '../../../../common/types/mobile';
 import { runEsql, timeFilter } from '../../../lib/esql';
-import { toEnvironments, toOsName, toRelease, type EnvironmentRow } from '../../../lib/mobile/rows';
+import { getMobileFilterOptions } from '../../../lib/mobile/filter_options';
+import { toEnvironments, type EnvironmentRow } from '../../../lib/mobile/rows';
 import {
+  CRASH_GROUP_FILTER_FIELDS,
   mobileCrashGroupHistoryQuery,
   mobileCrashGroupsQuery,
   mobileCrashGroupsScopeQuery,
-  mobileCrashOsNamesQuery,
-  mobileCrashReleasesQuery,
+  mobileCrashesIn,
   mobileCrashGroupSummaries,
   mobileEnvironmentsQuery,
   mobileLatestReleasesQuery,
@@ -75,7 +73,7 @@ const toCrashGroup = (
   users: row[RESULT_COLUMNS.users],
   events: row[RESULT_COLUMNS.events],
   sessions: row[RESULT_COLUMNS.sessions],
-  // The lookback reaches at least as far back as the range, on every release.
+  // The lookback reaches at least as far back as the range, whatever the page filters.
   firstSeen: history
     ? {
         time: history[RESULT_COLUMNS.firstSeen],
@@ -92,7 +90,7 @@ const toCrashGroup = (
 /**
  * An application's crash groups in the range from the crash group summaries, the most affected
  * users first. Each group's first crash is looked for in the lookback, and the group is marked new
- * when only the newest release crashed that way in it, whatever the release filter. Groups of EDOT
+ * when only the newest release crashed that way in it, whatever the page filters. Groups of EDOT
  * iOS reports are never marked new: their fingerprint changes with every build.
  */
 export const getCrashGroups = async ({
@@ -105,12 +103,15 @@ export const getCrashGroups = async ({
   kind = 'crashes',
   summariesFrom,
 }: GetCrashGroupsListParams): Promise<MobileCrashGroup[]> => {
-  const { serviceName, osName, release } = filters;
+  const { serviceName } = filters;
+  // A group's history and the newest release are the application's: a page filter would make a
+  // group new for a device or country it only now reached.
+  const unfiltered: MobilePanelFilters = { serviceName };
   const rows = await runEsql<CrashGroupRow>(
     esClient,
     'get_mobile_crash_groups',
     mobileCrashGroupsQuery(indices, { start, end }),
-    mobileCrashGroupsScopeQuery({ serviceName, osName, release, environment, start, end, kind })
+    mobileCrashGroupsScopeQuery({ ...filters, environment, start, end, kind })
   );
   if (rows.length === 0) {
     return [];
@@ -148,8 +149,7 @@ export const getCrashGroups = async ({
       'get_mobile_crash_group_history',
       mobileCrashGroupHistoryQuery(indices, fingerprints, { start: lookbackStart, end }),
       mobileCrashGroupsScopeQuery({
-        serviceName,
-        osName,
+        ...unfiltered,
         environment,
         start: lookbackStart,
         end,
@@ -180,8 +180,7 @@ export const getCrashGroups = async ({
           'get_mobile_latest_release',
           mobileLatestReleasesQuery(indices, 1),
           mobileSummariesScopeQuery({
-            serviceName,
-            osName,
+            ...unfiltered,
             environment,
             start: lookbackStart,
             end,
@@ -215,53 +214,33 @@ export const getCrashGroups = async ({
 };
 
 /**
- * The releases that crashed in the range, whatever the release filter, most crashes first: what
- * the Crashes tab's release picker lists, as its filter is on the release that crashed.
- */
-export const getCrashReleases = async ({
-  esClient,
-  indices,
-  filters,
-  start,
-  end,
-  environment,
-  kind = 'crashes',
-}: GetCrashGroupsParams): Promise<FacetBucket[]> => {
-  const { serviceName, osName } = filters;
-  const rows = await runEsql<CrashReleaseRow>(
-    esClient,
-    'get_mobile_crash_releases',
-    mobileCrashReleasesQuery(indices, { start, end }),
-    mobileCrashGroupsScopeQuery({ serviceName, osName, environment, start, end, kind })
-  );
-  return rows.flatMap((row) => {
-    const release = toRelease(row[RESULT_COLUMNS.release]);
-    return release ? [{ key: release, count: row[RESULT_COLUMNS.events] }] : [];
-  });
-};
-
-/**
- * The OS names and environments that crashed in the range: the OS names on any release, with their
- * crashes as the release picker counts them, and the environments whatever the environment filter.
+ * The options of the filters and the environments that crashed in the range: each filter's values
+ * with their crashes, the release and OS those that crashed, as the tab filters on them, and the
+ * environments whatever the environment filter.
  */
 export const getCrashFilterOptions = async ({
   esClient,
   indices,
-  filters,
+  filters: { serviceName, filters, kuery },
   start,
   end,
   environment,
   kind = 'crashes',
-}: GetCrashGroupsParams): Promise<Pick<MobileCrashGroupsResponse, 'osNames' | 'environments'>> => {
-  const { serviceName } = filters;
+}: GetCrashGroupsParams): Promise<
+  Pick<MobileCrashGroupsResponse, 'filterOptions' | 'environments'>
+> => {
   const scope = { serviceName, start, end, kind };
-  const [osRows, environmentRows] = await Promise.all([
-    runEsql<CrashOsRow>(
+  const [filterOptions, environmentRows] = await Promise.all([
+    getMobileFilterOptions({
       esClient,
-      'get_mobile_crash_os_names',
-      mobileCrashOsNamesQuery(indices, { start, end }),
-      mobileCrashGroupsScopeQuery({ ...scope, environment })
-    ),
+      operationName: 'get_mobile_crash_filter_options',
+      sourceOf: () => mobileCrashesIn(indices, { start, end }),
+      fields: CRASH_GROUP_FILTER_FIELDS,
+      count: 'SUM(count)',
+      filters,
+      scopeOf: (otherFilters) =>
+        mobileCrashGroupsScopeQuery({ ...scope, filters: otherFilters, kuery, environment }),
+    }),
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_crash_environments',
@@ -269,9 +248,5 @@ export const getCrashFilterOptions = async ({
       mobileCrashGroupsScopeQuery(scope)
     ),
   ]);
-  const osNames = osRows.flatMap((row) => {
-    const osName = toOsName(row[RESULT_COLUMNS.osName]);
-    return osName ? [{ key: osName, count: row[RESULT_COLUMNS.events] }] : [];
-  });
-  return { osNames, environments: toEnvironments(environmentRows) };
+  return { filterOptions, environments: toEnvironments(environmentRows) };
 };

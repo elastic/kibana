@@ -526,6 +526,10 @@ const summarizeBatch = async (
     logger,
     waitForRefresh
   );
+  if (companions.length === 0) {
+    return { written };
+  }
+  const sessionRows = toEsqlRows(response);
   for (const [index, companion] of companions.entries()) {
     for await (const page of companionPages(
       esClient,
@@ -539,7 +543,7 @@ const summarizeBatch = async (
       await writeSummaries(
         esClient,
         page,
-        companion.toPlacedDocuments,
+        (rows) => companion.toPlacedDocuments(rows, sessionRows),
         (placed) => toCompanionBulkLines(companion.indexBase, placed),
         signal,
         logger,

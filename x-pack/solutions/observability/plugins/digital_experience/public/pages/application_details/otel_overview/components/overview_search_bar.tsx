@@ -6,8 +6,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { css } from '@emotion/react';
-import { EuiFormErrorText, EuiSkeletonRectangle, useEuiTheme } from '@elastic/eui';
+import { EuiFormErrorText, EuiSkeletonRectangle } from '@elastic/eui';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { Query } from '@kbn/es-query';
 import { i18n } from '@kbn/i18n';
@@ -23,16 +22,28 @@ type OnQuerySubmit = NonNullable<StatefulSearchBarProps['onQuerySubmit']>;
 
 type AdHocDataView = Awaited<ReturnType<DataPublicPluginStart['dataViews']['create']>>;
 
-/** The data of the Overview: the EDOT Browser logs and traces, which the KQL query reads. */
-const otelIndexPattern = ({ logs, traces }: DigitalExperienceIndices): string =>
-  `${logs},${traces}`;
+/** The data a KQL bar reads, which its suggestions come from. */
+export interface KuerySource {
+  indexPattern: (indices: DigitalExperienceIndices) => string;
+  /** The field the suggestions of values narrow to the time range by. */
+  timeFieldName: string;
+  placeholder: string;
+}
 
-const PLACEHOLDER = i18n.translate('xpack.digitalExperience.overview.kuery.placeholder', {
-  defaultMessage: 'Filter by any field, e.g. user_agent.name : "Chrome"',
-});
+/** The EDOT Browser logs and traces, which the web Overview's KQL query reads. */
+const OTEL_SOURCE: KuerySource = {
+  indexPattern: ({ logs, traces }) => `${logs},${traces}`,
+  timeFieldName: '@timestamp',
+  placeholder: i18n.translate('xpack.digitalExperience.overview.kuery.placeholder', {
+    defaultMessage: 'Filter by any field, e.g. user_agent.name : "Chrome"',
+  }),
+};
+
+/** The height of the bar, which its skeleton and its place keep until it renders. */
+const BAR_BLOCK_SIZE = '32px';
 
 /**
- * The ad hoc data view of the OTel indices per data views service, kept for the page's life: the
+ * The ad hoc data view of each source per data views service, kept for the page's life: the
  * Overview mounts the bar again when it is back from another tab, and a data view asks Elasticsearch
  * for the fields of every index. Nothing is kept when there is no data view to make yet.
  */
@@ -41,9 +52,10 @@ const dataViewsOfService = new WeakMap<
   Map<string, Promise<AdHocDataView | undefined>>
 >();
 
-const getOtelDataView = (
+const getSourceDataView = (
   dataViews: DataPublicPluginStart['dataViews'],
-  title: string
+  title: string,
+  timeFieldName: string
 ): Promise<AdHocDataView | undefined> => {
   const ofService = dataViewsOfService.get(dataViews) ?? new Map();
   dataViewsOfService.set(dataViews, ofService);
@@ -52,7 +64,7 @@ const getOtelDataView = (
     return cached;
   }
   const created = dataViews
-    .create({ title, timeFieldName: '@timestamp' }, undefined, false)
+    .create({ title, timeFieldName }, undefined, false)
     // No matching indices yet: there is nothing to suggest, and the next mount tries again.
     .catch(() => undefined)
     .then((dataView) => {
@@ -73,26 +85,36 @@ const kueryErrorOf = (kuery: string): string | undefined => {
 
 /**
  * The Overview's KQL bar, rendered by Unified Search so it follows Kibana's settings; the date
- * picker is a control of its own. The bar suggests the fields and values of the OTel indices
- * through an ad hoc data view, which is never saved; without one, e.g. before the first data
- * arrives, it still takes KQL.
+ * picker is a control of its own. The bar suggests the fields and values of its source (the OTel
+ * indices by default) through an ad hoc data view, which is never saved; without one, e.g. before
+ * the first data arrives, it still takes KQL.
  */
-export function OverviewSearchBar({ onRefresh }: { onRefresh: () => void }) {
-  const { euiTheme } = useEuiTheme();
+export function OverviewSearchBar({
+  onRefresh,
+  source = OTEL_SOURCE,
+  kueryState,
+}: {
+  onRefresh: () => void;
+  source?: KuerySource;
+  /** The query and its setter, the URL's `kuery` param by default. */
+  kueryState?: { kuery: string | undefined; setKuery: (kuery: string) => void };
+}) {
+  const { indexPattern, timeFieldName, placeholder } = source;
+  const overviewKuery = useOverviewKuery();
   const { unifiedSearch, data } = useKibanaServices();
-  const { kuery, setKuery } = useOverviewKuery();
+  const { kuery, setKuery } = kueryState ?? overviewKuery;
   const { indices, isLoading: isIndicesLoading } = useIndices();
   const [kueryError, setKueryError] = useState<string>();
   const [dataViewState, setDataViewState] = useState<{ dataView?: AdHocDataView }>();
 
-  const dataViewTitle = otelIndexPattern(indices);
+  const dataViewTitle = indexPattern(indices);
   useEffect(() => {
     // The suggestions are of the indices the views read, remote clusters' included.
     if (isIndicesLoading) {
       return;
     }
     let isCurrent = true;
-    getOtelDataView(data.dataViews, dataViewTitle).then((dataView) => {
+    getSourceDataView(data.dataViews, dataViewTitle, timeFieldName).then((dataView) => {
       if (isCurrent) {
         setDataViewState({ dataView });
       }
@@ -100,7 +122,7 @@ export function OverviewSearchBar({ onRefresh }: { onRefresh: () => void }) {
     return () => {
       isCurrent = false;
     };
-  }, [data.dataViews, dataViewTitle, isIndicesLoading]);
+  }, [data.dataViews, dataViewTitle, timeFieldName, isIndicesLoading]);
 
   const onQuerySubmit = useCallback<OnQuerySubmit>(
     ({ query }) => {
@@ -128,36 +150,24 @@ export function OverviewSearchBar({ onRefresh }: { onRefresh: () => void }) {
     return (
       <EuiSkeletonRectangle
         width="100%"
-        height="32px"
+        height={BAR_BLOCK_SIZE}
         borderRadius="m"
         data-test-subj="digitalExperienceOverviewSearchBarLoading"
       />
     );
   }
 
-  // While the bar has the focus it takes the whole row, over the filters and the date picker next
-  // to it, which wait under it; the row's space for the bar stays, so nothing moves. The row is the
-  // nearest positioned ancestor (`application_tab_toolbar.tsx`).
-  const expandOnFocusCss = css({
-    inlineSize: '100%',
-    '&:focus-within': {
-      position: 'absolute',
-      insetBlockStart: 0,
-      insetInlineStart: 0,
-      // Above the controls that follow it in the row, which are positioned too.
-      zIndex: Number(euiTheme.levels.content) + 1,
-      backgroundColor: euiTheme.colors.backgroundBasePlain,
-      boxShadow: `0 0 0 ${euiTheme.size.xs} ${euiTheme.colors.backgroundBasePlain}`,
-    },
-  });
-
   return (
-    <div css={expandOnFocusCss} data-test-subj="digitalExperienceOverviewSearch">
+    <div
+      // Unified Search renders the bar lazily, so it is empty for a moment after the skeleton.
+      css={{ minBlockSize: BAR_BLOCK_SIZE }}
+      data-test-subj="digitalExperienceOverviewSearch"
+    >
       <unifiedSearch.ui.SearchBar
         appName={DIGITAL_EXPERIENCE_FEATURE_ID}
         displayStyle="inPage"
         iconType="search"
-        placeholder={PLACEHOLDER}
+        placeholder={placeholder}
         indexPatterns={dataViewState.dataView ? [dataViewState.dataView] : undefined}
         query={query}
         showQueryInput

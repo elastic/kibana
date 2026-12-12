@@ -21,6 +21,7 @@ import {
   EuiFlyoutFooter,
   EuiFlyoutHeader,
   EuiNotificationBadge,
+  EuiSelectable,
   EuiSpacer,
   EuiText,
   EuiTitle,
@@ -39,9 +40,12 @@ import {
   type OverviewFilters,
 } from '../../../../../common/overview_filters';
 import { encodeOverviewFilters } from '../../../../../common/overview_filters_param';
-import { FacetOptionRow } from '../../../../components/facet_option_row';
 import { FilterLimitNote } from '../../../../components/filter_limit_note';
-import { facetRows } from '../../../../components/multi_facet_filter';
+import {
+  facetRows,
+  facetSelectableOptions,
+  withCheckedFacetValue,
+} from '../../../../components/multi_facet_filter';
 import { TextValueInput } from '../../../../components/text_value_input';
 import {
   APPLICATION_OVERVIEW_EBT_ELEMENTS,
@@ -172,12 +176,6 @@ export function AllFiltersFlyout({
   const isDirty = !isSameSelection(draft, filters);
   const hasDraft = OVERVIEW_FILTER_NAMES.some((name) => (draft[name] ?? []).length > 0);
 
-  const toggle = (name: OverviewFilterName, value: string, exclude: boolean) =>
-    setDraft((current) => ({
-      ...current,
-      [name]: toggleFilterValue(current[name] ?? [], value, exclude),
-    }));
-
   // Writing the same text again leaves it as it is, rather than taking it off like a click would.
   const addText = (name: OverviewFilterName, text: string) =>
     setDraft((current) => {
@@ -290,24 +288,27 @@ export function AllFiltersFlyout({
                     })}
                   </EuiText>
                 ) : (
-                  rows.map(({ value, count }, index) => {
-                    const selection = selected.find((item) => item.value === value);
-                    return (
-                      <FacetOptionRow
-                        key={value}
-                        id={`${idPrefix}-${name}-${index}`}
-                        label={value}
-                        count={count === undefined ? undefined : formatNumber(count)}
-                        isIncluded={selection !== undefined && !selection.exclude}
-                        isExcluded={selection?.exclude === true}
-                        isDisabled={isFull && selection === undefined}
-                        onInclude={() => toggle(name, value, false)}
-                        onExclude={() => toggle(name, value, true)}
-                        ebtElement={FILTER_EBT_ELEMENTS[name]}
-                        data-test-subj={`digitalExperienceOverviewFiltersFlyout-${name}Option-${value}`}
-                      />
-                    );
-                  })
+                  rows.length > 0 && (
+                    <EuiSelectable
+                      aria-label={FILTER_LABELS[name]}
+                      allowExclusions
+                      options={facetSelectableOptions({
+                        rows,
+                        selected,
+                        formatNumber,
+                        ebtElement: FILTER_EBT_ELEMENTS[name],
+                        'data-test-subj': `digitalExperienceOverviewFiltersFlyout-${name}`,
+                      })}
+                      onChange={(_options, _event, changedOption) =>
+                        setDraft((current) => ({
+                          ...current,
+                          [name]: withCheckedFacetValue(current[name] ?? [], changedOption),
+                        }))
+                      }
+                    >
+                      {(list) => list}
+                    </EuiSelectable>
+                  )
                 )}
                 {isFreeTextFilter(name) && (
                   <>

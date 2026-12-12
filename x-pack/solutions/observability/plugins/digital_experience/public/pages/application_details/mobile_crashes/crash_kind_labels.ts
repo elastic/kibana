@@ -66,7 +66,7 @@ const CRASH_LABELS: CrashKindLabels = {
   }),
   noMatches: i18n.translate('xpack.digitalExperience.mobile.crashes.noMatches.body', {
     defaultMessage:
-      'No crash of this application matches the selected environment, OS and release. Clear the filters, or try a wider time range.',
+      'No crash of this application matches the selected environment and filters. Clear the filters, or try a wider time range.',
   }),
   partialAccess: i18n.translate('xpack.digitalExperience.mobile.crashes.partialAccess', {
     defaultMessage:
@@ -103,7 +103,7 @@ const CRASH_LABELS: CrashKindLabels = {
     'xpack.digitalExperience.mobile.crashes.table.firstSeenTooltip',
     {
       defaultMessage:
-        'The first crash of the group on any release, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer. Crashes without a session are not counted.',
+        'The first crash of the group, whatever the filters, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer. Crashes without a session are not counted.',
       values: { days: CRASH_NEW_LOOKBACK_DAYS },
     }
   ),
@@ -192,7 +192,7 @@ const FREEZE_LABELS: CrashKindLabels = {
   }),
   noMatches: i18n.translate('xpack.digitalExperience.mobile.freezes.noMatches.body', {
     defaultMessage:
-      'No ANR or hang of this application matches the selected environment, OS and release. Clear the filters, or try a wider time range.',
+      'No ANR or hang of this application matches the selected environment and filters. Clear the filters, or try a wider time range.',
   }),
   partialAccess: i18n.translate('xpack.digitalExperience.mobile.freezes.partialAccess', {
     defaultMessage:
@@ -228,7 +228,7 @@ const FREEZE_LABELS: CrashKindLabels = {
     'xpack.digitalExperience.mobile.freezes.table.firstSeenTooltip',
     {
       defaultMessage:
-        'The first ANR or hang of the group on any release, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer. ANRs and hangs without a session are not counted.',
+        'The first ANR or hang of the group, whatever the filters, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer. ANRs and hangs without a session are not counted.',
       values: { days: CRASH_NEW_LOOKBACK_DAYS },
     }
   ),

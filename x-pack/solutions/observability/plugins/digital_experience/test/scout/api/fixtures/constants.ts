@@ -55,6 +55,12 @@ const mobileRoutePath = (
 export const mobileKpisPath = (serviceName: string, query: Record<string, string> = {}): string =>
   mobileRoutePath(serviceName, 'kpis', query);
 
+/** The filter options route of a mobile application in `TIME_RANGE`. */
+export const mobileFilterOptionsPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'filter_options', query);
+
 /** The release health route of a mobile application in `TIME_RANGE`. */
 export const mobileReleasesPath = (
   serviceName: string,

@@ -12,11 +12,8 @@ import {
   URL_FILTER_NAMES,
   type OverviewFilterName,
 } from '../../common/overview_filters';
-import {
-  OVERVIEW_FILTERS_PARAM_MAX_LENGTH,
-  overviewFiltersParamIssue,
-  readOverviewFilters,
-} from '../../common/overview_filters_param';
+import { FILTERS_PARAM_MAX_LENGTH, type FiltersParamCodec } from '../../common/filters_param';
+import { overviewFiltersParam } from '../../common/overview_filters_param';
 import { environmentParam, serviceNameParam } from '../../common/param_schemas';
 import { toElasticsearchTimeZone } from '../../common/time_zone';
 
@@ -62,32 +59,37 @@ export const timeRangeQuery = () =>
   z.object(timeRangeShape()).refine(isStartBeforeEnd, START_AFTER_END_ISSUE);
 
 /**
- * The `filters` param: Kibana filters as rison (see `overview_filters_param.ts`). A param that
- * would need repairing, e.g. one with too many values, is rejected instead of answered with other
- * filters than it asked for; so is one with a filter in `unsupported`, which the route would
+ * A filters param: Kibana filters as rison (see `filters_param.ts`), as `codec` reads them. A param
+ * that would need repairing, e.g. one with too many values, is rejected instead of answered with
+ * other filters than it asked for; so is one with a filter in `unsupported`, which the route would
  * silently ignore.
  */
-const filtersParam = (unsupported: readonly OverviewFilterName[] = []) =>
+export const filtersParam = <TName extends string>(
+  codec: FiltersParamCodec<TName>,
+  unsupported: readonly TName[] = []
+) =>
   z
     .string()
     .min(1)
-    .max(OVERVIEW_FILTERS_PARAM_MAX_LENGTH)
-    .refine((raw) => overviewFiltersParamIssue(raw) === undefined, {
-      error: ({ input }) => overviewFiltersParamIssue(String(input)),
+    .max(FILTERS_PARAM_MAX_LENGTH)
+    .refine((raw) => codec.issue(raw) === undefined, {
+      error: ({ input }) => codec.issue(String(input)),
     })
-    .refine(
-      (raw) => unsupported.every((name) => (readOverviewFilters(raw)[name] ?? []).length === 0),
-      { message: `This route takes no filter on ${unsupported.join(', ')}` }
-    )
+    .refine((raw) => unsupported.every((name) => (codec.read(raw)[name] ?? []).length === 0), {
+      message: `This route takes no filter on ${unsupported.join(', ')}`,
+    })
     .optional();
+
+/** A KQL query, which `kueryToQuery` translates; all the data when left out. */
+export const kueryParam = () => z.string().min(1).max(OVERVIEW_KUERY_MAX_LENGTH).optional();
 
 /**
  * The Overview's filters, each narrowing the data to its values, and its KQL query (over the stored
  * fields of the OTel indices); all the data when left out.
  */
 export const overviewFiltersShape = (unsupported: readonly OverviewFilterName[] = []) => ({
-  filters: filtersParam(unsupported),
-  kuery: z.string().min(1).max(OVERVIEW_KUERY_MAX_LENGTH).optional(),
+  filters: filtersParam(overviewFiltersParam, unsupported),
+  kuery: kueryParam(),
 });
 
 /** The params of a route over a time range, an optional environment and the Overview's filters. */
