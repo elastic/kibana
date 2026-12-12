@@ -356,11 +356,11 @@ describe('MobileApplicationPage', () => {
   });
 
   it.each([
-    ['overview', false],
-    ['crashes', true],
+    ['overview', undefined],
+    ['crashes', 'kind : "crash"'],
   ] as const)(
-    "says the %s rule leaves out the tab's own KQL query: %s",
-    (tab, hasUnsupportedFilters) => {
+    "passes the %s rule the tab's own KQL query, which it leaves out: %s",
+    (tab, kuery) => {
       jest.mocked(useMobileKuery).mockImplementation((queryTab) => ({
         kuery: queryTab === 'crashes' ? 'kind : "crash"' : undefined,
         setKuery: jest.fn(),
@@ -368,7 +368,12 @@ describe('MobileApplicationPage', () => {
       render(<MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />);
 
       expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith(
-        expect.objectContaining({ osName: 'Android', release: '1.0.0', hasUnsupportedFilters })
+        expect.objectContaining({
+          osName: 'Android',
+          release: '1.0.0',
+          hasUnsupportedFilters: false,
+          kuery,
+        })
       );
     }
   );

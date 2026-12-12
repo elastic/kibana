@@ -90,6 +90,24 @@ describe('getShareParams', () => {
     });
   });
 
+  it("keeps the Crashes tab's KQL query apart from the Overview's", () => {
+    expect(
+      getShareParams({
+        ...base,
+        tab: 'crashes',
+        search: `?${new URLSearchParams({
+          kuery: 'os.name : "Android"',
+          crashesKuery: 'release : "1.0.0"',
+        })}`,
+      })
+    ).toEqual({
+      ...base,
+      tab: 'crashes',
+      kuery: 'os.name : "Android"',
+      crashesKuery: 'release : "1.0.0"',
+    });
+  });
+
   it('leaves out what the locator does not list, and the empty and repeated params', () => {
     expect(
       getShareParams({
