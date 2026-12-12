@@ -5,87 +5,100 @@
  * 2.0.
  */
 
-import React from 'react';
-import {
-  EuiBadge,
-  EuiButtonEmpty,
-  EuiFieldSearch,
-  EuiFilterButton,
-  EuiFilterGroup,
-  EuiFlexGroup,
-  EuiFlexItem,
-} from '@elastic/eui';
+import React, { useMemo, useState } from 'react';
+import { EuiBadge, EuiFieldSearch, EuiFilterButton, EuiFlexItem, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
+import { OVERVIEW_FILTER_LABELS } from '../../../../common/describe_overview_filters';
+import type { FilterValue } from '../../../../common/filter_values';
+import {
+  SESSION_FACET_NAMES,
+  decodeSessionFacets,
+  type SessionFacetName,
+} from '../../../../common/session_facets';
 import {
   SESSIONS_LIST_MAX_SEARCH_LENGTH,
-  type SessionListFacets,
+  type SessionListResponse,
 } from '../../../../common/sessions';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
 import type { Formatters } from '../../../hooks/use_formatters';
-import { ANONYMOUS_USER } from '../../../labels';
-import { FacetFilter } from '../../../components/facet_filter';
+import { ApplicationTabToolbar } from '../../../components/application_tab_toolbar';
+import {
+  FacetButtons,
+  FacetPills,
+  FILTERS_TOO_LONG,
+  limitFilters,
+  type FacetConfig,
+} from '../../../components/facet_controls';
 import { SingleSelectFilter } from '../../../components/single_select_filter';
 import { useDebouncedText } from '../../../hooks/use_debounced_text';
+import { useEnvironment } from '../../../hooks/use_environment';
+import { useFilterFlyout } from '../../../hooks/use_filter_flyout';
+import { useFittingCount } from '../../../hooks/use_fitting_count';
+import { ANONYMOUS_USER } from '../../../labels';
+import { SavedViewsMenu } from '../../application_details/otel_overview/components/saved_views_menu';
 import type { SessionsListState } from '../hooks/use_sessions_list_query';
-import { DURATION_BUCKETS, type SessionsListUrlQuery } from '../../../utils/sessions_list_query';
+import type { SessionsListUrlQuery } from '../../../utils/sessions_list_query';
+import {
+  DURATION_LABEL,
+  DURATION_OPTIONS,
+  REPLAY_LABEL,
+  SessionsFiltersFlyout,
+  exceedsFacetLimit,
+  facetPatch,
+  sessionOptions,
+} from './sessions_filters_flyout';
 
-/** The "any value" option of a facet, which removes its filter. */
-const ANY_VALUE = '';
-
-const ANY_LABEL = i18n.translate('xpack.digitalExperience.sessions.filters.anyLabel', {
-  defaultMessage: 'Any',
-});
-
-type FacetParam = 'browser' | 'os' | 'country' | 'entryPage';
-
-const FACETS: ReadonlyArray<{
-  param: FacetParam;
-  facet: keyof SessionListFacets;
-  label: string;
-  ebtElement: string;
-}> = [
-  {
-    param: 'browser',
-    facet: 'browsers',
-    label: i18n.translate('xpack.digitalExperience.sessions.filters.browserLabel', {
-      defaultMessage: 'Browser',
-    }),
-    ebtElement: SESSIONS_EBT_ELEMENTS.BROWSER_FILTER,
-  },
-  {
-    param: 'os',
-    facet: 'os',
-    label: i18n.translate('xpack.digitalExperience.sessions.filters.osLabel', {
-      defaultMessage: 'OS',
-    }),
-    ebtElement: SESSIONS_EBT_ELEMENTS.OS_FILTER,
-  },
-  {
-    param: 'country',
-    facet: 'countries',
-    label: i18n.translate('xpack.digitalExperience.sessions.filters.countryLabel', {
-      defaultMessage: 'Country',
-    }),
-    ebtElement: SESSIONS_EBT_ELEMENTS.COUNTRY_FILTER,
-  },
-  {
-    param: 'entryPage',
-    facet: 'entryPages',
-    label: i18n.translate('xpack.digitalExperience.sessions.filters.entryPageLabel', {
+const CONFIG: FacetConfig<SessionFacetName> = {
+  prefix: 'digitalExperienceSessions',
+  buttonPrefix: 'digitalExperienceSessionsFacet',
+  names: SESSION_FACET_NAMES,
+  pinned: ['browser', 'country', 'entryPage'],
+  labels: {
+    ...OVERVIEW_FILTER_LABELS,
+    entryPage: i18n.translate('xpack.digitalExperience.sessions.filters.entryPageLabel', {
       defaultMessage: 'Entry page',
     }),
-    ebtElement: SESSIONS_EBT_ELEMENTS.ENTRY_PAGE_FILTER,
   },
-];
+  elements: {
+    browser: SESSIONS_EBT_ELEMENTS.BROWSER_FILTER,
+    os: SESSIONS_EBT_ELEMENTS.OS_FILTER,
+    country: SESSIONS_EBT_ELEMENTS.COUNTRY_FILTER,
+    entryPage: SESSIONS_EBT_ELEMENTS.ENTRY_PAGE_FILTER,
+  },
+  actions: SESSIONS_EBT_ELEMENTS,
+};
 
-/** The element and page a link to the list filters the frustrated sessions by. */
-const FRUSTRATION_BADGES: ReadonlyArray<{
-  param: 'frustrationTarget' | 'frustrationPage';
+const FILTER_BADGES: ReadonlyArray<{
+  param: 'frustrationTarget' | 'frustrationPage' | 'duration' | 'withReplay' | 'withoutUser';
   dataTestSubj: string;
   ebtElement: string;
   label: (value: string) => string;
 }> = [
+  {
+    param: 'duration',
+    dataTestSubj: 'digitalExperienceSessionsPill-duration',
+    ebtElement: SESSIONS_EBT_ELEMENTS.DURATION_FILTER,
+    label: (duration) =>
+      i18n.translate('xpack.digitalExperience.sessions.filters.durationPillLabel', {
+        defaultMessage: 'Duration: {duration}',
+        values: {
+          duration: DURATION_OPTIONS.find(({ value }) => value === duration)?.label ?? duration,
+        },
+      }),
+  },
+  {
+    param: 'withReplay',
+    dataTestSubj: 'digitalExperienceSessionsPill-withReplay',
+    ebtElement: SESSIONS_EBT_ELEMENTS.REPLAY_FILTER,
+    label: () => REPLAY_LABEL,
+  },
+  {
+    param: 'withoutUser',
+    dataTestSubj: 'digitalExperienceSessionsPill-withoutUser',
+    ebtElement: SESSIONS_EBT_ELEMENTS.WITHOUT_USER_FILTER,
+    label: () => ANONYMOUS_USER,
+  },
   {
     param: 'frustrationTarget',
     dataTestSubj: 'digitalExperienceSessionsFrustrationTarget',
@@ -109,223 +122,209 @@ const FRUSTRATION_BADGES: ReadonlyArray<{
 ];
 
 export function SessionsFilters({
+  serviceName,
   state,
-  facets,
-  sessionsWithJsErrors,
-  sessionsWithFailedRequests,
-  sessionsWithFrustration,
-  sessionsWithReplay,
-  sessionsWithoutUser,
+  response,
   hasActiveFilters,
   isLoading,
   formatters,
   onChange,
   onSearch,
   onClear,
+  onRefresh,
+  actions,
 }: {
+  serviceName: string;
   state: SessionsListState;
-  facets: SessionListFacets | undefined;
-  /** Shown on the error filters, so users see how many sessions each keeps. */
-  sessionsWithJsErrors: number | undefined;
-  sessionsWithFailedRequests: number | undefined;
-  sessionsWithFrustration: number | undefined;
-  sessionsWithReplay: number | undefined;
-  sessionsWithoutUser: number | undefined;
+  response?: SessionListResponse;
   hasActiveFilters: boolean;
   isLoading: boolean;
   formatters: Formatters;
   onChange: (patch: Partial<Record<keyof SessionsListUrlQuery, string | undefined>>) => void;
   onSearch: (search: string) => void;
   onClear: () => void;
+  onRefresh: () => void;
+  actions?: React.ReactNode;
 }) {
   const [search, setSearch] = useDebouncedText(state.search, onSearch);
+  const flyout = useFilterFlyout();
+  const [tooLong, setTooLong] = useState(false);
+  const { environment } = useEnvironment();
+  const filters = useMemo(() => decodeSessionFacets(state), [state]);
+  const facets = response?.facets;
+  const options = facets && sessionOptions(facets);
+  const pinned = CONFIG.pinned.filter(
+    (name) => !options || options[name].length || filters[name]?.length
+  );
+  const controls = ['duration', 'withReplay', ...pinned] as const;
+  const { count, containerRef, isWrapped } = useFittingCount({
+    total: flyout.showQuickFilters ? controls.length : 0,
+    wrapBelow: 2,
+    resetKey: JSON.stringify([
+      pinned,
+      filters,
+      environment,
+      state.duration,
+      state.withReplay,
+      Boolean(actions),
+    ]),
+  });
+  const shown = limitFilters(
+    controls,
+    { ...filters, duration: Boolean(state.duration), withReplay: state.withReplay },
+    count
+  );
+  const setFilter = (name: SessionFacetName, values: FilterValue[]) => {
+    const next = { ...filters, [name]: values };
+    const invalid = exceedsFacetLimit(next);
+    setTooLong(invalid);
+    if (!invalid) onChange(facetPatch(next));
+  };
+  const shared = { config: CONFIG, filters, options, isLoading };
+  const views = <SavedViewsMenu sessions={state} />;
 
   return (
-    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-      <EuiFlexItem css={{ minWidth: 240 }}>
-        <EuiFieldSearch
-          data-test-subj="digitalExperienceSessionsSearch"
-          fullWidth
-          placeholder={i18n.translate(
-            'xpack.digitalExperience.sessions.filters.searchPlaceholder',
-            { defaultMessage: 'Search by session ID, user, page, browser, OS or location' }
-          )}
-          aria-label={i18n.translate('xpack.digitalExperience.sessions.filters.searchAriaLabel', {
-            defaultMessage: 'Search sessions',
-          })}
-          value={search}
-          maxLength={SESSIONS_LIST_MAX_SEARCH_LENGTH}
-          onChange={(event) => setSearch(event.target.value)}
-          // Enter searches at once, without waiting for the debounce.
-          onSearch={(value) => onSearch(value)}
-          isClearable
-          isLoading={isLoading}
-        />
-      </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <EuiFilterGroup>
-          <EuiFilterButton
-            data-test-subj="digitalExperienceSessionsJsErrorsFilter"
-            {...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
-              element: SESSIONS_EBT_ELEMENTS.ERRORS_FILTER,
-            })}
-            withNext
-            hasActiveFilters={state.withJsErrors}
-            numFilters={sessionsWithJsErrors}
-            onClick={() => onChange({ withJsErrors: state.withJsErrors ? undefined : 'true' })}
-          >
-            {i18n.translate('xpack.digitalExperience.sessions.filters.withJsErrorsLabel', {
-              defaultMessage: 'JS errors',
-            })}
-          </EuiFilterButton>
-          <EuiFilterButton
-            data-test-subj="digitalExperienceSessionsFailedRequestsFilter"
-            {...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
-              element: SESSIONS_EBT_ELEMENTS.FAILED_REQUESTS_FILTER,
-            })}
-            withNext
-            hasActiveFilters={state.withFailedRequests}
-            numFilters={sessionsWithFailedRequests}
-            onClick={() =>
-              onChange({ withFailedRequests: state.withFailedRequests ? undefined : 'true' })
-            }
-          >
-            {i18n.translate('xpack.digitalExperience.sessions.filters.withFailedRequestsLabel', {
-              defaultMessage: 'Failed requests',
-            })}
-          </EuiFilterButton>
-          <EuiFilterButton
-            data-test-subj="digitalExperienceSessionsFrustrationFilter"
-            {...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
-              element: SESSIONS_EBT_ELEMENTS.FRUSTRATION_FILTER,
-            })}
-            withNext
-            hasActiveFilters={state.withFrustration}
-            numFilters={sessionsWithFrustration}
-            onClick={() =>
-              onChange(
-                state.withFrustration
-                  ? {
-                      withFrustration: undefined,
-                      frustrationTarget: undefined,
-                      frustrationPage: undefined,
-                    }
-                  : { withFrustration: 'true' }
-              )
-            }
-          >
-            {i18n.translate('xpack.digitalExperience.sessions.filters.withFrustrationLabel', {
-              defaultMessage: 'Frustrated',
-            })}
-          </EuiFilterButton>
-          <EuiFilterButton
-            data-test-subj="digitalExperienceSessionsReplayFilter"
-            {...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
-              element: SESSIONS_EBT_ELEMENTS.REPLAY_FILTER,
-            })}
-            withNext
-            hasActiveFilters={state.withReplay}
-            numFilters={sessionsWithReplay}
-            onClick={() => onChange({ withReplay: state.withReplay ? undefined : 'true' })}
-          >
-            {i18n.translate('xpack.digitalExperience.sessions.filters.withReplayLabel', {
-              defaultMessage: 'Has replay',
-            })}
-          </EuiFilterButton>
-          <EuiFilterButton
-            data-test-subj="digitalExperienceSessionsWithoutUserFilter"
-            {...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
-              element: SESSIONS_EBT_ELEMENTS.WITHOUT_USER_FILTER,
-            })}
-            withNext
-            hasActiveFilters={state.withoutUser}
-            numFilters={sessionsWithoutUser}
-            onClick={() => onChange({ withoutUser: state.withoutUser ? undefined : 'true' })}
-          >
-            {ANONYMOUS_USER}
-          </EuiFilterButton>
-          <SingleSelectFilter
-            data-test-subj="digitalExperienceSessionsDurationFilter"
-            ebtElement={SESSIONS_EBT_ELEMENTS.DURATION_FILTER}
-            label={i18n.translate('xpack.digitalExperience.sessions.filters.durationLabel', {
-              defaultMessage: 'Duration',
-            })}
-            options={[
-              { value: ANY_VALUE, label: ANY_LABEL },
-              ...DURATION_BUCKETS.map(({ id, label }) => ({ value: id, label })),
-            ]}
-            selected={state.duration ?? ANY_VALUE}
-            isActive={state.duration !== undefined}
-            onChange={(value) => onChange({ duration: value || undefined })}
-          />
-          {FACETS.map(({ param, facet, label, ebtElement }) => (
-            <FacetFilter
-              key={param}
-              data-test-subj={`digitalExperienceSessionsFacet-${param}`}
-              ebtElement={ebtElement}
-              label={label}
-              buckets={facets?.[facet] ?? []}
-              selected={state[param]}
-              onChange={(value) => onChange({ [param]: value })}
-              formatters={formatters}
-              isLoading={isLoading && !facets}
-            />
-          ))}
-        </EuiFilterGroup>
-      </EuiFlexItem>
-      {FRUSTRATION_BADGES.map(({ param, dataTestSubj, ebtElement, label }) => {
-        const value = state[param];
-        if (!value) {
-          return null;
-        }
-        const text = label(value);
-        return (
-          <EuiFlexItem grow={false} key={param}>
-            <EuiBadge
-              data-test-subj={dataTestSubj}
-              color="hollow"
-              iconType="cross"
-              iconSide="right"
-              iconOnClick={() => onChange({ [param]: undefined })}
-              iconOnClickAriaLabel={i18n.translate(
-                'xpack.digitalExperience.sessions.filters.removeFrustrationBadgeLabel',
-                { defaultMessage: 'Remove {filter}', values: { filter: text } }
+    <>
+      <ApplicationTabToolbar
+        environments={response?.environments}
+        isLoading={isLoading}
+        onRefresh={onRefresh}
+        actions={actions}
+        containerRef={containerRef}
+        isFiltersOnOwnRow={isWrapped}
+        showFilters={flyout.showQuickFilters}
+        leading={
+          <EuiFlexItem css={{ minInlineSize: 240 }}>
+            <EuiFieldSearch
+              data-test-subj="digitalExperienceSessionsSearch"
+              compressed
+              fullWidth
+              placeholder={i18n.translate(
+                'xpack.digitalExperience.sessions.filters.searchPlaceholder',
+                { defaultMessage: 'Search user, page, session ID' }
               )}
-              title={text}
-              css={{ maxInlineSize: '28em' }}
-              {...getEbtProps({
-                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
-                element: ebtElement,
-              })}
-            >
-              {text}
-            </EuiBadge>
+              aria-label={i18n.translate(
+                'xpack.digitalExperience.sessions.filters.searchAriaLabel',
+                {
+                  defaultMessage: 'Search sessions',
+                }
+              )}
+              value={search}
+              maxLength={SESSIONS_LIST_MAX_SEARCH_LENGTH}
+              onChange={(event) => setSearch(event.target.value)}
+              // Enter searches at once, without waiting for the debounce.
+              onSearch={(value) => onSearch(value)}
+              isClearable
+              isLoading={isLoading}
+            />
           </EuiFlexItem>
-        );
-      })}
-      {hasActiveFilters && (
-        <EuiFlexItem grow={false}>
-          <EuiButtonEmpty
-            data-test-subj="digitalExperienceSessionsClearFilters"
-            {...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_FILTERS,
-              element: SESSIONS_EBT_ELEMENTS.CLEAR_FILTERS,
-            })}
-            size="s"
-            iconType="cross"
-            onClick={onClear}
+        }
+        filters={
+          <>
+            <FacetButtons
+              {...shared}
+              names={pinned.filter((name) => shown.includes(name))}
+              additionalCount={Number(Boolean(state.duration)) + Number(state.withReplay)}
+              setFilter={setFilter}
+              onOpenAllFilters={() => {
+                setTooLong(false);
+                flyout.open();
+              }}
+              formatters={formatters}
+            >
+              {shown.includes('duration') && (
+                <SingleSelectFilter
+                  data-test-subj="digitalExperienceSessionsDurationFilter"
+                  ebtElement={SESSIONS_EBT_ELEMENTS.DURATION_FILTER}
+                  label={DURATION_LABEL}
+                  options={DURATION_OPTIONS}
+                  selected={state.duration ?? ''}
+                  isActive={state.duration !== undefined}
+                  onChange={(value) => onChange({ duration: value || undefined })}
+                />
+              )}
+              {shown.includes('withReplay') && (
+                <EuiFilterButton
+                  data-test-subj="digitalExperienceSessionsReplayFilter"
+                  {...getEbtProps({
+                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+                    element: SESSIONS_EBT_ELEMENTS.REPLAY_FILTER,
+                  })}
+                  iconType="play"
+                  hasActiveFilters={state.withReplay}
+                  isToggle
+                  isSelected={state.withReplay}
+                  onClick={() => onChange({ withReplay: state.withReplay ? undefined : 'true' })}
+                >
+                  {REPLAY_LABEL}
+                </EuiFilterButton>
+              )}
+            </FacetButtons>
+            {views}
+          </>
+        }
+      >
+        {hasActiveFilters && (
+          <FacetPills
+            {...shared}
+            setFilter={setFilter}
+            onClear={() => {
+              setTooLong(false);
+              onClear();
+            }}
+            showClear
           >
-            {i18n.translate('xpack.digitalExperience.sessions.filters.clearButtonLabel', {
-              defaultMessage: 'Clear filters',
+            {FILTER_BADGES.map(({ param, dataTestSubj, ebtElement, label }) => {
+              const value = state[param];
+              if (!value) {
+                return null;
+              }
+              const text = label(String(value));
+              return (
+                <EuiFlexItem grow={false} key={param} css={{ maxInlineSize: '100%' }}>
+                  <EuiBadge
+                    data-test-subj={dataTestSubj}
+                    color="hollow"
+                    iconType="cross"
+                    iconSide="right"
+                    iconOnClick={() => onChange({ [param]: undefined })}
+                    iconOnClickAriaLabel={i18n.translate(
+                      'xpack.digitalExperience.sessions.filters.removeFilterBadgeLabel',
+                      { defaultMessage: 'Remove {filter}', values: { filter: text } }
+                    )}
+                    title={text}
+                    css={{ maxInlineSize: 'min(28em, 100%)' }}
+                    {...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+                      element: ebtElement,
+                    })}
+                  >
+                    {text}
+                  </EuiBadge>
+                </EuiFlexItem>
+              );
             })}
-          </EuiButtonEmpty>
-        </EuiFlexItem>
+          </FacetPills>
+        )}
+      </ApplicationTabToolbar>
+      {tooLong && (
+        <EuiText size="s" color="danger" role="alert">
+          {FILTERS_TOO_LONG}
+        </EuiText>
       )}
-    </EuiFlexGroup>
+      {flyout.isOpen && (
+        <SessionsFiltersFlyout
+          {...shared}
+          environments={response?.environments}
+          views={views}
+          serviceName={serviceName}
+          state={state}
+          total={response?.total}
+          formatters={formatters}
+          onChange={onChange}
+          flyout={flyout}
+        />
+      )}
+    </>
   );
 }

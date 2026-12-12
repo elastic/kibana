@@ -5,17 +5,23 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
-import type { ReactNode } from 'react';
+import React, { useMemo, useState } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import {
+  CENTER_ALIGNMENT,
   EuiBadge,
   EuiBasicTable,
-  EuiCode,
+  EuiButtonIcon,
+  EuiCopy,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIcon,
   EuiLink,
   EuiText,
   EuiTextColor,
   EuiToolTip,
   RIGHT_ALIGNMENT,
+  useEuiTheme,
 } from '@elastic/eui';
 import type {
   CriteriaWithPagination,
@@ -32,14 +38,17 @@ import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../
 import type { Formatters } from '../../../hooks/use_formatters';
 import { TruncatedCode } from '../../../components/truncated_code';
 import { ANONYMOUS_USER, DEVICE_LABEL } from '../../../labels';
-import { clientOf, locationOf } from '../../../utils/describe_session';
+import { ColumnSelector } from '../../../components/column_selector';
+import { locationOf, shortSessionId } from '../../../utils/describe_session';
+import { formatStartTime } from '../../../utils/format_start_time';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
 import type { SessionDetailFocus } from '../../../utils/session_detail_focus';
 import { ReplayDurationButton } from './replay_duration_button';
 import type { SessionsListState } from '../hooks/use_sessions_list_query';
 import { SESSIONS_PAGE_SIZES } from '../../../utils/sessions_list_query';
 import { VITAL_LABELS } from '../../../utils/web_vitals';
-import { JourneyTrail } from './journey_trail';
+import { JourneyDetails, JourneyTrail, journeyStepsOf } from './journey_trail';
+import { SessionClient } from './session_client';
 
 /** Elasticsearch `index.max_result_window` default: the list pages no further. */
 export const MAX_LISTED_SESSIONS = 10_000;
@@ -64,14 +73,15 @@ const columnOfSortField = (field: SessionSortField): SortableColumn =>
 const VITAL_COLUMNS = ['lcp', 'inp', 'cls'] as const satisfies readonly CoreWebVital[];
 
 export type SessionsOptionalColumnId =
-  | 'journey'
   | 'duration'
+  | 'issues'
   | 'pages'
   | 'clicks'
   | 'jsErrors'
   | 'failedRequests'
   | 'frustration'
   | 'environment'
+  | 'release'
   | 'location'
   | 'entryPage'
   | 'exitPage'
@@ -83,12 +93,16 @@ export type SessionsOptionalColumnId =
   | 'replay'
   | (typeof VITAL_COLUMNS)[number];
 
+const JOURNEY_LABEL = i18n.translate('xpack.digitalExperience.sessions.table.journeyColumn', {
+  defaultMessage: 'Journey',
+});
+
 const COLUMN_LABELS: Record<SessionsOptionalColumnId, string> = {
-  journey: i18n.translate('xpack.digitalExperience.sessions.table.journeyColumn', {
-    defaultMessage: 'Journey',
-  }),
   duration: i18n.translate('xpack.digitalExperience.sessions.table.durationColumn', {
-    defaultMessage: 'Duration',
+    defaultMessage: 'Time',
+  }),
+  issues: i18n.translate('xpack.digitalExperience.sessions.table.issuesColumn', {
+    defaultMessage: 'Issues',
   }),
   // Page views, not page loads: in-app navigations count too.
   pages: i18n.translate('xpack.digitalExperience.sessions.table.pageViewsColumn', {
@@ -109,8 +123,11 @@ const COLUMN_LABELS: Record<SessionsOptionalColumnId, string> = {
   environment: i18n.translate('xpack.digitalExperience.sessions.table.environmentColumn', {
     defaultMessage: 'Environment',
   }),
+  release: i18n.translate('xpack.digitalExperience.sessions.table.releaseColumn', {
+    defaultMessage: 'Release',
+  }),
   location: i18n.translate('xpack.digitalExperience.sessions.table.locationColumn', {
-    defaultMessage: 'Location',
+    defaultMessage: 'Country',
   }),
   entryPage: i18n.translate('xpack.digitalExperience.sessions.table.entryPageColumn', {
     defaultMessage: 'Entry page',
@@ -132,27 +149,32 @@ const COLUMN_LABELS: Record<SessionsOptionalColumnId, string> = {
     defaultMessage: 'Bounced',
   }),
   replay: i18n.translate('xpack.digitalExperience.sessions.table.replayColumn', {
-    defaultMessage: 'Has replay',
+    defaultMessage: 'Replay',
   }),
   lcp: VITAL_LABELS.lcp,
   inp: VITAL_LABELS.inp,
   cls: VITAL_LABELS.cls,
 };
 
-/** The columns the user can show or hide, in display order; start time and user always show. */
+/** The columns that always show: when it started, who it was, and where they went. */
+const FIXED_COLUMN_COUNT = 3;
+
+/** The columns the user can show or hide, in display order. */
 export const SESSIONS_OPTIONAL_COLUMNS: ReadonlyArray<{
   id: SessionsOptionalColumnId;
   label: string;
 }> = (
   [
-    'journey',
     'duration',
+    'issues',
+    'replay',
     'pages',
     'clicks',
     'jsErrors',
     'failedRequests',
     'frustration',
     'environment',
+    'release',
     'location',
     'entryPage',
     'exitPage',
@@ -161,20 +183,20 @@ export const SESSIONS_OPTIONAL_COLUMNS: ReadonlyArray<{
     'endTime',
     'events',
     'bounced',
-    'replay',
     ...VITAL_COLUMNS,
   ] as const
 ).map((id) => ({ id, label: COLUMN_LABELS[id] }));
 
 export const SESSIONS_OPTIONAL_COLUMN_IDS = SESSIONS_OPTIONAL_COLUMNS.map(({ id }) => id);
 
-/**
- * Shown until the user picks columns: the summary's counts, not the details. Failed requests have
- * their own filter and KPI, so the table keeps its width.
- */
 export const SESSIONS_HIDDEN_BY_DEFAULT: readonly SessionsOptionalColumnId[] = [
+  'pages',
+  'clicks',
+  'jsErrors',
   'failedRequests',
+  'frustration',
   'environment',
+  'release',
   'location',
   'entryPage',
   'exitPage',
@@ -183,7 +205,6 @@ export const SESSIONS_HIDDEN_BY_DEFAULT: readonly SessionsOptionalColumnId[] = [
   'endTime',
   'events',
   'bounced',
-  'replay',
   ...VITAL_COLUMNS,
 ];
 
@@ -234,15 +255,118 @@ const vitalColumn = (
     ),
 });
 
+const ICON_SIZE_PX = 14;
+
+/** A count of one kind of issue, on the icon that stands for it. */
+function IssueCount({
+  icon,
+  color,
+  count,
+  label,
+  testSubj,
+  formatNumber,
+}: {
+  icon: string;
+  color: 'danger' | 'warning';
+  count: number;
+  label: string;
+  testSubj: string;
+  formatNumber: Formatters['formatNumber'];
+}) {
+  return (
+    <EuiToolTip content={label}>
+      <span
+        tabIndex={0}
+        aria-label={`${label}: ${count}`}
+        data-test-subj={testSubj}
+        css={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}
+      >
+        <EuiIcon
+          type={icon}
+          color={color}
+          size="s"
+          css={{ inlineSize: ICON_SIZE_PX }}
+          aria-hidden
+        />
+        <EuiTextColor color={color}>{formatNumber(count)}</EuiTextColor>
+      </span>
+    </EuiToolTip>
+  );
+}
+
+const ISSUE_LABELS = {
+  jsErrors: i18n.translate('xpack.digitalExperience.sessions.table.jsErrorsIssueLabel', {
+    defaultMessage: 'JS errors',
+  }),
+  failedRequests: i18n.translate(
+    'xpack.digitalExperience.sessions.table.failedRequestsIssueLabel',
+    {
+      defaultMessage: 'Failed requests',
+    }
+  ),
+  frustration: i18n.translate('xpack.digitalExperience.sessions.table.frustrationIssueLabel', {
+    defaultMessage: 'Frustrated clicks',
+  }),
+};
+
+/** The first characters of the session id, which copies the whole id. */
+function SessionIdCopy({ sessionId }: { sessionId: string }) {
+  const { euiTheme } = useEuiTheme();
+  const copyLabel = i18n.translate('xpack.digitalExperience.sessions.table.copySessionId', {
+    defaultMessage: 'Copy session ID {sessionId}',
+    values: { sessionId },
+  });
+  return (
+    <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+      <EuiFlexItem grow={false}>
+        <EuiText
+          size="xs"
+          color="subdued"
+          title={sessionId}
+          css={{ fontFamily: euiTheme.font.familyCode }}
+        >
+          {shortSessionId(sessionId)}
+        </EuiText>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiCopy textToCopy={sessionId}>
+          {(copy) => (
+            <EuiButtonIcon
+              size="xs"
+              color="text"
+              iconType="copy"
+              aria-label={copyLabel}
+              data-test-subj="digitalExperienceSessionCopyId"
+              {...getEbtProps({
+                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.COPY_SESSION_ID,
+                element: SESSIONS_EBT_ELEMENTS.COPY_SESSION_ID,
+              })}
+              onClick={copy}
+            />
+          )}
+        </EuiCopy>
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+}
+
+const shouldSkipRowClick = (event: MouseEvent<HTMLElement>): boolean =>
+  event.target instanceof Element &&
+  event.target.closest('a, button, input, [role="button"]') !== null;
+
+const sessionRowId = ({ sessionId }: SessionSummary) => `session-${sessionId}`;
+
 export function SessionsTable({
   sessions,
   total,
   state,
   isLoading,
   noItemsMessage,
-  formatters: { formatDate, formatNumber },
+  formatters: { formatDate, formatNumber, timeZone },
   sessionHref,
+  onOpenSession,
   visibleColumns,
+  onVisibleColumnsChange,
   onChange,
 }: {
   sessions: SessionSummary[];
@@ -252,7 +376,10 @@ export function SessionsTable({
   noItemsMessage: ReactNode;
   formatters: Formatters;
   sessionHref: (sessionId: string, focus?: SessionDetailFocus) => string;
+  /** Opens a session's page, as a click on its row does. */
+  onOpenSession: (href: string) => void;
   visibleColumns: ReadonlySet<SessionsOptionalColumnId>;
+  onVisibleColumnsChange: (columns: SessionsOptionalColumnId[]) => void;
   onChange: (patch: {
     sortField?: string;
     sortDirection?: string;
@@ -260,52 +387,82 @@ export function SessionsTable({
     perPage?: string;
   }) => void;
 }) {
+  const { euiTheme } = useEuiTheme();
+  // Held here: the header cell of the selector remounts as columns come and go.
+  const [isSelectorOpen, setIsSelectorOpen] = useState(false);
+  const [expandedJourney, setExpandedJourney] = useState<string>();
+  const expandedSession = sessions.find(({ sessionId }) => sessionId === expandedJourney);
+
   const columns = useMemo<Array<EuiBasicTableColumn<SessionSummary>>>(() => {
     const fixedColumns: Array<EuiBasicTableColumn<SessionSummary>> = [
       {
         field: 'startTime',
         name: i18n.translate('xpack.digitalExperience.sessions.table.startTimeColumn', {
-          defaultMessage: 'Start time',
+          defaultMessage: 'Started',
         }),
         sortable: true,
-        // Wide enough for the default date format, milliseconds included, on one line.
-        width: '18em',
-        minWidth: '18em',
+        width: '12em',
         className: 'eui-textNoWrap',
         render: (startTime: string, { sessionId }: SessionSummary) => (
-          <EuiLink
-            data-test-subj="digitalExperienceSessionLink"
-            {...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSION,
-              element: SESSIONS_EBT_ELEMENTS.SESSION_LINK,
-            })}
-            href={sessionHref(sessionId)}
-          >
-            {formatDate(startTime)}
-          </EuiLink>
+          <div>
+            <EuiToolTip content={formatDate(startTime)} position="top">
+              <EuiLink
+                color="text"
+                data-test-subj="digitalExperienceSessionLink"
+                {...getEbtProps({
+                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSION,
+                  element: SESSIONS_EBT_ELEMENTS.SESSION_LINK,
+                })}
+                href={sessionHref(sessionId)}
+              >
+                {formatStartTime(startTime, timeZone)}
+              </EuiLink>
+            </EuiToolTip>
+            {!visibleColumns.has('sessionId') && <SessionIdCopy sessionId={sessionId} />}
+          </div>
         ),
       },
       {
         field: 'user',
-        name: i18n.translate('xpack.digitalExperience.sessions.table.userColumn', {
-          defaultMessage: 'User',
+        name: i18n.translate('xpack.digitalExperience.sessions.table.whoColumn', {
+          defaultMessage: 'Who',
         }),
-        width: '16em',
-        render: (user: string | null, session: SessionSummary) => {
-          const client = clientOf(session);
-          return (
-            <div css={{ minWidth: 0 }}>
-              <EuiText size="s" className="eui-textTruncate" title={user ?? undefined}>
-                {user ?? <EuiTextColor color="subdued">{ANONYMOUS_USER}</EuiTextColor>}
-              </EuiText>
-              {client && (
-                <EuiText size="xs" color="subdued" className="eui-textTruncate" title={client}>
-                  {client}
-                </EuiText>
-              )}
-            </div>
-          );
-        },
+        width: '16.5em',
+        minWidth: '14em',
+        render: (user: string | null, session: SessionSummary) => (
+          <div css={{ width: '100%', contain: 'inline-size' }}>
+            <EuiText
+              size="s"
+              className="eui-textTruncate"
+              title={user ?? undefined}
+              css={user ? { fontWeight: euiTheme.font.weight.semiBold } : undefined}
+            >
+              {user ?? <EuiTextColor color="subdued">{ANONYMOUS_USER}</EuiTextColor>}
+            </EuiText>
+            <SessionClient session={session} />
+          </div>
+        ),
+      },
+      {
+        field: 'journey',
+        name: JOURNEY_LABEL,
+        isExpander: true,
+        width: '28.5em',
+        minWidth: '14em',
+        render: (_journey: string[], session: SessionSummary) => (
+          // Long paths must not change the column's intrinsic width.
+          <div css={{ width: '100%', contain: 'inline-size' }}>
+            <JourneyTrail
+              steps={journeyStepsOf(session)}
+              expanded={expandedJourney === session.sessionId}
+              onToggle={() =>
+                setExpandedJourney(
+                  expandedJourney === session.sessionId ? undefined : session.sessionId
+                )
+              }
+            />
+          </div>
+        ),
       },
     ];
 
@@ -319,34 +476,93 @@ export function SessionsTable({
         formatNumber(count)
       );
     const renderFrustrationCount = renderProblemCount('digitalExperienceSessionFrustration');
+    const hasOwnColumn = {
+      jsErrors: visibleColumns.has('jsErrors'),
+      failedRequests: visibleColumns.has('failedRequests'),
+      frustration: visibleColumns.has('frustration'),
+    };
     const optionalColumns: Record<SessionsOptionalColumnId, EuiBasicTableColumn<SessionSummary>> = {
-      journey: {
-        field: 'journey',
-        name: COLUMN_LABELS.journey,
-        render: (journey: string[], { entryPage, exitPage }: SessionSummary) => (
-          <JourneyTrail journey={journey} entryPage={entryPage} exitPage={exitPage} />
-        ),
-      },
       duration: {
         field: 'durationMs',
         name: COLUMN_LABELS.duration,
         sortable: true,
-        ...numberColumn('10em'),
-        render: (
-          durationMs: number,
-          { sessionId, serviceName, cluster, hasReplay }: SessionSummary
-        ) =>
-          hasReplay === true ? (
-            <ReplayDurationButton
-              serviceName={serviceName}
-              sessionId={sessionId}
-              cluster={cluster}
-              duration={formatSessionDuration(durationMs)}
-              href={sessionHref(sessionId, 'replay')}
-            />
-          ) : (
-            formatSessionDuration(durationMs)
-          ),
+        ...numberColumn('7em'),
+        render: (durationMs: number) => formatSessionDuration(durationMs),
+      },
+      issues: {
+        name: <span css={{ paddingInlineStart: euiTheme.size.s }}>{COLUMN_LABELS.issues}</span>,
+        width: '10em',
+        className: 'eui-textNoWrap',
+        render: (session: SessionSummary) => {
+          const { jsErrorCount, failedRequestCount, frustration } = session;
+          if (
+            (!jsErrorCount || hasOwnColumn.jsErrors) &&
+            (!failedRequestCount || hasOwnColumn.failedRequests) &&
+            (!frustration.total || hasOwnColumn.frustration)
+          ) {
+            return (
+              <span css={{ paddingInlineStart: euiTheme.size.s }}>
+                <EmptyCellValue />
+              </span>
+            );
+          }
+          return (
+            <EuiFlexGroup
+              css={{ paddingInlineStart: euiTheme.size.s }}
+              gutterSize="s"
+              alignItems="center"
+              responsive={false}
+              wrap={false}
+            >
+              {jsErrorCount > 0 && !hasOwnColumn.jsErrors && (
+                <EuiFlexItem grow={false}>
+                  <IssueCount
+                    icon="bug"
+                    color="danger"
+                    count={jsErrorCount}
+                    label={ISSUE_LABELS.jsErrors}
+                    testSubj="digitalExperienceSessionJsErrors"
+                    formatNumber={formatNumber}
+                  />
+                </EuiFlexItem>
+              )}
+              {failedRequestCount > 0 && !hasOwnColumn.failedRequests && (
+                <EuiFlexItem grow={false}>
+                  <IssueCount
+                    icon="warning"
+                    color="warning"
+                    count={failedRequestCount}
+                    label={ISSUE_LABELS.failedRequests}
+                    testSubj="digitalExperienceSessionFailedRequests"
+                    formatNumber={formatNumber}
+                  />
+                </EuiFlexItem>
+              )}
+              {frustration.total > 0 && !hasOwnColumn.frustration && (
+                <EuiFlexItem grow={false}>
+                  <IssueCount
+                    icon="faceSad"
+                    color="danger"
+                    count={frustration.total}
+                    label={i18n.translate(
+                      'xpack.digitalExperience.sessions.table.frustrationBreakdown',
+                      {
+                        defaultMessage: '{rage} rage, {dead} dead, {error} error clicks',
+                        values: {
+                          rage: formatNumber(frustration.rageClicks),
+                          dead: formatNumber(frustration.deadClicks),
+                          error: formatNumber(frustration.errorClicks),
+                        },
+                      }
+                    )}
+                    testSubj="digitalExperienceSessionFrustration"
+                    formatNumber={formatNumber}
+                  />
+                </EuiFlexItem>
+              )}
+            </EuiFlexGroup>
+          );
+        },
       },
       pages: {
         field: 'pageViewCount',
@@ -387,42 +603,25 @@ export function SessionsTable({
         name: COLUMN_LABELS.frustration,
         sortable: true,
         ...numberColumn(),
-        render: ({
-          rageClicks,
-          deadClicks,
-          errorClicks,
-          total: frustratedClicks,
-        }: SessionSummary['frustration']) =>
-          frustratedClicks > 0 ? (
-            <EuiToolTip
-              content={i18n.translate(
-                'xpack.digitalExperience.sessions.table.frustrationBreakdown',
-                {
-                  defaultMessage: '{rage} rage, {dead} dead, {error} error clicks',
-                  values: {
-                    rage: formatNumber(rageClicks),
-                    dead: formatNumber(deadClicks),
-                    error: formatNumber(errorClicks),
-                  },
-                }
-              )}
-            >
-              <span tabIndex={0}>{renderFrustrationCount(frustratedClicks)}</span>
-            </EuiToolTip>
-          ) : (
-            renderFrustrationCount(frustratedClicks)
-          ),
+        render: ({ total: frustratedClicks }: SessionSummary['frustration']) =>
+          renderFrustrationCount(frustratedClicks),
       },
       environment: {
         field: 'environment',
         name: COLUMN_LABELS.environment,
-        width: '10em',
+        width: '9em',
+        render: renderText,
+      },
+      release: {
+        field: 'release',
+        name: COLUMN_LABELS.release,
+        width: '8em',
         render: renderText,
       },
       location: {
         field: 'geo',
         name: COLUMN_LABELS.location,
-        width: '14em',
+        width: '10em',
         render: (_geo: SessionSummary['geo'], session: SessionSummary) =>
           renderText(locationOf(session)),
       },
@@ -441,25 +640,21 @@ export function SessionsTable({
       device: {
         field: 'userAgent',
         name: COLUMN_LABELS.device,
-        width: '9em',
+        width: '8em',
         render: ({ device }: SessionSummary['userAgent']) => renderText(device),
       },
       sessionId: {
         field: 'sessionId',
         name: COLUMN_LABELS.sessionId,
         width: '12em',
-        render: (sessionId: string) => (
-          <EuiText size="xs" className="eui-textTruncate" title={sessionId}>
-            <EuiCode transparentBackground>{sessionId}</EuiCode>
-          </EuiText>
-        ),
+        render: (sessionId: string) => <SessionIdCopy sessionId={sessionId} />,
       },
       endTime: {
         field: 'endTime',
         name: COLUMN_LABELS.endTime,
-        width: '18em',
+        width: '10em',
         className: 'eui-textNoWrap',
-        render: (endTime: string) => formatDate(endTime),
+        render: (endTime: string) => formatStartTime(endTime, timeZone),
       },
       events: {
         field: 'eventCount',
@@ -476,10 +671,27 @@ export function SessionsTable({
       replay: {
         field: 'hasReplay',
         name: COLUMN_LABELS.replay,
-        width: '8em',
-        // A summary that predates the field says nothing, which is not a "No".
-        render: (hasReplay: boolean | null) =>
-          hasReplay === null ? <EmptyCellValue /> : hasReplay ? YES : NO,
+        width: '5em',
+        align: CENTER_ALIGNMENT,
+        render: (hasReplay: boolean | null, session: SessionSummary) => {
+          if (!hasReplay) {
+            return hasReplay === null ? (
+              <EmptyCellValue />
+            ) : (
+              <EuiTextColor color="subdued">{NO}</EuiTextColor>
+            );
+          }
+          return (
+            <ReplayDurationButton
+              serviceName={session.serviceName}
+              sessionId={session.sessionId}
+              cluster={session.cluster}
+              duration={formatSessionDuration(session.durationMs)}
+              href={sessionHref(session.sessionId, 'replay')}
+              iconOnly
+            />
+          );
+        },
       },
       lcp: vitalColumn('lcp'),
       inp: vitalColumn('inp'),
@@ -491,8 +703,37 @@ export function SessionsTable({
       ...SESSIONS_OPTIONAL_COLUMN_IDS.filter((id) => visibleColumns.has(id)).map(
         (id) => optionalColumns[id]
       ),
+      {
+        // The selector sits in the last header cell, out of the filter bar.
+        name: (
+          <ColumnSelector
+            variant="icon"
+            columns={SESSIONS_OPTIONAL_COLUMNS}
+            totalColumns={FIXED_COLUMN_COUNT + SESSIONS_OPTIONAL_COLUMNS.length}
+            visibleColumns={visibleColumns}
+            onChange={onVisibleColumnsChange}
+            isOpen={isSelectorOpen}
+            onOpenChange={setIsSelectorOpen}
+            ebtElement={SESSIONS_EBT_ELEMENTS.COLUMN_SELECTOR}
+          />
+        ),
+        width: '3em',
+        align: RIGHT_ALIGNMENT,
+        render: () => null,
+      },
     ];
-  }, [formatDate, formatNumber, sessionHref, visibleColumns]);
+  }, [
+    formatDate,
+    formatNumber,
+    timeZone,
+    sessionHref,
+    visibleColumns,
+    onVisibleColumnsChange,
+    isSelectorOpen,
+    expandedJourney,
+    euiTheme.font.weight.semiBold,
+    euiTheme.size.s,
+  ]);
 
   const onTableChange = ({ page, sort }: CriteriaWithPagination<SessionSummary>) => {
     const sortField = sort ? SORT_FIELDS[sort.field as SortableColumn] : undefined;
@@ -510,6 +751,18 @@ export function SessionsTable({
     }
   };
 
+  const openSession = (event: MouseEvent<HTMLElement>, sessionId: string) => {
+    if (shouldSkipRowClick(event)) {
+      return;
+    }
+    const href = sessionHref(sessionId);
+    if (event.metaKey || event.ctrlKey || event.shiftKey) {
+      window.open(href, '_blank', 'noopener');
+      return;
+    }
+    onOpenSession(href);
+  };
+
   return (
     <EuiBasicTable<SessionSummary>
       data-test-subj="digitalExperienceSessionsTable"
@@ -517,11 +770,21 @@ export function SessionsTable({
         defaultMessage: 'Sessions',
       })}
       items={sessions}
-      itemId="sessionId"
+      itemId={sessionRowId}
+      itemIdToExpandedRowMap={
+        expandedSession
+          ? {
+              [sessionRowId(expandedSession)]: (
+                <JourneyDetails steps={journeyStepsOf(expandedSession)} />
+              ),
+            }
+          : undefined
+      }
       columns={columns}
-      // Many columns: they keep their width and the table scrolls sideways instead of squeezing.
+      compressed
       tableLayout="auto"
       scrollableInline
+      stickyScrollbar
       loading={isLoading}
       noItemsMessage={noItemsMessage}
       sorting={{
@@ -536,6 +799,8 @@ export function SessionsTable({
       onChange={onTableChange}
       rowProps={({ sessionId }) => ({
         'data-test-subj': `digitalExperienceSessionRow-${sessionId}`,
+        onClick: (event: MouseEvent<HTMLElement>) => openSession(event, sessionId),
+        css: { cursor: 'pointer' },
       })}
     />
   );

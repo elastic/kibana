@@ -9,6 +9,7 @@ import { act, renderHook } from '@testing-library/react';
 import { useHistory, useLocation } from 'react-router-dom';
 import type { OverviewFilters } from '../../common/overview_filters';
 import { encodeOverviewFilters, readOverviewFilters } from '../../common/overview_filters_param';
+import { decodeSessionFacets } from '../../common/session_facets';
 import { useDigitalExperienceParams } from './use_digital_experience_params';
 import { useOverviewFilters } from './use_overview_filters';
 import { useOverviewKuery, useOverviewPercentile } from './use_overview_search';
@@ -243,23 +244,26 @@ describe('useSharedFilters', () => {
   it('returns the filters the Sessions list has too, and only the ones set', () => {
     mockFilters({ browser: include('Chrome'), device: include('iPhone'), pageUrl: include('/') });
 
-    expect(renderHook(() => useSharedFilters()).result.current).toEqual({ browser: 'Chrome' });
+    expect(renderHook(() => useSharedFilters()).result.current()).toEqual({ browser: 'Chrome' });
   });
 
-  it('carries a filter over only when it is exactly one included value', () => {
-    mockFilters({
+  it('keeps several values and exclusions alongside single included values', () => {
+    const shared = {
       browser: include('Chrome', 'Firefox'),
       os: exclude('Linux'),
       country: include('DE'),
-    });
+    };
+    mockFilters({ ...shared, device: exclude('iPhone') });
 
-    expect(renderHook(() => useSharedFilters()).result.current).toEqual({ country: 'DE' });
+    const query = renderHook(() => useSharedFilters()).result.current();
+    expect(query).toEqual({ country: 'DE', facets: expect.any(String) });
+    expect(decodeSessionFacets(query)).toEqual(shared);
   });
 
   it('carries the value itself', () => {
     mockFilters({ browser: include('Mobile, Safari') });
 
-    expect(renderHook(() => useSharedFilters()).result.current).toEqual({
+    expect(renderHook(() => useSharedFilters()).result.current()).toEqual({
       browser: 'Mobile, Safari',
     });
   });

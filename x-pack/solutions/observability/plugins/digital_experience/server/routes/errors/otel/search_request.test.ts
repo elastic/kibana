@@ -91,6 +91,62 @@ describe('errorsSearch with filters', () => {
 
   it('is unchanged without a selection', () => {
     expect(errorsSearch(PARAMS).aggs.inEnvironment.filter).toEqual({ match_all: {} });
+    expect(errorsSearch(PARAMS).aggs).not.toHaveProperty('filterOptions');
+  });
+
+  it('matches and counts only the selected optional route template', () => {
+    const route = '/products/:id?';
+    const { aggs } = errorsSearch({
+      ...PARAMS,
+      filters: { pageUrl: [{ value: route, exclude: false }] },
+      includeFilterOptions: true,
+    });
+
+    expect(aggs.inEnvironment.filter?.bool?.filter).toContainEqual({
+      terms: { [PAGE_FIELD]: [route] },
+    });
+    expect(aggs.filterOptions?.aggs.pageUrl.aggs.selected.filters).toEqual({
+      keyed: false,
+      filters: { [route]: { term: { [PAGE_FIELD]: route } } },
+    });
+  });
+
+  it('counts exceptions in the selected environment, ignoring only each facet’s own selection', () => {
+    const { aggs } = errorsSearch({
+      ...PARAMS,
+      environment: 'production',
+      filters: { ...FILTERS, pageUrl: [{ value: '/cart?id=1', exclude: false }] },
+      facets: { errorType: [{ value: 'TypeError', exclude: true }] },
+      includeFilterOptions: true,
+    });
+    const excludedType = { bool: { must_not: [{ terms: { 'exception.type': ['TypeError'] } }] } };
+    const page = { terms: { [PAGE_FIELD]: ['/cart'] } };
+    const browser = { terms: { digital_experience_filter_browser: ['Chrome'] } };
+    expect(aggs.inEnvironment.filter?.bool?.filter).toEqual(
+      expect.arrayContaining([browser, page, excludedType])
+    );
+    expect(JSON.stringify(aggs.filterOptions?.filter)).toContain('production');
+    expect(aggs.filterOptions?.filter?.bool?.filter).toContainEqual({
+      bool: { filter: [{ term: { event_name: 'exception' } }] },
+    });
+    expect(aggs.filterOptions?.aggs.errorType).toEqual({
+      filter: { bool: { filter: [browser, page] } },
+      aggs: {
+        values: { terms: { field: 'exception.type', size: 10 } },
+        selected: {
+          filters: {
+            filters: { TypeError: { term: { 'exception.type': 'TypeError' } } },
+            keyed: false,
+          },
+        },
+      },
+    });
+    expect(aggs.filterOptions?.aggs.pageUrl).toMatchObject({
+      filter: { bool: { filter: [browser, excludedType] } },
+      aggs: {
+        selected: { filters: { filters: { '/cart?id=1': { term: { [PAGE_FIELD]: '/cart' } } } } },
+      },
+    });
   });
 
   it('keeps the documents the KQL query matches', () => {

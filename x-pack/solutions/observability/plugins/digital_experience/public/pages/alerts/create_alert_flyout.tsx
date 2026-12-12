@@ -671,7 +671,7 @@ export function CreateAlertFlyout({
                 'xpack.digitalExperience.alerts.createFlyout.filtersIgnoredBody',
                 {
                   defaultMessage:
-                    'Alert rules can only apply the browser, OS and country of this view, so the rule monitors {serviceName} with only the filters shown above.',
+                    'The rule monitors {serviceName} using only the filters shown above. Other filters from this tab are not supported.',
                   values: { serviceName: prefill.serviceName },
                 }
               )}

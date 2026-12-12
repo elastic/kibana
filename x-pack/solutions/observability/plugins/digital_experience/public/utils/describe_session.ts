@@ -85,3 +85,13 @@ export const sessionSignals = ({
     : []),
   ...(bounced ? [{ id: 'bounced' as const, color: 'hollow' as const }] : []),
 ];
+
+/** The browser without its minor versions, e.g. "Chrome 141": a list has no room for "141.0.0.0". */
+export const browserOf = ({ userAgent }: Pick<SessionSummary, 'userAgent'>): string | null => {
+  const major = userAgent.browserVersion?.split('.')[0];
+  return [userAgent.browser, major].filter(Boolean).join(' ') || null;
+};
+
+/** What a list shows under who the user is: "Chrome 141 · Android · US". */
+export const clientSummaryOf = (session: Pick<SessionSummary, 'userAgent' | 'geo'>): string =>
+  [browserOf(session), session.userAgent.os, session.geo.countryIso].filter(Boolean).join(' · ');

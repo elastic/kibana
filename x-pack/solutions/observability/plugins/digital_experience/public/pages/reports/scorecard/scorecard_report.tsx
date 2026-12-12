@@ -36,6 +36,7 @@ import { CoreWebVitalsAssessment } from './core_web_vitals_assessment';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { REPORTS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useEnvironment } from '../../../hooks/use_environment';
+import { useFilterFlyout } from '../../../hooks/use_filter_flyout';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useLastEnvironments } from '../../../hooks/use_last_environments';
@@ -260,7 +261,7 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
     serviceName: string;
     options: OverviewFilterOptions;
   }>();
-  const [isAllFiltersOpen, setIsAllFiltersOpen] = useState(false);
+  const flyout = useFilterFlyout();
   const { environment } = useEnvironment();
   const { filters, setFilter, setFilters, clearFilters, hasActiveFilters } = useOverviewFilters();
   const searchParams = useOverviewSearchParams();
@@ -289,7 +290,7 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
         filterOptions={filterOptions}
         filters={filters}
         setFilter={setFilter}
-        onOpenAllFilters={() => setIsAllFiltersOpen(true)}
+        flyout={flyout}
         isLoading={isLoading}
         onRefresh={refresh}
         formatters={formatters}
@@ -318,20 +319,21 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
             )}
           </EuiFlexGroup>
         }
-      />
-      {hasActiveFilters && (
-        <>
-          <EuiSpacer size="s" />
+      >
+        {hasActiveFilters && (
           <OverviewFilterPills filters={filters} setFilter={setFilter} onClear={clearFilters} />
-        </>
-      )}
-      {isAllFiltersOpen && (
+        )}
+      </OverviewToolbar>
+      {flyout.isOpen && (
         <AllFiltersFlyout
+          tab="scorecard"
+          environments={environments}
+          isLoading={isLoading}
           options={filterOptions}
           filters={filters}
           formatters={formatters}
           onApply={setFilters}
-          onClose={() => setIsAllFiltersOpen(false)}
+          flyout={flyout}
         />
       )}
       <EuiSpacer size="m" />

@@ -10,37 +10,36 @@ import { getDateISORange } from '@kbn/timerange';
 import { useAbortableAsync } from '@kbn/react-hooks';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useEnvironment } from '../../../hooks/use_environment';
-import { useTimeRange, type TimeRange } from '../../../hooks/use_time_range';
+import { useTimeRange } from '../../../hooks/use_time_range';
 import { DURATION_BUCKETS } from '../../../utils/sessions_list_query';
 import type { SessionsListState } from './use_sessions_list_query';
+
+export type SessionsDateRange = ReturnType<typeof getDateISORange>;
 
 /**
  * The query of the sessions list API for the list's state, time range and environment: the same for
  * the Sessions tab and the list beside a session.
  */
 export const sessionsListRequestQuery = ({
-  timeRange,
+  dateRange,
   environment,
   state,
 }: {
-  timeRange: TimeRange;
+  dateRange: SessionsDateRange;
   environment: string | undefined;
   state: SessionsListState;
 }) => {
-  const { startDate, endDate } = getDateISORange({
-    from: timeRange.rangeFrom,
-    to: timeRange.rangeTo,
-  });
   const duration = DURATION_BUCKETS.find(({ id }) => id === state.duration);
   return omitBy(
     {
-      start: startDate,
-      end: endDate,
+      start: dateRange.startDate,
+      end: dateRange.endDate,
       query: state.search,
       browser: state.browser,
       os: state.os,
       country: state.country,
       entryPage: state.entryPage,
+      facets: state.facets,
       environment,
       withJsErrors: state.withJsErrors ? 'true' : undefined,
       withFailedRequests: state.withFailedRequests ? 'true' : undefined,
@@ -68,24 +67,40 @@ export const sessionsListRequestQuery = ({
 export const useSessionsList = ({
   serviceName,
   state,
+  dateRange,
+  preview = false,
+  isEnabled = true,
 }: {
   serviceName: string;
   state: SessionsListState;
+  dateRange?: SessionsDateRange;
+  preview?: boolean;
+  isEnabled?: boolean;
 }) => {
   const apiClient = useApiClient();
   const { timeRange } = useTimeRange();
   const { environment } = useEnvironment();
 
   return useAbortableAsync(
-    ({ signal }) =>
-      apiClient.fetch('GET /internal/digital_experience/applications/{serviceName}/sessions', {
-        signal,
-        params: {
-          path: { serviceName },
-          query: sessionsListRequestQuery({ timeRange, environment, state }),
-        },
-      }),
-    [apiClient, serviceName, timeRange, environment, state],
+    async ({ signal }) => {
+      if (!isEnabled) return undefined;
+      const range =
+        dateRange ?? getDateISORange({ from: timeRange.rangeFrom, to: timeRange.rangeTo });
+      return apiClient.fetch(
+        'GET /internal/digital_experience/applications/{serviceName}/sessions',
+        {
+          signal,
+          params: {
+            path: { serviceName },
+            query: {
+              ...sessionsListRequestQuery({ dateRange: range, environment, state }),
+              ...(preview ? { preview: 'true' } : {}),
+            },
+          },
+        }
+      );
+    },
+    [apiClient, serviceName, timeRange, dateRange, environment, state, preview, isEnabled],
     { unsetValueOnError: true }
   );
 };

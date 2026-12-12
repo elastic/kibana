@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+import type { FacetBucket } from '../sessions';
+import type { ErrorFilterName } from '../tab_facets';
+
 /** The JS errors of one type and stack trace. */
 export interface JsErrorGroup {
   /** `null` when the errors have no type. */
@@ -21,6 +24,7 @@ export interface JsErrorGroup {
 /** The Errors tab of one EDOT Browser application over the time range and environment. */
 export interface ApplicationErrorsResponse {
   serviceName: string;
+  filterOptions?: Record<ErrorFilterName, FacetBucket[]>;
   /** Grouped by type and stack trace, by count, descending; up to `ERROR_GROUPS_ROWS`. */
   errors: JsErrorGroup[];
   /** Whether less frequent groups were left out of `errors`. */

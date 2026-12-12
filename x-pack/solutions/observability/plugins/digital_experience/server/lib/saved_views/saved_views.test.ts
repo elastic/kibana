@@ -8,6 +8,7 @@
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { SavedObject } from '@kbn/core/server';
+import { encode } from '@kbn/rison';
 import {
   SAVED_VIEW_TYPE,
   SAVED_VIEWS_MAX,
@@ -16,6 +17,7 @@ import {
 import { createSavedView, deleteSavedView, listSavedViews, updateSavedView } from './saved_views';
 
 const UPDATED_AT = '2026-11-07T10:00:00.000Z';
+const sessions = encode({ version: 1, withReplay: true });
 
 const savedObject = (
   id: string,
@@ -45,6 +47,21 @@ beforeEach(() => {
 });
 
 describe('listSavedViews', () => {
+  it('keeps Sessions views and skips malformed ones instead of listing them as Overview', async () => {
+    client.find.mockResolvedValue({
+      saved_objects: [
+        { ...savedObject('a', { name: 'good', sessions }), score: 0 },
+        { ...savedObject('b', { name: 'bad', sessions: 'invalid' }), score: 0 },
+      ],
+      total: 2,
+      per_page: SAVED_VIEWS_MAX,
+      page: 1,
+    });
+    await expect(listSavedViews(client)).resolves.toEqual([
+      { id: 'a', name: 'good', sessions, updatedAt: UPDATED_AT },
+    ]);
+  });
+
   it('reads the views of the space whole, by name, with what they keep', async () => {
     client.find.mockResolvedValue({
       saved_objects: [
@@ -148,6 +165,33 @@ describe('listSavedViews', () => {
 });
 
 describe('createSavedView', () => {
+  it('allows duplicate names across tabs but not within a tab or when overwriting another tab', async () => {
+    const errors = { name: 'Safari', tab: 'errors' } as const;
+    const network = { name: 'Safari', tab: 'network' } as const;
+    client.find.mockResolvedValue({
+      saved_objects: [{ ...savedObject('a', errors), score: 0 }],
+      total: 1,
+      per_page: SAVED_VIEWS_MAX,
+      page: 1,
+    });
+    client.create.mockResolvedValue(savedObject('b', network));
+    await expect(createSavedView(client, network)).resolves.toMatchObject(network);
+    await expect(createSavedView(client, errors)).rejects.toMatchObject({
+      output: { statusCode: 409 },
+    });
+    await expect(updateSavedView(client, 'a', network)).rejects.toMatchObject({
+      output: { statusCode: 409 },
+    });
+    expect(client.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows a Sessions view to use a name from Overview', async () => {
+    existing(['a', 'Safari']);
+    const attributes = { name: 'Safari', sessions };
+    client.create.mockResolvedValue(savedObject('b', attributes));
+    await expect(createSavedView(client, attributes)).resolves.toMatchObject(attributes);
+  });
+
   it('saves the view and returns it', async () => {
     client.create.mockResolvedValue(savedObject('new', { name: 'Safari', kuery: 'a: b' }));
 
@@ -187,6 +231,14 @@ describe('createSavedView', () => {
 });
 
 describe('updateSavedView', () => {
+  it('does not overwrite a view from a different tab', async () => {
+    existing(['a', 'Safari']);
+    await expect(updateSavedView(client, 'a', { name: 'Safari', sessions })).rejects.toMatchObject({
+      output: { statusCode: 409 },
+    });
+    expect(client.create).not.toHaveBeenCalled();
+  });
+
   it('saves the view again under its id, in place of what it kept', async () => {
     existing(['a', 'checkout']);
     client.create.mockResolvedValue(savedObject('a', { name: 'checkout', kuery: 'a: b' }));

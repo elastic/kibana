@@ -7,6 +7,8 @@
 
 import React from 'react';
 import {
+  EuiButtonIcon,
+  EuiCopy,
   EuiDescriptionList,
   EuiFlexGroup,
   EuiFlexItem,
@@ -16,8 +18,10 @@ import {
   EuiStat,
   EuiText,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { SessionSummary as Session } from '../../../../common/sessions';
+import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
 import type { Formatters } from '../../../hooks/use_formatters';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
 import { clientOf, locationOf } from '../../../utils/describe_session';
@@ -117,7 +121,34 @@ export function SessionSummary({
       title: i18n.translate('xpack.digitalExperience.sessionDetail.summary.sessionIdLabel', {
         defaultMessage: 'Session ID',
       }),
-      description: session.sessionId,
+      description: (
+        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+          <EuiFlexItem grow={false} css={{ minWidth: 0, wordBreak: 'break-all' }}>
+            {session.sessionId}
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiCopy textToCopy={session.sessionId}>
+              {(copy) => (
+                <EuiButtonIcon
+                  size="xs"
+                  color="text"
+                  iconType="copy"
+                  aria-label={i18n.translate(
+                    'xpack.digitalExperience.sessionDetail.summary.copySessionIdLabel',
+                    { defaultMessage: 'Copy session ID' }
+                  )}
+                  data-test-subj="digitalExperienceSessionCopyId"
+                  {...getEbtProps({
+                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.COPY_SESSION_ID,
+                    element: SESSIONS_EBT_ELEMENTS.COPY_SESSION_ID,
+                  })}
+                  onClick={copy}
+                />
+              )}
+            </EuiCopy>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      ),
     },
     {
       title: i18n.translate('xpack.digitalExperience.sessionDetail.summary.endTimeLabel', {

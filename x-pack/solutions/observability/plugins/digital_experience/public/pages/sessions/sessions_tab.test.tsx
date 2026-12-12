@@ -14,6 +14,7 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { RouterProvider } from '@kbn/typed-react-router-config';
 import { emptyFrustration } from '../../../common/frustration';
+import { encodeSessionFacets } from '../../../common/session_facets';
 import {
   emptyWebVitals,
   type SessionListResponse,
@@ -37,7 +38,13 @@ import {
 jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_time_range');
 jest.mock('../../hooks/use_digital_experience_router');
-jest.mock('../../components/time_range_picker', () => ({ TimeRangePicker: () => null }));
+jest.mock('../../components/time_range_picker', () => ({
+  TimeRangePicker: ({ onRefresh }: { onRefresh: () => void }) =>
+    jest.requireActual('react').createElement('button', {
+      'data-test-subj': 'mockRefresh',
+      onClick: onRefresh,
+    }),
+}));
 
 const mockFetch = jest.fn();
 jest.mock('@kbn/server-route-repository-client', () => ({
@@ -48,6 +55,8 @@ const STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
 const ENABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/enable';
 const RUN_ENDPOINT = 'POST /internal/digital_experience/sessions/run';
 const LIST_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/sessions';
+const HISTOGRAM_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/sessions_histogram';
 const CLUSTERS_ENDPOINT = 'GET /internal/digital_experience/settings/clusters';
 const SETTINGS_ENDPOINT = 'GET /internal/digital_experience/settings';
 
@@ -109,7 +118,11 @@ const session = (overrides: Partial<SessionSummary> = {}): SessionSummary => ({
   entryPage: '/',
   exitPage: '/cart',
   journey: ['/', '/products', '/cart'],
+  jsErrorPages: [],
+  failedRequestPages: [],
+  frustrationPages: [],
   environment: 'production',
+  release: null,
   user: 'jane@example.com',
   userAgent: { browser: 'Chrome', browserVersion: '130', os: 'macOS', device: null },
   geo: { countryIso: 'NL', region: null, city: 'Amsterdam' },
@@ -119,6 +132,7 @@ const session = (overrides: Partial<SessionSummary> = {}): SessionSummary => ({
 
 const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionListResponse => ({
   sessions: [session()],
+  environments: ['production', 'staging'],
   total: 1,
   page: 0,
   perPage: 25,
@@ -130,15 +144,10 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
   },
   kpis: {
     totalSessions: 10,
-    medianDurationMs: 90_000,
-    avgPageViews: 2.5,
-    bounceRate: 0.2,
     sessionsWithJsErrors: 4,
     sessionsWithFailedRequests: 2,
     sessionsWithFrustration: 3,
-    sessionsWithReplay: 5,
-    sessionsWithoutUser: 6,
-    webVitals: emptyWebVitals(),
+    previous: null,
   },
   ...overrides,
 });
@@ -148,6 +157,7 @@ const respondWith = ({
   list = listResponse(),
   clusters = [],
   clustersPending = false,
+  histogram,
 }: {
   sessionsStatus?: SessionsStatus;
   list?: SessionListResponse | Error;
@@ -155,6 +165,8 @@ const respondWith = ({
   clusters?: Array<{ name: string; isConnected: boolean; hasSessionSummaries: boolean | null }>;
   /** The remote clusters' status never answers. */
   clustersPending?: boolean;
+  /** A failing chart; it reads as empty otherwise. */
+  histogram?: Error;
 } = {}) =>
   mockFetch.mockImplementation(async (endpoint: string) => {
     if (endpoint === STATUS_ENDPOINT) {
@@ -175,6 +187,9 @@ const respondWith = ({
     }
     if (endpoint === ENABLE_ENDPOINT) {
       return status();
+    }
+    if (endpoint === HISTOGRAM_ENDPOINT && histogram) {
+      throw histogram;
     }
     if (endpoint === RUN_ENDPOINT) {
       return { started: true };
@@ -252,6 +267,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   // The hidden columns are kept in local storage.
   window.localStorage.clear();
+  window.sessionStorage.clear();
   mockTimeRange('now-15m');
   jest.mocked(useDigitalExperienceRouter).mockReturnValue(digitalExperienceRouter);
 });
@@ -599,13 +615,13 @@ describe('SessionsTab', () => {
     });
   });
 
-  it('says up to when events are in healthy sessions, with nothing to flag', async () => {
+  it('says when the list was last read, with nothing to flag in healthy sessions', async () => {
     const setIntervalSpy = jest.spyOn(window, 'setInterval');
     respondWith();
     renderTab();
 
-    expect(await screen.findByTestId('digitalExperienceSessionsFreshness')).toHaveTextContent(
-      'Includes events up to Oct 20, 2026 @ 10:05:00.000'
+    expect(await screen.findByTestId('digitalExperienceSessionsUpdatedAt')).toHaveTextContent(
+      /^Updated \d{1,2}:\d{2}:\d{2} (AM|PM)? ?· 0 s ago$/
     );
     await screen.findByTestId('digitalExperienceSessionRow-session-1');
     for (const callout of [...STATUS_CALLOUTS, 'digitalExperienceSessionsRetention']) {
@@ -617,21 +633,11 @@ describe('SessionsTab', () => {
     setIntervalSpy.mockRestore();
   });
 
-  it('does not say how fresh sessions are before the task has summarized any', async () => {
-    respondWith({ sessionsStatus: status({ summarizedUntil: null, lagSeconds: null }) });
-    renderTab();
-
-    await screen.findByTestId('digitalExperienceSessionRow-session-1');
-    expect(screen.queryByTestId('digitalExperienceSessionsFreshness')).not.toBeInTheDocument();
-  });
-
   it('checks the status again while sessions rebuild, without hiding the list', async () => {
     const setIntervalSpy = jest.spyOn(window, 'setInterval');
     respondWith({ sessionsStatus: status({ rebuilding: true }) });
     renderTab();
     expect(await screen.findByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
-    // Older sessions are still missing while they rebuild.
-    expect(screen.queryByTestId('digitalExperienceSessionsFreshness')).not.toBeInTheDocument();
     const [poll] = setIntervalSpy.mock.calls.find(([, delay]) => delay === STATUS_REFRESH_MS) ?? [];
     expect(poll).toBeDefined();
 
@@ -640,7 +646,6 @@ describe('SessionsTab', () => {
 
     await waitFor(() => expect(fetchesOf(STATUS_ENDPOINT)).toHaveLength(2));
     expect(screen.getByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
-    expect(await screen.findByTestId('digitalExperienceSessionsFreshness')).toBeInTheDocument();
     setIntervalSpy.mockRestore();
   });
 
@@ -867,30 +872,144 @@ describe('SessionsTab', () => {
       `/app/digital_experience/shop/sessions/session-1?browser=Chrome&page=1&${TIME_QUERY}&source=otel`
     );
     expect(row).toHaveTextContent('jane@example.com');
-    expect(row).toHaveTextContent('Chrome 130 · macOS');
+    expect(within(row).getByRole('img', { name: 'Chrome 130 · macOS · NL' })).toBeInTheDocument();
     expect(row).toHaveTextContent('3 min 20 s');
     expect(within(row).getByTestId('digitalExperienceSessionJsErrors')).toHaveTextContent('2');
-    expect(within(row).getByTestId('digitalExperienceSessionJourney')).toHaveTextContent(
-      '/+1/cart'
-    );
+    const journey = within(row).getByTestId('digitalExperienceSessionJourney');
+    expect(journey).toHaveTextContent('/ → /cart');
+    expect(journey).toHaveTextContent('3 pages');
+    expect(journey).not.toHaveTextContent('/products');
 
-    expect(screen.getByTestId('digitalExperienceSessionsKpi-total')).toHaveTextContent('10');
-    expect(screen.getByTestId('digitalExperienceSessionsKpi-withJsErrors')).toHaveTextContent(
-      '40% of sessions'
+    expect(screen.getByTestId('digitalExperienceSessionsKpiValue-total')).toHaveTextContent('10');
+    expect(screen.getByRole('checkbox', { name: 'With JS errors' })).not.toBeChecked();
+    expect(screen.getByTestId('digitalExperienceSessionsChartLegend')).toHaveTextContent(
+      'With JS errors or failed requests'
     );
-    expect(screen.getByTestId('digitalExperienceSessionsKpi-withFailedRequests')).toHaveTextContent(
-      '20% of sessions'
+    expect(screen.getByTestId('digitalExperienceSessionsKpi-jsErrors')).toHaveTextContent('440%');
+    expect(screen.getByTestId('digitalExperienceSessionsKpi-failedRequests')).toHaveTextContent(
+      '220%'
     );
-    expect(screen.getByTestId('digitalExperienceSessionsKpi-withFrustration')).toHaveTextContent(
-      '30% of sessions'
+    expect(screen.getByTestId('digitalExperienceSessionsKpi-frustration')).toHaveTextContent(
+      '330%'
     );
-    expect(screen.getByTestId('digitalExperienceSessionsKpi-medianDuration')).toHaveTextContent(
-      '1 min 30 s'
+    // Median duration and the bounce rate describe pages, not a list of sessions.
+    expect(screen.queryByText('Median duration')).not.toBeInTheDocument();
+    expect(screen.queryByText('Bounce rate')).not.toBeInTheDocument();
+  });
+
+  it('shows how each tile changed against the previous period', async () => {
+    respondWith({
+      list: listResponse({
+        kpis: {
+          totalSessions: 100,
+          sessionsWithJsErrors: 20,
+          sessionsWithFailedRequests: 5,
+          sessionsWithFrustration: 30,
+          previous: {
+            totalSessions: 80,
+            sessionsWithJsErrors: 8,
+            sessionsWithFailedRequests: 6,
+            sessionsWithFrustration: 30,
+          },
+        },
+      }),
+    });
+    renderTab();
+
+    expect(
+      await screen.findByTestId('digitalExperienceSessionsTileChange-total')
+    ).toHaveTextContent('+25% vs prev');
+    // Shares are 20% against 10%, 5% against 7.5%, 30% against 37.5%.
+    expect(screen.getByTestId('digitalExperienceSessionsTileChange-jsErrors')).toHaveTextContent(
+      '+10 pts'
     );
-    expect(screen.getByTestId('digitalExperienceSessionsKpi-avgPageViews')).toHaveTextContent(
-      'Page views per session'
+    expect(
+      screen.getByTestId('digitalExperienceSessionsTileChange-failedRequests')
+    ).toHaveTextContent('-2.5 pts');
+    expect(screen.getByTestId('digitalExperienceSessionsTileChange-frustration')).toHaveTextContent(
+      '-7.5 pts'
     );
-    expect(screen.getByTestId('digitalExperienceSessionsKpi-bounceRate')).toHaveTextContent('20%');
+  });
+
+  it('reads the chart once for a relative range, and again with the list on refresh', async () => {
+    respondWith();
+    renderTab();
+
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+    // Let the initial responses re-render the tab without refreshing the chart.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    });
+    expect(fetchesOf(HISTOGRAM_ENDPOINT)).toHaveLength(1);
+    expect(fetchesOf(HISTOGRAM_ENDPOINT)[0][1].params.query).not.toHaveProperty('page');
+
+    fireEvent.click(screen.getByTestId('mockRefresh'));
+
+    await waitFor(() => expect(fetchesOf(HISTOGRAM_ENDPOINT)).toHaveLength(2));
+    expect(listRequests()).toHaveLength(2);
+  });
+
+  it('says when the chart could not be read, rather than that there are no sessions, and retries', async () => {
+    respondWith({ histogram: new Error('Chart failed') });
+    renderTab();
+
+    expect(await screen.findByTestId('digitalExperienceSessionsChartError')).toHaveTextContent(
+      'The chart could not be loaded.'
+    );
+    expect(await screen.findByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
+    expect(screen.queryByText('No sessions in this time range')).not.toBeInTheDocument();
+
+    respondWith();
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsChartRetry'));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('digitalExperienceSessionsChartError')).not.toBeInTheDocument()
+    );
+    expect(fetchesOf(HISTOGRAM_ENDPOINT)).toHaveLength(2);
+  });
+
+  it('keeps the chart and list on the same relative range through paging and sorting until refresh', async () => {
+    jest.useFakeTimers();
+    try {
+      respondWith({ list: listResponse({ total: 60 }) });
+      renderTab();
+      await screen.findByTestId('digitalExperienceSessionRow-session-1');
+      const { start, end } = fetchesOf(HISTOGRAM_ENDPOINT)[0][1].params.query;
+      expect(listRequests()[0].params.query).toMatchObject({ start, end });
+
+      jest.setSystemTime(Date.now() + 60_000);
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('pagination-button-1'));
+      });
+      expect(listRequests()[1].params.query).toMatchObject({ start, end, page: 1 });
+
+      jest.setSystemTime(Date.now() + 60_000);
+      const table = screen.getByTestId('digitalExperienceSessionsTable');
+      await act(async () => {
+        fireEvent.click(within(table).getByRole('button', { name: /^Time/ }));
+      });
+      expect(listRequests()[2].params.query).toMatchObject({
+        start,
+        end,
+        sortField: 'duration_ms',
+      });
+      expect(fetchesOf(HISTOGRAM_ENDPOINT)).toHaveLength(1);
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('mockRefresh'));
+      });
+      expect(fetchesOf(HISTOGRAM_ENDPOINT)).toHaveLength(2);
+      expect(listRequests()).toHaveLength(4);
+      const refreshed = fetchesOf(HISTOGRAM_ENDPOINT)[1][1].params.query;
+      expect(Date.parse(refreshed.start)).toBeGreaterThan(Date.parse(start));
+      expect(Date.parse(refreshed.end)).toBeGreaterThan(Date.parse(end));
+      expect(listRequests()[3].params.query).toMatchObject({
+        start: refreshed.start,
+        end: refreshed.end,
+      });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('shows counts without problems as plain numbers', async () => {
@@ -911,6 +1030,12 @@ describe('SessionsTab', () => {
     });
 
     await screen.findByTestId('digitalExperienceSessionRow-session-1');
+    expect(screen.getByRole('checkbox', { name: 'With JS errors' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'With failed requests' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'With frustration signals' })).toBeChecked();
+    expect(screen.getByTestId('digitalExperienceSessionsChartLegend')).toHaveTextContent(
+      'With JS errors, failed requests, and frustration signals'
+    );
     expect(listRequests()[0]).toEqual({
       signal: expect.any(AbortSignal),
       params: {
@@ -942,6 +1067,7 @@ describe('SessionsTab', () => {
     const history = renderTab({ search: '&environment=staging' });
 
     await screen.findByTestId('digitalExperienceSessionRow-session-1');
+    expect(screen.getByTestId('digitalExperienceEnvironmentFilter')).toHaveTextContent('staging');
     expect(listRequests()[0].params.query).toEqual(
       expect.objectContaining({ environment: 'staging' })
     );
@@ -961,68 +1087,305 @@ describe('SessionsTab', () => {
     respondWith();
     const history = renderTab({ search: '&page=3' });
 
-    fireEvent.click(await screen.findByTestId('digitalExperienceSessionsJsErrorsFilter'));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'With JS errors' }));
     expect(searchParams(history)).toEqual(
       expect.objectContaining({ withJsErrors: 'true', source: 'otel', rangeFrom: 'now-15m' })
     );
     expect(searchParams(history).page).toBeUndefined();
-    expect(screen.getByTestId('digitalExperienceSessionsJsErrorsFilter')).toHaveTextContent(
-      'JS errors4'
+    expect(screen.getByRole('checkbox', { name: 'With JS errors' })).toBeChecked();
+    fireEvent.click(screen.getByText('With failed requests'));
+    expect(searchParams(history).withJsErrors).toBe('true');
+    expect(searchParams(history).withFailedRequests).toBe('true');
+    expect(screen.getByTestId('digitalExperienceSessionsChartLegend')).toHaveTextContent(
+      'With JS errors and failed requests'
     );
+    await waitFor(() =>
+      expect(listRequests().at(-1)?.params.query).toMatchObject({
+        withJsErrors: 'true',
+        withFailedRequests: 'true',
+      })
+    );
+    expect(await screen.findByText('1 of 10 sessions')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('digitalExperienceSessionsFailedRequestsFilter'));
-    expect(searchParams(history)).toEqual(
-      expect.objectContaining({ withJsErrors: 'true', withFailedRequests: 'true' })
-    );
-    expect(screen.getByTestId('digitalExperienceSessionsFailedRequestsFilter')).toHaveTextContent(
-      'Failed requests2'
-    );
-
-    fireEvent.click(screen.getByTestId('digitalExperienceSessionsFrustrationFilter'));
-    expect(searchParams(history)).toEqual(
-      expect.objectContaining({ withFailedRequests: 'true', withFrustration: 'true' })
-    );
-    expect(screen.getByTestId('digitalExperienceSessionsFrustrationFilter')).toHaveTextContent(
-      'Frustrated3'
-    );
+    fireEvent.click(screen.getByRole('checkbox', { name: 'With failed requests' }));
+    expect(searchParams(history).withFailedRequests).toBeUndefined();
+    expect(searchParams(history).withJsErrors).toBe('true');
 
     fireEvent.click(screen.getByTestId('digitalExperienceSessionsReplayFilter'));
-    expect(searchParams(history)).toEqual(
-      expect.objectContaining({ withFrustration: 'true', withReplay: 'true' })
-    );
-    expect(screen.getByTestId('digitalExperienceSessionsReplayFilter')).toHaveTextContent(
-      'Has replay5'
-    );
-
-    // A second click turns a filter off, leaving the other one.
-    fireEvent.click(screen.getByTestId('digitalExperienceSessionsJsErrorsFilter'));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear issue filters' }));
     expect(searchParams(history).withJsErrors).toBeUndefined();
-    expect(searchParams(history).withFailedRequests).toBe('true');
+    expect(searchParams(history).withReplay).toBe('true');
 
     fireEvent.click(screen.getByTestId('digitalExperienceSessionsFacet-browser'));
-    fireEvent.click(await screen.findByText('Chrome (8)'));
+    fireEvent.click(
+      await screen.findByTestId('digitalExperienceSessionsFacet-browserOption-Chrome')
+    );
     expect(searchParams(history)).toEqual(
-      expect.objectContaining({ withFailedRequests: 'true', browser: 'Chrome' })
+      expect.objectContaining({ withReplay: 'true', browser: 'Chrome' })
     );
 
     fireEvent.click(screen.getByTestId('digitalExperienceSessionsClearFilters'));
     expect(searchParams(history)).toEqual({ rangeFrom: 'now-15m', rangeTo: 'now', source: 'otel' });
   });
 
-  it('filters to the sessions without a user and clears it with the other filters', async () => {
+  it('leads with duration and replay and keeps active selections removable', async () => {
     respondWith();
-    const history = renderTab({ search: '&page=3' });
-
-    fireEvent.click(await screen.findByTestId('digitalExperienceSessionsWithoutUserFilter'));
-    expect(searchParams(history).withoutUser).toBe('true');
-    expect(screen.getByTestId('digitalExperienceSessionsWithoutUserFilter')).toHaveTextContent(
-      'Anonymous6'
+    renderTab({ search: '&duration=1mTo5m&withReplay=true&os=macOS' });
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+    const buttons = screen.getAllByTestId(
+      /^digitalExperienceSessions(DurationFilter|ReplayFilter|Facet-\w+)$/
     );
-    expect(searchParams(history).page).toBeUndefined();
+    expect(buttons.map((button) => button.getAttribute('data-test-subj'))).toEqual([
+      'digitalExperienceSessionsDurationFilter',
+      'digitalExperienceSessionsReplayFilter',
+      'digitalExperienceSessionsFacet-browser',
+      'digitalExperienceSessionsFacet-country',
+      'digitalExperienceSessionsFacet-entryPage',
+    ]);
+    for (const name of ['duration', 'withReplay', 'os']) {
+      expect(screen.getByTestId(`digitalExperienceSessionsPill-${name}`)).toBeInTheDocument();
+    }
+  });
+
+  it('restores the shared push flyout with Sessions filters when switching tabs', async () => {
+    window.localStorage.setItem('xpack.digitalExperience.overview.filtersFlyoutType', '"push"');
+    window.sessionStorage.setItem('xpack.digitalExperience.filtersFlyoutPushOpen', 'true');
+    window.localStorage.setItem('xpack.digitalExperience.filters.sessions.collapsed', '["os"]');
+    window.localStorage.setItem(
+      'xpack.digitalExperience.filters.overview.collapsed',
+      '["browser"]'
+    );
+    window.localStorage.setItem('xpack.digitalExperience.filters.sort.browser', '"asc"');
+    respondWith();
+    renderTab({ search: '&browser=Chrome&duration=1mTo5m&withReplay=true' });
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+    expect(screen.getByTestId('digitalExperienceSessionsFiltersFlyout-withReplay')).toBeChecked();
+    const quickControls = ['Facet-browser', 'DurationFilter', 'ReplayFilter', 'AllFilters'];
+    for (const control of quickControls) {
+      expect(screen.queryByTestId(`digitalExperienceSessions${control}`)).not.toBeInTheDocument();
+    }
+    const flyout = screen.getByTestId('digitalExperienceSessionsFiltersFlyout');
+    const section = (name: string) =>
+      within(screen.getByTestId(`digitalExperienceSessionsFiltersFlyout-${name}`));
+    expect(section('browser').getByRole('button', { expanded: true })).toHaveTextContent('Browser');
+    expect(section('os').getByRole('button', { name: /OS/, expanded: false })).toHaveTextContent(
+      'OS'
+    );
+    expect(
+      screen.getByTestId('digitalExperienceSessionsFiltersFlyout-browserSort')
+    ).toHaveAccessibleName('Sort options: A–Z');
+    expect(flyout).toContainElement(screen.getByTestId('digitalExperienceEnvironmentFilter'));
+    expect(flyout).toContainElement(screen.getByTestId('digitalExperienceSessionsSavedViews'));
+    for (const control of [
+      'Search',
+      'Pill-browser',
+      'Pill-duration',
+      'Pill-withReplay',
+      'ClearFilters',
+    ]) {
+      expect(flyout).not.toContainElement(
+        screen.getByTestId(`digitalExperienceSessions${control}`)
+      );
+    }
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsClearFilters'));
+    expect(flyout).toContainElement(screen.getByTestId('digitalExperienceSessionsSavedViews'));
+    expect(screen.queryByTestId('digitalExperienceSessionsPill-browser')).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId('digitalExperienceSessionsFiltersFlyout-withReplay')
+    ).not.toBeChecked();
+    expect(screen.getByTestId('digitalExperienceSessionsFiltersAutoApply')).toBeChecked();
+    expect(screen.queryByTestId('digitalExperienceSessionsFiltersApply')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsFiltersFlyoutClose'));
+    expect(screen.getByTestId('digitalExperienceEnvironmentFilter')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceSessionsSavedViews')).toBeInTheDocument();
+    for (const control of quickControls) {
+      expect(screen.getByTestId(`digitalExperienceSessions${control}`)).toBeInTheDocument();
+    }
+    expect(window.sessionStorage.getItem('xpack.digitalExperience.filtersFlyoutPushOpen')).toBe(
+      'false'
+    );
+  });
+
+  it('auto-applies facets, duration, replay and Clear all without extra preview requests', async () => {
+    respondWith();
+    const history = renderTab({ search: '&withJsErrors=true' });
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+    const prefix = 'digitalExperienceSessionsFilters';
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsAllFilters'));
+    fireEvent.click(await screen.findByTestId(`${prefix}FlyoutPush`));
+    fireEvent.click(screen.getByTestId(`${prefix}Flyout-browserOption-Chrome`));
+    fireEvent.change(screen.getByTestId(`${prefix}Flyout-duration`), {
+      target: { value: '1mTo5m' },
+    });
+    fireEvent.click(screen.getByTestId(`${prefix}Flyout-withReplay`));
+    expect(searchParams(history).browser).toBeUndefined();
     await waitFor(() =>
-      expect(listRequests()[listRequests().length - 1].params.query).toEqual(
-        expect.objectContaining({ withoutUser: 'true' })
-      )
+      expect(searchParams(history)).toMatchObject({
+        browser: 'Chrome',
+        duration: '1mTo5m',
+        withReplay: 'true',
+        withJsErrors: 'true',
+      })
+    );
+    fireEvent.click(screen.getByTestId(`${prefix}Reset`));
+    await waitFor(() => expect(searchParams(history).browser).toBeUndefined());
+    expect(searchParams(history).duration).toBeUndefined();
+    expect(searchParams(history).withReplay).toBeUndefined();
+    expect(searchParams(history).withJsErrors).toBe('true');
+    expect(listRequests()).toHaveLength(3);
+    expect(listRequests().some(({ params }) => params.query.preview)).toBe(false);
+    expect(screen.getByTestId(`${prefix}Flyout`)).toBeInTheDocument();
+  });
+
+  it('changes environment in Push without applying or losing the draft', async () => {
+    respondWith();
+    const history = renderTab();
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsAllFilters'));
+    fireEvent.click(await screen.findByTestId('digitalExperienceSessionsFiltersFlyoutPush'));
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsFiltersAutoApply'));
+    const replay = 'digitalExperienceSessionsFiltersFlyout-withReplay';
+    fireEvent.click(screen.getByTestId(replay));
+    fireEvent.click(screen.getByTestId('digitalExperienceEnvironmentFilter'));
+    fireEvent.click(await screen.findByTestId('digitalExperienceEnvironmentFilterOption-staging'));
+    expect(searchParams(history).environment).toBe('staging');
+    expect(searchParams(history).withReplay).toBeUndefined();
+    expect(screen.getByTestId(replay)).toBeChecked();
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsFiltersCancel'));
+  });
+
+  it('keeps saved views accessible from the Sessions toolbar', async () => {
+    respondWith();
+    renderTab();
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+    expect(screen.getByTestId('digitalExperienceSessionsSavedViews')).toBeInTheDocument();
+  });
+
+  it('keeps existing selections when another quick pick would exceed the URL limit', async () => {
+    const { facets } = encodeSessionFacets({
+      entryPage: Array.from({ length: 8 }, (_, index) => ({
+        value: `/${index}${'a'.repeat(970)}`,
+        exclude: false,
+      })),
+    });
+    const next = `/${'b'.repeat(970)}`;
+    respondWith({
+      list: listResponse({
+        facets: { ...listResponse().facets, entryPages: [{ key: next, count: 3 }] },
+      }),
+    });
+    const history = renderTab({ search: `&facets=${encodeURIComponent(facets ?? '')}` });
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsFacet-entryPage'));
+    fireEvent.click(
+      await screen.findByTestId(`digitalExperienceSessionsFacet-entryPageOption-${next}`)
+    );
+    expect(screen.getByText(/too long for a URL/)).toBeInTheDocument();
+    expect(searchParams(history).facets).toBe(facets);
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsClearFilters'));
+    expect(screen.queryByText(/too long for a URL/)).not.toBeInTheDocument();
+  });
+
+  it('previews draft counts without changing the URL or reloading the table', async () => {
+    respondWith();
+    const history = renderTab();
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsAllFilters'));
+    mockFetch.mockResolvedValueOnce(
+      listResponse({
+        total: 7,
+        facets: { ...listResponse().facets, countries: [{ key: 'US', count: 7 }] },
+      })
+    );
+    fireEvent.click(
+      await screen.findByTestId('digitalExperienceSessionsFiltersFlyout-browserOption-Chrome')
+    );
+    await waitFor(() =>
+      expect(listRequests().at(-1)?.params.query).toMatchObject({
+        browser: 'Chrome',
+        preview: 'true',
+      })
+    );
+    expect(await screen.findByText('7 matching sessions')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('digitalExperienceSessionsFiltersFlyout-countryOption-US')
+    ).toBeInTheDocument();
+    expect(searchParams(history).browser).toBeUndefined();
+    expect(listRequests()).toHaveLength(2);
+  });
+
+  it('applies a single draft across facets, duration and replay, preserving issue filters', async () => {
+    respondWith();
+    const history = renderTab({ search: '&browser=Firefox&withJsErrors=true&page=2' });
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+    const initial = history.location.search;
+    const open = screen.getByTestId('digitalExperienceSessionsAllFilters');
+    fireEvent.click(open);
+    const prefix = 'digitalExperienceSessionsFilters';
+    fireEvent.click(await screen.findByTestId(`${prefix}Flyout-browserOption-Chrome-exclude`));
+    fireEvent.click(screen.getByTestId(`${prefix}Flyout-countryOption-NL`));
+    fireEvent.change(screen.getByTestId(`${prefix}Flyout-duration`), {
+      target: { value: '1mTo5m' },
+    });
+    fireEvent.click(screen.getByTestId(`${prefix}Flyout-withReplay`));
+    expect(history.location.search).toBe(initial);
+    fireEvent.click(screen.getByTestId(`${prefix}Apply`));
+    expect(searchParams(history)).toEqual({
+      rangeFrom: 'now-15m',
+      rangeTo: 'now',
+      source: 'otel',
+      withJsErrors: 'true',
+      facets: expect.any(String),
+      country: 'NL',
+      duration: '1mTo5m',
+      withReplay: 'true',
+    });
+    const exclusion = await screen.findByRole('button', { name: 'Remove NOT Browser: Chrome' });
+    fireEvent.click(exclusion);
+    expect(searchParams(history).facets).toBeUndefined();
+    expect(searchParams(history).browser).toBe('Firefox');
+    fireEvent.click(open);
+    fireEvent.click(await screen.findByTestId(`${prefix}Reset`));
+    fireEvent.click(screen.getByTestId(`${prefix}Cancel`));
+    expect(searchParams(history).browser).toBe('Firefox');
+  });
+
+  it('only warns about confirmed zero matches and lets the user remove that value', async () => {
+    respondWith({
+      list: listResponse({
+        facets: { ...listResponse().facets, browsers: [{ key: 'Chrome', count: 0 }] },
+      }),
+    });
+    const history = renderTab({ search: '&browser=Chrome&country=FR' });
+    const warning = await screen.findByTestId('digitalExperienceSessionsUnavailable');
+    expect(warning).toHaveTextContent('Chrome');
+    expect(warning).not.toHaveTextContent('FR');
+    fireEvent.click(within(warning).getByRole('button', { name: 'Remove' }));
+    expect(searchParams(history).browser).toBeUndefined();
+    expect(searchParams(history).country).toBe('FR');
+  });
+
+  it('shows a removable anonymous pill for a legacy link without clearing other filters', async () => {
+    respondWith();
+    const history = renderTab({ search: '&withoutUser=true&browser=Chrome&page=3' });
+    const pill = await screen.findByTestId('digitalExperienceSessionsPill-withoutUser');
+    expect(pill).toHaveTextContent('Anonymous');
+    fireEvent.click(within(pill).getByRole('button', { name: /Remove/ }));
+    expect(searchParams(history).withoutUser).toBeUndefined();
+    expect(searchParams(history).page).toBeUndefined();
+    expect(searchParams(history).browser).toBe('Chrome');
+  });
+
+  it('keeps the anonymous filter from a link until Clear filters without adding a quick control', async () => {
+    respondWith();
+    const history = renderTab({ search: '&withoutUser=true&page=3' });
+
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+    expect(
+      screen.queryByTestId('digitalExperienceSessionsWithoutUserFilter')
+    ).not.toBeInTheDocument();
+    expect(listRequests()[0].params.query).toEqual(
+      expect.objectContaining({ withoutUser: 'true' })
     );
 
     fireEvent.click(screen.getByTestId('digitalExperienceSessionsClearFilters'));
@@ -1059,15 +1422,35 @@ describe('SessionsTab', () => {
     expect(searchParams(history).withFrustration).toBe('true');
   });
 
-  it('drops the element and page filters with the Frustrated toggle', async () => {
+  it('lets users inspect the frustration hint without selecting its filter', async () => {
+    respondWith();
+    const history = renderTab();
+    fireEvent.click(await screen.findByTestId('digitalExperienceSessionsFrustrationHint'));
+    expect(screen.getByRole('checkbox', { name: 'With frustration signals' })).not.toBeChecked();
+    expect(searchParams(history).withFrustration).toBeUndefined();
+  });
+
+  it('keeps the drill-down until the frustration filter is removed', async () => {
     respondWith();
     const history = renderTab({
       search: '&withFrustration=true&frustrationTarget=%23pay&frustrationPage=%2Fcheckout',
     });
 
-    fireEvent.click(await screen.findByTestId('digitalExperienceSessionsFrustrationFilter'));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'With JS errors' }));
+    expect(searchParams(history)).toMatchObject({
+      withJsErrors: 'true',
+      withFrustration: 'true',
+      frustrationTarget: '#pay',
+      frustrationPage: '/checkout',
+    });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'With frustration signals' }));
 
-    expect(searchParams(history)).toEqual({ rangeFrom: 'now-15m', rangeTo: 'now', source: 'otel' });
+    expect(searchParams(history)).toEqual({
+      rangeFrom: 'now-15m',
+      rangeTo: 'now',
+      source: 'otel',
+      withJsErrors: 'true',
+    });
     expect(
       screen.queryByTestId('digitalExperienceSessionsFrustrationTarget')
     ).not.toBeInTheDocument();
@@ -1149,7 +1532,7 @@ describe('SessionsTab', () => {
 
     await screen.findByTestId('digitalExperienceSessionRow-session-1');
     const table = screen.getByTestId('digitalExperienceSessionsTable');
-    fireEvent.click(within(table).getByRole('button', { name: /^Duration/ }));
+    fireEvent.click(within(table).getByRole('button', { name: /^Time/ }));
     expect(searchParams(history)).toEqual(
       expect.objectContaining({ sortField: 'duration_ms', sortDirection: 'asc' })
     );
@@ -1179,7 +1562,6 @@ describe('SessionsTab', () => {
     const button = within(
       screen.getByTestId('digitalExperienceSessionRow-with-replay')
     ).getByTestId('digitalExperienceSessionPlayReplay');
-    expect(button).toHaveTextContent('3 min 20 s');
     expect(button).toHaveAttribute('href', expect.stringContaining('/shop/sessions/with-replay?'));
     expect(button).toHaveAttribute('href', expect.stringContaining('focus=replay'));
     ['without-replay', 'unknown-replay'].forEach((id) => {
@@ -1210,17 +1592,13 @@ describe('SessionsTab', () => {
       within(table)
         .getAllByRole('columnheader')
         .map(({ textContent }) => textContent);
-    expect(headers()).toEqual([
-      'Start time',
-      'User',
-      'Journey',
-      'Duration',
-      'Page views',
-      'Clicks',
-      'JS errors',
-      'Frustration',
-    ]);
-    expect(screen.getByTestId('digitalExperienceColumnSelector')).toHaveTextContent('6/20');
+    // The last header is the column selector's.
+    expect(headers()).toEqual(['Started', 'Who', 'Journey', 'Time', 'Issues', 'Replay', '']);
+    expect(within(table).getByTestId('digitalExperienceSessionPlayReplay')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceColumnSelector')).toHaveAttribute(
+      'aria-label',
+      'Columns, 6 of 24 shown'
+    );
 
     fireEvent.click(screen.getByTestId('digitalExperienceColumnSelector'));
     fireEvent.click(screen.getByTestId('digitalExperienceColumnSelectorOption-failedRequests'));
@@ -1231,33 +1609,32 @@ describe('SessionsTab', () => {
     fireEvent.click(screen.getByTestId('digitalExperienceColumnSelectorOption-replay'));
 
     expect(headers()).toEqual([
-      'Start time',
-      'User',
+      'Started',
+      'Who',
       'Journey',
-      'Duration',
-      'Page views',
-      'JS errors',
+      'Time',
+      'Issues',
+      'Clicks',
       'Failed requests',
-      'Frustration',
       'Environment',
-      'Location',
-      'Has replay',
+      'Country',
       'LCP',
+      '',
     ]);
     const row = screen.getByTestId('digitalExperienceSessionRow-session-1');
-    expect(within(row).getByTestId('digitalExperienceSessionFailedRequests')).toHaveTextContent(
-      '1'
-    );
+    // Its own column, so no longer among the issues: the one count is the column's.
+    expect(within(row).getAllByTestId('digitalExperienceSessionFailedRequests')).toHaveLength(1);
     expect(row).toHaveTextContent('production');
     expect(row).toHaveTextContent('Amsterdam, NL');
-    expect(row).toHaveTextContent('Yes');
+    expect(within(row).queryByTestId('digitalExperienceSessionPlayReplay')).not.toBeInTheDocument();
     expect(within(row).getByTestId('digitalExperienceWebVital-lcp')).toHaveAttribute(
       'data-rating',
       'poor'
     );
+    // Per application, so another one's columns are its own.
     expect(
       JSON.parse(
-        window.localStorage.getItem('xpack.digitalExperience.sessions.hiddenColumns') ?? '[]'
+        window.localStorage.getItem('xpack.digitalExperience.sessions.hiddenColumns.shop') ?? '[]'
       )
     ).not.toContain('location');
   });
@@ -1357,11 +1734,13 @@ describe('SessionsTab', () => {
     renderTab();
 
     const journey = await screen.findByTestId('digitalExperienceSessionJourney');
-    expect(journey).toHaveTextContent('/+1/');
-    expect(journey).not.toHaveTextContent('/products');
-    expect(journey).toHaveAccessibleName(
-      'Pages, in order of first visit: / → /products. Exit page: /.'
-    );
+    expect(journey).toHaveTextContent('2 pages');
+    fireEvent.click(journey);
+    expect(
+      screen
+        .getAllByTestId('digitalExperienceSessionJourneyStep')
+        .map(({ textContent }) => textContent)
+    ).toEqual(['/', '/products', '/']);
   });
 
   it('explains how sessions get there when the range has none', async () => {

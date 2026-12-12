@@ -23,9 +23,11 @@ import {
   type CoreWebVital,
 } from '../../../common/core_web_vitals';
 import {
+  BROWSER_NAVIGATION_SAME_DOCUMENT,
   BROWSER_SDK_LANGUAGE,
   CLICK_EVENTS,
   EVENT_DEAD_CLICK,
+  EVENT_DOCUMENT_LOAD,
   EVENT_ERROR_CLICK,
   EVENT_EXCEPTION,
   EVENT_NAVIGATION_TIMING,
@@ -38,9 +40,11 @@ import {
   PAGE_VIEW_EVENTS,
   SPAN_KIND_CLIENT,
   SPAN_STATUS_ERROR,
+  attributeField,
 } from '../../../common/otel_data';
 import {
   SESSIONS_HISTOGRAM_MAX_SAMPLES,
+  SESSIONS_ISSUE_TIMES,
   SESSIONS_FRUSTRATION_URL_CANDIDATES,
   SESSIONS_FRUSTRATION_VALUES,
   SESSIONS_JOURNEY_URL_CANDIDATES,
@@ -343,6 +347,9 @@ const SESSION_STATS: Stat[] = [
   ['error_click_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_ERROR_CLICK)}`],
   ['frustration_count', 'COUNT(*) WHERE is_frustration'],
   ...HTTP_REQUEST_STATS,
+  // When the latest JS errors and failed requests happened, to tell the journey pages they were on.
+  ['js_error_times', `TOP(js_error_time, ${SESSIONS_ISSUE_TIMES}, "desc")`],
+  ['failed_request_times', `TOP(failed_request_time, ${SESSIONS_ISSUE_TIMES}, "desc")`],
   // The duration of the HTTP requests that report one, in nanoseconds, as the spans store it: the
   // Overview's average request latency adds these up over sessions.
   ['http_request_duration_sum', `SUM(${DURATION}) WHERE is_http_request`],
@@ -383,6 +390,8 @@ const MERGED_STATS: Stat[] = [...SESSION_STATS, ...VITAL_STATS, ...LOAD_TIME_STA
 // from applying them. Dynamically mapped numeric values are filtered after `TO_DOUBLE(...)` so a
 // `long`/`float` mapping conflict across backing indices does not fail the query.
 const PAGE_VIEW_FILTER = `${OTEL_EVENT_NAME} IN (${texts(PAGE_VIEW_EVENTS)})`;
+const DOCUMENT_LOAD = escapeStringValue(EVENT_DOCUMENT_LOAD);
+const SAME_DOCUMENT = attributeField(BROWSER_NAVIGATION_SAME_DOCUMENT);
 const WEB_VITAL_FILTER = `${OTEL_EVENT_NAME} == ${escapeStringValue(
   EVENT_WEB_VITAL
 )} OR ${OTEL_SPAN_NAME} == ${escapeStringValue(EVENT_WEB_VITAL)}`;
@@ -421,10 +430,9 @@ export type CompanionQueryOf = (
 
 /**
  * One row per session of `sessionIds`, rebuilt from its events since `?rebuild_from`: its counts,
- * times, latest attributes, web vitals and load time, and its journey. One branch aggregates per
- * session, one the first and last view of each page, one the web vitals and one the load time,
- * which the last stage merges per session. Counts what the applications list counts, with the same event names and request
- * outcomes. Design: "Summary query" in the plugin README; measurements: `query_performance.md`.
+ * times, latest attributes, web vitals and load time, and its journey. Distinct URLs keep revisits
+ * from crowding out the journey; a separate branch keeps recent visits for issue attribution.
+ * LAST takes the ordered lists intact from the only row with a visit count.
  */
 export const sessionSummaryQuery: SummaryQueryOf = (
   { changedTo, rebuildFrom },
@@ -442,6 +450,8 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
        ${HTTP_REQUEST_EVALS},
        ${sessionRateEval()},
        ${SEEN_EVALS.join(',\n       ')}
+| EVAL js_error_time = CASE(event == ${escapeStringValue(EVENT_EXCEPTION)}, @timestamp, null),
+       failed_request_time = CASE(${HTTP_REQUEST_CONDITIONS.http_failed_request_count}, @timestamp, null)
 | FORK (STATS ${renderStats(SESSION_STATS, '              ')}
           BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD})
        (WHERE ${FRUSTRATION_FILTER} AND ${SOURCE_CSS_SELECTOR_FIELD} IS NOT NULL
@@ -453,6 +463,15 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
        (WHERE ${PAGE_VIEW_FILTER}
         | STATS first_view = MIN(@timestamp), last_view = MAX(@timestamp)
             BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}, page_url = ${SOURCE_URL_FIELD})
+       (WHERE ${PAGE_VIEW_FILTER} OR ${OTEL_SPAN_NAME} == ${DOCUMENT_LOAD}
+        | EVAL visit_url = COALESCE(TO_STRING(${SOURCE_URL_FIELD}), "")
+        | STATS visit_count = COUNT(*) WHERE is_page_view,
+                visit_urls = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc", visit_url) WHERE is_page_view,
+                visit_starts = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc") WHERE is_page_view,
+                load_navigations = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc") WHERE is_page_view AND TO_STRING(${SAME_DOCUMENT}) == "false",
+                document_urls = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc", visit_url) WHERE span == ${DOCUMENT_LOAD},
+                document_starts = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc") WHERE span == ${DOCUMENT_LOAD}
+            BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD})
        (WHERE ${WEB_VITAL_FILTER}
         | EVAL vital = TO_LOWER(TO_STRING(${SOURCE_WEB_VITAL_NAME_FIELD})), vital_value = TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD})
         | WHERE vital_value IS NOT NULL
@@ -468,6 +487,12 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
         frustration_targets = TOP(target_signals, ${SESSIONS_FRUSTRATION_VALUES}, "desc", target) WHERE target IS NOT NULL,
         frustration_urls = TOP(url_signals, ${SESSIONS_FRUSTRATION_URL_CANDIDATES}, "desc", frustration_url) WHERE frustration_url IS NOT NULL,
         pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_url) WHERE page_url IS NOT NULL,
+        visit_urls = LAST(visit_urls, visit_count),
+        visit_starts = LAST(visit_starts, visit_count),
+        load_navigations = LAST(load_navigations, visit_count),
+        document_urls = LAST(document_urls, visit_count),
+        document_starts = LAST(document_starts, visit_count),
+        visit_count = MAX(visit_count),
         exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL
   BY service, session
 | EVAL ${ATTRIBUTE_EVALS.join(',\n       ')}

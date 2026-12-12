@@ -7,8 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import { partitionFilterValues } from '../../../common/filter_values';
-import { matchedFilterValues } from '../../../common/page_url';
-import type { FacetBucket } from '../../../common/sessions';
+import { matchedFilterValues, pageFilterValue } from '../../../common/page_url';
 import {
   isFreeTextFilter,
   OVERVIEW_FILTER_MAX_LENGTHS,
@@ -26,6 +25,7 @@ import {
   FILTER_SOURCE_FIELDS,
   PAGE_PATH_FIELDS,
 } from '../../../common/overview_filter_fields';
+import { facetAggregations, facetBuckets, type FacetAggregation } from '../helpers/aggregations';
 import { environmentFilter } from '../helpers/environment';
 import { eventCount } from './queries';
 
@@ -142,11 +142,16 @@ const filterClause = (
         : []),
     ];
   }
-  return [
-    ...(include.length > 0 ? [{ terms: { [field]: include } }] : []),
-    ...(exclude.length > 0 ? [{ bool: { must_not: [{ terms: { [field]: exclude } }] } }] : []),
-  ];
+  return termsFilters(field, { include, exclude });
 };
+
+export const termsFilters = (
+  field: string,
+  { include, exclude }: ReturnType<typeof partitionFilterValues>
+): estypes.QueryDslQueryContainer[] => [
+  ...(include.length > 0 ? [{ terms: { [field]: include } }] : []),
+  ...(exclude.length > 0 ? [{ bool: { must_not: [{ terms: { [field]: exclude } }] } }] : []),
+];
 
 /**
  * The selected filters that narrow every log of the Overview, except `exclude`'s own. The filters
@@ -172,15 +177,7 @@ export const pageLoadFilters = (
 
 const optionsKeyOf = (name: ListedFilterName) => `${name}Options` as const;
 
-/** The aggregation of one filter: its values with their page loads. */
-export interface FilterOptionsAggregation {
-  values: { buckets: Array<{ key: string | number; doc_count: number }> };
-}
-
-export type FilterOptionsAggregations = Record<
-  `${ListedFilterName}Options`,
-  FilterOptionsAggregation
->;
+export type FilterOptionsAggregations = Record<`${ListedFilterName}Options`, FacetAggregation>;
 
 const LISTED_FILTER_NAMES = OVERVIEW_FILTER_NAMES.filter(
   (name): name is ListedFilterName => !isFreeTextFilter(name)
@@ -208,17 +205,18 @@ export const filterOptionsAggs = (
             ],
           },
         },
-        aggs: { values: { terms: { field: filterFieldOf(name), size: OVERVIEW_FILTER_SIZE } } },
+        aggs: facetAggregations(
+          filterFieldOf(name),
+          OVERVIEW_FILTER_SIZE,
+          filters[name],
+          name === 'pageUrl' ? pageFilterValue : undefined
+        ),
       },
     ])
   );
 
-const toBuckets = (name: ListedFilterName, aggregation?: FilterOptionsAggregation) =>
-  (aggregation?.values.buckets ?? []).flatMap(({ key, doc_count: count }): FacetBucket[] => {
-    const value = String(key);
-    // Longer values could not be selected: the routes and the URL accept no more.
-    return value.length <= OVERVIEW_FILTER_MAX_LENGTHS[name] ? [{ key: value, count }] : [];
-  });
+const toBuckets = (name: ListedFilterName, aggregation?: FacetAggregation) =>
+  facetBuckets(aggregation).filter(({ key }) => key.length <= OVERVIEW_FILTER_MAX_LENGTHS[name]);
 
 /** The values of every filter; empty ones for the empty data of indices that do not exist. */
 export const toFilterOptions = (

@@ -11,18 +11,19 @@ import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import type { estypes } from '@elastic/elasticsearch';
 import { getRequestAbortedSignal } from './get_request_aborted_signal';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../common/feature';
-import type { OverviewSearchParams, OverviewFilters } from '../../common/overview_filters';
+import type { OverviewFilters } from '../../common/overview_filters';
 import type { DigitalExperienceIndices } from '../../common/indices';
+import type { TabFacets } from '../../common/tab_facets';
 import { readOverviewFilters } from '../../common/overview_filters_param';
 import { createDigitalExperienceTracedEsClient } from '../lib/create_digital_experience_traced_es_client';
 import { getIndices } from '../lib/helpers/get_indices';
 import { kueryToQuery } from '../lib/helpers/kuery';
 import type { DigitalExperienceRouteHandlerResources } from './create_digital_experience_server_route';
 import {
-  documentFilteredTimeRangeQuery,
+  errorsTimeRangeQuery,
   filteredTimeRangeQuery,
+  networkTimeRangeQuery,
   serviceNameParam,
-  timeRangeQuery,
 } from './params';
 
 // The routes of one application's tabs (e.g. its errors) share the Overview route's params and
@@ -37,6 +38,7 @@ export interface ApplicationSearchParams {
   environment?: string;
   /** Only the data of the selected browser, OS, device and country, and the page loads of the page. */
   filters?: OverviewFilters;
+  facets?: TabFacets;
   /** Only the documents this query (the Overview's KQL, as a query) matches. */
   kuery?: estypes.QueryDslQueryContainer;
   /** The index expressions the searches read: this cluster's and the selected remote clusters'. */
@@ -53,12 +55,12 @@ export const APPLICATION_TAB_ROUTE_SECURITY = {
   authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read, APM_API_PRIVILEGE] },
 };
 
-export const applicationTabRouteParams = lazySchema(() => {
+export const networkApplicationTabRouteParams = lazySchema(() => {
   return z.object({
     path: z.object({
       serviceName: serviceNameParam(),
     }),
-    query: timeRangeQuery(),
+    query: networkTimeRangeQuery(),
   });
 });
 
@@ -72,13 +74,12 @@ export const filteredApplicationTabRouteParams = lazySchema(() => {
   });
 });
 
-/** The params of a tab's route whose data has no URL: the filters but the URL text. */
-export const documentFilteredApplicationTabRouteParams = lazySchema(() => {
+export const errorsApplicationTabRouteParams = lazySchema(() => {
   return z.object({
     path: z.object({
       serviceName: serviceNameParam(),
     }),
-    query: documentFilteredTimeRangeQuery(),
+    query: errorsTimeRangeQuery(),
   });
 });
 
@@ -95,11 +96,7 @@ export const toApplicationSearch = async ({
   logger,
   request,
 }: Pick<DigitalExperienceRouteHandlerResources, 'context' | 'logger'> & {
-  // The filters are those of `filteredApplicationTabRouteParams` (or the errors' variant); the network route has none.
-  params: {
-    path: z.infer<typeof applicationTabRouteParams>['path'];
-    query: z.infer<typeof applicationTabRouteParams>['query'] & OverviewSearchParams;
-  };
+  params: z.infer<typeof filteredApplicationTabRouteParams>;
   request: Pick<KibanaRequest, 'events'>;
 }): Promise<ApplicationSearch> => {
   const { elasticsearch } = await context.core;

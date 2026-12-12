@@ -231,6 +231,8 @@ export const SESSIONS_JOURNEY_SIZE = 10;
  * URLs that differ only in their query or hash collapse into one page.
  */
 export const SESSIONS_JOURNEY_URL_CANDIDATES = 3 * SESSIONS_JOURNEY_SIZE;
+/** Latest timestamps per issue type retained for attribution to page visits. */
+export const SESSIONS_ISSUE_TIMES = 20;
 /** Frustrated element selectors and page paths kept per session, the ones with the most signals. */
 export const SESSIONS_FRUSTRATION_VALUES = 20;
 /** Frustrated URLs collected per session, as URLs that differ in their query or hash share a page. */
@@ -477,7 +479,16 @@ export interface SessionSummary {
   entryPage: string | null;
   exitPage: string | null;
   journey: string[];
+  /**
+   * The journey pages where a problem happened, for the markers. Empty for a summary written
+   * before they were kept, which says nothing about whether there were problems.
+   */
+  jsErrorPages: string[];
+  failedRequestPages: string[];
+  frustrationPages: string[];
   environment: string | null;
+  /** The application's version, e.g. its release. */
+  release: string | null;
   /**
    * The alias of the remote cluster the session lives on, or null for this cluster's own. Its
    * events and replay are read from there.
@@ -503,21 +514,35 @@ export interface SessionListFacets {
   entryPages: FacetBucket[];
 }
 
-export interface SessionListKpis {
+/** The sessions the KPI tiles count: all of them, and those with each kind of issue. */
+export interface SessionListKpiCounts {
   totalSessions: number;
-  medianDurationMs: number | null;
-  avgPageViews: number | null;
-  bounceRate: number | null;
   sessionsWithJsErrors: number;
   sessionsWithFailedRequests: number;
   sessionsWithFrustration: number;
-  sessionsWithReplay: number;
-  sessionsWithoutUser: number;
-  webVitals: SessionWebVitals;
+}
+
+export interface SessionListKpis extends SessionListKpiCounts {
+  /** The same counts for the period before the range, as long as it. */
+  previous: SessionListKpiCounts | null;
+}
+
+export interface SessionsHistogramBucket {
+  /** Start of the bucket, in milliseconds since the epoch. */
+  timestamp: number;
+  sessions: number;
+  /** Sessions matching all selected issues, or JS errors or failed requests by default. */
+  withIssues: number;
+}
+
+export interface SessionsHistogramResponse {
+  intervalMs: number;
+  buckets: SessionsHistogramBucket[];
 }
 
 export interface SessionListResponse {
   sessions: SessionSummary[];
+  environments: string[];
   total: number;
   page: number;
   perPage: number;

@@ -7,14 +7,15 @@
 
 import { renderHook } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
-import { encodeOverviewFilters } from '../../common/overview_filters_param';
+import { encodeOverviewFilters, readOverviewFilters } from '../../common/overview_filters_param';
+import { decodeSessionFacets, encodeSessionFacets } from '../../common/session_facets';
 import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../route_definitions';
+import { pickSessionsListQuery, sessionsListQueryRt } from '../utils/sessions_list_query';
 import { useApplicationLinks } from './use_application_links';
 import { useDigitalExperienceParams } from './use_digital_experience_params';
 import { useDigitalExperienceRouter } from './use_digital_experience_router';
 import { useKibanaServices } from './use_kibana_services';
 import { useListQuery } from './use_list_query';
-import { useSharedFilters } from './use_shared_filters';
 
 jest.mock('react-router-dom', () => ({
   ...jest.requireActual('react-router-dom'),
@@ -24,10 +25,7 @@ jest.mock('./use_digital_experience_params');
 jest.mock('./use_digital_experience_router');
 jest.mock('./use_kibana_services');
 jest.mock('./use_list_query');
-jest.mock('./use_shared_filters', () => ({
-  ...jest.requireActual('./use_shared_filters'),
-  useSharedFilters: jest.fn(),
-}));
+jest.mock('./use_update_url_query');
 
 const mockSearch = (search: string) =>
   jest.mocked(useLocation).mockReturnValue({
@@ -46,7 +44,6 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof useKibanaServices>);
   jest.mocked(useDigitalExperienceRouter).mockReturnValue(digitalExperienceRouter);
   jest.mocked(useListQuery).mockReturnValue({ rangeFrom: 'now-15m', rangeTo: 'now' });
-  jest.mocked(useSharedFilters).mockReturnValue({});
   jest.mocked(useDigitalExperienceParams).mockReturnValue({
     query: {},
   } as unknown as ReturnType<typeof useDigitalExperienceParams>);
@@ -58,6 +55,61 @@ const mockRouteQuery = (query: Record<string, string>) =>
   } as unknown as ReturnType<typeof useDigitalExperienceParams>);
 
 describe('useApplicationLinks', () => {
+  const shared = {
+    browser: [
+      { value: 'Chrome', exclude: false },
+      { value: 'Mobile, Safari', exclude: true },
+    ],
+    os: [{ value: 'Windows', exclude: true }],
+    country: [{ value: 'DE', exclude: false }],
+  };
+  const paramsOf = (href: string) =>
+    Object.fromEntries(new URL(href, 'http://localhost').searchParams);
+  const sessionsQueryOf = (query: Record<string, string>) => {
+    if (!sessionsListQueryRt.is(query)) {
+      throw new Error('Invalid session query');
+    }
+    return pickSessionsListQuery(query);
+  };
+
+  it('keeps shared facets on drilldown, replacing or clearing only explicit overrides', () => {
+    mockSearch('?source=otel');
+    mockRouteQuery({ filters: encodeOverviewFilters(shared) ?? '' });
+    const { result } = renderHook(() => useApplicationLinks('shop', 'otel'));
+    const { sessionsHref, sessionHref } = result.current;
+
+    expect(decodeSessionFacets(paramsOf(sessionsHref()))).toEqual(shared);
+    expect(decodeSessionFacets(paramsOf(sessionHref('s-1')))).toEqual(shared);
+    expect(paramsOf(sessionsHref(sessionsQueryOf({ browser: 'Firefox' })))).toMatchObject(
+      encodeSessionFacets({ ...shared, browser: [{ value: 'Firefox', exclude: false }] })
+    );
+    const country = [{ value: 'US', exclude: true }];
+    const link = sessionsHref(sessionsQueryOf(encodeSessionFacets({ country })));
+    expect(decodeSessionFacets(paramsOf(link))).toEqual({ ...shared, country });
+    expect(
+      decodeSessionFacets(
+        paramsOf(sessionsHref({ browser: undefined, os: undefined, country: undefined }))
+      )
+    ).toEqual({});
+  });
+
+  it('keeps all facets for session detail and back, but only shared ones for Overview and Alerts', () => {
+    const query = encodeSessionFacets({
+      ...shared,
+      entryPage: [{ value: '/checkout', exclude: true }],
+    });
+    mockSearch(`?${new URLSearchParams({ ...query })}`);
+    const { result } = renderHook(() => useApplicationLinks('shop', 'otel'));
+    const { overviewHref, alertsHref, sessionsHref, sessionHref } = result.current;
+
+    for (const href of [overviewHref, alertsHref]) {
+      expect(readOverviewFilters(paramsOf(href).filters)).toEqual(shared);
+    }
+    const sessionsQuery = sessionsQueryOf(query);
+    expect(paramsOf(sessionHref('s-1', sessionsQuery))).toMatchObject(query);
+    expect(paramsOf(sessionsHref(sessionsQuery))).toMatchObject(query);
+  });
+
   it("keeps a mobile application's type, OS and release, as the route validated them", () => {
     jest
       .mocked(useListQuery)

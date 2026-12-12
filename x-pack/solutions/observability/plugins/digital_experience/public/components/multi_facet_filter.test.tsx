@@ -6,11 +6,12 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { EuiFilterGroup, EuiProvider } from '@elastic/eui';
 import { FILTER_VALUE_CAP } from '../../common/filter_values';
 import type { FilterValue } from '../../common/filter_values';
-import { facetRows, filterPillText, MultiFacetFilter } from './multi_facet_filter';
+import { FacetOptions, facetRows, filterPillText, MultiFacetFilter } from './multi_facet_filter';
 
 const include = (...values: string[]): FilterValue[] =>
   values.map((value) => ({ value, exclude: false }));
@@ -59,13 +60,123 @@ describe('facetRows', () => {
   });
 });
 
-describe('MultiFacetFilter', () => {
-  const formatters = { formatNumber: (value: number) => value.toLocaleString('en-US') };
+const formatters = { formatNumber: (value: number) => value.toLocaleString('en-US') };
 
-  const renderFilter = (values: FilterValue[] = [], onChange = jest.fn()) => {
+afterEach(() => localStorage.removeItem('xpack.digitalExperience.filters.sort.browser'));
+
+describe('FacetOptions', () => {
+  const props = {
+    name: 'browser',
+    buckets: BUCKETS,
+    values: exclude('Firefox'),
+    onChange: jest.fn(),
+    formatters,
+    ebtElement: 'test',
+    'data-test-subj': 'flyout',
+    search: '',
+  };
+
+  it.each(['browser', 'country', 'os', 'device', 'method', 'statusCode'])(
+    'allows a responsive grid for short %s options',
+    (name) => {
+      render(<FacetOptions {...props} name={name} />, { wrapper: EuiProvider });
+      expect(screen.getByTestId('flyoutValues')).toHaveStyleRule('display', 'grid');
+    }
+  );
+
+  it.each(['pageUrl', 'entryPage', 'requestUrl', 'domain', 'errorType', 'appVersion'])(
+    'keeps %s in a single list even when its values are short',
+    (name) => {
+      render(<FacetOptions {...props} name={name} />, { wrapper: EuiProvider });
+      expect(screen.getByTestId('flyoutValues')).not.toHaveStyleRule('display', 'grid');
+    }
+  );
+
+  it('gives long and unavailable values the full row until filtered out', () => {
+    const { rerender } = render(
+      <FacetOptions {...props} values={include('A very long browser name')} />,
+      { wrapper: EuiProvider }
+    );
+    const list = screen.getByTestId('flyoutValues');
+    expect(list).not.toHaveStyleRule('display', 'grid');
+    const unavailable = {
+      ...props,
+      buckets: [...BUCKETS, { key: 'Edge', count: 0 }],
+      values: include('Edge'),
+    };
+    rerender(<FacetOptions {...unavailable} />);
+    expect(list).not.toHaveStyleRule('display', 'grid');
+    rerender(<FacetOptions {...unavailable} search="r" />);
+    expect(list).toHaveStyleRule('display', 'grid');
+  });
+
+  it('orders the values by frequency or by name in either direction', async () => {
+    const user = userEvent.setup();
+    const buckets = [{ key: 'Edge', count: 1 }, ...BUCKETS];
+    render(<FacetOptions {...props} buckets={buckets} />, { wrapper: EuiProvider });
+    const order = () =>
+      screen.getAllByText(/^(Chrome|Edge|Firefox|Safari)$/).map((item) => item.textContent);
+    const sort = screen.getByRole('button', { name: 'Sort options: Most frequent' });
+    expect(screen.queryByText('Most frequent')).not.toBeInTheDocument();
+    expect(order()).toEqual(['Chrome', 'Firefox', 'Safari', 'Edge']);
+    await user.click(sort);
+    expect(await screen.findByRole('menuitemradio', { name: 'Most frequent' })).toBeChecked();
+    await user.click(screen.getByRole('menuitemradio', { name: 'A–Z' }));
+    expect(sort).toHaveAccessibleName('Sort options: A–Z');
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(order()).toEqual(['Chrome', 'Edge', 'Firefox', 'Safari']);
+    await user.click(sort);
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Z–A' }));
+    expect(sort).toHaveAccessibleName('Sort options: Z–A');
+    expect(order()).toEqual(['Safari', 'Firefox', 'Edge', 'Chrome']);
+  });
+
+  it('resets selected only when the last selection is removed', () => {
+    const { rerender } = render(<FacetOptions {...props} />, { wrapper: EuiProvider });
+    fireEvent.click(screen.getByRole('switch'));
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    rerender(<FacetOptions {...props} values={[]} />);
+    expect(screen.getByRole('switch')).toBeDisabled();
+    expect(screen.getByRole('switch')).not.toBeChecked();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    rerender(<FacetOptions {...props} />);
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+  });
+
+  it('warns only for selections with explicit zero counts after loading', () => {
+    const options = {
+      ...props,
+      buckets: BUCKETS.map(({ key }) => ({ key, count: 0 })),
+      values: [...include('Chrome', 'Edge'), ...exclude('Firefox')],
+    };
+    const { rerender } = render(<FacetOptions {...options} isLoading />, { wrapper: EuiProvider });
+    expect(screen.queryByText('Unavailable')).not.toBeInTheDocument();
+    expect(screen.getByTestId('flyoutOption-Chrome')).toHaveAccessibleName('Chrome');
+    rerender(<FacetOptions {...options} />);
+    expect(screen.getAllByText('Unavailable')).toHaveLength(2);
+    expect(screen.getByTestId('flyoutOption-Chrome')).toHaveAccessibleName(/Unavailable/);
+    expect(screen.getByTestId('flyoutOption-Firefox')).toHaveAccessibleName(/Unavailable/);
+    expect(screen.getByTestId('flyoutOption-Edge')).toHaveAccessibleName('Edge');
+  });
+
+  it('uses external search without extra controls or footer for free text', () => {
+    render(<FacetOptions {...props} search=" fire " isFreeText />, { wrapper: EuiProvider });
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sort options/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.queryByText('Clear selection')).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox')).toBe(screen.getByTestId('flyoutOption-Firefox'));
+  });
+});
+
+describe('MultiFacetFilter', () => {
+  const renderButton = (values: FilterValue[] = []) => {
+    const onChange = jest.fn();
     render(
       <EuiFilterGroup>
         <MultiFacetFilter
+          name="browser"
           label="Browser"
           buckets={BUCKETS}
           values={values}
@@ -78,6 +189,11 @@ describe('MultiFacetFilter', () => {
       </EuiFilterGroup>,
       { wrapper: EuiProvider }
     );
+    return onChange;
+  };
+
+  const renderFilter = (values: FilterValue[] = []) => {
+    const onChange = renderButton(values);
     fireEvent.click(screen.getByTestId('filter'));
     return onChange;
   };
@@ -89,6 +205,17 @@ describe('MultiFacetFilter', () => {
     expect(within(list).getByText('Chrome')).toBeInTheDocument();
     expect(within(list).getByText('1,200')).toBeInTheDocument();
     expect(screen.queryByTestId('filterClear')).not.toBeInTheDocument();
+  });
+
+  it('keeps the quick filter open when changing the sort', async () => {
+    const user = userEvent.setup();
+    const onChange = renderFilter();
+    const sort = await screen.findByRole('button', { name: 'Sort options: Most frequent' });
+    await user.click(sort);
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Z–A' }));
+    expect(sort).toHaveAccessibleName('Sort options: Z–A');
+    expect(screen.getByTestId('filterList')).toBeVisible();
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('includes a value when its count is clicked, as the count is part of the row', async () => {
@@ -143,10 +270,17 @@ describe('MultiFacetFilter', () => {
     expect(onChange).toHaveBeenCalledWith([]);
   });
 
+  const searchOptions = async (text: string) => {
+    const input = await screen.findByTestId('filterSearch');
+    // The popover mounts before it accepts pointer input.
+    await waitFor(() => expect(input).toBeVisible());
+    await userEvent.type(input, text);
+  };
+
   it('narrows the list to the values that match the search, in any case', async () => {
     renderFilter();
 
-    fireEvent.change(await screen.findByTestId('filterSearch'), { target: { value: 'FIRE' } });
+    await searchOptions('FIRE');
 
     expect(screen.getByTestId('filterOption-Firefox')).toBeInTheDocument();
     expect(screen.queryByTestId('filterOption-Chrome')).not.toBeInTheDocument();
@@ -155,21 +289,43 @@ describe('MultiFacetFilter', () => {
   it('says when no value matches the search', async () => {
     renderFilter();
 
-    fireEvent.change(await screen.findByTestId('filterSearch'), { target: { value: 'zzz' } });
+    await searchOptions('zzz');
 
     expect(screen.getByText('No values')).toBeInTheDocument();
   });
 
-  it('shows the filter and how many values it selects on the button, not the values', () => {
-    renderFilter([...include('Chrome', 'Firefox'), ...exclude('Safari')]);
+  it('summarizes the selection inline and names all included and excluded values', () => {
+    renderButton([...include('Chrome', 'Firefox'), ...exclude('Safari')]);
 
-    expect(screen.getByTestId('filter')).toHaveTextContent('Browser');
-    expect(screen.getByTestId('filter')).toHaveTextContent('3');
-    expect(screen.getByTestId('filter')).not.toHaveTextContent('Chrome');
+    const button = screen.getByTestId('filter');
+    expect(button).toHaveTextContent(/^Browser: Chrome \+2$/);
+    expect(button).toHaveAccessibleName('Browser: Chrome, Firefox; NOT Browser: Safari');
+    expect(button).toHaveAttribute('title', 'Browser: Chrome, Firefox; NOT Browser: Safari');
+  });
+
+  it('shows the exclusion on the button', () => {
+    renderButton(exclude('Firefox'));
+
+    expect(screen.getByTestId('filter')).toHaveTextContent(/^NOT Browser: Firefox$/);
+  });
+
+  it('narrows selected values, including exclusions, with the search', async () => {
+    const user = userEvent.setup();
+    renderFilter([...include('Chrome'), ...exclude('Firefox')]);
+
+    await user.click(await screen.findByRole('switch', { name: 'Selected only (2)' }));
+    expect(screen.queryByTestId('filterOption-Safari')).not.toBeInTheDocument();
+    expect(screen.getByTestId('filterOption-Chrome')).toBeChecked();
+    await user.type(screen.getByTestId('filterSearch'), 'fire');
+    expect(screen.queryByTestId('filterOption-Chrome')).not.toBeInTheDocument();
+    expect(screen.getByTestId('filterOption-Firefox-exclude')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
   });
 
   it('shows no count without a selection', () => {
-    renderFilter();
+    renderButton();
 
     expect(screen.getByTestId('filter')).toHaveTextContent(/^Browser$/);
   });

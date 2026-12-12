@@ -91,11 +91,11 @@ export const getSummariesReach = async (
   }
 };
 
-/**
- * Where the mobile summaries hold every session from, for comparing the period up to `end` with the
- * one before it; null without them, or while they lag behind `end` by more than their threshold:
- * the current period would then miss sessions the previous one has, and read as a drop.
- */
+/** A stale checkpoint would make the current period look like a drop. */
+export const comparisonFrom = (reach: SummariesReach | null, end: number): number | null =>
+  reach && end - reach.until <= reach.lagThresholdMs ? (reach.summarizedFrom ?? reach.from) : null;
+
+/** Where the mobile summaries hold every session from for a comparison ending at `end`. */
 export const getMobileComparisonFrom = async (
   taskManager: TaskManagerStartContract | undefined,
   logger: Logger,
@@ -111,7 +111,5 @@ export const getMobileComparisonFrom = async (
     return null;
   }
   const reach = await getSummariesReach(taskManager, logger, MOBILE_SESSIONS_PLATFORM);
-  return reach && end - reach.until <= reach.lagThresholdMs
-    ? (reach.summarizedFrom ?? reach.from)
-    : null;
+  return comparisonFrom(reach, end);
 };

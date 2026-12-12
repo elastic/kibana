@@ -13,6 +13,7 @@ import { OVERVIEW_PERCENTILE_PARAMS } from '../../../common/overview_filters';
 import {
   SAVED_VIEW_TYPE,
   SAVED_VIEWS_MAX,
+  savedViewScope,
   type SavedView,
   type SavedViewAttributes,
 } from '../../../common/saved_views';
@@ -51,8 +52,11 @@ const toSavedView = ({
 const byName = (a: SavedView, b: SavedView) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
-/** Names are told apart by their letters, not their case or the spaces around them. */
-const isSameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const sameScope = (a: SavedViewAttributes, b: SavedViewAttributes) =>
+  savedViewScope(a) === savedViewScope(b);
+
+const isSameName = (a: SavedViewAttributes, b: SavedViewAttributes) =>
+  sameScope(a, b) && a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
 
 /** A view as it was read, with the version of the saved object to write it again against. */
 interface StoredView {
@@ -116,7 +120,7 @@ export const createSavedView = async (
   if (views.length >= SAVED_VIEWS_MAX) {
     throw badRequest(tooManyMessage());
   }
-  if (views.some(({ name }) => isSameName(name, attributes.name))) {
+  if (views.some((view) => isSameName(view, attributes))) {
     throw conflict(nameTakenMessage(attributes.name));
   }
   return toSavedView(await client.create<SavedViewAttributes>(SAVED_VIEW_TYPE, attributes));
@@ -137,7 +141,10 @@ export const updateSavedView = async (
   if (!current) {
     throw notFound(notFoundMessage(id));
   }
-  if (stored.some(({ view }) => view.id !== id && isSameName(view.name, attributes.name))) {
+  if (!sameScope(current.view, attributes)) {
+    throw conflict(changedMessage(id));
+  }
+  if (stored.some(({ view }) => view.id !== id && isSameName(view, attributes))) {
     throw conflict(nameTakenMessage(attributes.name));
   }
   try {
