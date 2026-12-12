@@ -380,10 +380,8 @@ connection drops, so an idle cluster reads as not connected in `_remote/info` un
   crash alone, as the session detail does. With remote clusters or cross-project search there is no
   comparison with the previous period and no "New in" tag on a crash group: the summaries task's
   progress, which they rest on, says nothing of a remote cluster's.
-- **Left on this cluster:** the summaries task and its source checks, the ingest estimate, the
-  Discover links of the mobile views, and the backend spans counted for a request or session,
-  which are read from the indices APM is configured with, so a request found on a remote cluster
-  counts none.
+- **Left on this cluster:** the summaries task and its source checks, the ingest estimate, and the
+  Discover links of the mobile views.
 - **Who sees the cluster names.** The remote clusters are read as the internal user, which sees
   them without the `monitor` privilege. Only users who can change the settings (the Remote
   clusters sub-feature privilege) are given the full list to pick from; users who only read are given the clusters

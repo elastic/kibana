@@ -22,6 +22,11 @@ export const BACKEND_SPANS_SEARCH_SPAN_NAME = 'get_digital_experience_backend_sp
 /** The trace indices read where APM's own settings are not available: APM Server's and OTel's. */
 export const DEFAULT_BACKEND_TRACE_INDICES = `traces-apm*,${OTEL_TRACES_INDEX}`;
 
+const joinPatterns = (...settings: string[]): string => {
+  const patterns = settings.flatMap((setting) => setting.split(','));
+  return [...new Set(patterns.map((pattern) => pattern.trim()).filter(Boolean))].join(',');
+};
+
 /**
  * The indices backend services write their spans to: the transaction and span indices APM is
  * configured with, which is where APM itself reads a trace from, so what is counted here is what
@@ -35,8 +40,22 @@ export const getBackendTraceIndices = async (
     return DEFAULT_BACKEND_TRACE_INDICES;
   }
   const { transaction, span } = await apmDataAccess.getApmIndices(savedObjectsClient);
-  const indices = [transaction, span].flatMap((pattern) => pattern.split(','));
-  return [...new Set(indices.map((index) => index.trim()).filter(Boolean))].join(',');
+  return joinPatterns(transaction, span);
+};
+
+/**
+ * The indices APM looks a trace up in to open it: its transaction setting alone, as its trace link
+ * searches transactions only, so a span in the span setting does not make a trace openable.
+ */
+export const getApmTransactionIndices = async (
+  apmDataAccess: ApmDataAccessPluginSetup | undefined,
+  savedObjectsClient: SavedObjectsClientContract
+): Promise<string> => {
+  if (!apmDataAccess) {
+    return DEFAULT_BACKEND_TRACE_INDICES;
+  }
+  const { transaction } = await apmDataAccess.getApmIndices(savedObjectsClient);
+  return joinPatterns(transaction);
 };
 
 /**
@@ -158,6 +177,7 @@ export interface TracedRequest {
 export const getBackendTracesOfRequests = async ({
   esClient,
   getBackendIndices,
+  getApmIndices,
   logger,
   requests,
   maxTraces = Infinity,
@@ -166,6 +186,12 @@ export const getBackendTracesOfRequests = async ({
   esClient: TracedElasticsearchClient;
   /** The indices backend spans are in; read only when there is a trace to look for. */
   getBackendIndices: () => Promise<string>;
+  /**
+   * The indices APM looks a trace up in to open it, its transaction setting: they are the ones of
+   * `getBackendIndices` alone unless that adds remote clusters, or the span setting, which APM
+   * does not search for this.
+   */
+  getApmIndices?: () => Promise<string>;
   logger: Logger;
   requests: TracedRequest[];
   /** The most traces to look for; the requests of the others are not counted. */
@@ -187,22 +213,40 @@ export const getBackendTracesOfRequests = async ({
     }));
   try {
     const indices = await getBackendIndices();
-    const found = await getBackendTraces({
-      esClient,
-      indices,
-      traceIds,
+    const range = {
       start: Math.min(...times.map(({ start }) => start)),
       end: Math.max(...times.map(({ end }) => end)),
-    });
+    };
+    const found = await getBackendTraces({ esClient, indices, traceIds, ...range });
+
+    // APM opens a trace through a transaction in the indices it is configured with, remote
+    // clusters of its own included. The count also reads the remote clusters of this space, which
+    // APM may not: a transaction found only there does not make the trace openable, and its spans
+    // are read where they were counted, with the indices they were counted in.
+    const apmIndices = getApmIndices ? await getApmIndices() : indices;
+    let openable = new Set(
+      traceIds.filter((traceId) => found.get(traceId)?.openableInApm === true)
+    );
+    if (apmIndices !== indices && openable.size > 0) {
+      const inApm = await getBackendTraces({
+        esClient,
+        indices: apmIndices,
+        traceIds: [...openable],
+        ...range,
+      });
+      openable = new Set([...openable].filter((traceId) => inApm.get(traceId)?.openableInApm));
+    }
+
     return new Map(
       traceIds.map((traceId) => {
         const trace = found.get(traceId);
+        const openableInApm = openable.has(traceId);
         return [
           traceId,
           {
             spanCount: trace?.spanCount ?? 0,
-            openableInApm: trace?.openableInApm ?? false,
-            traceIndices: trace && !trace.openableInApm ? indices : null,
+            openableInApm,
+            traceIndices: trace && !openableInApm ? indices : null,
           },
         ];
       })

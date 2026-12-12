@@ -28,11 +28,14 @@ export const withBackendSpans = async (
   {
     esClient,
     getBackendIndices,
+    getApmIndices,
     logger,
   }: {
     esClient: TracedElasticsearchClient;
     /** The indices backend spans are in; read only when there is a trace to look for. */
     getBackendIndices: () => Promise<string>;
+    /** The indices APM is configured to read, which decide whether it can open a trace. */
+    getApmIndices?: () => Promise<string>;
     logger: Logger;
   }
 ): Promise<SessionVisitsResponse> => {
@@ -44,6 +47,7 @@ export const withBackendSpans = async (
   const traces = await getBackendTracesOfRequests({
     esClient,
     getBackendIndices,
+    getApmIndices,
     logger,
     requests: traced,
     maxTraces: SESSION_BACKEND_TRACES_MAX,

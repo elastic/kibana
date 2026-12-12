@@ -9,6 +9,7 @@ import {
   CROSS_PROJECT_INDICES,
   LOCAL_INDICES,
   REMOTE_CLUSTER_NAME_PATTERN,
+  addRemoteClusters,
   getRemoteClusterAliases,
   indicesOfSession,
   resolveClusterIndices,
@@ -157,4 +158,32 @@ describe('REMOTE_CLUSTER_NAME_PATTERN', () => {
       expect(REMOTE_CLUSTER_NAME_PATTERN.test(name)).toBe(false);
     }
   );
+});
+
+describe('addRemoteClusters', () => {
+  it('adds the same patterns on every remote cluster after the cluster own', () => {
+    expect(addRemoteClusters('traces-apm*,traces-*.otel-*', ['eu-west', '*'])).toBe(
+      'traces-apm*,traces-*.otel-*,eu-west:traces-apm*,eu-west:traces-*.otel-*,*:traces-apm*,*:traces-*.otel-*'
+    );
+  });
+
+  it('puts an exclusion on the remote clusters too, after the cluster alias', () => {
+    expect(addRemoteClusters('traces-*,-traces-private*', ['eu-west'])).toBe(
+      'traces-*,-traces-private*,eu-west:traces-*,-eu-west:traces-private*'
+    );
+  });
+
+  it('leaves the expression as it is, trimmed, without remote clusters', () => {
+    expect(addRemoteClusters(' traces-apm* , traces-*.otel-* ', [])).toBe(
+      'traces-apm*,traces-*.otel-*'
+    );
+  });
+});
+
+describe('addRemoteClusters with patterns that name a cluster already', () => {
+  it('keeps them as they are, and does not name a cluster again or list one twice', () => {
+    expect(
+      addRemoteClusters('traces-apm*,eu-west:traces-apm*,-us-east:traces-old*', ['eu-west'])
+    ).toBe('traces-apm*,eu-west:traces-apm*,-us-east:traces-old*');
+  });
 });
