@@ -7,12 +7,16 @@
 
 import { schema } from '@kbn/config-schema';
 
-import { CASE_COMMENT_DETAILS_URL } from '../../../../common/constants';
+import {
+  CASE_ATTACHMENT_DETAILS_URL,
+  CASE_COMMENT_DETAILS_URL,
+} from '../../../../common/constants';
 import { createCaseError } from '../../../common/error';
 import { createCasesRoute } from '../create_cases_route';
 import type { attachmentDomainV2 } from '../../../../common/types/domain';
 import { DEFAULT_CASES_ROUTE_SECURITY } from '../constants';
 import { toLegacyAttachmentResponse } from '../../../common/attachments';
+import { getCommentsRouteDeprecation } from './deprecation';
 
 export const getCommentRoute = createCasesRoute({
   method: 'get',
@@ -24,8 +28,10 @@ export const getCommentRoute = createCasesRoute({
       comment_id: schema.string(),
     }),
   },
+  options: { deprecated: true },
   routerOptions: {
     access: 'public',
+    deprecated: getCommentsRouteDeprecation('GET', CASE_ATTACHMENT_DETAILS_URL),
     summary: `Get a case comment or alert`,
     // description: 'You must have `read` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the cases with the comments you\'re seeking.',
     tags: ['oas-tag:cases'],

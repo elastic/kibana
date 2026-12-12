@@ -7,10 +7,14 @@
 
 import { schema } from '@kbn/config-schema';
 
-import { CASE_COMMENT_DETAILS_URL } from '../../../../common/constants';
+import {
+  CASE_ATTACHMENT_DETAILS_URL,
+  CASE_COMMENT_DETAILS_URL,
+} from '../../../../common/constants';
 import { createCasesRoute } from '../create_cases_route';
 import { createCaseError } from '../../../common/error';
 import { DEFAULT_CASES_ROUTE_SECURITY } from '../constants';
+import { getCommentsRouteDeprecation } from './deprecation';
 
 export const deleteCommentRoute = createCasesRoute({
   method: 'delete',
@@ -22,8 +26,10 @@ export const deleteCommentRoute = createCasesRoute({
       comment_id: schema.string(),
     }),
   },
+  options: { deprecated: true },
   routerOptions: {
     access: 'public',
+    deprecated: getCommentsRouteDeprecation('DELETE', CASE_ATTACHMENT_DETAILS_URL),
     summary: `Delete a case comment or alert`,
     description:
       'Deletes a comment or alert from a case. If it is a file attachment, its file is also deleted.',
