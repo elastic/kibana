@@ -746,6 +746,61 @@ describe('DatatableComponent', () => {
       });
     });
 
+    it.each([20, 30, 50, 100])(
+      'applies the selected page size %i when the edit event does not update the args',
+      async (sizeToChangeTo) => {
+        const rowNumbers = 105;
+        args.pageSize = 10;
+        data.rows = new Array(rowNumbers).fill({
+          a: 'shoes',
+          b: 1588024800000,
+          c: faker.number.int(),
+        });
+        renderDatatableComponent({
+          args,
+          data,
+        });
+        await userEvent.click(screen.getByRole('link', { name: 'Page 2 of 11' }));
+
+        await userEvent.click(screen.getByTestId('tablePaginationPopoverButton'));
+        fireEvent.click(screen.getByRole('menuitem', { name: `${sizeToChangeTo} rows` }));
+
+        expect(screen.getByTestId('tablePaginationPopoverButton')).toHaveTextContent(
+          `Rows per page: ${sizeToChangeTo}`
+        );
+        expect(
+          screen.getByRole('button', {
+            name: `Page 1 of ${Math.ceil(rowNumbers / sizeToChangeTo)}`,
+          })
+        ).toHaveAttribute('aria-current', 'page');
+      }
+    );
+
+    it('keeps the current page when the current page size is selected again', async () => {
+      args.pageSize = 10;
+      data.rows = new Array(25).fill({
+        a: 'shoes',
+        b: 1588024800000,
+        c: faker.number.int(),
+      });
+      renderDatatableComponent({
+        args,
+        data,
+      });
+      await userEvent.click(screen.getByRole('link', { name: 'Page 2 of 3' }));
+
+      await userEvent.click(screen.getByTestId('tablePaginationPopoverButton'));
+      fireEvent.click(screen.getByRole('menuitem', { name: '10 rows' }));
+
+      expect(screen.getByTestId('tablePaginationPopoverButton')).toHaveTextContent(
+        'Rows per page: 10'
+      );
+      expect(screen.getByRole('button', { name: 'Page 2 of 3' })).toHaveAttribute(
+        'aria-current',
+        'page'
+      );
+    });
+
     it('doesnt change page position when changing the data to a bigger set', async () => {
       const rowNumbers = 10;
       const pageSize = 2;
