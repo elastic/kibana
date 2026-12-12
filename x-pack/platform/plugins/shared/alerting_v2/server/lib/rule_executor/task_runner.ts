@@ -21,6 +21,8 @@ import {
   LoggerServiceToken,
   type LoggerServiceContract,
 } from '../services/logger_service/logger_service';
+import type { EsqlResponseFormatServiceContract } from '../services/esql_response_format_service/esql_response_format_service';
+import { EsqlResponseFormatServiceToken } from '../services/esql_response_format_service/tokens';
 import { buildTaskRunEventFields } from './execution_outcome';
 
 type TaskRunParams = Pick<
@@ -32,7 +34,9 @@ type TaskRunParams = Pick<
 export class RuleExecutorTaskRunner {
   constructor(
     @inject(RuleExecutionPipeline) private readonly pipeline: RuleExecutionPipelineContract,
-    @inject(LoggerServiceToken) private readonly logger: LoggerServiceContract
+    @inject(LoggerServiceToken) private readonly logger: LoggerServiceContract,
+    @inject(EsqlResponseFormatServiceToken)
+    private readonly esqlResponseFormatService: EsqlResponseFormatServiceContract
   ) {}
 
   public async run({
@@ -81,6 +85,7 @@ export class RuleExecutorTaskRunner {
       abortSignal: signal,
       executionUuid,
       logger,
+      esqlResponseFormat: this.esqlResponseFormatService.get(),
     };
   }
 

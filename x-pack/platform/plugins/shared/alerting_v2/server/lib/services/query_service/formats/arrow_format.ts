@@ -6,9 +6,10 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { Type, type AsyncRecordBatchStreamReader } from 'apache-arrow/Arrow.node';
+import type { AsyncRecordBatchStreamReader } from 'apache-arrow/Arrow.node';
 import type { EsqlRow } from '../row_coercion';
-import { coerceRow } from '../row_coercion';
+import type { ArrowField } from './arrow/column_decoders';
+import { createColumnDecoder } from './arrow/column_decoders';
 import type {
   EsqlFormatRequest,
   EsqlFormatRequestOptions,
@@ -17,18 +18,27 @@ import type {
 } from './types';
 
 interface ArrowRecordBatch {
-  readonly schema: { fields: ReadonlyArray<{ name: string; typeId: number }> };
+  readonly schema: { fields: ReadonlyArray<ArrowField> };
   toArray(): Array<{ toJSON(): EsqlRow }>;
 }
 
+/** Decodes a record batch into rows equal to the ones the ES|QL JSON format returns. */
 export const decodeArrowBatch = (batch: ArrowRecordBatch): EsqlRow[] => {
-  const dateColumns = new Set(
-    batch.schema.fields
-      .filter((field) => field.typeId === Type.Timestamp)
-      .map((field) => field.name)
-  );
+  const columns = batch.schema.fields.map((field) => ({
+    name: field.name,
+    decode: createColumnDecoder(field),
+  }));
 
-  return batch.toArray().map((row) => coerceRow(row.toJSON(), dateColumns));
+  return batch.toArray().map((arrowRow) => {
+    const values = arrowRow.toJSON();
+    const row: EsqlRow = {};
+
+    for (const { name, decode } of columns) {
+      row[name] = decode(values[name]);
+    }
+
+    return row;
+  });
 };
 
 async function* decodeBatches(reader: AsyncRecordBatchStreamReader): AsyncIterable<EsqlRow[]> {

@@ -17,7 +17,7 @@ import { getRunReport } from './run_report';
 import { resolveStatusForResult, type TaskRunStatus } from './status';
 
 /** The part of the pipeline input that is safe to report. */
-type RunIdentity = Pick<RuleExecutionPipelineInput, 'ruleId' | 'spaceId'>;
+type RunIdentity = Pick<RuleExecutionPipelineInput, 'ruleId' | 'spaceId' | 'esqlResponseFormat'>;
 
 /**
  * A run ends exactly one of two ways, so exactly one of `result` / `error` is
@@ -118,6 +118,7 @@ export const buildTaskRunEventFields = (
     'rule.id': params.input.ruleId,
     'rule.spaceId': params.input.spaceId,
     ...(ruleVersion != null ? { 'rule.version': ruleVersion } : {}),
+    'query.responseFormat': params.input.esqlResponseFormat.name,
     ...(counters != null ? buildMetricFields(counters) : {}),
   };
 };

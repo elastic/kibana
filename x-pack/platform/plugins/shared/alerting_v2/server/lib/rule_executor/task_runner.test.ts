@@ -13,6 +13,8 @@ import { RuleExecutorTaskRunner } from './task_runner';
 import type { RuleExecutionPipelineContract } from './execution_pipeline';
 import { createRulePipelineState } from './test_utils';
 import { createLoggerService } from '../services/logger_service/logger_service.mock';
+import { createEsqlResponseFormatService } from '../services/esql_response_format_service/esql_response_format_service.mock';
+import { arrowFormat } from '../services/query_service/formats/arrow_format';
 import type { RuleExecutionMetricsSnapshot } from './metrics/types';
 import { tagFailedStep, RULE_EXECUTION_REASONS } from './execution_outcome';
 import { RULE_EXECUTION_COUNTERS } from './metrics/counters';
@@ -51,7 +53,11 @@ describe('RuleExecutorTaskRunner', () => {
   beforeEach(() => {
     pipeline = { execute: jest.fn() };
     mockLoggerService = createLoggerService();
-    runner = new RuleExecutorTaskRunner(pipeline, mockLoggerService.loggerService);
+    runner = new RuleExecutorTaskRunner(
+      pipeline,
+      mockLoggerService.loggerService,
+      createEsqlResponseFormatService('arrow')
+    );
     signal = new AbortController().signal;
     setCustomTaskRunEventFields = jest.fn();
   });
@@ -89,6 +95,23 @@ describe('RuleExecutorTaskRunner', () => {
           execution_id: executionUuid,
         },
       });
+    });
+
+    it('runs the pipeline with the ES|QL response format resolved for the run and reports it', async () => {
+      pipeline.execute.mockResolvedValue({
+        completed: true,
+        finalState: createRulePipelineState(),
+        metrics: createEmptyMetricsSnapshot(),
+      });
+
+      await runTask();
+
+      expect(pipeline.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ esqlResponseFormat: arrowFormat })
+      );
+      expect(setCustomTaskRunEventFields).toHaveBeenCalledWith(
+        expect.objectContaining({ 'query.responseFormat': 'arrow' })
+      );
     });
 
     it('uses startedAt when scheduledAt is a string', async () => {

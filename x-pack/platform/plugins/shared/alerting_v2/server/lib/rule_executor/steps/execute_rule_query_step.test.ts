@@ -30,8 +30,8 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { RULE_EXECUTION_COUNTERS } from '../metrics/counters';
 import type { PluginConfig } from '../../../config';
 import { NON_STREAMING_MAX_ROWS } from '../../services/query_service/formats';
-import type { EsqlResponseFormatName } from '../../services/query_service/formats';
-import { createEsqlResponseFormatService } from '../../services/esql_response_format_service/esql_response_format_service.mock';
+import { arrowFormat } from '../../services/query_service/formats/arrow_format';
+import type { RulePipelineState } from '../types';
 import { createConfigServiceMock } from '../../services/config_service/config_service.mock';
 
 const DEFAULT_MAX_ALERTS_PER_RUN = 10000;
@@ -76,13 +76,12 @@ describe('ExecuteRuleQueryStep', () => {
   let mockLogger: ReturnType<typeof createLoggerService>['mockLogger'];
   let loggerService: ReturnType<typeof createLoggerService>['loggerService'];
 
-  function createStep(maxAlertsPerRun?: number, responseFormat: EsqlResponseFormatName = 'json') {
+  function createStep(maxAlertsPerRun?: number) {
     ({ loggerService, mockLogger } = createLoggerService());
-    const mocks = createQueryService(responseFormat);
+    const mocks = createQueryService();
     mockEsClient = mocks.mockEsClient;
     return new ExecuteRuleQueryStep(
       mocks.queryService,
-      createEsqlResponseFormatService(responseFormat),
       createPluginConfigService({ maxAlertsPerRun })
     );
   }
@@ -431,16 +430,18 @@ describe('ExecuteRuleQueryStep', () => {
   });
 
   describe('arrow response format', () => {
-    beforeEach(() => {
-      step = createStep(undefined, 'arrow');
-    });
+    const createArrowPipelineState = (state: Partial<RulePipelineState> = {}) =>
+      createRulePipelineState({
+        input: createRuleExecutionInput({ esqlResponseFormat: arrowFormat }),
+        ...state,
+      });
 
     it('streams via the Arrow reader helper and does not call esql.query', async () => {
       mockHelpersEsqlArrowBatches(mockEsClient, [
         { numRows: 1, rows: [{ 'host.name': 'host-a' }] },
       ]);
 
-      const state = createRulePipelineState({ rule: createRuleResponse() });
+      const state = createArrowPipelineState({ rule: createRuleResponse() });
       const results = await collectStreamResults(step.executeStream(createPipelineStream([state])));
 
       expect(results).toHaveLength(1);
@@ -451,7 +452,6 @@ describe('ExecuteRuleQueryStep', () => {
     });
 
     it('appends alerts.max as LIMIT and does not apply the JSON row cap', async () => {
-      step = createStep(undefined, 'arrow');
       mockHelpersEsqlArrowBatches(mockEsClient, [
         { numRows: 1, rows: [{ 'host.name': 'host-a' }] },
       ]);
@@ -459,7 +459,7 @@ describe('ExecuteRuleQueryStep', () => {
       const rule = createRuleResponse({
         query: { base: 'FROM logs-*' },
       });
-      const state = createRulePipelineState({ rule });
+      const state = createArrowPipelineState({ rule });
 
       await collectStreamResults(step.executeStream(createPipelineStream([state])));
 
@@ -475,7 +475,7 @@ describe('ExecuteRuleQueryStep', () => {
         { numRows: 1, rows: [{ 'host.name': 'host-c' }] },
       ]);
 
-      const state = createRulePipelineState({ rule: createRuleResponse() });
+      const state = createArrowPipelineState({ rule: createRuleResponse() });
       const results = await collectStreamResults(step.executeStream(createPipelineStream([state])));
 
       expect(results).toHaveLength(2);
@@ -497,13 +497,13 @@ describe('ExecuteRuleQueryStep', () => {
     });
 
     it('flags truncation once across Arrow batches when cumulative rows reach alerts.max', async () => {
-      step = createStep(3, 'arrow');
+      step = createStep(3);
       mockHelpersEsqlArrowBatches(mockEsClient, [
         { numRows: 2, rows: [{ 'host.name': 'host-a' }, { 'host.name': 'host-b' }] },
         { numRows: 1, rows: [{ 'host.name': 'host-c' }] },
       ]);
 
-      const state = createRulePipelineState({
+      const state = createArrowPipelineState({
         rule: createRuleResponse(),
         logger: loggerService,
       });
@@ -535,7 +535,7 @@ describe('ExecuteRuleQueryStep', () => {
     it('yields continue with empty esqlRowBatch when the reader yields no batches', async () => {
       mockHelpersEsqlArrowBatches(mockEsClient, []);
 
-      const state = createRulePipelineState({ rule: createRuleResponse() });
+      const state = createArrowPipelineState({ rule: createRuleResponse() });
       const results = await collectStreamResults(step.executeStream(createPipelineStream([state])));
 
       expect(results).toHaveLength(1);
@@ -552,7 +552,7 @@ describe('ExecuteRuleQueryStep', () => {
           .mockRejectedValue(new errors.ResponseError({ statusCode: 400 } as DiagnosticResult))
       );
 
-      const state = createRulePipelineState({ rule: createRuleResponse() });
+      const state = createArrowPipelineState({ rule: createRuleResponse() });
       const error = await getStepError(step, state);
 
       expect(error).toBeInstanceOf(Error);

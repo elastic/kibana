@@ -10,6 +10,7 @@ import type { ScoutLogger } from '@kbn/scout';
 import { measurePerformanceAsync } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { ALERTING_RULE_EXECUTOR_TASK_TYPE } from '../../../../server/lib/rule_executor/constants';
+import type { EsqlResponseFormatName } from '../../../../server/lib/services/query_service/formats';
 import { POLL_INTERVAL_MS, POLL_TIMEOUT_MS } from '../constants';
 import { countTaskRuns, findTaskRunData } from './task_event_log';
 
@@ -53,6 +54,7 @@ export interface ReportedRun {
   'rule.spaceId': string;
   /** Best-effort on failures: absent when a run threw before it was known. */
   'rule.version'?: number;
+  'query.responseFormat': EsqlResponseFormatName;
   'metrics.signalsGenerated'?: number;
   'metrics.ruleEventsGenerated'?: number;
   'metrics.breachedEventsGenerated'?: number;

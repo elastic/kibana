@@ -17,8 +17,6 @@ import type { PipelineStateStream, RuleExecutionStep } from '../types';
 import { getQueryPayload } from '../get_query_payload';
 import type { QueryServiceContract } from '../../services/query_service/query_service';
 import { QueryServiceScopedSpaceRoutingToken } from '../../services/query_service/tokens';
-import type { EsqlResponseFormatServiceContract } from '../../services/esql_response_format_service/esql_response_format_service';
-import { EsqlResponseFormatServiceToken } from '../../services/esql_response_format_service/tokens';
 import { guardedExpandStep, tap, withAtLeastOne } from '../stream_utils';
 import { RULE_EXECUTION_COUNTERS, type RuleExecutionCounter } from '../metrics/counters';
 import { getQueryRowLimit } from '../../../config';
@@ -36,8 +34,6 @@ export class ExecuteRuleQueryStep implements RuleExecutionStep {
   constructor(
     @inject(QueryServiceScopedSpaceRoutingToken)
     private readonly queryService: QueryServiceContract,
-    @inject(EsqlResponseFormatServiceToken)
-    private readonly esqlResponseFormatService: EsqlResponseFormatServiceContract,
     @inject(ConfigService) configService: ConfigService
   ) {
     this.maxQueryResponseSize = configService
@@ -63,9 +59,8 @@ export class ExecuteRuleQueryStep implements RuleExecutionStep {
         lookbackWindow,
       });
 
-      // Snapshot once so the LIMIT appended to the query and the transport
-      // chosen by QueryService are always derived from the same flag value.
-      const format = step.esqlResponseFormatService.get();
+      // The LIMIT appended to the query and the transport must derive from the same format.
+      const format = input.esqlResponseFormat;
       const queryRowLimit = getQueryRowLimit(step.maxAlerts, format);
       const boundedQuery = appendLimitToQuery(effectiveQuery, queryRowLimit);
 

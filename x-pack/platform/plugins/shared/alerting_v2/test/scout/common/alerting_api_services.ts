@@ -22,6 +22,7 @@ import {
   getAlertActionsEventsService,
   getDispatcherApiService,
   getEbtService,
+  getEsqlResponseFormatApiService,
   getMaintenanceWindowsApiService,
   getRuleChangesHistoryApiService,
   getRuleExecutorTaskApiService,
@@ -41,6 +42,7 @@ import {
   type AlertActionsEventsService,
   type DispatcherApiService,
   type EbtService,
+  type EsqlResponseFormatApiService,
   type MaintenanceWindowsApiService,
   type RuleChangesHistoryApiService,
   type RuleExecutorTaskApiService,
@@ -75,6 +77,7 @@ export interface AlertingApiServices {
   ruleRunner: RuleRunnerApiService;
   dispatcher: DispatcherApiService;
   ebt: EbtService;
+  esqlResponseFormat: EsqlResponseFormatApiService;
   taskManager: TaskManagerService;
   telemetry: TelemetryService;
   workflows: WorkflowsApiService;
@@ -127,6 +130,7 @@ export const buildAlertingApiServices = ({
     ruleRunner: getRuleRunnerApiService({ log, runRule: rules.run, ruleEvents, ruleExecutorTask }),
     dispatcher: getDispatcherApiService({ esClient, log }),
     ebt: getEbtService({ kbnClient, log }),
+    esqlResponseFormat: getEsqlResponseFormatApiService({ kbnClient, log }),
     taskManager,
     telemetry: getTelemetryService({ esClient, log, taskManager }),
     workflows: getWorkflowsApiService({ kbnClient, log }),

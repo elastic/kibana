@@ -12,6 +12,7 @@ import type { RuleResponse } from '../rules_client';
 import type { AlertEventDocument } from '../../resources/datastreams/alert_events';
 import type { ExecutionContext } from '../execution_context';
 import type { LoggerServiceContract } from '../services/logger_service/logger_service';
+import type { EsqlResponseFormat } from '../services/query_service/formats';
 import type { RuleExecutionCounter } from './metrics/counters';
 import type { ActiveAlertGroupHash } from './queries';
 import type { LatestAlertEventState } from '../director/queries';
@@ -29,6 +30,8 @@ export interface RuleExecutionInput {
   readonly executionId: string;
   readonly scheduledAt: string;
   readonly executionContext: ExecutionContext;
+  /** Resolved once per run, so every query of the run and its report agree on it. */
+  readonly esqlResponseFormat: EsqlResponseFormat;
 }
 
 export interface RulePipelineState {

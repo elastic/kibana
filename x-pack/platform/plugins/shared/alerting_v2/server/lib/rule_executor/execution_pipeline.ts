@@ -17,6 +17,7 @@ import type {
 import { RuleExecutionMiddlewaresToken, RuleExecutionStepsToken } from './tokens';
 import { type RuleExecutionMiddleware, type RuleExecutionMiddlewareContext } from './middleware';
 import type { LoggerServiceContract } from '../services/logger_service/logger_service';
+import type { EsqlResponseFormat } from '../services/query_service/formats';
 import { ALERTING_LOG_CODES } from '../errors/error_codes';
 import { createExecutionContext } from '../execution_context';
 import type {
@@ -44,6 +45,7 @@ export interface RuleExecutionPipelineInput {
   readonly abortSignal: AbortSignal;
   /** Bound per-execution logger from the task runner. */
   readonly logger: LoggerServiceContract;
+  readonly esqlResponseFormat: EsqlResponseFormat;
 }
 
 export interface RuleExecutionPipelineResult {
@@ -80,6 +82,7 @@ export class RuleExecutionPipeline implements RuleExecutionPipelineContract {
       executionId: rawInput.executionUuid,
       scheduledAt: rawInput.scheduledAt,
       executionContext,
+      esqlResponseFormat: rawInput.esqlResponseFormat,
     };
 
     let pipelineState: RulePipelineState = { input, logger };

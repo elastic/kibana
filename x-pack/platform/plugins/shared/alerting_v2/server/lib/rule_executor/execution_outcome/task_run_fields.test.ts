@@ -16,8 +16,10 @@ import { createRulePipelineState } from '../test_utils';
 import type { RuleExecutionPipelineResult } from '../execution_pipeline';
 import type { RuleExecutionMetricsSnapshot } from '../metrics/types';
 import { RULE_EXECUTION_COUNTERS } from '../metrics/counters';
+import { arrowFormat } from '../../services/query_service/formats/arrow_format';
+import { jsonFormat } from '../../services/query_service/formats/json_format';
 
-const input = { ruleId: 'rule-1', spaceId: asSpaceId('default') };
+const input = { ruleId: 'rule-1', spaceId: asSpaceId('default'), esqlResponseFormat: jsonFormat };
 
 const createMetrics = (counters: Record<string, number> = {}): RuleExecutionMetricsSnapshot => ({
   executionId: 'execution-uuid',
@@ -60,8 +62,17 @@ describe('buildTaskRunEventFields', () => {
         status: 'success',
         'rule.id': 'rule-1',
         'rule.spaceId': 'default',
+        'query.responseFormat': 'json',
         ...zeroedMetricFields,
       });
+    });
+
+    it('reports the ES|QL response format the run resolved, also when it threw', () => {
+      const arrowInput = { ...input, esqlResponseFormat: arrowFormat };
+
+      expect(buildTaskRunEventFields({ input: arrowInput, error: new Error('boom') })).toEqual(
+        expect.objectContaining({ 'query.responseFormat': 'arrow' })
+      );
     });
 
     it('reports the rule version once final state carries it', () => {

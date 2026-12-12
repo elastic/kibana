@@ -7,6 +7,7 @@
 
 import { createHash } from 'crypto';
 
+import { stableStringify } from '@kbn/std';
 import type { AlertEventSeverity, RuleResponse } from '@kbn/alerting-v2-schemas';
 import { alertEventSeverity } from '@kbn/alerting-v2-schemas';
 import type { AlertEventDocument, AlertEventType } from '../../resources/datastreams/alert_events';
@@ -125,10 +126,21 @@ export function buildGroupHash({
   }
 
   const keyPart = groupKeyFields.join('|');
-  const valuePart = groupKeyFields.map((f) => String(rowDoc[f] ?? '')).join('|');
+  const valuePart = groupKeyFields.map((f) => toGroupKeyValue(rowDoc[f])).join('|');
 
   return sha256(`${keyPart}|${valuePart}`);
 }
+
+const isObjectValued = (value: unknown): boolean =>
+  Array.isArray(value) ? value.some(isObjectValued) : typeof value === 'object' && value !== null;
+
+/**
+ * Object-valued keys (`flattened`, `_source`) are serialized as key-sorted JSON,
+ * because `String(object)` is `[object Object]` for every value. Every other
+ * value keeps `String()`, which existing group hashes are built from.
+ */
+const toGroupKeyValue = (value: unknown): string =>
+  isObjectValued(value) ? stableStringify(value) : String(value ?? '');
 
 export interface BuildAlertEventsBaseOpts {
   ruleId: string;

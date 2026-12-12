@@ -27,6 +27,7 @@ import type { RuleExecutionPipelineInput } from './rule_executor/execution_pipel
 import { createExecutionContext } from './execution_context';
 import type { RuleSavedObjectAttributes } from '../saved_objects';
 import { createLoggerService } from './services/logger_service/logger_service.mock';
+import { jsonFormat } from './services/query_service/formats/json_format';
 
 /**
  * Creates a mock Elasticsearch client.
@@ -119,6 +120,7 @@ export function createRuleExecutionInput(
     executionId: 'execution-1',
     scheduledAt: '2025-01-01T00:00:00.000Z',
     executionContext: createExecutionContext(abortSignal),
+    esqlResponseFormat: jsonFormat,
     ...overrides,
   };
 }
@@ -137,6 +139,7 @@ export function createRuleExecutionPipelineInput(
       space_id: 'default',
       task_id: 'task-1',
     }),
+    esqlResponseFormat: jsonFormat,
     ...overrides,
   };
 }
@@ -214,7 +217,9 @@ export interface MockArrowReader {
   cancel: jest.Mock<Promise<void>, []>;
   [Symbol.asyncIterator]: () => AsyncIterator<{
     numRows: number;
-    schema: { fields: Array<{ name: string; typeId: number }> };
+    schema: {
+      fields: Array<{ name: string; typeId: number; metadata: ReadonlyMap<string, string> }>;
+    };
     toArray: () => Array<{ toJSON: () => Record<string, unknown> }>;
   }>;
 }
@@ -236,10 +241,14 @@ export function createMockArrowReader(batches: MockArrowBatch[]): MockArrowReade
         yield {
           numRows: batch.numRows,
           schema: {
-            fields: fieldNames.map((name) => ({
-              name,
-              typeId: batch.timestampColumns?.includes(name) ? Type.Timestamp : Type.Utf8,
-            })),
+            fields: fieldNames.map((name) => {
+              const isTimestamp = batch.timestampColumns?.includes(name) ?? false;
+              return {
+                name,
+                typeId: isTimestamp ? Type.Timestamp : Type.Utf8,
+                metadata: new Map(isTimestamp ? [['elastic:type', 'date']] : []),
+              };
+            }),
           },
           toArray: () =>
             batch.rows.map((row) => ({
