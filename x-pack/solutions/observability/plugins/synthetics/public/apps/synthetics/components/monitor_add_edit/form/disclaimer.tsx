@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { i18n } from '@kbn/i18n';
-import { EuiText, EuiSpacer } from '@elastic/eui';
+import { EuiCallOut, EuiLink, EuiSpacer, EuiText } from '@elastic/eui';
 import { useFormContext } from 'react-hook-form';
 import type { MonitorServiceLocation } from '../types';
 import { ConfigKey } from '../types';
@@ -20,7 +20,32 @@ export const Disclaimer: React.FC = () => {
 
   return includesServiceLocation ? (
     <>
-      <EuiSpacer size="l" />
+      <EuiSpacer size="m" />
+      <EuiCallOut
+        announceOnMount
+        color="warning"
+        size="s"
+        title={i18n.translate('xpack.synthetics.monitorConfig.locations.billingWarningTitle', {
+          defaultMessage: 'Elastic-managed locations may incur additional charges',
+        })}
+      >
+        <p>
+          {i18n.translate('xpack.synthetics.monitorConfig.locations.billingWarningDescription', {
+            defaultMessage:
+              'Lightweight monitors have region-based charges. Adding a monitor in an additional region can increase your bill. Browser monitors are charged per test run.',
+          })}{' '}
+          <EuiLink
+            data-test-subj="syntheticsDisclaimerViewSyntheticsBillingDetailsLink"
+            href="https://www.elastic.co/docs/deploy-manage/cloud-organization/billing/elastic-observability-billing-dimensions#synthetics"
+            target="_blank"
+          >
+            {i18n.translate('xpack.synthetics.monitorConfig.locations.billingDetailsLink', {
+              defaultMessage: 'View Synthetics billing details',
+            })}
+          </EuiLink>
+        </p>
+      </EuiCallOut>
+      <EuiSpacer size="m" />
       <EuiText size="xs" color="subdued">
         <p>
           {i18n.translate('xpack.synthetics.monitorConfig.locations.disclaimer', {
