@@ -5,9 +5,15 @@
  * 2.0.
  */
 
-import type { OverviewPercentileParam } from './overview_filters';
+import { OVERVIEW_FILTER_NAMES, type OverviewPercentileParam } from './overview_filters';
+import { parseOverviewFiltersParam } from './overview_filters_param';
+import {
+  decodeTabFacets,
+  ERROR_FILTER_NAMES,
+  NETWORK_FILTER_NAMES,
+  type FilterTab,
+} from './tab_facets';
 
-/** The saved object type of a view: a named set of the Overview's filters, query and percentile. */
 export const SAVED_VIEW_TYPE = 'digital-experience-view';
 
 export const SAVED_VIEW_NAME_MAX_LENGTH = 256;
@@ -18,14 +24,16 @@ export const SAVED_VIEW_RANGE_MAX_LENGTH = 128;
 /** The most views a space holds. The list is read whole, so it is bounded. */
 export const SAVED_VIEWS_MAX = 100;
 
-/**
- * What a view keeps of the Overview: its filters (the `filters` param, see
- * `overview_filters_param.ts`), KQL query and load time percentile, and the time range when the
- * person asked for it to be kept. A view belongs to the space, not to an application.
- */
+/** A view belongs to the space, not to an application. */
 export interface SavedViewAttributes {
   name: string;
   description?: string;
+  /** Versioned Sessions filters as Rison. */
+  sessions?: string;
+  /** Errors and Network share Overview filters, even when no tab-specific facets are selected. */
+  tab?: FilterTab;
+  errorFacets?: string;
+  networkFacets?: string;
   filters?: string;
   kuery?: string;
   percentile?: OverviewPercentileParam;
@@ -33,6 +41,66 @@ export interface SavedViewAttributes {
   rangeFrom?: string;
   rangeTo?: string;
 }
+
+export type SavedViewScope = 'overview' | 'sessions' | FilterTab;
+
+export const savedViewScope = ({
+  sessions,
+  tab,
+}: Pick<SavedViewAttributes, 'sessions' | 'tab'>): SavedViewScope =>
+  sessions !== undefined ? 'sessions' : (tab ?? 'overview');
+
+export const SAVED_VIEW_FILTER_NAMES = {
+  errors: OVERVIEW_FILTER_NAMES.filter((name) => ERROR_FILTER_NAMES.some((key) => key === name)),
+  network: OVERVIEW_FILTER_NAMES.filter((name) => NETWORK_FILTER_NAMES.some((key) => key === name)),
+};
+
+const hasCompatibleFilters = (tab: FilterTab, filters: string): boolean => {
+  const parsed = parseOverviewFiltersParam(filters);
+  return (
+    'filters' in parsed &&
+    OVERVIEW_FILTER_NAMES.every(
+      (name) => !parsed.filters[name] || SAVED_VIEW_FILTER_NAMES[tab].includes(name)
+    )
+  );
+};
+
+export const hasValidViewScope = ({
+  sessions,
+  tab,
+  errorFacets,
+  networkFacets,
+  filters,
+  kuery,
+  percentile,
+}: Omit<SavedViewAttributes, 'name' | 'percentile'> & { percentile?: string }): boolean => {
+  if (!tab) {
+    return (
+      errorFacets === undefined &&
+      networkFacets === undefined &&
+      (sessions === undefined ||
+        (filters === undefined && kuery === undefined && percentile === undefined))
+    );
+  }
+  if (
+    sessions !== undefined ||
+    percentile !== undefined ||
+    (filters !== undefined && !hasCompatibleFilters(tab, filters))
+  ) {
+    return false;
+  }
+  if (tab === 'errors') {
+    return (
+      networkFacets === undefined &&
+      (errorFacets === undefined || Boolean(decodeTabFacets(tab, errorFacets)))
+    );
+  }
+  return (
+    kuery === undefined &&
+    errorFacets === undefined &&
+    (networkFacets === undefined || Boolean(decodeTabFacets(tab, networkFacets)))
+  );
+};
 
 export interface SavedView extends SavedViewAttributes {
   id: string;

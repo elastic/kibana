@@ -40,6 +40,47 @@ describe('getOtelErrors', () => {
     });
   });
 
+  it('returns contextual counts with exact selected values only on request', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    client.search.mockResolvedValue({
+      aggregations: {
+        environments: { buckets: [] },
+        environmentNames: { buckets: [] },
+        environmentNotDefined: { doc_count: 0 },
+        inEnvironment: { exceptions: { groups: { buckets: [] } } },
+        filterOptions: {
+          errorType: {
+            values: { buckets: [{ key: 'TypeError', doc_count: 2 }] },
+            selected: {
+              buckets: [
+                { key: 'TypeError', doc_count: 3 },
+                { key: 'SyntaxError', doc_count: 0 },
+              ],
+            },
+          },
+          browser: { values: { buckets: [{ key: 'Chrome', doc_count: 7 }] } },
+        },
+      },
+    } as never);
+
+    const response = await getOtelErrors({ esClient, ...PARAMS, includeFilterOptions: true });
+    expect(response.filterOptions).toEqual({
+      errorType: [
+        { key: 'TypeError', count: 3 },
+        { key: 'SyntaxError', count: 0 },
+      ],
+      browser: [{ key: 'Chrome', count: 7 }],
+      os: [],
+      device: [],
+      country: [],
+      appVersion: [],
+      pageUrl: [],
+    });
+    await expect(getOtelErrors({ esClient, ...PARAMS })).resolves.not.toHaveProperty(
+      'filterOptions'
+    );
+  });
+
   it('lists the environments of the application, "Not defined" first', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.search.mockResolvedValue({

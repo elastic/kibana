@@ -12,6 +12,11 @@ import { i18n } from '@kbn/i18n';
 import { isoDateTime, lazySchema, z } from '@kbn/zod/v4';
 import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import {
+  decodeSessionFacets,
+  SESSION_FACETS_PARAM_MAX_LENGTH,
+  sessionFacetsParamIssue,
+} from '../../../common/session_facets';
+import {
   SESSIONS_LIST_DEFAULT_PER_PAGE,
   SESSIONS_LIST_MAX_DURATION_MS,
   SESSIONS_LIST_MAX_FACET_LENGTHS,
@@ -476,6 +481,7 @@ const sessionFilterFields = () => ({
   os: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
   country: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
   entryPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
+  facets: z.string().max(SESSION_FACETS_PARAM_MAX_LENGTH).optional(),
   // All environments when left out, as in the applications list.
   environment: z.string().min(1).max(MAX_ENVIRONMENT_LENGTH).optional(),
   withJsErrors: z.stringbool().optional(),
@@ -493,6 +499,7 @@ const refineSessionFilters = <
   T extends z.ZodType<{
     start: string;
     end: string;
+    facets?: string;
     minDurationMs?: number;
     maxDurationMs?: number;
   }>,
@@ -504,6 +511,10 @@ const refineSessionFilters = <
       message: '`start` must be before `end`',
       path: ['end'],
     })
+    .refine(
+      (query) => query.facets === undefined || !sessionFacetsParamIssue(query.facets, query),
+      { message: 'Invalid or duplicate session facets', path: ['facets'] }
+    )
     .refine(
       ({ minDurationMs, maxDurationMs }) =>
         minDurationMs === undefined || maxDurationMs === undefined || minDurationMs < maxDurationMs,
@@ -517,6 +528,7 @@ const filterParamsOf = ({
   os,
   country,
   entryPage,
+  facets,
   withJsErrors,
   withFailedRequests,
   withFrustration,
@@ -527,21 +539,29 @@ const filterParamsOf = ({
   minDurationMs,
   maxDurationMs,
   ...rest
-}: SessionFilterQuery) => ({
-  ...rest,
-  facets: { browsers: browser, os, countries: country, entryPages: entryPage },
-  filters: {
-    withJsErrors,
-    withFailedRequests,
-    withFrustration,
-    withReplay,
-    withoutUser,
-    frustrationTarget,
-    frustrationPage,
-    minDurationMs,
-    maxDurationMs,
-  },
-});
+}: SessionFilterQuery) => {
+  const complex = decodeSessionFacets({ facets });
+  return {
+    ...rest,
+    facets: {
+      browsers: browser ?? complex.browser,
+      os: os ?? complex.os,
+      countries: country ?? complex.country,
+      entryPages: entryPage ?? complex.entryPage,
+    },
+    filters: {
+      withJsErrors,
+      withFailedRequests,
+      withFrustration,
+      withReplay,
+      withoutUser,
+      frustrationTarget,
+      frustrationPage,
+      minDurationMs,
+      maxDurationMs,
+    },
+  };
+};
 
 const listRoute = createDigitalExperienceServerRoute({
   endpoint: SESSIONS_LIST_ENDPOINT,
@@ -553,6 +573,7 @@ const listRoute = createDigitalExperienceServerRoute({
       query: refineSessionFilters(
         z.object({
           ...sessionFilterFields(),
+          preview: z.stringbool().optional(),
           sortField: z.enum(SESSION_SORT_FIELDS).default('start_time'),
           sortDirection: z.enum(['asc', 'desc']).default('desc'),
           page: z.coerce.number().int().min(0).max(SESSIONS_LIST_MAX_PAGE).default(0),
@@ -574,23 +595,24 @@ const listRoute = createDigitalExperienceServerRoute({
   }): Promise<SessionListResponse> => {
     const { elasticsearch } = await context.core;
     const indices = await getIndices(context.core, logger);
-    const { sortField, sortDirection, page, perPage, ...filterQuery } = params.query;
+    const { sortField, sortDirection, page, perPage, preview, ...filterQuery } = params.query;
     try {
-      const reach = await getSummariesReachFor({ indices, getSessionsServices, logger });
-      // For short ranges even normal lag can leave part of the previous period unsummarized.
+      const reach = preview
+        ? null
+        : await getSummariesReachFor({ indices, getSessionsServices, logger });
+      const end = Date.parse(filterQuery.end);
       const summariesFrom =
-        reach && Date.parse(filterQuery.start) <= reach.until
-          ? comparisonFrom(reach, Date.parse(filterQuery.end))
-          : null;
+        reach && Date.parse(filterQuery.start) < reach.until ? comparisonFrom(reach, end) : null;
       return await listSessions(elasticsearch.client.asCurrentUser, {
         ...filterParamsOf(filterQuery),
         indices,
         summariesFrom,
+        comparisonLagMs: reach ? Math.max(0, end - reach.until) : 0,
         serviceName: params.path.serviceName,
         sortField,
         sortDirection,
-        page,
-        perPage,
+        page: preview ? 0 : page,
+        perPage: preview ? 0 : perPage,
       });
     } catch (error) {
       throw toReadError(error, logger, 'the sessions list');

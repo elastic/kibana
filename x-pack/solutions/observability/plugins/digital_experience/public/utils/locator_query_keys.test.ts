@@ -21,6 +21,10 @@ describe('the query keys of the locator', () => {
     expect(locatorKeys).toEqual(expect.arrayContaining(Object.keys(sessionsListQueryRt.props)));
   });
 
+  it('include the Errors and Network selections', () => {
+    expect(locatorKeys).toEqual(expect.arrayContaining(['errorFacets', 'networkFacets']));
+  });
+
   it("include the application type and the mobile page's OS and release filters", () => {
     expect(locatorKeys).toEqual(expect.arrayContaining(['applicationType', 'osName', 'release']));
   });

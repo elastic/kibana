@@ -5,78 +5,111 @@
  * 2.0.
  */
 
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useId } from 'react';
 import { css } from '@emotion/react';
 import type { UseEuiTheme } from '@elastic/eui';
-import { EuiBadge, EuiIcon, EuiToolTip } from '@elastic/eui';
+import { EuiIcon, EuiTextColor } from '@elastic/eui';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
-import type { SessionSummary } from '../../../../common/sessions';
-import { fitJourney } from '../../../utils/fit_journey';
+import { SESSIONS_JOURNEY_SIZE, type SessionSummary } from '../../../../common/sessions';
+import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
 
 const componentStyles = {
-  root: css({ position: 'relative', minWidth: 0, width: '100%', overflow: 'hidden' }),
-  trail: ({ euiTheme }: UseEuiTheme) =>
+  toggle: ({ euiTheme }: UseEuiTheme) =>
     css({
       display: 'flex',
+      width: '100%',
       alignItems: 'center',
-      gap: euiTheme.size.xs,
+      gap: euiTheme.size.s,
+      textAlign: 'start',
+      color: euiTheme.colors.textParagraph,
+      '&:focus-visible': {
+        outline: `${euiTheme.focus.width} solid ${euiTheme.focus.color}`,
+        outlineOffset: -2,
+      },
+    }),
+  endpoints: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      display: 'flex',
+      flex: 1,
+      flexWrap: 'wrap',
+      columnGap: euiTheme.size.xs,
+      lineHeight: `calc(${euiTheme.size.base} + ${euiTheme.size.xs})`,
       minWidth: 0,
-      overflow: 'hidden',
-      whiteSpace: 'nowrap',
     }),
-  // Only a step gives way, to an ellipsis, when even the first and the last don't fit.
-  step: css({ display: 'flex', minWidth: '4em' }),
-  fixed: css({ display: 'inline-flex', flexShrink: 0 }),
-  measure: ({ euiTheme }: UseEuiTheme) =>
-    css({
-      position: 'absolute',
-      visibility: 'hidden',
-      pointerEvents: 'none',
-      // As wide as the steps are in full, whatever the row: they are measured to fit the row.
-      width: 'max-content',
-      '& > *': { flexShrink: 0 },
-      display: 'flex',
-      alignItems: 'center',
-      gap: euiTheme.size.xs,
-      whiteSpace: 'nowrap',
-      insetBlockStart: 0,
-      insetInlineStart: 0,
-    }),
+  destination: ({ euiTheme }: UseEuiTheme) =>
+    css({ display: 'flex', minWidth: 0, gap: euiTheme.size.xs, whiteSpace: 'nowrap' }),
   page: ({ euiTheme }: UseEuiTheme) =>
     css({
-      display: 'inline-block',
-      minWidth: 0,
-      maxWidth: '24em',
-      overflow: 'hidden',
-      textOverflow: 'ellipsis',
       fontFamily: euiTheme.font.familyCode,
       fontSize: euiTheme.size.m,
-      verticalAlign: 'middle',
+      overflowWrap: 'anywhere',
     }),
+  exit: ({ euiTheme }: UseEuiTheme) =>
+    css({ fontWeight: euiTheme.font.weight.bold, color: euiTheme.colors.textHeading }),
+  count: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: euiTheme.size.xs,
+      color: euiTheme.colors.textPrimary,
+      fontSize: euiTheme.size.m,
+      whiteSpace: 'nowrap',
+    }),
+  details: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      width: '100%',
+      padding: euiTheme.size.s,
+      fontSize: euiTheme.size.m,
+      whiteSpace: 'normal',
+    }),
+  list: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      listStyleType: 'decimal',
+      paddingInlineStart: euiTheme.size.l,
+      '& > li': { marginBlockStart: euiTheme.size.xs },
+    }),
+  visit: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      display: 'grid',
+      gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)',
+      gap: euiTheme.size.s,
+    }),
+  issues: ({ euiTheme }: UseEuiTheme) =>
+    css({ display: 'flex', flexWrap: 'wrap', gap: euiTheme.size.s }),
 };
 
-export type JourneyIssueKind = 'jsError' | 'failedRequest' | 'frustration';
-
-const ISSUE_LABELS: Record<JourneyIssueKind, string> = {
-  jsError: i18n.translate('xpack.digitalExperience.sessions.journey.jsErrorIssue', {
-    defaultMessage: 'JS error',
-  }),
-  failedRequest: i18n.translate('xpack.digitalExperience.sessions.journey.failedRequestIssue', {
-    defaultMessage: 'Failed request',
-  }),
-  frustration: i18n.translate('xpack.digitalExperience.sessions.journey.frustrationIssue', {
-    defaultMessage: 'Frustration',
-  }),
-};
+const issueTypes = {
+  jsError: {
+    label: i18n.translate('xpack.digitalExperience.sessions.journey.jsErrorIssue', {
+      defaultMessage: 'JS error',
+    }),
+    icon: 'bug',
+    color: 'danger',
+  },
+  failedRequest: {
+    label: i18n.translate('xpack.digitalExperience.sessions.journey.failedRequestIssue', {
+      defaultMessage: 'Failed request',
+    }),
+    icon: 'warning',
+    color: 'warning',
+  },
+  frustration: {
+    label: i18n.translate('xpack.digitalExperience.sessions.journey.frustrationIssue', {
+      defaultMessage: 'Frustration',
+    }),
+    icon: 'faceSad',
+    color: 'danger',
+  },
+} as const;
 
 export interface JourneyStep {
   page: string;
-  issues: JourneyIssueKind[];
+  issues: Array<keyof typeof issueTypes>;
 }
 
-/** The pages of the journey, with the problems that happened on each; the exit page ends it. */
 export const journeyStepsOf = ({
   journey,
   entryPage,
@@ -89,9 +122,8 @@ export const journeyStepsOf = ({
   'journey' | 'entryPage' | 'exitPage' | 'jsErrorPages' | 'failedRequestPages' | 'frustrationPages'
 >): JourneyStep[] => {
   const pages = journey.length > 0 ? [...journey] : entryPage ? [entryPage] : [];
-  // The journey lists each page once, at its first visit: the page the session ended on is added
-  // when it is not already the last, as for a visit that returned to an earlier page.
-  if (exitPage && pages.length > 0 && pages[pages.length - 1] !== exitPage) {
+  // First visits alone miss exits that return to a previous page or fall beyond the cap.
+  if (exitPage && pages[pages.length - 1] !== exitPage) {
     pages.push(exitPage);
   }
   return pages.map((page) => ({
@@ -104,157 +136,130 @@ export const journeyStepsOf = ({
   }));
 };
 
-function Step({
-  step: { page, issues },
-  measure = false,
+const pageCountLabel = (count: number) =>
+  count >= SESSIONS_JOURNEY_SIZE
+    ? i18n.translate('xpack.digitalExperience.sessions.journey.cappedPageCount', {
+        defaultMessage: '{count}+ pages',
+        values: { count },
+      })
+    : i18n.translate('xpack.digitalExperience.sessions.journey.pageCount', {
+        defaultMessage: '{count, plural, one {# page} other {# pages}}',
+        values: { count },
+      });
+
+export function JourneyTrail({
+  steps,
+  expanded,
+  onToggle,
 }: {
-  step: JourneyStep;
-  measure?: boolean;
+  steps: JourneyStep[];
+  expanded: boolean;
+  onToggle: () => void;
 }) {
   const styles = useMemoCss(componentStyles);
-  const isMarked = issues.length > 0;
-  const chip = (
-    <EuiBadge
-      color={isMarked ? 'danger' : 'hollow'}
-      data-test-subj={measure ? undefined : 'digitalExperienceSessionJourneyStep'}
-      data-marked={isMarked ? 'true' : undefined}
-    >
-      <span css={styles.page}>{page}</span>
-    </EuiBadge>
-  );
-  if (!isMarked || measure) {
-    return <span css={styles.step}>{chip}</span>;
-  }
-  return (
-    <EuiToolTip
-      display="block"
-      anchorProps={{ css: styles.step }}
-      content={i18n.translate('xpack.digitalExperience.sessions.journey.issuesOnPage', {
-        defaultMessage: '{issues} on this page',
-        values: { issues: issues.map((issue) => ISSUE_LABELS[issue]).join(', ') },
-      })}
-    >
-      {chip}
-    </EuiToolTip>
-  );
-}
-
-const hiddenLabel = (count: number) =>
-  i18n.translate('xpack.digitalExperience.sessions.journey.hiddenPagesLabel', {
-    defaultMessage: '+{count}',
-    values: { count },
-  });
-
-export function JourneyTrail({ steps }: { steps: JourneyStep[] }) {
-  const styles = useMemoCss(componentStyles);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const measureRef = useRef<HTMLDivElement>(null);
-  const [available, setAvailable] = useState(0);
-  const [sizes, setSizes] = useState<{ steps: number[]; separator: number; badge: number }>();
-  const stepKey = steps.map(({ page }) => page).join('\u0000');
-
-  useLayoutEffect(() => {
-    const measure = measureRef.current;
-    if (!measure) {
-      return;
-    }
-    const [arrow, badge, ...stepElements] = Array.from(measure.children);
-    const widthOf = (element: Element | undefined) => element?.getBoundingClientRect().width ?? 0;
-    // Between two items sit the arrow and the gap on each of its sides.
-    const gap = parseFloat(getComputedStyle(measure).columnGap) || 0;
-    setSizes({
-      steps: stepElements.map(widthOf),
-      separator: widthOf(arrow) + 2 * gap,
-      badge: widthOf(badge),
-    });
-  }, [stepKey]);
-
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root || typeof ResizeObserver === 'undefined') {
-      return;
-    }
-    setAvailable(root.clientWidth);
-    const observer = new ResizeObserver(() => setAvailable(root.clientWidth));
-    observer.observe(root);
-    return () => observer.disconnect();
-  }, []);
-
-  const markedSteps = useMemo(
-    () => new Set(steps.flatMap(({ issues }, index) => (issues.length > 0 ? [index] : []))),
-    [steps]
-  );
-  const visible = useMemo(
-    () =>
-      sizes && sizes.steps.length === steps.length
-        ? fitJourney({
-            stepWidths: sizes.steps,
-            separatorWidth: sizes.separator,
-            badgeWidth: sizes.badge,
-            available,
-            markedSteps,
-          })
-        : steps.map(() => true),
-    [sizes, steps, available, markedSteps]
-  );
-
   if (steps.length === 0) {
     return <EmptyCellValue />;
   }
 
-  const full = steps.map(({ page }) => page).join(' → ');
-  const arrow = (
-    <span css={styles.fixed}>
-      <EuiIcon type="sortRight" size="s" color="subdued" aria-hidden={true} />
-    </span>
-  );
-  const items: React.ReactNode[] = [];
-  steps.forEach((step, index) => {
-    const isFirstRendered = items.length === 0;
-    if (visible[index]) {
-      if (!isFirstRendered) {
-        items.push(<React.Fragment key={`arrow-${index}`}>{arrow}</React.Fragment>);
-      }
-      items.push(<Step key={`step-${index}`} step={step} />);
-    } else if (index === 0 || visible[index - 1]) {
-      const run = visible.slice(index).findIndex((isVisible) => isVisible);
-      const hidden = run === -1 ? visible.length - index : run;
-      if (!isFirstRendered) {
-        items.push(<React.Fragment key={`arrow-${index}`}>{arrow}</React.Fragment>);
-      }
-      items.push(
-        <span key={`hidden-${index}`} css={styles.fixed}>
-          <EuiBadge color="hollow">{hiddenLabel(hidden)}</EuiBadge>
-        </span>
-      );
-    }
-  });
-
+  const entry = steps[0].page;
+  const exit = steps[steps.length - 1].page;
+  const count = new Set(steps.map(({ page }) => page)).size;
   return (
-    <div ref={rootRef} css={styles.root}>
-      <EuiToolTip
-        display="block"
-        content={i18n.translate('xpack.digitalExperience.sessions.journey.tooltip', {
-          defaultMessage: 'Pages, in order of first visit: {pages}',
-          values: { pages: full },
+    <button
+      type="button"
+      css={styles.toggle}
+      aria-expanded={expanded}
+      data-test-subj="digitalExperienceSessionJourney"
+      {...getEbtProps({
+        action: DIGITAL_EXPERIENCE_EBT_ACTIONS.TOGGLE_SESSION_JOURNEY,
+        element: SESSIONS_EBT_ELEMENTS.JOURNEY_TOGGLE,
+      })}
+      onClick={onToggle}
+    >
+      <span css={styles.endpoints}>
+        {steps.length > 1 && (
+          <span css={styles.page} className="eui-textTruncate" title={entry}>
+            {entry}
+          </span>
+        )}
+        <span css={styles.destination}>
+          {steps.length > 1 && <EuiTextColor color="subdued">{' → '}</EuiTextColor>}
+          <span css={[styles.page, styles.exit]} className="eui-textTruncate" title={exit}>
+            {exit}
+          </span>
+        </span>
+      </span>
+      <span
+        css={styles.count}
+        title={i18n.translate('xpack.digitalExperience.sessions.journey.distinctPaths', {
+          defaultMessage: 'Distinct page paths recorded in this journey',
         })}
       >
-        <span
-          css={styles.trail}
-          tabIndex={0}
-          aria-label={full}
-          data-test-subj="digitalExperienceSessionJourney"
-        >
-          {items}
-        </span>
-      </EuiToolTip>
-      <div ref={measureRef} css={styles.measure} aria-hidden={true}>
-        {arrow}
-        <EuiBadge color="hollow">{hiddenLabel(99)}</EuiBadge>
-        {steps.map((step, index) => (
-          <Step key={`measure-${index}`} step={step} measure />
+        <span>{pageCountLabel(count)}</span>
+        <EuiIcon type={expanded ? 'chevronSingleUp' : 'chevronSingleDown'} aria-hidden />
+      </span>
+    </button>
+  );
+}
+
+const endpointLabel = (index: number, length: number) => {
+  if (length === 1) {
+    return i18n.translate('xpack.digitalExperience.sessions.journey.entryAndExit', {
+      defaultMessage: 'Entry and exit',
+    });
+  }
+  if (index === 0) {
+    return i18n.translate('xpack.digitalExperience.sessions.journey.entry', {
+      defaultMessage: 'Entry',
+    });
+  }
+  if (index === length - 1) {
+    return i18n.translate('xpack.digitalExperience.sessions.journey.exit', {
+      defaultMessage: 'Exit',
+    });
+  }
+};
+
+export function JourneyDetails({ steps }: { steps: JourneyStep[] }) {
+  const styles = useMemoCss(componentStyles);
+  const labelId = useId();
+  return (
+    <div css={styles.details}>
+      <EuiTextColor id={labelId} color="subdued">
+        {i18n.translate('xpack.digitalExperience.sessions.journey.firstVisits', {
+          defaultMessage: 'First visits and exit page',
+        })}
+      </EuiTextColor>
+      <ol css={styles.list} aria-labelledby={labelId}>
+        {steps.map(({ page, issues }, index) => (
+          <li key={index}>
+            <div css={styles.visit}>
+              <div>
+                <span
+                  css={styles.page}
+                  data-test-subj="digitalExperienceSessionJourneyStep"
+                  data-marked={issues.length ? 'true' : undefined}
+                >
+                  {page}
+                </span>{' '}
+                <EuiTextColor color="subdued">{endpointLabel(index, steps.length)}</EuiTextColor>
+              </div>
+              {issues.length > 0 && (
+                <div css={styles.issues}>
+                  {issues.map((issue) => {
+                    const { icon, label, color } = issueTypes[issue];
+                    return (
+                      <EuiTextColor color={color} key={issue}>
+                        <EuiIcon type={icon} size="s" aria-hidden /> {label}
+                      </EuiTextColor>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </li>
         ))}
-      </div>
+      </ol>
     </div>
   );
 }

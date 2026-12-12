@@ -15,6 +15,7 @@ import {
   EuiIconTip,
   EuiPanel,
   EuiSkeletonTitle,
+  EuiSpacer,
   EuiText,
   EuiTitle,
   useEuiTheme,
@@ -248,7 +249,7 @@ export function SessionsKpis({
             <EuiFlexItem key={tile} css={{ minWidth: 180 }}>
               <EuiPanel
                 hasBorder
-                paddingSize="s"
+                paddingSize="m"
                 color={isSelected ? 'primary' : 'plain'}
                 css={{
                   position: 'relative',
@@ -277,6 +278,7 @@ export function SessionsKpis({
                     </>
                   )}
                 </EuiText>
+                <EuiSpacer size="s" />
                 <EuiFlexGroup
                   id={`${id}-metrics`}
                   gutterSize="s"

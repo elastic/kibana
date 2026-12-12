@@ -31,10 +31,8 @@ const percentileRt = t.keyof(
 
 /**
  * The Overview's own state in the URL: its filters as one `filters` param (Kibana filters as
- * rison, see `overview_filters_param.ts`), the percentile and the KQL query. The Sessions list has
- * `browser`, `os` and `country` params of its own, which take one value: the links between the
- * tabs carry a selection of exactly one included value over (see `use_application_links.ts`). The
- * router removes an invalid value, e.g. an empty or too long one (see `routes.tsx`).
+ * rison, see `overview_filters_param.ts`), the percentile and the KQL query. The router removes
+ * an invalid value, e.g. an empty or too long one (see `routes.tsx`).
  */
 export const overviewQueryProps = {
   filters: filtersParamRt,
@@ -44,7 +42,5 @@ export const overviewQueryProps = {
 
 /** The filters the Sessions list has too, and so the tabs' links keep. */
 export const SHARED_FILTER_NAMES = ['browser', 'os', 'country'] as const;
-
-export type SharedFilterName = (typeof SHARED_FILTER_NAMES)[number];
 
 export const overviewQueryRt = t.partial(overviewQueryProps);

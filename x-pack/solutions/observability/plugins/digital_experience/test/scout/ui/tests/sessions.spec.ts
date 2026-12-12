@@ -147,13 +147,19 @@ test.describe('Digital Experience sessions', { tag: DIGITAL_EXPERIENCE_TAGS }, (
   });
 
   test('marks the journey step where a JS error happened', async ({
+    page,
     pageObjects: { digitalExperience },
   }) => {
     await digitalExperience.gotoSessions(SESSIONS_APP, {}, SESSIONS_TIME_RANGE);
 
-    const steps = digitalExperience
+    const journey = digitalExperience
       .sessionRow(DETAILED_SESSION.id)
-      .getByTestId('digitalExperienceSessionJourneyStep');
+      .getByTestId('digitalExperienceSessionJourney');
+    await expect(journey).toContainText(`${DETAILED_SESSION.pages.length} pages`);
+    await expect(journey).not.toContainText('/products');
+    await journey.click();
+    await expect(journey).toHaveAttribute('aria-expanded', 'true');
+    const steps = page.getByTestId('digitalExperienceSessionJourneyStep');
     await expect(steps).toHaveCount(DETAILED_SESSION.pages.length);
     // Marked on its second page, where the errors happened, and not on its last, which is clean.
     await expect(steps.filter({ hasText: /^\/products$/ })).toHaveAttribute('data-marked', 'true');

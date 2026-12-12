@@ -190,9 +190,22 @@ describe('SessionsTable rows', () => {
     renderTable({}, { sessions: [SESSION, GRACE] });
 
     expect(screen.getByText('jane@example.com')).toBeInTheDocument();
-    expect(screen.getByText('Chrome 130 · macOS · NL')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Chrome 130 · macOS · NL' })).toHaveTextContent('NL');
     expect(screen.getByText('Anonymous')).toBeInTheDocument();
-    expect(screen.getByText('Safari 604 · iOS · US')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Safari 604 · iOS · US' })).toHaveTextContent('US');
+  });
+
+  it('keeps the text when a browser or OS has no icon', () => {
+    renderTable(
+      {},
+      {
+        sessions: [
+          { ...SESSION, userAgent: { ...SESSION.userAgent, browser: 'Other', os: 'FreeBSD' } },
+        ],
+      }
+    );
+    expect(screen.getByText('Other 130')).toBeInTheDocument();
+    expect(screen.getByText('FreeBSD')).toBeInTheDocument();
   });
 
   it('opens the session when its row is clicked, but not when a control in it is', () => {
@@ -200,12 +213,42 @@ describe('SessionsTable rows', () => {
     document.execCommand = jest.fn();
     renderTable();
 
-    fireEvent.click(screen.getByText('Chrome 130 · macOS · NL'));
+    fireEvent.click(screen.getByRole('img', { name: 'Chrome 130 · macOS · NL' }));
     expect(onOpenSession).toHaveBeenCalledWith('/sessions/session-1');
 
     onOpenSession.mockClear();
     fireEvent.click(screen.getByTestId('digitalExperienceSessionCopyId'));
     fireEvent.click(screen.getByTestId('digitalExperienceSessionLink'));
+    expect(onOpenSession).not.toHaveBeenCalled();
+  });
+
+  it('expands one journey at a time without opening a session', () => {
+    renderTable(
+      {},
+      {
+        sessions: [
+          { ...SESSION, failedRequestPages: ['/products'], frustrationPages: ['/products'] },
+          GRACE,
+        ],
+      }
+    );
+    const [first, second] = screen.getAllByTestId('digitalExperienceSessionJourney');
+    fireEvent.click(within(first).getByText('3 pages'));
+    expect(first).toHaveAttribute('aria-expanded', 'true');
+    const details = screen.getByRole('list', { name: 'First visits and exit page' });
+    const pages = within(details).getAllByRole('listitem');
+    expect(pages).toHaveLength(3);
+    expect(pages[0]).toHaveTextContent('/');
+    expect(pages[1]).toHaveTextContent('/products');
+    expect(pages[1]).toHaveTextContent('Failed request');
+    expect(pages[1]).toHaveTextContent('Frustration');
+    expect(pages[2]).toHaveTextContent('/cart');
+    fireEvent.click(within(details).getByText('/products'));
+    fireEvent.click(second);
+    expect(first).toHaveAttribute('aria-expanded', 'false');
+    expect(second).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(second);
+    expect(second).toHaveAttribute('aria-expanded', 'false');
     expect(onOpenSession).not.toHaveBeenCalled();
   });
 

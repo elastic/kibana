@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { omit } from 'lodash';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
 import { useHistory } from 'react-router-dom';
 import {
@@ -13,8 +14,6 @@ import {
   EuiButtonEmpty,
   EuiCode,
   EuiEmptyPrompt,
-  EuiFlexGroup,
-  EuiFlexItem,
   EuiLink,
   EuiLoadingLogo,
   EuiSpacer,
@@ -27,11 +26,11 @@ import { getDateISORange } from '@kbn/timerange';
 import { SESSIONS_LOOKBACK_DAYS, type SessionsStatus } from '../../../common/sessions';
 import type { ApplicationSource } from '../../../common/types/applications';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
-import { TimeRangePicker } from '../../components/time_range_picker';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../ebt_constants';
 import { useApplicationLinks } from '../../hooks/use_application_links';
 import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
 import { useEnvironment } from '../../hooks/use_environment';
+import { useEqualValue } from '../../hooks/use_equal_value';
 import { useFormatters } from '../../hooks/use_formatters';
 import { useClustersWithSummaries } from '../../hooks/use_clusters_with_summaries';
 import { useIndices } from '../../hooks/use_indices';
@@ -242,7 +241,25 @@ function SessionsList({
     }
   }, [timeRange, environment, state.page, update, history]);
 
-  const { value: response, loading, error, refresh } = useSessionsList({ serviceName, state });
+  // Paging and sorting must keep the same absolute window as the chart.
+  const [refreshId, refreshSessions] = useReducer((id: number) => id + 1, 0);
+  const scope = useEqualValue({
+    serviceName,
+    environment,
+    timeRange,
+    filters: omit(state, ['sortField', 'sortDirection', 'page', 'perPage']),
+    refreshId,
+  });
+  const dateRange = useMemo(
+    () => getDateISORange({ from: scope.timeRange.rangeFrom, to: scope.timeRange.rangeTo }),
+    [scope]
+  );
+  const {
+    value: response,
+    loading,
+    error,
+    refresh: retryList,
+  } = useSessionsList({ serviceName, state, dateRange });
   const selectedIssues = ISSUE_TILES.filter((tile) => state[ISSUE_PARAMS[tile]]);
   const [isChartCollapsed = false, setChartCollapsed] = useLocalStorage<boolean>(
     CHART_COLLAPSED_STORAGE_KEY,
@@ -252,10 +269,11 @@ function SessionsList({
     value: histogram,
     loading: histogramLoading,
     error: histogramError,
-    refresh: refreshHistogram,
+    refresh: retryHistogram,
   } = useSessionsHistogram({
     serviceName,
-    state,
+    filters: scope.filters,
+    dateRange,
     isEnabled: !isChartCollapsed,
   });
   // When the list was last read, which is how fresh what it shows is.
@@ -302,16 +320,9 @@ function SessionsList({
     const previous = listed.current;
     listed.current = { rebuilding, lastWriteAt };
     if (previous.lastWriteAt !== lastWriteAt || (previous.rebuilding && !rebuilding)) {
-      refresh();
-      refreshHistogram();
+      refreshSessions();
     }
-  }, [rebuilding, lastWriteAt, refresh, refreshHistogram]);
-  const { startDate, endDate } = getDateISORange({
-    from: timeRange.rangeFrom,
-    to: timeRange.rangeTo,
-  });
-  const rangeStart = Date.parse(startDate);
-  const rangeEnd = Date.parse(endDate);
+  }, [rebuilding, lastWriteAt, refreshSessions]);
   // Nothing has been fetched before the first request starts.
   const isLoading = loading || (!response && !error);
 
@@ -327,27 +338,23 @@ function SessionsList({
     !status.disabled &&
     status.health === 'healthy' &&
     lastWriteAt === null &&
-    rangeEnd >= Date.now() - RANGE_ENDS_NOW_TOLERANCE_MS;
+    response?.total === 0 &&
+    // Empty-list polling follows the live picker even after the fetched window ages.
+    Date.parse(getDateISORange({ from: timeRange.rangeFrom, to: timeRange.rangeTo }).endDate) >=
+      Date.now() - RANGE_ENDS_NOW_TOLERANCE_MS;
   const checkForSessions = useCheckForSessions(onRefreshStatus);
   const { restart: restartEmptyCheck } = useEmptyListCheck({
-    isEmpty:
-      canGainSessions &&
-      !isLoading &&
-      !error &&
-      response?.total === 0 &&
-      !hasActiveFilters &&
-      !rebuilding,
+    isEmpty: canGainSessions && !isLoading && !error && !hasActiveFilters && !rebuilding,
     hasRows: (response?.total ?? 0) > 0,
     onCheck: checkForSessions,
   });
   // A refresh the user asks for checks the status too, so a finished rebuild shows without
   // reloading, and starts the checks of an empty list over.
   const refreshAll = useCallback(() => {
-    refresh();
-    refreshHistogram();
+    refreshSessions();
     onRefreshStatus();
     restartEmptyCheck();
-  }, [refresh, refreshHistogram, onRefreshStatus, restartEmptyCheck]);
+  }, [refreshSessions, onRefreshStatus, restartEmptyCheck]);
 
   const getNoItemsMessage = () => {
     if (isLoading) {
@@ -363,7 +370,7 @@ function SessionsList({
             defaultMessage: 'Could not load the sessions',
           })}
           error={error}
-          onRetry={refresh}
+          onRetry={retryList}
         />
       );
     }
@@ -375,43 +382,44 @@ function SessionsList({
 
   return (
     <>
-      <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <SessionsUpdatedAt updatedAt={updatedAt} timeZone={formatters.timeZone} />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-            {isZoomed && zoom && (
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty
-                  size="s"
-                  data-test-subj="digitalExperienceSessionsClearZoom"
-                  {...getEbtProps({
-                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_CHART_ZOOM,
-                    element: SESSIONS_EBT_ELEMENTS.CLEAR_ZOOM,
-                  })}
-                  onClick={() => {
-                    setTimeRange(zoom.before);
-                    setZoom(undefined);
-                  }}
-                >
-                  {i18n.translate('xpack.digitalExperience.sessions.clearZoomButtonLabel', {
-                    defaultMessage: 'Clear zoom',
-                  })}
-                </EuiButtonEmpty>
-              </EuiFlexItem>
-            )}
-            <EuiFlexItem grow={false}>
-              <TimeRangePicker onRefresh={refreshAll} />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiFlexItem>
-      </EuiFlexGroup>
+      <SessionsFilters
+        serviceName={serviceName}
+        state={state}
+        response={response}
+        hasActiveFilters={hasActiveFilters}
+        isLoading={isLoading}
+        formatters={formatters}
+        onChange={update}
+        onSearch={setSearch}
+        onClear={clearFilters}
+        onRefresh={refreshAll}
+        actions={
+          isZoomed &&
+          zoom && (
+            <EuiButtonEmpty
+              size="s"
+              data-test-subj="digitalExperienceSessionsClearZoom"
+              {...getEbtProps({
+                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_CHART_ZOOM,
+                element: SESSIONS_EBT_ELEMENTS.CLEAR_ZOOM,
+              })}
+              onClick={() => {
+                setTimeRange(zoom.before);
+                setZoom(undefined);
+              }}
+            >
+              {i18n.translate('xpack.digitalExperience.sessions.clearZoomButtonLabel', {
+                defaultMessage: 'Clear zoom',
+              })}
+            </EuiButtonEmpty>
+          )
+        }
+      />
       <EuiSpacer size="m" />
       <SessionsRetentionErrorCallout status={status} />
       <SessionsRetentionCallout
         retentionDays={status.retentionDays}
-        rangeStart={rangeStart}
+        rangeStart={Date.parse(dateRange.startDate)}
         formatters={formatters}
       />
       <SessionsKpis
@@ -431,22 +439,13 @@ function SessionsList({
         selected={selectedIssues}
         isLoading={histogramLoading}
         error={histogramError}
-        onRetry={refreshHistogram}
+        onRetry={retryHistogram}
         isCollapsed={isChartCollapsed}
         onToggle={() => setChartCollapsed(!isChartCollapsed)}
         onTimeRangeSelect={zoomIn}
       />
       <EuiSpacer size="s" />
-      <SessionsFilters
-        state={state}
-        facets={response?.facets}
-        hasActiveFilters={hasActiveFilters}
-        isLoading={loading}
-        formatters={formatters}
-        onChange={update}
-        onSearch={setSearch}
-        onClear={clearFilters}
-      />
+      <SessionsUpdatedAt updatedAt={updatedAt} timeZone={formatters.timeZone} />
       <EuiSpacer size="s" />
       <SessionsTable
         sessions={response?.sessions ?? []}

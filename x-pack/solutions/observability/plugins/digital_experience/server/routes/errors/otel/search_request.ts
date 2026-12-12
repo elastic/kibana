@@ -6,10 +6,12 @@
  */
 
 import { EXCEPTION_MESSAGE, EXCEPTION_TYPE } from '@kbn/apm-types';
+import { ERROR_FILTER_NAMES } from '../../../../common/tab_facets';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import { EVENT_EXCEPTION, EXCEPTION_STACKTRACE } from '../../../../common/otel_data';
 import { LAST_SEEN_AGGREGATION } from '../../../lib/helpers/aggregations';
-import { documentFilters, filterRuntimeMappings } from '../../../lib/otel/overview_filters';
+import { filterRuntimeMappings } from '../../../lib/otel/overview_filters';
+import { tabDocumentFilters, tabFilterOptionsAgg } from '../../../lib/otel/tab_filters';
 import {
   applicationDocuments,
   byEnvironment,
@@ -45,11 +47,10 @@ const ERROR_GROUP_AGGS = {
  * A stack trace over the index's `ignore_above` is not indexed, so it counts as missing.
  */
 export const errorsSearch = ({
-  environment,
-  filters = {},
+  includeFilterOptions,
   indices,
   ...application
-}: ApplicationSearchParams) => {
+}: ApplicationSearchParams & { includeFilterOptions?: boolean }) => {
   return {
     ...otelSearchDefaults(indices.logs),
     runtime_mappings: filterRuntimeMappings(),
@@ -58,27 +59,36 @@ export const errorsSearch = ({
         filter: applicationDocuments(application),
       },
     },
-    aggs: byEnvironment(
-      environment,
-      {
-        exceptions: {
-          ...eventCount(EVENT_EXCEPTION),
-          aggs: {
-            groups: {
-              multi_terms: {
-                terms: [
-                  // OTel allows an exception with only a message.
-                  { field: EXCEPTION_TYPE, missing: NO_TYPE },
-                  { field: EXCEPTION_STACKTRACE, missing: NO_STACKTRACE },
-                ],
-                size: ERROR_GROUPS_ROWS,
+    aggs: {
+      ...byEnvironment(
+        application.environment,
+        {
+          exceptions: {
+            ...eventCount(EVENT_EXCEPTION),
+            aggs: {
+              groups: {
+                multi_terms: {
+                  terms: [
+                    // OTel allows an exception with only a message.
+                    { field: EXCEPTION_TYPE, missing: NO_TYPE },
+                    { field: EXCEPTION_STACKTRACE, missing: NO_STACKTRACE },
+                  ],
+                  size: ERROR_GROUPS_ROWS,
+                },
+                aggs: ERROR_GROUP_AGGS,
               },
-              aggs: ERROR_GROUP_AGGS,
             },
           },
         },
-      },
-      documentFilters(filters)
-    ),
+        tabDocumentFilters(application)
+      ),
+      ...(includeFilterOptions
+        ? {
+            filterOptions: tabFilterOptionsAgg(ERROR_FILTER_NAMES, application, [
+              eventCount(EVENT_EXCEPTION).filter,
+            ]),
+          }
+        : {}),
+    },
   };
 };

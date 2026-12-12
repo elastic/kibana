@@ -6,9 +6,11 @@
  */
 
 import type { Logger } from '@kbn/core/server';
+import { NETWORK_FILTER_NAMES } from '../../../../common/tab_facets';
 import type { ApplicationNetworkResponse } from '../../../../common/types/network';
 import { sortEnvironments } from '../../../lib/helpers/environment';
 import { pickerEnvironments } from '../../../lib/otel/environments';
+import { toTabFilterOptions } from '../../../lib/otel/tab_filters';
 import type { ApplicationSearch } from '../../application_tab_route';
 import {
   NETWORK_HTTP_REQUESTS_SEARCH_SPAN_NAME,
@@ -45,6 +47,7 @@ export const getOtelNetwork = async ({
       logger,
     }),
     slowestResources: toSlowestResources(resources),
+    filterOptions: toTabFilterOptions(NETWORK_FILTER_NAMES, requests?.filterOptions),
     // Browser logs and client spans can each hold an environment the other lacks.
     environments: sortEnvironments([
       ...pickerEnvironments(resources),

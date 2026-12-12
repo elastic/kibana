@@ -8,10 +8,12 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
+import { encode } from '@kbn/rison';
 import type { SavedView } from '../../../../../common/saved_views';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { useSavedViews } from '../../../../hooks/use_saved_views';
 import { useApplyView, useCurrentView } from '../../../../hooks/use_view_state';
+import { sessionsListStateOf } from '../../../sessions/hooks/use_sessions_list_query';
 import { SavedViewsMenu } from './saved_views_menu';
 
 jest.mock('../../../../hooks/use_kibana_services');
@@ -22,6 +24,13 @@ jest.mock('../../../../hooks/use_saved_views', () => ({
 }));
 
 const SAFARI: SavedView = { id: 'a', name: 'Safari', description: 'Safari page loads' };
+const ERRORS: SavedView = { id: 'd', name: 'Failures', tab: 'errors' };
+const NETWORK: SavedView = { id: 'e', name: 'Requests', tab: 'network' };
+const REPLAYS: SavedView = {
+  id: 'c',
+  name: 'Replays',
+  sessions: encode({ version: 1, withReplay: true }),
+};
 const CHECKOUT: SavedView = {
   id: 'b',
   name: 'checkout',
@@ -77,6 +86,47 @@ beforeEach(() => {
 });
 
 describe('SavedViewsMenu', () => {
+  it.each([
+    { tab: 'errors', button: 'digitalExperienceErrorsSavedViews', view: ERRORS },
+    { tab: 'network', button: 'digitalExperienceNetworkSavedViews', view: NETWORK },
+  ] as const)('only lists and saves $tab views', async ({ tab, button, view }) => {
+    mockViews({ views: [SAFARI, REPLAYS, ERRORS, NETWORK] });
+    jest.mocked(useCurrentView).mockReturnValue({ ...CURRENT, state: { tab } });
+    render(<SavedViewsMenu tab={tab} />, { wrapper: EuiProvider });
+    fireEvent.click(screen.getByTestId(button));
+    expect(await screen.findAllByTestId(/^digitalExperienceSavedViewApply-/)).toHaveLength(1);
+    expect(screen.getByTestId(`digitalExperienceSavedViewApply-${view.name}`)).toBeInTheDocument();
+    expect(screen.queryByText(/percentile/)).not.toBeInTheDocument();
+    expect(useCurrentView).toHaveBeenCalledWith(tab);
+    fireEvent.change(screen.getByTestId('digitalExperienceSavedViewName'), {
+      target: { value: 'All' },
+    });
+    fireEvent.click(screen.getByTestId('digitalExperienceSavedViewSave'));
+    await waitFor(() =>
+      expect(screen.getByTestId('digitalExperienceSavedViewName')).toHaveValue('')
+    );
+    expect(create).toHaveBeenCalledWith({ name: 'All', tab });
+  });
+
+  it('only offers views from the current tab', async () => {
+    mockViews({ views: [SAFARI, REPLAYS, ERRORS, NETWORK] });
+    const sessions = sessionsListStateOf({ withReplay: true });
+    const { unmount } = render(<SavedViewsMenu sessions={sessions} />, { wrapper: EuiProvider });
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsSavedViews'));
+    expect(
+      await screen.findByTestId('digitalExperienceSavedViewApply-Replays')
+    ).toBeInTheDocument();
+    expect(useCurrentView).toHaveBeenCalledWith(sessions);
+    expect(screen.queryByTestId('digitalExperienceSavedViewApply-Safari')).not.toBeInTheDocument();
+    expect(screen.queryByText(/percentile/)).not.toBeInTheDocument();
+    unmount();
+
+    await open();
+    expect(screen.getByTestId('digitalExperienceSavedViewApply-Safari')).toBeInTheDocument();
+    expect(screen.getAllByTestId(/^digitalExperienceSavedViewApply-/)).toHaveLength(1);
+    expect(screen.queryByTestId('digitalExperienceSavedViewApply-Replays')).not.toBeInTheDocument();
+  });
+
   it('reads the views only when it opens', async () => {
     render(<SavedViewsMenu />, { wrapper: EuiProvider });
     expect(useSavedViews).not.toHaveBeenCalled();
@@ -94,6 +144,18 @@ describe('SavedViewsMenu', () => {
       'Safari'
     );
     expect(screen.getByTestId('digitalExperienceSavedViewApply-checkout')).toBeInTheDocument();
+  });
+
+  it('keeps the menu open and explains an unsuccessful apply for a read-only user', async () => {
+    mockViews({ views: [ERRORS], canSave: false });
+    applyView.mockReturnValueOnce('The combined filters are too long.');
+    render(<SavedViewsMenu tab="errors" />, { wrapper: EuiProvider });
+    fireEvent.click(screen.getByTestId('digitalExperienceErrorsSavedViews'));
+    fireEvent.click(await screen.findByTestId('digitalExperienceSavedViewApply-Failures'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The combined filters are too long.'
+    );
+    expect(screen.getByTestId('digitalExperienceSavedViewsPanel')).toBeVisible();
   });
 
   it('applies a view and closes', async () => {

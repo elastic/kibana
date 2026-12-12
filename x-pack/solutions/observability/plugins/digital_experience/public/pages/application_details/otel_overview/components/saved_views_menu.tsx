@@ -31,7 +31,13 @@ import {
 } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
-import { SAVED_VIEW_NAME_MAX_LENGTH, type SavedView } from '../../../../../common/saved_views';
+import {
+  SAVED_VIEW_NAME_MAX_LENGTH,
+  savedViewScope,
+  type SavedView,
+  type SavedViewScope,
+} from '../../../../../common/saved_views';
+import type { FilterTab } from '../../../../../common/tab_facets';
 import { canSaveViews } from '../../../../capabilities';
 import {
   APPLICATION_OVERVIEW_EBT_ELEMENTS,
@@ -41,6 +47,7 @@ import { useSavedViews } from '../../../../hooks/use_saved_views';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { useApplyView, useCurrentView } from '../../../../hooks/use_view_state';
 import { httpErrorMessage } from '../../../../utils/http_error_message';
+import type { SessionsListState } from '../../../sessions/hooks/use_sessions_list_query';
 
 const LABEL = i18n.translate('xpack.digitalExperience.savedViews.buttonLabel', {
   defaultMessage: 'Views',
@@ -50,10 +57,30 @@ const TITLE = i18n.translate('xpack.digitalExperience.savedViews.title', {
   defaultMessage: 'Saved views',
 });
 
-const SUBTITLE = i18n.translate('xpack.digitalExperience.savedViews.subtitle', {
-  defaultMessage:
-    'A view keeps the filters, the query and the percentile. Everyone who uses this space sees it.',
-});
+const SUBTITLES = {
+  overview: i18n.translate('xpack.digitalExperience.savedViews.subtitle', {
+    defaultMessage:
+      'A view keeps the filters, the query and the percentile. Everyone who uses this space sees it.',
+  }),
+  sessions: i18n.translate('xpack.digitalExperience.savedViews.sessionsSubtitle', {
+    defaultMessage:
+      'A view keeps the session filters and search. Everyone who uses this space sees it.',
+  }),
+  errors: i18n.translate('xpack.digitalExperience.savedViews.errorsSubtitle', {
+    defaultMessage:
+      'A view keeps the error filters and query. Everyone who uses this space sees it.',
+  }),
+  network: i18n.translate('xpack.digitalExperience.savedViews.networkSubtitle', {
+    defaultMessage: 'A view keeps the network filters. Everyone who uses this space sees it.',
+  }),
+};
+
+const BUTTON_TEST_SUBJECTS = {
+  overview: 'digitalExperienceOverviewSavedViews',
+  sessions: 'digitalExperienceSessionsSavedViews',
+  errors: 'digitalExperienceErrorsSavedViews',
+  network: 'digitalExperienceNetworkSavedViews',
+};
 
 const EMPTY = i18n.translate('xpack.digitalExperience.savedViews.empty', {
   defaultMessage: 'No saved views yet.',
@@ -127,13 +154,25 @@ const CONFIRMATIONS = {
 
 type Confirmation = keyof typeof CONFIRMATIONS;
 
-/** The views of the space and, with the privilege, a form to save the Overview as another. */
-function SavedViewsPanel({ onApplied }: { onApplied: () => void }) {
+type SavedViewsMenuProps =
+  | { sessions?: SessionsListState; tab?: never }
+  | { sessions?: never; tab: FilterTab };
+
+function SavedViewsPanel({
+  source,
+  scope,
+  onApplied,
+}: {
+  source?: SessionsListState | FilterTab;
+  scope: SavedViewScope;
+  onApplied: () => void;
+}) {
   const { euiTheme } = useEuiTheme();
   const { application } = useKibanaServices();
   const canSave = canSaveViews(application.capabilities);
-  const { views, isLoading, error, create, update, remove } = useSavedViews();
-  const { state, timeRange } = useCurrentView();
+  const { views: allViews, isLoading, error, create, update, remove } = useSavedViews();
+  const views = allViews.filter((view) => savedViewScope(view) === scope);
+  const { state, timeRange } = useCurrentView(source);
   const applyView = useApplyView();
   const keepTimeRangeId = useGeneratedHtmlId({ prefix: 'digitalExperienceSavedViewKeepTime' });
   const [name, setName] = useState('');
@@ -193,7 +232,7 @@ function SavedViewsPanel({ onApplied }: { onApplied: () => void }) {
           <strong>{TITLE}</strong>
         </EuiText>
         <EuiText size="xs" color="subdued">
-          {SUBTITLE}
+          {SUBTITLES[scope]}
         </EuiText>
       </EuiPopoverTitle>
       <div css={css({ maxBlockSize: 240, overflowY: 'auto', padding: euiTheme.size.s })}>
@@ -221,7 +260,11 @@ function SavedViewsPanel({ onApplied }: { onApplied: () => void }) {
                 color="text"
                 title={view.description}
                 onClick={() => {
-                  applyView(view);
+                  const applyError = applyView(view);
+                  if (applyError) {
+                    setRequestError(applyError);
+                    return;
+                  }
                   onApplied();
                 }}
                 data-test-subj={`digitalExperienceSavedViewApply-${view.name}`}
@@ -366,7 +409,7 @@ function SavedViewsPanel({ onApplied }: { onApplied: () => void }) {
       )}
       {requestError && (
         <div css={css({ padding: euiTheme.size.s })}>
-          <EuiFormErrorText data-test-subj="digitalExperienceSavedViewError">
+          <EuiFormErrorText role="alert" data-test-subj="digitalExperienceSavedViewError">
             {requestError}
           </EuiFormErrorText>
         </div>
@@ -375,13 +418,10 @@ function SavedViewsPanel({ onApplied }: { onApplied: () => void }) {
   );
 }
 
-/**
- * The button of the saved views, in the group of the filter buttons: its popover lists the views of
- * the space to apply, and lets those who may save the Overview as one. The views are read when the
- * popover opens, not before.
- */
-export function SavedViewsMenu() {
+/** Fetch the space's views only when the popover opens. */
+export function SavedViewsMenu({ sessions, tab }: SavedViewsMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const scope = sessions ? 'sessions' : (tab ?? 'overview');
 
   return (
     <EuiPopover
@@ -395,7 +435,7 @@ export function SavedViewsMenu() {
           iconType="save"
           isSelected={isOpen}
           onClick={() => setIsOpen((open) => !open)}
-          data-test-subj="digitalExperienceOverviewSavedViews"
+          data-test-subj={BUTTON_TEST_SUBJECTS[scope]}
           {...getEbtProps({
             action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_VIEWS,
             element: APPLICATION_OVERVIEW_EBT_ELEMENTS.SAVED_VIEWS,
@@ -405,7 +445,13 @@ export function SavedViewsMenu() {
         </EuiFilterButton>
       }
     >
-      {isOpen && <SavedViewsPanel onApplied={() => setIsOpen(false)} />}
+      {isOpen && (
+        <SavedViewsPanel
+          source={sessions ?? tab}
+          scope={scope}
+          onApplied={() => setIsOpen(false)}
+        />
+      )}
     </EuiPopover>
   );
 }

@@ -12,4 +12,7 @@ import type { httpRequestsSearch, resourcesSearch } from './search_requests';
 export type ResourcesAggregations = AggregationsOf<ReturnType<typeof resourcesSearch>>;
 
 /** `httpRequestsSearch`: the HTTP requests in the selected environment, and every environment. */
-export type HttpRequestsAggregations = AggregationsOf<ReturnType<typeof httpRequestsSearch>>;
+export type HttpRequestsAggregations = Omit<
+  AggregationsOf<ReturnType<typeof httpRequestsSearch>>,
+  'filterOptions'
+>;

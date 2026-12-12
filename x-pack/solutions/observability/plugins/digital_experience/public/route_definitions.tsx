@@ -17,6 +17,7 @@ import {
 } from './utils/application_source';
 import { MAX_CRASH_FINGERPRINT_LENGTH } from '../common/mobile/crash_fingerprint';
 import { MAX_SCHEDULE_ID_LENGTH } from '../common/types/scheduled_reports';
+import { decodeTabFacets, type FilterTab } from '../common/tab_facets';
 import { overviewQueryProps } from './utils/overview_filters_query';
 import { sessionDetailFocusRt } from './utils/session_detail_focus';
 import { boundedParamRt, sessionsListQueryRt } from './utils/sessions_list_query';
@@ -25,6 +26,9 @@ import {
   MAX_OS_NAME_LENGTH,
   MAX_RELEASE_LENGTH,
 } from '../common/filter_lengths';
+
+const tabFacetsParam = (tab: FilterTab) =>
+  t.refinement(t.string, (value) => decodeTabFacets(tab, value) !== undefined);
 
 export interface DigitalExperienceRouteElements {
   layout: ReactElement;
@@ -130,9 +134,11 @@ export const createDigitalExperienceRoutes = (
             },
             '/{serviceName}/errors': {
               element: elements.errors,
+              params: t.type({ query: t.partial({ errorFacets: tabFacetsParam('errors') }) }),
             },
             '/{serviceName}/network': {
               element: elements.network,
+              params: t.type({ query: t.partial({ networkFacets: tabFacetsParam('network') }) }),
             },
             '/{serviceName}/reports/scorecard': {
               element: elements.reportsScorecard,

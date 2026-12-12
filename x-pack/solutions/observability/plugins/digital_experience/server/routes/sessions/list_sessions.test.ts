@@ -112,13 +112,23 @@ describe('buildListSessionsRequest', () => {
     ]);
   });
 
-  it('filters on the summarized environment', () => {
-    expect(
-      buildListSessionsRequest({ ...baseParams, environment: 'production' }).query?.bool?.filter
-    ).toEqual([
-      ...scopeFilters,
-      { bool: { should: [{ term: { environment: 'production' } }], minimum_should_match: 1 } },
-    ]);
+  it('keeps other environments available while scoping hits, facets and KPIs', () => {
+    const request = buildListSessionsRequest({ ...baseParams, environment: 'production' });
+    expect(request.query?.bool?.filter).toEqual([...scopeFilters, { match_all: {} }]);
+    expect(request.aggs?.environments.terms).toMatchObject({
+      field: 'environment',
+      missing: ENVIRONMENT_NOT_DEFINED_VALUE,
+    });
+    const filter = {
+      bool: { should: [{ term: { environment: 'production' } }], minimum_should_match: 1 },
+    };
+    for (const scoped of [
+      request.post_filter,
+      request.aggs?.browsers.filter,
+      request.aggs?.kpis.filter,
+    ]) {
+      expect(scoped?.bool?.filter).toContainEqual(filter);
+    }
   });
 
   it('reads the sessions without an environment for "Not defined"', () => {
@@ -127,18 +137,15 @@ describe('buildListSessionsRequest', () => {
       environment: ENVIRONMENT_NOT_DEFINED_VALUE,
     });
 
-    expect(request.query?.bool?.filter).toEqual([
-      ...scopeFilters,
-      {
-        bool: {
-          should: [
-            { term: { 'service.environment': ENVIRONMENT_NOT_DEFINED_VALUE } },
-            { bool: { must_not: [{ exists: { field: 'environment' } }] } },
-          ],
-          minimum_should_match: 1,
-        },
+    expect(request.post_filter?.bool?.filter).toContainEqual({
+      bool: {
+        should: [
+          { term: { 'service.environment': ENVIRONMENT_NOT_DEFINED_VALUE } },
+          { bool: { must_not: [{ exists: { field: 'environment' } }] } },
+        ],
+        minimum_should_match: 1,
       },
-    ]);
+    });
   });
 
   it('sorts with a session.id tiebreaker and paginates', () => {
@@ -223,9 +230,51 @@ describe('buildListSessionsRequest', () => {
     });
     expect(request.aggs?.browsers.aggs).toEqual({
       values: { terms: { field: 'user_agent.browser', size: 10 } },
+      selected: {
+        filters: {
+          keyed: false,
+          filters: { Chrome: { term: { 'user_agent.browser': 'Chrome' } } },
+        },
+      },
     });
     expect(request.aggs?.os.filter).toEqual(request.post_filter);
     expect(request.aggs?.kpis.filter).toEqual(request.post_filter);
+  });
+
+  it('applies mixed selections to the list, chart and KPIs but omits each facet from its own counts', () => {
+    const params = {
+      ...baseParams,
+      facets: {
+        browsers: [
+          { value: 'Chrome', exclude: false },
+          { value: 'Safari', exclude: true },
+          { value: 'Firefox', exclude: false },
+        ],
+        entryPages: [{ value: '/cart', exclude: true }],
+      },
+    };
+    const browsers = [
+      { terms: { 'user_agent.browser': ['Chrome', 'Firefox'] } },
+      { bool: { must_not: [{ terms: { 'user_agent.browser': ['Safari'] } }] } },
+    ];
+    const page = { bool: { must_not: [{ terms: { entry_page: ['/cart'] } }] } };
+    const request = buildListSessionsRequest(params);
+    expect(request.post_filter).toEqual({ bool: { filter: [...browsers, page] } });
+    expect(request.aggs?.browsers.filter).toEqual({ bool: { filter: [page] } });
+    expect(request.aggs?.entryPages.filter).toEqual({ bool: { filter: browsers } });
+    expect(request.aggs?.kpis.filter).toEqual(request.post_filter);
+    expect(buildSessionsHistogramRequest(params).query?.bool?.filter).toContainEqual(
+      request.post_filter
+    );
+    expect(
+      buildPreviousKpisRequest(params, previousPeriodOf(params)).query?.bool?.filter
+    ).toContainEqual(request.post_filter);
+    expect(request.aggs?.browsers.aggs?.selected.filters?.filters).toEqual({
+      Chrome: { term: { 'user_agent.browser': 'Chrome' } },
+      Safari: { term: { 'user_agent.browser': 'Safari' } },
+      Firefox: { term: { 'user_agent.browser': 'Firefox' } },
+    });
+    expect(request.aggs?.countries.aggs).not.toHaveProperty('selected');
   });
 
   it('narrows the list, KPIs and every facet to sessions with JS errors, failed requests and in the duration range', () => {
@@ -645,6 +694,37 @@ describe('toSessionSummary', () => {
 });
 
 describe('parseListSessionsResponse', () => {
+  it('replaces approximate counts and adds selected values outside the top terms, including zeros', () => {
+    const response = searchResponse({
+      aggregations: {
+        browsers: {
+          values: { buckets: [{ key: 'Chrome', doc_count: 80 }] },
+          selected: {
+            buckets: [
+              { key: 'Chrome', doc_count: 81 },
+              { key: 'Safari', doc_count: 0 },
+              { key: 'Firefox', doc_count: 2 },
+            ],
+          },
+        },
+        os: { values: { buckets: [] } },
+        countries: { values: { buckets: [] } },
+        entryPages: { values: { buckets: [] } },
+        kpis: {
+          doc_count: 0,
+          with_js_errors: { doc_count: 0 },
+          with_failed_requests: { doc_count: 0 },
+          with_frustration: { doc_count: 0 },
+        },
+      },
+    });
+    expect(parseListSessionsResponse(response, baseParams, undefined).facets.browsers).toEqual([
+      { key: 'Chrome', count: 81 },
+      { key: 'Safari', count: 0 },
+      { key: 'Firefox', count: 2 },
+    ]);
+  });
+
   it('returns sessions, facets, KPIs and how long sessions are kept', () => {
     const response = searchResponse({
       hits: {
@@ -652,9 +732,18 @@ describe('parseListSessionsResponse', () => {
         hits: [{ _index: 'digital-experience-sessions-browser-1', _source: sessionDoc }],
       },
       aggregations: {
+        environments: { buckets: [{ key: 'staging' }, { key: 'production' }] },
         browsers: { values: { buckets: [{ key: 'Chrome', doc_count: 80 }] } },
         os: { values: { buckets: [] } },
-        countries: { values: { buckets: [{ key: 'NL', doc_count: 12 }] } },
+        countries: {
+          values: {
+            buckets: [
+              { key: 'NL', doc_count: 12 },
+              { key: 'too-long-for-the-country-filter', doc_count: 2 },
+              { key: '', doc_count: 1 },
+            ],
+          },
+        },
         entryPages: { values: { buckets: [] } },
         kpis: {
           doc_count: 100,
@@ -677,6 +766,7 @@ describe('parseListSessionsResponse', () => {
 
     expect(parsed).toEqual({
       sessions: [toSessionSummary(sessionDoc)],
+      environments: ['production', 'staging'],
       total: 120,
       page: 2,
       perPage: 25,
@@ -722,6 +812,7 @@ describe('parseListSessionsResponse', () => {
 
     expect(parseListSessionsResponse(response, { page: 0, perPage: 25 }, undefined)).toEqual({
       sessions: [],
+      environments: [],
       total: 0,
       page: 0,
       perPage: 25,
@@ -745,6 +836,18 @@ describe('parseListSessionsResponse', () => {
 describe('listSessions', () => {
   const period = previousPeriodOf(baseParams);
   const summariesFrom = Date.parse(period.start);
+
+  it('excludes the same lag from the end of the previous period as the current one', async () => {
+    const client = elasticsearchServiceMock.createElasticsearchClient();
+    client.search.mockResolvedValue(searchResponse({ hits: { total: 1, hits: [] } }));
+    await listSessions(client, { ...baseParams, summariesFrom, comparisonLagMs: 120_000 });
+    expect(client.search).toHaveBeenCalledWith(
+      buildPreviousKpisRequest(baseParams, {
+        start: period.start,
+        end: new Date(Date.parse(period.end) - 120_000).toISOString(),
+      })
+    );
+  });
 
   it('compares when summaries reach the exact start of the previous period', async () => {
     const client = elasticsearchServiceMock.createElasticsearchClient();

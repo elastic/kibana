@@ -542,6 +542,7 @@ export interface SessionsHistogramResponse {
 
 export interface SessionListResponse {
   sessions: SessionSummary[];
+  environments: string[];
   total: number;
   page: number;
   perPage: number;

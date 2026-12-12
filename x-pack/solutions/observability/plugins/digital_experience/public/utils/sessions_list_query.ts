@@ -10,6 +10,7 @@ import { pick } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import type { NonEmptyString } from '@kbn/io-ts-utils';
 import { inRangeFromStringRt, nonEmptyStringRt, toBooleanRt, toNumberRt } from '@kbn/io-ts-utils';
+import { sessionFacetsParamIssue } from '../../common/session_facets';
 import {
   SESSION_SORT_FIELDS,
   SESSIONS_LIST_MAX_FACET_LENGTHS,
@@ -114,6 +115,21 @@ export const frustrationFilterRt = filterValueRt(SESSIONS_LIST_MAX_FRUSTRATION_F
 /** An entry page the list can filter by. */
 export const entryPageFilterRt = filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage);
 
+const facetsParamRt = new t.Type<string, string, unknown>(
+  'SessionFacetsParam',
+  (input): input is string =>
+    typeof input === 'string' && sessionFacetsParamIssue(input) === undefined,
+  (input, context) => {
+    // Check the containing query so a duplicate only removes `facets`, not the scalar params.
+    const query = context.at(-2)?.actual;
+    return typeof input === 'string' &&
+      sessionFacetsParamIssue(input, t.UnknownRecord.is(query) ? query : {}) === undefined
+      ? t.success(input)
+      : t.failure(input, context);
+  },
+  t.identity
+);
+
 /** `toBooleanRt` for a URL param: an unset param stays unset rather than becoming `false`. */
 const booleanParamRt = new t.Type<boolean, boolean, unknown>(
   'BooleanParam',
@@ -143,6 +159,7 @@ export const sessionsListQueryRt = t.partial({
   os: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
   country: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
   entryPage: entryPageFilterRt,
+  facets: facetsParamRt,
   withJsErrors: booleanParamRt,
   withFailedRequests: booleanParamRt,
   withFrustration: booleanParamRt,
@@ -159,25 +176,7 @@ export const sessionsListQueryRt = t.partial({
 
 export type SessionsListUrlQuery = t.TypeOf<typeof sessionsListQueryRt>;
 
-const SESSIONS_LIST_QUERY_KEYS = [
-  'search',
-  'browser',
-  'os',
-  'country',
-  'entryPage',
-  'withJsErrors',
-  'withFailedRequests',
-  'withFrustration',
-  'withReplay',
-  'withoutUser',
-  'frustrationTarget',
-  'frustrationPage',
-  'duration',
-  'sortField',
-  'sortDirection',
-  'page',
-  'perPage',
-] as const satisfies ReadonlyArray<keyof SessionsListUrlQuery>;
+const SESSIONS_LIST_QUERY_KEYS = Object.keys(sessionsListQueryRt.props);
 
 /** The list's own params in a URL query that also holds the time range and other params. */
 export const pickSessionsListQuery = (query: SessionsListUrlQuery): SessionsListUrlQuery =>

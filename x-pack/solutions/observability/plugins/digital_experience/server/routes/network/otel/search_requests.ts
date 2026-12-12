@@ -7,6 +7,7 @@
 
 import { termQuery, termsQuery } from '@kbn/es-query';
 import { DURATION, HTTP_REQUEST_METHOD, OTEL_EVENT_NAME, URL_FULL } from '@kbn/apm-types';
+import { NETWORK_FILTER_NAMES, networkDomainPattern } from '../../../../common/tab_facets';
 import { TOP_ROWS } from '../../../../common/top_rows';
 import {
   EVENT_RESOURCE_TIMING,
@@ -18,6 +19,12 @@ import {
   RESOURCE_TIMING_TRANSFER_SIZE,
 } from '../../../../common/otel_data';
 import { byP75Descending, p75Of, p95Of } from '../../../lib/helpers/aggregations';
+import { filterRuntimeMappings } from '../../../lib/otel/overview_filters';
+import {
+  DOMAIN_FIELD,
+  tabDocumentFilters,
+  tabFilterOptionsAgg,
+} from '../../../lib/otel/tab_filters';
 import {
   applicationDocuments,
   byEnvironment,
@@ -36,6 +43,27 @@ export const SLOWEST_RESOURCES_ROWS = 50;
 
 const RESOURCES_SHARD_SIZE = 200;
 
+export const DOMAIN_PATTERN = networkDomainPattern('painless');
+
+const networkRuntimeMappings = () => ({
+  ...filterRuntimeMappings(),
+  [DOMAIN_FIELD]: {
+    type: 'keyword' as const,
+    script: {
+      params: { field: URL_FULL },
+      source: `
+        if (doc.containsKey(params.field) && doc[params.field].size() > 0) {
+          String url = doc[params.field].value.toString().toLowerCase(Locale.ROOT);
+          def host = /${DOMAIN_PATTERN.replaceAll('/', '\\/')}/.matcher(url);
+          if (host.find()) {
+            emit(host.group(1));
+          }
+        }
+      `,
+    },
+  },
+});
+
 // API calls are left out: the HTTP requests list them from the traces.
 const listedResources = {
   bool: {
@@ -48,39 +76,44 @@ const listedResources = {
 export const resourcesSearch = ({
   environment,
   indices,
+  facets: { domain, requestUrl } = {},
   ...application
 }: ApplicationSearchParams) => {
   return {
     ...otelSearchDefaults(indices.logs),
+    runtime_mappings: networkRuntimeMappings(),
     query: {
       bool: {
         filter: applicationDocuments(application),
       },
     },
-    aggs: byEnvironment(environment, {
-      resources: {
-        filter: listedResources,
-        aggs: {
-          urls: {
-            terms: {
-              field: URL_FULL,
-              size: SLOWEST_RESOURCES_ROWS,
-              // Approximate: shards prune URLs before their percentiles are merged. A larger
-              // `shard_size` keeps more candidates per shard, for a little more latency.
-              shard_size: RESOURCES_SHARD_SIZE,
-              order: byP75Descending('duration'),
-            },
-            aggs: {
-              duration: p75Of(RESOURCE_TIMING_DURATION),
-              transferSize: p75Of(RESOURCE_TIMING_TRANSFER_SIZE),
-              initiatorType: { terms: { field: RESOURCE_TIMING_INITIATOR_TYPE, size: 1 } },
-              renderBlocking: {
-                filter: {
-                  bool: {
-                    filter: termQuery(
-                      RESOURCE_TIMING_RENDER_BLOCKING_STATUS,
-                      RENDER_BLOCKING_STATUS_BLOCKING
-                    ),
+    aggs: byEnvironment(
+      environment,
+      {
+        resources: {
+          filter: listedResources,
+          aggs: {
+            urls: {
+              terms: {
+                field: URL_FULL,
+                size: SLOWEST_RESOURCES_ROWS,
+                // Approximate: shards prune URLs before their percentiles are merged. A larger
+                // `shard_size` keeps more candidates per shard, for a little more latency.
+                shard_size: RESOURCES_SHARD_SIZE,
+                order: byP75Descending('duration'),
+              },
+              aggs: {
+                duration: p75Of(RESOURCE_TIMING_DURATION),
+                transferSize: p75Of(RESOURCE_TIMING_TRANSFER_SIZE),
+                initiatorType: { terms: { field: RESOURCE_TIMING_INITIATOR_TYPE, size: 1 } },
+                renderBlocking: {
+                  filter: {
+                    bool: {
+                      filter: termQuery(
+                        RESOURCE_TIMING_RENDER_BLOCKING_STATUS,
+                        RENDER_BLOCKING_STATUS_BLOCKING
+                      ),
+                    },
                   },
                 },
               },
@@ -88,7 +121,8 @@ export const resourcesSearch = ({
           },
         },
       },
-    }),
+      tabDocumentFilters({ filters: application.filters, facets: { domain, requestUrl } })
+    ),
   };
 };
 
@@ -111,36 +145,40 @@ const slowestRequestWithTrace = () => ({
 });
 
 /** One application's HTTP requests by URL and method, and its environments with client spans. */
-export const httpRequestsSearch = ({
-  environment,
-  indices,
-  ...application
-}: ApplicationSearchParams) => {
+export const httpRequestsSearch = ({ indices, ...application }: ApplicationSearchParams) => {
   return {
     ...otelSearchDefaults(indices.traces),
+    runtime_mappings: networkRuntimeMappings(),
     query: {
       bool: {
         filter: [...applicationDocuments(application), ...httpRequestDocuments()],
       },
     },
-    aggs: byEnvironment(environment, {
-      requests: {
-        multi_terms: {
-          terms: [{ field: URL_FULL }, { field: HTTP_REQUEST_METHOD }],
-          size: TOP_ROWS,
-          // Runs the percentiles only for the top rows, not for every URL and method.
-          collect_mode: 'breadth_first' as const,
-        },
-        aggs: {
-          withOutcome: requestsWithOutcome(),
-          failed: {
-            ...failedRequests(),
-            aggs: { slowest: slowestRequestWithTrace() },
+    aggs: {
+      ...byEnvironment(
+        application.environment,
+        {
+          requests: {
+            multi_terms: {
+              terms: [{ field: URL_FULL }, { field: HTTP_REQUEST_METHOD }],
+              size: TOP_ROWS,
+              // Runs the percentiles only for the top rows, not for every URL and method.
+              collect_mode: 'breadth_first' as const,
+            },
+            aggs: {
+              withOutcome: requestsWithOutcome(),
+              failed: {
+                ...failedRequests(),
+                aggs: { slowest: slowestRequestWithTrace() },
+              },
+              duration: p95Of(DURATION),
+              slowest: slowestRequestWithTrace(),
+            },
           },
-          duration: p95Of(DURATION),
-          slowest: slowestRequestWithTrace(),
         },
-      },
-    }),
+        tabDocumentFilters(application)
+      ),
+      filterOptions: tabFilterOptionsAgg(NETWORK_FILTER_NAMES, application),
+    },
   };
 };

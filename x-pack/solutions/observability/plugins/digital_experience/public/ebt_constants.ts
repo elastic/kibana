@@ -73,6 +73,7 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   COPY_SESSION_ID: 'copySessionId',
   /** The user collapses or expands the sessions chart. */
   TOGGLE_SESSIONS_CHART: 'toggleSessionsChart',
+  TOGGLE_SESSION_JOURNEY: 'toggleSessionJourney',
   /** The user goes back from a zoomed-in sessions chart to the range before. */
   CLEAR_CHART_ZOOM: 'clearChartZoom',
   /** The user jumps from the session timeline to one of its page visits. */
@@ -93,6 +94,7 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   BACK_TO_SESSIONS: 'backToSessions',
   /** The user clears the list's search and filters. */
   CLEAR_FILTERS: 'clearFilters',
+  TOGGLE_AUTO_APPLY: 'toggleAutoApply',
   /** The user closes the filters flyout without applying what they picked. */
   CANCEL_FILTERS: 'cancelFilters',
   /** The user opens the details of a request, an error or folded requests in a page visit. */
@@ -204,7 +206,12 @@ export const ERRORS_EBT_ELEMENTS = {
   RETRY: 'errorsRetry',
   ERROR: 'errorsError',
   VIEW_ALL: 'errorsViewAll',
-  CLEAR_KUERY: 'errorsClearKuery',
+  ERROR_TYPE_FILTER: 'errorsTypeFilter',
+  ALL_FILTERS: 'errorsAllFilters',
+  ALL_FILTERS_APPLY: 'errorsAllFiltersApply',
+  ALL_FILTERS_CANCEL: 'errorsAllFiltersCancel',
+  ALL_FILTERS_RESET: 'errorsAllFiltersReset',
+  CLEAR_FILTERS: 'errorsClearFilters',
 } as const;
 
 export const REPORTS_EBT_ELEMENTS = {
@@ -225,6 +232,15 @@ export const REPORTS_EBT_ELEMENTS = {
 
 export const NETWORK_EBT_ELEMENTS = {
   RETRY: 'networkRetry',
+  METHOD_FILTER: 'networkMethodFilter',
+  STATUS_CODE_FILTER: 'networkStatusCodeFilter',
+  DOMAIN_FILTER: 'networkDomainFilter',
+  REQUEST_URL_FILTER: 'networkRequestUrlFilter',
+  ALL_FILTERS: 'networkAllFilters',
+  ALL_FILTERS_APPLY: 'networkAllFiltersApply',
+  ALL_FILTERS_CANCEL: 'networkAllFiltersCancel',
+  ALL_FILTERS_RESET: 'networkAllFiltersReset',
+  CLEAR_FILTERS: 'networkClearFilters',
   RENDER_BLOCKING_FILTER: 'networkRenderBlockingFilter',
   TRACE_LINK: 'networkTraceLink',
   TRACE_DISCOVER_LINK: 'networkTraceDiscoverLink',
@@ -240,6 +256,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   RETRY: 'sessionsRetry',
   SESSION_RETRY: 'sessionRetry',
   SESSION_LINK: 'sessionLink',
+  JOURNEY_TOGGLE: 'sessionJourneyToggle',
   CLEAR_ISSUES: 'sessionsClearIssueFilters',
   ERRORS_FILTER: 'sessionsErrorsFilter',
   FAILED_REQUESTS_FILTER: 'sessionsFailedRequestsFilter',
@@ -255,6 +272,10 @@ export const SESSIONS_EBT_ELEMENTS = {
   OS_FILTER: 'sessionsOsFilter',
   COUNTRY_FILTER: 'sessionsCountryFilter',
   ENTRY_PAGE_FILTER: 'sessionsEntryPageFilter',
+  ALL_FILTERS: 'sessionsAllFilters',
+  ALL_FILTERS_APPLY: 'sessionsAllFiltersApply',
+  ALL_FILTERS_CANCEL: 'sessionsAllFiltersCancel',
+  ALL_FILTERS_RESET: 'sessionsAllFiltersReset',
   CLEAR_FILTERS: 'sessionsClearFilters',
   WATERFALL_PAGE: 'sessionWaterfallPage',
   VISIT_TOGGLE: 'sessionVisitToggle',

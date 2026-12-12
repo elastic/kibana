@@ -22,9 +22,8 @@ const filtersWith = (key: string, params: string, negate = false) =>
 const WIDE_VIEWPORT = { width: 1800, height: 900 };
 // The room the row has depends on the navigation beside the page, which is wider on serverless, so
 // the narrow window is sized by the width of the page's content. Narrower than the room the whole
-// row of filters takes, but wide enough for the query bar, the date picker, the Views menu and a
-// button or two.
-const NARROW_CONTENT_WIDTH = 1220;
+// row of filters takes, but wide enough for the query bar and date picker together.
+const NARROW_CONTENT_WIDTH = 900;
 const NARROW_HEIGHT = 760;
 
 // EDOT Browser applications need no ux plugin, so these run on serverless too.
@@ -335,11 +334,13 @@ test.describe(
 
       await test.step('applies the picks of all the filters together from the flyout', async () => {
         await digitalExperience.overviewAllFilters.click();
+        await digitalExperience.overviewFiltersOverlay.click();
         await expect(digitalExperience.overviewFiltersApply).toBeDisabled();
 
         // The excluded Safari becomes included, next to Chrome and macOS.
         await digitalExperience.overviewFlyoutOption('browser', 'Safari').click();
         await digitalExperience.overviewFlyoutOption('browser', 'Chrome').click();
+        await digitalExperience.expandOverviewFilter('os');
         await digitalExperience.overviewFlyoutOption('os', 'macOS').click();
         await expect
           .poll(() => filtersParam(page))
@@ -435,12 +436,14 @@ test.describe(
       );
 
       await digitalExperience.overviewAllFilters.click();
+      await expect(digitalExperience.overviewFiltersAutoApply).toBeChecked();
+      await digitalExperience.expandOverviewFilter('appVersion');
       // Two of the page loads have version 1.2.0, the other three 1.3.0.
       await expect(digitalExperience.overviewFlyoutOption('appVersion', '1.3.0')).toBeVisible();
       await digitalExperience.overviewFlyoutOption('appVersion', '1.2.0').click();
-      await digitalExperience.overviewFiltersApply.click();
 
       await expect(digitalExperience.otelOverviewPageLoads).toContainText('2');
+      await expect(digitalExperience.overviewFiltersFlyout).toBeVisible();
       await expect(digitalExperience.overviewPill('appVersion')).toContainText(
         'App version: 1.2.0'
       );
@@ -459,6 +462,8 @@ test.describe(
 
       await test.step('keeps the page loads whose URL contains the text, whatever its case', async () => {
         await digitalExperience.overviewAllFilters.click();
+        await digitalExperience.overviewFiltersOverlay.click();
+        await digitalExperience.expandOverviewFilter('pageContains');
         await digitalExperience.addOverviewFlyoutText('PRODUCTS');
         await digitalExperience.overviewFiltersApply.click();
 
@@ -654,7 +659,7 @@ test.describe(
       });
     });
 
-    test('keeps the query, the filters and the date picker on one row, with fewer filter buttons when narrow', async ({
+    test('keeps the query and date picker together when quick filters move to another row', async ({
       page,
       pageObjects: { digitalExperience },
     }) => {
@@ -671,27 +676,28 @@ test.describe(
       const rowOf = async (locator: Locator): Promise<number> =>
         Math.round((await locator.boundingBox())?.y ?? -1);
 
-      await test.step('shows every filter button when there is room', async () => {
+      await test.step('keeps exact pages in All filters even when there is room', async () => {
         await expect(digitalExperience.overviewFilter('browser')).toBeVisible();
-        await expect(digitalExperience.overviewFilter('pageUrl')).toBeVisible();
+        await expect(digitalExperience.overviewFilter('pageUrl')).toBeHidden();
         expect(await rowOf(digitalExperience.overviewDatePicker)).toBeLessThan(
           (await rowOf(digitalExperience.overviewKuery)) + 20
         );
       });
 
-      await test.step('gives way to All filters when narrow, and the date picker stays on the row', async () => {
+      await test.step('moves the quick filters below the query when narrow', async () => {
         const wideContent = await digitalExperience.otelOverviewKpis.boundingBox();
         await page.setViewportSize({
           width: Math.round(WIDE_VIEWPORT.width - (wideContent?.width ?? 0) + NARROW_CONTENT_WIDTH),
           height: NARROW_HEIGHT,
         });
 
-        await expect(digitalExperience.overviewFilter('browser')).toBeHidden();
+        await expect(digitalExperience.overviewFilter('browser')).toBeVisible();
         await expect
           .poll(async () => {
             const picker = await rowOf(digitalExperience.overviewDatePicker);
             const query = await rowOf(digitalExperience.overviewKuery);
-            return Math.abs(picker - query) < 20;
+            const browser = await rowOf(digitalExperience.overviewFilter('browser'));
+            return Math.abs(picker - query) < 20 && browser > query + 20;
           })
           .toBe(true);
 
@@ -708,16 +714,25 @@ test.describe(
         await expect(digitalExperience.overviewAllFilters).toBeVisible();
 
         await digitalExperience.overviewAllFilters.click();
+        await digitalExperience.overviewFiltersOverlay.click();
         await expect(
           digitalExperience.overviewFlyoutOption('pageUrl', 'https://otel-shop.example.com/')
         ).toBeChecked();
         await digitalExperience.overviewFiltersCancel.click();
       });
 
-      await test.step('brings the filter buttons back when the window grows', async () => {
+      await test.step('brings the filter buttons back onto the same row when the window grows', async () => {
         await page.setViewportSize(WIDE_VIEWPORT);
 
         await expect(digitalExperience.overviewFilter('browser')).toBeVisible();
+        await expect
+          .poll(async () =>
+            Math.abs(
+              (await rowOf(digitalExperience.overviewFilter('browser'))) -
+                (await rowOf(digitalExperience.overviewKuery))
+            )
+          )
+          .toBeLessThan(20);
       });
     });
 

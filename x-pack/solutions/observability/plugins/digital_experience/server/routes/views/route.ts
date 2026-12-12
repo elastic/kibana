@@ -12,11 +12,14 @@ import {
   SAVED_VIEW_DESCRIPTION_MAX_LENGTH,
   SAVED_VIEW_NAME_MAX_LENGTH,
   SAVED_VIEW_RANGE_MAX_LENGTH,
+  hasValidViewScope,
   type DeletedSavedViewResponse,
   type SavedView,
   type SavedViewAttributes,
   type SavedViewsResponse,
 } from '../../../common/saved_views';
+import { decodeSessionView, SESSION_VIEW_MAX_LENGTH } from '../../../common/session_view';
+import { TAB_FACETS_MAX_LENGTH } from '../../../common/tab_facets';
 import { kueryToQuery } from '../../lib/helpers/kuery';
 import {
   createSavedView,
@@ -44,20 +47,27 @@ const WRITE_SECURITY = {
 
 const idParams = () => z.object({ id: savedObjectId() });
 
-/**
- * A view as it is saved: a name, and what the Overview's routes take of the filters and the query,
- * bounded the same, and the percentile and time range. The time range comes whole or not at all.
- */
 const viewBody = () =>
   z
     .object({
       name: z.string().trim().min(1).max(SAVED_VIEW_NAME_MAX_LENGTH),
       description: z.string().max(SAVED_VIEW_DESCRIPTION_MAX_LENGTH).optional(),
+      tab: z.enum(['errors', 'network']).optional(),
+      errorFacets: z.string().max(TAB_FACETS_MAX_LENGTH).optional(),
+      networkFacets: z.string().max(TAB_FACETS_MAX_LENGTH).optional(),
+      sessions: z
+        .string()
+        .max(SESSION_VIEW_MAX_LENGTH)
+        .refine((value) => Boolean(decodeSessionView(value)), {
+          message: 'Invalid Sessions view',
+        })
+        .optional(),
       ...overviewFiltersShape(),
       percentile: z.enum(OVERVIEW_PERCENTILE_PARAMS).optional(),
       rangeFrom: z.string().min(1).max(SAVED_VIEW_RANGE_MAX_LENGTH).optional(),
       rangeTo: z.string().min(1).max(SAVED_VIEW_RANGE_MAX_LENGTH).optional(),
     })
+    .refine(hasValidViewScope, { message: 'Invalid filters for this view’s tab' })
     .refine(({ rangeFrom, rangeTo }) => (rangeFrom === undefined) === (rangeTo === undefined), {
       message: '`rangeFrom` and `rangeTo` come together',
       path: ['rangeTo'],

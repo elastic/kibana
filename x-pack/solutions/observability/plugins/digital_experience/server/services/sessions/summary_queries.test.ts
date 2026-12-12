@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Parser } from '@elastic/esql';
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../common/session_attribute_fields';
 import {
   SESSIONS_FRUSTRATION_URL_CANDIDATES,
@@ -130,6 +131,11 @@ describe('changedSessionIdsQuery', () => {
 });
 
 describe('sessionSummaryQuery', () => {
+  it('produces valid ES|QL with the visit and document load aggregations', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+    expect(Parser.parse(query).errors).toEqual([]);
+  });
+
   it('rebuilds the listed sessions from their earlier events, with the ids as literals', () => {
     const { query, params } = sessionSummaryQuery(REBUILD, ['a', 'b"c']);
 
@@ -169,13 +175,14 @@ describe('sessionSummaryQuery', () => {
     const { query } = sessionSummaryQuery(REBUILD, ['a']);
 
     expect(query).toContain(
-      '(WHERE event_name IN ("browser.navigation") AND attributes.url.full IS NOT NULL'
+      '(WHERE event_name IN ("browser.navigation") OR name == "documentLoad"'
+    );
+    expect(query).toContain('visit_url = COALESCE(TO_STRING(attributes.url.full), "")');
+    expect(query).toContain(
+      `visit_urls = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc", visit_url) WHERE is_page_view`
     );
     expect(query).toContain(
-      `visit_urls = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc", attributes.url.full)`
-    );
-    expect(query).toContain(
-      `visit_starts = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc")`
+      `visit_starts = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc") WHERE is_page_view`
     );
     expect(query).toContain('visit_urls = LAST(visit_urls, visit_count)');
     expect(query).toContain('visit_starts = LAST(visit_starts, visit_count)');
@@ -187,7 +194,22 @@ describe('sessionSummaryQuery', () => {
 
     expect(query).toContain('is_page_view = event IN ("browser.navigation"),');
     expect(query).toContain('page_view_count = COUNT(*) WHERE is_page_view');
-    expect(query).not.toContain('documentLoad');
+    expect(query).toContain('visit_count = COUNT(*) WHERE is_page_view');
+    expect(query.slice(0, query.indexOf('STATS first_view'))).not.toContain('documentLoad');
+  });
+
+  it('keeps document starts and their URLs apart from full-page navigation times', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+    const top = `TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc"`;
+
+    expect(query).toContain(
+      `load_navigations = ${top}) WHERE is_page_view AND TO_STRING(attributes.browser.navigation.same_document) == "false"`
+    );
+    expect(query).toContain(`document_urls = ${top}, visit_url) WHERE span == "documentLoad"`);
+    expect(query).toContain(`document_starts = ${top}) WHERE span == "documentLoad"`);
+    for (const field of ['load_navigations', 'document_urls', 'document_starts']) {
+      expect(query).toContain(`${field} = LAST(${field}, visit_count)`);
+    }
   });
 
   it('counts the replay start records apart, and leaves them out of the counts and times of the session', () => {

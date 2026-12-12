@@ -11,10 +11,13 @@ import type {
   SearchResponse,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
+import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { CORE_WEB_VITALS } from '../../../common/core_web_vitals';
+import { partitionFilterValues, type FilterValue } from '../../../common/filter_values';
 import { clusterOfIndex, type DigitalExperienceIndices } from '../../../common/indices';
 import {
   ANONYMOUS_SEARCH_TERM,
+  SESSIONS_LIST_MAX_FACET_LENGTHS,
   emptyWebVitals,
   type SessionListFacets,
   type SessionListKpiCounts,
@@ -23,8 +26,15 @@ import {
   type SessionSummary,
   type SessionsHistogramResponse,
 } from '../../../common/sessions';
-import { bucketCounts, type CountedTermsAggregation } from '../../lib/helpers/aggregations';
-import { environmentFilter } from '../../lib/helpers/environment';
+import { MAX_ENVIRONMENTS } from '../../lib/constants';
+import {
+  bucketKeys,
+  facetAggregations,
+  facetBuckets,
+  type FacetAggregation,
+  type TermsAggregation,
+} from '../../lib/helpers/aggregations';
+import { environmentFilter, sortEnvironments } from '../../lib/helpers/environment';
 import { numberOr, stringOrNull, totalHitsOf } from '../../lib/helpers/values';
 import { sessionOverlapFilters } from '../../lib/helpers/session_overlap';
 import type { SessionDocument } from '../../services/sessions/sessions_index';
@@ -42,6 +52,14 @@ export const SESSION_FACET_FIELDS = {
 } as const satisfies Record<keyof SessionListFacets, string>;
 
 type FacetName = keyof typeof SESSION_FACET_FIELDS;
+
+const selectableBuckets = (
+  aggregation: FacetAggregation | undefined,
+  name: keyof typeof SESSIONS_LIST_MAX_FACET_LENGTHS
+) =>
+  facetBuckets(aggregation).filter(
+    ({ key }) => key.length > 0 && key.length <= SESSIONS_LIST_MAX_FACET_LENGTHS[name]
+  );
 
 /** Narrow the list and every count; unlike facets, they have no values to pick from. */
 export interface SessionListFilters {
@@ -69,7 +87,7 @@ export interface ListSessionsParams {
   /** All environments when left out. */
   environment?: string;
   query?: string;
-  facets?: Partial<Record<FacetName, string>>;
+  facets?: Partial<Record<FacetName, string | FilterValue[]>>;
   filters?: SessionListFilters;
   sortField: SessionSortField;
   sortDirection: 'asc' | 'desc';
@@ -130,9 +148,17 @@ const facetFilters = (
   facets: ListSessionsParams['facets'] = {},
   exclude?: FacetName
 ): QueryDslQueryContainer[] =>
-  (Object.keys(SESSION_FACET_FIELDS) as FacetName[])
-    .filter((name) => name !== exclude && facets[name])
-    .map((name) => ({ term: { [SESSION_FACET_FIELDS[name]]: facets[name] } }));
+  (Object.keys(SESSION_FACET_FIELDS) as FacetName[]).flatMap<QueryDslQueryContainer>((name) => {
+    const selection = facets[name];
+    if (name === exclude || !selection) return [];
+    const field = SESSION_FACET_FIELDS[name];
+    if (typeof selection === 'string') return [{ term: { [field]: selection } }];
+    const { include, exclude: excluded } = partitionFilterValues(selection);
+    return [
+      ...(include.length ? [{ terms: { [field]: include } }] : []),
+      ...(excluded.length ? [{ bool: { must_not: [{ terms: { [field]: excluded } }] } }] : []),
+    ];
+  });
 
 const atLeastOne = (field: string): QueryDslQueryContainer => ({ range: { [field]: { gte: 1 } } });
 const WITH_JS_ERRORS = atLeastOne('js_error_count');
@@ -219,13 +245,18 @@ export const buildListSessionsRequest = (params: ListSessionsParams): SearchRequ
   // Elasticsearch rejects `from + size` past the result window, so a later page is empty instead.
   const from = Math.min(params.page * params.perPage, MAX_RESULT_WINDOW);
   const size = Math.max(0, Math.min(params.perPage, MAX_RESULT_WINDOW - from));
+  // The environment picker must still offer the other environments of this application.
+  const inEnvironment = (filter: QueryDslQueryContainer): QueryDslQueryContainer =>
+    params.environment
+      ? { bool: { filter: [environmentFilter([ENVIRONMENT_FIELD], params.environment), filter] } }
+      : filter;
   const facetAggs = Object.fromEntries(
     (Object.keys(SESSION_FACET_FIELDS) as FacetName[]).map((name) => [
       name,
       {
         // Each facet ignores its own selection so its other values stay selectable.
-        filter: listedFilter(params, name),
-        aggs: { values: { terms: { field: SESSION_FACET_FIELDS[name], size: FACET_SIZE } } },
+        filter: inEnvironment(listedFilter(params, name)),
+        aggs: facetAggregations(SESSION_FACET_FIELDS[name], FACET_SIZE, params.facets?.[name]),
       },
     ])
   );
@@ -238,24 +269,42 @@ export const buildListSessionsRequest = (params: ListSessionsParams): SearchRequ
     from,
     size,
     sort: sortOf(params),
-    query: { bool: { filter: [...sessionScopeFilters(params), ...searchFilter(params.query)] } },
-    post_filter: listedFilter(params),
+    query: {
+      bool: {
+        filter: [
+          ...sessionScopeFilters({ ...params, environment: undefined }),
+          ...searchFilter(params.query),
+        ],
+      },
+    },
+    post_filter: inEnvironment(listedFilter(params)),
     aggs: {
       ...facetAggs,
-      kpis: { filter: unselectedFilter(params), aggs: KPI_AGGS },
+      environments: {
+        terms: {
+          field: ENVIRONMENT_FIELD,
+          size: MAX_ENVIRONMENTS,
+          missing: ENVIRONMENT_NOT_DEFINED_VALUE,
+        },
+      },
+      kpis: { filter: inEnvironment(unselectedFilter(params)), aggs: KPI_AGGS },
     },
   };
 };
 
-/** The period before `start` to `end`, as long: what the KPI tiles compare to. */
+/** Keep the previous period aligned, excluding the same unsummarized tail from both periods. */
 export const previousPeriodOf = ({
   start,
   end,
-}: Pick<ListSessionsParams, 'start' | 'end'>): Pick<ListSessionsParams, 'start' | 'end'> => {
+  comparisonLagMs = 0,
+}: Pick<ListSessionsParams, 'start' | 'end'> & { comparisonLagMs?: number }): Pick<
+  ListSessionsParams,
+  'start' | 'end'
+> => {
   const startMs = Date.parse(start);
   return {
     start: new Date(startMs - (Date.parse(end) - startMs)).toISOString(),
-    end: new Date(startMs).toISOString(),
+    end: new Date(startMs - comparisonLagMs).toISOString(),
   };
 };
 
@@ -334,10 +383,6 @@ export const toSessionSummary = (doc: StoredSessionDocument, index?: string): Se
   };
 };
 
-interface FacetAggregation {
-  values: CountedTermsAggregation;
-}
-
 interface DocCount {
   doc_count: number;
 }
@@ -348,7 +393,10 @@ export interface KpiAggs {
   with_frustration: DocCount;
 }
 
-export type ListSessionsAggs = Record<FacetName, FacetAggregation> & { kpis: DocCount & KpiAggs };
+export type ListSessionsAggs = Record<FacetName, FacetAggregation> & {
+  kpis: DocCount & KpiAggs;
+  environments?: TermsAggregation;
+};
 
 const kpiCountsOf = (
   kpis: (KpiAggs & Partial<DocCount>) | undefined,
@@ -373,13 +421,14 @@ export const parseListSessionsResponse = (
       doc?.session?.id && doc.service?.name ? [toSessionSummary(doc, index)] : []
     ),
     total: totalHitsOf(response.hits.total),
+    environments: sortEnvironments(bucketKeys(aggs?.environments)),
     page,
     perPage,
     facets: {
-      browsers: bucketCounts(aggs?.browsers.values),
-      os: bucketCounts(aggs?.os.values),
-      countries: bucketCounts(aggs?.countries.values),
-      entryPages: bucketCounts(aggs?.entryPages.values),
+      browsers: selectableBuckets(aggs?.browsers, 'browser'),
+      os: selectableBuckets(aggs?.os, 'os'),
+      countries: selectableBuckets(aggs?.countries, 'country'),
+      entryPages: selectableBuckets(aggs?.entryPages, 'entryPage'),
     },
     kpis: {
       ...kpiCountsOf(aggs?.kpis),
@@ -392,7 +441,7 @@ export const parseListSessionsResponse = (
 
 export const listSessions = async (
   client: ElasticsearchClient,
-  params: ListSessionsParams & { summariesFrom: number | null }
+  params: ListSessionsParams & { summariesFrom: number | null; comparisonLagMs?: number }
 ): Promise<SessionListResponse> => {
   const period = previousPeriodOf(params);
   const compare = params.summariesFrom !== null && Date.parse(period.start) >= params.summariesFrom;

@@ -81,6 +81,8 @@ export class DigitalExperiencePage {
   public readonly overviewClearFilters: Locator;
   public readonly overviewAllFilters: Locator;
   public readonly overviewFiltersFlyout: Locator;
+  public readonly overviewFiltersOverlay: Locator;
+  public readonly overviewFiltersAutoApply: Locator;
   public readonly overviewFiltersApply: Locator;
   public readonly overviewFiltersCancel: Locator;
   public readonly overviewFiltersReset: Locator;
@@ -208,6 +210,8 @@ export class DigitalExperiencePage {
     this.overviewClearFilters = page.getByTestId('digitalExperienceOverviewClearFilters');
     this.overviewAllFilters = page.getByTestId('digitalExperienceOverviewAllFilters');
     this.overviewFiltersFlyout = page.getByTestId('digitalExperienceOverviewFiltersFlyout');
+    this.overviewFiltersOverlay = page.getByTestId('digitalExperienceOverviewFiltersFlyoutOverlay');
+    this.overviewFiltersAutoApply = page.getByTestId('digitalExperienceOverviewFiltersAutoApply');
     this.overviewFiltersApply = page.getByTestId('digitalExperienceOverviewFiltersApply');
     this.overviewFiltersCancel = page.getByTestId('digitalExperienceOverviewFiltersCancel');
     this.overviewFiltersReset = page.getByTestId('digitalExperienceOverviewFiltersReset');
@@ -493,6 +497,13 @@ export class DigitalExperiencePage {
     await this.page.keyboard.press('Escape');
   }
 
+  async expandOverviewFilter(name: OverviewFilterName): Promise<void> {
+    await this.overviewFiltersFlyout
+      .getByTestId(`digitalExperienceOverviewFiltersFlyout-${name}`)
+      .getByRole('button', { expanded: false })
+      .click();
+  }
+
   /** The checkbox of a value in the "All filters" flyout. */
   overviewFlyoutOption(name: OverviewFilterName, value: string): Locator {
     return this.overviewFiltersFlyout.getByTestId(
@@ -600,6 +611,7 @@ export class DigitalExperiencePage {
     const testSubj = `digitalExperienceSessionsFacet-${facet}`;
     await this.page.getByTestId(testSubj).click();
     await this.page.getByTestId(`${testSubj}Option-${value}`).click();
+    await this.page.keyboard.press('Escape');
   }
 
   async gotoSessionsPage(pageNumber: number): Promise<void> {

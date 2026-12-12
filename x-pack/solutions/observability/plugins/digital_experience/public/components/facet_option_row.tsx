@@ -8,6 +8,7 @@
 import React from 'react';
 import { css } from '@emotion/react';
 import {
+  EuiBadge,
   EuiButtonIcon,
   EuiCheckbox,
   EuiFlexGroup,
@@ -30,6 +31,7 @@ export function FacetOptionRow({
   count,
   isIncluded,
   isExcluded,
+  isUnavailable = false,
   isDisabled = false,
   onInclude,
   onExclude,
@@ -39,10 +41,11 @@ export function FacetOptionRow({
   /** Unique on the page; ties the label to the checkbox. */
   id: string;
   label: string;
-  /** Formatted for display, `undefined` for a selected value that has no count in the range. */
+  /** Formatted for display, `undefined` when the count is unknown. */
   count?: string;
   isIncluded: boolean;
   isExcluded: boolean;
+  isUnavailable?: boolean;
   /** Neither includes nor excludes it, e.g. for a value past the filter's cap. */
   isDisabled?: boolean;
   onInclude: () => void;
@@ -96,6 +99,19 @@ export function FacetOptionRow({
                   <span className="eui-textTruncate">{label}</span>
                 </EuiText>
               </EuiFlexItem>
+              {isUnavailable && (
+                <EuiFlexItem grow={false}>
+                  <EuiBadge
+                    color="warning"
+                    iconType="warning"
+                    data-test-subj={`${dataTestSubj}-unavailable`}
+                  >
+                    {i18n.translate('xpack.digitalExperience.facetOption.unavailableLabel', {
+                      defaultMessage: 'Unavailable',
+                    })}
+                  </EuiBadge>
+                </EuiFlexItem>
+              )}
               {count !== undefined && (
                 <EuiFlexItem grow={false}>
                   <EuiText

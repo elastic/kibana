@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { encode } from '@kbn/rison';
 import { SAVED_VIEW_TYPE } from '../../common/saved_views';
 import { savedViewSavedObjectType } from './saved_view';
 
@@ -23,9 +24,9 @@ const modelVersions = savedViewSavedObjectType.modelVersions as unknown as Recor
   ModelVersion
 >;
 
-const createSchema = (): Schema => modelVersions[1].schemas.create;
+const createSchema = (): Schema => modelVersions[2].schemas.create;
 
-const forwardSchema = (): Schema => modelVersions[1].schemas.forwardCompatibility;
+const forwardSchema = (): Schema => modelVersions[2].schemas.forwardCompatibility;
 
 describe('the saved view saved object type', () => {
   it('is registered under its name, in the space it is saved in, and able to be shared later', () => {
@@ -55,9 +56,34 @@ describe('the saved view saved object type', () => {
     ).toBe('Safari on iOS');
   });
 
-  it('starts at model version 1, with nothing to change', () => {
-    expect(Object.keys(modelVersions)).toEqual(['1']);
+  it('adds optional Sessions filters without migrating Overview views', () => {
+    expect(Object.keys(modelVersions)).toEqual(['1', '2']);
     expect(modelVersions[1].changes).toEqual([]);
+    expect(modelVersions[2].changes).toEqual([]);
+    const view = { name: 'a', sessions: encode({ version: 1, country: 'DE' }) };
+    expect(modelVersions[1].schemas.forwardCompatibility.validate(view)).toEqual({ name: 'a' });
+    for (const schema of [createSchema(), forwardSchema()]) {
+      expect(schema.validate(view)).toEqual(view);
+      expect(() => schema.validate({ ...view, sessions: 'broken' })).toThrow();
+      expect(() => schema.validate({ ...view, percentile: '95' })).toThrow();
+    }
+  });
+
+  it('validates Errors and Network fields on both writes and reads in v2', () => {
+    const errorFacets = encode({ errorType: [{ value: 'TypeError', exclude: true }] });
+    const networkFacets = encode({ method: [{ value: 'POST', exclude: false }] });
+    const errors = { name: 'a', tab: 'errors', errorFacets, kuery: 'a: b' };
+    const network = { name: 'b', tab: 'network', networkFacets };
+    for (const schema of [createSchema(), forwardSchema()]) {
+      expect(schema.validate(errors)).toEqual(errors);
+      expect(schema.validate(network)).toEqual(network);
+      expect(() => schema.validate({ ...errors, errorFacets: networkFacets })).toThrow();
+      expect(() => schema.validate({ ...network, networkFacets: 'invalid' })).toThrow();
+      expect(() => schema.validate({ ...errors, filters: 'broken' })).toThrow();
+      expect(() => schema.validate({ ...network, kuery: 'a: b' })).toThrow();
+      expect(() => schema.validate({ ...network, errorFacets })).toThrow();
+      expect(() => schema.validate({ ...network, tab: 'other' })).toThrow();
+    }
   });
 
   it('accepts what a view keeps, up to what the routes take', () => {
