@@ -153,6 +153,7 @@ export interface AlertEpisodeDetailsFlyoutProps {
   actions?: EpisodeAction[];
   getRuleDetailsHref: (ruleId: string) => string;
   getEpisodeDetailsHref: (episodeId: string) => string;
+  historyKey?: symbol;
 }
 
 /**
@@ -614,11 +615,12 @@ export const AlertEpisodeDetailsFlyoutContent = ({
  * Universal alert details in a standalone flyout.
  */
 export const AlertEpisodeDetailsFlyout = (props: AlertEpisodeDetailsFlyoutProps) => {
-  const { onClose } = props;
+  const { onClose, historyKey } = props;
   return (
     <AlertDetailsFrame
       alertId={props.episodeId}
       onClose={onClose}
+      historyKey={historyKey}
       data-test-subj={ALERT_EPISODE_DETAILS_FLYOUT_TEST_SUBJ}
     >
       <AlertEpisodeDetailsFlyoutContent {...props} />
