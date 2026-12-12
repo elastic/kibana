@@ -4075,6 +4075,10 @@ x-pack/solutions/observability/plugins/synthetics/server/saved_objects/synthetic
 /.agents/skills/kibana-privilege-deprecation/** @elastic/kibana-security
 /.agents/skills/encrypted-saved-objects/** @elastic/kibana-security
 
+# Saved Object model version review
+/.agents/skills/saved-objects-model-versions-review/** @elastic/kibana-core @elastic/kibana-security
+/.libra/specialists/saved-objects-model-versions.md @elastic/kibana-core @elastic/kibana-security
+
 # Agent Builder tool review
 /.agents/skills/agent-builder-tool-review/** @elastic/workchat-eng
 /.github/skills/agent-builder-tool-review/** @elastic/workchat-eng
