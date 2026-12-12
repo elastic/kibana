@@ -17,6 +17,8 @@ import type {
 import { initFieldsMetadataServer } from './fields_metadata_server';
 import { FieldsMetadataService } from './services/fields_metadata';
 import type { FieldsMetadataBackendLibs } from './lib/shared_types';
+import type { FieldsMetadataConfig } from './config';
+import { SemanticCatalog } from './services/fields_metadata/semantic_catalog';
 
 export class FieldsMetadataPlugin implements Plugin<
   FieldsMetadataServerSetup,
@@ -27,11 +29,15 @@ export class FieldsMetadataPlugin implements Plugin<
   private readonly logger: Logger;
   private libs!: FieldsMetadataBackendLibs;
   private fieldsMetadataService: FieldsMetadataService;
+  private readonly semanticCatalog: SemanticCatalog;
 
   constructor(context: PluginInitializerContext) {
     this.logger = context.logger.get();
 
     this.fieldsMetadataService = new FieldsMetadataService(this.logger);
+    this.semanticCatalog = new SemanticCatalog(
+      context.config.get<FieldsMetadataConfig>().semanticRegistries
+    );
   }
 
   public setup(core: FieldsMetadataPluginCoreSetup, plugins: FieldsMetadataServerPluginSetupDeps) {
@@ -57,6 +63,9 @@ export class FieldsMetadataPlugin implements Plugin<
   public start(core: CoreStart, _plugins: FieldsMetadataServerPluginStartDeps) {
     const fieldsMetadata = this.fieldsMetadataService.start(core);
 
-    return { getClient: fieldsMetadata.getClient };
+    return {
+      getClient: fieldsMetadata.getClient,
+      findSemanticDefinitions: (fieldNames: string[]) => this.semanticCatalog.find(fieldNames),
+    };
   }
 }

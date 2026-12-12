@@ -13,6 +13,10 @@ import type { Streams } from '@kbn/streams-schema';
 import type { SchemaField } from '../types';
 import { SchemaEditorFlyout } from '.';
 
+const mockGetClient = jest.fn().mockResolvedValue({
+  findSemanticDefinitions: jest.fn().mockResolvedValue({ definitions: [] }),
+});
+
 jest.mock('../../../../../hooks/use_streams_app_router', () => ({
   useStreamsAppRouter: () => ({
     link: () => '#',
@@ -24,6 +28,7 @@ jest.mock('../../../../../hooks/use_kibana', () => ({
     dependencies: {
       start: {
         fieldsMetadata: {
+          getClient: mockGetClient,
           useFieldsMetadata: () => ({
             fieldsMetadata: {},
             loading: false,

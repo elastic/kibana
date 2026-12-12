@@ -1,0 +1,6 @@
+{
+  "file_format": "resolved/2.0",
+  "schema_url": "https://example.com/invalid",
+  "attribute_catalog": [{ "key": "checkout.id", "type": "string" }],
+  "registry": { "entities": [{ "type": "checkout", "identity": [1] }] }
+}

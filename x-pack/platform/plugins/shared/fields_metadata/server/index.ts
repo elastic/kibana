@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import type { PluginInitializerContext } from '@kbn/core/server';
+import type { PluginConfigDescriptor, PluginInitializerContext } from '@kbn/core/server';
+import { configSchema, type FieldsMetadataConfig } from './config';
+
+export const config: PluginConfigDescriptor<FieldsMetadataConfig> = { schema: configSchema };
 
 export type { FieldsMetadataServerSetup, FieldsMetadataServerStart } from './types';
 export type {
