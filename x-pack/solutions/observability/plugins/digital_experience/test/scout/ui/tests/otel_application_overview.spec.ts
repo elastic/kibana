@@ -178,12 +178,11 @@ test.describe(
       await test.step('lists each browser with its page loads', async () => {
         await digitalExperience.overviewFilter('browser').click();
 
-        const list = digitalExperience.overviewFilterList('browser');
-        await expect(list).toContainText(
-          new RegExp(`Chrome\\s*${testData.OTEL_SHOP_CHROME_PAGE_LOADS}`)
+        await expect(digitalExperience.overviewFilterOption('browser', 'Chrome')).toContainText(
+          testData.OTEL_SHOP_CHROME_PAGE_LOADS
         );
-        await expect(list).toContainText(
-          new RegExp(`Safari\\s*${testData.OTEL_SHOP_SAFARI_PAGE_LOADS}`)
+        await expect(digitalExperience.overviewFilterOption('browser', 'Safari')).toContainText(
+          testData.OTEL_SHOP_SAFARI_PAGE_LOADS
         );
         await page.keyboard.press('Escape');
       });
@@ -212,7 +211,7 @@ test.describe(
       await test.step('lists the values of the other filters among that browser only', async () => {
         await digitalExperience.overviewFilter('os').click();
 
-        await expect(digitalExperience.overviewFilterList('os')).toContainText(/iOS\s*1/);
+        await expect(digitalExperience.overviewFilterOption('os', 'iOS')).toContainText('1');
         await expect(digitalExperience.overviewFilterOption('os', 'macOS')).toBeHidden();
         await page.keyboard.press('Escape');
       });
@@ -220,8 +219,8 @@ test.describe(
       await test.step('lists the other browsers still, as a filter ignores its own selection', async () => {
         await digitalExperience.overviewFilter('browser').click();
 
-        await expect(digitalExperience.overviewFilterList('browser')).toContainText(
-          new RegExp(`Chrome\\s*${testData.OTEL_SHOP_CHROME_PAGE_LOADS}`)
+        await expect(digitalExperience.overviewFilterOption('browser', 'Chrome')).toContainText(
+          testData.OTEL_SHOP_CHROME_PAGE_LOADS
         );
         await page.keyboard.press('Escape');
       });

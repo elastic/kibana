@@ -46,8 +46,9 @@ export function ApplicationTabToolbar({
     <>
       {/* As wide as the buttons' labels: the buttons never stretch to fill the row. */}
       <EuiFlexItem grow={false}>
-        {/* Compressed, as tall as the date picker. */}
-        <EuiFilterGroup compressed>
+        {/* Compressed, as tall as the date picker. Its buttons wrap when the row is too narrow for
+            them all, as EUI wraps them on small screens only. */}
+        <EuiFilterGroup compressed css={{ flexWrap: 'wrap' }}>
           <EnvironmentFilter
             environments={environments ?? []}
             selected={environment}

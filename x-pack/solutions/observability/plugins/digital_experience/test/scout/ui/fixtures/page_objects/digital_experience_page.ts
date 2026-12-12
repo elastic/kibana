@@ -488,11 +488,6 @@ export class DigitalExperiencePage {
     return this.page.getByTestId(`digitalExperienceOverviewFilter-${name}`);
   }
 
-  /** The list of an Overview filter's popover, with the values and their page loads. */
-  overviewFilterList(name: OverviewFilterName): Locator {
-    return this.page.getByTestId(`digitalExperienceOverviewFilter-${name}List`);
-  }
-
   /**
    * The option of a value in an Overview filter's popover; open the popover first. A click includes
    * the value, a second excludes it, and a third takes it off.

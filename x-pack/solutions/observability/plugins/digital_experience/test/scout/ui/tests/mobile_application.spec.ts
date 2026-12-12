@@ -329,9 +329,9 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       const releaseRow = digitalExperience.mobileReleaseTable
         .getByRole('row')
         .filter({ hasText: SUMMARIES_FILTERS_RELEASE });
-      await expect(releaseRow.getByTestId('digitalExperienceMobileReleaseSessions')).toHaveText(
-        '1 (100%)'
-      );
+      await expect(
+        releaseRow.getByTestId('digitalExperienceMobileReleaseSessions')
+      ).toHaveAccessibleName('1 (100%)');
       await expect
         .poll(() => digitalExperience.mobileFiltersInUrl())
         .toStrictEqual({
@@ -391,7 +391,7 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
 
       await expect(page).toHaveURL(/[?&]kuery=/);
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('1');
-      await expect(releaseSessions).toHaveText('1 (100%)');
+      await expect(releaseSessions).toHaveAccessibleName('1 (100%)');
     });
 
     await test.step('keeps a query of its own on the Crashes tab, apart from the Overview one', async () => {

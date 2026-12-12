@@ -146,7 +146,7 @@ export function CreateAlertFlyout({
 }) {
   const apiClient = useApiClient();
   const { http, notifications, alertingVTwo } = useKibanaServices();
-  const { kuery } = useOverviewKuery();
+  const { kuery: overviewKuery } = useOverviewKuery();
   const [isHandedOff, setIsHandedOff] = useState<boolean>(false);
   const flyoutTitleId = useGeneratedHtmlId({ prefix: 'digitalExperienceCreateAlertTitle' });
   const queryAccordionId = useGeneratedHtmlId({ prefix: 'digitalExperienceAlertQuery' });
@@ -154,6 +154,7 @@ export function CreateAlertFlyout({
   const isMobile =
     prefill.isMobile ??
     (prefill.templateId !== undefined && isMobileAlertTemplate(prefill.templateId));
+  const kuery = isMobile ? prefill.kuery : overviewKuery;
   const templateChoices = isMobile ? MOBILE_ALERT_TEMPLATES : WEB_ALERT_TEMPLATES;
   const initialTemplate: AlertTemplateId =
     prefill.templateId && templateChoices.includes(prefill.templateId)

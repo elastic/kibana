@@ -394,6 +394,23 @@ describe('CreateAlertFlyout', () => {
     expect(screen.getByTestId('digitalExperienceAlertKueryIgnored')).toBeInTheDocument();
   });
 
+  it.each([
+    ['warns about', 'release : "1.0.0"', true],
+    ['says nothing of the URL query without', undefined, false],
+  ])("%s a mobile view's own KQL query", async (_, kuery, warns) => {
+    jest
+      .mocked(useOverviewKuery)
+      .mockReturnValue({ kuery: 'os.name : "Android"', setKuery: jest.fn() });
+    await renderFlyout({
+      serviceName: 'shop-mobile',
+      isMobile: true,
+      templateId: 'mobile_crash_free_sessions',
+      kuery,
+    });
+
+    expect(screen.queryByTestId('digitalExperienceAlertKueryIgnored') !== null).toBe(warns);
+  });
+
   it('warns when the view has filters alert rules cannot apply', async () => {
     await renderFlyout({
       serviceName: 'otel-shop',

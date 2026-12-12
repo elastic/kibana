@@ -129,7 +129,7 @@ on serverless and stateful.
   `mobileCrashGroupsScopeQuery`) apply them as they do the filters: not to an application's
   environments, platforms or crash history. Neither Open in Discover, which reads the events
   rather than the summaries, nor Create alert applies the query: Discover's tooltip says so, and
-  the alert flyout counts it among the filters the rule leaves out (`toMobileAlertScope`).
+  the alert flyout warns about the tab's own query, which `toMobileAlertScope` passes to it.
 - **Mobile filters:** a `MultiFacetFilter` lists its values in an `EuiSelectable` with
   exclusions, as the web Overview's: the picks apply when the list closes. The buttons are as wide
   as their labels, count the values they select and list them in their tooltip;

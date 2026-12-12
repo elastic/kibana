@@ -81,13 +81,14 @@ export const omitMobileFilters = (
   );
 
 /**
- * The OS name and release an alert rule takes from the filters, each a single included value, and
- * whether the filters or the KQL query also narrow the view in a way the rule can't apply.
+ * The OS name and release an alert rule takes from the filters, each a single included value,
+ * whether the filters also narrow the view in a way the rule can't apply, and the view's KQL query,
+ * which the rule can't apply either.
  */
 export const toMobileAlertScope = (
   filters: MobileFilters,
   kuery?: string
-): { osName?: string; release?: string; hasUnsupportedFilters: boolean } => {
+): { osName?: string; release?: string; hasUnsupportedFilters: boolean; kuery?: string } => {
   const osName = singleIncludedValue(filters.os);
   const release = singleIncludedValue(filters.release);
   const applied = new Set<MobileFilterName>([
@@ -97,9 +98,10 @@ export const toMobileAlertScope = (
   return {
     osName,
     release,
-    hasUnsupportedFilters:
-      kuery !== undefined ||
-      MOBILE_FILTER_NAMES.some((name) => (filters[name]?.length ?? 0) > 0 && !applied.has(name)),
+    hasUnsupportedFilters: MOBILE_FILTER_NAMES.some(
+      (name) => (filters[name]?.length ?? 0) > 0 && !applied.has(name)
+    ),
+    kuery,
   };
 };
 
