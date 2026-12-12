@@ -46,6 +46,8 @@ export interface UpdateExecutionStatusOptions {
 export interface ExecutionPeek {
   status: ExecutionStatus;
   error?: SerializedExecutionError;
+  /** Where the abort came from; only set once an abort was requested. */
+  abortReason?: ExecutionAbortReason;
   eventCount: number;
   lastHeartbeat?: string;
   conversationId?: string;
@@ -292,6 +294,7 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
         _source_includes: [
           'status',
           'error',
+          'abort_reason',
           'event_count',
           'last_heartbeat',
           'agent_params.conversationId',
@@ -318,6 +321,7 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
         status: source.status,
         eventCount: source.event_count ?? 0,
         ...(source.error ? { error: source.error } : {}),
+        ...(source.abort_reason ? { abortReason: source.abort_reason } : {}),
         ...(source.last_heartbeat ? { lastHeartbeat: source.last_heartbeat } : {}),
         ...(conversationId ? { conversationId } : {}),
         ...(agentId ? { agentId } : {}),

@@ -12,9 +12,9 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { CORE_WEB_VITALS, type CoreWebVital } from '../../../common/core_web_vitals';
+import { clusterOfIndex, type DigitalExperienceIndices } from '../../../common/indices';
 import {
   ANONYMOUS_SEARCH_TERM,
-  SESSIONS_INDEX_PATTERN,
   emptyWebVitals,
   type SessionListFacets,
   type SessionListResponse,
@@ -80,6 +80,8 @@ export interface ListSessionsParams {
   sortDirection: 'asc' | 'desc';
   page: number;
   perPage: number;
+  /** The index expressions the summaries are read from: this cluster's and the remote clusters'. */
+  indices: DigitalExperienceIndices;
 }
 
 /** A summary as read back; written by the summaries task, so missing fields are defensive. */
@@ -215,7 +217,7 @@ export const buildListSessionsRequest = (params: ListSessionsParams): SearchRequ
   );
 
   return {
-    index: SESSIONS_INDEX_PATTERN,
+    index: params.indices.browserSessions,
     ignore_unavailable: true,
     allow_no_indices: true,
     track_total_hits: true,
@@ -251,7 +253,8 @@ export const buildListSessionsRequest = (params: ListSessionsParams): SearchRequ
   };
 };
 
-export const toSessionSummary = (doc: StoredSessionDocument): SessionSummary => {
+/** The summary a stored document holds, found in `index`, whose cluster prefix names where it lives. */
+export const toSessionSummary = (doc: StoredSessionDocument, index?: string): SessionSummary => {
   const webVitals = emptyWebVitals();
   for (const vital of CORE_WEB_VITALS) {
     webVitals[vital] = numberOr(doc.web_vitals?.[vital], null);
@@ -282,6 +285,8 @@ export const toSessionSummary = (doc: StoredSessionDocument): SessionSummary => 
     exitPage: stringOrNull(doc.exit_page),
     journey: Array.isArray(doc.journey) ? doc.journey : [],
     environment: stringOrNull(doc.environment),
+    cluster: (index && clusterOfIndex(index)) || null,
+    kibanaUrl: stringOrNull(doc.kibana_url),
     user: stringOrNull(doc.user?.key),
     userAgent: {
       browser: stringOrNull(doc.user_agent?.browser),
@@ -335,8 +340,8 @@ export const parseListSessionsResponse = (
 
   return {
     // A summary without ids can't be opened; the task skips empty ids, so this is defensive.
-    sessions: response.hits.hits.flatMap(({ _source: doc }) =>
-      doc?.session?.id && doc.service?.name ? [toSessionSummary(doc)] : []
+    sessions: response.hits.hits.flatMap(({ _source: doc, _index: index }) =>
+      doc?.session?.id && doc.service?.name ? [toSessionSummary(doc, index)] : []
     ),
     total: totalHitsOf(response.hits.total),
     page,

@@ -284,17 +284,20 @@ describe('Alert Triage outcome reports', () => {
       autonomy = 'manual',
       failedRetag,
       liveRevision,
+      gateStatus,
       outcome,
       readFailed = false,
     }: {
       autonomy?: string;
       failedRetag?: number;
+      gateStatus?: string;
       liveRevision?: number;
       outcome: string;
       readFailed?: boolean;
     }): Record<string, unknown> => ({
       inputs: { autonomy, conversation_id: INVESTIGATION_ID },
       steps: {
+        create_fp_proposal: { output: gateStatus === undefined ? {} : { status: gateStatus } },
         get_proposal: readFailed ? { error: { message: 'HTTP 503' } } : { output: {} },
       },
       variables: {
@@ -321,7 +324,16 @@ describe('Alert Triage outcome reports', () => {
         { outcome: 'dismissed', readFailed: true },
         { outcome: 'dismissed', proposal_read_failed: true },
       ],
-      ['an expired proposal', { outcome: 'expired' }, { outcome: 'expired' }],
+      [
+        'an expired proposal',
+        { gateStatus: 'expired', outcome: 'expired' },
+        { outcome: 'expired' },
+      ],
+      [
+        'a proposal whose gate stopped before the deadline',
+        { gateStatus: 'aborted', outcome: 'expired' },
+        { outcome: 'aborted' },
+      ],
       [
         'a proposal that alerts joined',
         { liveRevision: 4, outcome: 'approved' },

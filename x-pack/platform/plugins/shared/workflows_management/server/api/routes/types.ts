@@ -7,7 +7,6 @@
 
 import type { AnalyticsServiceSetup, KibanaRequest, Logger } from '@kbn/core/server';
 import type { SecretsClient } from '@kbn/secrets-plugin/server';
-import type { SpacesServiceSetup } from '@kbn/spaces-plugin/server';
 import type { WorkflowManagementAuditLog } from './utils/workflow_audit_logging';
 import type { WorkflowsManagementConfig } from '../../config';
 import type { WorkflowsRouter } from '../../types';
@@ -20,7 +19,6 @@ export interface RouteDependencies {
   workflowsService: WorkflowsService;
   config: WorkflowsManagementConfig;
   logger: Logger;
-  spaces: SpacesServiceSetup;
   audit: WorkflowManagementAuditLog;
   analytics: AnalyticsServiceSetup;
   /** Returns the secrets client of the request's space. Undefined while secrets are disabled. */

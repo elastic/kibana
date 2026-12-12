@@ -314,6 +314,97 @@ on serverless and stateful.
   freeze's detail adds the latest freeze's duration, threshold and whether it killed the app
   (`elastic.error.fatal`, proposed to the SDKs and read with `TO_BOOLEAN`).
 
+## Cross-cluster search
+
+Large deployments keep their data in one cluster per region and look at it from a central Kibana.
+Digital Experience can search the remote clusters of the cluster Kibana is connected to, with
+cross-cluster search (CCS), besides its own.
+
+**Setting it up.** Someone with the **Remote clusters** sub-feature privilege ("Choose the remote
+clusters to search", part of **All** and taken off in a custom role, in any space, as the choice is
+the space's) opens the header menu of the Applications list or an application ("Remote clusters"), and either searches every remote cluster
+(a wildcard, so clusters added later are included) or selects some. The choice is saved per space
+(`digital-experience-settings`, one object per space, read with the Digital Experience privileges;
+`GET` and `PUT /internal/digital_experience/settings`). The remote clusters to pick from are
+`GET _remote/info`'s, read as the internal user, and a selected cluster that was removed is marked
+in the picker. Nothing is searched but this cluster until a space chooses.
+
+**What is searched.** `common/indices.ts` resolves every index expression the views read
+(`DigitalExperienceIndices`): this cluster's patterns first, then the same pattern on each remote
+cluster (`logs-*.otel-*,eu-west:logs-*.otel-*`, or `*:` for all). Routes get them from
+`getIndices(context.core)` (`toApplicationSearch` fills them for the application tabs), and the
+browser from `useIndices()`, which reads the same settings and applies the same rule, so a Lens
+panel, a Discover link and a route read the same indices (the mobile views' Discover links
+read this cluster alone). A selection is narrowed to the clusters this cluster still has before it is searched, because an alias that does not exist fails the whole
+search (a wildcard that matches none does not). It is not narrowed to the connected ones:
+Elasticsearch connects to a remote cluster when a search first needs it, and again after the
+connection drops, so an idle cluster reads as not connected in `_remote/info` until it is searched.
+
+- **Replay records** are left out of what counts what users did on every cluster:
+  `-eu-west:logs-rum.replay.otel-*` names the cluster, as a local exclusion does not remove the
+  remote copy.
+- **Session summaries** are built by each cluster's own task (see [Sessions](#sessions)), which only
+  reads its own raw events, and the views read the browser and mobile summaries on every selected
+  cluster. A remote cluster needs Kibana with sessions turned on to have any. Under cross-project
+  search the Sessions tab lists the linked projects' sessions with none built in this project.
+- **Session detail and replay.** A session lives on one cluster. The summary is looked up across the
+  selected clusters, the `_index` of the hit (`eu-west:digital-experience-sessions-browser-1-…`)
+  names the cluster that owns it, and the session's events are read from that cluster only, the
+  Discover link and the replay records too, so another cluster being down does not make a session
+  partial. A session of this cluster's own reads this cluster alone. A lookup that finds no summary
+  while a cluster was skipped fails, to be retried, and is not reported as "not found".
+- **Links to the remote Kibana.** The summaries carry `kibana_url`, the public base URL of the
+  Kibana that built them (`server.publicBaseUrl`; left out when it is not set), so the header of a
+  session of another cluster has an "Open in <cluster>" item. The field was added without a
+  `SESSIONS_VERSION` bump, as sessions have not shipped, so a summary has it once its session gets
+  new events or the index is rebuilt. Older summaries have none, and their sessions have no such
+  item until then. The link opens the default space of that Kibana: the summary does not carry the
+  space the feature is used in over there. The field is mapped only once the index template is put
+  again, which the task does when it rebuilds for a new version or finds the template missing, not
+  when a new week's index is created: until then it lives in `_source` alone. The session detail
+  and list read it from `_source`, so the missing mapping costs nothing, but an ES|QL read would
+  find nothing.
+- **Overview and usage read the events while remote clusters are searched.** Their summaries fast
+  path rests on how far this cluster's summaries task reaches, which says nothing of a remote
+  cluster's progress or retention (a remote with one day of retention would make the combined
+  summaries query count only what every cluster holds), so the events of every cluster are read
+  instead. The Applications and Sessions lists read the summaries of every cluster.
+- **Scheduled scorecard reports follow the space's selection.** The workflow step reads the
+  settings of the space it runs in as the workflow's user, so an emailed report covers the same
+  remote clusters as that space's Reports tab, and under CPS the projects the space routes to.
+- **Mobile applications.** Their views and the mobile rows of the Applications list read the mobile
+  session summaries and crash group summaries of every selected cluster, of this version only, so
+  a remote cluster on another summaries version shows nothing until it is rebuilt. The messages and
+  frames of the crash groups listed are read from the selected clusters' logs by session id; a
+  group's detail reads its latest crash and the events before it from the cluster that owns that
+  crash alone, as the session detail does. With remote clusters or cross-project search there is no
+  comparison with the previous period and no "New in" tag on a crash group: the summaries task's
+  progress, which they rest on, says nothing of a remote cluster's.
+- **Left on this cluster:** the summaries task and its source checks, the ingest estimate, the
+  Discover links of the mobile views, and the backend spans counted for a request or session,
+  which are read from the indices APM is configured with, so a request found on a remote cluster
+  counts none.
+- **Who sees the cluster names.** The remote clusters are read as the internal user, which sees
+  them without the `monitor` privilege. Only users who can change the settings (the Remote
+  clusters sub-feature privilege) are given the full list to pick from; users who only read are given the clusters
+  selected, which the views search anyway, and none when every cluster is searched. The status of
+  the clusters follows the same rule: with every cluster searched, users who only read see only
+  the clusters their own search reached. Whether a cluster has session summaries is read from
+  the browser summaries' pattern, so a remote on another mobile summaries version still reads as
+  having them.
+- **Privileges.** Users need what the docs name for cross-cluster search on each remote cluster:
+  `read` on `logs-*.otel-*`, `traces-*.otel-*` and `digital-experience-sessions-*` as a remote index
+  privilege (`remote_indices`) of their role.
+
+**When a cluster is down.** Clusters need `skip_unavailable: true` (the default), so a search skips
+a cluster that is down instead of failing: ES|QL answers with `is_partial: true`, and a search with
+the cluster `skipped`. `GET /internal/digital_experience/settings/clusters` probes the selected
+clusters as the user, and the callout under the header of the Applications list and the application
+pages names the ones that are not connected ("Showing partial results"), the selected ones this
+cluster no longer has, the ones that are connected but could not be searched (a role that cannot
+read there), and the connected ones with no session summaries. Without the callout's data (the
+probe fails), nothing is shown. The status is read only while remote clusters are searched.
+
 ## Pages
 
 ### Applications (`/`)
@@ -839,7 +930,55 @@ capacity. Failures are kept in the task's state, not thrown, so the next run
 retries from the same checkpoint, and status shows the error. A summary Elasticsearch refuses
 outright, such as one with a value longer than its mapping takes, is left out with a warning
 instead, so a single session can't hold up the window and everything behind it. Events that arrive later than the sync
-delay after their `@timestamp` are only summarized when another event of their session arrives.
+delay after their `@timestamp` are summarized when another event of their session arrives. Browser
+sessions also catch the ones that don't. The task counts the events of each 5-minute bucket of the
+last 3 hours as it summarizes them; a bucket that later holds more events had some arrive late, so
+the task rebuilds its sessions whose summary is missing or has fewer events than their raw events,
+or that gained a replay. Two probes count the buckets again, one per run, once caught up:
+
+- **Hourly**, over the 3 hours, oldest bucket first: any bucket that gained events. It logs how many
+  buckets and sessions it found. Events more than about two hours late are not caught.
+- **Every 10 minutes**, over the newest half hour, newest bucket first: only buckets that gained at
+  least 1% over their count, or any events when they had none, so a whole session that arrived late
+  is there in minutes while stragglers wait for the hourly probe. Every bucket it takes rebuilds from
+  the oldest one's start, so a session is diffed once. It has 20 seconds of its own, runs only when
+  the run has that much left, skips a bucket with more sessions than it could diff in that time, and
+  waits its 10 minutes even when cut short or failed: what it leaves stays for the hourly probe.
+
+Elasticsearch shows a write to searches only once it refreshes, about a second later, so in a run
+that may probe, the regular pass writes the summaries inside the 3 hours with `refresh=wait_for`
+(about half a second each) and the probe's diff sees them rather than rewriting them.
+
+The regular pass always comes first: the probes only use what is left of a run's 45 seconds, and
+the 10-minute one needs 20 of them. Once a run takes 30 seconds or more, the next ones also skip the
+10-minute probe and the refresh waits until a run takes 15 seconds or less (`slowRuns` in the
+task's state, logged when it changes); the hourly probe still runs with what they have left, so late
+events are reflected within the hour.
+
+The bucket counts span every application, so a small late application can stay under the 1% of a
+busy one's buckets, and an application 0.5 to 0.9% late gets no faster fixes. The 10-minute probe
+diffs about 1,000 sessions a second for each query it runs at once, so a bucket of a very busy
+application can always be too much for it, and its late events wait for the hourly probe. Late
+events that arrived before the counting began (sessions just enabled, or a rebuild) are part of the
+first counts and are not caught.
+
+A lagging ingest pipeline delivers events minutes late all at once. The regular pass then summarizes
+no further than just past the newest event Elasticsearch has, up to 3 minutes back, so it doesn't
+pass those minutes by as empty and leave every session to the probes. Every event that has arrived
+is still summarized right away; only the checkpoint waits, and the lag threshold of status and
+readers allows those 3 minutes. Most runs only check that an event arrived within the sync delay,
+one query that stops at the first; only without one do they read the newest event's time. A lag of
+more than 3 minutes leaves its events to the 10-minute probe, and so does a lag that one other
+source hides: the newest event decides, so a browser with a fast clock, or an application whose
+events don't go through the lagging pipeline, keeps the sync delay for all of them.
+
+Until a probe reflects late events, a session can look short or missing:
+
+- A session with no summary yet returns 404 on its detail, visits and visit matches, so the player
+  can't open it.
+- A session whose late events aren't summarized yet shows its old event count, start and replay
+  flag, while its pages and timeline already read the raw events. Late events from before its start
+  fall outside its timeline until the rebuild moves the start back.
 
 ### Where summaries are stored, and how they are deleted
 
@@ -1406,6 +1545,35 @@ them back on grants new keys, Task Manager invalidates the old ones, and each ta
 its checkpoint, rebuilding what it missed within the lookback. Removing a task
 (`digital_experience:sessions-summaries`, `digital_experience:mobile-sessions-summaries`) with the
 Task Manager API also stops it and invalidates its key.
+
+`POST /internal/digital_experience/sessions/run` runs the browser summaries task now instead of at its
+next interval, for a user waiting for the first sessions of an application. It needs only read
+access, as it decides when the task runs and never what it reads (that is the enabling user's
+access, as on the interval). It answers `{ started }` and never fails. Starting nothing costs one
+read of the task: it starts nothing when sessions are off or still being built (which run again by
+themselves), when the task ran in the last 10 seconds, or, once a session was written, when the
+summaries are within 10 seconds of the sync delay. So any number of viewers make the task run at
+most that often.
+
+The Sessions tab checks for the first sessions while its list is empty and unfiltered, and only
+until a first session has been written (`lastWriteAt` is of the task, so it says nothing of one
+application once any wrote), while sessions are set up and healthy, and while the time range reaches
+the present. Each check asks for a run and reads the status (again 3 seconds later when a run
+started), unless a status request is still waiting for its answer. Checks wait 5 seconds at first,
+then up to 30, and stop after 5 minutes; refreshing the list starts them again. The list is
+fetched again only when `lastWriteAt` in the status changes, that is when a run wrote sessions, so
+an application with no sessions does not keep the list being queried. While sessions rebuild, the
+status is read every 2 seconds for the first 30 seconds of the rebuild and every 30 after that,
+however often a page is left and shown again.
+
+Until a run has written a session (`lastWriteAt` is `null` in the task state), it summarizes the
+events inside the sync delay too, in the same pass (`reachNow`), but keeps the checkpoint at the
+delay, or where the events have landed when the browser's ingest lags behind it: the next run
+summarizes those events again from the checkpoint and rewrites the sessions, so events that were
+still arriving are not lost. The first sessions of a deployment then show up within seconds of their
+events rather than after the 60-second sync delay, at no more queries than a regular pass, and
+sessions are never summarized twice in steady state. A new application in a deployment that already
+has sessions still waits for the delay.
 
 Turning sessions off leaves the task's key valid, unused, until they are turned back on. Revoking
 it then was considered:
