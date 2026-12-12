@@ -170,6 +170,7 @@ export { parseSelectedEvaluators, selectEvaluators } from './src/evaluators/filt
  */
 export {
   createTraceBasedEvaluator,
+  traceIdFilter,
   type TraceBasedEvaluatorConfig,
   createSpanLatencyEvaluator,
   createSkillInvocationEvaluator,

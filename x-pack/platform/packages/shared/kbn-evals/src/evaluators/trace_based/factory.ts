@@ -21,10 +21,22 @@ export interface EsqlResponse {
 // "no value" case distinct from a legitimate score.
 const NOT_REPORTED = Symbol('notReported');
 
+/**
+ * ES|QL condition matching one trace, or any of several: a task that spans multiple agent rounds
+ * produces one trace per round, and a metric over only the last would undercount the run.
+ */
+export const traceIdFilter = (traceIds: string[]): string =>
+  traceIds.length === 1
+    ? `trace.id == "${traceIds[0]}"`
+    : `trace.id IN (${traceIds.map((id) => `"${id}"`).join(', ')})`;
+
 export interface TraceBasedEvaluatorConfig {
   name: string;
+  // `traceId` is the task's last trace; `traceIds` holds every trace of the run (at least it).
+  // When both are present, `traceIds` wins for evaluators with `coversEveryTrace`. A caller that
+  // scores only part of a run must pass that part as `traceIds` (not override `traceId` alone).
   // Runs on every attempt, so a query that depends on the cluster mapping sees fields indexed since.
-  buildQuery: (traceId: string) => string | Promise<string>;
+  buildQuery: (traceId: string, traceIds: string[]) => string | Promise<string>;
   extractResult: (response: EsqlResponse) => number | null;
   // Optional validation for the extracted result. Return false to signal the trace data looks incomplete, which triggers a retry
   isResultValid?: (result: number | null) => boolean;
@@ -35,9 +47,12 @@ export interface TraceBasedEvaluatorConfig {
   // without it: a complete trace means unreported rather than not yet indexed.
   notReportedProbe?: {
     matchesQueryError: (error: unknown) => boolean;
-    buildQuery: (traceId: string) => string;
+    buildQuery: (traceId: string, traceIds: string[]) => string;
     isTraceComplete: (response: EsqlResponse) => boolean;
   };
+  // The query reads every trace in `traceIds`, so a multi-trace run is only measured once all of
+  // them are indexed. Leave unset for a query that reads `traceId` alone.
+  coversEveryTrace?: boolean;
   // For queries grouped with BY, no rows means no matching spans yet rather than a failed query,
   // so it ends like an ungrouped query's null row: retried, then potentially incomplete.
   emptyResponseIsIncomplete?: boolean;
@@ -70,12 +85,19 @@ export function createTraceBasedEvaluator({
     describeResult,
     direction,
     emptyResponseIsIncomplete,
+    coversEveryTrace,
   } = config;
 
   return {
     direction,
     evaluate: async ({ output }) => {
-      const traceId = (output as any)?.traceId;
+      const { traceId: lastTraceId, traceIds: allTraceIds } = (output ?? {}) as {
+        traceId?: unknown;
+        traceIds?: unknown;
+      };
+      // `traceIds` lists every round's trace; `traceId` alone is a single-trace task.
+      const traceIds = Array.isArray(allTraceIds) && allTraceIds.length > 0 ? allTraceIds : [];
+      const traceId = lastTraceId || traceIds.at(-1);
 
       if (!traceId) {
         return {
@@ -86,9 +108,15 @@ export function createTraceBasedEvaluator({
         };
       }
 
-      const isTraceIdValid = typeof traceId === 'string' && isValidTraceId(traceId);
+      const evaluatedTraceIds: unknown[] = traceIds.length > 0 ? traceIds : [traceId];
+      // Single-trace queries still interpolate `traceId`, so it is validated along with the list.
+      const isTraceIdValid = [traceId, ...evaluatedTraceIds].every(
+        (id) => typeof id === 'string' && isValidTraceId(id)
+      );
       if (!isTraceIdValid) {
-        log.error(`Invalid traceId for ${name} (traceId: ${traceId})`);
+        log.error(
+          `Invalid traceId for ${name} (traceId: ${[traceId, ...evaluatedTraceIds].map(String).join(', ')})`
+        );
         return {
           score: null,
           label: 'error',
@@ -97,6 +125,8 @@ export function createTraceBasedEvaluator({
         };
       }
 
+      // Two rounds can share a trace, and the trace count below is of distinct ids.
+      const ids = [...new Set(evaluatedTraceIds as string[])];
       let lastResult: number | null | undefined;
       let lastResponse: EsqlResponse | undefined;
       // The response `lastResult` came from, so an incomplete result is described consistently.
@@ -114,7 +144,7 @@ export function createTraceBasedEvaluator({
 
         let probeResponse: EsqlResponse;
         try {
-          probeResponse = await runQuery(notReportedProbe.buildQuery(traceId));
+          probeResponse = await runQuery(notReportedProbe.buildQuery(traceId, ids));
         } catch {
           // Probe failed too, so nothing can be concluded about the trace.
           throw error;
@@ -130,14 +160,32 @@ export function createTraceBasedEvaluator({
         return NOT_REPORTED;
       }
 
+      // Rounds export independently, so a multi-round sum is only complete once every trace is in.
+      async function countIndexedTraces(): Promise<number> {
+        const { values } = await runQuery(
+          `FROM traces-* | WHERE ${traceIdFilter(ids)} | STATS indexed = COUNT_DISTINCT(trace.id)`
+        );
+        return Number(values?.[0]?.[0] ?? 0);
+      }
+
       async function fetchStats(): Promise<number | typeof NOT_REPORTED> {
         lastResponse = undefined;
 
+        // Counted before the metric, so a round indexed in between can only make the metric more
+        // complete. A partial metric is still read, so an exhausted retry can report it as such.
+        const indexed =
+          coversEveryTrace && ids.length > 1 ? await countIndexedTraces() : ids.length;
+        const tracesMissing = () =>
+          new Error(`${name} found ${indexed} of ${ids.length} traces indexed, retrying`);
+
         let response: EsqlResponse;
         try {
-          response = await runQuery(await buildQuery(traceId));
+          response = await runQuery(await buildQuery(traceId, ids));
         } catch (error) {
-          return probeNotReported(error);
+          await probeNotReported(error);
+          // Another round may still report the metric.
+          if (indexed < ids.length) throw tracesMissing();
+          return NOT_REPORTED;
         }
         lastResponse = response;
 
@@ -152,6 +200,7 @@ export function createTraceBasedEvaluator({
         }
 
         if (isNotReported?.(response)) {
+          if (indexed < ids.length) throw tracesMissing();
           return NOT_REPORTED;
         }
 
@@ -162,6 +211,10 @@ export function createTraceBasedEvaluator({
         const valid = isResultValid ? isResultValid(result) : result !== null;
         if (!valid) {
           throw new Error(`${name} result looks incomplete (value: ${result}), retrying`);
+        }
+
+        if (indexed < ids.length) {
+          throw tracesMissing();
         }
 
         return result as number;

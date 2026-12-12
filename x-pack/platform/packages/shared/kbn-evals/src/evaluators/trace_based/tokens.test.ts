@@ -7,9 +7,10 @@
 
 import type { Client as EsClient } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
-import { createCachedTokensEvaluator } from './tokens';
+import { createCachedTokensEvaluator, createInputTokensEvaluator } from './tokens';
 
 const VALID_TRACE_ID = '0af7651916cd43dd8448eb211c80319c';
+const FIRST_TRACE_ID = 'b7ad6b7169203331b7ad6b7169203331';
 
 const COLUMNS = [
   { name: 'cached_tokens', type: 'long' },
@@ -89,6 +90,38 @@ describe('createCachedTokensEvaluator', () => {
 
     expect(result.score).toBe(50);
     expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it('sums input tokens across every requested trace and waits for them to index', async () => {
+    const query = mockEsClient.esql.query as jest.Mock;
+    query.mockImplementation(async ({ query: esql }: { query: string }) => {
+      if (esql.includes('COUNT_DISTINCT(trace.id)')) {
+        return { columns: [{ name: 'indexed', type: 'long' }], values: [[2]] };
+      }
+      return {
+        columns: [{ name: 'input_tokens', type: 'long' }],
+        values: [[9000]],
+      };
+    });
+
+    const result = await createInputTokensEvaluator({
+      traceEsClient: mockEsClient,
+      log: mockLog,
+    }).evaluate({
+      input: {},
+      output: { traceId: VALID_TRACE_ID, traceIds: [FIRST_TRACE_ID, VALID_TRACE_ID] },
+      expected: {},
+      metadata: {},
+    });
+
+    expect(result.score).toBe(9000);
+    const queries = query.mock.calls.map(([{ query: esql }]: [{ query: string }]) => esql);
+    expect(queries.some((esql) => esql.includes('COUNT_DISTINCT(trace.id)'))).toBe(true);
+    expect(
+      queries.some((esql) =>
+        esql.includes(`trace.id IN ("${FIRST_TRACE_ID}", "${VALID_TRACE_ID}")`)
+      )
+    ).toBe(true);
   });
 
   describe('when the cache_read column is missing from the mapping', () => {
