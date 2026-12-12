@@ -434,7 +434,7 @@ describe('AgentActivityFlyout', () => {
     const result = testRenderer.render(component());
 
     expect(result.container.querySelector('[data-test-subj="statusTitle"]')!.textContent).toEqual(
-      'Agent upgrade cancelled'
+      'Upgrade of 3 agents cancelled'
     );
     expect(
       result.container
@@ -442,6 +442,60 @@ describe('AgentActivityFlyout', () => {
         .textContent?.replace(/\s/g, '')
     ).toContain('Cancelled on Sep 15, 2022 11:00 AM'.replace(/\s/g, ''));
   });
+
+  it.each([
+    { type: 'UPGRADE', nbAgentsActioned: 1, title: 'Agent upgrade cancelled' },
+    { type: 'UPGRADE', nbAgentsActioned: 2, title: 'Upgrade of 2 agents cancelled' },
+    { type: 'UNENROLL', nbAgentsActioned: 5, title: 'Unenrollment of 5 agents cancelled' },
+    { type: 'UNENROLL', nbAgentsActioned: 1, title: 'Agent unenrollment cancelled' },
+    {
+      type: 'UPGRADE',
+      nbAgentsActioned: 100,
+      nbAgentsAck: 60,
+      title: 'Upgrade cancelled, 60 of 100 agents upgraded',
+    },
+    {
+      type: 'UPGRADE',
+      nbAgentsActioned: 1,
+      nbAgentsAck: 1,
+      title: 'Upgrade cancelled, 1 of 1 agent upgraded',
+    },
+    {
+      type: 'UPGRADE',
+      nbAgentsActioned: 10,
+      nbAgentsFailed: 2,
+      title: 'Upgrade cancelled, 0 of 10 agents upgraded',
+    },
+  ])(
+    'should render the cancelled title for $nbAgentsActioned agent(s) of type $type with $nbAgentsAck acknowledged',
+    ({ type, nbAgentsActioned, nbAgentsAck = 0, nbAgentsFailed = 0, title }) => {
+      mockUseActionStatus.mockReturnValue({
+        currentActions: [
+          {
+            actionId: 'action5',
+            nbAgentsActionCreated: nbAgentsActioned,
+            nbAgentsAck,
+            startTime: '2022-09-15T10:00:00.000Z',
+            type,
+            nbAgentsActioned,
+            status: 'CANCELLED',
+            expiration: '2099-09-16T10:00:00.000Z',
+            creationTime: '2022-09-15T10:00:00.000Z',
+            nbAgentsFailed,
+            cancellationTime: '2022-09-15T11:00:00.000Z',
+          },
+        ],
+        abortUpgrade: mockAbortUpgrade,
+        abortUnenroll: mockAbortUnenroll,
+        isFirstLoading: false,
+      });
+      const result = testRenderer.render(component());
+
+      expect(result.container.querySelector('[data-test-subj="statusTitle"]')!.textContent).toEqual(
+        title
+      );
+    }
+  );
 
   it('should render agent activity for failed reassign', () => {
     const mockActionStatuses = [

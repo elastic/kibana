@@ -30999,7 +30999,6 @@
     "xpack.fleet.agentActivityFlyout.abortUpgradeButtom": "Annuler",
     "xpack.fleet.agentActivityFlyout.activityLogText": "Le log d'activités des opérations des agents Elastic s'affichera ici.",
     "xpack.fleet.agentActivityFlyout.cancelledDescription": "Annulé le {date}",
-    "xpack.fleet.agentActivityFlyout.cancelledTitle": "Agent {cancelledText} annulé",
     "xpack.fleet.agentActivityFlyout.cancelUnenrollButton": "Annuler la désinscription",
     "xpack.fleet.agentActivityFlyout.clearSelectedDateutton": "Effacer les dates sélectionnées",
     "xpack.fleet.agentActivityFlyout.closeBtn": "Fermer",

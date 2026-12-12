@@ -31098,7 +31098,6 @@
     "xpack.fleet.agentActivityFlyout.abortUpgradeButtom": "取消",
     "xpack.fleet.agentActivityFlyout.activityLogText": "将在此处显示 Elastic 代理操作的活动日志。",
     "xpack.fleet.agentActivityFlyout.cancelledDescription": "已于 {date}取消",
-    "xpack.fleet.agentActivityFlyout.cancelledTitle": "代理 {cancelledText} 已取消",
     "xpack.fleet.agentActivityFlyout.cancelUnenrollButton": "撤销取消注册操作",
     "xpack.fleet.agentActivityFlyout.clearSelectedDateutton": "清除选定日期",
     "xpack.fleet.agentActivityFlyout.closeBtn": "关闭",
