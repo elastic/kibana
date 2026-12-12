@@ -5,17 +5,41 @@
  * 2.0.
  */
 
-import React from 'react';
-import { EuiBadge, EuiBasicTable, type EuiBasicTableColumn } from '@elastic/eui';
+import React, { useMemo } from 'react';
+import { EuiBasicTable, type EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { DecisionEdgeView } from '@kbn/nightshift-decision-trees';
+import { FormattedNumber } from '@kbn/i18n-react';
+import {
+  decisionEdgeKey,
+  type DecisionEdgeView,
+  type DecisionTreeCounts,
+} from '@kbn/nightshift-decision-trees';
+import { edgeCountsByKey } from './edge_counts';
 
 interface EdgesTableProps {
   edges: DecisionEdgeView[];
+  counts?: DecisionTreeCounts;
 }
 
-export function EdgesTable({ edges }: EdgesTableProps) {
-  const columns: Array<EuiBasicTableColumn<DecisionEdgeView>> = [
+interface EdgeRow extends DecisionEdgeView {
+  visit_count: number;
+  reinforced_count: number;
+}
+
+export function EdgesTable({ edges, counts }: EdgesTableProps) {
+  const rows = useMemo<EdgeRow[]>(() => {
+    const countsByKey = edgeCountsByKey(counts);
+    return edges.map((edge) => {
+      const edgeCounts = countsByKey.get(decisionEdgeKey(edge));
+      return {
+        ...edge,
+        visit_count: edgeCounts?.visit_count ?? 0,
+        reinforced_count: edgeCounts?.reinforced_count ?? 0,
+      };
+    });
+  }, [edges, counts]);
+
+  const columns: Array<EuiBasicTableColumn<EdgeRow>> = [
     {
       field: 'source_node_id',
       name: i18n.translate('xpack.nightshift.knowledge.decisionTrees.edges.source', {
@@ -37,31 +61,39 @@ export function EdgesTable({ edges }: EdgesTableProps) {
       name: i18n.translate('xpack.nightshift.knowledge.decisionTrees.edges.condition', {
         defaultMessage: 'Condition',
       }),
+      // Keeps words whole at narrow widths; the table scrolls instead.
+      minWidth: '240px',
+      render: (condition: string) => <span css={{ wordBreak: 'normal' }}>{condition}</span>,
     },
     {
-      field: 'is_taken',
-      name: i18n.translate('xpack.nightshift.knowledge.decisionTrees.edges.taken', {
-        defaultMessage: 'Taken',
+      field: 'visit_count',
+      name: i18n.translate('xpack.nightshift.knowledge.decisionTrees.edges.visits', {
+        defaultMessage: 'Visits',
+      }),
+      width: '90px',
+      dataType: 'number',
+      render: (visitCount: number) => <FormattedNumber value={visitCount} />,
+    },
+    {
+      field: 'reinforced_count',
+      name: i18n.translate('xpack.nightshift.knowledge.decisionTrees.edges.reinforced', {
+        defaultMessage: 'Reinforced',
       }),
       width: '100px',
-      render: (isTaken: boolean) =>
-        isTaken ? (
-          <EuiBadge color="success">
-            {i18n.translate('xpack.nightshift.knowledge.decisionTrees.edges.takenYes', {
-              defaultMessage: 'Taken',
-            })}
-          </EuiBadge>
-        ) : (
-          <span>-</span>
-        ),
+      dataType: 'number',
+      // Reinforced counts are floats; show at most two decimals.
+      render: (reinforcedCount: number) => (
+        <FormattedNumber value={reinforcedCount} maximumFractionDigits={2} />
+      ),
     },
   ];
 
   return (
     <EuiBasicTable
-      items={edges}
+      items={rows}
       columns={columns}
       tableLayout="auto"
+      scrollableInline
       tableCaption={i18n.translate('xpack.nightshift.knowledge.decisionTrees.edges.tableCaption', {
         defaultMessage: 'Decision tree edges',
       })}
