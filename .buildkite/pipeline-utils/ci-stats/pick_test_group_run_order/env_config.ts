@@ -21,6 +21,7 @@ const VALID_LIMIT_CONFIG_TYPES = ['unit', 'integration', 'functional'];
 // Defaults mirror `.buildkite/scripts/common/env.sh` so this script can also run
 // outside the standard Buildkite bootstrap (locally, ad-hoc pipelines, etc.).
 const DEFAULT_TEST_GROUP_TYPE_UNIT = 'Jest Unit Tests';
+const DEFAULT_TEST_GROUP_TYPE_VITEST_UNIT = 'Vitest Unit Tests';
 const DEFAULT_TEST_GROUP_TYPE_INTEGRATION = 'Jest Integration Tests';
 const DEFAULT_TEST_GROUP_TYPE_FUNCTIONAL = 'Functional Tests';
 
@@ -44,10 +45,12 @@ export function loadRunOrderConfig() {
     pipelineSlug,
 
     unitType: process.env.TEST_GROUP_TYPE_UNIT || DEFAULT_TEST_GROUP_TYPE_UNIT,
+    vitestUnitType: process.env.TEST_GROUP_TYPE_VITEST_UNIT || DEFAULT_TEST_GROUP_TYPE_VITEST_UNIT,
     integrationType: process.env.TEST_GROUP_TYPE_INTEGRATION || DEFAULT_TEST_GROUP_TYPE_INTEGRATION,
     functionalType: process.env.TEST_GROUP_TYPE_FUNCTIONAL || DEFAULT_TEST_GROUP_TYPE_FUNCTIONAL,
 
     jestUnitMaxMinutes: parseFloatEnv('JEST_UNIT_MAX_MINUTES', MAX_MINUTES.JEST_UNIT_DEFAULT),
+    vitestUnitMaxMinutes: parseFloatEnv('VITEST_UNIT_MAX_MINUTES', MAX_MINUTES.VITEST_UNIT_DEFAULT),
     jestIntegrationMaxMinutes: parseFloatEnv(
       'JEST_INTEGRATION_MAX_MINUTES',
       MAX_MINUTES.JEST_INTEGRATION_DEFAULT
@@ -55,6 +58,7 @@ export function loadRunOrderConfig() {
     functionalMaxMinutes: parseFloatEnv('FUNCTIONAL_MAX_MINUTES', MAX_MINUTES.FUNCTIONAL_DEFAULT),
 
     jestUnitTooLongMinutes: MAX_MINUTES.TOO_LONG,
+    vitestUnitTooLongMinutes: MAX_MINUTES.TOO_LONG,
     jestIntegrationTooLongMinutes: MAX_MINUTES.TOO_LONG,
     functionalTooLongMinutes: MAX_MINUTES.TOO_LONG,
 
@@ -79,6 +83,7 @@ export function loadRunOrderConfig() {
     // Optional here; required by the orchestrator only when a step of that
     // type is actually going to be emitted (parallelism > 0 / non-empty group).
     jestUnitScript: process.env.JEST_UNIT_SCRIPT || undefined,
+    vitestUnitScript: process.env.VITEST_UNIT_SCRIPT || undefined,
     jestIntegrationScript: process.env.JEST_INTEGRATION_SCRIPT || undefined,
     ftrConfigsScript: process.env.FTR_CONFIGS_SCRIPT || undefined,
 

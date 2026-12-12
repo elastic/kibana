@@ -52,6 +52,7 @@ exports[`pull_request fragments merge_queue 1`] = `
         "JEST_UNIT_MAX_MINUTES": "15.0",
         "JEST_UNIT_SCRIPT": ".buildkite/scripts/steps/test/jest.sh",
         "LIMIT_CONFIG_TYPE": "unit",
+        "VITEST_UNIT_SCRIPT": ".buildkite/scripts/steps/test/vitest.sh",
       },
       "key": "pick_test_group_run_order",
       "label": "Pick Test Group Run Order and Store Cache",

@@ -401,6 +401,7 @@ exports[`pull_request pipeline scenarios benchmarks 1`] = `
   "check_api_contracts",
   "check_saved_objects",
   "jest_bench",
+  "vitest_bench",
   "ftr_bench",
   "page_load_bench",
   "warm_start_memory_bench",

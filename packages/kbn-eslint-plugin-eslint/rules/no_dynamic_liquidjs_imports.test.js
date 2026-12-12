@@ -30,6 +30,7 @@ tsRuleTester.run('@kbn/eslint/no_dynamic_liquidjs_imports', rule, {
     { code: "import type liquid = require('liquidjs');" },
     { code: "type Engine = import('liquidjs').Liquid;" },
     { code: "jest.mock('liquidjs');" },
+    { code: "vi.mock('liquidjs');" },
     { code: 'const source = getSource();\nawait import(source);' },
   ],
   invalid: [
@@ -38,6 +39,8 @@ tsRuleTester.run('@kbn/eslint/no_dynamic_liquidjs_imports', rule, {
     { code: "const { Liquid } = require('liquidjs');", errors: [ERROR] },
     { code: "require('liquidjs/dist/liquid.browser.umd.js');", errors: [ERROR] },
     { code: "jest.requireActual('liquidjs');", errors: [ERROR] },
+    { code: "await vi.importActual('liquidjs');", errors: [ERROR] },
+    { code: "await vi.importMock('liquidjs');", errors: [ERROR] },
     { code: "import liquid = require('liquidjs');", errors: [ERROR] },
     {
       code: "import { Tag } from '@kbn/liquid-engine';\nconst [{ Liquid }] = await Promise.all([import('liquidjs')]);",

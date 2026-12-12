@@ -253,6 +253,33 @@ export const getAffectedMoonJestTargets = async ({
     .sort();
 };
 
+/** Queries affected Vitest tasks so downstream projects can be run as explicit targets. */
+export const getAffectedMoonVitestTargets = async ({
+  changedFilesJson,
+  downstream = 'none',
+  workspaceRoot = REPO_ROOT,
+}: {
+  changedFilesJson: string;
+  downstream?: MoonDownstreamMode;
+  workspaceRoot?: string;
+}): Promise<string[]> => {
+  const execa = (await import('execa')).default;
+  const moonExec = await getMoonExecutablePath();
+  const args = ['query', 'tasks', '--tags', '^vitest-unit-tests$', '--affected'];
+  if (downstream !== 'none') args.push('--downstream', downstream);
+
+  const { stdout } = await execa(moonExec, args, {
+    cwd: workspaceRoot,
+    input: changedFilesJson,
+    env: { ...process.env, CI_STATS_DISABLED: 'true' },
+  });
+  const { tasks } = JSON.parse(stdout) as MoonQueryTasksResponse;
+  return Object.entries(tasks)
+    .filter(([, projectTasks]) => Object.hasOwn(projectTasks, 'vitest'))
+    .map(([project]) => `${project}:vitest`)
+    .sort();
+};
+
 /** Summarizes affected Moon projects into non-root source roots and root-project flag. */
 export const summarizeAffectedMoonProjects = (
   projects: MoonProject[]

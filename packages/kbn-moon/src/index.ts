@@ -11,6 +11,7 @@ import { regenerateMoonProjects } from './cli/regenerate_moon_projects';
 import {
   getAffectedMoonProjectsFromChangedFiles,
   getAffectedMoonJestTargets,
+  getAffectedMoonVitestTargets,
   getMoonExecutablePath,
   normalizeRepoRelativePath,
   resolveMoonAffectedBase,
@@ -24,6 +25,7 @@ export {
   regenerateMoonProjects,
   getAffectedMoonProjectsFromChangedFiles,
   getAffectedMoonJestTargets,
+  getAffectedMoonVitestTargets,
   getMoonChangedFiles,
   getMoonExecutablePath,
   normalizeRepoRelativePath,

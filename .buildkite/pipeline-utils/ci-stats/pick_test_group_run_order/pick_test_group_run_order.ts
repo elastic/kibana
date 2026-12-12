@@ -16,10 +16,17 @@ import { getTrackedBranch } from '../../utils.ts';
 import { CiStatsClient } from '../client.ts';
 
 import { buildCiStatsGroups, buildCiStatsSources } from './ci_stats_sources.ts';
-import { AGENT_DISK_GIB, DURATION_PERCENTILE, JEST_AGENTS, STEP_KEYS } from './const.ts';
+import {
+  AGENT_DISK_GIB,
+  DURATION_PERCENTILE,
+  JEST_AGENTS,
+  STEP_KEYS,
+  VITEST_AGENTS,
+} from './const.ts';
 import { loadRunOrderConfig } from './env_config.ts';
 import { ftrManifest } from './ftr_manifests.ts';
 import { discoverJestIntegrationConfigs, discoverJestUnitConfigs } from './jest_configs.ts';
+import { discoverVitestUnitConfigs } from './vitest_configs.ts';
 import { recordOnMergeShadow } from './on_merge_shadow.ts';
 import { queryMoonTestSelections } from '../../affected-packages/moon_test_tasks.ts';
 import type { MoonTestSelection, MoonTestTag } from '../../affected-packages/moon_test_tasks.ts';
@@ -30,6 +37,7 @@ import { resolveSelectiveTestingChanges } from './selective_changes.ts';
 import {
   filterJestIntegrationConfigsByAffected,
   filterJestUnitConfigsByAffected,
+  filterVitestUnitConfigsByAffected,
   resolveSelectiveTestingContext,
 } from './selective_testing.ts';
 import {
@@ -75,6 +83,7 @@ export async function pickTestGroupRunOrder() {
   const ftrConfigsIncluded = config.limitConfigType.includes('functional');
 
   let jestUnitConfigs = unitIncluded ? discoverJestUnitConfigs(config.limitSolutions) : [];
+  let vitestUnitConfigs = unitIncluded ? discoverVitestUnitConfigs(config.limitSolutions) : [];
   let jestIntegrationConfigs = integrationIncluded
     ? discoverJestIntegrationConfigs(config.limitSolutions)
     : [];
@@ -130,12 +139,20 @@ export async function pickTestGroupRunOrder() {
     if (selectiveCtx !== null) {
       const queryMoon = createMoonJestQuery(selectiveChangedFiles, [
         ...(unitIncluded ? (['jest-unit-tests'] as const) : []),
+        ...(unitIncluded && vitestUnitConfigs.length > 0 ? (['vitest-unit-tests'] as const) : []),
         ...(integrationIncluded ? (['jest-integration-tests'] as const) : []),
       ]);
       if (unitIncluded) {
         jestUnitConfigs = filterJestUnitConfigsByAffected(jestUnitConfigs, selectiveCtx, () =>
           queryMoon('jest-unit-tests')
         );
+        if (vitestUnitConfigs.length > 0) {
+          vitestUnitConfigs = filterVitestUnitConfigsByAffected(
+            vitestUnitConfigs,
+            selectiveCtx,
+            () => queryMoon('vitest-unit-tests')
+          );
+        }
       }
       if (integrationIncluded) {
         jestIntegrationConfigs = filterJestIntegrationConfigsByAffected(
@@ -150,6 +167,7 @@ export async function pickTestGroupRunOrder() {
   if (
     !ftrManifestEntriesByQueue.size &&
     !jestUnitConfigs.length &&
+    !vitestUnitConfigs.length &&
     !jestIntegrationConfigs.length
   ) {
     if (config.useSelectiveTesting) {
@@ -184,6 +202,7 @@ export async function pickTestGroupRunOrder() {
     }),
     groups: buildCiStatsGroups({
       jestUnitConfigs,
+      vitestUnitConfigs,
       jestIntegrationConfigs,
       ftrManifestEntriesByQueue,
       config,
@@ -194,8 +213,14 @@ export async function pickTestGroupRunOrder() {
   console.dir(sources, { depth: Infinity, maxArrayLength: Infinity });
 
   const unit = getRunGroup(bk, types, config.unitType);
+  const vitestUnit = vitestUnitConfigs.length
+    ? getRunGroup(bk, types, config.vitestUnitType)
+    : { type: config.vitestUnitType, count: 0, groups: [], namesWithoutDurations: [] };
   const integration = getRunGroup(bk, types, config.integrationType);
   labelJestSubgroups(unit, config.unitType);
+  if (vitestUnit.count > 0) {
+    labelJestSubgroups(vitestUnit, config.vitestUnitType);
+  }
   labelJestSubgroups(integration, config.integrationType);
 
   const { functionalGroups, ftrRunOrder } = ftrManifestEntriesByQueue.size
@@ -207,6 +232,11 @@ export async function pickTestGroupRunOrder() {
 
   Fs.writeFileSync('jest_run_order.json', JSON.stringify({ unit, integration }, null, 2));
   bk.uploadArtifacts('jest_run_order.json');
+
+  if (vitestUnit.count > 0) {
+    Fs.writeFileSync('vitest_run_order.json', JSON.stringify({ unit: vitestUnit }, null, 2));
+    bk.uploadArtifacts('vitest_run_order.json');
+  }
 
   if (ftrConfigsIncluded) {
     Fs.writeFileSync('ftr_run_order.json', JSON.stringify(ftrRunOrder, null, 2));
@@ -222,6 +252,18 @@ export async function pickTestGroupRunOrder() {
         key: STEP_KEYS.JEST_UNIT,
         agent: JEST_AGENTS.UNIT,
         agentDiskSize: AGENT_DISK_GIB.JEST_UNIT,
+        envFromLabels: config.envFromLabels,
+        dependsOn: config.jestConfigsDeps,
+        retryCount: config.jestConfigsRetryCount,
+      }),
+    vitestUnit.count > 0 &&
+      buildJestStep({
+        command: requireVariable(config.vitestUnitScript, 'VITEST_UNIT_SCRIPT'),
+        label: 'Vitest Tests',
+        parallelism: vitestUnit.count,
+        key: STEP_KEYS.VITEST_UNIT,
+        agent: VITEST_AGENTS.UNIT,
+        agentDiskSize: AGENT_DISK_GIB.VITEST_UNIT,
         envFromLabels: config.envFromLabels,
         dependsOn: config.jestConfigsDeps,
         retryCount: config.jestConfigsRetryCount,
@@ -254,6 +296,7 @@ export async function pickTestGroupRunOrder() {
 
   registerCancelKeys(bk, {
     unitCount: unit.count,
+    vitestUnitCount: vitestUnit.count,
     integrationCount: integration.count,
     functionalGroups,
   });

@@ -49,7 +49,7 @@ export interface ScoutReportEventInfo {
  */
 export interface ScoutReporterInfo {
   name: string;
-  type: 'jest' | 'ftr' | 'playwright' | 'cypress';
+  type: 'jest' | 'vitest' | 'ftr' | 'playwright' | 'cypress';
 }
 
 /**

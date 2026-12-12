@@ -31,6 +31,9 @@
     "script": ".buildkite/scripts/steps/checks/jest_configs.sh"
   },
   {
+    "script": ".buildkite/scripts/steps/checks/vitest_configs.sh"
+  },
+  {
     "script": ".buildkite/scripts/steps/checks/bundle_limits.sh"
   },
   {
@@ -116,5 +119,8 @@
   },
   {
     "script": ".buildkite/scripts/steps/checks/jest_negative.sh"
+  },
+  {
+    "script": ".buildkite/scripts/steps/checks/vitest_negative.sh"
   }
 ]
