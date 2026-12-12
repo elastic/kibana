@@ -375,9 +375,31 @@ export class BuildkiteClient {
     return this.getBuildStatus(await this.getCurrentBuild(includeRetriedJobs));
   };
 
+  // https://buildkite.com/docs/apis/rest-api/jobs#get-a-jobs-log-output
+  getJobLog = async (
+    pipelineSlug: string,
+    buildNumber: string | number,
+    jobId: string,
+    limits: { maxBytes?: number; timeoutMs?: number } = {}
+  ): Promise<string> => {
+    const resp = await this.http.get(
+      `v2/organizations/elastic/pipelines/${pipelineSlug}/builds/${buildNumber}/jobs/${encodeURIComponent(
+        jobId
+      )}/log`,
+      {
+        headers: { Accept: 'text/plain' },
+        responseType: 'text',
+        maxContentLength: limits.maxBytes ?? -1,
+        timeout: limits.timeoutMs ?? 0,
+      }
+    );
+    return resp.data as string;
+  };
+
   getArtifacts = async (
     pipelineSlug: string,
-    buildNumber: string | number
+    buildNumber: string | number,
+    signal?: AbortSignal
   ): Promise<Artifact[]> => {
     let link = `v2/organizations/elastic/pipelines/${pipelineSlug}/builds/${buildNumber}/artifacts?per_page=100`;
     const artifacts = [];
@@ -388,7 +410,7 @@ export class BuildkiteClient {
         break;
       }
 
-      const resp = await this.http.get(link);
+      const resp = await this.http.get(link, { signal });
       link = '';
 
       artifacts.push(resp.data);
@@ -402,6 +424,20 @@ export class BuildkiteClient {
     }
 
     return artifacts.flat();
+  };
+
+  /** Artifacts uploaded by one job; a single page, so keep it to jobs with few artifacts. */
+  getJobArtifacts = async (
+    pipelineSlug: string,
+    buildNumber: string | number,
+    jobId: string
+  ): Promise<Artifact[]> => {
+    const resp = await this.http.get<Artifact[]>(
+      `v2/organizations/elastic/pipelines/${pipelineSlug}/builds/${buildNumber}/jobs/${encodeURIComponent(
+        jobId
+      )}/artifacts?per_page=100`
+    );
+    return resp.data;
   };
 
   getArtifactsForCurrentBuild = (): Promise<Artifact[]> => {
