@@ -7,7 +7,11 @@
 
 import type { ElasticsearchClient, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { IDataStreamClient } from '@kbn/core-data-streams-server';
-import type { FeatureUpsert, StreamQuery } from '@kbn/significant-events-schema';
+import type {
+  FeatureUpsert,
+  KnowledgeIndicatorVisualization,
+  StreamQuery,
+} from '@kbn/significant-events-schema';
 import type { knowledgeIndicatorsMappings } from '../data_stream';
 import type { StoredKnowledgeIndicator } from '../data_stream';
 import type { KnowledgeIndicatorType } from '../fields';
@@ -26,6 +30,9 @@ interface KIBulkIndexFeatureOperation {
 interface KIBulkIndexQueryOperation {
   index: { query: StreamQuery & { rule_backed?: boolean; rule_id?: string } };
 }
+interface KIBulkIndexVisualizationOperation {
+  index: { visualization: KnowledgeIndicatorVisualization };
+}
 interface KIBulkDeleteOperation {
   delete: { type: KnowledgeIndicatorType; id: string };
 }
@@ -42,6 +49,7 @@ interface KIBulkDurabilityOperation {
 export type KIBulkOperation =
   | KIBulkIndexFeatureOperation
   | KIBulkIndexQueryOperation
+  | KIBulkIndexVisualizationOperation
   | KIBulkDeleteOperation
   | KIBulkExcludeOperation
   | KIBulkRestoreOperation

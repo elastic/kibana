@@ -14,6 +14,7 @@ import {
   NIGHTSHIFT_INVESTIGATION_DECISION_TREE_USAGE_ID,
   NIGHTSHIFT_KI_EXTRACTION_USAGE_ID,
   NIGHTSHIFT_KI_QUERY_GENERATION_USAGE_ID,
+  NIGHTSHIFT_KI_VISUALIZATION_GENERATION_USAGE_ID,
 } from '@kbn/nightshift-shared';
 
 export const COST_BUDGET_GROUPS = ['discovery', 'investigation', 'ki_extraction'] as const;
@@ -88,4 +89,5 @@ export const FEATURE_ID_TO_COST_BUDGET_GROUP: Readonly<Record<string, CostBudget
   [NIGHTSHIFT_ALERT_OUTCOMES_USAGE_ID]: 'investigation',
   [NIGHTSHIFT_KI_EXTRACTION_USAGE_ID]: 'ki_extraction',
   [NIGHTSHIFT_KI_QUERY_GENERATION_USAGE_ID]: 'ki_extraction',
+  [NIGHTSHIFT_KI_VISUALIZATION_GENERATION_USAGE_ID]: 'ki_extraction',
 };

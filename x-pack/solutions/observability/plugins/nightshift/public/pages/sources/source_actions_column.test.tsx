@@ -9,7 +9,14 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { NightshiftSource } from '@kbn/nightshift-shared';
 import { SignificantEventsWorkflowStatus } from '@kbn/significant-events-schema';
+import { KI_DASHBOARD_GENERATION_AGENT_ID } from '@kbn/significant-events-plugin/common';
 import { SourceActionsColumn } from './source_actions_column';
+
+const mockOpenChat = jest.fn();
+
+jest.mock('../../hooks/use_kibana', () => ({
+  useKibana: () => ({ services: { agentBuilder: { openChat: mockOpenChat } } }),
+}));
 
 const SOURCE: NightshiftSource = {
   id: 'source-1',
@@ -44,6 +51,32 @@ const renderActions = (
 };
 
 describe('SourceActionsColumn', () => {
+  beforeEach(() => {
+    mockOpenChat.mockReset();
+  });
+
+  it('opens a chat with the KI dashboard agent for the source', () => {
+    renderActions();
+
+    fireEvent.click(screen.getByTestId('significantEventsAppSourcesTableCreateDashboardButton'));
+
+    expect(mockOpenChat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agentId: KI_DASHBOARD_GENERATION_AGENT_ID,
+        newConversation: true,
+        initialMessage: expect.stringContaining('nginx-errors'),
+      })
+    );
+  });
+
+  it('disables dashboard creation while onboarding runs', () => {
+    renderActions({ onboardingStatus: SignificantEventsWorkflowStatus.InProgress });
+
+    expect(
+      screen.getByTestId('significantEventsAppSourcesTableCreateDashboardButton')
+    ).toBeDisabled();
+  });
+
   it('offers onboarding but no delete when the user cannot change sources', () => {
     renderActions({ onDelete: undefined });
 

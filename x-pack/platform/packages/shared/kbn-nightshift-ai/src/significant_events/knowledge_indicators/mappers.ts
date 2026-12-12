@@ -5,8 +5,25 @@
  * 2.0.
  */
 
-import type { AggregatedFeature, QueryLink } from '@kbn/significant-events-schema';
-import type { KnowledgeIndicatorFeature, KnowledgeIndicatorQuery } from './types';
+import type {
+  AggregatedFeature,
+  QueryLink,
+  VisualizationLink,
+} from '@kbn/significant-events-schema';
+import type {
+  KnowledgeIndicatorFeature,
+  KnowledgeIndicatorQuery,
+  KnowledgeIndicatorVisualization,
+} from './types';
+
+export const visualizationLinkToKnowledgeIndicatorVisualization = ({
+  visualization,
+  source_id,
+}: VisualizationLink): KnowledgeIndicatorVisualization => ({
+  kind: 'visualization',
+  visualization,
+  source_id,
+});
 
 export const featureToKnowledgeIndicatorFeature = (
   feature: AggregatedFeature

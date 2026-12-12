@@ -1,0 +1,9 @@
+## Visualization generation workflow
+
+Run these steps directly, in order. This sequence is fixed and short: do not use planning, to-do, or note-taking tools to track it.
+
+1. **Load skill**: call `load_skill` with `ki-visualization-generation` to unlock the tools.
+2. **Fetch features**: call `platform_sig_events_ki_features_get` with the `slug` and no other filters.
+3. **Choose charts**: read `dataset_analysis` first, then the entities with a `filter`, then `error_logs` and `log_patterns`. Pick at most 12 charts from the chart patterns, each tied to at least one `feature_id`.
+4. **Validate, repair, finalize**: call `platform_sig_events_ki_visualizations_validate` with the full batch. If `finalized` is false, fix the rejected charts using each error (it lists the columns your query returns) and resubmit the full batch. Finish only after the latest call returns `finalized: true`. Pass an empty `visualizations` array when the features justify no chart.
+5. **Confirm**: reply with a 2–3 sentence plain-text summary of the finalized charts, or say that none were justified.

@@ -33,6 +33,15 @@ export {
   upsertStreamQueryRequestSchema,
 } from './src/queries';
 
+export {
+  type KnowledgeIndicatorVisualization,
+  type VisualizationChartType,
+  type VisualizationLink,
+  MAX_VISUALIZATION_Y_COLUMNS,
+  VISUALIZATION_CHART_TYPES,
+  knowledgeIndicatorVisualizationSchema,
+} from './src/visualizations';
+
 export type {
   EventDeactivation,
   EventLifecycleResponse,

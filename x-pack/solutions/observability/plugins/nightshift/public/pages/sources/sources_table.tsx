@@ -31,6 +31,7 @@ import { OnboardingCancellationBadge } from './onboarding_cancellation_badge';
 import { QueriesColumn } from './queries_column';
 import { SignificantEventsColumn } from './significant_events_column';
 import { SourceActionsColumn } from './source_actions_column';
+import { VisualizationsColumn } from './visualizations_column';
 import {
   ACTIONS_COLUMN_HEADER,
   ENABLED_COLUMN_HEADER,
@@ -43,6 +44,7 @@ import {
   SIGNIFICANT_EVENTS_COLUMN_TOOLTIP,
   SOURCES_TABLE_CAPTION,
   TITLE_COLUMN_HEADER,
+  VISUALIZATIONS_COLUMN_HEADER,
 } from './translations';
 import { filterSourcesByQuery, getOnboardSourceTooltip } from './utils';
 
@@ -226,6 +228,18 @@ export function SourcesTable({
       align: 'left',
       render: (source: NightshiftSource) => (
         <QueriesColumn
+          sourceId={source.id}
+          streamOnboardingResult={onboardingResultMap[source.id]}
+          isAwaitingRun={awaitingRunSourceIds.includes(source.id)}
+        />
+      ),
+    },
+    {
+      name: VISUALIZATIONS_COLUMN_HEADER,
+      width: '120px',
+      align: 'left',
+      render: (source: NightshiftSource) => (
+        <VisualizationsColumn
           sourceId={source.id}
           streamOnboardingResult={onboardingResultMap[source.id]}
           isAwaitingRun={awaitingRunSourceIds.includes(source.id)}

@@ -18,10 +18,11 @@ import {
   type StoredKnowledgeIndicator,
   type StoredQueryKnowledgeIndicator,
   type StoredTombstone,
+  type StoredVisualizationKnowledgeIndicator,
 } from '../data_stream';
 import type { SignificantEventsAlertingContext } from '../../significant_events/alerting/significant_events_alerting_context';
 import { ALERTS_READER_V2 } from '../../significant_events/alerting/alerts_reader';
-import { KI_TYPE_FEATURE, KI_TYPE_QUERY } from '../fields';
+import { KI_TYPE_FEATURE, KI_TYPE_QUERY, KI_TYPE_VISUALIZATION } from '../fields';
 
 jest.mock('../../significant_events/latest_source_query', () => {
   const actual = jest.requireActual('../../significant_events/latest_source_query');
@@ -448,6 +449,70 @@ describe('KnowledgeIndicatorClient.bulk', () => {
     });
   });
 });
+
+function createVisualizationDoc(id: string): StoredVisualizationKnowledgeIndicator {
+  const doc = {
+    '@timestamp': '2026-01-01T00:00:00.000Z',
+    id,
+    type: KI_TYPE_VISUALIZATION,
+    'source.id': SOURCE,
+    title: `Chart ${id}`,
+    description: 'desc',
+    visualization: {
+      esql: 'FROM logs-* | STATS count = COUNT(*) BY minute = BUCKET(@timestamp, 1m)',
+      chart_type: 'line' as const,
+      x: 'minute',
+      y: ['count'],
+      features: [{ id: 'feat-1' }],
+    },
+  };
+  return { revision_id: revisionIdOf(doc), ...doc };
+}
+
+describe('KnowledgeIndicatorClient visualizations', () => {
+  it('replaceSourceVisualizations writes the new set and tombstones the ones left out', async () => {
+    const { client, create, runEsql } = makeClient();
+    const stored = [createVisualizationDoc('v-keep'), createVisualizationDoc('v-old')];
+    runEsql.mockResolvedValue({ hits: stored });
+
+    await client.replaceSourceVisualizations(SOURCE, [
+      fromStoredVisualizationFixture('v-keep'),
+      fromStoredVisualizationFixture('v-new'),
+    ]);
+
+    const written = create.mock.calls.flatMap(([{ documents }]) => documents);
+    expect(
+      written
+        .filter((doc: StoredKnowledgeIndicator) => !('deleted' in doc))
+        .map(({ id }: StoredKnowledgeIndicator) => id)
+        .sort()
+    ).toEqual(['v-keep', 'v-new']);
+    expect(written.filter((doc: StoredKnowledgeIndicator) => 'deleted' in doc)).toEqual([
+      expect.objectContaining({ id: 'v-old', type: KI_TYPE_VISUALIZATION, deleted: true }),
+    ]);
+  });
+
+  it('never returns a visualization KI as a query', async () => {
+    const { client, runEsql } = makeClient();
+    runEsql.mockResolvedValueOnce({ hits: [createVisualizationDoc('v-1')] });
+
+    await expect(client.getQueryLinks([SOURCE], { ruleUnbacked: 'include' })).resolves.toEqual([]);
+  });
+});
+
+function fromStoredVisualizationFixture(id: string) {
+  const { visualization, title, description } = createVisualizationDoc(id);
+  return {
+    id,
+    title,
+    description,
+    esql: { query: visualization.esql },
+    chart_type: visualization.chart_type,
+    x: visualization.x,
+    y: visualization.y,
+    features: visualization.features,
+  };
+}
 
 describe('KnowledgeIndicatorClient.deleteIndicators', () => {
   it('tombstones every active revision when the create succeeds', async () => {

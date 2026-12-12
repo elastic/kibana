@@ -14,6 +14,7 @@ import {
   SIGNIFICANT_EVENTS_KI_FEATURES_IDENTIFICATION_WORKFLOW_ID,
   SIGNIFICANT_EVENTS_KI_ONBOARDING_WORKFLOW_ID,
   SIGNIFICANT_EVENTS_KI_QUERIES_GENERATION_WORKFLOW_ID,
+  SIGNIFICANT_EVENTS_KI_VISUALIZATIONS_GENERATION_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import type { ChatCompletionTokenCount } from '@kbn/inference-common';
 import {
@@ -209,11 +210,14 @@ const parseWorkflowOutput = (
 const CONCURRENCY_KEY_PREFIX = 'nightshift-source-onboarding-';
 const FEATURES_IDENTIFICATION_CONCURRENCY_KEY_PREFIX = 'nightshift-source-features-identification-';
 const QUERIES_GENERATION_CONCURRENCY_KEY_PREFIX = 'nightshift-source-queries-generation-';
+const VISUALIZATIONS_GENERATION_CONCURRENCY_KEY_PREFIX =
+  'nightshift-source-visualizations-generation-';
 
 const KI_CONCURRENCY_KEY_PREFIXES = [
   CONCURRENCY_KEY_PREFIX,
   FEATURES_IDENTIFICATION_CONCURRENCY_KEY_PREFIX,
   QUERIES_GENERATION_CONCURRENCY_KEY_PREFIX,
+  VISUALIZATIONS_GENERATION_CONCURRENCY_KEY_PREFIX,
 ];
 
 /** Joins the slug and the id in a concurrency key. A source id never contains it. */
@@ -370,6 +374,10 @@ export class SignificantEventsKIsOnboardingClient {
       {
         workflowId: SIGNIFICANT_EVENTS_KI_QUERIES_GENERATION_WORKFLOW_ID,
         concurrencyKeyPrefix: QUERIES_GENERATION_CONCURRENCY_KEY_PREFIX,
+      },
+      {
+        workflowId: SIGNIFICANT_EVENTS_KI_VISUALIZATIONS_GENERATION_WORKFLOW_ID,
+        concurrencyKeyPrefix: VISUALIZATIONS_GENERATION_CONCURRENCY_KEY_PREFIX,
       },
     ].map(({ workflowId, concurrencyKeyPrefix }) => ({
       service: new WorkflowExecutionService({

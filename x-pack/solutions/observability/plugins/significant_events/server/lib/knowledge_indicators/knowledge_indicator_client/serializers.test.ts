@@ -5,14 +5,20 @@
  * 2.0.
  */
 
-import type { FeatureUpsert, StreamQuery } from '@kbn/significant-events-schema';
+import type {
+  FeatureUpsert,
+  KnowledgeIndicatorVisualization,
+  StreamQuery,
+} from '@kbn/significant-events-schema';
 import { computeFeatureUuid } from '@kbn/significant-events-schema';
 import { computeRuleId } from '../helpers/compute_rule_id';
 import {
   fromStoredFeature,
   fromStoredQuery,
+  fromStoredVisualization,
   toStoredFeature,
   toStoredQuery,
+  toStoredVisualization,
   toTombstone,
 } from './serializers';
 
@@ -97,6 +103,31 @@ describe('toStoredQuery', () => {
 
   it('reads legacy stored queries without category', () => {
     expect(fromStoredQuery(storeQuery(makeQuery())).query.category).toBeUndefined();
+  });
+});
+
+describe('toStoredVisualization', () => {
+  const visualization: KnowledgeIndicatorVisualization = {
+    id: 'v-1',
+    title: 'Checkout errors over time',
+    description: 'Error lines per minute for the checkout service',
+    esql: { query: 'FROM logs-* | STATS errors = COUNT(*) BY minute = BUCKET(@timestamp, 1m)' },
+    chart_type: 'line',
+    x: 'minute',
+    y: ['errors'],
+    features: [{ id: 'Svc-Checkout', run_id: 'run-1' }],
+  };
+
+  it('round-trips a visualization with its source, normalizing feature ids to slugs', () => {
+    const link = fromStoredVisualization(
+      toStoredVisualization({ sourceId: SOURCE_ID, visualization, includeEmbedding: false })
+    );
+
+    expect(link.source_id).toBe(SOURCE_ID);
+    expect(link.visualization).toEqual({
+      ...visualization,
+      features: [{ id: 'svc-checkout', run_id: 'run-1' }],
+    });
   });
 });
 

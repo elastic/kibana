@@ -8,8 +8,10 @@
 import type {
   Feature,
   FeatureUpsert,
+  KnowledgeIndicatorVisualization,
   QueryLink,
   StreamQuery,
+  VisualizationLink,
 } from '@kbn/significant-events-schema';
 import { deriveQueryType } from '@kbn/streams-schema';
 import { QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
@@ -20,8 +22,9 @@ import {
   type StoredKnowledgeIndicator,
   type StoredQueryKnowledgeIndicator,
   type StoredTombstone,
+  type StoredVisualizationKnowledgeIndicator,
 } from '../data_stream';
-import { KI_TYPE_FEATURE, KI_TYPE_QUERY } from '../fields';
+import { KI_TYPE_FEATURE, KI_TYPE_QUERY, KI_TYPE_VISUALIZATION } from '../fields';
 import { computeRuleId } from '../helpers/compute_rule_id';
 
 // No source marker: it would bias cross-source semantic matches toward same-source features.
@@ -141,6 +144,70 @@ export function toStoredQuery({
       features: query.features?.map((feat) => ({ ...feat, id: normalizeFeatureSlug(feat.id) })),
     },
     ...(includeEmbedding && embedding ? { search_embedding: embedding } : {}),
+  };
+}
+
+export interface ToStoredVisualizationParams {
+  sourceId: string;
+  visualization: KnowledgeIndicatorVisualization;
+  includeEmbedding: boolean;
+  expiresAt?: string;
+}
+
+/** Same embedding text as a query KI: source, title and description. */
+export function toStoredVisualization({
+  sourceId,
+  visualization,
+  includeEmbedding,
+  expiresAt,
+}: ToStoredVisualizationParams): StoredVisualizationKnowledgeIndicator {
+  const embedding = buildSearchEmbeddingQuery(visualization, sourceId);
+  const timestamp = new Date().toISOString();
+  const { id, title, description, evidence, esql, chart_type, x, y, breakdown, features } =
+    visualization;
+  return {
+    '@timestamp': timestamp,
+    id,
+    revision_id: computeRevisionId({ id, timestamp }),
+    type: KI_TYPE_VISUALIZATION,
+    title,
+    description,
+    evidence,
+    'source.id': sourceId,
+    ...(expiresAt ? { expires_at: expiresAt } : {}),
+    visualization: {
+      esql: esql.query,
+      chart_type,
+      x,
+      y,
+      breakdown,
+      features: features.map((feat) => ({ ...feat, id: normalizeFeatureSlug(feat.id) })),
+    },
+    ...(includeEmbedding && embedding ? { search_embedding: embedding } : {}),
+  };
+}
+
+export function fromStoredVisualization(
+  doc: StoredVisualizationKnowledgeIndicator
+): VisualizationLink {
+  const { esql, chart_type, x, y, breakdown, features } = doc.visualization;
+  return {
+    source_id: doc['source.id'],
+    updated_at: doc['@timestamp'],
+    expires_at: doc.expires_at,
+    visualization: {
+      id: doc.id,
+      title: doc.title,
+      description: doc.description,
+      esql: { query: esql },
+      chart_type,
+      x,
+      y,
+      breakdown,
+      features,
+      evidence: doc.evidence,
+      expires_at: doc.expires_at,
+    },
   };
 }
 

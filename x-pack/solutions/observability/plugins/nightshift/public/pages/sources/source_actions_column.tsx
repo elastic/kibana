@@ -6,16 +6,27 @@
  */
 
 import { EuiButtonIcon, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import type { NightshiftSource } from '@kbn/nightshift-shared';
 import {
   SignificantEventsWorkflowStatus,
   type SignificantEventsWorkflowStatusResult,
 } from '@kbn/significant-events-schema';
+import { KI_DASHBOARD_GENERATION_AGENT_ID } from '@kbn/significant-events-plugin/common';
 import React, { useState } from 'react';
 import {
+  NIGHTSHIFT_EBT_ACTIONS,
+  NIGHTSHIFT_EBT_DETAILS,
+  NIGHTSHIFT_EBT_ELEMENTS,
+} from '../../common/ebt_constants';
+import { useKibana } from '../../hooks/use_kibana';
+import {
+  CREATE_DASHBOARD_BUTTON_LABEL,
+  CREATE_DASHBOARD_ONBOARDING_TOOLTIP,
   DELETE_SOURCE_ACTION_DESCRIPTION,
   DELETE_SOURCE_ACTION_LABEL,
   ENABLE_SOURCE_TO_ONBOARD_TOOLTIP,
+  getCreateDashboardChatMessage,
   ONBOARDING_STARTING_TOOLTIP,
   RUN_SOURCE_ONBOARDING_BUTTON_LABEL,
   STOP_SOURCE_ONBOARDING_BUTTON_LABEL,
@@ -50,6 +61,7 @@ export function SourceActionsColumn({
   onStopOnboarding,
   onDelete,
 }: SourceActionsColumnProps) {
+  const { agentBuilder } = useKibana().services;
   const [isStopPending, setIsStopPending] = useState(false);
   // A resolved cancel stays InProgress until the next poll. Drop the lock once status moves on,
   // so a later run of this source is not stuck with a disabled stop button.
@@ -114,6 +126,39 @@ export function SourceActionsColumn({
           </EuiToolTip>
         )}
       </EuiFlexItem>
+      {agentBuilder && (
+        <EuiFlexItem grow={false}>
+          <EuiToolTip
+            content={
+              isRunActive || isRunStarting
+                ? CREATE_DASHBOARD_ONBOARDING_TOOLTIP
+                : CREATE_DASHBOARD_BUTTON_LABEL
+            }
+            disableScreenReaderOutput
+          >
+            <EuiButtonIcon
+              data-test-subj="significantEventsAppSourcesTableCreateDashboardButton"
+              iconType="dashboardApp"
+              aria-label={CREATE_DASHBOARD_BUTTON_LABEL}
+              // The agent reads the source's KIs, which a running onboarding is still writing.
+              isDisabled={isRunActive || isRunStarting}
+              onClick={() =>
+                agentBuilder.openChat({
+                  agentId: KI_DASHBOARD_GENERATION_AGENT_ID,
+                  newConversation: true,
+                  autoSendInitialMessage: true,
+                  initialMessage: getCreateDashboardChatMessage(source.slug),
+                })
+              }
+              {...getEbtProps({
+                action: NIGHTSHIFT_EBT_ACTIONS.CREATE_KNOWLEDGE_INDICATOR_DASHBOARD,
+                element: NIGHTSHIFT_EBT_ELEMENTS.SOURCES_TABLE,
+                detail: NIGHTSHIFT_EBT_DETAILS.NEW_CONVERSATION,
+              })}
+            />
+          </EuiToolTip>
+        </EuiFlexItem>
+      )}
       {onDelete && (
         <EuiFlexItem grow={false}>
           <EuiToolTip content={DELETE_SOURCE_ACTION_DESCRIPTION}>

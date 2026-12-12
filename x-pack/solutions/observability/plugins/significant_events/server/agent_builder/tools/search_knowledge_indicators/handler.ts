@@ -7,9 +7,10 @@
 
 import { searchKnowledgeIndicators } from '@kbn/nightshift-ai';
 import type {
-  KnowledgeIndicator,
   KnowledgeIndicatorFeature,
   KnowledgeIndicatorQuery,
+  KnowledgeIndicatorVisualization,
+  SearchKnowledgeIndicator,
   SearchKnowledgeIndicatorsInput,
 } from '@kbn/nightshift-ai';
 import type { Feature, StreamQuery } from '@kbn/significant-events-schema';
@@ -61,9 +62,11 @@ export interface CompactKnowledgeIndicatorQuery extends Omit<KnowledgeIndicatorQ
   query: CompactQuery;
 }
 
+/** Visualization KIs are small, so the compact view returns them whole. */
 export type CompactKnowledgeIndicator =
   | CompactKnowledgeIndicatorFeature
-  | CompactKnowledgeIndicatorQuery;
+  | CompactKnowledgeIndicatorQuery
+  | KnowledgeIndicatorVisualization;
 
 export interface KISearchTopologyExpansion {
   truncated: boolean;
@@ -82,7 +85,7 @@ interface KISearchEnvelope {
 
 export type KISearchOutput =
   | (KISearchEnvelope & { view: 'compact'; knowledge_indicators: CompactKnowledgeIndicator[] })
-  | (KISearchEnvelope & { view: 'full'; knowledge_indicators: KnowledgeIndicator[] });
+  | (KISearchEnvelope & { view: 'full'; knowledge_indicators: SearchKnowledgeIndicator[] });
 
 type ComputedFeatureType = (typeof COMPUTED_FEATURE_TYPES)[number];
 
@@ -227,7 +230,10 @@ function toCompactFeatureKI(ki: KnowledgeIndicatorFeature): CompactKnowledgeIndi
   };
 }
 
-function presentIndicator<T extends KnowledgeIndicator>(catalog: SourceCatalog, indicator: T): T {
+function presentIndicator<T extends SearchKnowledgeIndicator>(
+  catalog: SourceCatalog,
+  indicator: T
+): T {
   if (indicator.kind === 'feature') {
     const { feature } = indicator;
     return {
@@ -250,7 +256,7 @@ function presentIndicator<T extends KnowledgeIndicator>(catalog: SourceCatalog, 
   };
 }
 
-function storedSourceIdsOf(indicator: KnowledgeIndicator): string[] {
+function storedSourceIdsOf(indicator: SearchKnowledgeIndicator): string[] {
   return indicator.kind === 'feature' ? indicator.feature.sources : [indicator.source_id];
 }
 
@@ -261,7 +267,7 @@ function storedSourceIdsOf(indicator: KnowledgeIndicator): string[] {
  */
 function sourcesInResults(
   catalog: SourceCatalog,
-  indicators: readonly KnowledgeIndicator[]
+  indicators: readonly SearchKnowledgeIndicator[]
 ): NightshiftSource[] {
   const storedIds = new Set(indicators.flatMap(storedSourceIdsOf));
   return [...storedIds].flatMap((storedId) => {
@@ -332,6 +338,17 @@ export async function searchKnowledgeIndicatorsToolHandler({
         ? await kiClient.findQueries(sourceIds, searchText, filters)
         : await kiClient.getQueryLinks(sourceIds, filters);
       return links;
+    },
+    // No semantic search for visualizations yet: `search_text` narrows them by title and description.
+    getVisualizations: async (sourceIds, { searchText, visualizationIds }) => {
+      const links = await kiClient.getVisualizationLinks(sourceIds, { visualizationIds });
+      const terms = searchText?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
+      return terms.length === 0
+        ? links
+        : links.filter(({ visualization: { title, description } }) => {
+            const text = `${title} ${description}`.toLowerCase();
+            return terms.some((term) => text.includes(term));
+          });
     },
   });
 

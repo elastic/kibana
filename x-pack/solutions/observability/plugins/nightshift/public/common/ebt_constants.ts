@@ -28,6 +28,7 @@ export const NIGHTSHIFT_EBT_ACTIONS = {
   CLONE_AUTOMATION: 'cloneAutomation',
   CONFIGURE_DETECTION: 'configureDetection',
   CREATE_AUTOMATION: 'createAutomation',
+  CREATE_KNOWLEDGE_INDICATOR_DASHBOARD: 'createKnowledgeIndicatorDashboard',
   OPEN_NIGHTSHIFT_IN_DEFAULT_SPACE: 'openNightshiftInDefaultSpace',
   CREATE_DRAFT_SOURCE: 'createDraftSource',
   CANCEL_DELETE_CONNECTOR: 'cancelDeleteConnector',
@@ -168,6 +169,7 @@ export const NIGHTSHIFT_EBT_ELEMENTS = {
   SLACK_DELIVERY_STATUS: 'nightshiftSlackDeliveryStatus',
   SEVERITY_TILES: 'nightshiftSeverityTiles',
   SIGNIFICANT_EVENTS_LIST: 'nightshiftSignificantEventsList',
+  SOURCES_TABLE: 'nightshiftSourcesTable',
   START_INVESTIGATION_PANEL: 'nightshiftStartInvestigationPanel',
   TOPOLOGY: 'nightshiftTopology',
 } as const;

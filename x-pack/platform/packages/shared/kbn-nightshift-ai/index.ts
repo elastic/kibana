@@ -29,6 +29,15 @@ export {
 export { type SignificantEventsToolUsage } from './src/significant_events/queries/tools/tool_usage';
 export { QUERY_GENERATION_EXCLUDED_FEATURE_TYPES } from './src/significant_events/queries/tools/features_tool';
 export { significantEventsAgentPrompt } from './src/significant_events/queries/prompt';
+export { kiVisualizationGenerationAgentPrompt } from './src/significant_events/visualizations/prompt';
+export { buildKIVisualizationGenerationUserMessage } from './src/significant_events/visualizations/build_ki_visualization_generation_user_message';
+export {
+  validateKIVisualizations,
+  DEFAULT_VISUALIZATION_VALIDATION_TIMEOUT_MS,
+  type CandidateKIVisualization,
+  type ValidatedKIVisualization,
+  type VisualizationValidationResult,
+} from './src/significant_events/visualizations/validate_ki_visualizations';
 export {
   SIGNIFICANT_EVENT_TYPE_OPERATIONAL,
   SIGNIFICANT_EVENT_TYPE_CONFIGURATION,
@@ -94,8 +103,10 @@ export {
 export {
   featureToKnowledgeIndicatorFeature,
   queryLinkToKnowledgeIndicatorQuery,
+  visualizationLinkToKnowledgeIndicatorVisualization,
 } from './src/significant_events/knowledge_indicators/mappers';
 export type {
+  SearchKnowledgeIndicator,
   SearchKnowledgeIndicatorsInput,
   SearchKnowledgeIndicatorsKind,
   SearchKnowledgeIndicatorsOutput,
@@ -103,4 +114,5 @@ export type {
   KnowledgeIndicator,
   KnowledgeIndicatorFeature,
   KnowledgeIndicatorQuery,
+  KnowledgeIndicatorVisualization,
 } from './src/significant_events/knowledge_indicators/types';
