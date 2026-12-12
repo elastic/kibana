@@ -18,8 +18,7 @@ import type {
 } from '../engine/stored_responses';
 import type { PreparedFixtures } from '../engine/runtime_fixtures';
 import type { PaginationOptions } from '../engine/pagination_descriptor';
-import type { GraphQLSpec } from '../protocols/graphql/graphql_protocol';
-import type { McpSpec } from '../protocols/mcp/mcp_protocol';
+import type { ProtocolSpec } from './protocol_spec';
 import type { InvalidSchemaFailure } from '../protocols/openapi/assert_schemas_valid';
 import type { OAuthEndpoints } from '../auth/token_urls';
 import type { OperationDescription } from './describe_operation';
@@ -85,9 +84,9 @@ export interface ContractCall {
 
 /**
  * An OpenAPI 3.x document, including one of an AWS JSON RPC service marked with `x-amz-json`; or
- * a spec of a protocol with its own endpoints, GraphQL or MCP.
+ * a spec of a protocol with its own endpoints, GraphQL, MCP or JSON-RPC.
  */
-export type EmulatorSpec = OpenApiDocument | GraphQLSpec | McpSpec;
+export type EmulatorSpec = OpenApiDocument | ProtocolSpec;
 
 /**
  * What to do with operations whose schemas have defects that break validation: fail to load
@@ -105,7 +104,7 @@ export interface EmulatorOptions extends PaginationOptions {
   readonly specs: readonly EmulatorSpec[] | Readonly<Record<string, EmulatorSpec>>;
   /**
    * Hand-written responses, served in preference to everything else. They name an OpenAPI
-   * operation by method and path template, and a GraphQL or MCP one by name.
+   * operation by method and path template, and a GraphQL, MCP or JSON-RPC one by name.
    */
   readonly fixtures?: readonly ResponseFixture[];
   /** Responses captured from the vendor, served when they still conform to the spec. */
@@ -164,7 +163,7 @@ export interface Emulator {
   readonly fetch: typeof fetch;
   /**
    * Whether a request with this method and URL is for one of the specs: an operation's path
-   * (with any method), a token URL, or a GraphQL or MCP endpoint. Records no call.
+   * (with any method), a token URL, or a GraphQL, MCP or JSON-RPC endpoint. Records no call.
    */
   readonly answers: (method: string, url: URL) => boolean;
   /**

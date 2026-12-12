@@ -25,9 +25,9 @@ export interface EmulatorHttpOperation {
   readonly connector?: string;
 }
 
-/** An operation of a GraphQL or MCP spec the emulator answers, e.g. `query boards`. */
+/** An operation of a GraphQL, MCP or JSON-RPC spec the emulator answers, e.g. `query boards`. */
 export interface EmulatorNamedOperation {
-  readonly protocol: 'graphql' | 'mcp';
+  readonly protocol: 'graphql' | 'mcp' | 'jsonrpc';
   /** The name `ContractCall.operation` gives it, e.g. `query boards` or `tools/call search`. */
   readonly name: string;
   readonly readOnly: boolean;

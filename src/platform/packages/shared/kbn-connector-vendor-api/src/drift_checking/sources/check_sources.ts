@@ -179,6 +179,7 @@ export const createSourceLoading = (fetchText: (url: string) => Promise<string>)
             format: source.format,
             endpoints: source.endpoints ?? [],
             tools: source.tools,
+            pages: source.pages,
           })
         : loaders.vendor(source.url, fetchOnce, source));
       return undefined;

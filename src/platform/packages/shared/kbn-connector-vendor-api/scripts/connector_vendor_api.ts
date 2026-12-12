@@ -406,12 +406,16 @@ run(
                      llms.txt index: databricks-markdown or brave-markdown. Or one that is an HTML
                      page, whose url is that page: threatq-html (Aglio), otx-html (raml2html),
                      abuseipdb-html (Slate) or duo-html (Duo's). Or graphql, whose url serves SDL
-                     or an introspection result, or mcp, whose url serves a tools/list result.
-                     Kept in manifest.json.
-        --endpoint   name=url the connector calls for a graphql or mcp source; repeatable. Kept in
+                     or an introspection result, mcp, whose url serves a tools/list result, or
+                     openrpc, whose url serves an OpenRPC document. Or a JSON-RPC reference with a
+                     page per method, whose url the --pages are relative to: zabbix-html. Kept in
                      manifest.json.
+        --endpoint   name=url the connector calls for a graphql, mcp or JSON-RPC source;
+                     repeatable. Kept in manifest.json.
         --pages      name=prefix of the reference pages to fetch, absolute or relative to the
-                     index, such as an API group's folder; repeatable. Kept in manifest.json.
+                     index, such as an API group's folder; or for a JSON-RPC reference, the page
+                     of a method the connector calls, such as host/get. Repeatable. Kept in
+                     manifest.json.
         --tool       name=url of one tool document of an mcp source, absolute or relative to its
                      url, for a vendor that publishes a document per tool rather than a tools/list
                      result; repeatable. Kept in manifest.json.

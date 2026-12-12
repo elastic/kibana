@@ -89,17 +89,17 @@ describe('loadSpecSources', () => {
     [
       'a GraphQL source without endpoints',
       { formats: { api: 'graphql' as const } },
-      'GraphQL and MCP sources, and only they, take --endpoint',
+      'GraphQL, MCP and JSON-RPC sources, and only they, take --endpoint',
     ],
     [
       'endpoints of an OpenAPI source',
       { endpoints: { api: ['https://api.example.com'] } },
-      'GraphQL and MCP sources, and only they, take --endpoint',
+      'GraphQL, MCP and JSON-RPC sources, and only they, take --endpoint',
     ],
     [
       'pages of a source that is no Markdown reference',
       { pages: { api: ['jobs/'] } },
-      '--pages only applies to Markdown references',
+      '--pages only applies to Markdown and JSON-RPC references',
     ],
     [
       'flags naming a source that was not given',

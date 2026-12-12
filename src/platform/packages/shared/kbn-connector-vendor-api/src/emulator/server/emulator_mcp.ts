@@ -123,7 +123,7 @@ const TOOLS: Tool[] = [
   {
     name: 'list_operations',
     description:
-      'Lists the vendor operations the emulator answers: OpenAPI operations by id, method and path, and GraphQL or MCP operations by name. Filter with search, matched against ids, paths and names.',
+      'Lists the vendor operations the emulator answers: OpenAPI operations by id, method and path, and GraphQL, MCP or JSON-RPC operations by name. Filter with search, matched against ids, paths and names.',
     inputSchema: {
       type: 'object',
       properties: { search: { type: 'string', description: 'Case-insensitive text', ...LIMIT } },

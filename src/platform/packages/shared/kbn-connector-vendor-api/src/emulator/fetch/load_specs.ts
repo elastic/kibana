@@ -13,6 +13,9 @@ import type { OperationRef } from '../engine/stored_responses';
 import type { NamedResponse } from '../engine/named_responses';
 import { createGraphQLProtocol, isGraphQLSpec } from '../protocols/graphql/graphql_protocol';
 import { createMcpProtocol, isMcpSpec } from '../protocols/mcp/mcp_protocol';
+import { createJsonRpcProtocol } from '../protocols/jsonrpc/jsonrpc_protocol';
+import { isJsonRpcSpec } from '../protocols/jsonrpc/openrpc';
+import { isProtocolSpec } from './protocol_spec';
 import type { ContractOperation } from '../contract/operation';
 import type { InvalidSchemaFailure } from '../protocols/openapi/assert_schemas_valid';
 import {
@@ -72,7 +75,7 @@ const toAwsJsonService = (document: OpenApiDocument): AwsJsonService => {
 
 /** The OpenAPI document a spec is served from, if it isn't served by a protocol of its own. */
 const toDocument = (spec: EmulatorSpec): OpenApiDocument | undefined => {
-  if (isGraphQLSpec(spec) || isMcpSpec(spec)) {
+  if (isProtocolSpec(spec)) {
     return undefined;
   }
   return spec;
@@ -110,7 +113,9 @@ export const loadProtocols = (
       ? [{ source, protocol: 'graphql', instance: createGraphQLProtocol(spec, options) }]
       : isMcpSpec(spec)
         ? [{ source, protocol: 'mcp', instance: createMcpProtocol(spec, options) }]
-        : [];
+        : isJsonRpcSpec(spec)
+          ? [{ source, protocol: 'jsonrpc', instance: createJsonRpcProtocol(spec, options) }]
+          : [];
   });
 
 export const toProtocolEndpoints = (

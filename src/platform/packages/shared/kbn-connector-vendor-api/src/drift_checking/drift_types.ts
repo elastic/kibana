@@ -25,7 +25,8 @@ export interface SpecChange {
   readonly kind: ChangeKind;
   /**
    * The rule: of `oasdiff`, e.g. `response-property-enum-value-added`; of `graphql`, e.g.
-   * `FIELD_REMOVED`; or for MCP, e.g. `mcp-tool-removed`.
+   * `FIELD_REMOVED`; for MCP, e.g. `mcp-tool-removed`; or for JSON-RPC, e.g. `jsonrpc-method-
+   * removed`.
    */
   readonly id: string;
   readonly text: string;
@@ -82,7 +83,8 @@ export interface SourceDrift {
    */
   readonly newerVersionError?: string;
   /**
-   * For GraphQL and MCP sources, the manifest's format, which names their snapshot file; other
+   * For GraphQL, MCP and JSON-RPC sources, the manifest's format, which names their snapshot file;
+   * other
    * formats all snapshot as OpenAPI.
    */
   readonly format?: ProtocolFormat;

@@ -15,7 +15,7 @@ import type { Recording, ResponseFixture } from '../engine/stored_responses';
 import type { VendorApiFixtures } from '../../shared/common/fixtures';
 import { responseOverridesSchema, toResponseFixtures } from '../../shared/common/fixtures';
 
-// GraphQL and MCP operations are named; OpenAPI ones go by method and path template.
+// GraphQL, MCP and JSON-RPC operations are named; OpenAPI ones go by method and path template.
 const operationRefSchema = z.union([
   z.object({ source: z.string().optional(), method: z.string(), path: z.string() }).strict(),
   z.object({ source: z.string().optional(), name: z.string() }).strict(),

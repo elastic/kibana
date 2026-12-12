@@ -528,8 +528,9 @@ run(
       emulate-<id>, and requests that read as token or authorization requests are answered as such.
 
       --source serves any spec the emulator can serve, without a connector, such as one for a connector not written
-      yet: OpenAPI, Swagger, Google Discovery, AWS Smithy, Markdown and HTML references, GraphQL and MCP, by URL or
-      file, described with --format, --pages, --endpoint and --tool as node scripts/connector_vendor_api takes them.
+      yet: OpenAPI, Swagger, Google Discovery, AWS Smithy, Markdown and HTML references, GraphQL, MCP and JSON-RPC
+      (OpenRPC or a converted reference), by URL or file, described with --format, --pages, --endpoint and --tool as
+      node scripts/connector_vendor_api takes them.
 
       HTTPS traffic is decrypted with certificates from a local CA, so Kibana must trust that CA. Tests read and reset
       the logged calls through the endpoints under ${CONTROL_PATH}.`,
@@ -556,9 +557,10 @@ run(
         --spec        snapshot (default) for the committed snapshots, or latest to fetch each source's current spec
         --source      name=url or name=file of a spec to serve without a connector; repeatable. Takes the place of
                       --connector and --all
-        --format      name=format of a --source that is a Markdown or HTML reference, GraphQL or MCP
-        --pages       name=prefix of the pages of a Markdown --source to read; repeatable
-        --endpoint    name=url a GraphQL or MCP --source's server answers on; repeatable
+        --format      name=format of a --source that is a Markdown or HTML reference, GraphQL, MCP or JSON-RPC
+        --pages       name=prefix of the pages of a Markdown --source to read, or the method pages of a JSON-RPC
+                      reference; repeatable
+        --endpoint    name=url a GraphQL, MCP or JSON-RPC --source's server answers on; repeatable
         --tool        name=url of a document of one of an MCP --source's tools; repeatable
         --port        Port to listen on (default ${DEFAULT_PORT})
         --host        Address to listen on (default 127.0.0.1)

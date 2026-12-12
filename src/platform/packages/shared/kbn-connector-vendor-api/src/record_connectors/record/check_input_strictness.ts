@@ -357,7 +357,7 @@ export const checkInputStrictness = ({
         continue;
       }
       // A call without a source comes from a connector with a single spec; one naming a source
-      // this check wasn't given (a GraphQL or MCP spec) has nothing to compare with.
+      // this check wasn't given (a GraphQL, MCP or JSON-RPC spec) has nothing to compare with.
       const document =
         matched.source === undefined ? Object.values(documents)[0] : documents[matched.source];
       if (document === undefined) {

@@ -8,7 +8,7 @@ When a request doesn't match what the API documents, the emulator rejects it and
 
 It runs in process as a `fetch`, or as a standalone server behind an HTTP proxy. The vendor API tooling in `@kbn/connector-vendor-api` uses it to run connectors in CI and in a running Kibana. Only `serve/` knows about connectors: it holds what `node scripts/connector_emulate` adds to serve them, which is their OAuth URLs, fixtures and recordings.
 
-It currently supports OpenAPI 3 and 3.1, GraphQL and MCP. The vendor API tooling converts Swagger, Google Discovery, AWS Smithy, and Markdown and HTML references to OpenAPI 3 before serving them.
+It currently supports OpenAPI 3 and 3.1, GraphQL, MCP and JSON-RPC. The vendor API tooling converts Swagger, Google Discovery, AWS Smithy, and Markdown and HTML references to OpenAPI 3 before serving them.
 
 ## Running it from the command line
 
@@ -125,9 +125,9 @@ A `respond` function can answer in front of all of this, for behavior a static r
 
 **Pagination.** Operations listed in `pagination` serve a collection of `collectionSize` items, paged the way the vendor pages: by cursor, offset, page number, `Link` header or next-page URL. The collection is built from the recorded pages when there are any, else from copies of the first item of the response the operation would otherwise get, each with a distinct `id`: a number counted up, or a string counted up in its digits so a uuid stays a uuid, or else numbered. Fixtures aren't paged: give one fixture per page, with a `when` on the page parameter.
 
-## GraphQL and MCP
+## GraphQL, MCP and JSON-RPC
 
-A GraphQL spec is the schema in SDL and the URLs that serve it; an MCP spec is the tools from a server's `tools/list` and its endpoint URLs:
+A GraphQL spec is the schema in SDL and the URLs that serve it; an MCP spec is the tools from a server's `tools/list` and its endpoint URLs; a JSON-RPC spec is an OpenRPC document and the URLs requests are posted to:
 
 ```ts
 createEmulatorFetch({
@@ -135,11 +135,12 @@ createEmulatorFetch({
     rest: openApiDocument,
     graphql: { format: 'graphql', sdl, endpoints: ['https://api.example.com/graphql'] },
     mcp: { format: 'mcp', tools, endpoints: ['https://api.example.com/mcp/'] },
+    jsonrpc: { format: 'openrpc', document, endpoints: ['https://zabbix.example.com/api_jsonrpc.php'] },
   },
 });
 ```
 
-GraphQL documents are validated against the schema and executed with sampled values, so a response has exactly the fields the document selects. MCP tool calls are validated against the tool's `inputSchema` and answered with a sample of its `outputSchema`. In `calls`, fixtures and recordings, a GraphQL root field goes by names such as `query boards`, and an MCP tool call by names such as `tools/call get_me`.
+GraphQL documents are validated against the schema and executed with sampled values, so a response has exactly the fields the document selects. MCP tool calls are validated against the tool's `inputSchema` and answered with a sample of its `outputSchema`. JSON-RPC requests, single or batched, are matched to a method by `method`, their `params` are checked against the method's params, and they are answered with a sample of its result; unknown methods and invalid params get JSON-RPC errors, and notifications no reply. A JSON-RPC fixture or recording is the reply's `result`. In `calls`, fixtures and recordings, a GraphQL root field goes by names such as `query boards`, an MCP tool call by names such as `tools/call get_me`, and a JSON-RPC method by its name, such as `host.get`.
 
 AWS's JSON RPC services, which send every operation to `POST /` and name it in a header, are served from OpenAPI documents marked with `x-amz-json`. XML bodies are read and written using the schema's `xml` objects.
 

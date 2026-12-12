@@ -36,7 +36,10 @@ export const LIST_LIMIT = 200;
 export interface InspectVendorApiOptions {
   /** Specs to inspect by source name; without them, the sources in the connector's manifest. */
   readonly sources: Readonly<Record<string, string>>;
-  /** Sources that are Markdown or HTML references, by name; GraphQL and MCP ones are skipped. */
+  /**
+   * Sources that are Markdown or HTML references, by name; GraphQL, MCP and JSON-RPC ones are
+   * skipped.
+   */
   readonly formats?: Readonly<
     Record<string, MarkdownSourceFormat | HtmlSourceFormat | ProtocolFormat>
   >;
@@ -100,10 +103,10 @@ const describeCapturedReplacement = ({
     ...(isMarkdownFormat(format) ? [`--format ${name}=${format}`] : []),
     ...(pages ?? []).map((prefix) => `--pages ${name}=${prefix}`),
   ].join(' ');
-  // Recording validates the manifest before --format applies, so a GraphQL or MCP source's format
-  // changes with the endpoints and tools it loses. A Markdown reference's only has to change when
-  // the replacement isn't one, as --format names Markdown, and recording tells OpenAPI from
-  // Swagger by itself.
+  // Recording validates the manifest before --format applies, so a GraphQL, MCP or JSON-RPC
+  // source's format changes with the endpoints and tools it loses. A Markdown reference's only has
+  // to change when the replacement isn't one, as --format names Markdown, and recording tells
+  // OpenAPI from Swagger by itself.
   const declaresOtherKind =
     isProtocolFormat(known.format) || (isMarkdownFormat(known.format) && !isMarkdownFormat(format));
   const edits = [
@@ -113,7 +116,7 @@ const describeCapturedReplacement = ({
     ...(known.pages !== undefined && (!isMarkdownFormat(format) || pages === undefined)
       ? ['remove "pages"']
       : []),
-    // Only GraphQL and MCP sources have these, and --inspect only reads the other kinds.
+    // Only GraphQL, MCP and JSON-RPC sources have these, and --inspect only reads the other kinds.
     ...(known.endpoints !== undefined ? ['remove "endpoints"'] : []),
     ...(known.tools !== undefined ? ['remove "tools"'] : []),
   ];

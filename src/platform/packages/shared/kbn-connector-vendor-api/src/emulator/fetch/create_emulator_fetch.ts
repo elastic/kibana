@@ -68,7 +68,8 @@ import { toProtocolCalls } from './protocol_calls';
  * Creates a `fetch` that answers requests in-process from a vendor spec. Unmatched requests
  * get 404, requests without the credentials the operation requires get 401, and requests that
  * break the spec get 422 listing the violations; every request is recorded in `calls`. The
- * token URLs of the specs' OAuth 2 flows and of `oauth` issue stub tokens, GraphQL and MCP specs
+ * token URLs of the specs' OAuth 2 flows and of `oauth` issue stub tokens, GraphQL, MCP and JSON-
+ * RPC specs
  * answer at their endpoints, and documents of AWS JSON RPC services answer at their regional
  * hosts.
  * Axios clients can use it with `{ adapter: 'fetch', env: { fetch } }`.

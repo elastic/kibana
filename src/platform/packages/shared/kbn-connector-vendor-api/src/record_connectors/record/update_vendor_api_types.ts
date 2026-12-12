@@ -26,11 +26,11 @@ export interface UpdateVendorApiOptions {
   readonly directory: string;
   /** Sources to add or point elsewhere, by name; the manifest's are kept otherwise. */
   readonly sources?: Readonly<Record<string, string>>;
-  /** Sources that are Markdown or HTML references, GraphQL or MCP, by name. */
+  /** Sources that are Markdown or HTML references, GraphQL, MCP or JSON-RPC, by name. */
   readonly formats?: Readonly<
     Record<string, MarkdownSourceFormat | HtmlSourceFormat | ProtocolFormat>
   >;
-  /** Per GraphQL or MCP source, the URLs the connector calls; see `ManifestSource`. */
+  /** Per GraphQL, MCP or JSON-RPC source, the URLs the connector calls; see `ManifestSource`. */
   readonly endpoints?: Readonly<Record<string, readonly string[]>>;
   /** Per Markdown reference, the URL prefixes of the pages to fetch; see `ManifestSource`. */
   readonly pages?: Readonly<Record<string, readonly string[]>>;
@@ -76,7 +76,7 @@ export interface UpdateVendorApiResult {
   readonly otherProblems: readonly DriftProblem[];
   /** The specs the actions were recorded against, by source, without the overlay. */
   readonly specs: Readonly<Record<string, OpenApiDocument>>;
-  /** The GraphQL and MCP specs the actions were recorded against, by source. */
+  /** The GraphQL, MCP and JSON-RPC specs the actions were recorded against, by source. */
   readonly protocols: Readonly<Record<string, ProtocolSpec>>;
   /**
    * The zero-based indexes of the overlay actions that match nothing in any source; only

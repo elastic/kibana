@@ -22,7 +22,9 @@ import {
 import { differenceWith, isEqual } from 'lodash';
 import type { SpecChange } from '../drift_types';
 import type { ProtocolFormat } from '../../shared/common/manifest';
-import { readTools } from '../../shared/spec/protocol_sources';
+import { protocolSnapshotFormat } from '../../shared/common/manifest';
+import type { OpenRpcMethod } from '../../emulator/protocols/jsonrpc/openrpc';
+import { readOpenRpc, readTools } from '../../shared/spec/protocol_sources';
 import { isRecord } from '../../emulator/schema/schema_walk';
 
 // As with `oasdiff`'s levels, a response that widens is breaking, as a connector reading it may not
@@ -123,16 +125,20 @@ const stringsOf = (value: unknown): unknown[] => (Array.isArray(value) ? value :
 
 const COMPARED_KEYWORDS = new Set(['type', 'enum', 'required', 'properties', 'items']);
 
+// MCP tools and JSON-RPC methods are compared alike; their rule ids say which they are.
+type SchemaProtocol = 'mcp' | 'jsonrpc';
+
 const diffSchema = (
   base: unknown,
   current: unknown,
   direction: SchemaDirection,
   at: string,
-  report: (kind: SpecChange['kind'], id: string, text: string) => void
+  report: (kind: SpecChange['kind'], id: string, text: string) => void,
+  protocol: SchemaProtocol
 ): void => {
   if (!isRecord(base) || !isRecord(current)) {
     if (!isEqual(base, current)) {
-      report('breaking', `mcp-${direction}-schema-changed`, `${at} changed`);
+      report('breaking', `${protocol}-${direction}-schema-changed`, `${at} changed`);
     }
     return;
   }
@@ -147,7 +153,7 @@ const diffSchema = (
     }
     if (before === undefined || after === undefined) {
       const narrowed = before === undefined;
-      const id = `mcp-${direction}-${keyword}-changed`;
+      const id = `${protocol}-${direction}-${keyword}-changed`;
       if (narrowed === (direction === 'input')) {
         report(
           'breaking',
@@ -167,13 +173,17 @@ const diffSchema = (
     if (risky.length > 0) {
       report(
         'breaking',
-        `mcp-${direction}-${keyword}-changed`,
+        `${protocol}-${direction}-${keyword}-changed`,
         `${at} ${direction === 'input' ? 'no longer takes' : 'can now return'} ${keyword} ${risky
           .map((value) => JSON.stringify(value))
           .join(', ')}`
       );
     } else if (removed.length + added.length > 0) {
-      report('non-breaking', `mcp-${direction}-${keyword}-changed`, `${at} ${keyword} changed`);
+      report(
+        'non-breaking',
+        `${protocol}-${direction}-${keyword}-changed`,
+        `${at} ${keyword} changed`
+      );
     }
   };
   compareValues('type', typesOf(base), typesOf(current));
@@ -194,14 +204,14 @@ const diffSchema = (
   riskyRequired.forEach((name) =>
     report(
       'breaking',
-      `mcp-${direction}-required-changed`,
+      `${protocol}-${direction}-required-changed`,
       `${at}.${String(name)} ${direction === 'input' ? 'is now required' : 'may now be missing'}`
     )
   );
   safeRequired.forEach((name) =>
     report(
       'non-breaking',
-      `mcp-${direction}-required-changed`,
+      `${protocol}-${direction}-required-changed`,
       `${at}.${String(name)} changed from or to required`
     )
   );
@@ -211,16 +221,16 @@ const diffSchema = (
   );
   for (const [name, property] of Object.entries(propertiesBefore)) {
     if (name in propertiesAfter) {
-      diffSchema(property, propertiesAfter[name], direction, `${at}.${name}`, report);
+      diffSchema(property, propertiesAfter[name], direction, `${at}.${name}`, report, protocol);
     } else {
-      report('breaking', `mcp-${direction}-property-removed`, `${at}.${name} was removed`);
+      report('breaking', `${protocol}-${direction}-property-removed`, `${at}.${name} was removed`);
     }
   }
   for (const name of Object.keys(propertiesAfter).filter((key) => !(key in propertiesBefore))) {
-    report('non-breaking', `mcp-${direction}-property-added`, `${at}.${name} was added`);
+    report('non-breaking', `${protocol}-${direction}-property-added`, `${at}.${name} was added`);
   }
   if (base.items !== undefined || current.items !== undefined) {
-    diffSchema(base.items, current.items, direction, `${at}[]`, report);
+    diffSchema(base.items, current.items, direction, `${at}[]`, report, protocol);
   }
   // Bounds, patterns, combinators and so on: not worth a rule each, so any change gets a look.
   const others = new Set(
@@ -228,7 +238,7 @@ const diffSchema = (
   );
   for (const keyword of others) {
     if (!isEqual(base[keyword], current[keyword])) {
-      report('breaking', `mcp-${direction}-schema-changed`, `${at} ${keyword} changed`);
+      report('breaking', `${protocol}-${direction}-schema-changed`, `${at} ${keyword} changed`);
     }
   }
 };
@@ -243,9 +253,9 @@ const diffMcp = (base: string, current: string): SpecChange[] => {
     if (!latest) {
       report('breaking', 'mcp-tool-removed', 'the tool was removed');
     } else {
-      diffSchema(tool.inputSchema, latest.inputSchema, 'input', 'input', report);
+      diffSchema(tool.inputSchema, latest.inputSchema, 'input', 'input', report, 'mcp');
       if (tool.outputSchema !== undefined || latest.outputSchema !== undefined) {
-        diffSchema(tool.outputSchema, latest.outputSchema, 'output', 'output', report);
+        diffSchema(tool.outputSchema, latest.outputSchema, 'output', 'output', report, 'mcp');
       }
       const [wasReadOnly, isReadOnly] = [tool, latest].map(
         ({ annotations }) => annotations?.readOnlyHint === true
@@ -263,9 +273,80 @@ const diffMcp = (base: string, current: string): SpecChange[] => {
   return changes;
 };
 
+// A method's params as one schema: an object of its named params, or the one that is the whole
+// value.
+const paramsSchemaOf = (method: OpenRpcMethod): Record<string, unknown> => {
+  const { params } = method;
+  if (method['x-params-value']) {
+    return params[0]?.schema ?? {};
+  }
+  return {
+    type: 'object',
+    properties: Object.fromEntries(params.map(({ name, schema }) => [name, schema])),
+    required: params.filter(({ required }) => required).map(({ name }) => name),
+  };
+};
+
+const paramStructureOf = (method: OpenRpcMethod): string =>
+  method['x-params-value']
+    ? 'value'
+    : `${method.paramStructure ?? 'either'}${method['x-params-list'] ? ' or a list' : ''}`;
+
+const diffOpenRpc = (base: string, current: string): SpecChange[] => {
+  const changes: SpecChange[] = [];
+  const [before, after] = [readOpenRpc(base), readOpenRpc(current)];
+  for (const method of before.methods) {
+    const report = (kind: SpecChange['kind'], id: string, text: string) =>
+      changes.push({ kind, id, text: `${method.name}: ${text}`, operation: method.name });
+    const latest = after.methods.find(({ name }) => name === method.name);
+    if (!latest) {
+      report('breaking', 'jsonrpc-method-removed', 'the method was removed');
+      continue;
+    }
+    if (paramStructureOf(method) !== paramStructureOf(latest)) {
+      report('breaking', 'jsonrpc-param-structure-changed', 'how it takes its params changed');
+    }
+    diffSchema(
+      paramsSchemaOf(method),
+      paramsSchemaOf(latest),
+      'input',
+      'params',
+      report,
+      'jsonrpc'
+    );
+    if (method.result !== undefined || latest.result !== undefined) {
+      diffSchema(
+        method.result?.schema,
+        latest.result?.schema,
+        'output',
+        'result',
+        report,
+        'jsonrpc'
+      );
+    }
+    const [wasReadOnly, isReadOnly] = [method, latest].map((each) => each['x-read-only'] === true);
+    if (wasReadOnly !== isReadOnly) {
+      // Read actions may call only read-only methods, so losing the mark breaks them.
+      report(
+        wasReadOnly ? 'breaking' : 'non-breaking',
+        'jsonrpc-read-only-changed',
+        'whether it only reads changed'
+      );
+    }
+  }
+  return changes;
+};
+
 /** Classifies how a source's snapshot changed, as `oasdiff changelog` does for OpenAPI. */
 export const diffProtocolSnapshots = (
   format: ProtocolFormat,
   base: string,
   current: string
-): SpecChange[] => (format === 'mcp' ? diffMcp(base, current) : diffGraphQL(base, current));
+): SpecChange[] => {
+  const snapshotFormat = protocolSnapshotFormat(format);
+  return snapshotFormat === 'mcp'
+    ? diffMcp(base, current)
+    : snapshotFormat === 'openrpc'
+      ? diffOpenRpc(base, current)
+      : diffGraphQL(base, current);
+};

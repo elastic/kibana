@@ -103,8 +103,9 @@ const isNamedOperation = (
   (source === undefined || source === matched.source) &&
   name === matched.name;
 
-// GraphQL and MCP go over POST whatever they do, so a call counts as read-only by what it called:
-// a query or a tool annotated as read-only. Messages such as MCP's `initialize` call nothing.
+// GraphQL, MCP and JSON-RPC go over POST whatever they do, so a call counts as read-only by what it
+// called: a query, a tool annotated as read-only or a method marked `x-read-only`. Messages such as
+// MCP's `initialize` call nothing.
 const isSafeCall = (call: ContractCall): boolean =>
   call.protocolMessage === true ||
   ((call.matched !== undefined && 'name' in call.matched) || call.source !== undefined

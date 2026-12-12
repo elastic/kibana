@@ -12,7 +12,7 @@ import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import type { OpenApiDocument } from '../../emulator/schema/types';
 import type { HtmlSourceFormat, MarkdownSourceFormat, ProtocolFormat } from '../common/manifest';
-import { isMarkdownFormat, isProtocolFormat } from '../common/manifest';
+import { isProtocolFormat, takesPages } from '../common/manifest';
 import type { VendorApiLog } from '../common/vendor_api_files';
 import { loadVendorSpec } from './load_vendor_spec';
 import type { ProtocolSpec } from './protocol_sources';
@@ -33,13 +33,13 @@ const readingFiles =
 export interface LoadSpecSourcesOptions {
   /** URL or file path of each spec, by source name. */
   readonly sources: Readonly<Record<string, string>>;
-  /** Sources that are Markdown or HTML references, GraphQL or MCP, by name. */
+  /** Sources that are Markdown or HTML references, GraphQL, MCP or JSON-RPC, by name. */
   readonly formats?: Readonly<
     Record<string, MarkdownSourceFormat | HtmlSourceFormat | ProtocolFormat>
   >;
   /** Per Markdown reference, the URL prefixes of the pages to fetch. */
   readonly pages?: Readonly<Record<string, readonly string[]>>;
-  /** Per GraphQL or MCP source, the URLs its server answers on. */
+  /** Per GraphQL, MCP or JSON-RPC source, the URLs its server answers on. */
   readonly endpoints?: Readonly<Record<string, readonly string[]>>;
   /** Per MCP source, documents of its tools to read instead of the source. */
   readonly tools?: Readonly<Record<string, readonly string[]>>;
@@ -79,14 +79,16 @@ export const loadSpecSources = async ({
     const sourceEndpoints = endpoints[name];
     if (isProtocolFormat(format) !== (sourceEndpoints !== undefined)) {
       throw new Error(
-        `${name}: GraphQL and MCP sources, and only they, take --endpoint, the URLs their server answers on`
+        `${name}: GraphQL, MCP and JSON-RPC sources, and only they, take --endpoint, the URLs their server answers on`
       );
     }
     if (tools[name] !== undefined && format !== 'mcp') {
       throw new Error(`${name}: --tool only applies to MCP sources`);
     }
-    if (pages[name] !== undefined && !isMarkdownFormat(format)) {
-      throw new Error(`${name}: --pages only applies to Markdown references; pass --format`);
+    if (pages[name] !== undefined && !takesPages(format)) {
+      throw new Error(
+        `${name}: --pages only applies to Markdown and JSON-RPC references; pass --format`
+      );
     }
     log.info(`Loading ${name} from ${url}`);
     specs[name] =
@@ -97,6 +99,7 @@ export const loadSpecSources = async ({
             format,
             endpoints: sourceEndpoints,
             tools: tools[name],
+            pages: pages[name],
           })
         : (await loadVendorSpec(url, read, { format, pages: pages[name] })).document;
   }

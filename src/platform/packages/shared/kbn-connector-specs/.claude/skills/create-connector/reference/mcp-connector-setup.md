@@ -184,7 +184,7 @@ first, in this order:
    `--capture <source>=<file> --note <source>="<what capturing it took>"` (a first capture needs the
    note). A captured source is never fetched, so drift is only found when someone captures it again.
 
-See [GraphQL and MCP sources](../../../../../kbn-connector-vendor-api/README.md#graphql-and-mcp-sources) in the vendor API README. Only if none of these is possible, add it to
+See [GraphQL, MCP and JSON-RPC sources](../../../../../kbn-connector-vendor-api/README.md#graphql-mcp-and-json-rpc-sources) in the vendor API README. Only if none of these is possible, add it to
 `src/platform/packages/shared/kbn-connector-vendor-api/src/vendor_api_exemptions.json`, in the PR that adds the connector:
 
 ```json

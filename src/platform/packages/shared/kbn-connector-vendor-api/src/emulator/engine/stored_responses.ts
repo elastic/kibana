@@ -46,7 +46,8 @@ interface ResponseFixtureBase {
 }
 
 /**
- * A hand-written response for an operation. Operations of protocols such as GraphQL and MCP are
+ * A hand-written response for an operation. Operations of protocols such as GraphQL, MCP and JSON-
+ * RPC are
  * named, e.g. `{ name: 'query boards' }`. An OpenAPI operation's fixture can give `responses`
  * instead, served in turn to the requests it answers, the last one repeating, for handlers that
  * poll until a job finishes. `reset()` starts each sequence again.

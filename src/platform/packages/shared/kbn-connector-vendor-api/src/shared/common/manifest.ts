@@ -32,13 +32,41 @@ export const isHtmlFormat = (
 ): format is z.infer<typeof htmlSourceFormatSchema> =>
   htmlSourceFormatSchema.safeParse(format).success;
 
-/** Protocols whose operations go by name, with snapshots of their own format. */
-export const protocolSourceFormatSchema = z.enum(['graphql', 'mcp']);
+/**
+ * JSON-RPC API references published as HTML, a page per method, converted to OpenRPC: Zabbix's
+ * (`zabbix-html`).
+ */
+const JSON_RPC_REFERENCE_FORMATS = ['zabbix-html'] as const;
 
-export const isProtocolFormat = (
+export const jsonRpcReferenceFormatSchema = lazySchema(() => z.enum(JSON_RPC_REFERENCE_FORMATS));
+
+export const isJsonRpcReferenceFormat = (
   format: string | undefined
-): format is z.infer<typeof protocolSourceFormatSchema> =>
+): format is z.infer<typeof jsonRpcReferenceFormatSchema> =>
+  jsonRpcReferenceFormatSchema.safeParse(format).success;
+
+/**
+ * Protocols whose operations go by name, with snapshots of their own format: GraphQL, MCP, and
+ * JSON-RPC, published as OpenRPC or as a reference converted to it.
+ */
+export const protocolSourceFormatSchema = lazySchema(() =>
+  z.enum(['graphql', 'mcp', 'openrpc', ...JSON_RPC_REFERENCE_FORMATS])
+);
+
+export type ProtocolFormat = z.infer<typeof protocolSourceFormatSchema>;
+
+export const isProtocolFormat = (format: string | undefined): format is ProtocolFormat =>
   protocolSourceFormatSchema.safeParse(format).success;
+
+/** The format of a protocol source's snapshot: converted references are kept as OpenRPC. */
+export type ProtocolSnapshotFormat = 'graphql' | 'mcp' | 'openrpc';
+
+export const protocolSnapshotFormat = (format: ProtocolFormat): ProtocolSnapshotFormat =>
+  isJsonRpcReferenceFormat(format) ? 'openrpc' : format;
+
+/** Formats whose source fetches the `pages` it lists: Markdown and JSON-RPC references. */
+export const takesPages = (format: string | undefined): boolean =>
+  markdownSourceFormatSchema.safeParse(format).success || isJsonRpcReferenceFormat(format);
 
 const patternOf = (pattern: string): RegExp | undefined => {
   try {
@@ -52,8 +80,8 @@ const sourceSchema = lazySchema(() =>
   z
     .object({
       /**
-       * The format the vendor publishes. Snapshots are OpenAPI 3.x JSON, except for GraphQL (SDL) and
-       * MCP (a `tools/list` result).
+       * The format the vendor publishes. Snapshots are OpenAPI 3.x JSON, except for GraphQL (SDL),
+       * MCP (a `tools/list` result) and JSON-RPC (OpenRPC).
        */
       format: z.union([
         z.enum(['openapi', 'swagger', 'discovery', 'smithy']),
@@ -64,10 +92,13 @@ const sourceSchema = lazySchema(() =>
       /**
        * The spec, or for Markdown references, their `llms.txt` index, or for an HTML reference, its
        * page. For GraphQL, a document with SDL or an introspection result; for MCP, one with a
-       * `tools/list` result.
+       * `tools/list` result; for JSON-RPC, an OpenRPC document, or the reference its `pages` are
+       * relative to.
        */
       url: z.url(),
-      /** GraphQL and MCP only: the URLs the connector calls, as the spec's URL can't tell. */
+      /**
+       * GraphQL, MCP and JSON-RPC only: the URLs the connector calls, as the spec's URL can't tell.
+       */
       endpoints: z.array(z.url()).min(1).optional(),
       /**
        * MCP only: the tool documents the server's tools are assembled from, as URLs absolute or
@@ -76,8 +107,10 @@ const sourceSchema = lazySchema(() =>
        */
       tools: z.array(z.string().min(1)).min(1).optional(),
       /**
-       * Markdown references only: URL prefixes, absolute or relative to the index, of the pages
-       * to fetch, such as the folders of the API groups the connector calls.
+       * Markdown references: URL prefixes, absolute or relative to the index, of the pages to
+       * fetch,
+       * such as the folders of the API groups the connector calls. JSON-RPC references: the pages
+       * of the methods the connector calls, relative to `url`, such as `host/get`.
        */
       pages: z.array(z.string().min(1)).min(1).optional(),
       /**
@@ -140,11 +173,14 @@ const sourceSchema = lazySchema(() =>
     .strict()
     .refine(
       ({ format, pages }) =>
-        pages === undefined || markdownSourceFormatSchema.safeParse(format).success,
-      { message: '"pages" only applies to Markdown references', path: ['pages'] }
+        pages === undefined ? !isJsonRpcReferenceFormat(format) : takesPages(format),
+      {
+        message: '"pages" applies to Markdown references, and JSON-RPC references need it',
+        path: ['pages'],
+      }
     )
     .refine(({ format, endpoints }) => isProtocolFormat(format) === (endpoints !== undefined), {
-      message: 'GraphQL and MCP sources need "endpoints", and other sources have none',
+      message: 'GraphQL, MCP and JSON-RPC sources need "endpoints", and other sources have none',
       path: ['endpoints'],
     })
     .refine(({ format, tools }) => tools === undefined || format === 'mcp', {
@@ -342,7 +378,7 @@ export type ManifestCall = ManifestOperation | ManifestNamedOperation;
 export type ManifestSource = z.infer<typeof sourceSchema>;
 export type MarkdownSourceFormat = z.infer<typeof markdownSourceFormatSchema>;
 export type HtmlSourceFormat = z.infer<typeof htmlSourceFormatSchema>;
-export type ProtocolFormat = z.infer<typeof protocolSourceFormatSchema>;
+export type JsonRpcReferenceFormat = z.infer<typeof jsonRpcReferenceFormatSchema>;
 export type UnmatchedRequest = z.infer<typeof unmatchedSchema>;
 export type ManifestPagination = NonNullable<ManifestOperation['pagination']>;
 
@@ -350,7 +386,8 @@ export const isNamedCall = (call: ManifestCall): call is ManifestNamedOperation 
 
 /**
  * The operations a manifest recorded, for a path several sources describe to stay on the source it
- * was recorded from. Named operations, which GraphQL and MCP sources record, are matched by name.
+ * was recorded from. Named operations, which GraphQL, MCP and JSON-RPC sources record, are matched
+ * by name.
  */
 export const preferredOperationsOf = (manifest?: VendorApiManifest): ManifestOperation[] =>
   Object.values(manifest?.operations ?? {})
