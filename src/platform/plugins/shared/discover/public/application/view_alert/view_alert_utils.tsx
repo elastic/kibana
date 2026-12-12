@@ -12,6 +12,7 @@ import { i18n } from '@kbn/i18n';
 import type { AggregateQuery } from '@kbn/es-query';
 import { getIndexPatternFromESQLQuery } from '@kbn/esql-utils';
 import type { CoreStart, ToastsStart } from '@kbn/core/public';
+import { buildPath } from '@kbn/core-http-browser';
 import type { DataView, DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { Rule } from '@kbn/alerting-plugin/common';
 import type { RuleTypeParams } from '@kbn/alerting-plugin/common';
@@ -77,8 +78,16 @@ export const getAlertUtils = (
 
   const fetchAlert = async (id: string) => {
     try {
+      if (!id || id === '.' || id === '..') {
+        throw new Error(
+          i18n.translate('discover.viewAlert.invalidRuleIdErrorMessage', {
+            defaultMessage: 'Invalid alert rule ID.',
+          })
+        );
+      }
+
       return await core.http.get<Rule<SearchThresholdAlertParams>>(
-        `${BASE_ALERTING_API_PATH}/rule/${id}`
+        buildPath(`${BASE_ALERTING_API_PATH}/rule/{id}`, { id })
       );
     } catch (error) {
       const errorTitle = i18n.translate('discover.viewAlert.alertRuleFetchErrorTitle', {
