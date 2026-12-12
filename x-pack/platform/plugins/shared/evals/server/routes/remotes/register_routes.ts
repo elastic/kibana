@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import fetch from 'node-fetch';
 import { schema } from '@kbn/config-schema';
 import { API_VERSIONS, INTERNAL_API_ACCESS } from '@kbn/evals-common';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { timeoutSignal } from '@kbn/std';
 import { EVALS_API_PRIVILEGES } from '../../../common';
 import {
   EVALS_REMOTE_KIBANA_CONFIG_SAVED_OBJECT_TYPE,
@@ -390,6 +390,7 @@ export const registerRemoteConfigsRoutes = ({
           });
         }
 
+        const deadline = timeoutSignal(TEST_TIMEOUT_MS);
         try {
           const remote = new URL(resolvedUrl);
           const basePath = remote.pathname === '/' ? '' : remote.pathname.replace(/\/$/, '');
@@ -405,7 +406,7 @@ export const registerRemoteConfigsRoutes = ({
               'elastic-api-version': API_VERSIONS.internal.v1,
               Authorization: `ApiKey ${resolvedApiKey}`,
             },
-            timeout: TEST_TIMEOUT_MS,
+            signal: deadline,
           });
 
           if (res.ok) {
@@ -422,11 +423,19 @@ export const registerRemoteConfigsRoutes = ({
             },
           });
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
+          // fetch rejects network failures with a generic message, and the reason in the `cause`
+          const message =
+            error instanceof Error
+              ? [error.message, (error.cause as Error | undefined)?.message]
+                  .filter(Boolean)
+                  .join(': ')
+              : String(error);
           logger.warn(`Remote connection test failed: ${message}`);
           return response.ok({
             body: { success: false, statusCode: 0, message },
           });
+        } finally {
+          deadline.dispose();
         }
       }
     );

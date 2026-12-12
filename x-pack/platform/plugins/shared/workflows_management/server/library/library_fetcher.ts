@@ -5,10 +5,9 @@
  * 2.0.
  */
 
-import fetch, { FetchError } from 'node-fetch';
-import type { RequestInit, Response } from 'node-fetch';
 import pRetry, { AbortError } from 'p-retry';
 import type { Logger } from '@kbn/core/server';
+import { timeoutSignal } from '@kbn/std';
 import type {
   KibanaVersionsManifest,
   Template,
@@ -339,21 +338,13 @@ export class LibraryFetcher extends LibrarySource {
     const previousEtag = useEtag ? this.etags.get(url) : undefined;
     const timeoutMs = this.deps.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
 
-    const init: RequestInit = {
-      // Per-attempt timeout: node-fetch rejects with a `request-timeout`
-      // FetchError once exceeded. Applied to every retry, not the whole call.
-      timeout: timeoutMs,
-      // Cap the buffered response; node-fetch rejects with a `max-size`
-      // FetchError once exceeded (0 would disable the limit).
-      ...(maxBytes ? { size: maxBytes } : {}),
-      headers: {
-        'User-Agent': `Kibana/${this.deps.kibanaVersion} workflows-library`,
-        ...(previousEtag ? { 'If-None-Match': previousEtag } : {}),
-      },
+    const headers = {
+      'User-Agent': `Kibana/${this.deps.kibanaVersion} workflows-library`,
+      ...(previousEtag ? { 'If-None-Match': previousEtag } : {}),
     };
 
     try {
-      const response = await pRetry(() => doRequest(url, init), {
+      const response = await pRetry(() => doRequest(url, { headers, timeoutMs, maxBytes }), {
         ...DEFAULT_RETRY_OPTIONS,
         ...this.deps.retryOptions,
         onFailedAttempt: (err) => {
@@ -365,45 +356,12 @@ export class LibraryFetcher extends LibrarySource {
         },
       });
 
-      if (response.status === 304) {
-        return { status: 'unchanged' };
+      if (response.status === 'fresh' && useEtag && response.etag) {
+        this.etags.set(url, response.etag);
       }
-
-      const etag = response.headers.get('etag') ?? undefined;
-      if (useEtag && etag) {
-        this.etags.set(url, etag);
-      }
-      const body = await response.text();
-      return { status: 'fresh', body, etag };
+      return response;
     } catch (err) {
       if (err instanceof LibraryFetchError) throw err;
-      if (isFetchMaxSizeError(err)) {
-        throw new LibraryFetchError(
-          `Response from ${url} exceeded the maximum allowed size of ${maxBytes} bytes.`,
-          'too-large',
-          url,
-          undefined,
-          err
-        );
-      }
-      if (isFetchTimeoutError(err)) {
-        throw new LibraryFetchError(
-          `Request to ${url} timed out after ${timeoutMs}ms.`,
-          'timeout',
-          url,
-          undefined,
-          err
-        );
-      }
-      if (isFetchSystemError(err)) {
-        throw new LibraryFetchError(
-          `Failed to reach ${url}: ${err.message}`,
-          'connection',
-          url,
-          undefined,
-          err
-        );
-      }
       throw new LibraryFetchError(
         `Unexpected error fetching ${url}: ${err instanceof Error ? err.message : String(err)}`,
         'connection',
@@ -415,43 +373,100 @@ export class LibraryFetcher extends LibrarySource {
   }
 }
 
-async function doRequest(url: string, init: RequestInit): Promise<Response> {
-  const response = await fetch(url, init);
-  if (response.status === 304 || response.ok) {
-    return response;
+/**
+ * A single attempt, bounded by `timeoutMs` (including the body) and `maxBytes`. Network failures
+ * and timeouts become a {@link LibraryFetchError}, which p-retry retries; oversized responses are not retried.
+ */
+async function doRequest(
+  url: string,
+  {
+    headers,
+    timeoutMs,
+    maxBytes,
+  }: { headers: Record<string, string>; timeoutMs: number; maxBytes?: number }
+): Promise<{ status: 'fresh'; body: string; etag?: string } | { status: 'unchanged' }> {
+  const deadline = timeoutSignal(timeoutMs);
+  try {
+    const response = await fetch(url, { headers, signal: deadline });
+    if (response.status === 304) {
+      await response.body?.cancel();
+      return { status: 'unchanged' };
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      const error = new LibraryFetchError(
+        `Upstream ${response.status} ${response.statusText || ''} at ${url}`.trim(),
+        'http-error',
+        url,
+        response.status
+      );
+      // 4xx: do not retry. 5xx: let p-retry retry.
+      if (response.status >= 500) {
+        throw error;
+      }
+      throw new AbortError(error);
+    }
+    const body = await readText(response, url, maxBytes);
+    return { status: 'fresh', body, etag: response.headers.get('etag') ?? undefined };
+  } catch (err) {
+    if (err instanceof LibraryFetchError || err instanceof AbortError) throw err;
+    if (deadline.aborted) {
+      throw new LibraryFetchError(
+        `Request to ${url} timed out after ${timeoutMs}ms.`,
+        'timeout',
+        url,
+        undefined,
+        err
+      );
+    }
+    if (isFetchNetworkError(err)) {
+      throw new LibraryFetchError(
+        `Failed to reach ${url}: ${err.message}${err.cause.message ? `: ${err.cause.message}` : ''}`,
+        'connection',
+        url,
+        undefined,
+        err
+      );
+    }
+    throw err;
+  } finally {
+    deadline.dispose();
   }
-  const error = new LibraryFetchError(
-    `Upstream ${response.status} ${response.statusText || ''} at ${url}`.trim(),
-    'http-error',
-    url,
-    response.status
-  );
-  // 4xx: do not retry. 5xx: let p-retry retry.
-  if (response.status >= 500) {
-    throw error;
+}
+
+/** Reads the body as text, rejecting it once it exceeds `maxBytes` (when set). */
+async function readText(response: Response, url: string, maxBytes?: number): Promise<string> {
+  if (!maxBytes || !response.body) {
+    return response.text();
   }
-  throw new AbortError(error);
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+    size += chunk.value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      // The size of the response is not transient: do not retry.
+      throw new AbortError(
+        new LibraryFetchError(
+          `Response from ${url} exceeded the maximum allowed size of ${maxBytes} bytes.`,
+          'too-large',
+          url
+        )
+      );
+    }
+    chunks.push(chunk.value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
-function isFetchSystemError(err: unknown): err is FetchError {
-  return (
-    (err instanceof FetchError || (err as { name?: string })?.name === 'FetchError') &&
-    (err as FetchError).type === 'system'
-  );
-}
-
-function isFetchTimeoutError(err: unknown): err is FetchError {
-  return (
-    (err instanceof FetchError || (err as { name?: string })?.name === 'FetchError') &&
-    (err as FetchError).type === 'request-timeout'
-  );
-}
-
-function isFetchMaxSizeError(err: unknown): err is FetchError {
-  return (
-    (err instanceof FetchError || (err as { name?: string })?.name === 'FetchError') &&
-    (err as FetchError).type === 'max-size'
-  );
+/**
+ * fetch rejects a network failure with a `TypeError` whose `cause` holds the reason. Checked by
+ * name, as the error can come from another realm in tests.
+ */
+function isFetchNetworkError(err: unknown): err is TypeError & { cause: { message?: string } } {
+  const { name, cause } = (err ?? {}) as { name?: string; cause?: unknown };
+  return name === 'TypeError' && typeof cause === 'object' && cause !== null;
 }
 
 function formatZodIssues(err: ZodError): string {

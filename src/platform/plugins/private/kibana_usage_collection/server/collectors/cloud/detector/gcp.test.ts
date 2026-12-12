@@ -8,10 +8,8 @@
  */
 
 /* eslint-disable dot-notation */
-jest.mock('node-fetch');
 import { GCPCloudService } from './gcp';
-// eslint-disable-next-line @kbn/compat/typescript-no-var-requires
-const fetchMock = require('node-fetch') as jest.Mock;
+const fetchMock = jest.spyOn(global, 'fetch') as unknown as jest.Mock;
 
 describe('GCP', () => {
   const gcpService = new GCPCloudService();

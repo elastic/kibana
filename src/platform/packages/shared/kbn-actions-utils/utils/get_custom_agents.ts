@@ -25,13 +25,24 @@ interface GetCustomAgentsResponse {
   httpsAgent: HttpsAgent | undefined;
 }
 
-interface GetCustomAgentsOpts {
+export interface GetCustomAgentsOpts {
   customHostSettings?: CustomHostSettings;
   logger: Logger;
   proxySettings?: ProxySettings;
   sslOverrides?: SSLSettings;
   sslSettings: SSLSettings;
   url: string;
+}
+
+export interface ConnectionSettings {
+  /** TLS options for the connection to the target host. */
+  targetSSLOptions: AgentOptions;
+  /** Set when the requests to the target host go through the proxy. */
+  proxy?: {
+    proxyUrl: URL;
+    proxyHeaders?: Record<string, string>;
+    proxySSLOptions: AgentOptions;
+  };
 }
 
 class TargetSslHttpsProxyAgent extends HttpsProxyAgent<string> {
@@ -53,7 +64,10 @@ class TargetSslHttpsProxyAgent extends HttpsProxyAgent<string> {
   }
 }
 
-export function getCustomAgents(opts: GetCustomAgentsOpts): GetCustomAgentsResponse {
+/**
+ * Resolves the target SSL options and, unless the target host bypasses it, the proxy for a URL.
+ */
+export function getConnectionSettings(opts: GetCustomAgentsOpts): ConnectionSettings {
   const {
     customHostSettings,
     logger,
@@ -63,35 +77,21 @@ export function getCustomAgents(opts: GetCustomAgentsOpts): GetCustomAgentsRespo
     url,
   } = opts;
 
-  const agentSSLOptions = getNodeSSLOptions(
+  // the default for rejectUnauthorized is the global setting, which can
+  // be overridden (below) with a custom host setting
+  const targetSSLOptions: AgentOptions = getNodeSSLOptions(
     logger,
     sslOverrides?.verificationMode ?? generalSSLSettings.verificationMode,
     sslOverrides
   );
-  // the default for rejectUnauthorized is the global setting, which can
-  // be overridden (below) with a custom host setting
-  const defaultAgents = {
-    httpAgent: undefined,
-    httpsAgent: new HttpsAgent({
-      ...agentSSLOptions,
-    }),
-  };
 
-  // Get the current proxy settings, and custom host settings for this URL.
-  // If there are neither of these, return the default agents
-  if (!proxySettings && !customHostSettings) {
-    return defaultAgents;
-  }
-
-  // update the defaultAgents.httpsAgent if configured
+  // update the target SSL options if configured
   const sslSettings = customHostSettings?.ssl;
-  let agentOptions: AgentOptions | undefined;
   if (sslSettings) {
     logger.debug(`Creating customized connection settings for: ${url}`);
-    agentOptions = defaultAgents.httpsAgent.options;
 
     if (sslSettings.certificateAuthoritiesData) {
-      agentOptions.ca = sslSettings.certificateAuthoritiesData;
+      targetSSLOptions.ca = sslSettings.certificateAuthoritiesData;
     }
 
     const sslSettingsFromConfig = getSSLSettingsFromConfig(sslSettings.verificationMode);
@@ -103,13 +103,13 @@ export function getCustomAgents(opts: GetCustomAgentsOpts): GetCustomAgentsRespo
       sslOverrides
     );
     if (customHostNodeSSLOptions.rejectUnauthorized !== undefined) {
-      agentOptions.rejectUnauthorized = customHostNodeSSLOptions.rejectUnauthorized;
+      targetSSLOptions.rejectUnauthorized = customHostNodeSSLOptions.rejectUnauthorized;
     }
   }
 
-  // if there weren't any proxy settings, return the currently calculated agents
+  // if there weren't any proxy settings, return the currently calculated settings
   if (!proxySettings) {
-    return defaultAgents;
+    return { targetSSLOptions };
   }
 
   // there is a proxy in use, but it's possible we won't use it via custom host
@@ -119,7 +119,7 @@ export function getCustomAgents(opts: GetCustomAgentsOpts): GetCustomAgentsRespo
     targetUrl = new URL(url);
   } catch (err) {
     logger.warn(`error determining proxy state for invalid url "${url}", using default agents`);
-    return defaultAgents;
+    return { targetSSLOptions };
   }
 
   // filter out hostnames in the proxy bypass or only lists
@@ -127,13 +127,13 @@ export function getCustomAgents(opts: GetCustomAgentsOpts): GetCustomAgentsRespo
 
   if (proxySettings.proxyBypassHosts) {
     if (proxySettings.proxyBypassHosts.has(hostname)) {
-      return defaultAgents;
+      return { targetSSLOptions };
     }
   }
 
   if (proxySettings.proxyOnlyHosts) {
     if (!proxySettings.proxyOnlyHosts.has(hostname)) {
-      return defaultAgents;
+      return { targetSSLOptions };
     }
   }
 
@@ -142,43 +142,57 @@ export function getCustomAgents(opts: GetCustomAgentsOpts): GetCustomAgentsRespo
     proxyUrl = new URL(proxySettings.proxyUrl);
   } catch (err) {
     logger.warn(`Invalid proxy URL. Ignoring proxy settings.`);
-    return defaultAgents;
+    return { targetSSLOptions };
   }
 
   // Avoid logging the full proxy URL in the logs, it may contain sensitive information
   logger.debug(`Creating proxy agents for proxy: ${proxyUrl.hostname}:${proxyUrl.port}`);
 
-  const proxyNodeSSLOptions = getNodeSSLOptions(
-    logger,
-    proxySettings.proxySSLSettings.verificationMode,
-    sslOverrides
-  );
+  return {
+    targetSSLOptions,
+    proxy: {
+      proxyUrl,
+      proxyHeaders: proxySettings.proxyHeaders,
+      proxySSLOptions: getNodeSSLOptions(
+        logger,
+        proxySettings.proxySSLSettings.verificationMode,
+        sslOverrides
+      ),
+    },
+  };
+}
+
+export function getCustomAgents(opts: GetCustomAgentsOpts): GetCustomAgentsResponse {
+  const { targetSSLOptions, proxy } = getConnectionSettings(opts);
+
+  if (!proxy) {
+    return { httpAgent: undefined, httpsAgent: new HttpsAgent(targetSSLOptions) };
+  }
+
+  const { proxyUrl, proxyHeaders, proxySSLOptions } = proxy;
   // At this point, we are going to use a proxy, so we need new agents.
   // We will though, copy over the calculated ssl options from above, into
   // the https agent.
-  const httpAgent = new HttpProxyAgent(proxySettings.proxyUrl);
-  const targetSSLOptions = agentOptions ?? agentSSLOptions;
+  const httpAgent = new HttpProxyAgent(proxyUrl.href);
   const httpsAgent = new TargetSslHttpsProxyAgent(
-    proxySettings.proxyUrl,
+    proxyUrl.href,
     {
       host: proxyUrl.hostname,
       port: Number(proxyUrl.port),
       protocol: proxyUrl.protocol,
-      headers: proxySettings.proxyHeaders,
+      headers: proxyHeaders,
       ...(proxyUrl.username &&
         proxyUrl.password && { username: proxyUrl.username, password: proxyUrl.password }),
       // do not fail on invalid certs if value is false
-      ...proxyNodeSSLOptions,
+      ...proxySSLOptions,
     },
     targetSSLOptions
   );
 
-  if (targetSSLOptions) {
-    httpsAgent.options = {
-      ...httpsAgent.options,
-      ...targetSSLOptions,
-    };
-  }
+  httpsAgent.options = {
+    ...httpsAgent.options,
+    ...targetSSLOptions,
+  };
 
   return { httpAgent, httpsAgent };
 }

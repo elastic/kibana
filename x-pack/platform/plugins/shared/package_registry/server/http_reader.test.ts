@@ -24,6 +24,8 @@ describe('createHttpReader', () => {
     registry = createServer((request, response) => {
       if (request.url === '/file') {
         response.end('content');
+      } else if (request.url === '/authorization') {
+        response.end(request.headers.authorization ?? '');
       } else if (request.url === '/redirect') {
         response.writeHead(302, { location: '/file' }).end();
       } else if (request.url === '/large') {
@@ -58,6 +60,14 @@ describe('createHttpReader', () => {
     expect(proxy.requests).toEqual([`${registryUrl}/file`]);
   });
 
+  it('sends the user name and password in the URL as Basic authorization', async () => {
+    const withCredentials = registryUrl.replace('http://', 'http://user:p%40ss@');
+
+    await expect(read()(`${withCredentials}/authorization`)).resolves.toEqual(
+      Buffer.from(`Basic ${Buffer.from('user:p@ss').toString('base64')}`)
+    );
+  });
+
   it('rejects a status other than 200, a redirect and a response over the size limit', async () => {
     await expect(read()(`${registryUrl}/missing`)).rejects.toThrow(
       `Failed to read ${registryUrl}/missing: HTTP 404`
@@ -76,7 +86,7 @@ describe('createHttpReader', () => {
     await expect(read()(`${withCredentials}/missing`)).rejects.toThrow(
       `Failed to read ${registryUrl}/missing: HTTP 404`
     );
-    // Nothing listens on port 1: node-fetch names the URL in its error.
+    // Nothing listens on port 1.
     const error = await read()('http://user:secret@127.0.0.1:1/file').catch((e: Error) => e);
     expect(String(error)).toContain('http://127.0.0.1:1/file');
     expect(String(error)).not.toContain('secret');

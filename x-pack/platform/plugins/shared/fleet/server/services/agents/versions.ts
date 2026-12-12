@@ -8,7 +8,6 @@
 import { readFile } from 'fs/promises';
 import Path from 'path';
 
-import fetch from 'node-fetch';
 import pRetry from 'p-retry';
 import { uniq } from 'lodash';
 import semverGte from 'semver/functions/gte';
@@ -199,6 +198,14 @@ async function fetchAgentVersionsFromApi() {
       const response = await fetch(PRODUCT_VERSIONS_URL, {
         ...options,
         signal: controller.signal,
+      }).catch((error) => {
+        // p-retry doesn't retry TypeErrors, which is what fetch rejects with on network failures
+        if (error instanceof TypeError) {
+          throw new Error(`Request to ${PRODUCT_VERSIONS_URL} failed: ${error.message}`, {
+            cause: error,
+          });
+        }
+        throw error;
       });
       return { status: response.status, rawBody: await response.text() };
     } finally {

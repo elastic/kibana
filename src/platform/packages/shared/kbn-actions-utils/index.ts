@@ -11,6 +11,7 @@ export type { CustomHostSettings, ProxySettings, SSLSettings } from './utils/typ
 export { customHostSettingsSchema } from './utils/types';
 export { getNodeSSLOptions, getSSLSettingsFromConfig } from './utils/get_node_ssl_options';
 export { getCustomAgents } from './utils/get_custom_agents';
+export { getCustomDispatcher } from './utils/get_custom_dispatcher';
 export { getProxySettings } from './utils/get_proxy_settings';
 export type { ConnectGuard } from './utils/connect_guard';
 export { startConnectGuard } from './utils/connect_guard';

@@ -5,14 +5,11 @@
  * 2.0.
  */
 
-import fetch from 'node-fetch';
-
 import { ECF_FALLBACK_TEMPLATE_VERSION } from '../../../../../common/ingest_hub/providers/aws/ecf_template_version';
+
 import { getLatestEcfVersion } from './ecf_version';
 
-jest.mock('node-fetch');
-
-const mockedFetch = fetch as jest.MockedFunction<typeof fetch>;
+const mockedFetch = jest.spyOn(global, 'fetch');
 
 const { loggerMock } = jest.requireActual('@kbn/logging-mocks');
 const mockLogger = loggerMock.create();

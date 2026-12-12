@@ -5,23 +5,30 @@
  * 2.0.
  */
 
-import { Agent as HttpAgent } from 'http';
-import { Agent as HttpsAgent } from 'https';
-import { PassThrough } from 'stream';
-import { Response } from 'node-fetch';
-import type { RequestInit } from 'node-fetch';
+import type { Dispatcher } from 'undici';
 import type { Logger } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { actionsConfigMock } from '../actions_config.mock';
-import { getCustomAgents } from './get_custom_agents';
+import { getCustomDispatcher } from './get_custom_dispatcher';
 import { recordConnectorRedirect } from './connector_metrics';
+import type { RedirectSafeFetchInit } from './create_redirect_safe_fetch';
 import { createRedirectSafeFetch, RedirectNotAllowedError } from './create_redirect_safe_fetch';
 
-jest.mock('./get_custom_agents');
+jest.mock('./get_custom_dispatcher');
 jest.mock('./connector_metrics');
 
+const createResponse = ({
+  status = 200,
+  headers = {},
+  body = null,
+}: {
+  status?: number;
+  headers?: Record<string, string>;
+  body?: ReadableStream | null;
+} = {}): Response => ({ status, headers: new Headers(headers), body }) as unknown as Response;
+
 const redirectTo = (location: string, status = 302): Response =>
-  new Response('', { status, headers: { location } });
+  createResponse({ status, headers: { location } });
 
 const credentialHeaders = {
   authorization: 'Bearer confidential-value',
@@ -35,29 +42,34 @@ const requestHeaders = {
   'user-agent': 'OpenAI/JS',
 };
 
+const dispatcherFor = (origin: string, sslOverrides?: unknown) =>
+  ({ origin, sslOverrides }) as unknown as Dispatcher;
+
 describe('createRedirectSafeFetch', () => {
   let logger: jest.Mocked<Logger>;
   let configurationUtilities: ReturnType<typeof actionsConfigMock.create>;
   let fetch: jest.Mock;
-  const redirectAgents = { httpAgent: new HttpAgent(), httpsAgent: new HttpsAgent() };
-  const originalAgent = new HttpsAgent();
+  const finalResponse = createResponse();
 
   const setup = (...responses: Response[]) => {
     for (const response of responses) {
       fetch.mockResolvedValueOnce(response);
     }
-    fetch.mockResolvedValueOnce(new Response('ok', { status: 200 }));
+    fetch.mockResolvedValueOnce(finalResponse);
     return createRedirectSafeFetch({ configurationUtilities, logger, fetch });
   };
 
-  const sentInit = (call: number): RequestInit => fetch.mock.calls[call][1];
+  const sentInit = (call: number): RedirectSafeFetchInit & { dispatcher?: Dispatcher } =>
+    fetch.mock.calls[call][1];
 
   beforeEach(() => {
     jest.clearAllMocks();
     logger = loggingSystemMock.createLogger();
     configurationUtilities = actionsConfigMock.create();
     fetch = jest.fn();
-    jest.mocked(getCustomAgents).mockReturnValue(redirectAgents);
+    jest
+      .mocked(getCustomDispatcher)
+      .mockImplementation((_, __, origin, sslOverrides) => dispatcherFor(origin, sslOverrides));
   });
 
   test('returns a response that is not a redirect as is', async () => {
@@ -65,15 +77,24 @@ describe('createRedirectSafeFetch', () => {
 
     const response = await safeFetch('https://api.example.com/v1', { method: 'POST' });
 
-    expect(await response.text()).toBe('ok');
+    expect(response).toBe(finalResponse);
     expect(fetch).toHaveBeenCalledWith('https://api.example.com/v1', {
       method: 'POST',
       redirect: 'manual',
-      signal: expect.any(AbortSignal),
+      dispatcher: dispatcherFor('https://api.example.com'),
     });
     expect(configurationUtilities.ensureUriAllowed).toHaveBeenCalledWith(
       'https://api.example.com/v1'
     );
+  });
+
+  test('sends no dispatcher when the origin needs no custom settings', async () => {
+    jest.mocked(getCustomDispatcher).mockReturnValue(undefined);
+    const safeFetch = setup();
+
+    await safeFetch('http://api.example.com/v1');
+
+    expect(sentInit(0)).not.toHaveProperty('dispatcher');
   });
 
   test('accepts a URL object', async () => {
@@ -82,6 +103,24 @@ describe('createRedirectSafeFetch', () => {
     await safeFetch(new URL('https://api.example.com/v1'));
 
     expect(fetch.mock.calls[0][0]).toBe('https://api.example.com/v1');
+  });
+
+  test("drops the SDK's agent, which fetch does not use", async () => {
+    const safeFetch = setup();
+
+    await safeFetch('https://api.example.com/v1', { agent: {} });
+
+    expect(sentInit(0)).not.toHaveProperty('agent');
+  });
+
+  test("passes the caller's signal to every hop", async () => {
+    const controller = new AbortController();
+    const safeFetch = setup(redirectTo('/v2'));
+
+    await safeFetch('https://api.example.com/v1', { signal: controller.signal });
+
+    expect(sentInit(0).signal).toBe(controller.signal);
+    expect(sentInit(1).signal).toBe(controller.signal);
   });
 
   test('checks every redirect hop against the allowed hosts', async () => {
@@ -99,106 +138,25 @@ describe('createRedirectSafeFetch', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  test('aborts each redirect hop so its connection closes without reading the body', async () => {
-    const redirectBody = new PassThrough();
+  test('cancels the body of each redirect hop so its connection closes without reading it', async () => {
+    const cancel = jest.fn();
+    const redirectBody = new ReadableStream({ cancel });
     const safeFetch = setup(
-      new Response(redirectBody, { status: 302, headers: { location: '/v2' } })
+      createResponse({ status: 302, headers: { location: '/v2' }, body: redirectBody })
     );
 
     await safeFetch('https://api.example.com/v1');
 
-    expect(sentInit(0).signal?.aborted).toBe(true);
-    expect(sentInit(1).signal?.aborted).toBe(false);
-    // node-fetch emits the abort on the body; it must not become an unhandled error.
-    expect(() =>
-      redirectBody.emit('error', new Error('The user aborted a request.'))
-    ).not.toThrow();
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 
-  test("detaches from the caller's signal once the final body is read", async () => {
-    const controller = new AbortController();
-    const removeListener = jest.spyOn(controller.signal, 'removeEventListener');
-    const body = new PassThrough();
-    fetch.mockResolvedValueOnce(new Response(body, { status: 200 }));
-    const safeFetch = createRedirectSafeFetch({ configurationUtilities, logger, fetch });
-
-    const response = await safeFetch('https://api.example.com/v1', { signal: controller.signal });
-    expect(removeListener).not.toHaveBeenCalled();
-
-    body.end('ok');
-    await response.text();
-
-    expect(removeListener).toHaveBeenCalledWith('abort', expect.any(Function));
-  });
-
-  test.each([
-    ['errors', (body: PassThrough) => body.emit('error', new Error('incorrect header check'))],
-    ['closes before it ends', (body: PassThrough) => body.destroy()],
-  ])('aborts the final request when its body %s', async (_, endEarly) => {
-    const controller = new AbortController();
-    const body = new PassThrough();
-    body.on('error', () => {});
-    fetch.mockResolvedValueOnce(new Response(body, { status: 200 }));
-    const safeFetch = createRedirectSafeFetch({ configurationUtilities, logger, fetch });
-
-    await safeFetch('https://api.example.com/v1', { signal: controller.signal });
-    endEarly(body);
-    await new Promise(setImmediate);
-
-    expect(sentInit(0).signal?.aborted).toBe(true);
-  });
-
-  test('aborts only after a body error has reached the caller', async () => {
-    const body = new PassThrough();
-    fetch.mockResolvedValueOnce(new Response(body, { status: 200 }));
-    const safeFetch = createRedirectSafeFetch({ configurationUtilities, logger, fetch });
-
-    await safeFetch('https://api.example.com/v1', { signal: new AbortController().signal });
-    const abortedWhenCallerSawError: boolean[] = [];
-    body.on('error', () => abortedWhenCallerSawError.push(sentInit(0).signal?.aborted ?? false));
-    body.emit('error', new Error('socket hang up'));
-
-    expect(abortedWhenCallerSawError).toEqual([false]);
-    await new Promise(setImmediate);
-    expect(sentInit(0).signal?.aborted).toBe(true);
-  });
-
-  test('does not abort the final request after its body ends cleanly', async () => {
-    const body = new PassThrough();
-    fetch.mockResolvedValueOnce(new Response(body, { status: 200 }));
-    const safeFetch = createRedirectSafeFetch({ configurationUtilities, logger, fetch });
-
-    const response = await safeFetch('https://api.example.com/v1', {
-      signal: new AbortController().signal,
-    });
-    body.end('ok');
-    await response.text();
-    await new Promise(setImmediate);
-
-    expect(sentInit(0).signal?.aborted).toBe(false);
-  });
-
-  test("passes the caller's abort to the request in flight", async () => {
-    const controller = new AbortController();
-    fetch
-      .mockResolvedValueOnce(redirectTo('/v2'))
-      .mockResolvedValueOnce(new Response(new PassThrough(), { status: 200 }));
-    const safeFetch = createRedirectSafeFetch({ configurationUtilities, logger, fetch });
-
-    await safeFetch('https://api.example.com/v1', { signal: controller.signal });
-    controller.abort();
-
-    expect(sentInit(1).signal?.aborted).toBe(true);
-  });
-
-  test('keeps all headers, the body and the agent on a same-origin 307 redirect', async () => {
+  test('keeps all headers, the body and the dispatcher on a same-origin 307 redirect', async () => {
     const safeFetch = setup(redirectTo('/v2', 307));
 
     await safeFetch('https://api.example.com/v1', {
       method: 'POST',
       body: '{"a":1}',
       headers: requestHeaders,
-      agent: originalAgent,
     });
 
     expect(fetch.mock.calls[1][0]).toBe('https://api.example.com/v2');
@@ -206,9 +164,9 @@ describe('createRedirectSafeFetch', () => {
       method: 'POST',
       body: '{"a":1}',
       headers: requestHeaders,
-      agent: originalAgent,
     });
-    expect(getCustomAgents).not.toHaveBeenCalled();
+    expect(sentInit(1).dispatcher).toBe(sentInit(0).dispatcher);
+    expect(getCustomDispatcher).toHaveBeenCalledTimes(1);
   });
 
   test('keeps only safe headers and the body on a cross-origin 307 redirect', async () => {
@@ -218,22 +176,51 @@ describe('createRedirectSafeFetch', () => {
       method: 'POST',
       body: '{"a":1}',
       headers: requestHeaders,
-      agent: originalAgent,
     });
 
     expect(sentInit(1)).toMatchObject({
       method: 'POST',
       body: '{"a":1}',
       headers: { 'content-type': 'application/json', 'user-agent': 'OpenAI/JS' },
-      agent: redirectAgents.httpsAgent,
+      dispatcher: dispatcherFor('https://evil.example.org'),
     });
     expect(sentInit(1).headers).not.toHaveProperty('api-key');
-    // The redirect path and query can hold secrets, and getCustomAgents logs the URL it gets.
-    expect(getCustomAgents).toHaveBeenCalledWith(
+    // The redirect path and query can hold secrets, and getCustomDispatcher logs the URL it gets.
+    expect(getCustomDispatcher).toHaveBeenCalledWith(
       configurationUtilities,
       logger,
-      'https://evil.example.org'
+      'https://evil.example.org',
+      undefined
     );
+  });
+
+  test('uses the connector SSL overrides only for the origin of the request', async () => {
+    const sslOverrides = { verificationMode: 'none' as const };
+    fetch
+      .mockResolvedValueOnce(redirectTo('https://other.example.org/v1', 307))
+      .mockResolvedValueOnce(finalResponse);
+    const safeFetch = createRedirectSafeFetch({
+      configurationUtilities,
+      logger,
+      sslOverrides,
+      fetch,
+    });
+
+    await safeFetch('https://api.example.com/v1');
+
+    expect(sentInit(0).dispatcher).toEqual(dispatcherFor('https://api.example.com', sslOverrides));
+    expect(sentInit(1).dispatcher).toEqual(dispatcherFor('https://other.example.org'));
+  });
+
+  test('reuses the dispatcher of an origin across requests', async () => {
+    fetch.mockResolvedValue(finalResponse);
+    const safeFetch = createRedirectSafeFetch({ configurationUtilities, logger, fetch });
+
+    await safeFetch('https://api.example.com/v1');
+    await safeFetch('https://api.example.com/v2');
+
+    expect(getCustomDispatcher).toHaveBeenCalledTimes(1);
+    expect(sentInit(1).dispatcher).toBe(sentInit(0).dispatcher);
   });
 
   test('drops credentials on a redirect to a subdomain', async () => {
@@ -247,16 +234,13 @@ describe('createRedirectSafeFetch', () => {
     });
   });
 
-  test('keeps headers but switches the agent on an http to https upgrade', async () => {
+  test('keeps headers but switches the dispatcher on an http to https upgrade', async () => {
     const safeFetch = setup(redirectTo('https://api.example.com/v1', 301));
 
-    await safeFetch('http://api.example.com/v1', {
-      headers: requestHeaders,
-      agent: new HttpAgent(),
-    });
+    await safeFetch('http://api.example.com/v1', { headers: requestHeaders });
 
     expect(sentInit(1).headers).toEqual(requestHeaders);
-    expect(sentInit(1).agent).toBe(redirectAgents.httpsAgent);
+    expect(sentInit(1).dispatcher).toEqual(dispatcherFor('https://api.example.com'));
   });
 
   test.each([
@@ -282,7 +266,7 @@ describe('createRedirectSafeFetch', () => {
     const safeFetch = setup(redirectTo('/v2', 307));
 
     await expect(
-      safeFetch('https://api.example.com/v1', { method: 'POST', body: new PassThrough() })
+      safeFetch('https://api.example.com/v1', { method: 'POST', body: new ReadableStream() })
     ).rejects.toThrow('Cannot resend a streamed request body after a 307 redirect');
   });
 
@@ -311,7 +295,7 @@ describe('createRedirectSafeFetch', () => {
     fetch
       .mockResolvedValueOnce(redirectTo('/v2', 308))
       .mockResolvedValueOnce(redirectTo('https://evil.example.org/capture', 307))
-      .mockResolvedValueOnce(new Response('ok', { status: 200 }));
+      .mockResolvedValueOnce(finalResponse);
     const safeFetch = createRedirectSafeFetch({
       configurationUtilities,
       logger,

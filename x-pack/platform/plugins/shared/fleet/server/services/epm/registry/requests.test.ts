@@ -13,13 +13,17 @@ import type { Logger } from '@kbn/core/server';
 import { RegistryError, RegistryConnectionError, RegistryResponseError } from '../../../errors';
 import { appContextService } from '../../app_context';
 
-import { categorizeRegistryConnectionError, fetchUrl, getResponse } from './requests';
-jest.mock('node-fetch');
+import {
+  categorizeRegistryConnectionError,
+  FetchSystemError,
+  fetchUrl,
+  getResponse,
+} from './requests';
 jest.mock('../../app_context');
 
 let mockRegistryProxyUrl: string | undefined;
 jest.mock('./proxy', () => ({
-  getProxyAgent: jest.fn().mockReturnValue('proxy agent'),
+  getProxyDispatcher: jest.fn().mockReturnValue('proxy dispatcher'),
   getRegistryProxyUrl: () => mockRegistryProxyUrl,
 }));
 
@@ -28,9 +32,13 @@ mockedAppContextService.getSecuritySetup.mockImplementation(() => ({
   ...securityMock.createSetup(),
 }));
 
-const { Response, FetchError } = jest.requireActual('node-fetch');
-// eslint-disable-next-line @kbn/compat/typescript-no-var-requires
-const fetchMock = require('node-fetch') as jest.Mock;
+const fetchMock = jest.spyOn(global, 'fetch') as unknown as jest.Mock;
+
+// fetch rejects network failures with a `TypeError` that holds the system error as its `cause`
+const createSystemError = (message: string, code?: string) =>
+  new TypeError('fetch failed', {
+    cause: Object.assign(new Error(message), code ? { code } : {}),
+  });
 
 jest.setTimeout(120 * 1000);
 
@@ -60,15 +68,35 @@ describe('Registry requests', () => {
       });
     });
 
-    it('should set User-Agent header including kibana version with agent', async () => {
+    it('should set User-Agent header including kibana version with dispatcher', async () => {
       mockRegistryProxyUrl = 'url';
 
       await getResponse('');
 
       expect(fetchMock).toHaveBeenCalledWith('', {
-        agent: 'proxy agent',
+        dispatcher: 'proxy dispatcher',
         headers: {
           'User-Agent': 'Kibana/8.0.0 node-fetch',
+        },
+      });
+    });
+  });
+
+  describe('credentials in the registry URL', () => {
+    beforeEach(() => {
+      mockRegistryProxyUrl = undefined;
+      fetchMock.mockImplementationOnce(() => Promise.resolve(new Response('')));
+      mockedAppContextService.getKibanaVersion.mockReturnValue('8.0.0');
+      mockedAppContextService.getLogger.mockReturnValue(loggerMock.create());
+    });
+
+    it('sends them as Basic authorization, because fetch rejects them in the URL', async () => {
+      await getResponse('https://user:p%40ss@registry.example.com/search');
+
+      expect(fetchMock).toHaveBeenCalledWith('https://registry.example.com/search', {
+        headers: {
+          'User-Agent': 'Kibana/8.0.0 node-fetch',
+          Authorization: `Basic ${Buffer.from('user:p@ss').toString('base64')}`,
         },
       });
     });
@@ -79,6 +107,9 @@ describe('Registry requests', () => {
       ['ETIMEDOUT', 'timeout'],
       ['ESOCKETTIMEDOUT', 'timeout'],
       ['ECONNABORTED', 'timeout'],
+      ['UND_ERR_CONNECT_TIMEOUT', 'timeout'],
+      ['UND_ERR_HEADERS_TIMEOUT', 'timeout'],
+      ['UND_ERR_BODY_TIMEOUT', 'timeout'],
       ['ENOTFOUND', 'dns'],
       ['EAI_AGAIN', 'dns'],
       ['ECONNREFUSED', 'connection'],
@@ -87,14 +118,15 @@ describe('Registry requests', () => {
       ['ENETUNREACH', 'connection'],
       ['EPIPE', 'connection'],
       ['EPROTO', 'connection'],
+      ['UND_ERR_SOCKET', 'connection'],
       ['ESOMETHING', 'unknown'],
     ])('maps code %s to type "%s"', (code, type) => {
-      const error = new FetchError('message', 'system', { code });
+      const error = new FetchSystemError('url', Object.assign(new Error('message'), { code }));
       expect(categorizeRegistryConnectionError(error)).toEqual({ type, reason: code });
     });
 
     it('returns type "unknown" with no reason when there is no code', () => {
-      const error = new FetchError('message', 'system');
+      const error = new FetchSystemError('url', new Error('message'));
       expect(categorizeRegistryConnectionError(error)).toEqual({ type: 'unknown' });
     });
 
@@ -128,13 +160,13 @@ describe('Registry requests', () => {
         const successValue = JSON.stringify({ name: 'attempt 4 works', version: '1.2.3' });
         fetchMock
           .mockImplementationOnce(() => {
-            throw new FetchError('message 1', 'system', { code: 'ESOMETHING' });
+            throw createSystemError('message 1', 'ESOMETHING');
           })
           .mockImplementationOnce(() => {
-            throw new FetchError('message 2', 'system', { code: 'ESOMETHING' });
+            throw createSystemError('message 2', 'ESOMETHING');
           })
           .mockImplementationOnce(() => {
-            throw new FetchError('message 3', 'system', { code: 'ESOMETHING' });
+            throw createSystemError('message 3', 'ESOMETHING');
           })
           // this one succeeds
           .mockImplementationOnce(() => Promise.resolve(new Response(successValue)));
@@ -150,22 +182,22 @@ describe('Registry requests', () => {
       it('or error after 1 failure & 5 retries with RegistryConnectionError', async () => {
         fetchMock
           .mockImplementationOnce(() => {
-            throw new FetchError('message 1', 'system', { code: 'ESOMETHING' });
+            throw createSystemError('message 1', 'ESOMETHING');
           })
           .mockImplementationOnce(() => {
-            throw new FetchError('message 2', 'system', { code: 'ESOMETHING' });
+            throw createSystemError('message 2', 'ESOMETHING');
           })
           .mockImplementationOnce(() => {
-            throw new FetchError('message 3', 'system', { code: 'ESOMETHING' });
+            throw createSystemError('message 3', 'ESOMETHING');
           })
           .mockImplementationOnce(() => {
-            throw new FetchError('message 4', 'system', { code: 'ESOMETHING' });
+            throw createSystemError('message 4', 'ESOMETHING');
           })
           .mockImplementationOnce(() => {
-            throw new FetchError('message 5', 'system', { code: 'ESOMETHING' });
+            throw createSystemError('message 5', 'ESOMETHING');
           })
           .mockImplementationOnce(() => {
-            throw new FetchError('message 6', 'system', { code: 'ESOMETHING' });
+            throw createSystemError('message 6', 'ESOMETHING');
           });
 
         const promise = fetchUrl('');
@@ -190,7 +222,7 @@ describe('Registry requests', () => {
         ['ESOMETHING', 'unknown'],
       ])('categorizes %s as type "%s" and surfaces it in error attributes', async (code, type) => {
         fetchMock.mockImplementationOnce(() => {
-          throw new FetchError(`message for ${code}`, 'system', { code });
+          throw createSystemError(`message for ${code}`, code);
         });
 
         const promise = getResponse('', 0);
@@ -202,7 +234,7 @@ describe('Registry requests', () => {
 
       it('categorizes a system error without a code as "unknown" with no reason', async () => {
         fetchMock.mockImplementationOnce(() => {
-          throw new FetchError('no code', 'system');
+          throw createSystemError('no code');
         });
 
         const promise = getResponse('', 0);

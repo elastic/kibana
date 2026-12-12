@@ -8,7 +8,6 @@
  */
 
 import type { ToolingLog } from '@kbn/tooling-log';
-import fetch from 'node-fetch';
 
 interface CreateDataViewOptions {
   kibanaUrl: string;
@@ -85,7 +84,9 @@ export async function createDataView({
 
     throw new Error(`Failed to create data view: ${response.status} ${responseText}`);
   } catch (error: unknown) {
-    if ((error as NodeJS.ErrnoException).code === 'ECONNREFUSED') {
+    // fetch rejects network failures with a generic TypeError, and the reason in the `cause`
+    const { cause } = error as { cause?: NodeJS.ErrnoException };
+    if (cause?.code === 'ECONNREFUSED') {
       log.warning(
         `Could not connect to Kibana at ${kibanaUrl}. Make sure Kibana is running before starting the OTel Demo.`
       );

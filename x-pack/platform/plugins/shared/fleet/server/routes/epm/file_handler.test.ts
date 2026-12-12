@@ -5,11 +5,12 @@
  * 2.0.
  */
 
+import { Readable } from 'stream';
+
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
-import { Headers } from 'node-fetch';
 
 import { getBundledPackageByPkgKey } from '../../services/epm/packages/bundled_packages';
 import { getFile, getInstallation } from '../../services/epm/packages/get';
@@ -31,6 +32,14 @@ const mockedGetInstallation = jest.mocked(getInstallation);
 const mockedGetFile = jest.mocked(getFile);
 const mockedUnpackBufferEntries = jest.mocked(unpackArchiveEntriesIntoMemory);
 const mockedGetAsset = jest.mocked(getAsset);
+
+const readBody = async (body: Readable): Promise<string> => {
+  const chunks: Buffer[] = [];
+  for await (const chunk of body) {
+    chunks.push(Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks).toString();
+};
 
 function mockContext() {
   const mockSavedObjectsClient = savedObjectsClientMock.create();
@@ -209,27 +218,26 @@ describe('getFileHandler', () => {
     const response = httpServerMock.createResponseFactory();
     const context = mockContext();
 
-    mockedGetFile.mockResolvedValue({
-      status: 200,
-      // @ts-expect-error
-      body: 'test',
-      headers: new Headers({
-        raw: '',
-        'content-type': 'text/markdown',
-      }),
-    });
+    mockedGetFile.mockResolvedValue(
+      new Response('test', {
+        status: 200,
+        headers: { 'content-type': 'text/markdown' },
+      })
+    );
 
     await getFileHandler(context, request, response);
 
     expect(response.custom).toHaveBeenCalledWith(
       expect.objectContaining({
         statusCode: 200,
-        body: 'test',
         headers: expect.objectContaining({
           'content-type': 'text/markdown; charset=utf-8',
         }),
       })
     );
+    const { body } = response.custom.mock.calls[0][0];
+    expect(body).toBeInstanceOf(Readable);
+    expect(await readBody(body as Readable)).toEqual('test');
   });
 
   it('should proxy registry 404 for non bundled and non installed package', async () => {
@@ -243,27 +251,26 @@ describe('getFileHandler', () => {
     const response = httpServerMock.createResponseFactory();
     const context = mockContext();
 
-    mockedGetFile.mockResolvedValue({
-      status: 404,
-      // @ts-expect-error
-      body: 'not found',
-      headers: new Headers({
-        raw: '',
-        'content-type': 'text/plain',
-      }),
-    });
+    mockedGetFile.mockResolvedValue(
+      new Response('not found', {
+        status: 404,
+        headers: { 'content-type': 'text/plain' },
+      })
+    );
 
     await getFileHandler(context, request, response);
 
     expect(response.custom).toHaveBeenCalledWith(
       expect.objectContaining({
         statusCode: 404,
-        body: 'not found',
         headers: expect.objectContaining({
           'content-type': 'text/markdown; charset=utf-8',
         }),
       })
     );
+    const { body } = response.custom.mock.calls[0][0];
+    expect(body).toBeInstanceOf(Readable);
+    expect(await readBody(body as Readable)).toEqual('not found');
   });
 
   it('should return the file from installation for installed package', async () => {

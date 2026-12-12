@@ -12,8 +12,7 @@ import type { AxiosError } from 'axios';
 import OpenAI from 'openai';
 import type { Fetch } from 'openai/core';
 import { PassThrough } from 'stream';
-import type { Agent as HttpsAgent } from 'https';
-import type { Agent as HttpAgent, IncomingMessage } from 'http';
+import type { IncomingMessage } from 'http';
 import type {
   ChatCompletionChunk,
   ChatCompletionCreateParamsStreaming,
@@ -23,7 +22,6 @@ import type { Stream } from 'openai/streaming';
 import { trace } from '@opentelemetry/api';
 import type { ConnectorUsageCollector } from '@kbn/actions-plugin/server/types';
 import { TaskErrorSource, createTaskRunError } from '@kbn/task-manager-plugin/server';
-import { getCustomAgents } from '@kbn/actions-plugin/server/lib/get_custom_agents';
 import {
   createRedirectSafeFetch,
   RedirectNotAllowedError,
@@ -85,12 +83,9 @@ export class OpenAIConnector extends SubActionConnector<Config, Secrets> {
     };
 
     try {
-      let httpAgent;
       let baseURL = this.config.apiUrl;
       const defaultHeaders = { ...this.headers };
       let defaultQuery: Record<string, string> | undefined;
-
-      const isHttps = this.url.toLowerCase().startsWith('https');
 
       if (
         this.provider === OpenAiProviderType.Other &&
@@ -108,17 +103,8 @@ export class OpenAIConnector extends SubActionConnector<Config, Secrets> {
           caData: this.secrets.caData,
           verificationMode: this.config.verificationMode,
         });
-        const agents = getCustomAgents(
-          this.configurationUtilities,
-          this.logger,
-          this.url,
-          this.sslOverrides
-        );
-        httpAgent = isHttps ? agents.httpsAgent : agents.httpAgent;
         baseURL = removeEndpointFromUrl(this.url);
       } else {
-        const agents = getCustomAgents(this.configurationUtilities, this.logger, this.url);
-        httpAgent = isHttps ? agents.httpsAgent : agents.httpAgent;
         if (this.config.apiProvider === OpenAiProviderType.AzureAi) {
           baseURL = this.config.apiUrl;
           defaultHeaders['api-key'] = this.key;
@@ -135,7 +121,6 @@ export class OpenAIConnector extends SubActionConnector<Config, Secrets> {
         apiKey: this.key,
         baseURL,
         defaultHeaders,
-        httpAgent,
         defaultQuery,
       });
     } catch (error) {
@@ -150,27 +135,26 @@ export class OpenAIConnector extends SubActionConnector<Config, Secrets> {
     apiKey,
     baseURL,
     defaultHeaders,
-    httpAgent,
     defaultQuery,
   }: {
     apiKey: string;
     baseURL: string;
     defaultHeaders: Record<string, string>;
-    httpAgent?: HttpsAgent | HttpAgent;
     defaultQuery?: Record<string, string>;
   }): OpenAI {
     return new OpenAI({
       apiKey,
       baseURL,
       defaultHeaders,
-      httpAgent,
       defaultQuery,
-      // node-fetch's own redirect handling skips allowedHosts and forwards headers like api-key.
-      // The SDK types its fetch with web fetch types, but in Node it calls node-fetch, which this wraps.
+      // fetch's own redirect handling skips allowedHosts and forwards headers like api-key, and the
+      // proxy and SSL settings are applied per request, as fetch does not use the SDK's httpAgent.
+      // The SDK types its fetch with its own shims' types.
       fetch: createRedirectSafeFetch({
         configurationUtilities: this.configurationUtilities,
         logger: this.logger,
         connectorType: this.connector.type,
+        sslOverrides: this.sslOverrides,
       }) as unknown as Fetch,
     });
   }

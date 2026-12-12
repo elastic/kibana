@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import fetch from 'node-fetch';
 import { createHash } from 'node:crypto';
 import { loggerMock } from '@kbn/logging-mocks';
 
@@ -13,8 +12,7 @@ import { LibraryFetchError, LibraryNotFoundError } from './errors';
 import type { LibraryFailureListener } from './library_cache';
 import { LibraryFetcher } from './library_fetcher';
 
-jest.mock('node-fetch');
-const mockedFetch = fetch as jest.MockedFunction<typeof fetch>;
+const mockedFetch = jest.spyOn(global, 'fetch');
 
 const BASE_URL = 'https://workflows.test/v1';
 const KIBANA_VERSION = '9.5.0';
@@ -24,6 +22,8 @@ const buildFetcher = (overrides?: {
   isServerless?: boolean;
   kibanaVersion?: string;
   onFailure?: LibraryFailureListener;
+  requestTimeoutMs?: number;
+  maxCatalogBytes?: number;
 }) =>
   new LibraryFetcher({
     registryUrl: BASE_URL,
@@ -33,32 +33,17 @@ const buildFetcher = (overrides?: {
     logger: loggerMock.create(),
     retryOptions: { retries: 3, minTimeout: 1, factor: 1 },
     onFailure: overrides?.onFailure,
+    requestTimeoutMs: overrides?.requestTimeoutMs,
+    maxCatalogBytes: overrides?.maxCatalogBytes,
   });
 
 const jsonResponse = (body: unknown, init: { status?: number; etag?: string } = {}) =>
-  ({
+  new Response(typeof body === 'string' ? body : JSON.stringify(body), {
     status: init.status ?? 200,
-    ok: (init.status ?? 200) < 400,
-    headers: {
-      get: (name: string) => (name.toLowerCase() === 'etag' ? (init.etag ?? null) : null),
-    },
-    text: jest.fn().mockResolvedValue(typeof body === 'string' ? body : JSON.stringify(body)),
-  }) as unknown as Awaited<ReturnType<typeof fetch>>;
+    headers: init.etag ? { etag: init.etag } : {},
+  });
 
-const notModifiedResponse = () =>
-  ({
-    status: 304,
-    ok: false,
-    headers: { get: () => null },
-    text: jest.fn().mockResolvedValue(''),
-  }) as unknown as Awaited<ReturnType<typeof fetch>>;
-
-// `node-fetch` is auto-mocked, so its `FetchError` no longer extends `Error`
-// (p-retry rejects a non-Error before our guards run). Build a real Error and
-// stamp `name`/`type` so it matches the fetcher's duck-typing guards
-// (`err.name === 'FetchError'` + `err.type`) exactly as a real FetchError would.
-const fetchError = (message: string, type: string) =>
-  Object.assign(new Error(message), { name: 'FetchError', type });
+const notModifiedResponse = () => new Response(null, { status: 304 });
 
 const sampleManifest = {
   versions: [
@@ -329,7 +314,7 @@ describe('LibraryFetcher.listTemplates', () => {
       .mockResolvedValueOnce(jsonResponse(sampleManifest))
       .mockResolvedValueOnce(jsonResponse(sampleCatalog()));
     // Every subsequent call returns 503 (covers p-retry's 1 + 3 retries).
-    mockedFetch.mockResolvedValue(jsonResponse('nope', { status: 503 }));
+    mockedFetch.mockImplementation(async () => jsonResponse('nope', { status: 503 }));
     const fetcher = buildFetcher();
 
     await fetcher.listTemplates();
@@ -405,25 +390,39 @@ describe('LibraryFetcher.listTemplates', () => {
     expect(result.map((t) => t.slug)).toEqual(['demo']);
   });
 
-  it('translates a node-fetch system error into reason `connection`', async () => {
-    mockedFetch.mockRejectedValue(fetchError('boom', 'system'));
+  it('translates a network failure into reason `connection`', async () => {
+    mockedFetch.mockRejectedValue(
+      new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED') })
+    );
     const fetcher = buildFetcher();
 
-    await expect(fetcher.listTemplates()).rejects.toMatchObject({ reason: 'connection' });
+    await expect(fetcher.listTemplates()).rejects.toMatchObject({
+      reason: 'connection',
+      message: `Failed to reach ${BASE_URL}/kibana-versions.json: fetch failed: connect ECONNREFUSED`,
+    });
+    // Retried, even though p-retry skips the TypeError that fetch rejects network failures with.
+    expect(mockedFetch).toHaveBeenCalledTimes(4);
   });
 
-  it('translates a node-fetch request-timeout into reason `timeout`', async () => {
-    mockedFetch.mockRejectedValue(fetchError('network timeout', 'request-timeout'));
-    const fetcher = buildFetcher();
+  it('translates a request that outlives the timeout into reason `timeout`', async () => {
+    mockedFetch.mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        })
+    );
+    const fetcher = buildFetcher({ requestTimeoutMs: 5 });
 
     await expect(fetcher.listTemplates()).rejects.toMatchObject({ reason: 'timeout' });
   });
 
-  it('translates a node-fetch max-size error into reason `too-large`', async () => {
-    mockedFetch.mockRejectedValue(fetchError('content size over limit', 'max-size'));
-    const fetcher = buildFetcher();
+  it('translates a response over the size limit into reason `too-large`', async () => {
+    mockedFetch.mockImplementation(async () => jsonResponse('x'.repeat(100)));
+    const fetcher = buildFetcher({ maxCatalogBytes: 10 });
 
     await expect(fetcher.listTemplates()).rejects.toMatchObject({ reason: 'too-large' });
+    // The size of the response is not transient, so it is not retried.
+    expect(mockedFetch).toHaveBeenCalledTimes(1);
   });
 });
 

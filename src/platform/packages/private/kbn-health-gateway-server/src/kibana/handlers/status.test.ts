@@ -10,7 +10,6 @@
 import { Server } from '@hapi/hapi';
 import { duration } from 'moment';
 import { URL } from 'url';
-import fetch, { Response } from 'node-fetch';
 import type { MockedLogger } from '@kbn/logging-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { KibanaConfig } from '../kibana_config';
@@ -20,9 +19,10 @@ describe('StatusHandler', () => {
   let kibanaConfig: KibanaConfig;
   let logger: MockedLogger;
   let server: Server;
+  let fetchMock: jest.SpiedFunction<typeof fetch>;
 
-  beforeAll(async () => {
-    jest.spyOn(await import('node-fetch'), 'default');
+  beforeAll(() => {
+    fetchMock = jest.spyOn(global, 'fetch');
   });
 
   beforeEach(async () => {
@@ -78,9 +78,7 @@ describe('StatusHandler', () => {
     `(
       "should return '$status' with $code when Kibana host returns $config.status",
       async ({ config, status, code }) => {
-        (fetch as jest.MockedFunction<typeof fetch>).mockResolvedValueOnce(
-          new Response('', config)
-        );
+        fetchMock.mockResolvedValueOnce(new Response(null, config));
 
         const response = server.inject({
           method: 'get',
@@ -106,7 +104,7 @@ describe('StatusHandler', () => {
     );
 
     it("should return 'failure' with 502 when `fetch` throws an error", async () => {
-      (fetch as jest.MockedFunction<typeof fetch>).mockRejectedValueOnce(new Error('Fetch Error'));
+      fetchMock.mockRejectedValueOnce(new Error('Fetch Error'));
       const response = server.inject({
         method: 'get',
         url: '/',
@@ -129,17 +127,15 @@ describe('StatusHandler', () => {
     });
 
     it("should return 'timeout' with 504 when `fetch` timeouts", async () => {
-      (fetch as jest.MockedFunction<typeof fetch>).mockImplementationOnce(
-        (url, { signal } = {}) => {
-          return new Promise((resolve, reject) => {
-            signal?.addEventListener('abort', () => {
-              reject(new DOMException('Fetch Aborted', 'AbortError'));
-            });
-
-            jest.advanceTimersByTime(60000);
+      fetchMock.mockImplementationOnce((url, { signal } = {}) => {
+        return new Promise((resolve, reject) => {
+          signal?.addEventListener('abort', () => {
+            reject(new DOMException('Fetch Aborted', 'AbortError'));
           });
-        }
-      );
+
+          jest.advanceTimersByTime(60000);
+        });
+      });
 
       jest.useFakeTimers({ doNotFake: ['nextTick'] });
 
@@ -185,15 +181,15 @@ describe('StatusHandler', () => {
           }),
         })
       );
-      expect(fetch).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it("should return 'healthy' only when all the hosts healthy", async () => {
       kibanaConfig.hosts.push('http://localhost:5602');
 
-      (fetch as jest.MockedFunction<typeof fetch>)
-        .mockResolvedValueOnce(new Response('', ok))
-        .mockResolvedValueOnce(new Response('', unauthorized));
+      fetchMock
+        .mockResolvedValueOnce(new Response(null, ok))
+        .mockResolvedValueOnce(new Response(null, unauthorized));
 
       const response = server.inject({
         method: 'get',
@@ -225,9 +221,9 @@ describe('StatusHandler', () => {
     it("should return 'unhealthy' when at least one host is not healthy", async () => {
       kibanaConfig.hosts.push('http://localhost:5602');
 
-      (fetch as jest.MockedFunction<typeof fetch>)
-        .mockResolvedValueOnce(new Response('', ok))
-        .mockResolvedValueOnce(new Response('', serverError));
+      fetchMock
+        .mockResolvedValueOnce(new Response(null, ok))
+        .mockResolvedValueOnce(new Response(null, serverError));
 
       const response = server.inject({
         method: 'get',
@@ -260,19 +256,19 @@ describe('StatusHandler', () => {
       kibanaConfig.hosts.splice(0, kibanaConfig.hosts.length);
       kibanaConfig.hosts.push('http://localhost:5601', 'http://localhost:5602');
 
-      (fetch as jest.MockedFunction<typeof fetch>).mockResolvedValue(new Response('', ok));
+      fetchMock.mockResolvedValue(new Response(null, ok));
 
       await server.inject({
         method: 'get',
         url: '/',
       });
 
-      expect(fetch).toHaveBeenCalledTimes(2);
-      expect(fetch).toHaveBeenCalledWith(
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock).toHaveBeenCalledWith(
         new URL('http://localhost:5601/api/status'),
         expect.any(Object)
       );
-      expect(fetch).toHaveBeenCalledWith(
+      expect(fetchMock).toHaveBeenCalledWith(
         new URL('http://localhost:5602/api/status'),
         expect.any(Object)
       );
@@ -282,21 +278,40 @@ describe('StatusHandler', () => {
       kibanaConfig.hosts.splice(0, kibanaConfig.hosts.length);
       kibanaConfig.hosts.push('http://localhost:5601/prefix', 'http://localhost:5602/other/path');
 
-      (fetch as jest.MockedFunction<typeof fetch>).mockResolvedValue(new Response('', ok));
+      fetchMock.mockResolvedValue(new Response(null, ok));
 
       await server.inject({
         method: 'get',
         url: '/',
       });
 
-      expect(fetch).toHaveBeenCalledTimes(2);
-      expect(fetch).toHaveBeenCalledWith(
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock).toHaveBeenCalledWith(
         new URL('http://localhost:5601/prefix/api/status'),
         expect.any(Object)
       );
-      expect(fetch).toHaveBeenCalledWith(
+      expect(fetchMock).toHaveBeenCalledWith(
         new URL('http://localhost:5602/other/path/api/status'),
         expect.any(Object)
+      );
+    });
+
+    it('should send the credentials in the host as Basic authorization', async () => {
+      kibanaConfig.hosts.splice(0, kibanaConfig.hosts.length);
+      kibanaConfig.hosts.push('http://user:p%40ss@localhost:5601');
+
+      fetchMock.mockResolvedValue(new Response(null, ok));
+
+      await server.inject({
+        method: 'get',
+        url: '/',
+      });
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        new URL('http://localhost:5601/api/status'),
+        expect.objectContaining({
+          headers: { Authorization: `Basic ${Buffer.from('user:p@ss').toString('base64')}` },
+        })
       );
     });
   });

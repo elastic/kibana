@@ -15,6 +15,8 @@ const preset = createJestPreset({ lazyRequire: 'off', environment: 'jsdom' });
 /** @type {import("@jest/types").Config.InitialOptions} */
 module.exports = {
   ...preset,
+  testEnvironment:
+    '<rootDir>/src/platform/packages/shared/kbn-jest/src/environments/jsdom_with_node_fetch.js',
   testMatch: ['**/integration_tests/**/*.test.{js,mjs,ts,tsx}'],
   testPathIgnorePatterns: preset.testPathIgnorePatterns.filter(
     (pattern) => !pattern.includes('integration_tests')

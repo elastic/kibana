@@ -7,7 +7,6 @@
 
 import { readFile } from 'fs/promises';
 
-import fetch from 'node-fetch';
 import type { DeepPartial } from 'utility-types';
 
 import type { FleetConfigType } from '../../config';
@@ -35,10 +34,9 @@ jest.mock('../app_context', () => {
 });
 
 jest.mock('fs/promises');
-jest.mock('node-fetch');
 
 const mockedReadFile = readFile as jest.MockedFunction<typeof readFile>;
-const mockedFetch = fetch as jest.MockedFunction<typeof fetch>;
+const mockedFetch = jest.spyOn(global, 'fetch');
 
 const emptyResponse = {
   status: 200,
@@ -479,6 +477,21 @@ describe('getAvailableVersions', () => {
 
     // Should sort, uniquify and filter out versions < 7.17
     expect(res).toEqual(['300.0.0', '8.1.0', '8.0.0', '7.17.0']);
+  });
+
+  it('should retry once when fetch rejects with a network failure', async () => {
+    mockKibanaVersion = '300.0.0';
+    mockedReadFile.mockResolvedValue(`["8.1.0", "8.0.0", "7.17.0", "7.16.0"]`);
+    mockedFetch
+      .mockRejectedValueOnce(new TypeError('fetch failed', { cause: new Error('ECONNRESET') }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify([[{ title: 'Elastic Agent 8.2.0', version_number: '8.2.0' }]]))
+      );
+
+    const res = await getAvailableVersions({ ignoreCache: true });
+
+    expect(mockedFetch).toHaveBeenCalledTimes(2);
+    expect(res).toContain('8.2.0');
   });
 
   it('should not fetch from product versions API when air-gapped config is set', async () => {

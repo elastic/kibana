@@ -7,13 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import fetch from 'node-fetch';
 import { resolveKibanaUrl } from './resolve_kibana_url';
 
-jest.mock('node-fetch', () => jest.fn());
-
 describe('resolveKibanaUrl', () => {
-  const mockFetch = fetch as unknown as jest.Mock;
+  const mockFetch = jest.spyOn(global, 'fetch') as unknown as jest.Mock;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -40,7 +37,7 @@ describe('resolveKibanaUrl', () => {
   });
 
   it('should detect and append dev mode base path when redirect location is a full URL', async () => {
-    // node-fetch returns full URLs in the location header, not just the path
+    // the location header can hold full URLs, not just the path
     mockFetch.mockResolvedValue({
       status: 302,
       headers: {
