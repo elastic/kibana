@@ -1,0 +1,13 @@
+openapi: 3.0.3
+info:
+  title: Tines components for workflow migrations
+  version: 'not applicable'
+paths: {}
+components:
+  x-codegen-enabled: true
+  schemas:
+    TinesResourceType:
+      type: string
+      description: The type of the resource
+      enum:
+        - resource
