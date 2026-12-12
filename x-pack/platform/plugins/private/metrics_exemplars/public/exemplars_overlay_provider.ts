@@ -7,9 +7,11 @@
 
 import type { KibanaExecutionContext } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
-import type { LensXYOverlayDatum, LensXYOverlayProvider } from '@kbn/lens-common';
+import type { LensXYOverlayProvider } from '@kbn/lens-common';
 import { EXEMPLARS_OVERLAY_PROVIDER_ID, TIMESTAMP_COLUMN, VALUE_COLUMN } from './constants';
+import { getTimestamp, getValue, isDrawable } from './exemplar_accessors';
 import { getExemplarsQuery, isExemplarsQuery } from './exemplars_query';
+import { limitExemplarDensity } from './limit_exemplar_density';
 import type { Exemplar } from './types';
 
 const OVERLAY_TITLE = i18n.translate('xpack.metricsExemplars.overlayTitle', {
@@ -18,9 +20,6 @@ const OVERLAY_TITLE = i18n.translate('xpack.metricsExemplars.overlayTitle', {
 const REQUEST_DESCRIPTION = i18n.translate('xpack.metricsExemplars.requestDescription', {
   defaultMessage: 'This request queries Elasticsearch to fetch the exemplars drawn on the chart.',
 });
-
-const isDrawable = (row: LensXYOverlayDatum): boolean =>
-  !Number.isNaN(Date.parse(row[TIMESTAMP_COLUMN])) && !Number.isNaN(Number(row[VALUE_COLUMN]));
 
 /** Exemplars are drawn in Discover and on dashboards. */
 const isSupportedSurface = (executionContext?: KibanaExecutionContext): boolean =>
@@ -41,7 +40,7 @@ export const createExemplarsOverlayProvider = ({
   isApplicable: ({ executionContext }, { esql }) =>
     isEnabled() && isSupportedSurface(executionContext) && isExemplarsQuery(esql),
 
-  fetchOverlay: async ({ layer, executeEsql }) => {
+  fetchOverlay: async ({ layer, executeEsql, timeRange }) => {
     const { rows } = await executeEsql(getExemplarsQuery(layer.esql), {
       title: OVERLAY_TITLE,
       description: REQUEST_DESCRIPTION,
@@ -50,9 +49,8 @@ export const createExemplarsOverlayProvider = ({
     return {
       type: 'points',
       title: OVERLAY_TITLE,
-      data: rows.filter(isDrawable),
-      // ES|QL returns dates as ISO strings, while time charts expect milliseconds.
-      xAccessor: (row) => Date.parse(row[TIMESTAMP_COLUMN]),
+      data: limitExemplarDensity(rows.filter(isDrawable), timeRange),
+      xAccessor: getTimestamp,
       yAccessor: VALUE_COLUMN,
     };
   },
@@ -60,7 +58,7 @@ export const createExemplarsOverlayProvider = ({
   onPointClick: ({ datum }) => {
     onExemplarClick({
       timestamp: String(datum[TIMESTAMP_COLUMN]),
-      value: Number(datum[VALUE_COLUMN]),
+      value: getValue(datum),
       fields: datum,
     });
   },
