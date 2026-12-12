@@ -22,7 +22,7 @@ export const useFetchAgentByAgentPolicySummary = (
   /**
    * The Fleet Agent Policy IDs (NOT the endpoint policy id)
    */
-  agentPolicyIds: string[],
+  agentPolicyIds: readonly string[],
   options: Omit<UseQueryOptions<EndpointPolicyAgentSummary, IHttpFetchError>, 'queryFn'> = {}
 ): UseQueryResult<EndpointPolicyAgentSummary, IHttpFetchError> => {
   const http = useHttp();
@@ -38,7 +38,7 @@ export const useFetchAgentByAgentPolicySummary = (
               ? { policyId: agentPolicyIds[0] }
               : {
                   // also the agents on a version specific or the sentinel policy of the policies
-                  kuery: buildPolicyBaseIdsWithFallbackKuery(agentPolicyIds),
+                  kuery: buildPolicyBaseIdsWithFallbackKuery([...agentPolicyIds]),
                 },
           version: API_VERSIONS.public.v1,
         })

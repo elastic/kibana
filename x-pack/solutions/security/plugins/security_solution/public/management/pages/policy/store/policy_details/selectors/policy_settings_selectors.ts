@@ -218,8 +218,5 @@ export const isLoading = (state: PolicyDetailsState) => state.isLoading;
 /** API error when fetching Policy data */
 export const apiError = (state: PolicyDetailsState) => state.apiError;
 
-/** Policy Agent Summary Stats */
-export const agentStatusSummary = (state: PolicyDetailsState) => state.agentStatusSummary;
-
 /** Status for an update to the policy */
 export const updateStatus = (state: PolicyDetailsState) => state.updateStatus;

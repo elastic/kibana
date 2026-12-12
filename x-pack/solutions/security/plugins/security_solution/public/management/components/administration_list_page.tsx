@@ -12,7 +12,7 @@ import { EuiPageSection, EuiSpacer } from '@elastic/eui';
 import type {
   AppHeaderBack,
   AppHeaderMenu,
-  AppHeaderMetadataItems,
+  AppHeaderStatusSummary,
   AppHeaderTab,
 } from '@kbn/app-header';
 import { AppHeaderLoading } from '@kbn/app-header';
@@ -23,7 +23,7 @@ export interface AdministrationListPageProps {
   back?: AppHeaderBack;
   tabs?: AppHeaderTab[];
   menu?: AppHeaderMenu;
-  metadata?: AppHeaderMetadataItems;
+  statusSummary?: AppHeaderStatusSummary;
   docLink?: string;
   restrictWidth?: boolean | number;
   /**
@@ -41,7 +41,7 @@ export interface AdministrationListPageProps {
 
 /**
  * Shared layout for Endpoint management route pages. Renders `SecurityAppHeader` (string title,
- * optional back/tabs/menu/metadata/docLink) above the page content.
+ * optional back/tabs/menu/statusSummary/docLink) above the page content.
  *
  * `spacing="largeBleed"` matches this page shell: management routes are rendered inside
  * `SecuritySolutionTemplateWrapper`'s `KibanaPageTemplate.Section`, which applies the default 24px
@@ -56,7 +56,7 @@ export const AdministrationListPage = memo<
     back,
     tabs,
     menu,
-    metadata,
+    statusSummary,
     docLink,
     children,
     restrictWidth = false,
@@ -78,7 +78,7 @@ export const AdministrationListPage = memo<
                 back={back}
                 tabs={tabs}
                 menu={menu}
-                metadata={metadata}
+                statusSummary={statusSummary}
                 docLink={docLink}
                 spacing="largeBleed"
               />
