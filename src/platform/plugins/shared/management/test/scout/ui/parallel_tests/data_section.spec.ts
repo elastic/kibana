@@ -90,7 +90,6 @@ test.describe('Stack Management — data section', () => {
                 'data_federation',
                 'index_lifecycle_management',
                 'snapshot_restore',
-                'rollup_jobs',
                 'transform',
                 'cross_cluster_replication',
                 'remote_clusters',

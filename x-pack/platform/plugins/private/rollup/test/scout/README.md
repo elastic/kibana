@@ -4,7 +4,8 @@ Scout tests for the Rollup Jobs management app (a deprecated, stateful-only feat
 
 ## UI tests
 
-- `ui/tests/rollup_jobs_wizard.spec.ts` — walks the create-rollup-job wizard from the empty-list deprecation prompt through save, and lists the new job, with a11y checks at each step.
+- `ui/tests/rollup_jobs_visibility.spec.ts` — Stack Management hides Rollup Jobs when the cluster has no rollup jobs, even with rollup indices (local only).
+- `ui/tests/rollup_jobs_wizard.spec.ts` — seeds a job, then walks the create-rollup-job wizard through save, and lists the new job, with a11y checks at each step.
 - `ui/tests/hybrid_data_view.spec.ts` — creates a rollup data view over a regular + rollup index, and one over an alias to the rollup index, asserting the Rollup badge and the exposed fields.
 - `ui/tests/tsvb.spec.ts` — a TSVB Metric panel reads a rollup index by name (`metrics:allowStringIndices`) and renders the rolled-up doc count.
 

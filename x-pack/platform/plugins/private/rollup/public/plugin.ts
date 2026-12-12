@@ -28,6 +28,8 @@ export interface RollupPluginSetupDependencies {
 }
 
 export class RollupPlugin implements Plugin {
+  private canManageRollupJobs = false;
+
   constructor(private ctx: PluginInitializerContext) {}
 
   setup(
@@ -62,6 +64,7 @@ export class RollupPlugin implements Plugin {
           path: `/app/management/data/rollup_jobs/job_list`,
           showOnHomePage: false,
           category: 'admin',
+          visible: () => this.canManageRollupJobs,
         });
       }
 
@@ -100,5 +103,6 @@ export class RollupPlugin implements Plugin {
     setHttp(core.http);
     setNotifications(core.notifications);
     initDocumentation(core.docLinks);
+    this.canManageRollupJobs = core.application.capabilities.management?.data?.rollup_jobs === true;
   }
 }

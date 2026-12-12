@@ -16,6 +16,7 @@ import { registerApiRoutes } from './routes';
 import { License } from './services';
 import { registerRollupUsageCollector } from './collectors';
 import { rollupDataEnricher } from './rollup_data_enricher';
+import { registerRollupJobsCapabilitiesSwitcher } from './capabilities_switcher';
 import type { RollupConfig } from './config';
 
 export class RollupPlugin implements Plugin<void, void, any, any> {
@@ -30,7 +31,7 @@ export class RollupPlugin implements Plugin<void, void, any, any> {
   }
 
   public setup(
-    { http, uiSettings, getStartServices }: CoreSetup,
+    { http, uiSettings, capabilities, getStartServices }: CoreSetup,
     { features, licensing, indexManagement, usageCollection, dataViews, data }: Dependencies
   ) {
     this.license.setup(
@@ -108,6 +109,7 @@ export class RollupPlugin implements Plugin<void, void, any, any> {
 
       dataViews.enableRollups();
       data.search.enableRollups();
+      registerRollupJobsCapabilitiesSwitcher({ capabilities, getStartServices }, this.logger);
     }
   }
 

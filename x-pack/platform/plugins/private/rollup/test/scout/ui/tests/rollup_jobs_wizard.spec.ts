@@ -11,6 +11,7 @@ import {
   testData,
   createMockRollupIndex,
   seedSourceIndices,
+  createSeedRollupJob,
   deleteAllRollupJobs,
   cleanupRollupIndices,
 } from '../fixtures';
@@ -18,20 +19,24 @@ import {
 const { A11Y_SELECTORS, SOURCE_INDEX_PATTERN, TARGET_INDEX_NAME } = testData;
 
 // A rollup job name can never be reused (even after delete), so make it unique per run.
-const uniqueJobName = () => `rollup-to-be-${Date.now()}`;
+const uniqueJobName = (prefix = 'rollup-to-be') => `${prefix}-${Date.now()}`;
 
 // Local + cloud stateful: rollup does not exist on serverless.
 test.describe(
   'Rollup jobs - create wizard',
   { tag: ['@local-stateful-classic', '@cloud-stateful-classic'] },
   () => {
+    let seedJobName: string;
+
     test.beforeEach(async ({ browserAuth, esClient, pageObjects }) => {
-      // Rollup jobs and indices are cluster-global; clear leftovers from a crashed run so the
-      // empty-list prompt holds, then unhide the deprecated UI and seed matching source indices.
+      // Rollup jobs and indices are cluster-global; clear leftovers from a crashed run. ES only
+      // accepts the seed job once the mock rollup index exists, and the seed job unhides the app.
       await deleteAllRollupJobs(esClient);
       await cleanupRollupIndices(esClient);
       await createMockRollupIndex(esClient);
       await seedSourceIndices(esClient);
+      seedJobName = uniqueJobName('rollup-seed');
+      await createSeedRollupJob(esClient, seedJobName);
       await browserAuth.loginAsAdmin();
       await pageObjects.rollup.goto();
     });
@@ -55,8 +60,8 @@ test.describe(
         expect(violations).toStrictEqual([]);
       };
 
-      await test.step('empty list shows the deprecation prompt', async () => {
-        await expect(rollup.deprecationPrompt).toBeVisible();
+      await test.step('job list shows the existing job', async () => {
+        await expect(rollup.jobRow(seedJobName)).toBeVisible();
         await expectNoA11yViolations();
       });
 
