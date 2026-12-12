@@ -999,4 +999,57 @@ describe('runInvalidate', () => {
       expect(invalidateApiKeyFn).not.toHaveBeenCalled();
     });
   });
+
+  describe('a UIAM key held by more pending objects than fit in a page', () => {
+    const type = 'api_key_to_invalidate';
+    const invalidateUiamApiKeyFn = jest.fn();
+
+    const pendingSo = (id: string) => ({
+      id,
+      type,
+      score: 0,
+      attributes: {
+        apiKeyId: 'uiam-key',
+        uiamApiKey: 'essu_secret',
+        createdAt: '2020-01-01T00:00:00.000Z',
+      },
+      references: [],
+    });
+
+    test('revokes the key once for the whole run', async () => {
+      internalSavedObjectsRepository.find
+        .mockResolvedValueOnce({
+          saved_objects: [pendingSo('1'), pendingSo('2')],
+          total: 101,
+          per_page: 100,
+          page: 1,
+        })
+        .mockResolvedValueOnce({
+          saved_objects: [pendingSo('3')],
+          total: 1,
+          per_page: 100,
+          page: 1,
+        });
+      invalidateUiamApiKeyFn.mockResolvedValue({
+        invalidated_api_keys: ['uiam-key'],
+        previously_invalidated_api_keys: [],
+        error_count: 0,
+      });
+
+      const result = await runInvalidate({
+        removalDelay: '1h',
+        invalidateApiKeyFn,
+        invalidateUiamApiKeyFn,
+        logger,
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: type,
+        savedObjectTypesToQuery: [],
+      });
+
+      expect(internalSavedObjectsRepository.find).toHaveBeenCalledTimes(2);
+      expect(invalidateUiamApiKeyFn).toHaveBeenCalledTimes(1);
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(3);
+      expect(result.totalInvalidated).toEqual(3);
+    });
+  });
 });

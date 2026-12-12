@@ -101,11 +101,25 @@ export const recordTaskRunCredentialUsage = (taskInstance: ConcreteTaskInstance)
   };
 };
 
+// Tasks of one type share a key, so removing or updating several of them yields the same target
+// once per task. A target recorded for a running task names that task, so it is never a duplicate
+// of another task's.
+const getUniqueInvalidationTargets = (targets: InvalidationTarget[]): InvalidationTarget[] => [
+  ...new Map(
+    targets.map((target) => [
+      JSON.stringify([target.apiKeyId, target.uiamApiKey, target.taskId, target.taskStartedAt]),
+      target,
+    ])
+  ).values(),
+];
+
+/** Queues each distinct target once for the invalidation task. */
 export const markApiKeysForInvalidation = async (
-  targets: InvalidationTarget[],
+  allTargets: InvalidationTarget[],
   logger: Logger,
   savedObjectsClient: SavedObjectsClientContract
 ): Promise<void> => {
+  const targets = getUniqueInvalidationTargets(allTargets);
   if (targets.length === 0) {
     return;
   }

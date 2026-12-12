@@ -183,6 +183,78 @@ describe('EsApiKeyStrategy', () => {
       ]);
     });
 
+    test('creates one invalidation SO for a key that several tasks share', async () => {
+      const logger = loggingSystemMock.createLogger();
+      const soClient = savedObjectsClientMock.create();
+
+      await strategy.markForInvalidation(
+        [
+          { apiKeyId: 'key-1' },
+          { apiKeyId: 'uiam-key-1', uiamApiKey: 'essu_uiam-key' },
+          { apiKeyId: 'key-1' },
+          { apiKeyId: 'uiam-key-1', uiamApiKey: 'essu_uiam-key' },
+        ],
+        logger,
+        soClient
+      );
+
+      expect(soClient.bulkCreate).toHaveBeenCalledWith([
+        {
+          attributes: { apiKeyId: 'key-1', createdAt: expect.any(String) },
+          type: 'api_key_to_invalidate',
+        },
+        {
+          attributes: {
+            apiKeyId: 'uiam-key-1',
+            createdAt: expect.any(String),
+            uiamApiKey: 'essu_uiam-key',
+          },
+          type: 'api_key_to_invalidate',
+        },
+      ]);
+    });
+
+    test('keeps an invalidation SO for each running task that holds the same key', async () => {
+      const logger = loggingSystemMock.createLogger();
+      const soClient = savedObjectsClientMock.create();
+      const taskStartedAt = '2026-10-05T00:00:00.000Z';
+
+      await strategy.markForInvalidation(
+        [
+          { apiKeyId: 'key-1', taskId: 'task-1', taskStartedAt },
+          { apiKeyId: 'key-1', taskId: 'task-2', taskStartedAt },
+          { apiKeyId: 'key-1' },
+        ],
+        logger,
+        soClient
+      );
+
+      expect(soClient.bulkCreate).toHaveBeenCalledWith([
+        {
+          attributes: {
+            apiKeyId: 'key-1',
+            createdAt: expect.any(String),
+            taskId: 'task-1',
+            taskStartedAt,
+          },
+          type: 'api_key_to_invalidate',
+        },
+        {
+          attributes: {
+            apiKeyId: 'key-1',
+            createdAt: expect.any(String),
+            taskId: 'task-2',
+            taskStartedAt,
+          },
+          type: 'api_key_to_invalidate',
+        },
+        {
+          attributes: { apiKeyId: 'key-1', createdAt: expect.any(String) },
+          type: 'api_key_to_invalidate',
+        },
+      ]);
+    });
+
     test('does nothing when targets array is empty', async () => {
       const logger = loggingSystemMock.createLogger();
       const soClient = savedObjectsClientMock.create();
