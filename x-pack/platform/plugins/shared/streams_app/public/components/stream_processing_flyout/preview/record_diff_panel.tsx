@@ -85,6 +85,13 @@ const getSummary = ({ added, changed, removed }: FlatRecordDiff): string =>
         values: { added: added.length, changed: changed.length, removed: removed.length },
       });
 
+// The most of the panel's height the failures of a record take, before they scroll.
+const FAILURES_MAX_SHARE = '40%';
+
+const failuresLabel = i18n.translate('xpack.streams.processingFlyout.preview.diff.failures', {
+  defaultMessage: 'Processors that failed on this record',
+});
+
 /** Why a processor failed on the record, and what that did to it. */
 function Failure({ failure: { step, problems } }: { failure: RecordFailure }) {
   // The record goes on only when every error of the step lets it.
@@ -178,11 +185,29 @@ export function RecordDiffPanel({
           ) : null}
         </EuiFlexGroup>
       </EuiFlexItem>
-      {pair.failures.map((failure) => (
-        <EuiFlexItem key={failure.step} grow={false}>
-          <Failure failure={failure} />
+      {pair.failures.length > 0 ? (
+        // Scrolls within a share of the panel, so that several failures, or a long message that
+        // is shown in full, leave the diff its height.
+        <EuiFlexItem
+          grow={false}
+          css={css`
+            max-block-size: ${FAILURES_MAX_SHARE};
+            overflow-y: auto;
+          `}
+          tabIndex={0}
+          role="group"
+          aria-label={failuresLabel}
+          data-test-subj="streamsRecordDiffFailures"
+        >
+          <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
+            {pair.failures.map((failure) => (
+              <EuiFlexItem key={failure.step} grow={false}>
+                <Failure failure={failure} />
+              </EuiFlexItem>
+            ))}
+          </EuiFlexGroup>
         </EuiFlexItem>
-      ))}
+      ) : null}
       {note ? (
         <EuiFlexItem grow={false}>
           <EuiFlexGroup gutterSize="xs" alignItems="flexStart" responsive={false}>

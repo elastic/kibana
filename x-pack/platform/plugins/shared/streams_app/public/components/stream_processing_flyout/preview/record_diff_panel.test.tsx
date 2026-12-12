@@ -112,6 +112,21 @@ describe('RecordDiffPanel', () => {
     expect(screen.getByTestId('streamsRecordDiffSummary')).toBeInTheDocument();
   });
 
+  it('keeps the failures in a region of their own that scrolls, so the diff keeps its height', () => {
+    const [pair] = pairsOf('changed');
+    const problems = [{ message: 'boom', effect: 'continued' as const }];
+    renderPanel({
+      ...pair,
+      failures: [0, 1, 2].map((step) => ({ step, problems })),
+    });
+
+    const region = screen.getByTestId('streamsRecordDiffFailures');
+    expect(region).toHaveStyle({ 'max-block-size': '40%', 'overflow-y': 'auto' });
+    expect(region).toHaveAccessibleName('Processors that failed on this record');
+    expect(screen.getAllByTestId('streamsRecordDiffFailure')).toHaveLength(3);
+    expect(region).toContainElement(screen.getAllByTestId('streamsRecordDiffFailure')[2]);
+  });
+
   it('says which processor failed on a record whose batch was dropped', () => {
     const pair = pairsOf('batchDropped')[2];
     renderPanel(pair);
