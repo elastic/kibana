@@ -12,6 +12,7 @@ import { kqlPluginMock } from '@kbn/kql/public/mocks';
 import { monaco, YAML_LANG_ID } from '@kbn/monaco';
 import { WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
+import { useAgentBuilderIntegration } from './hooks/use_agent_builder_integration';
 import type { WorkflowYAMLEditorProps } from './workflow_yaml_editor';
 import { WorkflowYAMLEditor } from './workflow_yaml_editor';
 import { useSaveYaml } from '../../../entities/workflows/model/use_save_yaml';
@@ -209,9 +210,18 @@ jest.mock('../styles/global_workflow_editor_styles', () => ({
 }));
 
 let mockCloseActionsPopover: (() => void) | undefined;
+let mockDisabledTriggerIds: readonly string[] | undefined;
 jest.mock('../../../features/actions_menu_popover', () => ({
-  ActionsMenuPopover: ({ closePopover }: { closePopover: () => void }) => {
+  useWarmActionsMenu: jest.fn(),
+  ActionsMenuPopover: ({
+    closePopover,
+    disabledTriggerIds,
+  }: {
+    closePopover: () => void;
+    disabledTriggerIds?: readonly string[];
+  }) => {
     mockCloseActionsPopover = closePopover;
+    mockDisabledTriggerIds = disabledTriggerIds;
     return null;
   },
 }));
@@ -325,6 +335,7 @@ describe('WorkflowYAMLEditor', () => {
     });
     capturedKeyboardHandlers = {};
     mockCloseActionsPopover = undefined;
+    mockDisabledTriggerIds = undefined;
     defaultProps.editorRef.current = null;
     mockSaveYaml.mockResolvedValue(undefined);
     // useSaveYaml now returns just the function, not an array
@@ -364,6 +375,77 @@ describe('WorkflowYAMLEditor', () => {
       expect(queryByTestId('workflowYamlEditorMinimapContainer')).not.toBeInTheDocument();
       expect(getComputedStyle(editorContainer).paddingRight).not.toBe(`${MINIMAP_RESERVE_PX}px`);
       expect(mockYamlEditorOptions?.scrollbar?.vertical).not.toBe('hidden');
+    });
+  });
+
+  describe('the document a proposal starts from', () => {
+    const storeYaml = ['version: "1"', 'name: from-the-store', 'triggers: []', 'steps: []'].join(
+      '\n'
+    );
+
+    const latestYamlFor = async (isActive: boolean) => {
+      const store = createMockStore();
+      store.dispatch(setYamlString(storeYaml));
+      store.dispatch(setActiveTab('workflow'));
+      render(<WorkflowYAMLEditor {...defaultProps} isActive={isActive} />, {
+        wrapper: getTestProvider({ store }),
+      });
+      await waitFor(() =>
+        expect(document.querySelector('[data-testid="yaml-editor"]')).toBeInTheDocument()
+      );
+      const { calls } = jest.mocked(useAgentBuilderIntegration).mock;
+      return calls[calls.length - 1][0].getLatestYaml?.();
+    };
+
+    it('is left to the visible editor, whose model is ahead of the store while it is typed in', async () => {
+      expect(await latestYamlFor(true)).toBeUndefined();
+    });
+
+    it('is the store while the graph hides the editor and its model trails', async () => {
+      expect(await latestYamlFor(false)).toBe(storeYaml);
+    });
+  });
+
+  describe('Manual trigger in the actions menu', () => {
+    const yamlWithManualTrigger = [
+      'version: "1"',
+      'name: "test"',
+      'triggers:',
+      '  - type: manual',
+      'steps:',
+      '  - name: step1',
+      '    type: console',
+      '    with:',
+      '      message: hi',
+    ].join('\n');
+
+    const renderWithExperimentalFeatures = async (enabled: boolean) => {
+      const services = createStartServicesMock();
+      services.settings.client.get.mockImplementation(
+        (key: string) => key === WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID && enabled
+      );
+      const store = createMockStore();
+      store.dispatch(setYamlString(yamlWithManualTrigger));
+      store.dispatch(setActiveTab('workflow'));
+      render(<WorkflowYAMLEditor {...defaultProps} />, {
+        wrapper: getTestProvider({ services, store }),
+      });
+      await waitFor(() => {
+        expect(document.querySelector('[data-testid="yaml-editor"]')).toBeInTheDocument();
+      });
+    };
+
+    it('stays listed when the workflow has one, with the experimental features off', async () => {
+      await renderWithExperimentalFeatures(false);
+
+      expect(mockCloseActionsPopover).toBeDefined();
+      expect(mockDisabledTriggerIds).toBeUndefined();
+    });
+
+    it('is left out once the workflow has one, with the experimental features on', async () => {
+      await renderWithExperimentalFeatures(true);
+
+      await waitFor(() => expect(mockDisabledTriggerIds).toEqual(['manual']));
     });
   });
 

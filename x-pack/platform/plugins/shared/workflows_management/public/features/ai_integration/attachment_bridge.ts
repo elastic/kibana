@@ -59,6 +59,7 @@ export class AttachmentBridge {
     | undefined;
   private isReadOnly: () => boolean = () => false;
   private onProposalDeferred: (() => void) | undefined;
+  private beforeApply: (() => void) | undefined;
   private deferredPayload: WorkflowYamlChangedPayload | null = null;
   private attachmentId: string | undefined;
   private workflowId: string | undefined;
@@ -92,6 +93,11 @@ export class AttachmentBridge {
       isReadOnly?: () => boolean;
       /** Called when the bridge holds a proposal because the editor is read-only. */
       onProposalDeferred?: () => void;
+      /**
+       * Called right before a proposal is shown in the editor, so the model holds the latest
+       * document: a proposal is diffed against it and replaces it.
+       */
+      beforeApply?: () => void;
     }
   ): void {
     this.proposalManager = proposalManager;
@@ -101,6 +107,7 @@ export class AttachmentBridge {
     this.onProposalReceived = options.onProposalReceived;
     this.isReadOnly = options.isReadOnly ?? (() => false);
     this.onProposalDeferred = options.onProposalDeferred;
+    this.beforeApply = options.beforeApply;
     this.attachmentId = options.attachmentId;
     this.workflowId = options.workflowId;
     this.getChatEvents$ = options.getChatEvents$;
@@ -180,6 +187,7 @@ export class AttachmentBridge {
     this.deferredPayload = null;
     this.isReadOnly = () => false;
     this.onProposalDeferred = undefined;
+    this.beforeApply = undefined;
     this.attachmentId = undefined;
     this.workflowId = undefined;
     this.conversationId = undefined;
@@ -235,6 +243,7 @@ export class AttachmentBridge {
       attachmentVersion: attachmentVersion ?? 0,
     });
 
+    this.beforeApply?.();
     manager.applyAfterYaml(afterYaml);
 
     this.onProposalReceived?.({
