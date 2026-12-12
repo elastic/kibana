@@ -16,6 +16,8 @@ import { errorMessage } from '../../emulator/schema/error_message';
 
 export const MANIFEST = 'manifest.json';
 export const FIXTURES = 'fixtures.json';
+/** The events a connector's vendor sends to Kibana, and what the connector makes of them. */
+export const EVENTS = 'events.json';
 export const OVERLAY = 'overlay.yaml';
 /** The folder of a connector's `vendor_api` that holds its recorded vendor responses. */
 export const RECORDINGS = 'recordings';

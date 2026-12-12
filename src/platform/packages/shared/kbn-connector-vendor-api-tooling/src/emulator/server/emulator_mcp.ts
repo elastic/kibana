@@ -23,6 +23,8 @@ import { readMessages, transportErrorResponse } from '../protocols/mcp/mcp_proto
 import { isRecord } from '../schema/schema_walk';
 import { checkFixtures, MAX_FIXTURES, MAX_RESPONSES } from './check_fixtures';
 import type { ControlledEmulator } from './controlled_emulator';
+import type { EventRequest, EventSender } from './event_sender';
+import { errorMessage } from '../schema/error_message';
 
 /** A request the MCP control server received, e.g. to log it. */
 export type McpControlRequest =
@@ -48,6 +50,8 @@ export interface EmulatorMcpOptions {
   readonly exportFixtures?: (fixtures: readonly ResponseFixture[]) => Promise<string>;
   /** Called with each request: tool calls once answered, other requests as they arrive. */
   readonly onRequest?: (request: McpControlRequest) => void;
+  /** Sends connectors' vendor events to Kibana. Without it, the event tools aren't offered. */
+  readonly events?: EventSender;
 }
 
 const INSTRUCTIONS = `Controls a running connector emulator, which answers a connector's vendor API
@@ -68,6 +72,13 @@ const COMBINED_INSTRUCTIONS = `
 
 The emulator serves several connectors, each with its own vendor specs. Pass \`connector\` to see or
 change only one of them; set_fixtures needs it when several connectors have the operation.`;
+
+const EVENTS_INSTRUCTIONS = `
+
+The emulator can also send a connector's vendor events to Kibana, as the vendor would: register the
+Kibana connector with subscribe_events (its id and ingest token, from rotating its event token),
+list_events for the events it can send, send_event to send one, and list_deliveries for what Kibana
+answered. An event can also set the responses of the lookups a workflow makes next.`;
 
 const LIMIT = { maxLength: 500 } as const;
 
@@ -183,9 +194,64 @@ const TOOLS: Tool[] = [
   {
     name: 'reset',
     description:
-      'Empties the list of calls, clears the state kept across requests, and clears every response set with set_fixtures.',
+      'Empties the list of calls and of events sent to Kibana, clears the state kept across requests, and clears every response set with set_fixtures.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { destructiveHint: true, idempotentHint: true },
+  },
+];
+
+const EVENT_TOOLS: Tool[] = [
+  {
+    name: 'list_events',
+    description:
+      "Lists the vendor events the emulator can send to Kibana, by key, with the connector's events each emits.",
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'subscribe_events',
+    description:
+      "Registers the Kibana connector to send events to, by its id and ingest token, after the vendor's URL handshake with it succeeds (Slack's url_verification, Microsoft Graph's validationToken). Fails with Kibana's answer when the connector's ack is wrong.",
+    inputSchema: {
+      type: 'object',
+      required: ['connectorId', 'token', 'kibanaUrl'],
+      properties: {
+        connectorId: { type: 'string', ...LIMIT },
+        token: { type: 'string', ...LIMIT },
+        kibanaUrl: { type: 'string', description: "Kibana's URL, with any base path", ...LIMIT },
+        spaceId: { type: 'string', ...LIMIT },
+      },
+    },
+  },
+  {
+    name: 'send_event',
+    description:
+      "Sends a vendor event to the registered Kibana connector: an event from list_events by key, or a request given as is. Returns Kibana's status and body.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        event: { type: 'string', ...LIMIT },
+        request: {
+          type: 'object',
+          properties: {
+            contentType: {
+              type: 'string',
+              enum: ['application/json', 'application/x-www-form-urlencoded', 'text/plain'],
+            },
+            headers: { type: 'object', additionalProperties: { type: 'string', ...LIMIT } },
+            query: { type: 'object', additionalProperties: { type: 'string', ...LIMIT } },
+            body: {},
+          },
+        },
+      },
+    },
+  },
+  {
+    name: 'list_deliveries',
+    description:
+      'Lists the events the emulator sent to Kibana and what Kibana answered. Pass since (the total of an earlier call) to see only later ones.',
+    inputSchema: { type: 'object', properties: { since: { type: 'integer', minimum: 0 } } },
+    annotations: { readOnlyHint: true },
   },
 ];
 
@@ -262,7 +328,7 @@ const parseBody = (body: string): unknown => {
  */
 export const createEmulatorMcpHandler = (
   emulator: ControlledEmulator,
-  { exportFixtures, onRequest }: EmulatorMcpOptions = {}
+  { exportFixtures, onRequest, events }: EmulatorMcpOptions = {}
 ): ((request: Request) => Promise<Response>) => {
   const { connectors } = emulator;
   // Combined emulators take the connector each tool is about.
@@ -283,7 +349,19 @@ export const createEmulatorMcpHandler = (
           },
         }
       : tool;
-  const tools = (exportFixtures ? [...TOOLS, EXPORT_TOOL] : TOOLS).map(withConnector);
+  const tools = [
+    ...TOOLS,
+    ...(exportFixtures ? [EXPORT_TOOL] : []),
+    ...(events ? EVENT_TOOLS : []),
+  ].map(withConnector);
+  // Runs a call of the event sender, answering its refusals and an unreachable Kibana as failures.
+  const fromSender = async (call: () => Promise<unknown>): Promise<CallToolResult> => {
+    try {
+      return ok(await call());
+    } catch (error) {
+      return failed(errorMessage(error));
+    }
+  };
   // The SDK checks the request's shape, not a tool's own arguments. The SDK's default Ajv validator
   // compiles schemas to code, which Jest disallows.
   const validator = new CfWorkerJsonSchemaValidator();
@@ -353,7 +431,38 @@ export const createEmulatorMcpHandler = (
       }
       case 'reset':
         emulator.reset(connector);
+        events?.reset(connector);
         return ok({ reset: connector ?? true });
+      case 'list_events':
+        return fromSender(async () => ({ events: events?.events(connector) }));
+      case 'subscribe_events':
+        return fromSender(async () => ({
+          handshake: await events?.subscribe({
+            connectorId: text(args.connectorId) ?? '',
+            token: text(args.token) ?? '',
+            kibanaUrl: text(args.kibanaUrl) ?? '',
+            ...(text(args.spaceId) === undefined ? {} : { spaceId: text(args.spaceId) }),
+            ...(connector === undefined ? {} : { connector }),
+          }),
+        }));
+      case 'send_event': {
+        const event = text(args.event);
+        if ((event === undefined) === (args.request === undefined)) {
+          return failed('Pass either event, a key from list_events, or request');
+        }
+        return fromSender(async () =>
+          events?.send(
+            event === undefined
+              ? { connector, request: args.request as EventRequest }
+              : { connector, event }
+          )
+        );
+      }
+      case 'list_deliveries': {
+        const since = typeof args.since === 'number' ? args.since : 0;
+        const deliveries = events?.deliveries(connector) ?? [];
+        return ok({ deliveries: deliveries.slice(since), total: deliveries.length });
+      }
       case 'export_fixtures':
         return exportFixtures
           ? ok({ exportedTo: await exportFixtures(emulator.runtimeFixtures.list({ connector })) })
@@ -368,7 +477,9 @@ export const createEmulatorMcpHandler = (
       { name: 'connector-emulator-control', version: '1.0.0' },
       {
         capabilities: { tools: {} },
-        instructions: connectors ? `${INSTRUCTIONS}${COMBINED_INSTRUCTIONS}` : INSTRUCTIONS,
+        instructions: `${INSTRUCTIONS}${connectors ? COMBINED_INSTRUCTIONS : ''}${
+          events ? EVENTS_INSTRUCTIONS : ''
+        }`,
         jsonSchemaValidator: validator,
       }
     );

@@ -11,6 +11,7 @@ import type { OpenApiDocument } from '../schema/types';
 import { combineEmulators } from '../fetch/combine_emulators';
 import { createEmulatorFetch } from '../fetch/create_emulator_fetch';
 import { createEmulatorMcpHandler } from './emulator_mcp';
+import { createEventSender } from './event_sender';
 
 const spec: OpenApiDocument = {
   openapi: '3.0.3',
@@ -220,6 +221,43 @@ describe('createEmulatorMcpHandler', () => {
     expect(exportFixtures).toHaveBeenCalledWith([
       expect.objectContaining({ operation: listItems }),
     ]);
+  });
+
+  it('offers event tools that register a Kibana connector, send an event and list deliveries', async () => {
+    const fetch = jest.fn(async () =>
+      Response.json({ ok: true }, { status: 202 })
+    ) as unknown as typeof globalThis.fetch;
+    const events = createEventSender({
+      connectors: {
+        hooks: {
+          connectorTypeId: '.inboundWebhook',
+          events: { order: { emits: ['received'], body: { orderId: '1' } } },
+        },
+      },
+      setFixtures: (fixtures) => emulator.runtimeFixtures.set(fixtures),
+      fetch,
+    });
+    handle = createEmulatorMcpHandler(emulator, { events });
+
+    expect(await parsed('list_events')).toEqual({
+      events: [{ connector: 'hooks', event: 'order', emits: ['received'] }],
+    });
+    expect(await callTool('send_event', { event: 'order' })).toEqual({
+      isError: true,
+      value: expect.stringContaining('hooks has no Kibana connector to send to'),
+    });
+    await parsed('subscribe_events', {
+      connectorId: 'abc-123',
+      token: 'id.secret',
+      kibanaUrl: 'http://localhost:5601',
+    });
+    expect(await parsed('send_event', { event: 'order' })).toMatchObject({
+      event: 'order',
+      status: 202,
+    });
+    expect(await parsed('list_deliveries')).toMatchObject({ total: 1 });
+    await parsed('reset');
+    expect(await parsed('list_deliveries')).toEqual({ deliveries: [], total: 0 });
   });
 
   it('reports each request to onRequest, tool calls with what they did', async () => {

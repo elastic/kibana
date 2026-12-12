@@ -16,6 +16,17 @@ import type { ControlledEmulator } from './controlled_emulator';
 import type { EmulatorMcpOptions } from './emulator_mcp';
 import { createEmulatorMcpHandler } from './emulator_mcp';
 import { JSON_HEADERS } from '../contract/json_headers';
+import { isRecord } from '../schema/schema_walk';
+import type {
+  EventDelivery,
+  EventListing,
+  EventRequest,
+  EventSender,
+  EventSubscription,
+  EventToSend,
+} from './event_sender';
+import { EventSenderError } from './event_sender';
+import { errorMessage } from '../schema/error_message';
 
 /** The path the control endpoints are served under, on the proxy's own origin. */
 export const CONTROL_PATH = '/_emulator';
@@ -65,6 +76,23 @@ export interface EmulatorControl {
     readonly id?: string;
     readonly source?: string;
   }) => Promise<void>;
+  /** The event fixtures the emulator can send to Kibana. */
+  readonly events: () => Promise<readonly EventListing[]>;
+  /**
+   * Registers a Kibana connector to send events to, by its id and ingest token, after the vendor's
+   * handshake with it succeeds. Resolves to the handshake's delivery, when the vendor has one.
+   */
+  readonly subscribeEvents: (
+    subscription: Omit<EventSubscription, 'connector'>
+  ) => Promise<EventDelivery | undefined>;
+  /** Sends an event fixture, by its key, or a request given as is, and resolves to Kibana's answer. */
+  readonly sendEvent: (
+    event: { readonly event: string } | { readonly request: EventRequest }
+  ) => Promise<EventDelivery>;
+  /** The events the emulator sent, from index `since` (default 0) on. */
+  readonly deliveries: (
+    since?: number
+  ) => Promise<{ readonly deliveries: readonly EventDelivery[]; readonly total: number }>;
 }
 
 type Answer = (
@@ -116,6 +144,83 @@ const readFixtures = async (
 const optional = (url: URL, name: string): string | undefined =>
   url.searchParams.get(name) ?? undefined;
 
+const readJson = async (request: Request): Promise<{ value: unknown } | { error: Response }> => {
+  const text = await readBoundedText(request);
+  if (text === undefined) {
+    return {
+      error: problem(413, 'Body too large', `The body is over ${MAX_CONTROL_BODY_BYTES} bytes`),
+    };
+  }
+  try {
+    return { value: JSON.parse(text) };
+  } catch {
+    return { error: problem(400, 'Invalid body', 'The body is not JSON') };
+  }
+};
+
+const isStringRecord = (value: unknown): value is Record<string, string> =>
+  isRecord(value) && Object.values(value).every((entry) => typeof entry === 'string');
+
+const CONTENT_TYPES = ['application/json', 'application/x-www-form-urlencoded', 'text/plain'];
+
+// The shape of an event to send: { event } or { request: { contentType?, headers?, query?, body? } }.
+const toEventToSend = (value: unknown, connector: string | undefined): EventToSend | string => {
+  const at = connector === undefined ? {} : { connector };
+  if (isRecord(value) && typeof value.event === 'string') {
+    return { ...at, event: value.event };
+  }
+  const request = isRecord(value) ? value.request : undefined;
+  if (
+    !isRecord(request) ||
+    (request.contentType !== undefined && !CONTENT_TYPES.includes(String(request.contentType))) ||
+    (request.headers !== undefined && !isStringRecord(request.headers)) ||
+    (request.query !== undefined && !isStringRecord(request.query))
+  ) {
+    return `The body must be { "event": "<key>" } or { "request": { contentType?, headers?, query?, body? } } with contentType one of ${CONTENT_TYPES.join(
+      ', '
+    )}, and headers and query mapping names to strings`;
+  }
+  return { ...at, request: request as EventRequest };
+};
+
+const toSubscription = (
+  value: unknown,
+  connector: string | undefined
+): (Omit<EventSubscription, 'connector'> & { readonly connector?: string }) | string => {
+  const { connectorId, token, kibanaUrl, spaceId } = isRecord(value) ? value : {};
+  if (
+    typeof connectorId !== 'string' ||
+    typeof token !== 'string' ||
+    typeof kibanaUrl !== 'string' ||
+    (spaceId !== undefined && typeof spaceId !== 'string') ||
+    !URL.canParse(kibanaUrl)
+  ) {
+    return 'The body must be { "connectorId", "token", "kibanaUrl", "spaceId"? }, with kibanaUrl a URL';
+  }
+  return {
+    connectorId,
+    token,
+    kibanaUrl,
+    ...(spaceId === undefined ? {} : { spaceId }),
+    ...(connector === undefined ? {} : { connector }),
+  };
+};
+
+// Runs a sender call, answering its refusals, and Kibana being unreachable, as problems.
+const fromSender = async (call: () => Promise<unknown>, status = 200): Promise<Response> => {
+  try {
+    const value = await call();
+    return value === undefined
+      ? new Response(null, { status: 204 })
+      : Response.json(value, { status });
+  } catch (error) {
+    if (error instanceof EventSenderError) {
+      return problem(error.status, 'Event not sent', error.message);
+    }
+    return problem(502, 'Kibana unreachable', errorMessage(error));
+  }
+};
+
 /**
  * Serves an emulator's control endpoints, all as JSON: `GET /_emulator/calls?since=<n>`,
  * `POST /_emulator/reset`, `GET /_emulator/operations`, `GET /_emulator/operations/<id>`, and
@@ -129,7 +234,15 @@ export const createEmulatorControlHandler = (
   mcpOptions: EmulatorMcpOptions = {}
 ): EmulatorControlHandler => {
   const { calls, operations, reset, connectors, runtimeFixtures, describeOperation } = emulator;
+  const { events } = mcpOptions;
   const mcp = createEmulatorMcpHandler(emulator, mcpOptions);
+  // The event endpoints answer only when the emulator has connectors with event fixtures.
+  const withEvents =
+    (answer: (sender: EventSender, ...args: Parameters<Answer>) => ReturnType<Answer>): Answer =>
+    (...args) =>
+      events
+        ? answer(events, ...args)
+        : problem(404, 'No events', 'No connector the emulator serves has event fixtures');
   const byConnector = <T extends { readonly connector?: string }>(
     items: readonly T[],
     connector: string | undefined
@@ -153,8 +266,60 @@ export const createEmulatorControlHandler = (
     [`${CONTROL_PATH}/reset`]: {
       POST: (_request, _url, connector) => {
         reset(connector);
+        events?.reset(connector);
         return new Response(null, { status: 204 });
       },
+    },
+    [`${CONTROL_PATH}/events`]: {
+      GET: withEvents((sender, _request, _url, connector) =>
+        fromSender(async () => ({ events: sender.events(connector) }))
+      ),
+      POST: withEvents(async (sender, request, _url, connector) => {
+        const read = await readJson(request);
+        if ('error' in read) {
+          return read.error;
+        }
+        const toSend = toEventToSend(read.value, connector);
+        return typeof toSend === 'string'
+          ? problem(400, 'Invalid event', toSend)
+          : fromSender(() => sender.send(toSend));
+      }),
+    },
+    [`${CONTROL_PATH}/subscriptions`]: {
+      GET: withEvents((sender, _request, _url, connector) =>
+        fromSender(async () => ({ subscriptions: sender.subscriptions(connector) }))
+      ),
+      POST: withEvents(async (sender, request, _url, connector) => {
+        const read = await readJson(request);
+        if ('error' in read) {
+          return read.error;
+        }
+        const subscription = toSubscription(read.value, connector);
+        if (typeof subscription === 'string') {
+          return problem(400, 'Invalid subscription', subscription);
+        }
+        return fromSender(async () => {
+          const handshake = await sender.subscribe(subscription);
+          return {
+            subscriptions: sender.subscriptions(connector),
+            ...(handshake ? { handshake } : {}),
+          };
+        }, 201);
+      }),
+      DELETE: withEvents((sender, _request, _url, connector) => {
+        sender.unsubscribe(connector);
+        return new Response(null, { status: 204 });
+      }),
+    },
+    [`${CONTROL_PATH}/deliveries`]: {
+      GET: withEvents((sender, _request, { searchParams }, connector) => {
+        const since = Number(searchParams.get('since') ?? 0);
+        if (!Number.isSafeInteger(since) || since < 0) {
+          return problem(400, 'Invalid since', 'since must be a non-negative integer');
+        }
+        const deliveries = sender.deliveries(connector);
+        return Response.json({ deliveries: deliveries.slice(since), total: deliveries.length });
+      }),
     },
     [`${CONTROL_PATH}/operations`]: {
       GET: (_request, _url, connector) =>
@@ -315,6 +480,15 @@ export const createEmulatorControl = (
       );
     },
     getFixtures: async () => (await (await send(endpoint('fixtures'), 'GET')).json()).fixtures,
+    events: async () => (await (await send(endpoint('events'), 'GET')).json()).events,
+    subscribeEvents: async (subscription) =>
+      (await (await send(endpoint('subscriptions'), 'POST', subscription)).json()).handshake,
+    sendEvent: async (event) => (await send(endpoint('events'), 'POST', event)).json(),
+    deliveries: async (since = 0) => {
+      const url = endpoint('deliveries');
+      url.searchParams.set('since', String(since));
+      return (await send(url, 'GET')).json();
+    },
     clearFixtures: async ({ id, source } = {}) => {
       const url = withSource(endpoint('fixtures'), source);
       if (id !== undefined) {

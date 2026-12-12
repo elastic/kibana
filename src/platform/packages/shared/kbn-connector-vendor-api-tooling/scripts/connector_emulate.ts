@@ -34,6 +34,9 @@ import type { FoundConnector } from '../src/shared/common/find_connector';
 import { listConnectors } from '../src/shared/common/find_connector';
 import { HttpStatusError } from '../src/shared/spec/http_status_error';
 import { readRecordings, readResponseFixtures } from '../src/emulator/serve/load_responses';
+import { readEventFixtures, toConnectorEvents } from '../src/shared/common/event_fixtures';
+import type { ConnectorEvents } from '../src/emulator/server/event_sender';
+import { createEventSender } from '../src/emulator/server/event_sender';
 import { hasManifest, readOptional, RECORDINGS } from '../src/shared/common/vendor_api_files';
 import { groupByName, parseFormat, parseNamed } from '../src/shared/common/source_flags';
 import type { LoadSpecSourcesOptions } from '../src/shared/spec/load_spec_sources';
@@ -220,6 +223,8 @@ interface Served {
   /** The connector's committed recordings. */
   readonly recordings?: string;
   readonly oauth?: OAuthEndpoints;
+  /** The vendor events the emulator can send to Kibana, from the connector's `events.json`. */
+  readonly events?: ConnectorEvents;
 }
 
 const serveConnector = async (
@@ -229,12 +234,14 @@ const serveConnector = async (
 ): Promise<Served> => {
   const { connector, directory } = found;
   const { specs, pagination } = await loadVendorSpecs({ directory, latest, fetchText, log });
+  const eventFixtures = connector.events ? await readEventFixtures(directory) : undefined;
   return {
     name: connectorName(found),
     specs,
     pagination,
     recordings: path.join(directory, RECORDINGS),
     oauth: connectorOAuthEndpoints(connector),
+    ...(eventFixtures ? { events: toConnectorEvents(connector.metadata.id, eventFixtures) } : {}),
   };
 };
 
@@ -378,11 +385,24 @@ run(
 
     const { certificateAuthority, certFile } = await loadCertificateAuthority(caDirectory);
 
+    const connectorEvents = Object.fromEntries(
+      served.flatMap(({ name, events }) => (events ? [[name, events] as const] : []))
+    );
+    const events =
+      Object.keys(connectorEvents).length > 0
+        ? createEventSender({
+            connectors: connectorEvents,
+            setFixtures: (fixtures, connector) =>
+              emulator.runtimeFixtures.set(fixtures, { connector }),
+          })
+        : undefined;
+
     const proxy = createEmulatorProxy({
       fetch: emulator.fetch,
       certificateAuthority,
       control: createEmulatorControlHandler(emulator, {
         onRequest: (request) => logMcpRequest(log, request),
+        ...(events ? { events } : {}),
       }),
     });
     const proxyUrl = await proxy.listen(port, host);
@@ -421,6 +441,15 @@ run(
         `- GET ${controlUrl('operations')}/<id>[?source=<name>]`,
         `- GET, PUT ${controlUrl('fixtures')}`,
         `- DELETE ${controlUrl('fixtures')}[?operation=<id>&source=<name>]`,
+        ...(events
+          ? [
+              `- GET, POST ${controlUrl('events')} to list and send vendor events (${events.connectors.join(
+                ', '
+              )})`,
+              `- GET, POST, DELETE ${controlUrl('subscriptions')} for the Kibana connectors they go to`,
+              `- GET ${controlUrl('deliveries')}?since=<n>`,
+            ]
+          : []),
         ...(single ? [] : ['Add ?connector=<id> to scope them to one connector.']),
         '',
       ].join('\n')
