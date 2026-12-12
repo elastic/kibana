@@ -52,6 +52,8 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
   let totalInvalidated = 0;
 
   const excludedSOIds = new Set<string>();
+  // More pending objects than fit in a page can hold the same key, so this outlives a page.
+  const revokedUiamApiKeyIds = new Set<string>();
 
   do {
     const filter = getFindFilter({
@@ -86,6 +88,7 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
         invalidateUiamApiKeyFn,
         logger,
         missingApiKeyRetries,
+        revokedUiamApiKeyIds,
         savedObjectsClient,
         savedObjectType,
       });

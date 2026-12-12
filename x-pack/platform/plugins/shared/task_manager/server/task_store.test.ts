@@ -4123,6 +4123,28 @@ describe('TaskStore', () => {
       ]);
     });
 
+    test('marks an API key for invalidation once when the removed tasks share it', async () => {
+      const taskSharingApiKey = { ...mockTask1, id: 'task3' };
+      savedObjectsClient.bulkGet.mockResolvedValueOnce({
+        saved_objects: [mockTask1, taskSharingApiKey],
+      });
+      esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest.fn().mockResolvedValue({
+        close: jest.fn(),
+        find: function* asyncGenerator() {
+          yield { saved_objects: [mockTask1, taskSharingApiKey] };
+        },
+      });
+
+      await store.bulkRemove([mockTask1.id, taskSharingApiKey.id]);
+
+      expect(invalidationSoClientMock.bulkCreate).toHaveBeenCalledWith([
+        {
+          attributes: { apiKeyId: 'apiKeyId1', createdAt: expect.any(String) },
+          type: 'api_key_to_invalidate',
+        },
+      ]);
+    });
+
     test('does not mark anything for invalidation when only service account tasks are removed', async () => {
       savedObjectsClient.bulkGet.mockResolvedValueOnce({
         saved_objects: [serviceAccountTask],
