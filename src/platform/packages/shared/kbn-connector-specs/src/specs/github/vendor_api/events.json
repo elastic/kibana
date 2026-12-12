@@ -1,0 +1,1010 @@
+{
+  "events": {
+    "issue_opened": {
+      "description": "An issue is opened.",
+      "emits": [
+        "issues"
+      ],
+      "headers": {
+        "User-Agent": "GitHub-Hookshot/7e3a1f2",
+        "X-GitHub-Event": "issues",
+        "X-GitHub-Delivery": "72d3162e-cc78-11e3-81ab-4c9367dc0958",
+        "X-GitHub-Hook-ID": "412387612",
+        "X-GitHub-Hook-Installation-Target-ID": "1296269",
+        "X-GitHub-Hook-Installation-Target-Type": "repository"
+      },
+      "body": {
+        "action": "opened",
+        "issue": {
+          "url": "https://api.github.com/repos/elastic/example/issues/1347",
+          "html_url": "https://github.com/elastic/example/issues/1347",
+          "id": 1,
+          "node_id": "MDU6SXNzdWUx",
+          "number": 1347,
+          "title": "Found a bug",
+          "user": {
+            "login": "octocat",
+            "id": 583231,
+            "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+            "html_url": "https://github.com/octocat",
+            "type": "User",
+            "site_admin": false
+          },
+          "labels": [
+            {
+              "id": 208045946,
+              "name": "bug",
+              "color": "f29513",
+              "default": true
+            }
+          ],
+          "state": "open",
+          "locked": false,
+          "assignee": null,
+          "assignees": [],
+          "comments": 0,
+          "created_at": "2026-12-01T10:00:00Z",
+          "updated_at": "2026-12-01T10:00:00Z",
+          "closed_at": null,
+          "author_association": "MEMBER",
+          "body": "I'm having a problem with this."
+        },
+        "repository": {
+          "id": 1296269,
+          "node_id": "MDEwOlJlcG9zaXRvcnkxMjk2MjY5",
+          "name": "example",
+          "full_name": "elastic/example",
+          "private": false,
+          "owner": {
+            "login": "elastic",
+            "id": 6764390,
+            "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+            "html_url": "https://github.com/elastic",
+            "type": "Organization",
+            "site_admin": false
+          },
+          "html_url": "https://github.com/elastic/example",
+          "description": "An example repository",
+          "fork": false,
+          "url": "https://api.github.com/repos/elastic/example",
+          "default_branch": "main",
+          "visibility": "public"
+        },
+        "organization": {
+          "login": "elastic",
+          "id": 6764390,
+          "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+          "url": "https://api.github.com/orgs/elastic",
+          "description": ""
+        },
+        "sender": {
+          "login": "octocat",
+          "id": 583231,
+          "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+          "html_url": "https://github.com/octocat",
+          "type": "User",
+          "site_admin": false
+        }
+      }
+    },
+    "issue_opened_form": {
+      "description": "An issue is opened, sent form-encoded, GitHub's default for repository webhooks.",
+      "emits": [
+        "issues"
+      ],
+      "headers": {
+        "User-Agent": "GitHub-Hookshot/7e3a1f2",
+        "X-GitHub-Event": "issues",
+        "X-GitHub-Delivery": "72d3162e-cc78-11e3-81ab-4c9367dc0959",
+        "X-GitHub-Hook-ID": "412387612",
+        "X-GitHub-Hook-Installation-Target-ID": "1296269",
+        "X-GitHub-Hook-Installation-Target-Type": "repository"
+      },
+      "body": {
+        "payload": "{\"action\":\"opened\",\"issue\":{\"url\":\"https://api.github.com/repos/elastic/example/issues/1347\",\"html_url\":\"https://github.com/elastic/example/issues/1347\",\"id\":1,\"node_id\":\"MDU6SXNzdWUx\",\"number\":1347,\"title\":\"Found a bug\",\"user\":{\"login\":\"octocat\",\"id\":583231,\"node_id\":\"MDQ6VXNlcjU4MzIzMQ==\",\"html_url\":\"https://github.com/octocat\",\"type\":\"User\",\"site_admin\":false},\"labels\":[{\"id\":208045946,\"name\":\"bug\",\"color\":\"f29513\",\"default\":true}],\"state\":\"open\",\"locked\":false,\"assignee\":null,\"assignees\":[],\"comments\":0,\"created_at\":\"2026-12-01T10:00:00Z\",\"updated_at\":\"2026-12-01T10:00:00Z\",\"closed_at\":null,\"author_association\":\"MEMBER\",\"body\":\"I'm having a problem with this.\"},\"repository\":{\"id\":1296269,\"node_id\":\"MDEwOlJlcG9zaXRvcnkxMjk2MjY5\",\"name\":\"example\",\"full_name\":\"elastic/example\",\"private\":false,\"owner\":{\"login\":\"elastic\",\"id\":6764390,\"node_id\":\"MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=\",\"html_url\":\"https://github.com/elastic\",\"type\":\"Organization\",\"site_admin\":false},\"html_url\":\"https://github.com/elastic/example\",\"description\":\"An example repository\",\"fork\":false,\"url\":\"https://api.github.com/repos/elastic/example\",\"default_branch\":\"main\",\"visibility\":\"public\"},\"sender\":{\"login\":\"octocat\",\"id\":583231,\"node_id\":\"MDQ6VXNlcjU4MzIzMQ==\",\"html_url\":\"https://github.com/octocat\",\"type\":\"User\",\"site_admin\":false}}"
+      },
+      "contentType": "application/x-www-form-urlencoded"
+    },
+    "issue_comment_created": {
+      "description": "A comment is added to an issue.",
+      "emits": [
+        "issue_comment"
+      ],
+      "headers": {
+        "User-Agent": "GitHub-Hookshot/7e3a1f2",
+        "X-GitHub-Event": "issue_comment",
+        "X-GitHub-Delivery": "9a4b5c2e-cc78-11e3-81ab-4c9367dc0958",
+        "X-GitHub-Hook-ID": "412387612",
+        "X-GitHub-Hook-Installation-Target-ID": "1296269",
+        "X-GitHub-Hook-Installation-Target-Type": "repository"
+      },
+      "body": {
+        "action": "created",
+        "issue": {
+          "url": "https://api.github.com/repos/elastic/example/issues/1347",
+          "html_url": "https://github.com/elastic/example/issues/1347",
+          "id": 1,
+          "node_id": "MDU6SXNzdWUx",
+          "number": 1347,
+          "title": "Found a bug",
+          "user": {
+            "login": "octocat",
+            "id": 583231,
+            "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+            "html_url": "https://github.com/octocat",
+            "type": "User",
+            "site_admin": false
+          },
+          "labels": [
+            {
+              "id": 208045946,
+              "name": "bug",
+              "color": "f29513",
+              "default": true
+            }
+          ],
+          "state": "open",
+          "locked": false,
+          "assignee": null,
+          "assignees": [],
+          "comments": 0,
+          "created_at": "2026-12-01T10:00:00Z",
+          "updated_at": "2026-12-01T10:00:00Z",
+          "closed_at": null,
+          "author_association": "MEMBER",
+          "body": "I'm having a problem with this."
+        },
+        "comment": {
+          "url": "https://api.github.com/repos/elastic/example/issues/comments/1146825",
+          "html_url": "https://github.com/elastic/example/issues/1347#issuecomment-1146825",
+          "id": 1146825,
+          "user": {
+            "login": "octocat",
+            "id": 583231,
+            "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+            "html_url": "https://github.com/octocat",
+            "type": "User",
+            "site_admin": false
+          },
+          "created_at": "2026-12-01T12:00:00Z",
+          "updated_at": "2026-12-01T12:00:00Z",
+          "author_association": "MEMBER",
+          "body": "Me too"
+        },
+        "repository": {
+          "id": 1296269,
+          "node_id": "MDEwOlJlcG9zaXRvcnkxMjk2MjY5",
+          "name": "example",
+          "full_name": "elastic/example",
+          "private": false,
+          "owner": {
+            "login": "elastic",
+            "id": 6764390,
+            "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+            "html_url": "https://github.com/elastic",
+            "type": "Organization",
+            "site_admin": false
+          },
+          "html_url": "https://github.com/elastic/example",
+          "description": "An example repository",
+          "fork": false,
+          "url": "https://api.github.com/repos/elastic/example",
+          "default_branch": "main",
+          "visibility": "public"
+        },
+        "organization": {
+          "login": "elastic",
+          "id": 6764390,
+          "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+          "url": "https://api.github.com/orgs/elastic",
+          "description": ""
+        },
+        "sender": {
+          "login": "octocat",
+          "id": 583231,
+          "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+          "html_url": "https://github.com/octocat",
+          "type": "User",
+          "site_admin": false
+        }
+      }
+    },
+    "pull_request_merged": {
+      "description": "A pull request is merged.",
+      "emits": [
+        "pull_request"
+      ],
+      "headers": {
+        "User-Agent": "GitHub-Hookshot/7e3a1f2",
+        "X-GitHub-Event": "pull_request",
+        "X-GitHub-Delivery": "b1d3c5e7-cc78-11e3-81ab-4c9367dc0958",
+        "X-GitHub-Hook-ID": "412387612",
+        "X-GitHub-Hook-Installation-Target-ID": "1296269",
+        "X-GitHub-Hook-Installation-Target-Type": "repository"
+      },
+      "body": {
+        "action": "closed",
+        "number": 1348,
+        "pull_request": {
+          "url": "https://api.github.com/repos/elastic/example/pulls/1348",
+          "id": 1,
+          "node_id": "MDExOlB1bGxSZXF1ZXN0MQ==",
+          "html_url": "https://github.com/elastic/example/pull/1348",
+          "number": 1348,
+          "state": "closed",
+          "locked": false,
+          "title": "Fix the bug",
+          "user": {
+            "login": "octocat",
+            "id": 583231,
+            "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+            "html_url": "https://github.com/octocat",
+            "type": "User",
+            "site_admin": false
+          },
+          "body": "Fixes #1347",
+          "created_at": "2026-12-01T11:00:00Z",
+          "updated_at": "2026-12-02T09:00:00Z",
+          "closed_at": "2026-12-02T09:00:00Z",
+          "merged_at": "2026-12-02T09:00:00Z",
+          "merge_commit_sha": "e5bd3914e2e596debea16f433f57875b5b90bcd6",
+          "assignee": null,
+          "labels": [],
+          "draft": false,
+          "head": {
+            "label": "octocat:fix-bug",
+            "ref": "fix-bug",
+            "sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+            "user": {
+              "login": "octocat",
+              "id": 583231,
+              "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+              "html_url": "https://github.com/octocat",
+              "type": "User",
+              "site_admin": false
+            }
+          },
+          "base": {
+            "label": "elastic:main",
+            "ref": "main",
+            "sha": "9049f1265b7d61be4a8904a9a27120d2064dab3b",
+            "user": {
+              "login": "elastic",
+              "id": 6764390,
+              "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+              "html_url": "https://github.com/elastic",
+              "type": "Organization",
+              "site_admin": false
+            }
+          },
+          "author_association": "MEMBER",
+          "merged": true,
+          "merged_by": {
+            "login": "octocat",
+            "id": 583231,
+            "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+            "html_url": "https://github.com/octocat",
+            "type": "User",
+            "site_admin": false
+          },
+          "comments": 1,
+          "commits": 1,
+          "additions": 3,
+          "deletions": 1,
+          "changed_files": 1
+        },
+        "repository": {
+          "id": 1296269,
+          "node_id": "MDEwOlJlcG9zaXRvcnkxMjk2MjY5",
+          "name": "example",
+          "full_name": "elastic/example",
+          "private": false,
+          "owner": {
+            "login": "elastic",
+            "id": 6764390,
+            "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+            "html_url": "https://github.com/elastic",
+            "type": "Organization",
+            "site_admin": false
+          },
+          "html_url": "https://github.com/elastic/example",
+          "description": "An example repository",
+          "fork": false,
+          "url": "https://api.github.com/repos/elastic/example",
+          "default_branch": "main",
+          "visibility": "public"
+        },
+        "organization": {
+          "login": "elastic",
+          "id": 6764390,
+          "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+          "url": "https://api.github.com/orgs/elastic",
+          "description": ""
+        },
+        "sender": {
+          "login": "octocat",
+          "id": 583231,
+          "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+          "html_url": "https://github.com/octocat",
+          "type": "User",
+          "site_admin": false
+        }
+      }
+    },
+    "pull_request_review_submitted": {
+      "description": "A review approves a pull request.",
+      "emits": [
+        "pull_request_review"
+      ],
+      "headers": {
+        "User-Agent": "GitHub-Hookshot/7e3a1f2",
+        "X-GitHub-Event": "pull_request_review",
+        "X-GitHub-Delivery": "c2e4f6a8-cc78-11e3-81ab-4c9367dc0958",
+        "X-GitHub-Hook-ID": "412387612",
+        "X-GitHub-Hook-Installation-Target-ID": "1296269",
+        "X-GitHub-Hook-Installation-Target-Type": "repository"
+      },
+      "body": {
+        "action": "submitted",
+        "pull_request": {
+          "url": "https://api.github.com/repos/elastic/example/pulls/1348",
+          "id": 1,
+          "node_id": "MDExOlB1bGxSZXF1ZXN0MQ==",
+          "html_url": "https://github.com/elastic/example/pull/1348",
+          "number": 1348,
+          "state": "open",
+          "locked": false,
+          "title": "Fix the bug",
+          "user": {
+            "login": "octocat",
+            "id": 583231,
+            "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+            "html_url": "https://github.com/octocat",
+            "type": "User",
+            "site_admin": false
+          },
+          "body": "Fixes #1347",
+          "created_at": "2026-12-01T11:00:00Z",
+          "updated_at": "2026-12-02T09:00:00Z",
+          "closed_at": null,
+          "merged_at": null,
+          "merge_commit_sha": "e5bd3914e2e596debea16f433f57875b5b90bcd6",
+          "assignee": null,
+          "labels": [],
+          "draft": false,
+          "head": {
+            "label": "octocat:fix-bug",
+            "ref": "fix-bug",
+            "sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+            "user": {
+              "login": "octocat",
+              "id": 583231,
+              "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+              "html_url": "https://github.com/octocat",
+              "type": "User",
+              "site_admin": false
+            }
+          },
+          "base": {
+            "label": "elastic:main",
+            "ref": "main",
+            "sha": "9049f1265b7d61be4a8904a9a27120d2064dab3b",
+            "user": {
+              "login": "elastic",
+              "id": 6764390,
+              "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+              "html_url": "https://github.com/elastic",
+              "type": "Organization",
+              "site_admin": false
+            }
+          },
+          "author_association": "MEMBER",
+          "merged": false,
+          "merged_by": null,
+          "comments": 1,
+          "commits": 1,
+          "additions": 3,
+          "deletions": 1,
+          "changed_files": 1
+        },
+        "review": {
+          "id": 80,
+          "node_id": "MDE3OlB1bGxSZXF1ZXN0UmV2aWV3ODA=",
+          "user": {
+            "login": "octocat",
+            "id": 583231,
+            "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+            "html_url": "https://github.com/octocat",
+            "type": "User",
+            "site_admin": false
+          },
+          "body": "Looks good",
+          "commit_id": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+          "submitted_at": "2026-12-02T08:00:00Z",
+          "state": "approved",
+          "html_url": "https://github.com/elastic/example/pull/1348#pullrequestreview-80",
+          "author_association": "MEMBER"
+        },
+        "repository": {
+          "id": 1296269,
+          "node_id": "MDEwOlJlcG9zaXRvcnkxMjk2MjY5",
+          "name": "example",
+          "full_name": "elastic/example",
+          "private": false,
+          "owner": {
+            "login": "elastic",
+            "id": 6764390,
+            "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+            "html_url": "https://github.com/elastic",
+            "type": "Organization",
+            "site_admin": false
+          },
+          "html_url": "https://github.com/elastic/example",
+          "description": "An example repository",
+          "fork": false,
+          "url": "https://api.github.com/repos/elastic/example",
+          "default_branch": "main",
+          "visibility": "public"
+        },
+        "organization": {
+          "login": "elastic",
+          "id": 6764390,
+          "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+          "url": "https://api.github.com/orgs/elastic",
+          "description": ""
+        },
+        "sender": {
+          "login": "octocat",
+          "id": 583231,
+          "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+          "html_url": "https://github.com/octocat",
+          "type": "User",
+          "site_admin": false
+        }
+      }
+    },
+    "pull_request_review_dismissed": {
+      "description": "A dismissed review, which the connector ignores.",
+      "emits": [],
+      "headers": {
+        "User-Agent": "GitHub-Hookshot/7e3a1f2",
+        "X-GitHub-Event": "pull_request_review",
+        "X-GitHub-Delivery": "c2e4f6a8-cc78-11e3-81ab-4c9367dc0959",
+        "X-GitHub-Hook-ID": "412387612",
+        "X-GitHub-Hook-Installation-Target-ID": "1296269",
+        "X-GitHub-Hook-Installation-Target-Type": "repository"
+      },
+      "body": {
+        "action": "dismissed",
+        "pull_request": {
+          "url": "https://api.github.com/repos/elastic/example/pulls/1348",
+          "id": 1,
+          "node_id": "MDExOlB1bGxSZXF1ZXN0MQ==",
+          "html_url": "https://github.com/elastic/example/pull/1348",
+          "number": 1348,
+          "state": "open",
+          "locked": false,
+          "title": "Fix the bug",
+          "user": {
+            "login": "octocat",
+            "id": 583231,
+            "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+            "html_url": "https://github.com/octocat",
+            "type": "User",
+            "site_admin": false
+          },
+          "body": "Fixes #1347",
+          "created_at": "2026-12-01T11:00:00Z",
+          "updated_at": "2026-12-02T09:00:00Z",
+          "closed_at": "2026-12-02T09:00:00Z",
+          "merged_at": "2026-12-02T09:00:00Z",
+          "merge_commit_sha": "e5bd3914e2e596debea16f433f57875b5b90bcd6",
+          "assignee": null,
+          "labels": [],
+          "draft": false,
+          "head": {
+            "label": "octocat:fix-bug",
+            "ref": "fix-bug",
+            "sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+            "user": {
+              "login": "octocat",
+              "id": 583231,
+              "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+              "html_url": "https://github.com/octocat",
+              "type": "User",
+              "site_admin": false
+            }
+          },
+          "base": {
+            "label": "elastic:main",
+            "ref": "main",
+            "sha": "9049f1265b7d61be4a8904a9a27120d2064dab3b",
+            "user": {
+              "login": "elastic",
+              "id": 6764390,
+              "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+              "html_url": "https://github.com/elastic",
+              "type": "Organization",
+              "site_admin": false
+            }
+          },
+          "author_association": "MEMBER",
+          "merged": false,
+          "merged_by": {
+            "login": "octocat",
+            "id": 583231,
+            "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+            "html_url": "https://github.com/octocat",
+            "type": "User",
+            "site_admin": false
+          },
+          "comments": 1,
+          "commits": 1,
+          "additions": 3,
+          "deletions": 1,
+          "changed_files": 1
+        },
+        "review": {
+          "id": 80,
+          "user": {
+            "login": "octocat",
+            "id": 583231,
+            "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+            "html_url": "https://github.com/octocat",
+            "type": "User",
+            "site_admin": false
+          },
+          "state": "dismissed"
+        },
+        "repository": {
+          "id": 1296269,
+          "node_id": "MDEwOlJlcG9zaXRvcnkxMjk2MjY5",
+          "name": "example",
+          "full_name": "elastic/example",
+          "private": false,
+          "owner": {
+            "login": "elastic",
+            "id": 6764390,
+            "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+            "html_url": "https://github.com/elastic",
+            "type": "Organization",
+            "site_admin": false
+          },
+          "html_url": "https://github.com/elastic/example",
+          "description": "An example repository",
+          "fork": false,
+          "url": "https://api.github.com/repos/elastic/example",
+          "default_branch": "main",
+          "visibility": "public"
+        },
+        "organization": {
+          "login": "elastic",
+          "id": 6764390,
+          "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+          "url": "https://api.github.com/orgs/elastic",
+          "description": ""
+        },
+        "sender": {
+          "login": "octocat",
+          "id": 583231,
+          "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+          "html_url": "https://github.com/octocat",
+          "type": "User",
+          "site_admin": false
+        }
+      }
+    },
+    "push": {
+      "description": "Commits are pushed to main.",
+      "emits": [
+        "push"
+      ],
+      "headers": {
+        "User-Agent": "GitHub-Hookshot/7e3a1f2",
+        "X-GitHub-Event": "push",
+        "X-GitHub-Delivery": "d3f5a7b9-cc78-11e3-81ab-4c9367dc0958",
+        "X-GitHub-Hook-ID": "412387612",
+        "X-GitHub-Hook-Installation-Target-ID": "1296269",
+        "X-GitHub-Hook-Installation-Target-Type": "repository"
+      },
+      "body": {
+        "ref": "refs/heads/main",
+        "before": "9049f1265b7d61be4a8904a9a27120d2064dab3b",
+        "after": "0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c",
+        "created": false,
+        "deleted": false,
+        "forced": false,
+        "base_ref": null,
+        "compare": "https://github.com/elastic/example/compare/9049f1265b7d...0d1a26e67d8f",
+        "commits": [
+          {
+            "id": "0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c",
+            "tree_id": "f9d2a07e9488b91af2641b26b9407fe22a451433",
+            "distinct": true,
+            "message": "Fix the bug",
+            "timestamp": "2026-12-02T09:00:00Z",
+            "url": "https://github.com/elastic/example/commit/0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c",
+            "author": {
+              "name": "Mona Octocat",
+              "email": "octocat@github.com",
+              "username": "octocat"
+            },
+            "committer": {
+              "name": "GitHub",
+              "email": "noreply@github.com",
+              "username": "web-flow"
+            },
+            "added": [],
+            "removed": [],
+            "modified": [
+              "README.md"
+            ]
+          }
+        ],
+        "head_commit": {
+          "id": "0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c",
+          "tree_id": "f9d2a07e9488b91af2641b26b9407fe22a451433",
+          "distinct": true,
+          "message": "Fix the bug",
+          "timestamp": "2026-12-02T09:00:00Z",
+          "url": "https://github.com/elastic/example/commit/0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c",
+          "author": {
+            "name": "Mona Octocat",
+            "email": "octocat@github.com",
+            "username": "octocat"
+          },
+          "committer": {
+            "name": "GitHub",
+            "email": "noreply@github.com",
+            "username": "web-flow"
+          },
+          "added": [],
+          "removed": [],
+          "modified": [
+            "README.md"
+          ]
+        },
+        "pusher": {
+          "name": "octocat",
+          "email": "octocat@github.com"
+        },
+        "repository": {
+          "id": 1296269,
+          "node_id": "MDEwOlJlcG9zaXRvcnkxMjk2MjY5",
+          "name": "example",
+          "full_name": "elastic/example",
+          "private": false,
+          "owner": {
+            "login": "elastic",
+            "id": 6764390,
+            "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+            "html_url": "https://github.com/elastic",
+            "type": "Organization",
+            "site_admin": false
+          },
+          "html_url": "https://github.com/elastic/example",
+          "description": "An example repository",
+          "fork": false,
+          "url": "https://api.github.com/repos/elastic/example",
+          "default_branch": "main",
+          "visibility": "public"
+        },
+        "organization": {
+          "login": "elastic",
+          "id": 6764390,
+          "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+          "url": "https://api.github.com/orgs/elastic",
+          "description": ""
+        },
+        "sender": {
+          "login": "octocat",
+          "id": 583231,
+          "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+          "html_url": "https://github.com/octocat",
+          "type": "User",
+          "site_admin": false
+        }
+      }
+    },
+    "release_published": {
+      "description": "A release is published.",
+      "emits": [
+        "release"
+      ],
+      "headers": {
+        "User-Agent": "GitHub-Hookshot/7e3a1f2",
+        "X-GitHub-Event": "release",
+        "X-GitHub-Delivery": "e4a6b8c0-cc78-11e3-81ab-4c9367dc0958",
+        "X-GitHub-Hook-ID": "412387612",
+        "X-GitHub-Hook-Installation-Target-ID": "1296269",
+        "X-GitHub-Hook-Installation-Target-Type": "repository"
+      },
+      "body": {
+        "action": "published",
+        "release": {
+          "url": "https://api.github.com/repos/elastic/example/releases/1",
+          "html_url": "https://github.com/elastic/example/releases/tag/v1.0.0",
+          "id": 1,
+          "author": {
+            "login": "octocat",
+            "id": 583231,
+            "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+            "html_url": "https://github.com/octocat",
+            "type": "User",
+            "site_admin": false
+          },
+          "node_id": "MDc6UmVsZWFzZTE=",
+          "tag_name": "v1.0.0",
+          "target_commitish": "main",
+          "name": "v1.0.0",
+          "draft": false,
+          "prerelease": false,
+          "created_at": "2026-12-03T10:00:00Z",
+          "published_at": "2026-12-03T10:05:00Z",
+          "assets": [],
+          "body": "Description of the release"
+        },
+        "repository": {
+          "id": 1296269,
+          "node_id": "MDEwOlJlcG9zaXRvcnkxMjk2MjY5",
+          "name": "example",
+          "full_name": "elastic/example",
+          "private": false,
+          "owner": {
+            "login": "elastic",
+            "id": 6764390,
+            "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+            "html_url": "https://github.com/elastic",
+            "type": "Organization",
+            "site_admin": false
+          },
+          "html_url": "https://github.com/elastic/example",
+          "description": "An example repository",
+          "fork": false,
+          "url": "https://api.github.com/repos/elastic/example",
+          "default_branch": "main",
+          "visibility": "public"
+        },
+        "organization": {
+          "login": "elastic",
+          "id": 6764390,
+          "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+          "url": "https://api.github.com/orgs/elastic",
+          "description": ""
+        },
+        "sender": {
+          "login": "octocat",
+          "id": 583231,
+          "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+          "html_url": "https://github.com/octocat",
+          "type": "User",
+          "site_admin": false
+        }
+      }
+    },
+    "deployment_status_failure": {
+      "description": "A production deployment fails.",
+      "emits": [
+        "deployment_status"
+      ],
+      "headers": {
+        "User-Agent": "GitHub-Hookshot/7e3a1f2",
+        "X-GitHub-Event": "deployment_status",
+        "X-GitHub-Delivery": "f5b7c9d1-cc78-11e3-81ab-4c9367dc0958",
+        "X-GitHub-Hook-ID": "412387612",
+        "X-GitHub-Hook-Installation-Target-ID": "1296269",
+        "X-GitHub-Hook-Installation-Target-Type": "repository"
+      },
+      "body": {
+        "action": "created",
+        "deployment_status": {
+          "url": "https://api.github.com/repos/elastic/example/deployments/42/statuses/1",
+          "id": 1,
+          "node_id": "MDE2OkRlcGxveW1lbnRTdGF0dXMx",
+          "state": "failure",
+          "creator": {
+            "login": "octocat",
+            "id": 583231,
+            "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+            "html_url": "https://github.com/octocat",
+            "type": "User",
+            "site_admin": false
+          },
+          "description": "Deployment failed",
+          "environment": "production",
+          "target_url": "https://example.com/deployment/42/output",
+          "created_at": "2026-12-03T11:00:00Z",
+          "updated_at": "2026-12-03T11:00:00Z"
+        },
+        "deployment": {
+          "url": "https://api.github.com/repos/elastic/example/deployments/42",
+          "id": 42,
+          "node_id": "MDEwOkRlcGxveW1lbnQ0Mg==",
+          "sha": "0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c",
+          "ref": "main",
+          "task": "deploy",
+          "payload": {},
+          "environment": "production",
+          "description": "Deploy request from hubot",
+          "creator": {
+            "login": "octocat",
+            "id": 583231,
+            "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+            "html_url": "https://github.com/octocat",
+            "type": "User",
+            "site_admin": false
+          },
+          "created_at": "2026-12-03T10:55:00Z",
+          "updated_at": "2026-12-03T11:00:00Z"
+        },
+        "repository": {
+          "id": 1296269,
+          "node_id": "MDEwOlJlcG9zaXRvcnkxMjk2MjY5",
+          "name": "example",
+          "full_name": "elastic/example",
+          "private": false,
+          "owner": {
+            "login": "elastic",
+            "id": 6764390,
+            "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+            "html_url": "https://github.com/elastic",
+            "type": "Organization",
+            "site_admin": false
+          },
+          "html_url": "https://github.com/elastic/example",
+          "description": "An example repository",
+          "fork": false,
+          "url": "https://api.github.com/repos/elastic/example",
+          "default_branch": "main",
+          "visibility": "public"
+        },
+        "organization": {
+          "login": "elastic",
+          "id": 6764390,
+          "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+          "url": "https://api.github.com/orgs/elastic",
+          "description": ""
+        },
+        "sender": {
+          "login": "octocat",
+          "id": 583231,
+          "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+          "html_url": "https://github.com/octocat",
+          "type": "User",
+          "site_admin": false
+        }
+      }
+    },
+    "check_run_completed": {
+      "description": "A CI check run fails.",
+      "emits": [
+        "check_run"
+      ],
+      "headers": {
+        "User-Agent": "GitHub-Hookshot/7e3a1f2",
+        "X-GitHub-Event": "check_run",
+        "X-GitHub-Delivery": "a6c8d0e2-cc78-11e3-81ab-4c9367dc0958",
+        "X-GitHub-Hook-ID": "412387612",
+        "X-GitHub-Hook-Installation-Target-ID": "1296269",
+        "X-GitHub-Hook-Installation-Target-Type": "repository"
+      },
+      "body": {
+        "action": "completed",
+        "check_run": {
+          "id": 128620228,
+          "node_id": "MDg6Q2hlY2tSdW4xMjg2MjAyMjg=",
+          "head_sha": "0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c",
+          "external_id": "",
+          "url": "https://api.github.com/repos/elastic/example/check-runs/128620228",
+          "html_url": "https://github.com/elastic/example/runs/128620228",
+          "status": "completed",
+          "conclusion": "failure",
+          "started_at": "2026-12-02T09:01:00Z",
+          "completed_at": "2026-12-02T09:05:00Z",
+          "name": "CI",
+          "check_suite": {
+            "id": 118578147,
+            "head_branch": "main",
+            "head_sha": "0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          "app": {
+            "id": 29310,
+            "slug": "ci",
+            "name": "CI"
+          },
+          "pull_requests": []
+        },
+        "repository": {
+          "id": 1296269,
+          "node_id": "MDEwOlJlcG9zaXRvcnkxMjk2MjY5",
+          "name": "example",
+          "full_name": "elastic/example",
+          "private": false,
+          "owner": {
+            "login": "elastic",
+            "id": 6764390,
+            "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+            "html_url": "https://github.com/elastic",
+            "type": "Organization",
+            "site_admin": false
+          },
+          "html_url": "https://github.com/elastic/example",
+          "description": "An example repository",
+          "fork": false,
+          "url": "https://api.github.com/repos/elastic/example",
+          "default_branch": "main",
+          "visibility": "public"
+        },
+        "organization": {
+          "login": "elastic",
+          "id": 6764390,
+          "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+          "url": "https://api.github.com/orgs/elastic",
+          "description": ""
+        },
+        "sender": {
+          "login": "octocat",
+          "id": 583231,
+          "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+          "html_url": "https://github.com/octocat",
+          "type": "User",
+          "site_admin": false
+        }
+      }
+    },
+    "star_created": {
+      "description": "A star, an event the connector doesn't declare, which it ignores.",
+      "emits": [],
+      "headers": {
+        "User-Agent": "GitHub-Hookshot/7e3a1f2",
+        "X-GitHub-Event": "star",
+        "X-GitHub-Delivery": "b7d9e1f3-cc78-11e3-81ab-4c9367dc0958",
+        "X-GitHub-Hook-ID": "412387612",
+        "X-GitHub-Hook-Installation-Target-ID": "1296269",
+        "X-GitHub-Hook-Installation-Target-Type": "repository"
+      },
+      "body": {
+        "action": "created",
+        "starred_at": "2026-12-04T10:00:00Z",
+        "repository": {
+          "id": 1296269,
+          "node_id": "MDEwOlJlcG9zaXRvcnkxMjk2MjY5",
+          "name": "example",
+          "full_name": "elastic/example",
+          "private": false,
+          "owner": {
+            "login": "elastic",
+            "id": 6764390,
+            "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+            "html_url": "https://github.com/elastic",
+            "type": "Organization",
+            "site_admin": false
+          },
+          "html_url": "https://github.com/elastic/example",
+          "description": "An example repository",
+          "fork": false,
+          "url": "https://api.github.com/repos/elastic/example",
+          "default_branch": "main",
+          "visibility": "public"
+        },
+        "organization": {
+          "login": "elastic",
+          "id": 6764390,
+          "node_id": "MDEyOk9yZ2FuaXphdGlvbjY3NjQzOTA=",
+          "url": "https://api.github.com/orgs/elastic",
+          "description": ""
+        },
+        "sender": {
+          "login": "octocat",
+          "id": 583231,
+          "node_id": "MDQ6VXNlcjU4MzIzMQ==",
+          "html_url": "https://github.com/octocat",
+          "type": "User",
+          "site_admin": false
+        }
+      }
+    }
+  }
+}
