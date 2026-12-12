@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { LatencyMap } from './src/components/latency_map';
-export type { LatencyMapProps } from './src/components/latency_map';
+export { HostLoadedLatencyMap, LatencyMap } from './src/components/latency_map';
+export type { HostLoadedLatencyMapProps, LatencyMapProps } from './src/components/latency_map';
 export { selectionToEsqlCondition } from './src/selection/to_esql';
 export {
   isFailedOnlyCondition,
@@ -26,6 +26,9 @@ export {
 export type {
   DurationStats,
   LatencyMapCell,
+  LatencyMapCellCounts,
+  LatencyMapCellsRequest,
+  LatencyMapLoader,
   LatencyMapSelection,
   LatencyMapUnit,
   RunEsql,
