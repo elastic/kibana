@@ -7,6 +7,7 @@
 
 import Boom from '@hapi/boom';
 import { isEqual, omit } from 'lodash';
+import pMap from 'p-map';
 import { withSpan } from '@kbn/apm-utils';
 import type { SavedObject } from '@kbn/core/server';
 import { parseDuration, type IntervalSchedule } from '../../../../../common';
@@ -18,6 +19,7 @@ import {
 } from '../../../../lib';
 import { validateAndAuthorizeSystemActions } from '../../../../lib/validate_authorize_system_actions';
 import { getMappedParams, API_KEY_ATTRIBUTES_TO_STRIP } from '../../../../rules_client/common';
+import { API_KEY_GENERATE_CONCURRENCY } from '../../../../rules_client/common/constants';
 import type {
   BulkOperationError,
   NormalizedAlertActionWithGeneratedValues,
@@ -77,6 +79,43 @@ export const loadRulesByIds = async (
     await finder.close();
   }
   return loaded;
+};
+
+interface GetRulesByIdsResult {
+  loaded: Array<SavedObject<RawRule>>;
+  failed: Map<string, { message: string; status?: number }>;
+}
+
+/**
+ * Loads the most up to date version of each rule, with one GET per id. It is slower than
+ * `loadRulesByIds`, which reads all the rules with one search.
+ */
+export const getRulesByIds = async (
+  context: RulesClientContext,
+  ids: string[]
+): Promise<GetRulesByIdsResult> => {
+  const loaded: Array<SavedObject<RawRule>> = [];
+  const failed: GetRulesByIdsResult['failed'] = new Map();
+
+  await pMap(
+    ids,
+    async (id) => {
+      try {
+        loaded.push(
+          await context.encryptedSavedObjectsClient.getDecryptedAsInternalUser<RawRule>(
+            RULE_SAVED_OBJECT_TYPE,
+            id,
+            { namespace: context.namespace }
+          )
+        );
+      } catch (error) {
+        failed.set(id, { message: error.message, status: error.output?.statusCode });
+      }
+    },
+    { concurrency: API_KEY_GENERATE_CONCURRENCY }
+  );
+
+  return { loaded, failed };
 };
 
 export const prepareUpdate = async <Params extends RuleParams>({
@@ -256,6 +295,38 @@ export const prepareUpdate = async <Params extends RuleParams>({
   }
 };
 
+/** Pairs each loaded rule with its update item, and reports the ids that could not be loaded. */
+const pairLoaded = <Params extends RuleParams>(
+  byId: Map<string, BulkUpdateRulesItem<Params>>,
+  ids: string[],
+  errors: BulkOperationError[],
+  { loaded, failed }: GetRulesByIdsResult
+): Array<Pending<Params>> => {
+  const loadedById = new Map(loaded.map((so) => [so.id, so]));
+  const pending: Array<Pending<Params>> = [];
+
+  for (const id of ids) {
+    const item = byId.get(id);
+    if (!item) {
+      continue;
+    }
+    const original = loadedById.get(id);
+    if (!original) {
+      const failure = failed.get(id);
+      errors.push({
+        message: failure?.message ?? `Saved object [alert/${id}] not found`,
+        status: failure ? failure.status : 404,
+        rule: { id, name: item.data.name ?? 'n/a' },
+      });
+      continue;
+    }
+    pending.push({ item, original });
+  }
+
+  return pending;
+};
+
+/** Loads the rules to update with the point-in-time search. */
 export const loadPending = async <Params extends RuleParams>(
   context: RulesClientContext,
   byId: Map<string, BulkUpdateRulesItem<Params>>,
@@ -270,27 +341,30 @@ export const loadPending = async <Params extends RuleParams>(
     },
     () => loadRulesByIds(context, ids)
   );
-  const loadedById = new Map(loaded.map((so) => [so.id, so]));
-  const pending: Array<Pending<Params>> = [];
 
-  for (const id of ids) {
-    const item = byId.get(id);
-    if (!item) {
-      continue;
-    }
-    const original = loadedById.get(id);
-    if (!original) {
-      errors.push({
-        message: `Saved object [alert/${id}] not found`,
-        status: 404,
-        rule: { id, name: item.data.name ?? 'n/a' },
-      });
-      continue;
-    }
-    pending.push({ item, original });
-  }
+  return pairLoaded(byId, ids, errors, { loaded, failed: new Map() });
+};
 
-  return pending;
+/**
+ * Loads the most up to date version of the rules to update. It is slower than `loadPending`, so use
+ * it only when the latest version is required, such as when retrying after a version conflict.
+ */
+export const reloadPending = async <Params extends RuleParams>(
+  context: RulesClientContext,
+  byId: Map<string, BulkUpdateRulesItem<Params>>,
+  ids: string[],
+  errors: BulkOperationError[]
+): Promise<Array<Pending<Params>>> => {
+  const result = await withSpan(
+    {
+      name: 'bulkUpdateRules.reloadPending.getRulesByIds',
+      type: 'rules',
+      labels: { count: String(ids.length) },
+    },
+    () => getRulesByIds(context, ids)
+  );
+
+  return pairLoaded(byId, ids, errors, result);
 };
 
 export const updateTaskSchedules = async (
