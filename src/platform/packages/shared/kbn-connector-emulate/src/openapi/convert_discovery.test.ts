@@ -214,13 +214,13 @@ describe('convertDiscovery', () => {
       Array.isArray(node)
         ? node.map(withScopes)
         : node && typeof node === 'object'
-        ? Object.fromEntries(
-            Object.entries(node).map(([key, value]) => [
-              key,
-              key === 'scopes' && Array.isArray(value) ? [SCOPE, READ_ONLY] : withScopes(value),
-            ])
-          )
-        : node;
+          ? Object.fromEntries(
+              Object.entries(node).map(([key, value]) => [
+                key,
+                key === 'scopes' && Array.isArray(value) ? [SCOPE, READ_ONLY] : withScopes(value),
+              ])
+            )
+          : node;
     const spec = convertDiscovery(withScopes(discovery) as typeof discovery);
     const { fetch } = createEmulatorFetch({ specs: [spec], checkScopes: true });
     const token = await fetch('https://oauth2.googleapis.com/token', {
@@ -243,6 +243,23 @@ describe('convertDiscovery', () => {
       { Oauth2: [READ_ONLY] },
     ]);
     expect(list.status).toBe(200);
+  });
+
+  it.each([
+    ['original', 'https://accounts.google.com/o/oauth2/auth'],
+    ['current', 'https://accounts.google.com/o/oauth2/v2/auth'],
+  ])("serves Google's %s authorization URL", async (_, authorizationUrl) => {
+    const { fetch } = createEmulatorFetch({ specs: [convertDiscovery(discovery)] });
+    const query = new URLSearchParams({
+      response_type: 'code',
+      client_id: 'id',
+      redirect_uri: 'https://kibana/cb',
+    });
+
+    const response = await fetch(`${authorizationUrl}?${query}`);
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toMatch(/^https:\/\/kibana\/cb\?code=/);
   });
 
   it('serves simple media uploads from rootUrl', () => {

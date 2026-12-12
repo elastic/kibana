@@ -53,7 +53,7 @@ describe('generateExecutorFunction', () => {
       services: {} as never,
       configurationUtilities: {} as never,
       connectorUsageCollector: {} as never,
-    } as Parameters<ReturnType<typeof generateExecutorFunction>>[0]);
+    }) as Parameters<ReturnType<typeof generateExecutorFunction>>[0];
 
   beforeEach(() => {
     jest.resetAllMocks();
@@ -163,6 +163,7 @@ describe('generateExecutorFunction', () => {
         trigger: jest.fn(),
         listBindings: jest.fn(),
         readMessages: jest.fn(),
+        readThread: jest.fn(),
       };
       const executor = generateExecutorFunction({
         actions: makeActions(),
@@ -185,6 +186,7 @@ describe('generateExecutorFunction', () => {
         trigger: jest.fn(),
         listBindings: jest.fn(),
         readMessages: jest.fn(),
+        readThread: jest.fn(),
       };
       const executor = generateExecutorFunction({
         actions: makeActions(),
@@ -1003,7 +1005,7 @@ describe('generateExecutorFunction', () => {
         ({
           ...makeExecOptions({ subAction: 'testAction', subActionParams: {} }),
           actionId: id,
-        } as Parameters<typeof executor>[0]);
+        }) as Parameters<typeof executor>[0];
 
       await executor(makeOptsFor('connector-1'));
       await executor(makeOptsFor('connector-2'));
@@ -1853,6 +1855,57 @@ describe('generateExecutorFunction', () => {
       expect(result2).toEqual({ status: 'ok', data: { from: 'action2' }, actionId: connectorId });
       expect(handler1).toHaveBeenCalledTimes(1);
       expect(handler2).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('sessionCache', () => {
+    it('exposes sessionCache when connectorTokenClient is present on shared connectors', async () => {
+      const mockTokenClient = {
+        get: jest.fn().mockResolvedValue({
+          hasErrors: false,
+          connectorToken: {
+            id: 'shared:tok-1',
+            connectorId,
+            token: 'cached-sid',
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          },
+        }),
+      };
+      const handler = jest.fn(async (ctx: ActionContext) => ({
+        sid: await ctx.sessionCache?.get(),
+      }));
+      const executor = makeExecutor(handler);
+
+      const result = await executor({
+        ...makeExecOptions({ subAction: 'testAction', subActionParams: {} }),
+        connectorTokenClient: mockTokenClient as never,
+      });
+
+      expect(result).toEqual({ status: 'ok', data: { sid: 'cached-sid' }, actionId: connectorId });
+    });
+
+    it('omits sessionCache when connectorTokenClient is absent or authMode is per-user', async () => {
+      const seenCaches: Array<ActionContext['sessionCache']> = [];
+      const handler = jest.fn(async (ctx: ActionContext) => {
+        seenCaches.push(ctx.sessionCache);
+        return {};
+      });
+      const executor = makeExecutor(handler);
+
+      await executor(makeExecOptions({ subAction: 'testAction', subActionParams: {} }));
+      await executor({
+        ...makeExecOptions({ subAction: 'testAction', subActionParams: {} }),
+        connectorTokenClient: {} as never,
+        authMode: 'per-user',
+      });
+      await executor({
+        ...makeExecOptions({ subAction: 'testAction', subActionParams: {} }),
+        connectorTokenClient: {} as never,
+        secrets: { authType: 'oauth_authorization_code' },
+        authMode: undefined,
+      });
+
+      expect(seenCaches).toEqual([undefined, undefined, undefined]);
     });
   });
 });

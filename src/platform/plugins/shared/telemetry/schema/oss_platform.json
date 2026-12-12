@@ -1967,6 +1967,137 @@
             }
           }
         },
+        "alertzero": {
+          "properties": {
+            "appId": {
+              "type": "keyword",
+              "_meta": {
+                "description": "The application being tracked"
+              }
+            },
+            "viewId": {
+              "type": "keyword",
+              "_meta": {
+                "description": "Always `main`"
+              }
+            },
+            "clicks_total": {
+              "type": "long",
+              "_meta": {
+                "description": "General number of clicks in the application since we started counting them"
+              }
+            },
+            "clicks_7_days": {
+              "type": "long",
+              "_meta": {
+                "description": "General number of clicks in the application over the last 7 days"
+              }
+            },
+            "clicks_30_days": {
+              "type": "long",
+              "_meta": {
+                "description": "General number of clicks in the application over the last 30 days"
+              }
+            },
+            "clicks_90_days": {
+              "type": "long",
+              "_meta": {
+                "description": "General number of clicks in the application over the last 90 days"
+              }
+            },
+            "minutes_on_screen_total": {
+              "type": "float",
+              "_meta": {
+                "description": "Minutes the application is active and on-screen since we started counting them."
+              }
+            },
+            "minutes_on_screen_7_days": {
+              "type": "float",
+              "_meta": {
+                "description": "Minutes the application is active and on-screen over the last 7 days"
+              }
+            },
+            "minutes_on_screen_30_days": {
+              "type": "float",
+              "_meta": {
+                "description": "Minutes the application is active and on-screen over the last 30 days"
+              }
+            },
+            "minutes_on_screen_90_days": {
+              "type": "float",
+              "_meta": {
+                "description": "Minutes the application is active and on-screen over the last 90 days"
+              }
+            },
+            "views": {
+              "type": "array",
+              "items": {
+                "properties": {
+                  "appId": {
+                    "type": "keyword",
+                    "_meta": {
+                      "description": "The application being tracked"
+                    }
+                  },
+                  "viewId": {
+                    "type": "keyword",
+                    "_meta": {
+                      "description": "The application view being tracked"
+                    }
+                  },
+                  "clicks_total": {
+                    "type": "long",
+                    "_meta": {
+                      "description": "General number of clicks in the application sub view since we started counting them"
+                    }
+                  },
+                  "clicks_7_days": {
+                    "type": "long",
+                    "_meta": {
+                      "description": "General number of clicks in the active application sub view over the last 7 days"
+                    }
+                  },
+                  "clicks_30_days": {
+                    "type": "long",
+                    "_meta": {
+                      "description": "General number of clicks in the active application sub view over the last 30 days"
+                    }
+                  },
+                  "clicks_90_days": {
+                    "type": "long",
+                    "_meta": {
+                      "description": "General number of clicks in the active application sub view over the last 90 days"
+                    }
+                  },
+                  "minutes_on_screen_total": {
+                    "type": "float",
+                    "_meta": {
+                      "description": "Minutes the application sub view is active and on-screen since we started counting them."
+                    }
+                  },
+                  "minutes_on_screen_7_days": {
+                    "type": "float",
+                    "_meta": {
+                      "description": "Minutes the application is active and on-screen active application sub view over the last 7 days"
+                    }
+                  },
+                  "minutes_on_screen_30_days": {
+                    "type": "float",
+                    "_meta": {
+                      "description": "Minutes the application is active and on-screen active application sub view over the last 30 days"
+                    }
+                  },
+                  "minutes_on_screen_90_days": {
+                    "type": "float",
+                    "_meta": {
+                      "description": "Minutes the application is active and on-screen active application sub view over the last 90 days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "apm": {
           "properties": {
             "appId": {
@@ -10153,10 +10284,41 @@
                         "description": "The referrerPolicy response header, \"NULL\" if disabled."
                       }
                     },
-                    "permissionsPolicyConfigured": {
-                      "type": "boolean",
-                      "_meta": {
-                        "description": "Indicates if the permissionsPolicy response header has been configured."
+                    "permissionsPolicy": {
+                      "properties": {
+                        "configured": {
+                          "type": "boolean",
+                          "_meta": {
+                            "description": "Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy setting is set, either to a policy string or to null. Replaces permissionsPolicyConfigured from 9.7.0, which was true on every deployment from 8.9.0 to 9.6."
+                          }
+                        },
+                        "disabled": {
+                          "type": "boolean",
+                          "_meta": {
+                            "description": "Indicates if the Permissions-Policy response header is disabled, either by setting the deprecated server.securityResponseHeaders.permissionsPolicy to null or by setting permissionsPolicy.enabled to false."
+                          }
+                        },
+                        "stricterThanBaseline": {
+                          "type": "boolean",
+                          "_meta": {
+                            "description": "Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy setting does not allow a source that Kibana's built-in policy allows, because it blocks the source or does not set the directive. The permissionsPolicy.<directive> settings that replace it cannot express this."
+                          }
+                        },
+                        "unsupportedDirectives": {
+                          "type": "array",
+                          "items": {
+                            "type": "keyword",
+                            "_meta": {
+                              "description": "A directive in the deprecated server.securityResponseHeaders.permissionsPolicy or permissionsPolicyReportOnly setting that the permissionsPolicy.<directive> settings do not support. The report-only setting is counted only when permissionsPolicy.report_to is set, because Kibana does not send that header without it. Unknown names are reported as \"other\"."
+                            }
+                          }
+                        },
+                        "multipleReportTo": {
+                          "type": "boolean",
+                          "_meta": {
+                            "description": "Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy and permissionsPolicyReportOnly settings, together, send reports to more than one endpoint. The permissionsPolicy.report_to setting that replaces them accepts one endpoint for both."
+                          }
+                        }
                       }
                     },
                     "disableEmbedding": {
@@ -11945,12 +12107,6 @@
             "description": "Non-default value of setting."
           }
         },
-        "securitySolution:enableNewFlyout": {
-          "type": "boolean",
-          "_meta": {
-            "description": "Allows users to enable/disable the new flyout system."
-          }
-        },
         "securitySolution:enableAssetCriticality": {
           "type": "boolean",
           "_meta": {
@@ -11997,6 +12153,12 @@
           "type": "boolean",
           "_meta": {
             "description": "Allows users to enable/disable Rule Changes History."
+          }
+        },
+        "securitySolution:enableAlertZero": {
+          "type": "boolean",
+          "_meta": {
+            "description": "Enables AlertZero for this space."
           }
         },
         "search:includeFrozen": {
@@ -12572,6 +12734,12 @@
             "description": "Whether the agent can browse the full Elasticsearch and Kibana API surface to discover operations."
           }
         },
+        "agentBuilder:threads": {
+          "type": "boolean",
+          "_meta": {
+            "description": "Whether Agent Builder threads are enabled."
+          }
+        },
         "agentBuilder:includeFrozenByDefault": {
           "type": "boolean",
           "_meta": {
@@ -12911,22 +13079,10 @@
             "description": "Enable Content packs in Streams"
           }
         },
-        "observability:streamsEnableQueryStreams": {
-          "type": "boolean",
-          "_meta": {
-            "description": "Enable Query streams in Streams"
-          }
-        },
         "observability:streamsEnableWiredStreamViews": {
           "type": "boolean",
           "_meta": {
             "description": "Enable ES|QL views for wired streams"
-          }
-        },
-        "observability:streamsEnableDraftStreams": {
-          "type": "boolean",
-          "_meta": {
-            "description": "Enable draft streams with read-time ES|QL views"
           }
         },
         "observability:streamsEnableCanvas": {

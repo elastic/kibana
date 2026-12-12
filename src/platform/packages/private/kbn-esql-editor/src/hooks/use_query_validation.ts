@@ -8,18 +8,18 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import useDebounce from 'react-use/lib/useDebounce';
 import type { ESQLCallbacks } from '@kbn/esql-types';
 import { clearESQLSourceInfoCache } from '@kbn/esql-utils';
 import { ESQLLang, monaco, type MonacoMessage } from '@kbn/code-editor';
-import type { MapCache } from 'lodash';
+import type { MemoizedCaches } from './use_memoized_caches';
 import {
   filterDataErrors,
   filterDuplicatedWarnings,
   filterOutWarningsOverlappingWithErrors,
   parseErrors,
   parseWarning,
-  useDebounceWithOptions,
-} from '../helpers';
+} from '../editor_messages';
 import { createTimedCallbacks } from '../telemetry/timed_callbacks';
 import { addQueriesToCache } from '../history_local_storage';
 import { reportEsqlError } from '../report_error';
@@ -30,6 +30,28 @@ interface ValidationLatencyTracking {
   trackValidationLatencyEnd: (active: boolean, callbacksDuration: number) => void;
   resetValidationTracking: () => void;
 }
+
+const useDebounceWithOptions = (
+  fn: Function,
+  { skipFirstRender }: { skipFirstRender: boolean } = { skipFirstRender: false },
+  ms?: number | undefined,
+  deps?: React.DependencyList | undefined
+) => {
+  const isFirstRender = useRef(true);
+  const newDeps = deps || [];
+
+  return useDebounce(
+    () => {
+      if (skipFirstRender && isFirstRender.current) {
+        isFirstRender.current = false;
+        return;
+      }
+      return fn();
+    },
+    ms,
+    newDeps
+  );
+};
 
 export interface UseQueryValidationParams {
   code: string;
@@ -43,8 +65,7 @@ export interface UseQueryValidationParams {
   dataErrorsControl: DataErrorsControl | undefined;
   isLoading: boolean | undefined;
   isQueryLoading: boolean;
-  dataSourcesCache: MapCache;
-  esqlFieldsCache: MapCache;
+  caches: Pick<MemoizedCaches, 'sources' | 'fields'>;
   getJoinIndicesCallback: Required<ESQLCallbacks>['getJoinIndices'];
   onQueryUpdate: (value: string) => void;
   pickerProjectRouting: string | undefined;
@@ -65,8 +86,7 @@ export const useQueryValidation = ({
   dataErrorsControl,
   isLoading,
   isQueryLoading,
-  dataSourcesCache,
-  esqlFieldsCache,
+  caches,
   getJoinIndicesCallback,
   onQueryUpdate,
   pickerProjectRouting,
@@ -80,7 +100,7 @@ export const useQueryValidation = ({
     errors: MonacoMessage[];
     warnings: MonacoMessage[];
   }>({
-    errors: serverErrors ? parseErrors(serverErrors, code) : [],
+    errors: serverErrors ? parseErrors(serverErrors) : [],
     warnings: serverWarning ? parseWarning(serverWarning) : [],
   });
 
@@ -135,8 +155,8 @@ export const useQueryValidation = ({
           const clientParserStatus = errors?.length
             ? 'error'
             : warnings.length
-            ? 'warning'
-            : 'success';
+              ? 'warning'
+              : 'success';
 
           addQueriesToCache({
             queryString: code,
@@ -195,7 +215,7 @@ export const useQueryValidation = ({
 
       // Only merge external messages if the flag is enabled
       if (mergeExternalMessages) {
-        const externalErrorsParsedErrors = serverErrors ? parseErrors(serverErrors, code) : [];
+        const externalErrorsParsedErrors = serverErrors ? parseErrors(serverErrors) : [];
         const externalErrorsParsedWarnings = serverWarning ? parseWarning(serverWarning) : [];
 
         allErrors = [...parserErrors, ...externalErrorsParsedErrors];
@@ -238,7 +258,6 @@ export const useQueryValidation = ({
     [
       parseMessages,
       serverErrors,
-      code,
       serverWarning,
       dataErrorsControl?.enabled,
       mergeExternalMessages,
@@ -250,7 +269,7 @@ export const useQueryValidation = ({
   const onLookupIndexCreate = useCallback(
     async (resultQuery: string) => {
       // forces refresh
-      dataSourcesCache?.clear?.();
+      caches.sources.cache.clear?.();
       if (getJoinIndicesCallback) {
         await getJoinIndicesCallback({ forceRefresh: true });
       }
@@ -259,7 +278,7 @@ export const useQueryValidation = ({
       // but the lookup index was created
       await queryValidation();
     },
-    [dataSourcesCache, getJoinIndicesCallback, onQueryUpdate, queryValidation]
+    [caches.sources, getJoinIndicesCallback, onQueryUpdate, queryValidation]
   );
 
   // Re-validate when the project picker selection changes. useObservable causes a re-render
@@ -287,11 +306,11 @@ export const useQueryValidation = ({
   // Refresh the fields caches when a new field has been added to the lookup index; the
   // editor's fields cache sits on top of the shared source info cache, so clear both.
   const onNewFieldsAddedToLookupIndex = useCallback(async () => {
-    esqlFieldsCache.clear?.();
+    caches.fields.cache.clear?.();
     clearESQLSourceInfoCache();
 
     await queryValidation({ invalidateColumnsCache: true });
-  }, [esqlFieldsCache, queryValidation]);
+  }, [caches.fields, queryValidation]);
 
   // Debounced validation (256ms). Only runs when `code` changes. Two paths:
   // 1. If the code hasn't changed since submission and there are server errors/warnings,
@@ -312,7 +331,7 @@ export const useQueryValidation = ({
         if (code === lastErroredCode && (serverErrors || serverWarning)) {
           resetValidationTracking();
 
-          const parsedErrors = parseErrors(serverErrors || [], code);
+          const parsedErrors = parseErrors(serverErrors || []);
           const parsedWarning = serverWarning ? parseWarning(serverWarning) : [];
           setEditorMessages({
             errors: parsedErrors,

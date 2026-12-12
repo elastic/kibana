@@ -1,0 +1,3119 @@
+{
+  "components": {
+    "schemas": {
+      "AutoText": {
+        "properties": {
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedTextStyleChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedTextStyle"
+            },
+            "type": "object"
+          },
+          "textStyle": {
+            "$ref": "#/components/schemas/TextStyle"
+          },
+          "type": {
+            "enum": [
+              "TYPE_UNSPECIFIED",
+              "PAGE_NUMBER",
+              "PAGE_COUNT"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Background": {
+        "properties": {
+          "color": {
+            "$ref": "#/components/schemas/OptionalColor"
+          }
+        },
+        "type": "object"
+      },
+      "BackgroundSuggestionState": {
+        "properties": {
+          "backgroundColorSuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Body": {
+        "properties": {
+          "content": {
+            "items": {
+              "$ref": "#/components/schemas/StructuralElement"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "BookmarkLink": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Bullet": {
+        "properties": {
+          "listId": {
+            "type": "string"
+          },
+          "nestingLevel": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "textStyle": {
+            "$ref": "#/components/schemas/TextStyle"
+          }
+        },
+        "type": "object"
+      },
+      "BulletSuggestionState": {
+        "properties": {
+          "listIdSuggested": {
+            "type": "boolean"
+          },
+          "nestingLevelSuggested": {
+            "type": "boolean"
+          },
+          "textStyleSuggestionState": {
+            "$ref": "#/components/schemas/TextStyleSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "Color": {
+        "properties": {
+          "rgbColor": {
+            "$ref": "#/components/schemas/RgbColor"
+          }
+        },
+        "type": "object"
+      },
+      "ColumnBreak": {
+        "properties": {
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedTextStyleChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedTextStyle"
+            },
+            "type": "object"
+          },
+          "textStyle": {
+            "$ref": "#/components/schemas/TextStyle"
+          }
+        },
+        "type": "object"
+      },
+      "CommentAnchor": {
+        "properties": {
+          "anchorId": {
+            "type": "string"
+          },
+          "ranges": {
+            "items": {
+              "$ref": "#/components/schemas/Range"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "CommentThread": {
+        "properties": {
+          "anchorId": {
+            "type": "string"
+          },
+          "commentId": {
+            "type": "string"
+          },
+          "headPost": {
+            "$ref": "#/components/schemas/Post"
+          },
+          "plainTextQuote": {
+            "type": "string"
+          },
+          "replies": {
+            "items": {
+              "$ref": "#/components/schemas/Post"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "STATUS_UNSPECIFIED",
+              "OPEN",
+              "RESOLVED"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CropProperties": {
+        "properties": {
+          "angle": {
+            "format": "float",
+            "type": "number"
+          },
+          "offsetBottom": {
+            "format": "float",
+            "type": "number"
+          },
+          "offsetLeft": {
+            "format": "float",
+            "type": "number"
+          },
+          "offsetRight": {
+            "format": "float",
+            "type": "number"
+          },
+          "offsetTop": {
+            "format": "float",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "CropPropertiesSuggestionState": {
+        "properties": {
+          "angleSuggested": {
+            "type": "boolean"
+          },
+          "offsetBottomSuggested": {
+            "type": "boolean"
+          },
+          "offsetLeftSuggested": {
+            "type": "boolean"
+          },
+          "offsetRightSuggested": {
+            "type": "boolean"
+          },
+          "offsetTopSuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "DateElement": {
+        "properties": {
+          "dateElementProperties": {
+            "$ref": "#/components/schemas/DateElementProperties"
+          },
+          "dateId": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "suggestedDateElementPropertiesChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedDateElementProperties"
+            },
+            "type": "object"
+          },
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedTextStyleChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedTextStyle"
+            },
+            "type": "object"
+          },
+          "textStyle": {
+            "$ref": "#/components/schemas/TextStyle"
+          }
+        },
+        "type": "object"
+      },
+      "DateElementProperties": {
+        "properties": {
+          "dateFormat": {
+            "enum": [
+              "DATE_FORMAT_UNSPECIFIED",
+              "DATE_FORMAT_CUSTOM",
+              "DATE_FORMAT_MONTH_DAY_ABBREVIATED",
+              "DATE_FORMAT_MONTH_DAY_FULL",
+              "DATE_FORMAT_MONTH_DAY_YEAR_ABBREVIATED",
+              "DATE_FORMAT_ISO8601"
+            ],
+            "type": "string"
+          },
+          "displayText": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "timeFormat": {
+            "enum": [
+              "TIME_FORMAT_UNSPECIFIED",
+              "TIME_FORMAT_DISABLED",
+              "TIME_FORMAT_HOUR_MINUTE",
+              "TIME_FORMAT_HOUR_MINUTE_TIMEZONE"
+            ],
+            "type": "string"
+          },
+          "timeZoneId": {
+            "type": "string"
+          },
+          "timestamp": {
+            "format": "google-datetime",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DateElementPropertiesSuggestionState": {
+        "properties": {
+          "dateFormatSuggested": {
+            "type": "boolean"
+          },
+          "localeSuggested": {
+            "type": "boolean"
+          },
+          "timeFormatSuggested": {
+            "type": "boolean"
+          },
+          "timeZoneIdSuggested": {
+            "type": "boolean"
+          },
+          "timestampSuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Dimension": {
+        "properties": {
+          "magnitude": {
+            "format": "double",
+            "type": "number"
+          },
+          "unit": {
+            "enum": [
+              "UNIT_UNSPECIFIED",
+              "PT"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Document": {
+        "properties": {
+          "body": {
+            "$ref": "#/components/schemas/Body"
+          },
+          "comments": {
+            "items": {
+              "$ref": "#/components/schemas/CommentThread"
+            },
+            "type": "array"
+          },
+          "commentsViewMode": {
+            "enum": [
+              "COMMENTS_VIEW_MODE_UNSPECIFIED",
+              "COMMENTS_VIEW_MODE_DEFAULT_FOR_CURRENT_ACCESS",
+              "COMMENTS_VIEW_MODE_OMITTED",
+              "COMMENTS_VIEW_MODE_INCLUDED"
+            ],
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "documentStyle": {
+            "$ref": "#/components/schemas/DocumentStyle"
+          },
+          "footers": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Footer"
+            },
+            "type": "object"
+          },
+          "footnotes": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Footnote"
+            },
+            "type": "object"
+          },
+          "headers": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Header"
+            },
+            "type": "object"
+          },
+          "inlineObjects": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/InlineObject"
+            },
+            "type": "object"
+          },
+          "lists": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/List"
+            },
+            "type": "object"
+          },
+          "namedRanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NamedRanges"
+            },
+            "type": "object"
+          },
+          "namedStyles": {
+            "$ref": "#/components/schemas/NamedStyles"
+          },
+          "positionedObjects": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PositionedObject"
+            },
+            "type": "object"
+          },
+          "revisionId": {
+            "type": "string"
+          },
+          "suggestedDocumentStyleChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedDocumentStyle"
+            },
+            "type": "object"
+          },
+          "suggestedNamedStylesChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedNamedStyles"
+            },
+            "type": "object"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestionThread"
+            },
+            "type": "array"
+          },
+          "suggestionsViewMode": {
+            "enum": [
+              "DEFAULT_FOR_CURRENT_ACCESS",
+              "SUGGESTIONS_INLINE",
+              "PREVIEW_SUGGESTIONS_ACCEPTED",
+              "PREVIEW_WITHOUT_SUGGESTIONS"
+            ],
+            "type": "string"
+          },
+          "tabs": {
+            "items": {
+              "$ref": "#/components/schemas/Tab"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DocumentFormat": {
+        "properties": {
+          "documentMode": {
+            "enum": [
+              "DOCUMENT_MODE_UNSPECIFIED",
+              "PAGES",
+              "PAGELESS"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DocumentStyle": {
+        "properties": {
+          "background": {
+            "$ref": "#/components/schemas/Background"
+          },
+          "defaultFooterId": {
+            "type": "string"
+          },
+          "defaultHeaderId": {
+            "type": "string"
+          },
+          "documentFormat": {
+            "$ref": "#/components/schemas/DocumentFormat"
+          },
+          "evenPageFooterId": {
+            "type": "string"
+          },
+          "evenPageHeaderId": {
+            "type": "string"
+          },
+          "firstPageFooterId": {
+            "type": "string"
+          },
+          "firstPageHeaderId": {
+            "type": "string"
+          },
+          "flipPageOrientation": {
+            "type": "boolean"
+          },
+          "marginBottom": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "marginFooter": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "marginHeader": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "marginLeft": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "marginRight": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "marginTop": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "pageNumberStart": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pageSize": {
+            "$ref": "#/components/schemas/Size"
+          },
+          "useCustomHeaderFooterMargins": {
+            "type": "boolean"
+          },
+          "useEvenPageHeaderFooter": {
+            "type": "boolean"
+          },
+          "useFirstPageHeaderFooter": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "DocumentStyleSuggestionState": {
+        "properties": {
+          "backgroundSuggestionState": {
+            "$ref": "#/components/schemas/BackgroundSuggestionState"
+          },
+          "defaultFooterIdSuggested": {
+            "type": "boolean"
+          },
+          "defaultHeaderIdSuggested": {
+            "type": "boolean"
+          },
+          "evenPageFooterIdSuggested": {
+            "type": "boolean"
+          },
+          "evenPageHeaderIdSuggested": {
+            "type": "boolean"
+          },
+          "firstPageFooterIdSuggested": {
+            "type": "boolean"
+          },
+          "firstPageHeaderIdSuggested": {
+            "type": "boolean"
+          },
+          "flipPageOrientationSuggested": {
+            "type": "boolean"
+          },
+          "marginBottomSuggested": {
+            "type": "boolean"
+          },
+          "marginFooterSuggested": {
+            "type": "boolean"
+          },
+          "marginHeaderSuggested": {
+            "type": "boolean"
+          },
+          "marginLeftSuggested": {
+            "type": "boolean"
+          },
+          "marginRightSuggested": {
+            "type": "boolean"
+          },
+          "marginTopSuggested": {
+            "type": "boolean"
+          },
+          "pageNumberStartSuggested": {
+            "type": "boolean"
+          },
+          "pageSizeSuggestionState": {
+            "$ref": "#/components/schemas/SizeSuggestionState"
+          },
+          "useCustomHeaderFooterMarginsSuggested": {
+            "type": "boolean"
+          },
+          "useEvenPageHeaderFooterSuggested": {
+            "type": "boolean"
+          },
+          "useFirstPageHeaderFooterSuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "DocumentTab": {
+        "properties": {
+          "body": {
+            "$ref": "#/components/schemas/Body"
+          },
+          "commentAnchors": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CommentAnchor"
+            },
+            "type": "object"
+          },
+          "documentStyle": {
+            "$ref": "#/components/schemas/DocumentStyle"
+          },
+          "dropdownDefinitions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DropdownDefinition"
+            },
+            "type": "object"
+          },
+          "footers": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Footer"
+            },
+            "type": "object"
+          },
+          "footnotes": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Footnote"
+            },
+            "type": "object"
+          },
+          "headers": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Header"
+            },
+            "type": "object"
+          },
+          "inlineObjects": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/InlineObject"
+            },
+            "type": "object"
+          },
+          "lists": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/List"
+            },
+            "type": "object"
+          },
+          "namedRanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NamedRanges"
+            },
+            "type": "object"
+          },
+          "namedStyles": {
+            "$ref": "#/components/schemas/NamedStyles"
+          },
+          "positionedObjects": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PositionedObject"
+            },
+            "type": "object"
+          },
+          "suggestedDocumentStyleChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedDocumentStyle"
+            },
+            "type": "object"
+          },
+          "suggestedNamedStylesChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedNamedStyles"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "Dropdown": {
+        "properties": {
+          "dropdownId": {
+            "type": "string"
+          },
+          "dropdownProperties": {
+            "$ref": "#/components/schemas/DropdownProperties"
+          },
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedDropdownPropertiesChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedDropdownProperties"
+            },
+            "type": "object"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedTextStyleChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedTextStyle"
+            },
+            "type": "object"
+          },
+          "textStyle": {
+            "$ref": "#/components/schemas/TextStyle"
+          }
+        },
+        "type": "object"
+      },
+      "DropdownDefinition": {
+        "properties": {
+          "dropdownDefinitionId": {
+            "type": "string"
+          },
+          "dropdownDefinitionProperties": {
+            "$ref": "#/components/schemas/DropdownDefinitionProperties"
+          },
+          "suggestedDeletionId": {
+            "type": "string"
+          },
+          "suggestedDropdownDefinitionPropertiesChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedDropdownDefinitionProperties"
+            },
+            "type": "object"
+          },
+          "suggestedInsertionId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DropdownDefinitionProperties": {
+        "properties": {
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/DropdownOption"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DropdownDefinitionPropertiesSuggestionState": {
+        "properties": {
+          "optionsSuggested": {
+            "type": "boolean"
+          },
+          "titleSuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "DropdownOption": {
+        "properties": {
+          "displayValue": {
+            "type": "string"
+          },
+          "optionId": {
+            "type": "string"
+          },
+          "textStyle": {
+            "$ref": "#/components/schemas/TextStyle"
+          }
+        },
+        "type": "object"
+      },
+      "DropdownProperties": {
+        "properties": {
+          "displayValue": {
+            "type": "string"
+          },
+          "dropdownDefinitionId": {
+            "type": "string"
+          },
+          "selectedOptionId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DropdownPropertiesSuggestionState": {
+        "properties": {
+          "selectedOptionIdSuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "EmbeddedDrawingProperties": {
+        "properties": {},
+        "type": "object"
+      },
+      "EmbeddedDrawingPropertiesSuggestionState": {
+        "properties": {},
+        "type": "object"
+      },
+      "EmbeddedObject": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "embeddedDrawingProperties": {
+            "$ref": "#/components/schemas/EmbeddedDrawingProperties"
+          },
+          "embeddedObjectBorder": {
+            "$ref": "#/components/schemas/EmbeddedObjectBorder"
+          },
+          "imageProperties": {
+            "$ref": "#/components/schemas/ImageProperties"
+          },
+          "linkedContentReference": {
+            "$ref": "#/components/schemas/LinkedContentReference"
+          },
+          "marginBottom": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "marginLeft": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "marginRight": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "marginTop": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "size": {
+            "$ref": "#/components/schemas/Size"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EmbeddedObjectBorder": {
+        "properties": {
+          "color": {
+            "$ref": "#/components/schemas/OptionalColor"
+          },
+          "dashStyle": {
+            "enum": [
+              "DASH_STYLE_UNSPECIFIED",
+              "SOLID",
+              "DOT",
+              "DASH"
+            ],
+            "type": "string"
+          },
+          "propertyState": {
+            "enum": [
+              "RENDERED",
+              "NOT_RENDERED"
+            ],
+            "type": "string"
+          },
+          "width": {
+            "$ref": "#/components/schemas/Dimension"
+          }
+        },
+        "type": "object"
+      },
+      "EmbeddedObjectBorderSuggestionState": {
+        "properties": {
+          "colorSuggested": {
+            "type": "boolean"
+          },
+          "dashStyleSuggested": {
+            "type": "boolean"
+          },
+          "propertyStateSuggested": {
+            "type": "boolean"
+          },
+          "widthSuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "EmbeddedObjectSuggestionState": {
+        "properties": {
+          "descriptionSuggested": {
+            "type": "boolean"
+          },
+          "embeddedDrawingPropertiesSuggestionState": {
+            "$ref": "#/components/schemas/EmbeddedDrawingPropertiesSuggestionState"
+          },
+          "embeddedObjectBorderSuggestionState": {
+            "$ref": "#/components/schemas/EmbeddedObjectBorderSuggestionState"
+          },
+          "imagePropertiesSuggestionState": {
+            "$ref": "#/components/schemas/ImagePropertiesSuggestionState"
+          },
+          "linkedContentReferenceSuggestionState": {
+            "$ref": "#/components/schemas/LinkedContentReferenceSuggestionState"
+          },
+          "marginBottomSuggested": {
+            "type": "boolean"
+          },
+          "marginLeftSuggested": {
+            "type": "boolean"
+          },
+          "marginRightSuggested": {
+            "type": "boolean"
+          },
+          "marginTopSuggested": {
+            "type": "boolean"
+          },
+          "sizeSuggestionState": {
+            "$ref": "#/components/schemas/SizeSuggestionState"
+          },
+          "titleSuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Equation": {
+        "properties": {
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Footer": {
+        "properties": {
+          "content": {
+            "items": {
+              "$ref": "#/components/schemas/StructuralElement"
+            },
+            "type": "array"
+          },
+          "footerId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Footnote": {
+        "properties": {
+          "content": {
+            "items": {
+              "$ref": "#/components/schemas/StructuralElement"
+            },
+            "type": "array"
+          },
+          "footnoteId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FootnoteReference": {
+        "properties": {
+          "footnoteId": {
+            "type": "string"
+          },
+          "footnoteNumber": {
+            "type": "string"
+          },
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedTextStyleChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedTextStyle"
+            },
+            "type": "object"
+          },
+          "textStyle": {
+            "$ref": "#/components/schemas/TextStyle"
+          }
+        },
+        "type": "object"
+      },
+      "Header": {
+        "properties": {
+          "content": {
+            "items": {
+              "$ref": "#/components/schemas/StructuralElement"
+            },
+            "type": "array"
+          },
+          "headerId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "HeadingLink": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "HorizontalRule": {
+        "properties": {
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedTextStyleChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedTextStyle"
+            },
+            "type": "object"
+          },
+          "textStyle": {
+            "$ref": "#/components/schemas/TextStyle"
+          }
+        },
+        "type": "object"
+      },
+      "ImageProperties": {
+        "properties": {
+          "angle": {
+            "format": "float",
+            "type": "number"
+          },
+          "brightness": {
+            "format": "float",
+            "type": "number"
+          },
+          "contentUri": {
+            "type": "string"
+          },
+          "contrast": {
+            "format": "float",
+            "type": "number"
+          },
+          "cropProperties": {
+            "$ref": "#/components/schemas/CropProperties"
+          },
+          "sourceUri": {
+            "type": "string"
+          },
+          "transparency": {
+            "format": "float",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "ImagePropertiesSuggestionState": {
+        "properties": {
+          "angleSuggested": {
+            "type": "boolean"
+          },
+          "brightnessSuggested": {
+            "type": "boolean"
+          },
+          "contentUriSuggested": {
+            "type": "boolean"
+          },
+          "contrastSuggested": {
+            "type": "boolean"
+          },
+          "cropPropertiesSuggestionState": {
+            "$ref": "#/components/schemas/CropPropertiesSuggestionState"
+          },
+          "sourceUriSuggested": {
+            "type": "boolean"
+          },
+          "transparencySuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "InlineObject": {
+        "properties": {
+          "inlineObjectProperties": {
+            "$ref": "#/components/schemas/InlineObjectProperties"
+          },
+          "objectId": {
+            "type": "string"
+          },
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInlineObjectPropertiesChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedInlineObjectProperties"
+            },
+            "type": "object"
+          },
+          "suggestedInsertionId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "InlineObjectElement": {
+        "properties": {
+          "inlineObjectId": {
+            "type": "string"
+          },
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedTextStyleChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedTextStyle"
+            },
+            "type": "object"
+          },
+          "textStyle": {
+            "$ref": "#/components/schemas/TextStyle"
+          }
+        },
+        "type": "object"
+      },
+      "InlineObjectProperties": {
+        "properties": {
+          "embeddedObject": {
+            "$ref": "#/components/schemas/EmbeddedObject"
+          }
+        },
+        "type": "object"
+      },
+      "InlineObjectPropertiesSuggestionState": {
+        "properties": {
+          "embeddedObjectSuggestionState": {
+            "$ref": "#/components/schemas/EmbeddedObjectSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "Link": {
+        "properties": {
+          "bookmark": {
+            "$ref": "#/components/schemas/BookmarkLink"
+          },
+          "bookmarkId": {
+            "type": "string"
+          },
+          "heading": {
+            "$ref": "#/components/schemas/HeadingLink"
+          },
+          "headingId": {
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LinkedContentReference": {
+        "properties": {
+          "sheetsChartReference": {
+            "$ref": "#/components/schemas/SheetsChartReference"
+          }
+        },
+        "type": "object"
+      },
+      "LinkedContentReferenceSuggestionState": {
+        "properties": {
+          "sheetsChartReferenceSuggestionState": {
+            "$ref": "#/components/schemas/SheetsChartReferenceSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "List": {
+        "properties": {
+          "listProperties": {
+            "$ref": "#/components/schemas/ListProperties"
+          },
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionId": {
+            "type": "string"
+          },
+          "suggestedListPropertiesChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedListProperties"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ListProperties": {
+        "properties": {
+          "nestingLevels": {
+            "items": {
+              "$ref": "#/components/schemas/NestingLevel"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ListPropertiesSuggestionState": {
+        "properties": {
+          "nestingLevelsSuggestionStates": {
+            "items": {
+              "$ref": "#/components/schemas/NestingLevelSuggestionState"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "NamedRange": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namedRangeId": {
+            "type": "string"
+          },
+          "ranges": {
+            "items": {
+              "$ref": "#/components/schemas/Range"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "NamedRanges": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namedRanges": {
+            "items": {
+              "$ref": "#/components/schemas/NamedRange"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "NamedStyle": {
+        "properties": {
+          "namedStyleType": {
+            "enum": [
+              "NAMED_STYLE_TYPE_UNSPECIFIED",
+              "NORMAL_TEXT",
+              "TITLE",
+              "SUBTITLE",
+              "HEADING_1",
+              "HEADING_2",
+              "HEADING_3",
+              "HEADING_4",
+              "HEADING_5",
+              "HEADING_6"
+            ],
+            "type": "string"
+          },
+          "paragraphStyle": {
+            "$ref": "#/components/schemas/ParagraphStyle"
+          },
+          "textStyle": {
+            "$ref": "#/components/schemas/TextStyle"
+          }
+        },
+        "type": "object"
+      },
+      "NamedStyleSuggestionState": {
+        "properties": {
+          "namedStyleType": {
+            "enum": [
+              "NAMED_STYLE_TYPE_UNSPECIFIED",
+              "NORMAL_TEXT",
+              "TITLE",
+              "SUBTITLE",
+              "HEADING_1",
+              "HEADING_2",
+              "HEADING_3",
+              "HEADING_4",
+              "HEADING_5",
+              "HEADING_6"
+            ],
+            "type": "string"
+          },
+          "paragraphStyleSuggestionState": {
+            "$ref": "#/components/schemas/ParagraphStyleSuggestionState"
+          },
+          "textStyleSuggestionState": {
+            "$ref": "#/components/schemas/TextStyleSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "NamedStyles": {
+        "properties": {
+          "styles": {
+            "items": {
+              "$ref": "#/components/schemas/NamedStyle"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "NamedStylesSuggestionState": {
+        "properties": {
+          "stylesSuggestionStates": {
+            "items": {
+              "$ref": "#/components/schemas/NamedStyleSuggestionState"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "NestingLevel": {
+        "properties": {
+          "bulletAlignment": {
+            "enum": [
+              "BULLET_ALIGNMENT_UNSPECIFIED",
+              "START",
+              "CENTER",
+              "END"
+            ],
+            "type": "string"
+          },
+          "glyphFormat": {
+            "type": "string"
+          },
+          "glyphSymbol": {
+            "type": "string"
+          },
+          "glyphType": {
+            "enum": [
+              "GLYPH_TYPE_UNSPECIFIED",
+              "NONE",
+              "DECIMAL",
+              "ZERO_DECIMAL",
+              "UPPER_ALPHA",
+              "ALPHA",
+              "UPPER_ROMAN",
+              "ROMAN"
+            ],
+            "type": "string"
+          },
+          "indentFirstLine": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "indentStart": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "startNumber": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "textStyle": {
+            "$ref": "#/components/schemas/TextStyle"
+          }
+        },
+        "type": "object"
+      },
+      "NestingLevelSuggestionState": {
+        "properties": {
+          "bulletAlignmentSuggested": {
+            "type": "boolean"
+          },
+          "glyphFormatSuggested": {
+            "type": "boolean"
+          },
+          "glyphSymbolSuggested": {
+            "type": "boolean"
+          },
+          "glyphTypeSuggested": {
+            "type": "boolean"
+          },
+          "indentFirstLineSuggested": {
+            "type": "boolean"
+          },
+          "indentStartSuggested": {
+            "type": "boolean"
+          },
+          "startNumberSuggested": {
+            "type": "boolean"
+          },
+          "textStyleSuggestionState": {
+            "$ref": "#/components/schemas/TextStyleSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "ObjectReferences": {
+        "properties": {
+          "objectIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "OptionalColor": {
+        "properties": {
+          "color": {
+            "$ref": "#/components/schemas/Color"
+          }
+        },
+        "type": "object"
+      },
+      "PageBreak": {
+        "properties": {
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedTextStyleChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedTextStyle"
+            },
+            "type": "object"
+          },
+          "textStyle": {
+            "$ref": "#/components/schemas/TextStyle"
+          }
+        },
+        "type": "object"
+      },
+      "Paragraph": {
+        "properties": {
+          "bullet": {
+            "$ref": "#/components/schemas/Bullet"
+          },
+          "elements": {
+            "items": {
+              "$ref": "#/components/schemas/ParagraphElement"
+            },
+            "type": "array"
+          },
+          "paragraphStyle": {
+            "$ref": "#/components/schemas/ParagraphStyle"
+          },
+          "positionedObjectIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedBulletChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedBullet"
+            },
+            "type": "object"
+          },
+          "suggestedParagraphStyleChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedParagraphStyle"
+            },
+            "type": "object"
+          },
+          "suggestedPositionedObjectIds": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ObjectReferences"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ParagraphBorder": {
+        "properties": {
+          "color": {
+            "$ref": "#/components/schemas/OptionalColor"
+          },
+          "dashStyle": {
+            "enum": [
+              "DASH_STYLE_UNSPECIFIED",
+              "SOLID",
+              "DOT",
+              "DASH"
+            ],
+            "type": "string"
+          },
+          "padding": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "width": {
+            "$ref": "#/components/schemas/Dimension"
+          }
+        },
+        "type": "object"
+      },
+      "ParagraphElement": {
+        "properties": {
+          "autoText": {
+            "$ref": "#/components/schemas/AutoText"
+          },
+          "columnBreak": {
+            "$ref": "#/components/schemas/ColumnBreak"
+          },
+          "dateElement": {
+            "$ref": "#/components/schemas/DateElement"
+          },
+          "dropdown": {
+            "$ref": "#/components/schemas/Dropdown"
+          },
+          "endIndex": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "equation": {
+            "$ref": "#/components/schemas/Equation"
+          },
+          "footnoteReference": {
+            "$ref": "#/components/schemas/FootnoteReference"
+          },
+          "horizontalRule": {
+            "$ref": "#/components/schemas/HorizontalRule"
+          },
+          "inlineObjectElement": {
+            "$ref": "#/components/schemas/InlineObjectElement"
+          },
+          "pageBreak": {
+            "$ref": "#/components/schemas/PageBreak"
+          },
+          "person": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "richLink": {
+            "$ref": "#/components/schemas/RichLink"
+          },
+          "startIndex": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "textRun": {
+            "$ref": "#/components/schemas/TextRun"
+          }
+        },
+        "type": "object"
+      },
+      "ParagraphStyle": {
+        "properties": {
+          "alignment": {
+            "enum": [
+              "ALIGNMENT_UNSPECIFIED",
+              "START",
+              "CENTER",
+              "END",
+              "JUSTIFIED"
+            ],
+            "type": "string"
+          },
+          "avoidWidowAndOrphan": {
+            "type": "boolean"
+          },
+          "borderBetween": {
+            "$ref": "#/components/schemas/ParagraphBorder"
+          },
+          "borderBottom": {
+            "$ref": "#/components/schemas/ParagraphBorder"
+          },
+          "borderLeft": {
+            "$ref": "#/components/schemas/ParagraphBorder"
+          },
+          "borderRight": {
+            "$ref": "#/components/schemas/ParagraphBorder"
+          },
+          "borderTop": {
+            "$ref": "#/components/schemas/ParagraphBorder"
+          },
+          "direction": {
+            "enum": [
+              "CONTENT_DIRECTION_UNSPECIFIED",
+              "LEFT_TO_RIGHT",
+              "RIGHT_TO_LEFT"
+            ],
+            "type": "string"
+          },
+          "headingId": {
+            "type": "string"
+          },
+          "indentEnd": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "indentFirstLine": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "indentStart": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "keepLinesTogether": {
+            "type": "boolean"
+          },
+          "keepWithNext": {
+            "type": "boolean"
+          },
+          "lineSpacing": {
+            "format": "float",
+            "type": "number"
+          },
+          "namedStyleType": {
+            "enum": [
+              "NAMED_STYLE_TYPE_UNSPECIFIED",
+              "NORMAL_TEXT",
+              "TITLE",
+              "SUBTITLE",
+              "HEADING_1",
+              "HEADING_2",
+              "HEADING_3",
+              "HEADING_4",
+              "HEADING_5",
+              "HEADING_6"
+            ],
+            "type": "string"
+          },
+          "pageBreakBefore": {
+            "type": "boolean"
+          },
+          "shading": {
+            "$ref": "#/components/schemas/Shading"
+          },
+          "spaceAbove": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "spaceBelow": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "spacingMode": {
+            "enum": [
+              "SPACING_MODE_UNSPECIFIED",
+              "NEVER_COLLAPSE",
+              "COLLAPSE_LISTS"
+            ],
+            "type": "string"
+          },
+          "tabStops": {
+            "items": {
+              "$ref": "#/components/schemas/TabStop"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ParagraphStyleSuggestionState": {
+        "properties": {
+          "alignmentSuggested": {
+            "type": "boolean"
+          },
+          "avoidWidowAndOrphanSuggested": {
+            "type": "boolean"
+          },
+          "borderBetweenSuggested": {
+            "type": "boolean"
+          },
+          "borderBottomSuggested": {
+            "type": "boolean"
+          },
+          "borderLeftSuggested": {
+            "type": "boolean"
+          },
+          "borderRightSuggested": {
+            "type": "boolean"
+          },
+          "borderTopSuggested": {
+            "type": "boolean"
+          },
+          "directionSuggested": {
+            "type": "boolean"
+          },
+          "headingIdSuggested": {
+            "type": "boolean"
+          },
+          "indentEndSuggested": {
+            "type": "boolean"
+          },
+          "indentFirstLineSuggested": {
+            "type": "boolean"
+          },
+          "indentStartSuggested": {
+            "type": "boolean"
+          },
+          "keepLinesTogetherSuggested": {
+            "type": "boolean"
+          },
+          "keepWithNextSuggested": {
+            "type": "boolean"
+          },
+          "lineSpacingSuggested": {
+            "type": "boolean"
+          },
+          "namedStyleTypeSuggested": {
+            "type": "boolean"
+          },
+          "pageBreakBeforeSuggested": {
+            "type": "boolean"
+          },
+          "shadingSuggestionState": {
+            "$ref": "#/components/schemas/ShadingSuggestionState"
+          },
+          "spaceAboveSuggested": {
+            "type": "boolean"
+          },
+          "spaceBelowSuggested": {
+            "type": "boolean"
+          },
+          "spacingModeSuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Person": {
+        "properties": {
+          "personId": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "personProperties": {
+            "$ref": "#/components/schemas/PersonProperties"
+          },
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedTextStyleChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedTextStyle"
+            },
+            "type": "object"
+          },
+          "textStyle": {
+            "$ref": "#/components/schemas/TextStyle"
+          }
+        },
+        "type": "object"
+      },
+      "PersonProperties": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PositionedObject": {
+        "properties": {
+          "objectId": {
+            "type": "string"
+          },
+          "positionedObjectProperties": {
+            "$ref": "#/components/schemas/PositionedObjectProperties"
+          },
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionId": {
+            "type": "string"
+          },
+          "suggestedPositionedObjectPropertiesChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedPositionedObjectProperties"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "PositionedObjectPositioning": {
+        "properties": {
+          "layout": {
+            "enum": [
+              "POSITIONED_OBJECT_LAYOUT_UNSPECIFIED",
+              "WRAP_TEXT",
+              "BREAK_LEFT",
+              "BREAK_RIGHT",
+              "BREAK_LEFT_RIGHT",
+              "IN_FRONT_OF_TEXT",
+              "BEHIND_TEXT"
+            ],
+            "type": "string"
+          },
+          "leftOffset": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "topOffset": {
+            "$ref": "#/components/schemas/Dimension"
+          }
+        },
+        "type": "object"
+      },
+      "PositionedObjectPositioningSuggestionState": {
+        "properties": {
+          "layoutSuggested": {
+            "type": "boolean"
+          },
+          "leftOffsetSuggested": {
+            "type": "boolean"
+          },
+          "topOffsetSuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "PositionedObjectProperties": {
+        "properties": {
+          "embeddedObject": {
+            "$ref": "#/components/schemas/EmbeddedObject"
+          },
+          "positioning": {
+            "$ref": "#/components/schemas/PositionedObjectPositioning"
+          }
+        },
+        "type": "object"
+      },
+      "PositionedObjectPropertiesSuggestionState": {
+        "properties": {
+          "embeddedObjectSuggestionState": {
+            "$ref": "#/components/schemas/EmbeddedObjectSuggestionState"
+          },
+          "positioningSuggestionState": {
+            "$ref": "#/components/schemas/PositionedObjectPositioningSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "Post": {
+        "properties": {
+          "assigneeEmail": {
+            "type": "string"
+          },
+          "author": {
+            "$ref": "#/components/schemas/PostAuthor"
+          },
+          "commentAction": {
+            "enum": [
+              "COMMENT_ACTION_TYPE_UNSPECIFIED",
+              "NO_COMMENT_ACTION_CHANGE",
+              "RESOLVE",
+              "REOPEN"
+            ],
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "contentHtml": {
+            "type": "string"
+          },
+          "createTime": {
+            "format": "google-datetime",
+            "type": "string"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "fromCopiedDocument": {
+            "type": "boolean"
+          },
+          "fromDocumentComparison": {
+            "type": "boolean"
+          },
+          "fromImportedDocument": {
+            "type": "boolean"
+          },
+          "postId": {
+            "type": "string"
+          },
+          "suggestionAction": {
+            "enum": [
+              "SUGGESTION_ACTION_TYPE_UNSPECIFIED",
+              "NO_SUGGESTION_ACTION_CHANGE",
+              "ACCEPT",
+              "REJECT"
+            ],
+            "type": "string"
+          },
+          "updateTime": {
+            "format": "google-datetime",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PostAuthor": {
+        "properties": {
+          "anonymous": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "me": {
+            "type": "boolean"
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Range": {
+        "properties": {
+          "endIndex": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "segmentId": {
+            "type": "string"
+          },
+          "startIndex": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RgbColor": {
+        "properties": {
+          "blue": {
+            "format": "float",
+            "type": "number"
+          },
+          "green": {
+            "format": "float",
+            "type": "number"
+          },
+          "red": {
+            "format": "float",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "RichLink": {
+        "properties": {
+          "richLinkId": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "richLinkProperties": {
+            "$ref": "#/components/schemas/RichLinkProperties"
+          },
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedTextStyleChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedTextStyle"
+            },
+            "type": "object"
+          },
+          "textStyle": {
+            "$ref": "#/components/schemas/TextStyle"
+          }
+        },
+        "type": "object"
+      },
+      "RichLinkProperties": {
+        "properties": {
+          "mimeType": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SectionBreak": {
+        "properties": {
+          "sectionStyle": {
+            "$ref": "#/components/schemas/SectionStyle"
+          },
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SectionColumnProperties": {
+        "properties": {
+          "paddingEnd": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "width": {
+            "$ref": "#/components/schemas/Dimension"
+          }
+        },
+        "type": "object"
+      },
+      "SectionStyle": {
+        "properties": {
+          "columnProperties": {
+            "items": {
+              "$ref": "#/components/schemas/SectionColumnProperties"
+            },
+            "type": "array"
+          },
+          "columnSeparatorStyle": {
+            "enum": [
+              "COLUMN_SEPARATOR_STYLE_UNSPECIFIED",
+              "NONE",
+              "BETWEEN_EACH_COLUMN"
+            ],
+            "type": "string"
+          },
+          "contentDirection": {
+            "enum": [
+              "CONTENT_DIRECTION_UNSPECIFIED",
+              "LEFT_TO_RIGHT",
+              "RIGHT_TO_LEFT"
+            ],
+            "type": "string"
+          },
+          "defaultFooterId": {
+            "type": "string"
+          },
+          "defaultHeaderId": {
+            "type": "string"
+          },
+          "evenPageFooterId": {
+            "type": "string"
+          },
+          "evenPageHeaderId": {
+            "type": "string"
+          },
+          "firstPageFooterId": {
+            "type": "string"
+          },
+          "firstPageHeaderId": {
+            "type": "string"
+          },
+          "flipPageOrientation": {
+            "type": "boolean"
+          },
+          "marginBottom": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "marginFooter": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "marginHeader": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "marginLeft": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "marginRight": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "marginTop": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "pageNumberStart": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sectionType": {
+            "enum": [
+              "SECTION_TYPE_UNSPECIFIED",
+              "CONTINUOUS",
+              "NEXT_PAGE"
+            ],
+            "type": "string"
+          },
+          "useFirstPageHeaderFooter": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Shading": {
+        "properties": {
+          "backgroundColor": {
+            "$ref": "#/components/schemas/OptionalColor"
+          }
+        },
+        "type": "object"
+      },
+      "ShadingSuggestionState": {
+        "properties": {
+          "backgroundColorSuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "SheetsChartReference": {
+        "properties": {
+          "chartId": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "spreadsheetId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SheetsChartReferenceSuggestionState": {
+        "properties": {
+          "chartIdSuggested": {
+            "type": "boolean"
+          },
+          "spreadsheetIdSuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Size": {
+        "properties": {
+          "height": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "width": {
+            "$ref": "#/components/schemas/Dimension"
+          }
+        },
+        "type": "object"
+      },
+      "SizeSuggestionState": {
+        "properties": {
+          "heightSuggested": {
+            "type": "boolean"
+          },
+          "widthSuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "StructuralElement": {
+        "properties": {
+          "endIndex": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "paragraph": {
+            "$ref": "#/components/schemas/Paragraph"
+          },
+          "sectionBreak": {
+            "$ref": "#/components/schemas/SectionBreak"
+          },
+          "startIndex": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "table": {
+            "$ref": "#/components/schemas/Table"
+          },
+          "tableOfContents": {
+            "$ref": "#/components/schemas/TableOfContents"
+          }
+        },
+        "type": "object"
+      },
+      "SuggestedBullet": {
+        "properties": {
+          "bullet": {
+            "$ref": "#/components/schemas/Bullet"
+          },
+          "bulletSuggestionState": {
+            "$ref": "#/components/schemas/BulletSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "SuggestedDateElementProperties": {
+        "properties": {
+          "dateElementProperties": {
+            "$ref": "#/components/schemas/DateElementProperties"
+          },
+          "dateElementPropertiesSuggestionState": {
+            "$ref": "#/components/schemas/DateElementPropertiesSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "SuggestedDocumentStyle": {
+        "properties": {
+          "documentStyle": {
+            "$ref": "#/components/schemas/DocumentStyle"
+          },
+          "documentStyleSuggestionState": {
+            "$ref": "#/components/schemas/DocumentStyleSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "SuggestedDropdownDefinitionProperties": {
+        "properties": {
+          "dropdownDefinitionProperties": {
+            "$ref": "#/components/schemas/DropdownDefinitionProperties"
+          },
+          "dropdownDefinitionPropertiesSuggestionState": {
+            "$ref": "#/components/schemas/DropdownDefinitionPropertiesSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "SuggestedDropdownProperties": {
+        "properties": {
+          "dropdownProperties": {
+            "$ref": "#/components/schemas/DropdownProperties"
+          },
+          "dropdownPropertiesSuggestionState": {
+            "$ref": "#/components/schemas/DropdownPropertiesSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "SuggestedInlineObjectProperties": {
+        "properties": {
+          "inlineObjectProperties": {
+            "$ref": "#/components/schemas/InlineObjectProperties"
+          },
+          "inlineObjectPropertiesSuggestionState": {
+            "$ref": "#/components/schemas/InlineObjectPropertiesSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "SuggestedListProperties": {
+        "properties": {
+          "listProperties": {
+            "$ref": "#/components/schemas/ListProperties"
+          },
+          "listPropertiesSuggestionState": {
+            "$ref": "#/components/schemas/ListPropertiesSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "SuggestedNamedStyles": {
+        "properties": {
+          "namedStyles": {
+            "$ref": "#/components/schemas/NamedStyles"
+          },
+          "namedStylesSuggestionState": {
+            "$ref": "#/components/schemas/NamedStylesSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "SuggestedParagraphStyle": {
+        "properties": {
+          "paragraphStyle": {
+            "$ref": "#/components/schemas/ParagraphStyle"
+          },
+          "paragraphStyleSuggestionState": {
+            "$ref": "#/components/schemas/ParagraphStyleSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "SuggestedPositionedObjectProperties": {
+        "properties": {
+          "positionedObjectProperties": {
+            "$ref": "#/components/schemas/PositionedObjectProperties"
+          },
+          "positionedObjectPropertiesSuggestionState": {
+            "$ref": "#/components/schemas/PositionedObjectPropertiesSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "SuggestedTableCellStyle": {
+        "properties": {
+          "tableCellStyle": {
+            "$ref": "#/components/schemas/TableCellStyle"
+          },
+          "tableCellStyleSuggestionState": {
+            "$ref": "#/components/schemas/TableCellStyleSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "SuggestedTableRowStyle": {
+        "properties": {
+          "tableRowStyle": {
+            "$ref": "#/components/schemas/TableRowStyle"
+          },
+          "tableRowStyleSuggestionState": {
+            "$ref": "#/components/schemas/TableRowStyleSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "SuggestedTextStyle": {
+        "properties": {
+          "textStyle": {
+            "$ref": "#/components/schemas/TextStyle"
+          },
+          "textStyleSuggestionState": {
+            "$ref": "#/components/schemas/TextStyleSuggestionState"
+          }
+        },
+        "type": "object"
+      },
+      "SuggestionThread": {
+        "properties": {
+          "headPost": {
+            "$ref": "#/components/schemas/Post"
+          },
+          "replies": {
+            "items": {
+              "$ref": "#/components/schemas/Post"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "STATUS_UNSPECIFIED",
+              "OPEN",
+              "ACCEPTED",
+              "REJECTED"
+            ],
+            "type": "string"
+          },
+          "suggestionId": {
+            "type": "string"
+          },
+          "summaryHtml": {
+            "type": "string"
+          },
+          "summaryText": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Tab": {
+        "properties": {
+          "childTabs": {
+            "items": {
+              "$ref": "#/components/schemas/Tab"
+            },
+            "type": "array"
+          },
+          "documentTab": {
+            "$ref": "#/components/schemas/DocumentTab"
+          },
+          "tabProperties": {
+            "$ref": "#/components/schemas/TabProperties"
+          }
+        },
+        "type": "object"
+      },
+      "TabProperties": {
+        "properties": {
+          "iconEmoji": {
+            "type": "string"
+          },
+          "index": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "nestingLevel": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "parentTabId": {
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TabStop": {
+        "properties": {
+          "alignment": {
+            "enum": [
+              "TAB_STOP_ALIGNMENT_UNSPECIFIED",
+              "START",
+              "CENTER",
+              "END"
+            ],
+            "type": "string"
+          },
+          "offset": {
+            "$ref": "#/components/schemas/Dimension"
+          }
+        },
+        "type": "object"
+      },
+      "Table": {
+        "properties": {
+          "columns": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "rows": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tableRows": {
+            "items": {
+              "$ref": "#/components/schemas/TableRow"
+            },
+            "type": "array"
+          },
+          "tableStyle": {
+            "$ref": "#/components/schemas/TableStyle"
+          }
+        },
+        "type": "object"
+      },
+      "TableCell": {
+        "properties": {
+          "content": {
+            "items": {
+              "$ref": "#/components/schemas/StructuralElement"
+            },
+            "type": "array"
+          },
+          "endIndex": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "startIndex": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedTableCellStyleChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedTableCellStyle"
+            },
+            "type": "object"
+          },
+          "tableCellStyle": {
+            "$ref": "#/components/schemas/TableCellStyle"
+          }
+        },
+        "type": "object"
+      },
+      "TableCellBorder": {
+        "properties": {
+          "color": {
+            "$ref": "#/components/schemas/OptionalColor"
+          },
+          "dashStyle": {
+            "enum": [
+              "DASH_STYLE_UNSPECIFIED",
+              "SOLID",
+              "DOT",
+              "DASH"
+            ],
+            "type": "string"
+          },
+          "width": {
+            "$ref": "#/components/schemas/Dimension"
+          }
+        },
+        "type": "object"
+      },
+      "TableCellStyle": {
+        "properties": {
+          "backgroundColor": {
+            "$ref": "#/components/schemas/OptionalColor"
+          },
+          "borderBottom": {
+            "$ref": "#/components/schemas/TableCellBorder"
+          },
+          "borderLeft": {
+            "$ref": "#/components/schemas/TableCellBorder"
+          },
+          "borderRight": {
+            "$ref": "#/components/schemas/TableCellBorder"
+          },
+          "borderTop": {
+            "$ref": "#/components/schemas/TableCellBorder"
+          },
+          "columnSpan": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "contentAlignment": {
+            "enum": [
+              "CONTENT_ALIGNMENT_UNSPECIFIED",
+              "CONTENT_ALIGNMENT_UNSUPPORTED",
+              "TOP",
+              "MIDDLE",
+              "BOTTOM"
+            ],
+            "type": "string"
+          },
+          "paddingBottom": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "paddingLeft": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "paddingRight": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "paddingTop": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "rowSpan": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "TableCellStyleSuggestionState": {
+        "properties": {
+          "backgroundColorSuggested": {
+            "type": "boolean"
+          },
+          "borderBottomSuggested": {
+            "type": "boolean"
+          },
+          "borderLeftSuggested": {
+            "type": "boolean"
+          },
+          "borderRightSuggested": {
+            "type": "boolean"
+          },
+          "borderTopSuggested": {
+            "type": "boolean"
+          },
+          "columnSpanSuggested": {
+            "type": "boolean"
+          },
+          "contentAlignmentSuggested": {
+            "type": "boolean"
+          },
+          "paddingBottomSuggested": {
+            "type": "boolean"
+          },
+          "paddingLeftSuggested": {
+            "type": "boolean"
+          },
+          "paddingRightSuggested": {
+            "type": "boolean"
+          },
+          "paddingTopSuggested": {
+            "type": "boolean"
+          },
+          "rowSpanSuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "TableColumnProperties": {
+        "properties": {
+          "width": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "widthType": {
+            "enum": [
+              "WIDTH_TYPE_UNSPECIFIED",
+              "EVENLY_DISTRIBUTED",
+              "FIXED_WIDTH"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TableOfContents": {
+        "properties": {
+          "content": {
+            "items": {
+              "$ref": "#/components/schemas/StructuralElement"
+            },
+            "type": "array"
+          },
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "TableRow": {
+        "properties": {
+          "endIndex": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "startIndex": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedTableRowStyleChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedTableRowStyle"
+            },
+            "type": "object"
+          },
+          "tableCells": {
+            "items": {
+              "$ref": "#/components/schemas/TableCell"
+            },
+            "type": "array"
+          },
+          "tableRowStyle": {
+            "$ref": "#/components/schemas/TableRowStyle"
+          }
+        },
+        "type": "object"
+      },
+      "TableRowStyle": {
+        "properties": {
+          "minRowHeight": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "preventOverflow": {
+            "type": "boolean"
+          },
+          "tableHeader": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "TableRowStyleSuggestionState": {
+        "properties": {
+          "minRowHeightSuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "TableStyle": {
+        "properties": {
+          "tableColumnProperties": {
+            "items": {
+              "$ref": "#/components/schemas/TableColumnProperties"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "TextRun": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "suggestedDeletionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedInsertionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggestedTextStyleChanges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuggestedTextStyle"
+            },
+            "type": "object"
+          },
+          "textStyle": {
+            "$ref": "#/components/schemas/TextStyle"
+          }
+        },
+        "type": "object"
+      },
+      "TextStyle": {
+        "properties": {
+          "backgroundColor": {
+            "$ref": "#/components/schemas/OptionalColor"
+          },
+          "baselineOffset": {
+            "enum": [
+              "BASELINE_OFFSET_UNSPECIFIED",
+              "NONE",
+              "SUPERSCRIPT",
+              "SUBSCRIPT"
+            ],
+            "type": "string"
+          },
+          "bold": {
+            "type": "boolean"
+          },
+          "fontSize": {
+            "$ref": "#/components/schemas/Dimension"
+          },
+          "foregroundColor": {
+            "$ref": "#/components/schemas/OptionalColor"
+          },
+          "italic": {
+            "type": "boolean"
+          },
+          "link": {
+            "$ref": "#/components/schemas/Link"
+          },
+          "smallCaps": {
+            "type": "boolean"
+          },
+          "strikethrough": {
+            "type": "boolean"
+          },
+          "underline": {
+            "type": "boolean"
+          },
+          "weightedFontFamily": {
+            "$ref": "#/components/schemas/WeightedFontFamily"
+          }
+        },
+        "type": "object"
+      },
+      "TextStyleSuggestionState": {
+        "properties": {
+          "backgroundColorSuggested": {
+            "type": "boolean"
+          },
+          "baselineOffsetSuggested": {
+            "type": "boolean"
+          },
+          "boldSuggested": {
+            "type": "boolean"
+          },
+          "fontSizeSuggested": {
+            "type": "boolean"
+          },
+          "foregroundColorSuggested": {
+            "type": "boolean"
+          },
+          "italicSuggested": {
+            "type": "boolean"
+          },
+          "linkSuggested": {
+            "type": "boolean"
+          },
+          "smallCapsSuggested": {
+            "type": "boolean"
+          },
+          "strikethroughSuggested": {
+            "type": "boolean"
+          },
+          "underlineSuggested": {
+            "type": "boolean"
+          },
+          "weightedFontFamilySuggested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "WeightedFontFamily": {
+        "properties": {
+          "fontFamily": {
+            "type": "string"
+          },
+          "weight": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "Oauth2": {
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "https://accounts.google.com/o/oauth2/auth",
+            "scopes": {
+              "https://www.googleapis.com/auth/documents": "See, edit, create, and delete all your Google Docs documents",
+              "https://www.googleapis.com/auth/documents.readonly": "See all your Google Docs documents",
+              "https://www.googleapis.com/auth/drive": "See, edit, create, and delete all of your Google Drive files",
+              "https://www.googleapis.com/auth/drive.file": "See, edit, create, and delete only the specific Google Drive files you use with this app",
+              "https://www.googleapis.com/auth/drive.readonly": "See and download all your Google Drive files"
+            },
+            "tokenUrl": "https://oauth2.googleapis.com/token"
+          }
+        },
+        "type": "oauth2"
+      }
+    }
+  },
+  "info": {
+    "title": "Google Docs API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/v1/documents/{documentId}": {
+      "get": {
+        "operationId": "docs.documents.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "documentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$.xgafv",
+            "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "upload_protocol",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "suggestionsViewMode",
+            "schema": {
+              "enum": [
+                "DEFAULT_FOR_CURRENT_ACCESS",
+                "SUGGESTIONS_INLINE",
+                "PREVIEW_SUGGESTIONS_ACCEPTED",
+                "PREVIEW_WITHOUT_SUGGESTIONS"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeTabsContent",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "commentsViewMode",
+            "schema": {
+              "enum": [
+                "COMMENTS_VIEW_MODE_UNSPECIFIED",
+                "COMMENTS_VIEW_MODE_DEFAULT_FOR_CURRENT_ACCESS",
+                "COMMENTS_VIEW_MODE_OMITTED",
+                "COMMENTS_VIEW_MODE_INCLUDED"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/documents"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/documents.readonly"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/drive"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/drive.file"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/drive.readonly"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://docs.googleapis.com"
+    }
+  ]
+}

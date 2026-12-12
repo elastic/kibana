@@ -16,11 +16,15 @@
       "elasticsearchHome"
     ],
     "requiredPlugins": [
+      "data",
       "features",
+      "fieldFormats",
+      "fileUpload",
       "share",
-      "agentBuilder"
+      "uiActions"
     ],
     "optionalPlugins": [
+      "agentBuilder",
       "cloud"
     ]
   }

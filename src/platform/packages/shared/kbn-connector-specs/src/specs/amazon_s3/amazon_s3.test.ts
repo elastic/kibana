@@ -24,7 +24,7 @@ jest.mock('./amazon_s3_api', () => ({
 }));
 
 // Load the module under test after mocks are in place
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+// eslint-disable-next-line @kbn/compat/typescript-no-var-requires
 const { AmazonS3 } = require('./amazon_s3');
 
 describe('AmazonS3', () => {
@@ -326,6 +326,21 @@ describe('AmazonS3', () => {
       contentUrl: 'https://presigned-url',
       hasContent: false,
       message: `File size (987654 bytes) exceeds maximum downloadable size (131072 bytes). Access the file using the provided link.`,
+    });
+  });
+
+  describe.each([
+    ['downloadFile', 'key'],
+    ['listBucketObjects', 'prefix'],
+  ] as const)('%s %s length', (action, field) => {
+    const isValid = (value: string) =>
+      AmazonS3.actions[action].input.safeParse({ bucket: 'my-bucket', [field]: value }).success;
+
+    it('is bounded at the 1024-byte S3 object key limit, measured in UTF-8', () => {
+      expect(isValid('k'.repeat(1024))).toBe(true);
+      expect(isValid('k'.repeat(1025))).toBe(false);
+      expect(isValid('é'.repeat(512))).toBe(true);
+      expect(isValid('é'.repeat(513))).toBe(false);
     });
   });
 

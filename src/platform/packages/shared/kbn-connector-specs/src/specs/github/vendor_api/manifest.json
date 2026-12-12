@@ -1,0 +1,273 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "name": "tools/list",
+        "source": "mcp"
+      }
+    ],
+    "addAssignee": [
+      {
+        "method": "post",
+        "path": "/repos/{owner}/{repo}/issues/{issue_number}/assignees",
+        "source": "rest_2022_11_28"
+      }
+    ],
+    "addIssueComment": [
+      {
+        "method": "post",
+        "path": "/repos/{owner}/{repo}/issues/{issue_number}/comments",
+        "source": "rest_2022_11_28"
+      }
+    ],
+    "addLabels": [
+      {
+        "method": "post",
+        "pagination": "none",
+        "path": "/repos/{owner}/{repo}/issues/{issue_number}/labels",
+        "source": "rest_2022_11_28"
+      }
+    ],
+    "callTool": [
+      {
+        "name": "tools/call get_me",
+        "source": "mcp"
+      }
+    ],
+    "createBranch": [
+      {
+        "method": "post",
+        "path": "/repos/{owner}/{repo}/git/refs",
+        "source": "rest_2022_11_28"
+      }
+    ],
+    "createIssue": [
+      {
+        "method": "post",
+        "path": "/repos/{owner}/{repo}/issues",
+        "source": "rest_2022_11_28"
+      }
+    ],
+    "createOrUpdateFile": [
+      {
+        "method": "put",
+        "path": "/repos/{owner}/{repo}/contents/{path}",
+        "source": "rest_2022_11_28"
+      }
+    ],
+    "createPullRequest": [
+      {
+        "method": "post",
+        "path": "/repos/{owner}/{repo}/pulls",
+        "source": "rest_2022_11_28"
+      }
+    ],
+    "getCommit": [
+      {
+        "name": "tools/call get_commit",
+        "source": "mcp"
+      }
+    ],
+    "getFileContents": [
+      {
+        "name": "tools/call get_file_contents",
+        "source": "mcp"
+      }
+    ],
+    "getIssue": [
+      {
+        "name": "tools/call issue_read",
+        "source": "mcp"
+      }
+    ],
+    "getIssueComments": [
+      {
+        "name": "tools/call issue_read",
+        "source": "mcp"
+      }
+    ],
+    "getIssueTimeline": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 30,
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "link"
+        },
+        "path": "/repos/{owner}/{repo}/issues/{issue_number}/timeline",
+        "source": "rest_2022_11_28"
+      }
+    ],
+    "getLatestRelease": [
+      {
+        "name": "tools/call get_latest_release",
+        "source": "mcp"
+      }
+    ],
+    "getMe": [
+      {
+        "name": "tools/call get_me",
+        "source": "mcp"
+      }
+    ],
+    "listBranches": [
+      {
+        "name": "tools/call list_branches",
+        "source": "mcp"
+      }
+    ],
+    "listCommits": [
+      {
+        "name": "tools/call list_commits",
+        "source": "mcp"
+      }
+    ],
+    "listIssues": [
+      {
+        "name": "tools/call list_issues",
+        "source": "mcp"
+      }
+    ],
+    "listPullRequests": [
+      {
+        "name": "tools/call list_pull_requests",
+        "source": "mcp"
+      }
+    ],
+    "listReleases": [
+      {
+        "name": "tools/call list_releases",
+        "source": "mcp"
+      }
+    ],
+    "listTags": [
+      {
+        "name": "tools/call list_tags",
+        "source": "mcp"
+      }
+    ],
+    "listTools": [
+      {
+        "name": "tools/list",
+        "source": "mcp"
+      }
+    ],
+    "mergePullRequest": [
+      {
+        "method": "put",
+        "path": "/repos/{owner}/{repo}/pulls/{pull_number}/merge",
+        "source": "rest_2022_11_28"
+      }
+    ],
+    "pullRequestRead": [
+      {
+        "name": "tools/call pull_request_read",
+        "source": "mcp"
+      }
+    ],
+    "requestReviewers": [
+      {
+        "method": "post",
+        "path": "/repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers",
+        "source": "rest_2022_11_28"
+      }
+    ],
+    "searchCode": [
+      {
+        "name": "tools/call search_code",
+        "source": "mcp"
+      }
+    ],
+    "searchIssues": [
+      {
+        "name": "tools/call search_issues",
+        "source": "mcp"
+      }
+    ],
+    "searchPullRequests": [
+      {
+        "name": "tools/call search_pull_requests",
+        "source": "mcp"
+      }
+    ],
+    "searchRepositories": [
+      {
+        "name": "tools/call search_repositories",
+        "source": "mcp"
+      }
+    ],
+    "searchUsers": [
+      {
+        "name": "tools/call search_users",
+        "source": "mcp"
+      }
+    ],
+    "triggerWorkflow": [
+      {
+        "method": "post",
+        "path": "/repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches",
+        "source": "rest_2022_11_28"
+      }
+    ],
+    "updateIssue": [
+      {
+        "method": "patch",
+        "path": "/repos/{owner}/{repo}/issues/{issue_number}",
+        "source": "rest_2022_11_28"
+      }
+    ],
+    "updatePullRequest": [
+      {
+        "method": "patch",
+        "path": "/repos/{owner}/{repo}/pulls/{pull_number}",
+        "source": "rest_2022_11_28"
+      }
+    ]
+  },
+  "sources": {
+    "mcp": {
+      "endpoints": [
+        "https://api.githubcopilot.com/mcp/"
+      ],
+      "fetchedAt": "2026-11-17T15:08:02.098Z",
+      "format": "mcp",
+      "tools": [
+        "get_me.snap",
+        "search_code.snap",
+        "search_repositories.snap",
+        "search_issues.snap",
+        "search_pull_requests.snap",
+        "search_users.snap",
+        "list_issues.snap",
+        "list_pull_requests.snap",
+        "list_commits.snap",
+        "list_branches.snap",
+        "list_releases.snap",
+        "list_tags.snap",
+        "get_commit.snap",
+        "get_latest_release.snap",
+        "pull_request_read.snap",
+        "get_file_contents.snap",
+        "issue_read.snap"
+      ],
+      "url": "https://raw.githubusercontent.com/github/github-mcp-server/main/pkg/github/__toolsnaps__/"
+    },
+    "rest_2022_11_28": {
+      "apiVersion": "1.1.4",
+      "fetchedAt": "2026-12-07T11:14:00.513Z",
+      "format": "openapi",
+      "latest": {
+        "pattern": "api\\.github\\.com\\.(\\d{4}-\\d{2}-\\d{2})\\.json",
+        "sentByConnector": true,
+        "url": "https://api.github.com/repos/github/rest-api-description/contents/descriptions/api.github.com"
+      },
+      "url": "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.2022-11-28.json"
+    }
+  }
+}

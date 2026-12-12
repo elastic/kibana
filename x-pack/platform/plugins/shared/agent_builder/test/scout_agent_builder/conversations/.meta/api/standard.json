@@ -1,5 +1,5 @@
 {
-  "sha1": "16fd5daef9f4f8b97555b6033ad4df5b1b083e35",
+  "sha1": "742a79d8c7ec34c024d568d42bffcd53584c5af1",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -28,8 +28,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 496,
-        "column": 7
+        "line": 509,
+        "column": 5
       }
     },
     {
@@ -42,8 +42,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 952,
-        "column": 20
+        "line": 966,
+        "column": 59
       }
     },
     {
@@ -56,7 +56,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 997,
+        "line": 1011,
         "column": 16
       }
     },
@@ -70,8 +70,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 1190,
-        "column": 26
+        "line": 1204,
+        "column": 18
       }
     },
     {
@@ -84,8 +84,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 1288,
-        "column": 26
+        "line": 1301,
+        "column": 13
       }
     },
     {
@@ -98,8 +98,22 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 1349,
-        "column": 19
+        "line": 1363,
+        "column": 12
+      }
+    },
+    {
+      "id": "82fdabaac554eba-b43c3a416f85492",
+      "title": "Agent Builder — conversations access-control API callback origin lookup never resolves to another user's public conversation",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
+        "line": 1415,
+        "column": 12
       }
     },
     {
@@ -112,8 +126,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 1401,
-        "column": 11
+        "line": 1478,
+        "column": 27
       }
     },
     {
@@ -430,7 +444,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 75,
+        "line": 83,
         "column": 44
       }
     },
@@ -446,7 +460,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 101,
+        "line": 109,
         "column": 14
       }
     },
@@ -462,7 +476,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 115,
+        "line": 123,
         "column": 29
       }
     },
@@ -478,7 +492,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 139,
+        "line": 147,
         "column": 8
       }
     },
@@ -494,7 +508,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 151,
+        "line": 159,
         "column": 26
       }
     },
@@ -510,7 +524,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 169,
+        "line": 177,
         "column": 21
       }
     },
@@ -526,7 +540,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 183,
+        "line": 191,
         "column": 28
       }
     },
@@ -542,7 +556,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 232,
+        "line": 240,
         "column": 8
       }
     },
@@ -558,7 +572,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 281,
+        "line": 289,
         "column": 28
       }
     },
@@ -574,7 +588,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 295,
+        "line": 303,
         "column": 9
       }
     },
@@ -590,7 +604,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 338,
+        "line": 346,
         "column": 30
       }
     },
@@ -606,7 +620,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 352,
+        "line": 360,
         "column": 9
       }
     },
@@ -622,7 +636,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 364,
+        "line": 372,
         "column": 24
       }
     },
@@ -638,7 +652,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 373,
+        "line": 381,
         "column": 16
       }
     },
@@ -654,8 +668,40 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 386,
+        "line": 394,
         "column": 13
+      }
+    },
+    {
+      "id": "d032a6105294199-b5ace60af807d47",
+      "title": "Agent Builder — conversations API forces the set_title tool for a model that supports it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
+        "line": 455,
+        "column": 14
+      }
+    },
+    {
+      "id": "d032a6105294199-028e57395a709ff",
+      "title": "Agent Builder — conversations API sends tool_choice auto for a Claude model that rejects forced tool choice",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
+        "line": 467,
+        "column": 55
       }
     },
     {
@@ -686,8 +732,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_concurrency_api.spec.ts",
-        "line": 102,
-        "column": 10
+        "line": 104,
+        "column": 15
       }
     },
     {
@@ -1267,9 +1313,9 @@
       }
     },
     {
-      "id": "bbfc0a2e2874cca-a6f2ff576885357",
-      "title": "Investigation conversation telemetry metadata stores and reads back target c0 alongside the creating run",
-      "expectedStatus": "passed",
+      "id": "7f6e5f5e0a18156-fe02a15d851a39b",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads creates an empty thread with the parent history, and records it on the parent",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1277,15 +1323,15 @@
         "@cloud-serverless-search"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/investigation_telemetry_metadata_api.spec.ts",
-        "line": 48,
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 91,
         "column": 9
       }
     },
     {
-      "id": "bbfc0a2e2874cca-adebb03875b4853",
-      "title": "Investigation conversation telemetry metadata stores and reads back target orca alongside the creating run",
-      "expectedStatus": "passed",
+      "id": "7f6e5f5e0a18156-63e1a2f3dbfddc2",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads a resend answers 409 and records the thread once",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1293,15 +1339,15 @@
         "@cloud-serverless-search"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/investigation_telemetry_metadata_api.spec.ts",
-        "line": 48,
-        "column": 9
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 117,
+        "column": 96
       }
     },
     {
-      "id": "bbfc0a2e2874cca-5755bc064661155",
-      "title": "Investigation conversation telemetry metadata stores and reads back target none alongside the creating run",
-      "expectedStatus": "passed",
+      "id": "7f6e5f5e0a18156-f57c1e28790a290",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads starts no run, and answers a converse on the thread with the parent history",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1309,15 +1355,15 @@
         "@cloud-serverless-search"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/investigation_telemetry_metadata_api.spec.ts",
-        "line": 48,
-        "column": 9
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 133,
+        "column": 28
       }
     },
     {
-      "id": "bbfc0a2e2874cca-f112cc5543c2b46",
-      "title": "Investigation conversation telemetry metadata stores and reads back target aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa alongside the creating run",
-      "expectedStatus": "passed",
+      "id": "7f6e5f5e0a18156-872c88ff85d7c5d",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads lists a thread with its first message, its message count and its status",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1325,15 +1371,15 @@
         "@cloud-serverless-search"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/investigation_telemetry_metadata_api.spec.ts",
-        "line": 48,
-        "column": 9
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 175,
+        "column": 49
       }
     },
     {
-      "id": "bbfc0a2e2874cca-16e680a0be99be2",
-      "title": "Investigation conversation telemetry metadata stores and reads back target orca- alongside the creating run",
-      "expectedStatus": "passed",
+      "id": "7f6e5f5e0a18156-6bef128b2165660",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads lists a parent conversation with its newest threads and their total, only with include_threads",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1341,15 +1387,15 @@
         "@cloud-serverless-search"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/investigation_telemetry_metadata_api.spec.ts",
-        "line": 48,
-        "column": 9
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 211,
+        "column": 11
       }
     },
     {
-      "id": "bbfc0a2e2874cca-6ceb0d5862bf118",
-      "title": "Investigation conversation telemetry metadata stores and reads back target orca_ alongside the creating run",
-      "expectedStatus": "passed",
+      "id": "7f6e5f5e0a18156-61dd3f46e16651e",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads creates a thread of a parent without events",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1357,15 +1403,15 @@
         "@cloud-serverless-search"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/investigation_telemetry_metadata_api.spec.ts",
-        "line": 48,
-        "column": 9
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 237,
+        "column": 28
       }
     },
     {
-      "id": "bbfc0a2e2874cca-078f70af21fd502",
-      "title": "Investigation conversation telemetry metadata leaves the target absent when creating a legacy investigation",
-      "expectedStatus": "passed",
+      "id": "7f6e5f5e0a18156-5e7e2e712948d85",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads deleting the parent deletes its threads",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1373,15 +1419,15 @@
         "@cloud-serverless-search"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/investigation_telemetry_metadata_api.spec.ts",
-        "line": 69,
-        "column": 7
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 255,
+        "column": 29
       }
     },
     {
-      "id": "bbfc0a2e2874cca-1a335563497b361",
-      "title": "Investigation conversation telemetry metadata rejects changing target c0 to orca through metadata PATCH",
-      "expectedStatus": "passed",
+      "id": "7f6e5f5e0a18156-46c744ee4e7fab7",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads refuses to start a thread from a thread",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1389,15 +1435,15 @@
         "@cloud-serverless-search"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/investigation_telemetry_metadata_api.spec.ts",
-        "line": 113,
-        "column": 33
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 271,
+        "column": 32
       }
     },
     {
-      "id": "bbfc0a2e2874cca-4fdba0102020d9f",
-      "title": "Investigation conversation telemetry metadata rejects changing target orca to c0 through metadata PATCH",
-      "expectedStatus": "passed",
+      "id": "7f6e5f5e0a18156-841831ae36f03d5",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads answers 404 for a missing parent",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1405,15 +1451,15 @@
         "@cloud-serverless-search"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/investigation_telemetry_metadata_api.spec.ts",
-        "line": 113,
-        "column": 33
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 290,
+        "column": 83
       }
     },
     {
-      "id": "bbfc0a2e2874cca-44405aaf1fd6842",
-      "title": "Investigation conversation telemetry metadata rejects changing target orca to none through metadata PATCH",
-      "expectedStatus": "passed",
+      "id": "7f6e5f5e0a18156-5310ceb221d2410",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads answers 404 to another user for a private parent they cannot converse on",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1421,15 +1467,15 @@
         "@cloud-serverless-search"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/investigation_telemetry_metadata_api.spec.ts",
-        "line": 113,
-        "column": 33
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 296,
+        "column": 15
       }
     },
     {
-      "id": "bbfc0a2e2874cca-4a3931bc9955dfe",
-      "title": "Investigation conversation telemetry metadata rejects changing target undefined to orca through metadata PATCH",
-      "expectedStatus": "passed",
+      "id": "7f6e5f5e0a18156-d2d881faf88aa23",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads answers 400 for a cut at an event that is not an agent response",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1437,15 +1483,15 @@
         "@cloud-serverless-search"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/investigation_telemetry_metadata_api.spec.ts",
-        "line": 113,
-        "column": 33
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 308,
+        "column": 26
       }
     },
     {
-      "id": "bbfc0a2e2874cca-59bb09e9cb803fc",
-      "title": "Investigation conversation telemetry metadata allows unchanged targets and unrelated metadata updates",
-      "expectedStatus": "passed",
+      "id": "7f6e5f5e0a18156-d5176a542de5dc8",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads answers 404 while the threads setting is off",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1453,57 +1499,9 @@
         "@cloud-serverless-search"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/investigation_telemetry_metadata_api.spec.ts",
-        "line": 152,
-        "column": 23
-      }
-    },
-    {
-      "id": "bbfc0a2e2874cca-7ed816da93edaca",
-      "title": "Investigation conversation telemetry metadata rejects invalid target \"UPPERCASE\" through template validation",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-search",
-        "@cloud-serverless-search"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/investigation_telemetry_metadata_api.spec.ts",
-        "line": 215,
-        "column": 31
-      }
-    },
-    {
-      "id": "bbfc0a2e2874cca-dcc5470d44857bd",
-      "title": "Investigation conversation telemetry metadata rejects invalid target \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" through template validation",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-search",
-        "@cloud-serverless-search"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/investigation_telemetry_metadata_api.spec.ts",
-        "line": 215,
-        "column": 31
-      }
-    },
-    {
-      "id": "bbfc0a2e2874cca-ff9f2341ea697f8",
-      "title": "Investigation conversation telemetry metadata rejects invalid target \"\" through template validation",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-search",
-        "@cloud-serverless-search"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/investigation_telemetry_metadata_api.spec.ts",
-        "line": 215,
-        "column": 31
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 318,
+        "column": 24
       }
     }
   ]

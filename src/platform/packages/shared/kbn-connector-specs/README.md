@@ -14,6 +14,7 @@ The `@kbn/connector-specs` package provides a simplified, declarative way to def
 - **UI Derivation**: UI forms are automatically generated from schemas using metadata extensions
 - **Standard Auth Patterns**: Reusable authentication schemas (Basic, Bearer, Headers)
 - **Policy-Based Configuration**: Built-in support for rate limiting, retry policies, pagination, and more
+- **Inbound events**: The same spec can receive vendor webhooks (`events`) and call the vendor (`actions`)
 
 ## Quick Start (Recommended): Build a Connector with AI
 
@@ -54,6 +55,7 @@ This will walk through 12 tasks: generating code, reviewing it, activating the c
 | `/create-connector <name>` | Generate just the connector spec, workflows, tests, and docs (no activation or testing) |
 | `/activate-connector <type>` | Create a connector instance in a running Kibana via the Actions API |
 | `/review-connector` | Review connector spec changes against a quality checklist |
+| `/update-connector <id> [issue]` | Follow a vendor API change: fix a drift issue from the weekly check, refresh the connector's vendor API artifacts and open a draft PR |
 
 ## Alternate: Generate a New Connector Spec
 
@@ -182,7 +184,7 @@ UI metadata extension system that enables:
 - Field-level UI hints (sensitive fields, widgets, sections, ordering)
 - Conditional field visibility
 - Dynamic option loading from actions
-- Pre-configured schema helpers (`UISchemas.secret()`, `UISchemas.textarea()`, etc.)
+- Pre-configured schema helpers (`UISchemas.secret()`, `UISchemas.url()`, etc.)
 
 #### `specs/`
 Directory containing actual connector implementations
@@ -223,11 +225,19 @@ features. Serverless rollouts and rollbacks leave nodes on different Kibana vers
 while, and a user action referencing a connector type that a node does not have breaks on
 that node. So adding a connector takes two PRs:
 
-1. Ship the connector with `supportedFeatureIds: ['agentBuilder']`.
-2. Once the connector is registered in every Production-NonCanary version, add `'workflows'`
-   and any other user-facing feature IDs in a follow-up PR.
+1. Ship the connector with `supportedFeatureIds: ['agentBuilder']` and no `events`.
+2. Once the connector is registered in every Production-NonCanary version, add `'workflows'`,
+   any other user-facing feature IDs, and `events` in a follow-up PR.
 
-Mention the required follow-up PR in the first PR's description so it is not forgotten.
+`events` wait for that follow-up too. Workflow triggers are registered from `events.definitions`
+without reading `supportedFeatureIds`, and the workflows connector list includes a type that has
+events even when `'workflows'` is absent. Leaving the feature id at `['agentBuilder']` does not
+hide them. A saved workflow that names the new event id breaks on a node that does not have the
+connector type yet.
+
+Mention the required follow-up PR, including the event keys, in the first PR's description so it
+is not forgotten. An inbound-only connector uses the same split: the first PR registers the type
+with no `events`, and the follow-up adds `events` with `supportedFeatureIds: ['workflows']`.
 
 ### Auth Type
 
@@ -307,7 +317,8 @@ test: {
 
 Test handler contract: **throw on failure**; do not return an `{ ok }` flag. A resolved
 return value (including `{}` or optional data) is treated as success. Set `enabled: true` only
-after migrating the handler to this contract.
+after migrating the handler to this contract. An inbound-only spec (events, no actions) keeps
+`enabled: false`: Test is an outbound call.
 
 ### Policies (Optional)
 
@@ -323,7 +334,136 @@ policies: {
 }
 ```
 
+## Inbound events
+
+Outbound `actions` call the vendor. Inbound `events` are the other direction: the vendor POSTs to Kibana, and the spec turns that body into typed events. A bi-directional connector (the response-ops shape: ServiceNow, and the same pattern on Slack, GitHub, Datadog, and Microsoft Teams) declares `actions` and `events` together.
+
+| Shape | What the spec has | Examples |
+| --- | --- | --- |
+| Dual | `actions` and `events` | `.servicenow_search` (incident, comment, work note, change approval), `.slack2`, `.github`, `.datadog` (`datadog.alert`), `.microsoft-teams` |
+| Inbound-only | `events`, `actions: {}`, `test.enabled: false` | `.inboundWebhook` (`inboundWebhook.received`) |
+| Outbound-only | `actions`, no `events` | Connectors that only call the vendor |
+
+Workflows register one trigger per `events.definitions` entry (`requiresConnectorId: true`) whenever inbound events are enabled. That registration does not read `supportedFeatureIds`. On a brand-new connector type, declare `events` in the follow-up PR described under [Intermediate release state](#intermediate-release-state), together with `'workflows'`.
+
+### Allowlist
+
+`SPECS_ALLOWED_EVENTS` in [`src/specs_allowed_events.ts`](./src/specs_allowed_events.ts) is a temporary CI gate, not a runtime registry. A spec that sets `events` must list its `metadata.id` there, or `connector_spec_contract.test.ts` fails. Add the id in the same PR. Current members: `.datadog`, `.github`, `.inboundWebhook`, `.microsoft-teams`, `.servicenow_search`, `.slack2`.
+
+The ingest route is gated by `xpack.actions.inboundEvents.enabled` (default `true`). LaunchDarkly `actions.inboundEventsEnabled` can force ingress off. Dual specs stay registered when ingress is off. Inbound-only types are unregistered.
+
+### Ingest
+
+```
+POST {publicBaseUrl}/s/{spaceId}/api/actions/events/{connector_type_id}/{connector_id}
+```
+
+The `default` space has no `/s/{spaceId}` prefix. `{connector_type_id}` is the connector id with or without the leading dot. Auth is a connector-scoped ingest token: `Authorization: Bearer`, or `?token=` when `Authorization` is absent. The hub verifies that token before `handleEvents` runs. `handleEvents` does not receive secrets. Do not add `ingestTokenHash` to the connector schema; the factory injects it.
+
+On a dual connector, Receive events stays off until it is turned on for that instance. The ingest token comes from rotate.
+
+The hub accepts JSON and `application/x-www-form-urlencoded`. A form webhook may arrive as an object whose `payload` field is a JSON string (GitHub does this).
+
+### Declaring events
+
+Define the event in `@kbn/connector-topics` first (`src/events/<connector>.ts`, exported from the package index). The export is `{ name, eventSchema }`. `name` is the public event id and equals `buildEventId(metadata.id, definitionKey)`: `.github` + `issues` → `github.issues`. `eventSchema` is the spoke payload, a `z.object` wrapped in `lazySchema()`, with `.describe()` on each field. Leave `title`, `description`, and the hub fields off it.
+
+In `src/specs/<connector>/events.ts`, build the spec event with `toConnectorSpecEvent` from that export. `title` and `description` stay on the spec and go through `i18n.translate`. Assign the export to `events` on the spec, next to `actions`. `handleEvents` emits `name`. Do not keep a second schema or a second event id on the spec.
+
+Keep the payload flat. The hub rejects more than 32 keys, an `eventId` or `correlationKey` over 128 characters, more than 25 events per request by default (cap 250), or payloads over `xpack.actions.inboundEvents.maxBodyBytes` (default 1mb). The hub also adds `connectorId`, `connectorTypeId`, `spaceId`, and `correlationKey` onto the workflow trigger schema, so leave those off `eventSchema`.
+
+```typescript
+// @kbn/connector-topics src/events/my_connector.ts
+import { lazySchema, z } from '@kbn/zod/v4';
+
+const ItemCreatedEventSchema = lazySchema(() =>
+  z.object({
+    id: z.string().min(1).max(128).describe('Vendor id of the item.'),
+    name: z.string().min(1).max(1024).describe('Item name.'),
+  })
+);
+
+export const myConnectorItemCreated = {
+  name: 'my_connector.item_created' as const,
+  eventSchema: ItemCreatedEventSchema,
+};
+```
+
+```typescript
+// src/specs/my_connector/events.ts
+import { i18n } from '@kbn/i18n';
+import { myConnectorItemCreated } from '@kbn/connector-topics';
+import {
+  toConnectorSpecEvent,
+  type ConnectorIngressContext,
+  type ConnectorSpecEvents,
+  type HandleEventsResult,
+} from '../../connector_spec_events';
+
+export const myConnectorEvents: ConnectorSpecEvents = {
+  definitions: {
+    item_created: toConnectorSpecEvent(myConnectorItemCreated, {
+      title: i18n.translate('connectorSpecs.myConnector.events.itemCreated.title', {
+        defaultMessage: 'Item created',
+      }),
+      description: i18n.translate('connectorSpecs.myConnector.events.itemCreated.description', {
+        defaultMessage: 'An item was created.',
+      }),
+    }),
+  },
+  handleEvents: async (ctx: ConnectorIngressContext): Promise<HandleEventsResult> => {
+    const parsed = myConnectorItemCreated.eventSchema.safeParse(ctx.rawBody);
+    if (!parsed.success) {
+      return { type: 'emit', events: [] };
+    }
+    return {
+      type: 'emit',
+      events: [
+        {
+          eventId: myConnectorItemCreated.name,
+          correlationKey: parsed.data.id,
+          payload: parsed.data,
+        },
+      ],
+    };
+  },
+};
+```
+
+Declare a typed event when you can name the payload. A body you do not recognize returns `{ type: 'emit', events: [] }`. A vendor handshake (URL verification, a `validationToken` query, a top-level `challenge`) returns an HTTP ack and does not emit:
+
+```typescript
+return {
+  type: 'http',
+  httpResponse: { status: 200, body: { challenge } },
+};
+```
+
+An emit may also set `httpResponse` when the vendor requires a specific response and the events must still be scheduled (Slack slash commands return HTTP 200 with an empty body). Ack bodies are at most 8KB. Response headers may only be `content-type` and `cache-control`.
+
+`correlationKey` should be a vendor id when the payload has one (`event_id`, `sys_id`, a delivery id), so a retry is the same key. Fall back to a UUID only when the vendor sends none.
+
+`ConnectorIngressContext` provides `rawBody`, `config` (no secrets), `connectorId`, `connectorTypeId`, `spaceId`, `log`, `query` (the ingest token is already removed), and `headers`. `headers` contains only the lowercase names listed on `events.headers`. Never list `authorization` or `cookie`. Do not log `rawBody` at info.
+
+### Tests and docs
+
+`events.test.ts` should cover:
+
+- the connector id is in `SPECS_ALLOWED_EVENTS`
+- every `eventId` is the `@kbn/connector-topics` `name`, which equals `buildEventId(metadata.id, key)`
+- a recognized body emits that id and `validateEmittedEvents` accepts it
+- an unrecognized body emits no events
+- a handshake, when you have one, returns `type: 'http'` and does not emit
+
+The connector doc page (`docs/reference/connectors-kibana/{type}-action-type.md`) states the ingest URL for this type id, how the vendor sends the token (`?token=` or a Bearer header), an example body, and which `event.*` fields a workflow should read.
+
 ## Authentication Patterns
+
+When adding an auth type, put its implementation and tests in `src/auth_types` and add a CODEOWNERS rule for the implementing team. Export the definition from `src/all_auth_types.ts`. If it needs Node-only code, export the server implementation from `server.ts` under the same name and reuse the shared schema.
+
+The auth type contract suite in `server.test.ts` checks every registered type. Add tests for the auth type's own behavior, including how it uses credentials and handles errors, with external requests mocked.
+
+Use the client supplied by Actions for connector requests and `AuthContext.getToken` for token exchanges supported by the platform. The auth network contract in `src/auth_type_network_contract.test.ts` checks for direct network calls in auth modules and exercises each registered type with external requests blocked. If a type needs a new token exchange, use a platform-provided request function and declare the expected calls in that test.
 
 ### Header-Based Authentication
 
@@ -372,11 +512,8 @@ import { withUIMeta, UISchemas } from '../connector_spec_ui';
 // Sensitive field (password/token)
 apiKey: UISchemas.secret('sk-...').describe('API Key')
 
-// Multi-line text
-message: UISchemas.textarea({ rows: 5 }).describe('Message')
-
-// JSON editor
-config: UISchemas.json().describe('Configuration')
+// URL field
+serverUrl: UISchemas.url('https://example.com').describe('Server URL')
 
 // With custom metadata
 field: withUIMeta(z.string(), {
@@ -562,148 +699,16 @@ import type {
 } from '@kbn/connector-specs';
 ```
 
-## Contract Tests
+## Vendor API artifacts and contract tests
 
-`createContractContext` (in `src/test`) runs actions offline against the vendor's OpenAPI spec, using [`@kbn/connector-emulate`](../kbn-connector-emulate/README.md). The handler gets a real axios client, authenticated by the connector's own auth type, whose requests are validated and answered by the mock:
-
-```typescript
-import { createContractContext } from '../../test/create_contract_context';
-
-const { runAction, mock } = await createContractContext({
-  connector: FirecrawlConnector,
-  specs: [firecrawlOpenApiSpec],
-});
-
-await runAction('scrape', { url: 'https://example.com' });
-expect(mock.calls.flatMap(({ requestViolations }) => requestViolations)).toEqual([]);
-```
-
-Inputs are parsed with the action's schema first. Auth secrets the test leaves out get the auth type's defaults, or placeholders its schema accepts; `serviceAccountJson` gets a service account key with a throwaway RSA key, so GCP auth types can sign their JWTs. OAuth auth types get a fixed access token.
-
-`AuthContext` and `ActionContext` have an optional `fetchTestOnly`, set only by contract contexts (never in Kibana, where the global `fetch` is used). It exists so auth helpers that exchange tokens themselves, such as GCP's, can reach the mock, which answers token URLs. Do not use it for vendor calls: those must go through `client`, which applies Kibana's proxy and SSL settings. While a contract context configures its auth type or runs an action, the global `fetch` throws, so a request that bypasses the mock fails instead of reaching the network.
-
-## Vendor API artifacts
-
-Each connector can have a `vendor_api/` folder next to its spec, recording the vendor API it depends on ([#295685](https://github.com/elastic/kibana/issues/295685)). `recordActions` (in `src/test/vendor_api`) produces most of it: it runs every action against the contract mock, with inputs generated from the action's schema, and records the vendor operations each one calls. The inputs are:
-
-- one without optional properties, and one with them;
-- one at the schema's upper bounds: longest strings (`max` up to 65,536 characters, or 1024 characters when unbounded), largest numbers, fullest arrays and the last enum value;
-- one per enum value, so every value the schema allows is sent once.
-
-The vendor spec rejecting any of them fails recording, so the action's schema has to be at least as strict as the vendor's: a limit the vendor doesn't have is fine, a looser one isn't.
-
-```sh
-# First run: name each vendor spec; YAML or JSON, external $refs are bundled
-node scripts/connector_vendor_api --connector datadog --source v1=https://… --source v2=https://…
-# After changing the connector: record offline against the committed snapshots
-node scripts/connector_vendor_api --connector datadog
-# Pick up vendor changes: fetch every source in manifest.json again
-node scripts/connector_vendor_api --connector datadog --refresh
-# CI: write nothing, fail if anything would change
-node scripts/connector_vendor_api --connector datadog --check
-# Specs of tens of megabytes, such as Microsoft Graph's, need a larger heap to fetch
-NODE_OPTIONS=--max-old-space-size=8192 node scripts/connector_vendor_api --connector microsoft-teams --refresh
-```
-
-The folder holds:
-
-- `manifest.json`: the sources and the operations each action calls.
-- `snapshots/<source>.openapi.json`: each vendor spec, converted to OpenAPI 3 if needed (from Swagger 2.0, or from a Google API Discovery document such as `https://gmail.googleapis.com/$discovery/rest?version=v1`) and cut down to the recorded operations and what they reference. Descriptions, examples and `x-` extensions other than `x-speakeasy-pagination`, `x-ms-pageable` and `x-ms-skip-url-encoding` (which marks a path parameter that spans segments, such as Azure's `{scope}`) are dropped so that wording changes don't produce diffs. Snapshots are the vendor's spec as published: the overlay is not applied to them, but they keep the components its updates reference.
-- `overlay.yaml` (optional): an [OpenAPI Overlay](https://spec.openapis.org/overlay/latest.html) correcting the vendor specs, applied whenever they are loaded, including while recording. An action that no longer matches anything is reported, as the vendor may have fixed the spec.
-- `fixtures.json` (optional): see below.
-
-Actions run with a connector config sampled from the connector's `schema`, required properties only, so optional settings such as custom base URLs keep their defaults. They run under each auth type in `auth.types`, with placeholder secrets, and the manifest lists the operations reached under any of them, so an action that only some auth types allow (such as Gmail's write actions, which Elastic-managed OAuth refuses) is still recorded.
-
-Connectors that can't have a vendor spec, such as ones that talk to a database driver instead of an HTTP API, are listed in `vendor_api_exemptions.json` at the package root, by `metadata.id` with a reason. Existing connectors without a `vendor_api` folder are simply not recorded yet; [#295688](https://github.com/elastic/kibana/issues/295688) backfills them.
-
-Recording checks each action's `scope`. A `read` action may only send `GET`, `HEAD` or `OPTIONS`, or call the operations its fixture lists in `queries`, so other tools (such as live verification) can rely on `scope: 'read'` meaning the action changes no vendor state.
-
-The script fails when:
-
-- a request breaks the spec;
-- a `read` action sends any other request;
-- a `queries` entry is never needed;
-- a response override breaks the spec;
-- a request matches no operation and isn't listed in `unmatched`;
-- an operation looks like it returns a collection, but has no `pagination` and none could be proposed;
-- an action throws before sending a request under every auth type, so nothing it calls would be recorded.
-
-Other handler errors, auth types that can't be used against the contract mock, and proposed `pagination` descriptors are reported as warnings. An action's errors under an auth type it refuses are left out when another auth type works.
-
-### Contract test
-
-`src/connector_spec_vendor_api_contract.test.ts` runs in the package's Jest config, offline. It fails when:
-
-- a connector has both a `vendor_api/manifest.json` and an exemption, or an exemption names no connector;
-- coverage shrinks since the merge base (`GITHUB_PR_MERGE_BASE` in CI, otherwise the merge base with `upstream/main` or `origin/main`): a connector that had a `vendor_api/manifest.json` there no longer has one, or a new connector has neither a `vendor_api/manifest.json` nor an exemption. Without a merge base, this check is skipped;
-- re-recording a connector against its committed snapshots finds a problem from the list above, or would change `manifest.json` or a snapshot. This catches actions added or changed without rerunning the script.
-
-### `manifest.json`
-
-```json
-{
-  "sources": {
-    "v1": {
-      "format": "openapi",
-      "url": "https://example.com/openapi.json",
-      "apiVersion": "1.0",
-      "fetchedAt": "2026-10-07T00:00:00Z"
-    }
-  },
-  "operations": {
-    "search": [
-      {
-        "source": "v1",
-        "method": "get",
-        "path": "/search",
-        "pagination": {
-          "style": "cursor",
-          "request": { "cursorParam": "cursor", "sizeParam": "limit" },
-          "response": { "itemsPath": "results", "nextPath": "next_cursor" }
-        }
-      }
-    ]
-  },
-  "unmatched": {
-    "mute": [{ "method": "post", "path": "/v1/monitor/{id}/mute", "reason": "Missing from the spec; see #123" }]
-  }
-}
-```
-
-- `sources`: one entry per vendor spec. `format` is what the vendor publishes (`openapi`, `swagger` or `discovery`). `apiVersion` is the spec's `info.version`. `fetchedAt` only changes when the snapshot changes. An optional `note`, written by hand and kept on updates, explains an unusual source, such as a vendor test fixture.
-- `operations`: per action, the operations its runs matched, by source, lowercase method and path template, sorted.
-- `pagination`: how an operation pages, as the contract mock takes it (see the `@kbn/connector-emulate` README), or `"none"` for one that returns everything at once. Operations look like they return a collection when they take a cursor, offset or page parameter, a page size next to an array in the response, or return a bare array. For those without one, the script proposes a descriptor from `x-speakeasy-pagination`, `x-ms-pageable` or parameter and field names, and warns so it gets reviewed; when it can't, it fails until one is declared. Declared descriptors are kept on every run.
-- `unmatched`: per action, requests that match no operation in any source, with the reason that's expected. A `{name}` path segment matches any value, as the generated inputs vary. A request that matches nothing and isn't listed fails the script.
-
-Keys are sorted at every depth (`serializeManifest`), so regenerating without vendor changes produces no diff. `vendorApiManifestSchema` is the schema.
-
-### `fixtures.json` (optional)
-
-```json
-{
-  "getCard": {
-    "input": { "cardId": "5f0c1e2d3b4a596877665544" },
-    "responses": [{ "method": "GET", "path": "/cards/{id}", "status": 200, "body": { "id": "5f0c1e2d3b4a596877665544" } }]
-  },
-  "searchCards": {
-    "queries": [{ "source": "v1", "method": "POST", "path": "/cards/search" }]
-  }
-}
-```
-
-Per action:
-
-- `input`: merged into each generated input, for values the schema can't describe, such as cross-field rules or IDs with a vendor format.
-- `config`: merged into the connector config for the action's runs. Recording samples only the required config fields, so use this to set an optional field the action needs, such as a second server URL.
-- `queries`: for a `read` action, operations that use another method but only query, such as a search sent as `POST`. Each entry states that the operation changes no vendor state, so reviewers should check it. A `source` restricts an entry to one spec. Requests that match no operation (those in `"unmatched"`, such as calls to a vendor's MCP server) are matched by their path, where a `{name}` segment matches any segment.
-- `responses`: served by the mock for the action's runs instead of sampled responses, so handlers that branch on a response take the intended path. A `source` restricts an override to one spec. Overrides that break the spec, or name an operation it lacks, are reported.
-
-`vendorApiFixturesSchema` is the schema.
+Each connector can have a `vendor_api/` folder next to its spec, recording the vendor API it depends on. Contract tests run its actions offline against that API, and a weekly drift check compares it with the vendor's latest specs. [`src/test/vendor_api/README.md`](./src/test/vendor_api/README.md) describes the artifacts, the `node scripts/connector_vendor_api` commands, drift detection and running a connector against its contract mock.
 
 ## Related Documentation
 
 - [Connector Spec](./src/connector_spec.ts) - Full API reference
+- [Inbound events](./src/connector_spec_events.ts) - `events`, `handleEvents`, and ingress context
 - [UI Metadata System](./src/connector_spec_ui.ts) - UI derivation documentation
+- [Vendor API tooling](./src/test/vendor_api/README.md) - Vendor API artifacts, contract tests and drift detection
 - [Client types](./src/lib/clients/README.md) - Authoring and review checklist for pooled `ctx.getClient` client types
 
 ## Contributing
@@ -721,7 +726,8 @@ When adding a new connector:
 5. Include proper TypeScript types
 6. Add appropriate UI metadata for better UX
 7. Consider adding a test file (`src/specs/{connector}.test.ts`) to validate your action handlers. See existing connector tests for examples.
-8. End-user documentation for connectors lives in `docs/reference/connectors-kibana/{connector-name}-action-type.md`. See existing connector docs for the expected structure. Don't forget to update the TOC and relevant `_snippets/` files!
+8. When the vendor pushes webhooks, subscriptions, or callbacks, add `events` on this same spec (see [Inbound events](#inbound-events)). On a brand-new connector type, that waits for the follow-up PR in [Intermediate release state](#intermediate-release-state), together with `'workflows'`. Add the connector id to `SPECS_ALLOWED_EVENTS` and cover `handleEvents` in `{connector}/events.test.ts`.
+9. End-user documentation for connectors lives in `docs/reference/connectors-kibana/{connector-name}-action-type.md`. See existing connector docs for the expected structure. Don't forget to update the TOC and relevant `_snippets/` files! A connector with `events` documents the ingest URL, the token, and an example payload.
 
 ### Adding a Lazy Icon
 

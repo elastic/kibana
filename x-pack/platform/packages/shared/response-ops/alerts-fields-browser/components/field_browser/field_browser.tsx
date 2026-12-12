@@ -12,7 +12,11 @@ import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import type { BrowserFields } from '@kbn/rule-registry-plugin/common';
 import type { FieldBrowserProps } from '../../types';
 import { FieldBrowserModal } from '../field_browser_modal/field_browser_modal';
-import { filterBrowserFieldsByFieldName, filterSelectedBrowserFields } from '../../helpers';
+import {
+  excludeSourceField,
+  filterBrowserFieldsByFieldName,
+  filterSelectedBrowserFields,
+} from '../../helpers';
 import * as i18n from '../../translations';
 import { styles } from './field_browser.styles';
 
@@ -26,12 +30,14 @@ export const INPUT_TIMEOUT = 250;
  */
 export const FieldBrowserComponent: React.FC<FieldBrowserProps> = ({
   columnIds,
-  browserFields,
+  browserFields: allBrowserFields,
   onResetColumns,
   onToggleColumn,
   options,
   width,
 }) => {
+  const browserFields = useMemo(() => excludeSourceField(allBrowserFields), [allBrowserFields]);
+
   const initialCategories = useMemo(
     () => options?.preselectedCategoryIds ?? [],
     [options?.preselectedCategoryIds]

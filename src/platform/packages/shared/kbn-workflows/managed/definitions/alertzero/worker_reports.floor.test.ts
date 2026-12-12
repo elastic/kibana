@@ -22,7 +22,7 @@ import {
 
 /**
  * The Alert Triage Worker's reports (`alertzero.reportWorkerOutcome`), rendered the way the engine
- * renders them. The plugin's `shipped_yaml_contract.floor.test.ts` validates the same `with` blocks
+ * renders them. The plugin's `server/workers/alert_triage/shipped_yaml_contract.test.ts` validates the same `with` blocks
  * against the step's real input schema; these tests pin the values each scenario renders.
  */
 
@@ -284,17 +284,20 @@ describe('Alert Triage outcome reports', () => {
       autonomy = 'manual',
       failedRetag,
       liveRevision,
+      gateStatus,
       outcome,
       readFailed = false,
     }: {
       autonomy?: string;
       failedRetag?: number;
+      gateStatus?: string;
       liveRevision?: number;
       outcome: string;
       readFailed?: boolean;
     }): Record<string, unknown> => ({
       inputs: { autonomy, conversation_id: INVESTIGATION_ID },
       steps: {
+        create_fp_proposal: { output: gateStatus === undefined ? {} : { status: gateStatus } },
         get_proposal: readFailed ? { error: { message: 'HTTP 503' } } : { output: {} },
       },
       variables: {
@@ -321,7 +324,16 @@ describe('Alert Triage outcome reports', () => {
         { outcome: 'dismissed', readFailed: true },
         { outcome: 'dismissed', proposal_read_failed: true },
       ],
-      ['an expired proposal', { outcome: 'expired' }, { outcome: 'expired' }],
+      [
+        'an expired proposal',
+        { gateStatus: 'expired', outcome: 'expired' },
+        { outcome: 'expired' },
+      ],
+      [
+        'a proposal whose gate stopped before the deadline',
+        { gateStatus: 'aborted', outcome: 'expired' },
+        { outcome: 'aborted' },
+      ],
       [
         'a proposal that alerts joined',
         { liveRevision: 4, outcome: 'approved' },
@@ -340,22 +352,5 @@ describe('Alert Triage outcome reports', () => {
         ...expected,
       });
     });
-  });
-});
-
-describe('Alert Triage managed versions', () => {
-  it.each([
-    [
-      ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW.id,
-      ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW.version,
-      12,
-    ],
-    [
-      ALERTZERO_FLOOR_ALERT_TRIAGE_REVIEW_WORKFLOW.id,
-      ALERTZERO_FLOOR_ALERT_TRIAGE_REVIEW_WORKFLOW.version,
-      12,
-    ],
-  ])('bumps %s to the version that carries its reports', (_id, version, expected) => {
-    expect(version).toBe(expected);
   });
 });

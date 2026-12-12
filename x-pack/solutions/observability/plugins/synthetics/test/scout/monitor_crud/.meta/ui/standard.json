@@ -1,5 +1,5 @@
 {
-  "sha1": "91a7c6505fe247ab0c7f46b2c144ab39eada168a",
+  "sha1": "587ffb49e65d4393873805f8b7ff912c0847d511",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -121,7 +121,7 @@
     {
       "id": "de1e365b467dbf7-56c73ac2d78fb44",
       "title": "FilterMonitors filters monitors by tags with AND/OR logic",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -130,8 +130,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/ui/tests/filter_monitors.spec.ts",
-        "line": 24,
-        "column": 10
+        "line": 25,
+        "column": 28
       }
     },
     {
@@ -144,14 +144,14 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/ui/tests/getting_started.spec.ts",
-        "line": 20,
+        "line": 21,
         "column": 5
       }
     },
     {
       "id": "1ffd7908073c23e-bbee831728860ca",
       "title": "ManagementList displays management list with search and filters",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -160,7 +160,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/ui/tests/management_list.spec.ts",
-        "line": 37,
+        "line": 38,
         "column": 28
       }
     },
@@ -222,7 +222,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/ui/tests/overview_save_lens_visualization.spec.ts",
-        "line": 14,
+        "line": 17,
         "column": 11
       }
     },

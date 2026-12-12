@@ -8,7 +8,9 @@
 import { randomUUID } from 'crypto';
 import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
 import type { Logger } from '@kbn/core/server';
+import type { KibanaIsomerRuntime } from '@kbn/isomer-plugin/server';
 import type { InvestigationNotificationDestination } from '../../../common';
+import { notificationPhaseSchema } from '../../../common';
 import { prepareNotificationDelivery } from './notification_delivery';
 import type {
   ExecuteConnector,
@@ -22,7 +24,7 @@ import type {
   NotificationRouting,
   NotificationDestination,
 } from './notification_routing';
-import { repliesUnderCallerMessage } from './notification_routing';
+import { MISSING_NOTIFICATION_THREAD, repliesUnderCallerMessage } from './notification_routing';
 
 export interface DeliverInvestigationNotificationsResult {
   sent: number;
@@ -39,6 +41,7 @@ interface DeliverInvestigationNotificationsParams {
   notificationDestinations: InvestigationNotificationDestination[];
   investigationUrl: string;
   getExecute: () => Promise<ExecuteConnector>;
+  getIsomerRuntime: () => Promise<KibanaIsomerRuntime>;
   routingClient: NotificationRoutingClient;
   signal: AbortSignal;
   logger: Pick<Logger, 'warn'>;
@@ -59,7 +62,9 @@ const countAttempts = (
   const counts = { sent: 0, failed: 0, unconfirmed: 0 };
   for (const attempt of routing?.attempts ?? []) {
     if (attempt.execution_id === executionId && attempt.phase === phase) {
-      counts[attempt.status]++;
+      const status =
+        attempt.status === 'sent' || attempt.status === 'failed' ? attempt.status : 'unconfirmed';
+      counts[status]++;
     }
   }
   return counts;
@@ -79,38 +84,29 @@ const hasDeliveryAttempt = (
   );
 
 /**
- * The message this execution's phase posted or edited under the caller's message. Undefined for
- * other destinations and when that delivery was not confirmed.
+ * The message this execution's phase posted or edited, whether the root post, a reply in the
+ * retained thread, or a reply under the caller's message. Undefined when that delivery was not
+ * confirmed.
  */
 export const getSentMessageTs = (
   routing: NotificationRouting,
   executionId: string,
   destination: NotificationDestination,
   phase: NotificationPhase
-): string | undefined => {
-  if (!repliesUnderCallerMessage(destination)) {
-    return undefined;
-  }
-  return routing.attempts.find(
+): string | undefined =>
+  routing.attempts.find(
     (attempt) =>
       attempt.execution_id === executionId &&
       attempt.destination_id === destination.id &&
       attempt.phase === phase &&
       attempt.status === 'sent'
   )?.message_ts;
-};
 
-/** The thread's single message: the one this execution's started phase posted. */
-export const getStartedMessageTs = (
-  routing: NotificationRouting,
-  executionId: string,
-  destination: NotificationDestination
-): string | undefined => getSentMessageTs(routing, executionId, destination, 'started');
-
-const prepareDestinationDelivery = (
+const prepareDestinationDelivery = async (
   {
     investigation,
     investigationUrl,
+    getIsomerRuntime,
     executionId,
     phase,
     reason,
@@ -118,34 +114,44 @@ const prepareDestinationDelivery = (
   routing: NotificationRouting,
   destination: NotificationDestination,
   setupError?: string
-): PreparedDestinationDelivery => {
+): Promise<PreparedDestinationDelivery> => {
   const explicitParent = destination.params.thread_ts;
   const threadTs =
     destination.thread?.thread_ts ||
     (typeof explicitParent === 'string' && explicitParent) ||
     undefined;
-  const createsRoot = (phase === 'started' || phase === 'failed') && !threadTs;
+  const createsRoot =
+    (phase === 'started' || phase === 'failed' || phase === 'timed_out') && !threadTs;
   const uncertainRoot =
     !threadTs &&
     routing.attempts.some(
       (attempt) =>
         attempt.destination_id === destination.id &&
         attempt.creates_root &&
-        attempt.status === 'unconfirmed'
+        attempt.status !== 'sent' &&
+        attempt.status !== 'failed'
     );
   let diagnostic = setupError;
   if (uncertainRoot) {
     diagnostic = 'A previous root delivery is unconfirmed; automatic thread creation is blocked';
   } else if (!createsRoot && !threadTs) {
-    diagnostic = 'No confirmed notification thread is available';
+    return { diagnostic: MISSING_NOTIFICATION_THREAD, createsRoot: false };
   }
 
-  // The terminal phase edits the started message, so the thread keeps a single message.
+  // The terminal phase edits the started message, so the thread keeps a single message. A
+  // destination that started its own thread keeps editing that root in later executions too.
+  const ownRootTs =
+    destination.thread && !repliesUnderCallerMessage(destination)
+      ? destination.thread.thread_ts
+      : undefined;
   const messageTs =
-    phase === 'started' ? undefined : getStartedMessageTs(routing, executionId, destination);
+    phase === 'started'
+      ? undefined
+      : (getSentMessageTs(routing, executionId, destination, 'started') ?? ownRootTs);
   let delivery: NotificationDelivery | undefined;
   try {
     delivery = prepareNotificationDelivery({
+      runtime: await getIsomerRuntime(),
       investigation,
       url: investigationUrl,
       phase,
@@ -177,8 +183,15 @@ const executeDestinationDelivery = async (
   { delivery, diagnostic }: PreparedDestinationDelivery,
   execute?: ExecuteConnector
 ): Promise<NotificationOutcome> => {
-  if (signal.aborted || !(await routingClient.isActive())) {
-    return { status: 'unconfirmed', error: 'Notification delivery stopped after claiming' };
+  const stopped: NotificationOutcome = {
+    status: 'failed',
+    error: 'Notification delivery stopped before posting',
+  };
+  if (signal.aborted) {
+    return stopped;
+  }
+  if (!(await routingClient.isActive()) || signal.aborted) {
+    return stopped;
   }
   if (diagnostic || !execute || !delivery) {
     return { status: 'failed', error: diagnostic || 'Notification delivery is unavailable' };
@@ -260,13 +273,18 @@ const deliverToDestination = async (
   if (!destination) {
     throw new Error('Notification destination disappeared');
   }
-  const delivery = prepareDestinationDelivery(params, routing, destination, setupError);
+  if (phase === 'started' && destination.thread && !repliesUnderCallerMessage(destination)) {
+    return;
+  }
+  const delivery = await prepareDestinationDelivery(params, routing, destination, setupError);
   if (signal.aborted) {
     return;
   }
 
   const attemptId = randomUUID();
   const identity = `investigation "${investigation.investigation_id}", execution "${executionId}", destination "${destinationId}", phase "${phase}", attempt "${attemptId}"`;
+  const preflightFailure =
+    delivery.diagnostic === MISSING_NOTIFICATION_THREAD ? delivery.diagnostic : undefined;
   let attempt;
   try {
     attempt = await routingClient.claim(
@@ -274,7 +292,8 @@ const deliverToDestination = async (
       destinationId,
       phase,
       attemptId,
-      delivery.createsRoot
+      delivery.createsRoot,
+      preflightFailure
     );
   } catch (error) {
     logger.warn(
@@ -287,6 +306,10 @@ const deliverToDestination = async (
   if (!attempt) {
     return;
   }
+  if (preflightFailure) {
+    logger.warn(`Notification delivery for ${identity} is failed: ${preflightFailure}`);
+    return;
+  }
 
   const outcome = await executeDestinationDelivery(params, destination, delivery, execute);
   await recordDeliveryOutcome(params, attemptId, identity, outcome);
@@ -296,7 +319,7 @@ const deliverToDestination = async (
  * Delivers one lifecycle phase for an investigation workflow execution and returns its persisted
  * sent, failed, and unconfirmed counts, including attempts encountered on replay.
  *
- * Started and failed phases initialize the execution's participants without changing an existing
+ * Started and unsuccessful phases initialize the execution's participants without changing an existing
  * snapshot; terminal phases select one outcome before posting or emitting lifecycle events.
  *
  * Resolves Actions once, then reads current routing for each destination, skips existing attempts,
@@ -305,8 +328,9 @@ const deliverToDestination = async (
  * Uncertain root deliveries block automatic root recreation, including in later executions.
  *
  * Cancellation and inactive attachments stop further delivery. Setup, preparation, and connector
- * error responses are recorded per destination so other destinations can proceed. Posting
- * exceptions, missing confirmation, or cancellation after claiming remain unconfirmed.
+ * error responses are recorded per destination so other destinations can proceed, and so is
+ * cancellation before posting. Posting exceptions, missing confirmation, or cancellation during
+ * posting remain unconfirmed.
  * Persistence errors propagate and stop further posts, leaving any durable claim in place
  * without retrying the connector.
  */
@@ -326,10 +350,15 @@ export const deliverInvestigationNotifications = async (
   if (signal.aborted || !(await routingClient.isActive())) {
     return countAttempts(existingRouting, executionId, phase);
   }
-  if (!existingRouting && notificationDestinations.length === 0 && phase !== 'failed') {
+  if (
+    !existingRouting &&
+    notificationDestinations.length === 0 &&
+    phase !== 'failed' &&
+    phase !== 'timed_out'
+  ) {
     return countAttempts(existingRouting, executionId, phase);
   }
-  if (phase === 'failed') {
+  if (phase === 'failed' || phase === 'timed_out') {
     await routingClient.initialize(executionId, workflowId, notificationDestinations);
   }
   const routing =
@@ -340,11 +369,23 @@ export const deliverInvestigationNotifications = async (
   if (!execution || execution.workflow_id !== workflowId) {
     throw new Error('Notification execution was not initialized for this workflow');
   }
+  if (execution.terminal_phase) {
+    // A newer terminal outcome is authoritative even when this version cannot interpret it.
+    const terminalPhase = notificationPhaseSchema.safeParse(execution.terminal_phase);
+    if (!terminalPhase.success || terminalPhase.data === 'started') {
+      return countAttempts(routing, executionId, phase);
+    }
+  }
   if (phase !== 'started' && execution.terminal_phase !== phase) {
     return countAttempts(routing, executionId, phase);
   }
-  if (phase !== 'started' && !signal.aborted) {
-    await params.onTerminalPhaseSelected?.();
+  if (
+    phase !== 'started' &&
+    !signal.aborted &&
+    params.onTerminalPhaseSelected &&
+    (await routingClient.claimTerminalLifecycle(executionId, phase, randomUUID()))
+  ) {
+    await params.onTerminalPhaseSelected();
   }
   const hasEligibleDestinations = execution.destination_ids.some(
     (id) => !hasDeliveryAttempt(routing, executionId, id, phase)

@@ -76,6 +76,8 @@ const SLACK_CONVERSATION_TYPES = ['public_channel', 'private_channel', 'im', 'mp
 // conversations.invite accepts up to 1000 user IDs.
 const SLACK_MAX_ID_LENGTH = 64;
 const SLACK_MAX_TIMESTAMP_LENGTH = 32;
+// Unix timestamps in seconds, optionally with a fraction, as Slack's `ts` values ("1234567890.123456").
+const SLACK_UNIX_TIMESTAMP_PATTERN = /^\d+(\.\d+)?$/;
 const SLACK_MAX_CURSOR_LENGTH = 1024;
 const SLACK_MAX_EMAIL_LENGTH = 320;
 const SLACK_MAX_CHANNEL_NAME_LENGTH = 80;
@@ -86,7 +88,10 @@ const SLACK_MAX_UPDATE_MESSAGE_TEXT_LENGTH = 4000;
 const SLACK_MAX_INVITE_USERS = 1000;
 const SLACK_MAX_INVITE_USERS_LENGTH = SLACK_MAX_INVITE_USERS * (SLACK_MAX_ID_LENGTH + 1);
 
-const SLACK_MAX_CONVERSATIONS_LIST_LIMIT = 1000;
+// Slack's cursor-paginated list methods (conversations.list, users.conversations,
+// conversations.history, users.list) document `limit` as "under 1000" / "max of 999".
+const SLACK_MAX_CURSOR_PAGE_LIMIT = 999;
+const SLACK_MAX_CONVERSATIONS_LIST_LIMIT = SLACK_MAX_CURSOR_PAGE_LIMIT;
 const SLACK_DEFAULT_CONVERSATIONS_LIST_LIMIT = SLACK_MAX_CONVERSATIONS_LIST_LIMIT;
 const SLACK_DEFAULT_RESOLVE_CHANNEL_MAX_PAGES = 10;
 const SLACK_MAX_RESOLVE_CHANNEL_MAX_PAGES = 100;
@@ -96,9 +101,8 @@ const slackConversationTypesWithPublicDefault = () =>
     .array(z.enum(SLACK_CONVERSATION_TYPES))
     .max(SLACK_CONVERSATION_TYPES.length)
     .optional()
-    .transform(
-      (val): Array<(typeof SLACK_CONVERSATION_TYPES)[number]> =>
-        val && val.length > 0 ? val : ['public_channel']
+    .transform((val): Array<(typeof SLACK_CONVERSATION_TYPES)[number]> =>
+      val && val.length > 0 ? val : ['public_channel']
     );
 
 export const SlackResolveChannelIdInputSchema = lazySchema(() =>
@@ -274,7 +278,7 @@ export const SlackCreateConversationInputSchema = lazySchema(() =>
       .min(1)
       .max(SLACK_MAX_CHANNEL_NAME_LENGTH)
       .describe(
-        'Name of the channel to create. Channel names can only contain lowercase letters, numbers, hyphens, and underscores, and must be 80 characters or fewer.'
+        `Name of the channel to create. Channel names can only contain lowercase letters, numbers, hyphens, and underscores, and must be ${SLACK_MAX_CHANNEL_NAME_LENGTH} characters or fewer.`
       ),
     isPrivate: z
       .boolean()
@@ -302,7 +306,7 @@ export const SlackInviteToConversationInputSchema = lazySchema(() =>
 );
 export type SlackInviteToConversationInput = z.infer<typeof SlackInviteToConversationInputSchema>;
 
-const SLACK_MAX_HISTORY_LIMIT = 1000;
+const SLACK_MAX_HISTORY_LIMIT = SLACK_MAX_CURSOR_PAGE_LIMIT;
 const SLACK_DEFAULT_HISTORY_LIMIT = 100;
 
 export const SlackGetConversationHistoryInputSchema = lazySchema(() =>
@@ -317,6 +321,7 @@ export const SlackGetConversationHistoryInputSchema = lazySchema(() =>
     oldest: z
       .string()
       .max(SLACK_MAX_TIMESTAMP_LENGTH)
+      .regex(SLACK_UNIX_TIMESTAMP_PATTERN)
       .optional()
       .describe(
         'Only messages after this Unix timestamp (inclusive). String form, e.g. "1234567890.123456".'
@@ -324,6 +329,7 @@ export const SlackGetConversationHistoryInputSchema = lazySchema(() =>
     latest: z
       .string()
       .max(SLACK_MAX_TIMESTAMP_LENGTH)
+      .regex(SLACK_UNIX_TIMESTAMP_PATTERN)
       .optional()
       .describe('Only messages before this Unix timestamp. String form, e.g. "1234567890.123456".'),
     inclusive: z
@@ -438,7 +444,7 @@ export const SlackLookupUserByEmailInputSchema = lazySchema(() =>
 );
 export type SlackLookupUserByEmailInput = z.infer<typeof SlackLookupUserByEmailInputSchema>;
 
-const SLACK_MAX_USERS_LIST_LIMIT = 1000;
+const SLACK_MAX_USERS_LIST_LIMIT = SLACK_MAX_CURSOR_PAGE_LIMIT;
 const SLACK_DEFAULT_USERS_LIST_LIMIT = 200;
 
 export const SlackListUsersInputSchema = lazySchema(() =>
@@ -478,9 +484,8 @@ const slackConversationTypesAllDefault = () =>
     .array(z.enum(SLACK_CONVERSATION_TYPES))
     .max(SLACK_CONVERSATION_TYPES.length)
     .optional()
-    .transform(
-      (val): Array<(typeof SLACK_CONVERSATION_TYPES)[number]> =>
-        val && val.length > 0 ? val : ['public_channel', 'private_channel', 'im', 'mpim']
+    .transform((val): Array<(typeof SLACK_CONVERSATION_TYPES)[number]> =>
+      val && val.length > 0 ? val : ['public_channel', 'private_channel', 'im', 'mpim']
     );
 
 export const SlackListUserConversationsInputSchema = lazySchema(() =>
@@ -587,11 +592,13 @@ export const SlackListFilesInputSchema = lazySchema(() =>
     tsFrom: z
       .string()
       .max(SLACK_MAX_TIMESTAMP_LENGTH)
+      .regex(SLACK_UNIX_TIMESTAMP_PATTERN)
       .optional()
       .describe('Only include files created after this Unix timestamp (string form, seconds).'),
     tsTo: z
       .string()
       .max(SLACK_MAX_TIMESTAMP_LENGTH)
+      .regex(SLACK_UNIX_TIMESTAMP_PATTERN)
       .optional()
       .describe('Only include files created before this Unix timestamp (string form, seconds).'),
     types: z

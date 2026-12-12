@@ -61,21 +61,12 @@ const createAttachments = async (
       });
     });
 
-    const [attachmentsWithIds, entities]: [
-      Array<{ id: string } & UnifiedAttachmentPayload>,
-      OwnerEntity[]
-    ] = decodedAttachments.reduce<
-      [Array<{ id: string } & UnifiedAttachmentPayload>, OwnerEntity[]]
-    >(
-      ([a, e], attachment) => {
-        const savedObjectID = SavedObjectsUtils.generateId();
-        return [
-          [...a, { id: savedObjectID, ...attachment }],
-          [...e, { owner: attachment.owner, id: savedObjectID }],
-        ];
-      },
-      [[], []]
-    );
+    const attachmentsWithIds: Array<{ id: string } & UnifiedAttachmentPayload> =
+      decodedAttachments.map((attachment) => ({
+        id: SavedObjectsUtils.generateId(),
+        ...attachment,
+      }));
+    const entities: OwnerEntity[] = attachmentsWithIds.map(({ id, owner }) => ({ owner, id }));
 
     if (entities.length > 0) {
       await authorization.ensureAuthorized({
@@ -103,8 +94,9 @@ const createAttachments = async (
     } = model.savedObject;
     const caseInfo = { id: caseId, owner };
 
+    const createdIds = new Set(createdAttachments.map(({ id }) => id));
     const idsByType = new Map<string, string[]>();
-    for (const attachment of attachmentsWithIds) {
+    for (const attachment of attachmentsWithIds.filter(({ id }) => createdIds.has(id))) {
       const ids = idsByType.get(attachment.type) ?? [];
       ids.push(attachment.id);
       idsByType.set(attachment.type, ids);
@@ -114,9 +106,19 @@ const createAttachments = async (
     }
 
     // This call never throws — failures are logged and do not abort the attachment creation.
-    await extractAndAddObservables(caseId, decodedAttachments, { settings }, clientArgs);
+    const caseWithObservables = await extractAndAddObservables(
+      caseId,
+      decodedAttachments,
+      { settings, owner },
+      clientArgs
+    );
 
-    return { model: updatedModel, createdAttachments };
+    return {
+      model: caseWithObservables
+        ? updatedModel.newObjectWithInfo(caseWithObservables)
+        : updatedModel,
+      createdAttachments,
+    };
   } catch (error) {
     throw createCaseError({
       message: `Failed while bulk creating attachment to case id: ${caseId} error: ${error}`,

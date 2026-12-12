@@ -6,7 +6,7 @@ $schema: https://moonrepo.dev/schemas/project.json
 id: '@kbn/discoveries'
 layer: unknown
 owners:
-  defaultOwner: '@elastic/security-threat-hunting'
+  defaultOwner: '@elastic/siem-beacon'
 toolchains:
   default: node
 language: typescript
@@ -14,7 +14,7 @@ project:
   title: '@kbn/discoveries'
   description: Moon project for @kbn/discoveries
   channel: ''
-  owner: '@elastic/security-threat-hunting'
+  owner: '@elastic/siem-beacon'
   sourceRoot: x-pack/solutions/security/packages/kbn-discoveries
 dependsOn:
   - '@kbn/actions-plugin'
@@ -28,7 +28,6 @@ dependsOn:
   - '@kbn/logging-mocks'
   - '@kbn/rule-data-utils'
   - '@kbn/discoveries-schemas'
-  - '@kbn/spaces-plugin'
   - '@kbn/utility-types'
   - '@kbn/zod'
   - '@kbn/i18n'
@@ -45,6 +44,7 @@ dependsOn:
   - '@kbn/workflows-management-plugin'
   - '@kbn/datemath'
   - '@kbn/core-security-common'
+  - '@kbn/inference-tracing'
 tags:
   - shared-server
   - package

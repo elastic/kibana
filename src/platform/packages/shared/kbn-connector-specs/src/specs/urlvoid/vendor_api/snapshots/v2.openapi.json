@@ -1,0 +1,1174 @@
+{
+  "components": {
+    "responses": {
+      "ClientError": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ServerError": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "in": "header",
+        "name": "X-API-Key",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "APIVoid API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/account-info": {
+      "post": {
+        "operationId": "account_info",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "credits": {
+                      "properties": {
+                        "next_reset_datetime": {
+                          "type": "string"
+                        },
+                        "next_reset_days": {
+                          "type": "integer"
+                        },
+                        "next_reset_ts": {
+                          "type": "integer"
+                        },
+                        "remained": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "elapsed_ms": {
+                      "type": "integer"
+                    },
+                    "overage": {
+                      "properties": {
+                        "allowed": {
+                          "type": "boolean"
+                        },
+                        "credits_consumed": {
+                          "type": "integer"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "max_limit": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "usage_stats": {
+                      "properties": {
+                        "daily": {
+                          "properties": {
+                            "dates": {
+                              "items": {
+                                "properties": {
+                                  "credits": {
+                                    "type": "integer"
+                                  },
+                                  "date": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "total": {
+                              "type": "integer"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "monthly": {
+                          "properties": {
+                            "dates": {
+                              "items": {
+                                "properties": {
+                                  "credits": {
+                                    "type": "integer"
+                                  },
+                                  "date": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/ClientError"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/domain-info": {
+      "post": {
+        "operationId": "domain_info",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "cache_only": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "host": {
+                    "type": "string"
+                  },
+                  "timeout": {
+                    "default": 25,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "host"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "debug_message": {
+                      "type": "string"
+                    },
+                    "dnssec": {
+                      "type": "string"
+                    },
+                    "domain_age_found": {
+                      "type": "boolean"
+                    },
+                    "domain_age_in_days": {
+                      "type": "integer"
+                    },
+                    "domain_age_in_months": {
+                      "type": "integer"
+                    },
+                    "domain_age_in_years": {
+                      "type": "integer"
+                    },
+                    "domain_creation_date": {
+                      "type": "string"
+                    },
+                    "domain_registered": {
+                      "type": "string"
+                    },
+                    "elapsed_ms": {
+                      "type": "integer"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "nameservers": {
+                      "items": {
+                        "properties": {
+                          "ipv4": {
+                            "type": "string"
+                          },
+                          "ipv6": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "owner_country": {
+                      "type": "string"
+                    },
+                    "owner_email_domain": {
+                      "type": "string"
+                    },
+                    "owner_email_hash": {
+                      "type": "string"
+                    },
+                    "owner_free_email": {
+                      "type": "boolean"
+                    },
+                    "owner_organization": {
+                      "type": "string"
+                    },
+                    "owner_private_person": {
+                      "type": "boolean"
+                    },
+                    "owner_state_province": {
+                      "type": "string"
+                    },
+                    "registrar": {
+                      "type": "string"
+                    },
+                    "registrar_abuse_email": {
+                      "type": "string"
+                    },
+                    "registrar_abuse_form": {
+                      "type": "string"
+                    },
+                    "registrar_twitter": {
+                      "type": "string"
+                    },
+                    "registrar_url": {
+                      "type": "string"
+                    },
+                    "whois_data_hidden": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/ClientError"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/domain-reputation": {
+      "post": {
+        "operationId": "domain_reputation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "domain_age_cache_only": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "exclude_engines": {
+                    "type": "string"
+                  },
+                  "host": {
+                    "type": "string"
+                  },
+                  "include_domain_age": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "spamhaus_key": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "host"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "blacklists": {
+                      "properties": {
+                        "detection_rate": {
+                          "type": "string"
+                        },
+                        "detections": {
+                          "type": "integer"
+                        },
+                        "engines": {
+                          "additionalProperties": {
+                            "properties": {
+                              "confidence": {
+                                "type": "string"
+                              },
+                              "detected": {
+                                "type": "boolean"
+                              },
+                              "elapsed_ms": {
+                                "type": "integer"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "reference": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "object"
+                        },
+                        "engines_count": {
+                          "type": "integer"
+                        },
+                        "scan_time_ms": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "category": {
+                      "properties": {
+                        "is_anonymizer": {
+                          "type": "boolean"
+                        },
+                        "is_code_sandbox": {
+                          "type": "boolean"
+                        },
+                        "is_form_builder": {
+                          "type": "boolean"
+                        },
+                        "is_free_dynamic_dns": {
+                          "type": "boolean"
+                        },
+                        "is_free_file_sharing": {
+                          "type": "boolean"
+                        },
+                        "is_free_hosting": {
+                          "type": "boolean"
+                        },
+                        "is_pastebin": {
+                          "type": "boolean"
+                        },
+                        "is_qrcode_service": {
+                          "type": "boolean"
+                        },
+                        "is_url_shortener": {
+                          "type": "boolean"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "domain_parts": {
+                      "properties": {
+                        "root_domain": {
+                          "type": "string"
+                        },
+                        "subdomain": {
+                          "type": "string"
+                        },
+                        "tld": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "elapsed_ms": {
+                      "type": "integer"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "risk_score": {
+                      "properties": {
+                        "result": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "security_checks": {
+                      "properties": {
+                        "detections_count": {
+                          "type": "integer"
+                        },
+                        "domain_age_in_days": {
+                          "type": "integer"
+                        },
+                        "domain_age_in_months": {
+                          "type": "integer"
+                        },
+                        "domain_age_in_years": {
+                          "type": "integer"
+                        },
+                        "domain_creation_date": {
+                          "type": "string"
+                        },
+                        "is_domain_blacklisted": {
+                          "type": "boolean"
+                        },
+                        "is_domain_ipv4_assigned": {
+                          "type": "boolean"
+                        },
+                        "is_domain_ipv4_loopback": {
+                          "type": "boolean"
+                        },
+                        "is_domain_ipv4_private": {
+                          "type": "boolean"
+                        },
+                        "is_domain_ipv4_reserved": {
+                          "type": "boolean"
+                        },
+                        "is_domain_ipv4_valid": {
+                          "type": "boolean"
+                        },
+                        "is_domain_recent": {
+                          "type": "string"
+                        },
+                        "is_domain_very_recent": {
+                          "type": "string"
+                        },
+                        "is_most_abused_tld": {
+                          "type": "boolean"
+                        },
+                        "is_possible_typosquatting": {
+                          "type": "boolean"
+                        },
+                        "is_risky_category": {
+                          "type": "boolean"
+                        },
+                        "is_suspicious_homoglyph": {
+                          "type": "boolean"
+                        },
+                        "is_uncommon_clickable_domain": {
+                          "type": "boolean"
+                        },
+                        "is_uncommon_dash_char_count": {
+                          "type": "boolean"
+                        },
+                        "is_uncommon_dot_char_count": {
+                          "type": "boolean"
+                        },
+                        "is_uncommon_host_length": {
+                          "type": "boolean"
+                        },
+                        "website_popularity": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "server_details": {
+                      "properties": {
+                        "asn": {
+                          "type": "string"
+                        },
+                        "city_name": {
+                          "type": "string"
+                        },
+                        "continent_code": {
+                          "type": "string"
+                        },
+                        "continent_name": {
+                          "type": "string"
+                        },
+                        "country_code": {
+                          "type": "string"
+                        },
+                        "country_name": {
+                          "type": "string"
+                        },
+                        "ip": {
+                          "type": "string"
+                        },
+                        "isp": {
+                          "type": "string"
+                        },
+                        "latitude": {
+                          "type": "number"
+                        },
+                        "longitude": {
+                          "type": "number"
+                        },
+                        "region_name": {
+                          "type": "string"
+                        },
+                        "reverse_dns": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/ClientError"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/url-reputation": {
+      "post": {
+        "operationId": "url_reputation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "dns_records": {
+                      "properties": {
+                        "cname": {
+                          "type": "string"
+                        },
+                        "mx": {
+                          "items": {
+                            "properties": {
+                              "country_code": {
+                                "type": "string"
+                              },
+                              "country_name": {
+                                "type": "string"
+                              },
+                              "ip": {
+                                "type": "string"
+                              },
+                              "isp": {
+                                "type": "string"
+                              },
+                              "target": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "ns": {
+                          "items": {
+                            "properties": {
+                              "country_code": {
+                                "type": "string"
+                              },
+                              "country_name": {
+                                "type": "string"
+                              },
+                              "ip": {
+                                "type": "string"
+                              },
+                              "isp": {
+                                "type": "string"
+                              },
+                              "target": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "domain_blacklist": {
+                      "properties": {
+                        "detection_rate": {
+                          "type": "string"
+                        },
+                        "detections": {
+                          "type": "integer"
+                        },
+                        "engines": {
+                          "additionalProperties": {
+                            "properties": {
+                              "confidence": {
+                                "type": "string"
+                              },
+                              "detected": {
+                                "type": "boolean"
+                              },
+                              "elapsed_ms": {
+                                "type": "integer"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "reference": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "object"
+                        },
+                        "engines_count": {
+                          "type": "integer"
+                        },
+                        "scan_time_ms": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "domain_parts": {
+                      "properties": {
+                        "root_domain": {
+                          "type": "string"
+                        },
+                        "subdomain": {
+                          "type": "string"
+                        },
+                        "tld": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "elapsed_ms": {
+                      "type": "integer"
+                    },
+                    "file_type": {
+                      "properties": {
+                        "extension": {
+                          "type": "string"
+                        },
+                        "headers": {
+                          "type": "string"
+                        },
+                        "signature": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "geo_location": {
+                      "properties": {
+                        "countries": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "html_info": {
+                      "properties": {
+                        "article_publisher": {
+                          "type": "string"
+                        },
+                        "canonical": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "generator": {
+                          "type": "string"
+                        },
+                        "keywords": {
+                          "type": "string"
+                        },
+                        "lang": {
+                          "type": "string"
+                        },
+                        "ld_organization": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_site_name": {
+                          "type": "string"
+                        },
+                        "robots": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "twitter_site": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "redirection": {
+                      "properties": {
+                        "external": {
+                          "type": "boolean"
+                        },
+                        "found": {
+                          "type": "boolean"
+                        },
+                        "redirects": {
+                          "items": {},
+                          "type": "array"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "response_headers": {
+                      "properties": {
+                        "access-control-allow-origin": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "integer"
+                        },
+                        "content-encoding": {
+                          "type": "string"
+                        },
+                        "content-language": {
+                          "type": "string"
+                        },
+                        "content-length": {
+                          "type": "string"
+                        },
+                        "content-security-policy": {
+                          "type": "string"
+                        },
+                        "content-type": {
+                          "type": "string"
+                        },
+                        "date": {
+                          "type": "string"
+                        },
+                        "server": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "vary": {
+                          "type": "string"
+                        },
+                        "x-cloud-trace-context": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "risk_score": {
+                      "properties": {
+                        "result": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "security_checks": {
+                      "properties": {
+                        "domain_age_in_days": {
+                          "type": "integer"
+                        },
+                        "domain_age_in_months": {
+                          "type": "integer"
+                        },
+                        "domain_age_in_years": {
+                          "type": "integer"
+                        },
+                        "domain_creation_date": {
+                          "type": "string"
+                        },
+                        "http_status_code": {
+                          "type": "integer"
+                        },
+                        "is_android_apk_file": {
+                          "type": "boolean"
+                        },
+                        "is_android_apk_file_on_free_dynamic_dns": {
+                          "type": "boolean"
+                        },
+                        "is_android_apk_file_on_free_hosting": {
+                          "type": "boolean"
+                        },
+                        "is_android_apk_file_on_ipv4": {
+                          "type": "boolean"
+                        },
+                        "is_apk_on_directory_listing": {
+                          "type": "boolean"
+                        },
+                        "is_china_country": {
+                          "type": "boolean"
+                        },
+                        "is_credit_card_field": {
+                          "type": "boolean"
+                        },
+                        "is_defaced_heuristic": {
+                          "type": "boolean"
+                        },
+                        "is_directory_listing": {
+                          "type": "boolean"
+                        },
+                        "is_doc_on_directory_listing": {
+                          "type": "boolean"
+                        },
+                        "is_domain_blacklisted": {
+                          "type": "boolean"
+                        },
+                        "is_domain_ipv4_assigned": {
+                          "type": "boolean"
+                        },
+                        "is_domain_ipv4_loopback": {
+                          "type": "boolean"
+                        },
+                        "is_domain_ipv4_private": {
+                          "type": "boolean"
+                        },
+                        "is_domain_ipv4_reserved": {
+                          "type": "boolean"
+                        },
+                        "is_domain_ipv4_valid": {
+                          "type": "boolean"
+                        },
+                        "is_domain_recent": {
+                          "type": "string"
+                        },
+                        "is_domain_very_recent": {
+                          "type": "string"
+                        },
+                        "is_email_address_on_url_query": {
+                          "type": "boolean"
+                        },
+                        "is_email_field": {
+                          "type": "boolean"
+                        },
+                        "is_empty_page_content": {
+                          "type": "boolean"
+                        },
+                        "is_empty_page_title": {
+                          "type": "boolean"
+                        },
+                        "is_exe_on_directory_listing": {
+                          "type": "boolean"
+                        },
+                        "is_external_redirect": {
+                          "type": "boolean"
+                        },
+                        "is_host_an_ipv4": {
+                          "type": "boolean"
+                        },
+                        "is_http_client_error": {
+                          "type": "boolean"
+                        },
+                        "is_http_server_error": {
+                          "type": "boolean"
+                        },
+                        "is_http_status_error": {
+                          "type": "boolean"
+                        },
+                        "is_linux_elf_file": {
+                          "type": "boolean"
+                        },
+                        "is_linux_elf_file_on_free_dynamic_dns": {
+                          "type": "boolean"
+                        },
+                        "is_linux_elf_file_on_free_hosting": {
+                          "type": "boolean"
+                        },
+                        "is_linux_elf_file_on_ipv4": {
+                          "type": "boolean"
+                        },
+                        "is_masked_file": {
+                          "type": "boolean"
+                        },
+                        "is_masked_linux_elf_file": {
+                          "type": "boolean"
+                        },
+                        "is_masked_windows_exe_file": {
+                          "type": "boolean"
+                        },
+                        "is_most_abused_tld": {
+                          "type": "boolean"
+                        },
+                        "is_ms_office_file": {
+                          "type": "boolean"
+                        },
+                        "is_nigeria_country": {
+                          "type": "boolean"
+                        },
+                        "is_non_standard_port": {
+                          "type": "boolean"
+                        },
+                        "is_password_field": {
+                          "type": "boolean"
+                        },
+                        "is_pdf_on_directory_listing": {
+                          "type": "boolean"
+                        },
+                        "is_phishing_heuristic": {
+                          "type": "boolean"
+                        },
+                        "is_php_on_directory_listing": {
+                          "type": "boolean"
+                        },
+                        "is_possible_emotet": {
+                          "type": "boolean"
+                        },
+                        "is_redirect_to_search_engine": {
+                          "type": "boolean"
+                        },
+                        "is_redirect_to_wikipedia": {
+                          "type": "boolean"
+                        },
+                        "is_risky_category": {
+                          "type": "boolean"
+                        },
+                        "is_risky_geo_location": {
+                          "type": "boolean"
+                        },
+                        "is_robots_noindex": {
+                          "type": "boolean"
+                        },
+                        "is_sinkholed_domain": {
+                          "type": "boolean"
+                        },
+                        "is_ssl_blacklisted": {
+                          "type": "boolean"
+                        },
+                        "is_suspended_page": {
+                          "type": "boolean"
+                        },
+                        "is_suspicious_content": {
+                          "type": "boolean"
+                        },
+                        "is_suspicious_domain": {
+                          "type": "boolean"
+                        },
+                        "is_suspicious_file_extension": {
+                          "type": "boolean"
+                        },
+                        "is_suspicious_url_pattern": {
+                          "type": "boolean"
+                        },
+                        "is_uncommon_clickable_url": {
+                          "type": "boolean"
+                        },
+                        "is_uncommon_dash_char_count": {
+                          "type": "boolean"
+                        },
+                        "is_uncommon_dot_char_count": {
+                          "type": "boolean"
+                        },
+                        "is_uncommon_host_length": {
+                          "type": "boolean"
+                        },
+                        "is_url_accessible": {
+                          "type": "boolean"
+                        },
+                        "is_valid_https": {
+                          "type": "boolean"
+                        },
+                        "is_windows_exe_file": {
+                          "type": "boolean"
+                        },
+                        "is_windows_exe_file_on_free_dynamic_dns": {
+                          "type": "boolean"
+                        },
+                        "is_windows_exe_file_on_free_hosting": {
+                          "type": "boolean"
+                        },
+                        "is_windows_exe_file_on_ipv4": {
+                          "type": "boolean"
+                        },
+                        "is_zip_on_directory_listing": {
+                          "type": "boolean"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "server_details": {
+                      "properties": {
+                        "asn": {
+                          "type": "string"
+                        },
+                        "city_name": {
+                          "type": "string"
+                        },
+                        "continent_code": {
+                          "type": "string"
+                        },
+                        "continent_name": {
+                          "type": "string"
+                        },
+                        "country_code": {
+                          "type": "string"
+                        },
+                        "country_name": {
+                          "type": "string"
+                        },
+                        "hostname": {
+                          "type": "string"
+                        },
+                        "ip": {
+                          "type": "string"
+                        },
+                        "isp": {
+                          "type": "string"
+                        },
+                        "latitude": {
+                          "type": "number"
+                        },
+                        "longitude": {
+                          "type": "number"
+                        },
+                        "region_name": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "site_category": {
+                      "properties": {
+                        "is_anonymizer": {
+                          "type": "boolean"
+                        },
+                        "is_code_sandbox": {
+                          "type": "boolean"
+                        },
+                        "is_form_builder": {
+                          "type": "boolean"
+                        },
+                        "is_free_dynamic_dns": {
+                          "type": "boolean"
+                        },
+                        "is_free_file_sharing": {
+                          "type": "boolean"
+                        },
+                        "is_free_hosting": {
+                          "type": "boolean"
+                        },
+                        "is_pastebin": {
+                          "type": "boolean"
+                        },
+                        "is_url_shortener": {
+                          "type": "boolean"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "url_parts": {
+                      "properties": {
+                        "host": {
+                          "type": "string"
+                        },
+                        "host_nowww": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "integer"
+                        },
+                        "query": {
+                          "type": "string"
+                        },
+                        "scheme": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/ClientError"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "ApiKeyAuth": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://api.apivoid.com/v2"
+    }
+  ]
+}

@@ -27,3 +27,11 @@ export const edgeLabelCrossSpan = (label: string, direction: LayoutDirection): n
   direction === 'TB'
     ? Math.min(label.length, EDGE_LABEL_MAX_CHARS) * CHAR_WIDTH + HORIZONTAL_CHROME
     : HEIGHT;
+
+/**
+ * Room an edge label takes along the main axis of the layout: its height when branches fan out
+ * downwards (TB), its width when they fan out sideways (LR). A fork must leave this much room
+ * between itself and its branch heads for the label chip and the insert control.
+ */
+export const edgeLabelMainSpan = (label: string, direction: LayoutDirection): number =>
+  edgeLabelCrossSpan(label, direction === 'TB' ? 'LR' : 'TB');

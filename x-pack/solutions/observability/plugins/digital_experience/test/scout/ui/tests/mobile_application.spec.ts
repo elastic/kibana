@@ -1,0 +1,302 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { expect } from '@kbn/scout-oblt/ui';
+import { test } from '../fixtures';
+import {
+  SUMMARIES_APP,
+  SUMMARIES_BUSY_APP,
+  SUMMARIES_BUSY_RELEASE,
+  SUMMARIES_EXPECTED,
+  SUMMARIES_TIME_RANGE,
+} from '../../common/fixtures/mobile_data';
+import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
+import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
+
+/** A range whose previous period is always older than the summaries, so it has no comparison. */
+const NO_COMPARISON_TIME_RANGE = { rangeFrom: 'now-20d', rangeTo: 'now' };
+
+test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENCE_TAGS }, () => {
+  test.beforeAll(async ({ apiServices }) => {
+    await apiServices.core.settings(FLAG_ON_OVERRIDE);
+  });
+
+  test.beforeEach(async ({ browserAuth }) => {
+    await browserAuth.loginAsViewer();
+  });
+
+  test.afterAll(async ({ apiServices }) => {
+    await apiServices.core.settings(FLAG_RESET_OVERRIDE);
+  });
+
+  test('lists the mobile applications and opens the page of one', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await test.step('lists a row per application on the Mobile tab, with its platforms', async () => {
+      await digitalExperience.gotoApplications({ ...SUMMARIES_TIME_RANGE, applicationType: 'web' });
+      await digitalExperience.mobileTab.click();
+      await expect(page).toHaveURL(/applicationType=mobile/);
+
+      await expect(digitalExperience.mobileApplicationsTable.locator).toBeVisible();
+      await expect(digitalExperience.applicationsTable.rows).toHaveCount(0);
+      const row = digitalExperience.mobileApplicationRow(SUMMARIES_APP);
+      await expect(row).toHaveCount(1);
+      await expect(row.getByTestId('digitalExperiencePlatformBadge')).toHaveText([
+        'Android',
+        'iOS',
+      ]);
+    });
+
+    await test.step('has no accessibility violations on the Mobile tab', async () => {
+      const { violations } = await page.checkA11y({ include: ['main'] });
+      expect(violations).toHaveLength(0);
+    });
+
+    await test.step('narrows the rows to the platform picked in the Platform filter', async () => {
+      const androidOnly = digitalExperience.mobileApplicationLink(SUMMARIES_BUSY_APP);
+      await expect(androidOnly).toBeVisible();
+
+      await digitalExperience.selectPlatform('iOS');
+
+      await expect(page).toHaveURL(/platformFilter=ios/);
+      await expect(digitalExperience.mobileApplicationLink(SUMMARIES_APP)).toBeVisible();
+      await expect(androidOnly).toBeHidden();
+    });
+
+    await test.step('opens the mobile page, which keeps its EDOT source and type on reload', async () => {
+      await digitalExperience.mobileApplicationLink(SUMMARIES_APP).click();
+
+      await expect(page).toHaveURL(/applicationType=mobile/);
+      await expect(page).toHaveURL(/source=otel/);
+      await expect(digitalExperience.mobileKpis).toBeVisible();
+      await page.reload();
+      await expect(page).toHaveURL(/applicationType=mobile/);
+      await expect(digitalExperience.mobileKpis).toBeVisible();
+    });
+
+    await test.step('shows the KPIs of every platform', async () => {
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(
+        String(SUMMARIES_EXPECTED.sessions)
+      );
+      await expect(digitalExperience.mobileKpiValue('Users')).toHaveText(
+        String(SUMMARIES_EXPECTED.users)
+      );
+      await expect(digitalExperience.mobileKpiValue('CrashRate')).toHaveText(/^\d+\.\d{2}%$/);
+      await expect(digitalExperience.mobileKpiValue('CrashFreeSessions')).toHaveText(
+        /^\d+\.\d{2}%$/
+      );
+      await expect(digitalExperience.mobileKpiValue('CrashFreeUsers')).toHaveText(/^\d+\.\d{2}%$/);
+      await expect(digitalExperience.mobilePagePlatforms).toHaveText(['Android', 'iOS']);
+    });
+
+    await test.step('has no accessibility violations on the mobile page', async () => {
+      const { violations } = await page.checkA11y({ include: ['main'] });
+      expect(violations).toHaveLength(0);
+    });
+
+    await test.step('narrows the KPIs to an OS, kept in the URL, without moving the page', async () => {
+      const kpisBefore = await digitalExperience.mobileKpis.boundingBox();
+
+      await digitalExperience.selectMobileOs('iOS');
+      await expect(page).toHaveURL(/osName=iOS/);
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('2');
+
+      // The picked OS lives in its capped button, so the toolbar keeps its height.
+      expect((await digitalExperience.mobileKpis.boundingBox())?.y).toBe(kpisBefore?.y);
+    });
+
+    await test.step('explains a missing comparison only with Compare on, kept across a reload', async () => {
+      // Whether the summaries hold the last day's previous period depends on the weekday.
+      await digitalExperience.gotoApplication(SUMMARIES_APP, {
+        ...NO_COMPARISON_TIME_RANGE,
+        source: 'otel',
+        applicationType: 'mobile',
+      });
+      const noComparison = page.getByTestId('digitalExperienceMobileSummariesNoComparison');
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(
+        String(SUMMARIES_EXPECTED.sessions)
+      );
+      await expect(noComparison).toBeHidden();
+
+      await digitalExperience.toggleMobileCompare();
+      await expect(page).toHaveURL(/compare=true/);
+      await expect(noComparison).toBeVisible();
+      await expect(digitalExperience.mobileKpiChange('Sessions')).toBeHidden();
+
+      await page.reload();
+      await expect(noComparison).toBeVisible();
+
+      await digitalExperience.toggleMobileCompare();
+      await expect(page).not.toHaveURL(/compare=/);
+      await expect(noComparison).toBeHidden();
+    });
+  });
+
+  test('shows the release health and app starts of an application with enough sessions, drawn', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await digitalExperience.gotoApplication(SUMMARIES_BUSY_APP, {
+      ...SUMMARIES_TIME_RANGE,
+      source: 'otel',
+      applicationType: 'mobile',
+    });
+
+    await test.step('lists the release in the table, with its error rate', async () => {
+      await expect(digitalExperience.mobileReleaseHealth).toBeVisible();
+      await expect(
+        digitalExperience.mobileReleaseTable.getByText(SUMMARIES_BUSY_RELEASE, { exact: true })
+      ).toBeVisible();
+    });
+
+    await test.step('draws all three release charts and the stability crash rate chart', async () => {
+      for (const chart of [
+        digitalExperience.mobileReleaseCrashRateChart,
+        digitalExperience.mobileReleaseErrorRateChart,
+        digitalExperience.mobileReleaseAdoptionChart,
+      ]) {
+        await expect(
+          digitalExperience.mobileChartSeries(chart, SUMMARIES_BUSY_RELEASE)
+        ).toBeVisible();
+      }
+      await expect(digitalExperience.mobileStability).toBeVisible();
+      await expect(
+        digitalExperience.mobileChartSeries(digitalExperience.mobileCrashRateChart, 'Crash rate')
+      ).toBeVisible();
+    });
+
+    await test.step('shows the average cold and warm start, in the tiles and the table', async () => {
+      // The values themselves are the API specs' and the unit tests' concern
+      for (const kpi of ['ColdStart', 'WarmStart'] as const) {
+        await expect(digitalExperience.mobileKpiValue(kpi)).toHaveText(/\d/);
+      }
+      await expect(
+        digitalExperience.mobileReleaseTable.getByTestId('digitalExperienceMobileReleaseColdStart')
+      ).toHaveText(/\d/);
+    });
+
+    await test.step('draws the cold and warm starts over time in the Performance section', async () => {
+      await expect(digitalExperience.mobilePerformance).toBeVisible();
+      // The series in the legend: the chart drew its line, not an empty frame
+      for (const [chart, series] of [
+        [digitalExperience.mobileColdStartChart, 'Avg. cold start'],
+        [digitalExperience.mobileWarmStartChart, 'Avg. warm start'],
+      ] as const) {
+        await expect(digitalExperience.mobileChartSeries(chart, series)).toBeVisible();
+      }
+    });
+
+    await test.step('has no accessibility violations with the charts drawn', async () => {
+      const { violations } = await page.checkA11y({ include: ['main'] });
+      expect(violations).toHaveLength(0);
+    });
+  });
+
+  test('draws the ANRs and hangs over time in the Stability section', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await digitalExperience.gotoApplication(SUMMARIES_APP, {
+      ...SUMMARIES_TIME_RANGE,
+      source: 'otel',
+      applicationType: 'mobile',
+    });
+
+    await test.step('draws the ANRs and hangs over time', async () => {
+      await expect(digitalExperience.mobileStability).toBeVisible();
+      // The series in each chart's legend: it drew its bars, not an empty frame
+      for (const [chart, series] of [
+        [digitalExperience.mobileAnrsChart, 'ANRs (Android)'],
+        [digitalExperience.mobileHangsChart, 'Hangs (iOS)'],
+      ] as const) {
+        await expect(digitalExperience.mobileChartSeries(chart, series)).toBeVisible();
+      }
+    });
+
+    await test.step('shows the ANR rate, the hang shares and the hang durations', async () => {
+      // Two Android users and two iOS users and sessions, below the users and sessions a rate needs
+      for (const tile of [
+        digitalExperience.mobileAnrRate,
+        digitalExperience.mobileHangUserRate,
+        digitalExperience.mobileHangSessionRate,
+      ]) {
+        await expect(tile).toContainText('Not enough data');
+      }
+      await expect(digitalExperience.mobileHangDurationsChart).toBeVisible();
+      await expect(digitalExperience.mobileHangDurationsChart).not.toContainText(
+        'No hangs with a duration'
+      );
+    });
+
+    await test.step('has no accessibility violations with the freeze rates drawn', async () => {
+      const { violations } = await page.checkA11y({ include: ['main'] });
+      expect(violations).toHaveLength(0);
+    });
+  });
+
+  test('explains a mobile page whose summaries are not set up', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    // The suite sets the summaries up, so the status says they aren't, as for a user who can't.
+    await page.route('**/internal/digital_experience/sessions/status', async (route) => {
+      const response = await route.fetch();
+      const status = await response.json();
+      await route.fulfill({
+        response,
+        json: {
+          ...status,
+          mobile: {
+            ...status.mobile,
+            installed: false,
+            rebuilding: false,
+            health: 'missing',
+            canEnable: false,
+            autoEnable: false,
+            setUpBlocker: null,
+          },
+        },
+      });
+    });
+
+    await digitalExperience.gotoApplication(SUMMARIES_APP, {
+      ...SUMMARIES_TIME_RANGE,
+      source: 'otel',
+      applicationType: 'mobile',
+    });
+
+    await expect(page.getByTestId('digitalExperienceMobileSummariesNotSetUp')).toBeVisible();
+  });
+
+  test('filters the page by a release from its table, and takes the filter off', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await digitalExperience.gotoApplication(SUMMARIES_APP, {
+      ...SUMMARIES_TIME_RANGE,
+      source: 'otel',
+      applicationType: 'mobile',
+    });
+    const allSessions = String(SUMMARIES_EXPECTED.sessions);
+    await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
+
+    await test.step('narrows the URL and the data to the release', async () => {
+      await digitalExperience.mobileReleaseFilter('2.0.0').click();
+      await expect(page).toHaveURL(/release=2\.0\.0/);
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('3');
+      await expect(digitalExperience.mobileReleaseFilterRemove('2.0.0')).toBeVisible();
+    });
+
+    await test.step('takes the filter off from its pill', async () => {
+      await digitalExperience.mobileReleaseFilterRemove('2.0.0').click();
+      await expect(page).not.toHaveURL(/release=/);
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
+      await expect(digitalExperience.mobileReleaseFilter('2.0.0')).toBeVisible();
+    });
+  });
+});

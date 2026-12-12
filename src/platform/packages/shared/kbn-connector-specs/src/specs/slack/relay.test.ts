@@ -12,6 +12,7 @@ import type { ActionContext } from '../../connector_spec';
 import {
   getRelayConnection,
   relayGetConversationHistory,
+  relayGetConversationReplies,
   relayListChannels,
   relayResolveChannelId,
   relaySendMessage,
@@ -21,24 +22,24 @@ import {
 } from './relay';
 
 const createLogger = () =>
-  ({ debug: jest.fn(), error: jest.fn() } as unknown as jest.Mocked<Logger>);
+  ({ debug: jest.fn(), error: jest.fn() }) as unknown as jest.Mocked<Logger>;
 
 const createContext = (
   secrets: Record<string, unknown>,
-  relay?: { trigger?: jest.Mock; listBindings?: jest.Mock }
+  relay?: Record<string, jest.Mock | undefined>
 ): ActionContext =>
   ({
     log: createLogger(),
     secrets,
     ...(relay ? { relay } : {}),
-  } as unknown as ActionContext);
+  }) as unknown as ActionContext;
 
 const relaySecrets = { authType: 'relay', tenantKey: 'team-A' };
 
 /** What a `RelayRequestError` looks like to this package, which cannot import it. */
 const relayError = (
   statusCode: number,
-  details: { reason?: string; retryAfterSeconds?: number } = {}
+  details: { reason?: string; relayMessage?: string; retryAfterSeconds?: number } = {}
 ) =>
   Object.assign(new Error(`Relay request failed with status ${statusCode}`), {
     statusCode,
@@ -103,6 +104,7 @@ describe('relaySendMessage', () => {
       channel: CHANNEL_ID,
       ts: '1700.0001',
       timestamp: '1700.0001',
+      workspace: 'team-A',
     });
     expect(trigger).toHaveBeenCalledWith({
       tenantKey: 'team-A',
@@ -126,6 +128,7 @@ describe('relaySendMessage', () => {
       channel: CHANNEL_ID,
       ts: '1700.0003',
       timestamp: '1700.0003',
+      workspace: 'team-A',
     });
     expect(trigger).toHaveBeenCalledWith({
       tenantKey: 'team-A',
@@ -147,6 +150,7 @@ describe('relaySendMessage', () => {
       channel: CHANNEL_ID,
       ts: '1700.0001',
       timestamp: '1700.0001',
+      workspace: 'team-A',
       externalConversationId: `slack:team-A:${CHANNEL_ID}:1700.0001`,
     });
   });
@@ -202,16 +206,16 @@ describe('relaySendMessage', () => {
     });
   });
 
-  it('restates a 403 as an unconnected channel', async () => {
-    const trigger = jest.fn().mockRejectedValue(relayError(403));
+  it.each([CHANNEL_ID, '#alerts'])(
+    'restates a 403 without including the requested channel (%s)',
+    async (channel) => {
+      const trigger = jest.fn().mockRejectedValue(relayError(403));
 
-    await expect(send({ channel: CHANNEL_ID, text: 'hello' }, { trigger })).rejects.toThrow(
-      `Channel ${CHANNEL_ID} is not connected. Connect it in the Elastic Slack app settings.`
-    );
-    await expect(send({ channel: '#alerts', text: 'hello' }, { trigger })).rejects.toThrow(
-      'Channel #alerts is not connected. Connect it in the Elastic Slack app settings.'
-    );
-  });
+      await expect(send({ channel, text: 'hello' }, { trigger })).rejects.toThrow(
+        new Error('This channel is not connected. Connect it in the Elastic Slack app settings.')
+      );
+    }
+  );
 
   it('restates a 409 as an uninstalled app', async () => {
     const trigger = jest.fn().mockRejectedValue(relayError(409));
@@ -293,7 +297,9 @@ describe('relayUpdateMessage', () => {
 
     await expect(
       update({ channel: CHANNEL_ID, messageTs: '1700.0002', text: 'edited' }, trigger)
-    ).rejects.toThrow(`Channel ${CHANNEL_ID} is not connected.`);
+    ).rejects.toThrow(
+      new Error('This channel is not connected. Connect it in the Elastic Slack app settings.')
+    );
   });
 });
 
@@ -388,11 +394,11 @@ describe('relayListChannels', () => {
     });
   });
 
-  it('restates a 403 without naming a channel', async () => {
+  it('recommends reconnecting the app when the bindings lookup returns 403', async () => {
     const listBindings = jest.fn().mockRejectedValue(relayError(403));
 
     await expect(list({}, listBindings)).rejects.toThrow(
-      'Not allowed to read the connected channels. Reconnect the Elastic Slack app.'
+      new Error('Not allowed to read the connected channels. Reconnect the Elastic Slack app.')
     );
   });
 
@@ -603,6 +609,18 @@ describe('relayGetConversationHistory', () => {
 
   it.each([
     {
+      error: relayError(403, {
+        reason: 'not_readable',
+        relayMessage: 'private channels cannot be read',
+      }),
+      expected: {
+        ok: false,
+        reason: 'not_readable',
+        channel: 'C123',
+        message: 'private channels cannot be read',
+      },
+    },
+    {
       error: relayError(403, { reason: 'not_readable' }),
       expected: { ok: false, reason: 'not_readable', channel: 'C123' },
     },
@@ -620,6 +638,68 @@ describe('relayGetConversationHistory', () => {
     const readMessages = jest.fn().mockRejectedValue(relayError(400, { reason: 'bad_request' }));
 
     await expect(read({ channel: 'C123' }, { readMessages })).rejects.toThrow(/at most 7 days/);
+  });
+});
+
+describe('relayGetConversationReplies', () => {
+  const PARENT_TS = '1699999000.000100';
+
+  const read = async (input: Record<string, unknown>, readThread: jest.Mock) =>
+    relayGetConversationReplies(
+      { client: { readThread } as never, tenantKey: 'team-A' },
+      createContext(relaySecrets, { readThread }),
+      { limit: 100, ts: PARENT_TS, ...input } as Parameters<typeof relayGetConversationReplies>[2]
+    );
+
+  const page = (truncated: boolean, ...tss: string[]) => ({
+    channel: { id: 'C123', name: 'alerts' },
+    messages: tss.map((ts) => ({ ts, author: { id: 'U1', isBot: false }, text: 'reply' })),
+    truncated,
+  });
+
+  it('reads the whole thread and pages forward from the newest message returned', async () => {
+    const readThread = jest
+      .fn()
+      .mockResolvedValue(page(true, PARENT_TS, '1699999100.000100', '1699999200.000100'));
+
+    await expect(read({ channel: 'C123', limit: 1000 }, readThread)).resolves.toMatchObject({
+      ok: true,
+      ts: PARENT_TS,
+      channelName: 'alerts',
+      nextCursor: '1699999200.000100:',
+      hasMore: true,
+    });
+    expect(readThread).toHaveBeenCalledWith({
+      tenantKey: 'team-A',
+      channelId: 'C123',
+      threadTs: PARENT_TS,
+      limit: 200,
+    });
+
+    await read({ channel: 'C123', cursor: '1699999200.000100:' }, readThread);
+    expect(readThread).toHaveBeenLastCalledWith(
+      expect.objectContaining({ oldest: '1699999200.000100' })
+    );
+  });
+
+  it.each([
+    ['ends where it began', [PARENT_TS, '1699999200.000100']],
+    ['holds only the parent', [PARENT_TS]],
+  ])('stops paging when a truncated page %s', async (_, tss) => {
+    const readThread = jest.fn().mockResolvedValue(page(true, ...tss));
+
+    await expect(
+      read({ channel: 'C123', cursor: '1699999200.000100:' }, readThread)
+    ).resolves.toMatchObject({ nextCursor: undefined, hasMore: false });
+  });
+
+  it('rejects a ts that is not a message timestamp before calling Relay', async () => {
+    const readThread = jest.fn();
+
+    await expect(read({ channel: 'C123', ts: '1699999000' }, readThread)).rejects.toThrow(
+      /parent message timestamp/
+    );
+    expect(readThread).not.toHaveBeenCalled();
   });
 });
 
@@ -663,7 +743,7 @@ describe('slackRelay.assertNotSupported', () => {
         'searchMessages'
       )
     ).toThrow(
-      'searchMessages is not available through the Elastic Slack app. Supported actions: sendMessage, updateMessage, listChannels, resolveChannelId, getConversationHistory.'
+      'searchMessages is not available through the Elastic Slack app. Supported actions: sendMessage, updateMessage, listChannels, resolveChannelId, getConversationHistory, getConversationReplies.'
     );
   });
 });

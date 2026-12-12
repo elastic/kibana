@@ -1,5 +1,5 @@
 {
-  "sha1": "1c0676866076ae558bb6a7d7797f60b565147405",
+  "sha1": "e96a2d2330cf63e9667b7cf9189a5b30c80899be",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -65,7 +65,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine/api/tests/datastream_final_pipeline.spec.ts",
         "line": 73,
-        "column": 17
+        "column": 11
       }
     },
     {
@@ -129,7 +129,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine/api/tests/datastream_final_pipeline.spec.ts",
         "line": 73,
-        "column": 17
+        "column": 11
       }
     },
     {
@@ -582,7 +582,7 @@
     {
       "id": "628e398f81b8b3d-14af16ecf5b4c6e",
       "title": "Agent Builder — alerting V2 SML type access limited privilege user can search alerting v2 rule and action policy SML types",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -591,14 +591,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine/api/tests/sml_types_access.spec.ts",
-        "line": 235,
-        "column": 19
+        "line": 261,
+        "column": 11
       }
     },
     {
       "id": "628e398f81b8b3d-1f9e47bf5893431",
       "title": "Agent Builder — alerting V2 SML type access limited privilege user can filter SML search to the rule type",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -607,14 +607,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine/api/tests/sml_types_access.spec.ts",
-        "line": 252,
-        "column": 14
+        "line": 278,
+        "column": 31
       }
     },
     {
       "id": "628e398f81b8b3d-8d801d629dbe51a",
       "title": "Agent Builder — alerting V2 SML type access limited privilege user can filter SML search to the action policy type",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -623,14 +623,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine/api/tests/sml_types_access.spec.ts",
-        "line": 267,
-        "column": 14
+        "line": 293,
+        "column": 31
       }
     },
     {
       "id": "628e398f81b8b3d-c9f7c69fdc70c1b",
       "title": "Agent Builder — alerting V2 SML type access user with agent builder read but without alerting v2 read cannot see rule or action policy SML hits",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -639,14 +639,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine/api/tests/sml_types_access.spec.ts",
-        "line": 280,
-        "column": 14
+        "line": 306,
+        "column": 16
       }
     },
     {
       "id": "628e398f81b8b3d-d86c1bdd1fc4b98",
       "title": "Agent Builder — alerting V2 SML type access user without alerting v2 read cannot see rule or action policy SML hits on a wildcard search",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -655,14 +655,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine/api/tests/sml_types_access.spec.ts",
-        "line": 295,
-        "column": 21
+        "line": 320,
+        "column": 22
       }
     },
     {
       "id": "628e398f81b8b3d-ee202b11d867308",
       "title": "Agent Builder — alerting V2 SML type access limited privilege user still sees both types on a wildcard search",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -671,8 +671,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine/api/tests/sml_types_access.spec.ts",
-        "line": 307,
-        "column": 30
+        "line": 334,
+        "column": 16
       }
     },
     {

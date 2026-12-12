@@ -45,6 +45,15 @@ export const validateInferenceSettings = (attrs: InferenceSettingsAttributes): s
   }
 
   for (const feature of attrs.features) {
+    if (feature.endpoints.length === 0) {
+      errors.push(
+        i18n.translate('xpack.searchInferenceEndpoints.settings.emptyEndpoints', {
+          defaultMessage: 'Feature "{featureId}" must have at least one endpoint',
+          values: { featureId: feature.feature_id },
+        })
+      );
+    }
+
     const endpointIds = feature.endpoints.map((e) => e.id);
     const duplicateEndpointIds = endpointIds.filter(
       (id, index) => endpointIds.indexOf(id) !== index
@@ -65,20 +74,21 @@ export const validateInferenceSettings = (attrs: InferenceSettingsAttributes): s
   return errors;
 };
 
-const getConnectorIfFound = async (
-  id: string,
-  getConnectorById: (id: string) => Promise<InferenceConnector>,
-  logger: Logger
-): Promise<InferenceConnector | undefined> => {
-  try {
-    return await getConnectorById(id);
-  } catch (e) {
-    if (isInferenceRequestError(e) && e.status === 404) {
-      logger.warn(`Skipped the reasoning effort check for inference endpoint "${id}": not found`);
-      return undefined;
-    }
-    throw e;
+export const validateFeatureIds = (
+  featureIds: string[],
+  isAllowed: (featureId: string) => boolean
+): string[] => {
+  const unknownFeatureIds = [...new Set(featureIds.filter((featureId) => !isAllowed(featureId)))];
+  if (unknownFeatureIds.length === 0) {
+    return [];
   }
+
+  return [
+    i18n.translate('xpack.searchInferenceEndpoints.settings.unknownFeatureIds', {
+      defaultMessage: 'Unknown feature_id values: {ids}',
+      values: { ids: unknownFeatureIds.join(', ') },
+    }),
+  ];
 };
 
 const getUnsupportedEffortErrors = (
@@ -102,7 +112,7 @@ const getUnsupportedEffortErrors = (
  */
 export const validateEndpointParameters = async (
   attrs: InferenceSettingsAttributes,
-  getConnectorById: (id: string) => Promise<InferenceConnector>,
+  getConnectorsByIds: (ids: string[]) => Promise<Map<string, InferenceConnector>>,
   logger: Logger
 ): Promise<string[]> => {
   const effortsByEndpointId = new Map<string, Set<ChatCompletionReasoningEffort>>();
@@ -115,12 +125,17 @@ export const validateEndpointParameters = async (
     }
   }
 
-  const errors = await Promise.all(
-    [...effortsByEndpointId].map(async ([id, efforts]) => {
-      const connector = await getConnectorIfFound(id, getConnectorById, logger);
-      return connector ? getUnsupportedEffortErrors(connector, efforts) : [];
-    })
-  );
+  if (effortsByEndpointId.size === 0) {
+    return [];
+  }
 
-  return errors.flat();
+  const connectorsById = await getConnectorsByIds([...effortsByEndpointId.keys()]);
+  return [...effortsByEndpointId].flatMap(([id, efforts]) => {
+    const connector = connectorsById.get(id);
+    if (!connector) {
+      logger.warn(`Skipped the reasoning effort check for inference endpoint "${id}": not found`);
+      return [];
+    }
+    return getUnsupportedEffortErrors(connector, efforts);
+  });
 };

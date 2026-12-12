@@ -12,7 +12,7 @@ import { fireEvent, render, screen, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MetricsGridProps } from './metrics_grid';
 import { MetricsGrid } from './metrics_grid';
-import { ACTION_INSPECT_PANEL } from '@kbn/embeddable-plugin/public';
+import { ACTION_INSPECT_PANEL, ADD_TO_CHAT_ACTION_ID } from '@kbn/embeddable-plugin/public';
 import { DEFAULT_QUICK_ACTIONS } from '@kbn/embeddable-plugin/public/react_embeddable_system/embeddable_renderer_context';
 import { Chart, type ChartProps } from '../../chart';
 import { DEFAULT_DISABLED_ACTIONS } from '../../chart/lens_wrapper';
@@ -38,10 +38,6 @@ import {
 } from './context/metrics_experience_state_provider';
 import { withRestorableState } from '../../../restorable_state';
 import type { FlyoutState } from '../../../restorable_state';
-
-jest.mock('./hooks/use_fetch_exemplars', () => ({
-  useFetchExemplars: jest.fn(() => undefined),
-}));
 
 jest.mock('@kbn/discover-utils', () => {
   const {
@@ -145,7 +141,6 @@ describe('MetricsGrid', () => {
     services,
     actions,
     isTabSelected: true,
-    isComponentVisible: true,
   };
 
   const renderMetricsGrid = (props: Partial<MetricsGridProps> = {}) => {
@@ -1169,6 +1164,7 @@ describe('MetricsGrid', () => {
             gaugeAggregation: 'avg',
             histogramPercentile: 'p90',
             histogramVisualization: 'lnsXY',
+            showExemplars: false,
             dimensions: [],
             searchTerm: '',
           }}
@@ -1188,6 +1184,7 @@ describe('MetricsGrid', () => {
             gaugeAggregation: 'avg',
             histogramPercentile: 'p95',
             histogramVisualization: 'lnsXY',
+            showExemplars: false,
             dimensions: [],
             searchTerm: '',
           }}
@@ -1210,6 +1207,7 @@ describe('MetricsGrid', () => {
             gaugeAggregation: 'avg',
             histogramPercentile: 'p90',
             histogramVisualization: 'lnsXY',
+            showExemplars: false,
             dimensions: [],
             searchTerm: '',
           }}
@@ -1225,10 +1223,45 @@ describe('MetricsGrid', () => {
             gaugeAggregation: 'avg',
             histogramPercentile: 'p90',
             histogramVisualization: 'lnsXY',
+            showExemplars: false,
             dimensions: [],
             searchTerm: '',
           },
         })
+      );
+    });
+
+    const renderWithShowExemplars = (showExemplars: boolean) =>
+      render(
+        <MetricsExperienceStateProvider
+          profileId="test-profile"
+          gridSettings={{ ...METRICS_GRID_SETTINGS_DEFAULTS, showExemplars }}
+        >
+          <MetricsGrid {...defaultProps} discoverFetch$={discoverFetch$} />
+        </MetricsExperienceStateProvider>
+      );
+
+    // The provider id is spelled out instead of imported, so renaming it on either side of
+    // `@kbn/metrics-exemplars-common` fails here rather than silently breaking the switch.
+    it('tells Lens to draw exemplars when showExemplars is on', () => {
+      renderWithShowExemplars(true);
+
+      expect(Chart).toHaveBeenCalledWith(
+        expect.objectContaining({
+          xyOverlayProviders: { 'metricsExemplars.exemplars': true },
+        }),
+        expect.anything()
+      );
+    });
+
+    it('tells Lens to hide exemplars when showExemplars is off', () => {
+      renderWithShowExemplars(false);
+
+      expect(Chart).toHaveBeenCalledWith(
+        expect.objectContaining({
+          xyOverlayProviders: { 'metricsExemplars.exemplars': false },
+        }),
+        expect.anything()
       );
     });
   });
@@ -1301,6 +1334,7 @@ describe('MetricsGrid', () => {
     const distributionGridSettings = {
       ...METRICS_GRID_SETTINGS_DEFAULTS,
       histogramVisualization: 'lnsHeatmap' as const,
+      showExemplars: false,
     };
 
     const renderMetricsGridWithHistDistributions = (props: Partial<MetricsGridProps> = {}) =>
@@ -1331,6 +1365,7 @@ describe('MetricsGrid', () => {
             gaugeAggregation: 'avg',
             histogramPercentile: 'p95',
             histogramVisualization: 'lnsXY',
+            showExemplars: false,
             dimensions: [],
             searchTerm: '',
           }}
@@ -1361,6 +1396,11 @@ describe('MetricsGrid', () => {
     });
 
     it('keeps the percentile chart when the heatmaps flag is off', () => {
+      jest
+        .mocked(useFeatureFlag)
+        .mockImplementation((flag, fallback) =>
+          flag === FEATURE_FLAGS.IS_HEATMAPS_ENABLED ? false : fallback
+        );
       renderMetricsGridWithHistDistributions({
         metricItems: [histogramItem],
         histogramBounds: bounds,
@@ -1412,6 +1452,14 @@ describe('MetricsGrid', () => {
             chartType: 'heatmap',
             title: histogramItem.metricName,
             ySort: 'desc',
+            value: 'count',
+            breakdownFormat: {
+              format: 'duration',
+              fromUnit: 'milliseconds',
+              toUnit: 'humanizePrecise',
+              decimals: 0,
+              compactValues: true,
+            },
             dataset: {
               esql: expect.stringMatching(/BUCKET\(latency\.exp, 10, 1, 9\)/),
             },
@@ -1568,6 +1616,7 @@ describe('MetricsGrid', () => {
         ACTION_INSPECT_PANEL,
         ACTION_VIEW_DETAILS,
         ACTION_COPY_TO_DASHBOARD,
+        ADD_TO_CHAT_ACTION_ID,
       ]);
       expect(chartProps.extraDisabledActions).toEqual([ACTION_OPEN_IN_DISCOVER]);
 

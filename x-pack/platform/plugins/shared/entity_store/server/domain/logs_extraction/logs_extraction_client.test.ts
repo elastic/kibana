@@ -13,6 +13,7 @@ import type { ESQLSearchResponse } from '@kbn/es-types';
 import moment from 'moment';
 import { executeEsqlQuery } from '../../infra/elasticsearch/esql';
 import { ingestEntities } from '../../infra/elasticsearch/ingest';
+import { ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD as CONTENT_HASH_FIELD } from '../../../common/domain/entity_content_hash';
 import { HASHED_ID_FIELD } from './logs_extraction_query_builder';
 import { ENGINE_METADATA_UNTYPED_ID_FIELD, TIMESTAMP_FIELD } from './query_builder_commons';
 import {
@@ -189,6 +190,7 @@ interface TestContext {
   client: LogsExtractionClient;
   mockLogger: ReturnType<typeof loggerMock.create>;
   mockEsClient: jest.Mocked<ElasticsearchClient>;
+  mockRefresh: jest.Mock;
   mockDataViewsService: jest.Mocked<DataViewsService>;
   mockEngineDescriptorClient: jest.Mocked<Pick<EngineDescriptorClient, 'findOrThrow' | 'update'>>;
   mockGlobalStateClient: ReturnType<typeof createMockGlobalStateClient>;
@@ -207,9 +209,13 @@ function createTestContext(globalStateOverrides?: GlobalStateLogExtractionOverri
   mockIngestEntities.mockResolvedValue(NO_INGEST_CHANGES);
 
   const mockLogger = loggerMock.create();
+  const mockRefresh = jest
+    .fn()
+    .mockResolvedValue({ _shards: { total: 1, successful: 1, failed: 0 } });
   const mockEsClient = {
     indices: {
       resolveIndex: jest.fn().mockResolvedValue({ indices: [], aliases: [], data_streams: [] }),
+      refresh: mockRefresh,
     },
   } as unknown as jest.Mocked<ElasticsearchClient>;
   const mockDataViewsService = {
@@ -234,6 +240,7 @@ function createTestContext(globalStateOverrides?: GlobalStateLogExtractionOverri
     client,
     mockLogger,
     mockEsClient,
+    mockRefresh,
     mockDataViewsService,
     mockEngineDescriptorClient,
     mockGlobalStateClient,
@@ -315,16 +322,20 @@ describe('LogsExtractionClient', () => {
       // The sweep extraction after the terminal empty probe ingests 0 rows but still calls
       // ingestEntities unconditionally (see ingestEntityPagesWithinCurrentLogPage).
       expect(mockIngestEntities).toHaveBeenCalledTimes(2);
-      expect(mockIngestEntities).toHaveBeenCalledWith({
-        esClient: mockEsClient,
-        esqlResponse: mockEsqlResponse,
-        esIdField: HASHED_ID_FIELD,
-        targetIndex: expect.stringContaining('.entities.v2.latest.default'),
-        logger: expect.any(Object),
-        abortController: undefined,
-        refresh: true,
-        onDropped: expect.any(Function),
-      });
+      // Rows with no stored entity are written in full, each with its content hash.
+      // Refresh is false: the latest index is refreshed once at the end of the slice.
+      expect(mockIngestEntities).toHaveBeenCalledWith(
+        expect.objectContaining({
+          esClient: mockEsClient,
+          esqlResponse: {
+            columns: [...mockEsqlResponse.columns, { name: CONTENT_HASH_FIELD, type: 'keyword' }],
+            values: mockEsqlResponse.values.map((row) => [...row, expect.any(String)]),
+          },
+          esIdField: HASHED_ID_FIELD,
+          targetIndex: expect.stringContaining('.entities.v2.latest.default'),
+          refresh: false,
+        })
+      );
 
       expect(mockEngineDescriptorClient.update).toHaveBeenCalledWith(
         'user',
@@ -556,7 +567,12 @@ describe('LogsExtractionClient', () => {
       expect(mockExecuteEsqlQuery).toHaveBeenCalledTimes(2);
       expect(mockIngestEntities).toHaveBeenCalledTimes(1);
       expect(mockIngestEntities).toHaveBeenCalledWith(
-        expect.objectContaining({ esqlResponse: realDocsResponse })
+        expect.objectContaining({
+          esqlResponse: {
+            columns: [...realDocsResponse.columns, { name: CONTENT_HASH_FIELD, type: 'keyword' }],
+            values: realDocsResponse.values.map((row) => [...row, expect.any(String)]),
+          },
+        })
       );
     });
 
@@ -949,6 +965,240 @@ describe('LogsExtractionClient', () => {
       expect(!result.success && result.error).toBe(testError);
       expect(mockEngineDescriptorClient.update).toHaveBeenCalledWith('user', {
         error: { message: testError.message, action: 'extractLogs' },
+      });
+    });
+
+    describe('making the writes of a slice searchable', () => {
+      const DOCS_LIMIT = 2;
+      const columns: ESQLSearchResponse['columns'] = [
+        { name: '@timestamp', type: 'date' },
+        { name: HASHED_ID_FIELD, type: 'keyword' },
+        { name: ENGINE_METADATA_UNTYPED_ID_FIELD, type: 'keyword' },
+      ];
+      // A page with as many rows as docsLimit means another page may follow. A shorter one ends the slice.
+      const fullPage: ESQLSearchResponse = {
+        columns,
+        values: [
+          ['2024-01-02T10:00:00.000Z', 'hash1', 'entity1'],
+          ['2024-01-02T10:00:01.000Z', 'hash2', 'entity2'],
+        ],
+      };
+      const shortPage: ESQLSearchResponse = {
+        columns,
+        values: [['2024-01-02T10:00:02.000Z', 'hash3', 'entity3']],
+      };
+      // Fewer sampled rows than the limit: this slice is the last one of the window.
+      const lastSliceProbe = () => mockLogPaginationCursorProbeRow('2024-01-02T10:00:02.000Z', 1);
+      // More rows than the limit: more slices follow.
+      const moreSlicesProbe = () => mockLogPaginationCursorProbeRow('2024-01-02T10:00:01.000Z');
+
+      const setup = () => {
+        const context = createTestContext({ docsLimit: DOCS_LIMIT });
+        context.mockEngineDescriptorClient.findOrThrow.mockResolvedValue(
+          createMockEngineDescriptor('user') as Awaited<
+            ReturnType<EngineDescriptorClient['findOrThrow']>
+          >
+        );
+        context.mockDataViewsService.get.mockResolvedValue({
+          getIndexPattern: jest.fn().mockReturnValue('logs-*'),
+        } as any);
+        mockIngestEntities.mockResolvedValue({ created: 1, updated: 0, noop: 0 });
+        return context;
+      };
+
+      // A failed refresh is tried again twice, after 0.5 s and then 1 s. Fake timers skip the waits.
+      beforeEach(() => {
+        jest.useFakeTimers();
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      const extractWithRetries = async (
+        sliceClient: LogsExtractionClient,
+        opts?: Parameters<LogsExtractionClient['extractLogs']>[1]
+      ) => {
+        const run = sliceClient.extractLogs('user', opts);
+        await jest.advanceTimersByTimeAsync(2000);
+        return run;
+      };
+
+      it('refreshes the latest index once at the end of a slice, not after every entity page', async () => {
+        const { client: sliceClient, mockRefresh } = setup();
+        mockExecuteEsqlQuery
+          .mockResolvedValueOnce(lastSliceProbe())
+          .mockResolvedValueOnce(fullPage)
+          .mockResolvedValueOnce(shortPage);
+
+        const result = await sliceClient.extractLogs('user');
+
+        expect(result.success).toBe(true);
+        expect(result.success && result.pages).toBe(2);
+        expect(mockIngestEntities).toHaveBeenCalledTimes(2);
+        expect(mockRefresh).toHaveBeenCalledTimes(1);
+        expect(mockRefresh).toHaveBeenCalledWith(
+          { index: expect.stringContaining('.entities.v2.latest.default') },
+          expect.any(Object)
+        );
+        const lastIngest = mockIngestEntities.mock.invocationCallOrder.at(-1)!;
+        expect(mockRefresh.mock.invocationCallOrder[0]).toBeGreaterThan(lastIngest);
+      });
+
+      it('makes slice 1 searchable before slice 2 reads the stored entities', async () => {
+        const { client: sliceClient, mockRefresh } = setup();
+        mockExecuteEsqlQuery
+          .mockResolvedValueOnce(moreSlicesProbe())
+          .mockResolvedValueOnce(shortPage)
+          .mockResolvedValueOnce(lastSliceProbe())
+          .mockResolvedValueOnce(shortPage);
+
+        const result = await sliceClient.extractLogs('user');
+
+        expect(result.success).toBe(true);
+        expect(mockRefresh).toHaveBeenCalledTimes(2);
+        const [, extractSlice1, , extractSlice2] = mockExecuteEsqlQuery.mock.invocationCallOrder;
+        const [refreshSlice1, refreshSlice2] = mockRefresh.mock.invocationCallOrder;
+        expect(refreshSlice1).toBeGreaterThan(extractSlice1);
+        expect(refreshSlice1).toBeLessThan(extractSlice2);
+        expect(refreshSlice2).toBeGreaterThan(extractSlice2);
+      });
+
+      it('refreshes even when write was a no-op, because an earlier failed run may have left writes unrefreshed', async () => {
+        const { client: sliceClient, mockRefresh } = setup();
+        mockIngestEntities.mockResolvedValue({ created: 0, updated: 0, noop: 1 });
+        mockExecuteEsqlQuery
+          .mockResolvedValueOnce(lastSliceProbe())
+          .mockResolvedValueOnce(shortPage);
+
+        const result = await sliceClient.extractLogs('user');
+
+        expect(result.success).toBe(true);
+        expect(mockRefresh).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not refresh when the slice read no entity rows', async () => {
+        const { client: sliceClient, mockRefresh } = setup();
+        mockExecuteEsqlQuery
+          .mockResolvedValueOnce(lastSliceProbe())
+          .mockResolvedValueOnce({ columns, values: [] });
+
+        const result = await sliceClient.extractLogs('user');
+
+        expect(result.success).toBe(true);
+        expect(mockRefresh).not.toHaveBeenCalled();
+      });
+
+      it('stops the run when the refresh still fails after its retries and does not move the checkpoint past the slice', async () => {
+        const {
+          client: sliceClient,
+          mockRefresh,
+          mockEngineDescriptorClient: descriptor,
+        } = setup();
+        const refreshError = new Error('refresh failed');
+        mockRefresh.mockRejectedValue(refreshError);
+        mockExecuteEsqlQuery
+          .mockResolvedValueOnce(lastSliceProbe())
+          .mockResolvedValueOnce(fullPage)
+          .mockResolvedValueOnce(shortPage);
+
+        const result = await extractWithRetries(sliceClient);
+
+        expect(result.success).toBe(false);
+        expect(!result.success && result.error).toBe(refreshError);
+        // The first attempt and two retries.
+        expect(mockRefresh).toHaveBeenCalledTimes(3);
+        expect(descriptor.update).toHaveBeenCalledWith('user', {
+          error: { message: refreshError.message, action: 'extractLogs' },
+        });
+        // Neither the end of the slice nor the end of the run cleared the saved entity cursor, so
+        // the next run reads this slice again.
+        expect(descriptor.update).not.toHaveBeenCalledWith(
+          'user',
+          expect.objectContaining({
+            logExtractionState: expect.objectContaining({ paginationId: null }),
+          })
+        );
+      });
+
+      it('treats a refresh that answers with failed shards as a failed refresh', async () => {
+        const {
+          client: sliceClient,
+          mockRefresh,
+          mockEngineDescriptorClient: descriptor,
+        } = setup();
+        mockRefresh.mockResolvedValue({ _shards: { total: 2, successful: 1, failed: 1 } });
+        mockExecuteEsqlQuery
+          .mockResolvedValueOnce(lastSliceProbe())
+          .mockResolvedValueOnce(fullPage)
+          .mockResolvedValueOnce(shortPage);
+
+        const result = await extractWithRetries(sliceClient);
+
+        expect(result.success).toBe(false);
+        expect(!result.success && result.error).toEqual(
+          expect.objectContaining({ message: expect.stringContaining('failed on 1 of 2 shards') })
+        );
+        expect(mockRefresh).toHaveBeenCalledTimes(3);
+        // Like any failed refresh: the saved entity cursor is not cleared, so the next run reads
+        // this slice again.
+        expect(descriptor.update).not.toHaveBeenCalledWith(
+          'user',
+          expect.objectContaining({
+            logExtractionState: expect.objectContaining({ paginationId: null }),
+          })
+        );
+      });
+
+      it('tries a failed refresh again and carries on when a later attempt works', async () => {
+        const {
+          client: sliceClient,
+          mockRefresh,
+          mockEngineDescriptorClient: descriptor,
+        } = setup();
+        mockRefresh.mockRejectedValueOnce(new Error('refresh failed'));
+        mockExecuteEsqlQuery
+          .mockResolvedValueOnce(lastSliceProbe())
+          .mockResolvedValueOnce(shortPage);
+
+        const result = await extractWithRetries(sliceClient);
+
+        expect(result.success).toBe(true);
+        expect(mockRefresh).toHaveBeenCalledTimes(2);
+        expect(descriptor.update).not.toHaveBeenCalledWith(
+          'user',
+          expect.objectContaining({ error: expect.anything() })
+        );
+      });
+
+      it('also tries again when a refresh answers with failed shards, and carries on when it works', async () => {
+        const { client: sliceClient, mockRefresh } = setup();
+        mockRefresh.mockResolvedValueOnce({ _shards: { total: 2, successful: 1, failed: 1 } });
+        mockExecuteEsqlQuery
+          .mockResolvedValueOnce(lastSliceProbe())
+          .mockResolvedValueOnce(shortPage);
+
+        const result = await extractWithRetries(sliceClient);
+
+        expect(result.success).toBe(true);
+        expect(mockRefresh).toHaveBeenCalledTimes(2);
+      });
+
+      it('does not try the refresh again when the run is aborted', async () => {
+        const { client: sliceClient, mockRefresh } = setup();
+        const controller = new AbortController();
+        mockRefresh.mockImplementation(async () => {
+          controller.abort();
+          throw new Error('aborted');
+        });
+        mockExecuteEsqlQuery
+          .mockResolvedValueOnce(lastSliceProbe())
+          .mockResolvedValueOnce(shortPage);
+
+        const result = await extractWithRetries(sliceClient, { signal: controller.signal });
+
+        expect(result.success).toBe(false);
+        expect(mockRefresh).toHaveBeenCalledTimes(1);
       });
     });
 
@@ -2104,6 +2354,113 @@ describe('LogsExtractionClient mid-slice resume', () => {
       expect(ingestedIds).toEqual(['entity1', 'entity2', 'entity3']);
     }
   );
+
+  it('after a failed refresh, the next run resumes inside the slice and refreshes once it is done', async () => {
+    setup({ docsLimit: 2 });
+    ctx.mockEngineDescriptorClient.findOrThrow.mockResolvedValue(
+      createMockEngineDescriptor('user', { checkpointTimestamp }) as Awaited<
+        ReturnType<EngineDescriptorClient['findOrThrow']>
+      >
+    );
+    const ingestedIds: string[] = [];
+    // In run 1 every row is new. In run 2 the rows that run 1 wrote are identical, so they are no-ops.
+    let isRewrite = false;
+    mockIngestEntities.mockImplementation(async ({ esqlResponse }) => {
+      const idIdx = esqlResponse.columns.findIndex(
+        ({ name }) => name === ENGINE_METADATA_UNTYPED_ID_FIELD
+      );
+      esqlResponse.values.forEach((row) => ingestedIds.push(String(row[idIdx])));
+      const rows = esqlResponse.values.length;
+      return isRewrite
+        ? { created: 0, updated: 0, noop: rows }
+        : { created: rows, updated: 0, noop: 0 };
+    });
+    ctx.mockRefresh.mockRejectedValue(new Error('refresh failed'));
+
+    // Run 1: page 1 is full and persists the cursor. Page 2 is short and is written, so the slice
+    // is done, and then the refresh at the end of the slice fails, also after its retries.
+    mockExecuteEsqlQuery
+      .mockResolvedValueOnce(mockLogPaginationCursorProbeRow(sliceEndTimestamp))
+      .mockResolvedValueOnce({
+        columns: extractionColumns,
+        values: [
+          ['2025-01-15T10:01:00.000Z', 'hash1', 'entity1'],
+          ['2025-01-15T10:02:00.000Z', 'hash2', 'entity2'],
+        ],
+      })
+      .mockResolvedValueOnce({
+        columns: extractionColumns,
+        values: [['2025-01-15T10:03:00.000Z', 'hash3', 'entity3']],
+      });
+
+    const run1Promise = ctx.client.extractLogs('user');
+    // The refresh is tried 3 times, with 0.5 s and then 1 s between the attempts.
+    await jest.advanceTimersByTimeAsync(2000);
+    const run1 = await run1Promise;
+    expect(run1.success).toBe(false);
+
+    // The last state saved is still the cursor of page 1: the slice was not marked as done.
+    const persistedState = ctx.mockEngineDescriptorClient.update.mock.calls
+      .map(([, update]) => update.logExtractionState)
+      .filter(Boolean)
+      .at(-1)!;
+    expect(persistedState).toMatchObject({
+      checkpointTimestamp,
+      paginationId: 'entity2',
+      sliceEndTimestamp,
+    });
+
+    // Run 2 resumes from that state. It reads the last page again and this time the refresh works.
+    isRewrite = true;
+    ctx.mockRefresh.mockResolvedValue({ _shards: { total: 1, successful: 1, failed: 0 } });
+    ctx.mockEngineDescriptorClient.findOrThrow.mockResolvedValue(
+      createMockEngineDescriptor('user', {
+        checkpointTimestamp: persistedState.checkpointTimestamp ?? undefined,
+        paginationId: persistedState.paginationId!,
+        sliceEndTimestamp: persistedState.sliceEndTimestamp!,
+      }) as Awaited<ReturnType<EngineDescriptorClient['findOrThrow']>>
+    );
+    mockExecuteEsqlQuery
+      .mockResolvedValueOnce({
+        columns: extractionColumns,
+        values: [['2025-01-15T10:03:00.000Z', 'hash3', 'entity3']],
+      })
+      .mockResolvedValueOnce(mockLogPaginationCursorProbeEmpty())
+      .mockResolvedValueOnce({ columns: extractionColumns, values: [] });
+
+    const run2 = await ctx.client.extractLogs('user');
+    expect(run2.success).toBe(true);
+
+    const resumedQuery = mockExecuteEsqlQuery.mock.calls.at(-3)![0].query;
+    expect(resumedQuery).toContain('> "entity2"');
+    expect(resumedQuery).toContain(`@timestamp <= TO_DATETIME("${sliceEndTimestamp}")`);
+    // The last page of run 1 is written again. That is safe because the upserts are idempotent.
+    expect(ingestedIds).toEqual(['entity1', 'entity2', 'entity3', 'entity3']);
+    // Three failed attempts in run 1 and one successful refresh in run 2, although every write of
+    // run 2 was a no-op.
+    expect(ctx.mockRefresh).toHaveBeenCalledTimes(4);
+  });
+
+  it('refreshes a resumed slice even when no row is left to write', async () => {
+    ctx.mockEngineDescriptorClient.findOrThrow.mockResolvedValue(
+      createMockEngineDescriptor('user', {
+        checkpointTimestamp,
+        paginationId: 'entity-cursor',
+        sliceEndTimestamp,
+      }) as Awaited<ReturnType<EngineDescriptorClient['findOrThrow']>>
+    );
+    mockExecuteEsqlQuery
+      // The resumed slice has no row after the cursor. Run 1 wrote the last page before it failed.
+      .mockResolvedValueOnce({ columns: extractionColumns, values: [] })
+      .mockResolvedValueOnce(mockLogPaginationCursorProbeEmpty())
+      .mockResolvedValueOnce({ columns: extractionColumns, values: [] });
+
+    const result = await ctx.client.extractLogs('user');
+
+    expect(result.success).toBe(true);
+    // Only the resumed slice refreshes. The empty slice that follows has nothing to make searchable.
+    expect(ctx.mockRefresh).toHaveBeenCalledTimes(1);
+  });
 });
 
 const fixedNow = new Date('2025-01-15T12:00:00.000Z');
@@ -2126,6 +2483,7 @@ function createContextWithMode(mode: ExtractionMode) {
   const mockEsClient = {
     indices: {
       resolveIndex: jest.fn().mockResolvedValue({ indices: [], aliases: [], data_streams: [] }),
+      refresh: jest.fn().mockResolvedValue({}),
     },
   } as unknown as jest.Mocked<ElasticsearchClient>;
   const mockDataViewsService = {
@@ -2552,7 +2910,12 @@ describe('LogsExtractionClient extraction metrics', () => {
   it('forwards ingest outcomes to the entities.created/updated/noop counters', async () => {
     const { client, mockEngineDescriptorClient } = createContextWithMode(EXTRACTION_MODE.single);
     mockEngineDescriptorClient.findOrThrow.mockResolvedValue(startedDescriptor());
-    mockIngestEntities.mockResolvedValue({ created: 5, updated: 3, noop: 2 });
+    mockIngestEntities.mockResolvedValue({
+      ...NO_INGEST_CHANGES,
+      created: 5,
+      updated: 3,
+      noop: 2,
+    });
     mockExtractSuccessSequence({ columns: extractionColumns, values: [['user1']] });
 
     await client.extractLogs('user');
@@ -2673,6 +3036,7 @@ describe('LogsExtractionClient sampling wiring', () => {
     const mockEsClient = {
       indices: {
         resolveIndex: jest.fn().mockResolvedValue({ indices: [], aliases: [], data_streams: [] }),
+        refresh: jest.fn().mockResolvedValue({}),
       },
     } as unknown as jest.Mocked<ElasticsearchClient>;
     const mockDataViewsService = {
@@ -2712,6 +3076,49 @@ describe('LogsExtractionClient sampling wiring', () => {
       .filter(([args]) => args.telemetry?.name === 'extraction_query')
       .map(([args]) => args.query);
 
+  /** Boundary-probe queries, in the order they were issued. */
+  const probeQueries = (): string[] =>
+    mockExecuteEsqlQuery.mock.calls
+      .filter(([args]) => args.telemetry?.name === 'probe_query')
+      .map(([args]) => args.query);
+
+  /** The `LIMIT` each probe asked for, which is `maxLogsPerPage x sampleProbability`. */
+  const probeLimits = (): number[] =>
+    probeQueries().map((query) => Number(query.match(/\| LIMIT (\d+)/)?.[1]));
+
+  /**
+   * The window a query actually reads. Both the run's bounds and the slice cursors are emitted as
+   * separate `@timestamp` comparisons, so the effective window is the tightest of each side. Taken
+   * as max/min rather than by position, so clause order cannot change what this reports.
+   */
+  const boundsOf = (query: string): { from: string; to: string } => {
+    const lowers = [...query.matchAll(/@timestamp >= TO_DATETIME\("([^"]+)"\)/g)].map((m) => m[1]);
+    const uppers = [...query.matchAll(/@timestamp <= TO_DATETIME\("([^"]+)"\)/g)].map((m) => m[1]);
+    return {
+      from: lowers.sort().at(-1)!,
+      to: uppers.sort().at(0)!,
+    };
+  };
+
+  /** Distinct slice windows read by the extraction queries, in order. Entity pages of one slice
+   * share its bounds, so repeats are collapsed. */
+  const sliceWindows = (): Array<{ from: string; to: string }> =>
+    extractionQueries()
+      .map(boundsOf)
+      .filter(
+        (bounds, index, all) =>
+          index === 0 || bounds.from !== all[index - 1].from || bounds.to !== all[index - 1].to
+      );
+
+  /** Every ES|QL call in order, reduced to the parts a boundary regression would move. */
+  const querySequence = () =>
+    mockExecuteEsqlQuery.mock.calls.map(([args]) => ({
+      kind: args.telemetry?.name,
+      ...boundsOf(args.query),
+      sample: args.query.match(/\| SAMPLE ([\d.]+)/)?.[1] ?? null,
+      limit: args.query.match(/\| LIMIT (\d+)/)?.[1] ?? null,
+    }));
+
   /**
    * The real probe query has `LIMIT scaledProbeLimit` baked in, so no single probe response can
    * ever report more sampled docs than this - a mock feeding a higher value describes a result
@@ -2731,9 +3138,22 @@ describe('LogsExtractionClient sampling wiring', () => {
    * probe's cursor in favor of the window's natural end, collapsing the slice to zero remaining
    * time regardless of what boundary was mocked here.
    */
-  const mockVolumeSequence = (sampledProbeDocs: number, sliceEndISO: string) => {
+  const mockVolumeSequence = (
+    sampledProbeDocs: number,
+    sliceEndISO: string,
+    { samples = false }: { samples?: boolean } = {}
+  ) => {
+    mockExecuteEsqlQuery.mockResolvedValueOnce(
+      mockLogPaginationCursorProbeRow(sliceEndISO, sampledProbeDocs)
+    );
+    if (samples) {
+      // A run that samples probes its first slice twice: once at the base page size to resolve
+      // the rate, then again at the scaled size to redraw the boundary that rate implies.
+      mockExecuteEsqlQuery.mockResolvedValueOnce(
+        mockLogPaginationCursorProbeRow(sliceEndISO, sampledProbeDocs)
+      );
+    }
     mockExecuteEsqlQuery
-      .mockResolvedValueOnce(mockLogPaginationCursorProbeRow(sliceEndISO, sampledProbeDocs))
       .mockResolvedValueOnce(extractionRow)
       .mockResolvedValueOnce(mockLogPaginationCursorProbeEmpty())
       .mockResolvedValueOnce({ columns: [], values: [] });
@@ -2742,11 +3162,12 @@ describe('LogsExtractionClient sampling wiring', () => {
   /** A single slice at the realistic per-probe ceiling (50K raw) over a dense 3-min slice,
    * projecting to 150K for the whole window - above the 100K default cap without describing a
    * probe result the real query could never return. */
-  const mockHighVolumeSequence = () =>
-    mockVolumeSequence(REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE, '2025-01-15T11:53:00.000Z');
+  const mockHighVolumeSequence = (options?: { samples?: boolean }) =>
+    mockVolumeSequence(REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE, '2025-01-15T11:53:00.000Z', options);
 
   /** ~3K raw in the window, far below the 100K default cap. */
-  const mockLowVolumeSequence = () => mockVolumeSequence(100, '2025-01-15T11:53:00.000Z');
+  const mockLowVolumeSequence = (options?: { samples?: boolean }) =>
+    mockVolumeSequence(100, '2025-01-15T11:53:00.000Z', options);
 
   beforeEach(() => {
     jest.useFakeTimers({ now: fixedNow.getTime() });
@@ -2758,7 +3179,7 @@ describe('LogsExtractionClient sampling wiring', () => {
 
   it('nonPriority above the default cap samples the extraction query', async () => {
     const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority);
-    mockHighVolumeSequence();
+    mockHighVolumeSequence({ samples: true });
 
     const result = await client.extractLogs('user');
 
@@ -2798,7 +3219,9 @@ describe('LogsExtractionClient sampling wiring', () => {
     const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority);
     // Realistic ceiling (5000 sampled → 50K raw) over a 4-min slice, 5 min left in the window:
     // projection = 50K x (1 + 5/4) = 112.5K > 100K
-    mockVolumeSequence(REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE, '2025-01-15T11:54:00.000Z');
+    mockVolumeSequence(REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE, '2025-01-15T11:54:00.000Z', {
+      samples: true,
+    });
 
     const result = await client.extractLogs('user');
 
@@ -2825,6 +3248,7 @@ describe('LogsExtractionClient sampling wiring', () => {
     const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority, {
       nonPriorityLogExtractionConfig: { samplingRate: 0.5 },
     });
+    // No base probe: an override is known up front, so the first slice is probed once.
     mockLowVolumeSequence();
 
     const result = await client.extractLogs('user');
@@ -2930,7 +3354,7 @@ describe('LogsExtractionClient sampling wiring', () => {
     // lowered 20K one, so this now samples (rate = 20K / 30K ≈ 0.667). Same rule as "the budget
     // counts processed volume" below: sampling shrinks the effective ingested volume enough that
     // the hard cap never fires - graceful degradation instead of a hard drop.
-    mockVolumeSequence(3000, '2025-01-15T11:53:00.000Z');
+    mockVolumeSequence(3000, '2025-01-15T11:53:00.000Z', { samples: true });
 
     const result = await client.extractLogs('user');
 
@@ -2966,6 +3390,9 @@ describe('LogsExtractionClient sampling wiring', () => {
       // different, wrong value. (A second, empty probe follows because this slice alone doesn't
       // reach the sub-window's end.)
       .mockResolvedValueOnce(mockLogPaginationCursorProbeRow('2025-01-15T11:56:00.000Z', 4999))
+      // Sub-window 2 samples, so its first slice is re-probed at the scaled page size. The rate
+      // is pinned from the probe above, so the boundary moves but the rate does not.
+      .mockResolvedValueOnce(mockLogPaginationCursorProbeRow('2025-01-15T11:56:00.000Z', 4999))
       .mockResolvedValueOnce(extractionRow)
       .mockResolvedValueOnce(mockLogPaginationCursorProbeEmpty())
       .mockResolvedValueOnce({ columns: [], values: [] });
@@ -2981,9 +3408,15 @@ describe('LogsExtractionClient sampling wiring', () => {
 
   it('the budget counts processed volume, so a sampled over-cap window does not fire the cap', async () => {
     const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority);
-    // 4 consecutive slices, each at the realistic per-probe ceiling (50K raw). Cumulative raw
-    // reaches 100K (the cap) by slice 2 already - raw accounting would have fired there. Cumulative
-    // processed volume, throttled by the rate each slice computes, stays under 45K after all 4.
+    // Slice 1 resolves rate 100K / 450K = 0.2222 and scales to 225K raw, whose probe limit is
+    // 22,500 sampled docs. Saturating that returns 225K raw for 50K processed. Slice 2 returns
+    // well under the limit, so it is the last page: 50K raw for ~11K processed.
+    //
+    // Cumulative raw reaches 275K, far past the 100K cap - raw accounting would have fired inside
+    // slice 1. Cumulative processed volume, throttled by the rate, stays at ~61K, so the cap never
+    // fires. Both slices must actually run for that to mean anything, which the slice-count
+    // assertion below pins down.
+    const SCALED_PROBE_LIMIT = 22_500;
     mockExecuteEsqlQuery
       .mockResolvedValueOnce(
         mockLogPaginationCursorProbeRow(
@@ -2991,37 +3424,25 @@ describe('LogsExtractionClient sampling wiring', () => {
           REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE
         )
       )
-      .mockResolvedValueOnce(extractionRow)
       .mockResolvedValueOnce(
-        mockLogPaginationCursorProbeRow(
-          '2025-01-15T11:52:00.000Z',
-          REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE
-        )
+        mockLogPaginationCursorProbeRow('2025-01-15T11:54:30.000Z', SCALED_PROBE_LIMIT)
       )
       .mockResolvedValueOnce(extractionRow)
       .mockResolvedValueOnce(
         mockLogPaginationCursorProbeRow(
-          '2025-01-15T11:53:00.000Z',
+          '2025-01-15T11:59:00.000Z',
           REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE
         )
       )
-      .mockResolvedValueOnce(extractionRow)
-      .mockResolvedValueOnce(
-        mockLogPaginationCursorProbeRow(
-          '2025-01-15T11:54:00.000Z',
-          REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE
-        )
-      )
-      .mockResolvedValueOnce(extractionRow)
-      .mockResolvedValueOnce(mockLogPaginationCursorProbeEmpty())
-      .mockResolvedValueOnce({ columns: [], values: [] });
+      .mockResolvedValueOnce(extractionRow);
 
     const result = await client.extractLogs('user');
 
     expect(result.success).toBe(true);
+    expect(sliceWindows()).toHaveLength(2);
     expect(result.success && result.logsCapApplied).toBe(false);
     expect(result.success && result.logsProcessed).toBeGreaterThan(0);
-    expect(result.success && result.logsProcessed).toBeLessThan(45_000);
+    expect(result.success && result.logsProcessed).toBeLessThan(100_000);
   });
 
   it('rounds a slice contribution up rather than to nearest, so a small nonzero amount is never lost to zero', async () => {
@@ -3043,18 +3464,19 @@ describe('LogsExtractionClient sampling wiring', () => {
     expect(result.success && result.logsProcessed).toBe(1);
   });
 
-  it('recalculates the rate for a later slice from the budget the earlier slice consumed', async () => {
+  it('pins the rate for the run and lets the slice size absorb what the rate used to', async () => {
     const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority);
-    // Both slices at the realistic per-probe ceiling (5000 sampled → 50K raw).
-    // Slice 1: 11:50→11:51 (1 min), 8 min left. Projects 450K remaining → p1 ≈ 0.222,
-    // consuming ~11.1K of the 100K default budget.
-    // Slice 2: 11:51→11:55 (4 min), 4 min left. Same raw volume as slice 1, but spread over a
-    // longer slice with less window left projects only 100K remaining, and the budget is down
-    // to ~88.9K after slice 1 → p2 ≈ 0.889. Both rates land strictly inside (0.1, 1), and p2 is
-    // well above p1: as the window nears its end there is less left to protect, so the rate
-    // recomputed from the remaining budget rises, exactly the self-correction the resolver is
-    // meant to produce - only reachable if slice 2 truly recalculates instead of reusing
-    // slice 1's rate.
+    // Window 11:50-11:59. Slice 1 is probed at the base page size (5000 sampled -> 50K raw over
+    // 1 min, 8 min left, projecting 450K) which resolves rate = 100K / 450K = 0.2222. That rate
+    // then scales the page to 50K / 0.2222 = 225K raw, and the slice is re-probed at that size
+    // (probe limit 22,500 sampled docs) to redraw the boundary it implies.
+    //
+    // Before slice scaling the rate had to climb across slices - a fixed 50K raw slice could
+    // only spend more of the remaining budget by sampling less aggressively. Now the slice size
+    // carries that instead: every slice retains about maxLogsPerPage rows, so the rate is pinned
+    // and each slice contributes an equal share of the budget. Two slices spend all 100K, where
+    // a recalculating run needed many more.
+    const SCALED_PROBE_DOCS = 22_500;
     mockExecuteEsqlQuery
       .mockResolvedValueOnce(
         mockLogPaginationCursorProbeRow(
@@ -3062,28 +3484,474 @@ describe('LogsExtractionClient sampling wiring', () => {
           REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE
         )
       )
-      .mockResolvedValueOnce(extractionRow)
       .mockResolvedValueOnce(
-        mockLogPaginationCursorProbeRow(
-          '2025-01-15T11:55:00.000Z',
-          REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE
-        )
+        mockLogPaginationCursorProbeRow('2025-01-15T11:54:30.000Z', SCALED_PROBE_DOCS)
       )
       .mockResolvedValueOnce(extractionRow)
-      .mockResolvedValueOnce(mockLogPaginationCursorProbeEmpty())
-      .mockResolvedValueOnce({ columns: [], values: [] });
+      .mockResolvedValueOnce(
+        mockLogPaginationCursorProbeRow('2025-01-15T11:59:00.000Z', SCALED_PROBE_DOCS)
+      )
+      .mockResolvedValueOnce(extractionRow);
 
     const result = await client.extractLogs('user');
 
     expect(result.success).toBe(true);
     const [firstQuery, secondQuery] = extractionQueries();
     const rateOf = (query: string) => Number(query.match(/\| SAMPLE ([\d.]+)/)?.[1]);
-    const firstRate = rateOf(firstQuery);
-    const secondRate = rateOf(secondQuery);
 
-    expect(firstRate).toBeCloseTo(0.222, 2);
-    expect(secondRate).toBeCloseTo(0.889, 2);
-    expect(secondRate).toBeGreaterThan(firstRate);
+    expect(rateOf(firstQuery)).toBeCloseTo(0.222, 2);
+    // The rate is pinned, not recomputed: slice 2 samples at exactly what slice 1 resolved.
+    expect(rateOf(secondQuery)).toBe(rateOf(firstQuery));
+    // Each scaled slice retains about maxLogsPerPage (50K), so two of them spend the whole
+    // 100K budget and the cap fires - the property the scaling exists to produce.
+    expect(result.success && result.logsProcessed).toBe(100_000);
+    expect(result.success && result.logsCapApplied).toBe(true);
+  });
+
+  describe('slice scaling', () => {
+    // LOG_EXTRACTION_MAX_LOGS_PER_PAGE_DEFAULT (50K) x LOG_EXTRACTION_SAMPLE_PROBABILITY (0.1).
+    const BASE_PROBE_LIMIT = REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE;
+
+    it('probes the first slice twice, at the base size and then at the scaled size', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority);
+      mockHighVolumeSequence({ samples: true });
+
+      await client.extractLogs('user');
+
+      const [first, second] = probeLimits();
+      expect(first).toBe(BASE_PROBE_LIMIT);
+      // Rate 100K / 150K = 0.667 scales the page to 50K / 0.667 = 75K, whose probe limit is
+      // 75K x 0.1. The second probe asking for more is what redraws the wider boundary.
+      expect(second).toBeGreaterThan(first);
+    });
+
+    it('probes later slices once, reusing the rate the first slice pinned', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority);
+      const SCALED_PROBE_DOCS = 22_500;
+      mockExecuteEsqlQuery
+        .mockResolvedValueOnce(
+          mockLogPaginationCursorProbeRow(
+            '2025-01-15T11:51:00.000Z',
+            REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE
+          )
+        )
+        .mockResolvedValueOnce(
+          mockLogPaginationCursorProbeRow('2025-01-15T11:54:30.000Z', SCALED_PROBE_DOCS)
+        )
+        .mockResolvedValueOnce(extractionRow)
+        .mockResolvedValueOnce(
+          mockLogPaginationCursorProbeRow('2025-01-15T11:59:00.000Z', SCALED_PROBE_DOCS)
+        )
+        .mockResolvedValueOnce(extractionRow);
+
+      await client.extractLogs('user');
+
+      // Three probes across two slices: the second slice does not re-resolve the rate, so it
+      // needs no second probe of its own.
+      expect(probeLimits()).toHaveLength(3);
+      const [, firstScaled, secondScaled] = probeLimits();
+      expect(secondScaled).toBe(firstScaled);
+    });
+
+    it.each([EXTRACTION_MODE.single, EXTRACTION_MODE.priority])(
+      '%s mode probes once per slice, always at the base page size',
+      async (mode) => {
+        const { client } = createSamplingContext(mode);
+        mockHighVolumeSequence();
+
+        await client.extractLogs('user');
+
+        // Two slices (the probed one and the empty probe that ends the loop), never re-probed,
+        // and never at anything but the base size - these modes cannot reach the scaling branch.
+        expect(probeLimits().length).toBeGreaterThan(0);
+        for (const limit of probeLimits()) {
+          expect(limit).toBe(BASE_PROBE_LIMIT);
+        }
+      }
+    );
+
+    it('an eligible but unsampled run is never re-probed', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority);
+      mockLowVolumeSequence();
+
+      await client.extractLogs('user');
+
+      for (const limit of probeLimits()) {
+        expect(limit).toBe(BASE_PROBE_LIMIT);
+      }
+    });
+
+    it('rebuilds the scaled page size from the rate persisted by an interrupted run', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority, {
+        nonPriorityLogExtractionState: {
+          checkpointTimestamp: '2025-01-15T11:50:00.000Z',
+          paginationId: 'entity-cursor',
+          lastExecutionTimestamp: null,
+          sliceEndTimestamp: '2025-01-15T11:54:30.000Z',
+          sliceSamplingRate: 0.2,
+        },
+      });
+      mockExecuteEsqlQuery
+        // The resumed slice re-enters its persisted bounds, so it is not probed at all.
+        .mockResolvedValueOnce(extractionRow)
+        .mockResolvedValueOnce(mockLogPaginationCursorProbeEmpty())
+        .mockResolvedValueOnce({ columns: [], values: [] });
+
+      await client.extractLogs('user');
+
+      // The first probe of the resumed run belongs to the slice *after* the interrupted one, and
+      // already asks for the scaled size (50K / 0.2 = 250K, probe limit 250K x 0.1) rather than
+      // the base size - reconstructed from sliceSamplingRate, with no page size persisted.
+      expect(probeLimits()[0]).toBe(25_000);
+    });
+  });
+
+  describe('slice boundary parity', () => {
+    // #288599 made the slice bounds owned entirely by the boundary probe, and the failure mode it
+    // soaked for is silent: a regression skips or duplicates entities without raising anything.
+    // Feeding the sampling rate back into those bounds is exactly that kind of change, so these
+    // assert the bounds themselves rather than the entity counts a mock cannot produce.
+
+    /** Two scaled slices tiling the 11:50-11:59 window, as in the pinned-rate case. */
+    const mockTwoScaledSlices = () => {
+      const SCALED_PROBE_DOCS = 22_500;
+      mockExecuteEsqlQuery
+        .mockResolvedValueOnce(
+          mockLogPaginationCursorProbeRow(
+            '2025-01-15T11:51:00.000Z',
+            REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE
+          )
+        )
+        .mockResolvedValueOnce(
+          mockLogPaginationCursorProbeRow('2025-01-15T11:54:30.000Z', SCALED_PROBE_DOCS)
+        )
+        .mockResolvedValueOnce(extractionRow)
+        .mockResolvedValueOnce(
+          mockLogPaginationCursorProbeRow('2025-01-15T11:59:00.000Z', SCALED_PROBE_DOCS)
+        )
+        .mockResolvedValueOnce(extractionRow);
+    };
+
+    it('tiles the window with contiguous slices, leaving no unread gap', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority);
+      mockTwoScaledSlices();
+
+      await client.extractLogs('user');
+
+      const slices = sliceWindows();
+      expect(slices.length).toBeGreaterThan(1);
+      expect(slices[0].from).toBe('2025-01-15T11:50:00.000Z');
+      for (let i = 1; i < slices.length; i++) {
+        // Each slice resumes from exactly where the previous one ended. Any other value is a gap
+        // (entities never read) or a jump (entities read twice under different bounds).
+        expect(slices[i].from).toBe(slices[i - 1].to);
+      }
+    });
+
+    it('discards the probe boundary when the first probe of a slice is replaced', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority);
+      mockTwoScaledSlices();
+
+      await client.extractLogs('user');
+
+      // The base probe reported 11:51, the re-probe 11:54:30. Only the second may reach the
+      // extraction query: extracting to 11:51 while the cursor advanced to 11:54:30 would strand
+      // every log in between.
+      expect(sliceWindows()[0].to).toBe('2025-01-15T11:54:30.000Z');
+      expect(sliceWindows().map(({ to }) => to)).not.toContain('2025-01-15T11:51:00.000Z');
+    });
+
+    it.each([EXTRACTION_MODE.single, EXTRACTION_MODE.priority, EXTRACTION_MODE.nonPriority])(
+      '%s mode reads an unsampled window with an unchanged query sequence',
+      async (mode) => {
+        const { client } = createSamplingContext(mode);
+        mockLowVolumeSequence();
+
+        await client.extractLogs('user');
+
+        // Snapshotted so an accidental change to probe sizing, slice bounds or sampling on the
+        // paths this work does not target shows up as a diff rather than passing silently.
+        expect(querySequence()).toMatchSnapshot();
+      }
+    );
+
+    it.each([EXTRACTION_MODE.single, EXTRACTION_MODE.priority])(
+      '%s mode reads a high-volume window with an unchanged query sequence',
+      async (mode) => {
+        const { client } = createSamplingContext(mode);
+        mockHighVolumeSequence();
+
+        await client.extractLogs('user');
+
+        expect(querySequence()).toMatchSnapshot();
+      }
+    );
+  });
+
+  describe('resume boundary parity', () => {
+    const checkpoint = '2025-01-15T11:50:00.000Z';
+    const pinnedSliceEnd = '2025-01-15T11:54:30.000Z';
+
+    it('re-enters an interrupted slice on exactly its persisted bounds', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority, {
+        nonPriorityLogExtractionState: {
+          checkpointTimestamp: checkpoint,
+          paginationId: 'entity-cursor',
+          lastExecutionTimestamp: null,
+          sliceEndTimestamp: pinnedSliceEnd,
+          sliceSamplingRate: 0.2,
+        },
+      });
+      mockExecuteEsqlQuery
+        .mockResolvedValueOnce(extractionRow)
+        .mockResolvedValueOnce(mockLogPaginationCursorProbeEmpty())
+        .mockResolvedValueOnce({ columns: [], values: [] });
+
+      await client.extractLogs('user');
+
+      // Re-drawing the boundary would strand the logs of already-paged entities between the old
+      // end and the new one, so the resumed slice must read the persisted bounds verbatim.
+      expect(sliceWindows()[0]).toEqual({ from: checkpoint, to: pinnedSliceEnd });
+    });
+
+    it('continues from the pinned slice end once the resumed slice completes', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority, {
+        nonPriorityLogExtractionState: {
+          checkpointTimestamp: checkpoint,
+          paginationId: 'entity-cursor',
+          lastExecutionTimestamp: null,
+          sliceEndTimestamp: pinnedSliceEnd,
+          sliceSamplingRate: 0.2,
+        },
+      });
+      mockExecuteEsqlQuery
+        .mockResolvedValueOnce(extractionRow)
+        .mockResolvedValueOnce(mockLogPaginationCursorProbeRow('2025-01-15T11:59:00.000Z', 22_500))
+        .mockResolvedValueOnce(extractionRow);
+
+      await client.extractLogs('user');
+
+      const slices = sliceWindows();
+      expect(slices[0].to).toBe(pinnedSliceEnd);
+      // The slice after the resumed one picks up where it ended, with no gap across the resume.
+      expect(slices[1].from).toBe(pinnedSliceEnd);
+    });
+
+    it('re-reads the whole slice when the cursor has no pinned slice end', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority, {
+        nonPriorityLogExtractionState: {
+          checkpointTimestamp: checkpoint,
+          paginationId: 'entity-cursor',
+          lastExecutionTimestamp: null,
+          sliceEndTimestamp: null,
+          sliceSamplingRate: null,
+        },
+      });
+      mockLowVolumeSequence();
+
+      await client.extractLogs('user');
+
+      // Without the bounds the cursor was created under they cannot be reproduced, so the cursor
+      // is dropped and the slice re-probed from the checkpoint. Upserts are idempotent, so
+      // re-reading is safe where resuming against a re-drawn boundary would not be.
+      expect(probeLimits()[0]).toBe(REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE);
+      expect(sliceWindows()[0].from).toBe(checkpoint);
+    });
+
+    it.each([EXTRACTION_MODE.single, EXTRACTION_MODE.priority])(
+      '%s mode resumes with an unchanged query sequence',
+      async (mode) => {
+        const { client } = createSamplingContext(mode, {
+          logExtractionState: {
+            checkpointTimestamp: checkpoint,
+            paginationId: 'entity-cursor',
+            lastExecutionTimestamp: null,
+            sliceEndTimestamp: pinnedSliceEnd,
+            sliceSamplingRate: null,
+          },
+        });
+        mockExecuteEsqlQuery
+          .mockResolvedValueOnce(extractionRow)
+          .mockResolvedValueOnce(mockLogPaginationCursorProbeEmpty())
+          .mockResolvedValueOnce({ columns: [], values: [] });
+
+        await client.extractLogs('user');
+
+        expect(querySequence()).toMatchSnapshot();
+      }
+    );
+  });
+
+  describe('preconfigured sampling rate', () => {
+    const BASE_PROBE_LIMIT = REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE;
+
+    it('skips the base probe entirely, probing the first slice once at the scaled size', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority, {
+        nonPriorityLogExtractionConfig: { samplingRate: 0.2 },
+      });
+      mockLowVolumeSequence();
+
+      await client.extractLogs('user');
+
+      // 50K / 0.2 = 250K raw, probe limit 250K x 0.1. The base probe exists only to discover a
+      // rate that the override already supplies, so it is never issued.
+      expect(probeLimits()[0]).toBe(25_000);
+      expect(probeLimits()).not.toContain(BASE_PROBE_LIMIT);
+    });
+
+    it('leaves an override of 1 unscaled and unsampled', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority, {
+        nonPriorityLogExtractionConfig: { samplingRate: 1 },
+      });
+      mockHighVolumeSequence();
+
+      const result = await client.extractLogs('user');
+
+      expect(result.success).toBe(true);
+      for (const limit of probeLimits()) {
+        expect(limit).toBe(BASE_PROBE_LIMIT);
+      }
+      for (const query of extractionQueries()) {
+        expect(query).not.toContain('SAMPLE');
+      }
+    });
+
+    it('keeps an interrupted slice on its persisted rate when the override has since changed', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority, {
+        nonPriorityLogExtractionConfig: { samplingRate: 0.5 },
+        nonPriorityLogExtractionState: {
+          checkpointTimestamp: '2025-01-15T11:50:00.000Z',
+          paginationId: 'entity-cursor',
+          lastExecutionTimestamp: null,
+          sliceEndTimestamp: '2025-01-15T11:54:30.000Z',
+          sliceSamplingRate: 0.2,
+        },
+      });
+      mockExecuteEsqlQuery
+        .mockResolvedValueOnce(extractionRow)
+        .mockResolvedValueOnce(mockLogPaginationCursorProbeEmpty())
+        .mockResolvedValueOnce({ columns: [], values: [] });
+
+      const result = await client.extractLogs('user');
+
+      expect(result.success).toBe(true);
+      // The slice was paged under 0.2 and must finish under it: re-sampling the remainder at the
+      // new 0.5 would draw its later pages from a different population than its earlier ones.
+      expect(extractionQueries()[0]).toContain('| SAMPLE 0.2');
+      expect(probeLimits()[0]).toBe(25_000);
+    });
+
+    it('leaves an unsampled interrupted slice unsampled even when an override is now set', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority, {
+        nonPriorityLogExtractionConfig: { samplingRate: 0.5 },
+        nonPriorityLogExtractionState: {
+          checkpointTimestamp: '2025-01-15T11:50:00.000Z',
+          paginationId: 'entity-cursor',
+          lastExecutionTimestamp: null,
+          sliceEndTimestamp: '2025-01-15T11:54:30.000Z',
+          // The interrupted slice was unsampled, so it persisted no rate.
+          sliceSamplingRate: null,
+        },
+      });
+      mockExecuteEsqlQuery
+        .mockResolvedValueOnce(extractionRow)
+        .mockResolvedValueOnce(mockLogPaginationCursorProbeEmpty())
+        .mockResolvedValueOnce({ columns: [], values: [] });
+
+      await client.extractLogs('user');
+
+      // Its earlier entity pages were read unsampled. Sampling the remainder at the override
+      // would draw the rest of the same slice from a different population.
+      expect(extractionQueries()[0]).not.toContain('SAMPLE');
+    });
+
+    it.each([EXTRACTION_MODE.single, EXTRACTION_MODE.priority])(
+      '%s mode ignores the override and never scales',
+      async (mode) => {
+        const { client } = createSamplingContext(mode, {
+          nonPriorityLogExtractionConfig: { samplingRate: 0.2 },
+        });
+        mockHighVolumeSequence();
+
+        await client.extractLogs('user');
+
+        for (const limit of probeLimits()) {
+          expect(limit).toBe(BASE_PROBE_LIMIT);
+        }
+        for (const query of extractionQueries()) {
+          expect(query).not.toContain('SAMPLE');
+        }
+      }
+    );
+  });
+
+  describe('force (manual window) runs', () => {
+    const staleMidSliceState = {
+      nonPriorityLogExtractionState: {
+        checkpointTimestamp: '2025-01-15T11:50:00.000Z',
+        paginationId: 'entity-cursor',
+        lastExecutionTimestamp: null,
+        sliceEndTimestamp: '2025-01-15T11:54:30.000Z',
+        sliceSamplingRate: 0.2,
+      },
+    };
+    const forceWindow = {
+      specificWindow: {
+        fromDateISO: '2024-06-01T00:00:00.000Z',
+        toDateISO: '2024-06-01T01:00:00.000Z',
+      },
+    };
+
+    it('ignores mid-slice state left by a scheduled run and probes its own window', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority, staleMidSliceState);
+      mockExecuteEsqlQuery
+        .mockResolvedValueOnce(mockLogPaginationCursorProbeEmpty())
+        .mockResolvedValueOnce({ columns: [], values: [] });
+
+      const result = await client.extractLogs('user', forceWindow);
+
+      expect(result.success).toBe(true);
+      // The persisted slice end (11:54:30 on a different day) must not become this run's
+      // boundary, and the persisted rate must not size its pages: the first query is a probe at
+      // the base size, not an extraction resumed into a foreign slice.
+      expect(probeLimits()[0]).toBe(REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE);
+      for (const query of extractionQueries()) {
+        expect(query).toContain('2024-06-01T00:00:00.000Z');
+      }
+    });
+
+    it('resolves and scales its own rate rather than inheriting the persisted one', async () => {
+      const { client, mockEngineDescriptorClient } = createSamplingContext(
+        EXTRACTION_MODE.nonPriority,
+        staleMidSliceState
+      );
+      // Dense enough to project above the 100K cap within the forced hour, so this run samples
+      // on its own terms.
+      mockExecuteEsqlQuery
+        .mockResolvedValueOnce(
+          mockLogPaginationCursorProbeRow(
+            '2024-06-01T00:05:00.000Z',
+            REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE
+          )
+        )
+        .mockResolvedValueOnce(
+          mockLogPaginationCursorProbeRow(
+            '2024-06-01T00:05:00.000Z',
+            REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE
+          )
+        )
+        .mockResolvedValueOnce(extractionRow)
+        .mockResolvedValueOnce(mockLogPaginationCursorProbeEmpty())
+        .mockResolvedValueOnce({ columns: [], values: [] });
+
+      const result = await client.extractLogs('user', forceWindow);
+
+      expect(result.success).toBe(true);
+      const rateOf = (query: string) => Number(query.match(/\| SAMPLE ([\d.]+)/)?.[1]);
+      expect(rateOf(extractionQueries()[0])).not.toBe(0.2);
+      // A force run still never advances the scheduled cursor.
+      expect(mockEngineDescriptorClient.update).not.toHaveBeenCalled();
+    });
   });
 
   describe('sampling metrics', () => {
@@ -3097,10 +3965,81 @@ describe('LogsExtractionClient sampling wiring', () => {
         .mockImplementation(),
     });
 
+    const spySliceMetrics = () => ({
+      rawTargetRecord: jest
+        .spyOn(entityStoreMetrics.extractionSliceRawTarget, 'record')
+        .mockImplementation(),
+      sliceCountAdd: jest
+        .spyOn(entityStoreMetrics.extractionSliceCount, 'add')
+        .mockImplementation(),
+      droppedAdd: jest
+        .spyOn(entityStoreMetrics.extractionLogsPerPageDropped, 'add')
+        .mockImplementation(),
+    });
+
+    it('records the slice raw target once per slice, not once per probe', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority);
+      const { rawTargetRecord } = spySliceMetrics();
+      mockHighVolumeSequence({ samples: true });
+
+      await client.extractLogs('user');
+
+      // The first slice is probed twice, but only the scaled probe's boundary becomes a slice.
+      // Recording the discarded base size too would put a never-extracted slice in the histogram
+      // and read as though half the slices were not scaled.
+      const sizes = rawTargetRecord.mock.calls.map(([size]) => size);
+      expect(sizes).not.toContain(REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE * 10);
+      expect(new Set(sizes).size).toBe(1);
+      expect(rawTargetRecord).toHaveBeenCalledTimes(sliceWindows().length);
+    });
+
+    it('does not record a raw target for a probe that ends the run without extracting', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority, {
+        // maxLogsPerPage=5 escalates the probe to an exact, unsampled one, so an empty result is
+        // definitive and the loop stops before any extraction runs.
+        nonPriorityLogExtractionConfig: { maxLogsPerPage: 5 },
+      });
+      const { rawTargetRecord, sliceCountAdd } = spySliceMetrics();
+      mockExecuteEsqlQuery.mockResolvedValueOnce(mockLogPaginationCursorProbeEmpty());
+
+      await client.extractLogs('user');
+
+      expect(extractionQueries()).toHaveLength(0);
+      expect(sliceCountAdd).not.toHaveBeenCalled();
+      expect(rawTargetRecord).not.toHaveBeenCalled();
+    });
+
+    it('does not record a raw target for a stalled slice that is dropped', async () => {
+      const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority);
+      const { rawTargetRecord, sliceCountAdd, droppedAdd } = spySliceMetrics();
+      const stalled = '2025-01-15T11:51:00.000Z';
+      const SCALED_PROBE_LIMIT = 22_500;
+      // Slice 1 runs normally and leaves the checkpoint at `stalled`. Slice 2 then probes from
+      // `stalled` and saturates on that same timestamp, so successive slices would never advance:
+      // the cursor is bumped and the slice dropped without extracting.
+      mockExecuteEsqlQuery
+        .mockResolvedValueOnce(
+          mockLogPaginationCursorProbeRow(stalled, REALISTIC_MAX_SAMPLED_DOCS_PER_PROBE)
+        )
+        .mockResolvedValueOnce(mockLogPaginationCursorProbeRow(stalled, SCALED_PROBE_LIMIT))
+        .mockResolvedValueOnce(extractionRow)
+        .mockResolvedValueOnce(mockLogPaginationCursorProbeRow(stalled, SCALED_PROBE_LIMIT))
+        .mockResolvedValueOnce(mockLogPaginationCursorProbeEmpty())
+        .mockResolvedValueOnce({ columns: [], values: [] });
+
+      await client.extractLogs('user');
+
+      // Guards against this passing vacuously: the stall must actually have fired.
+      expect(droppedAdd).toHaveBeenCalled();
+      // Both metrics skip the dropped slice, so dividing one by the other stays a per-slice
+      // scale factor rather than drifting apart.
+      expect(rawTargetRecord).toHaveBeenCalledTimes(sliceCountAdd.mock.calls.length);
+    });
+
     it('a sampled run records the applied rate and counts as sampled', async () => {
       const { client } = createSamplingContext(EXTRACTION_MODE.nonPriority);
       const { probabilityRecord, eligibleRunsAdd } = spySampleMetrics();
-      mockHighVolumeSequence();
+      mockHighVolumeSequence({ samples: true });
 
       await client.extractLogs('user');
 

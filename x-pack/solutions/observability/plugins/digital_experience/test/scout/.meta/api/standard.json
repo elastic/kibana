@@ -1,25 +1,1685 @@
 {
-  "sha1": "15282078656f5d0181127d831d0c20c6f05576e7",
+  "sha1": "5f15b6d0cf59a3dfc6d310093e5664acdaa8b125",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
     {
-      "id": "352c90281147e6e-f03351dd205bca6",
-      "title": "Digital Experience disabled by default does not register the feature",
+      "id": "3779c9b38070049-52448a51bc04f3a",
+      "title": "Ingest RUM test data",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/global.setup.ts",
+        "line": 5,
+        "column": 1
+      }
+    },
+    {
+      "id": "b57c3f49719590f-59d3801e1778228",
+      "title": "Digital Experience applications API from the sessions index lists the EDOT Browser applications from the sessions index only",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/applications_from_sessions.spec.ts",
+        "line": 251,
+        "column": 44
+      }
+    },
+    {
+      "id": "8dc11f41e4be27e-80c8bab2fa38a6a",
+      "title": "Digital Experience applications API from the sessions index keeps the page loads and sessions of the last bucket when the range ends inside it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/applications_sessions.spec.ts",
+        "line": 41,
+        "column": 43
+      }
+    },
+    {
+      "id": "4d64b9f6e8c1046-1c32de1c9247a58",
+      "title": "Digital Experience applications API returns 403 without the Digital Experience privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/applications.spec.ts",
+        "line": 21,
+        "column": 3
+      }
+    },
+    {
+      "id": "4d64b9f6e8c1046-34f332c881b003b",
+      "title": "Digital Experience applications API returns 403 without the APM privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/applications.spec.ts",
+        "line": 29,
+        "column": 29
+      }
+    },
+    {
+      "id": "4d64b9f6e8c1046-7aadb38fddc0699",
+      "title": "Digital Experience applications API returns 403 without Elasticsearch details when no data can be read",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/applications.spec.ts",
+        "line": 38,
+        "column": 30
+      }
+    },
+    {
+      "id": "4d64b9f6e8c1046-f21dc1b0faa35e7",
+      "title": "Digital Experience applications API returns 400 for invalid query params",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/applications.spec.ts",
+        "line": 48,
+        "column": 11
+      }
+    },
+    {
+      "id": "4d64b9f6e8c1046-2e48f8523254d4f",
+      "title": "Digital Experience applications API accepts environments up to 1024 characters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/applications.spec.ts",
+        "line": 74,
+        "column": 71
+      }
+    },
+    {
+      "id": "05b5afb090a51c6-01f18d2608ac0d3",
+      "title": "Digital Experience applications API with Classic RUM data returns the metrics of a Classic RUM application",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/classic_applications.spec.ts",
+        "line": 45,
+        "column": 13
+      }
+    },
+    {
+      "id": "05b5afb090a51c6-65bb286518fcbe8",
+      "title": "Digital Experience applications API with Classic RUM data buckets both sources on the same keys, at local midnight and noon",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/classic_applications.spec.ts",
+        "line": 72,
+        "column": 36
+      }
+    },
+    {
+      "id": "74bcf4992516272-04bdcdf07cf4409",
+      "title": "Digital Experience errors API returns the error groups of the application",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/errors.spec.ts",
+        "line": 22,
+        "column": 13
+      }
+    },
+    {
+      "id": "74bcf4992516272-4c7c8b3c82d711b",
+      "title": "Digital Experience errors API returns no errors for an application without data, or another environment",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/errors.spec.ts",
+        "line": 34,
+        "column": 11
+      }
+    },
+    {
+      "id": "74bcf4992516272-587a95c44d07a8b",
+      "title": "Digital Experience errors API lists an environment with browser data but no errors",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/errors.spec.ts",
+        "line": 54,
+        "column": 61
+      }
+    },
+    {
+      "id": "74bcf4992516272-3f4d58fd6459248",
+      "title": "Digital Experience errors API groups the missing and empty stack traces of a type together",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/errors.spec.ts",
+        "line": 75,
+        "column": 22
+      }
+    },
+    {
+      "id": "74bcf4992516272-bafe30a690deea7",
+      "title": "Digital Experience errors API returns 403 without the APM privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/errors.spec.ts",
+        "line": 93,
+        "column": 14
+      }
+    },
+    {
+      "id": "352c90281147e6e-096e6d6c1c13b7d",
+      "title": "Digital Experience with its feature flag off GET internal/digital_experience/applications answers 404",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
         "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete",
-        "@local-serverless-observability_logs_essentials",
-        "@cloud-serverless-observability_logs_essentials"
+        "@local-serverless-observability_logs_essentials"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_disabled.spec.ts",
-        "line": 12,
+        "line": 34,
+        "column": 30
+      }
+    },
+    {
+      "id": "352c90281147e6e-66c451bfa9363ff",
+      "title": "Digital Experience with its feature flag off GET internal/digital_experience/mobile_applications/shop-mobile/kpis answers 404",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@local-serverless-observability_logs_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_disabled.spec.ts",
+        "line": 34,
+        "column": 30
+      }
+    },
+    {
+      "id": "352c90281147e6e-b73ec29034e6df6",
+      "title": "Digital Experience with its feature flag off GET internal/digital_experience/sessions/status answers 404",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@local-serverless-observability_logs_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_disabled.spec.ts",
+        "line": 34,
+        "column": 30
+      }
+    },
+    {
+      "id": "352c90281147e6e-718806b7ed430e6",
+      "title": "Digital Experience with its feature flag off POST internal/digital_experience/sessions/enable answers 404",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@local-serverless-observability_logs_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_disabled.spec.ts",
+        "line": 34,
+        "column": 30
+      }
+    },
+    {
+      "id": "ec1e2e4853fab11-0c4803a19d1706a",
+      "title": "Digital Experience feature privileges registers the feature with its privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
+        "line": 135,
+        "column": 12
+      }
+    },
+    {
+      "id": "ec1e2e4853fab11-44156182571ff31",
+      "title": "Digital Experience feature privileges resolves show, save, managing sessions and remote clusters, and short URLs for the all privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
+        "line": 275,
+        "column": 32
+      }
+    },
+    {
+      "id": "ec1e2e4853fab11-ccc146ea735a3cd",
+      "title": "Digital Experience feature privileges resolves show and save, but no sub-feature privileges, for all without them",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
+        "line": 275,
+        "column": 32
+      }
+    },
+    {
+      "id": "ec1e2e4853fab11-b874ca4f8902b7c",
+      "title": "Digital Experience feature privileges resolves short URLs with the url_create sub-feature privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
+        "line": 275,
+        "column": 32
+      }
+    },
+    {
+      "id": "ec1e2e4853fab11-ffa37e824ce68d9",
+      "title": "Digital Experience feature privileges resolves show only for the read privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
+        "line": 275,
+        "column": 32
+      }
+    },
+    {
+      "id": "ec1e2e4853fab11-ef33be28def7fbc",
+      "title": "Digital Experience feature privileges resolves managing sessions with the manage_sessions sub-feature privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
+        "line": 275,
+        "column": 32
+      }
+    },
+    {
+      "id": "ec1e2e4853fab11-89105187bbe0574",
+      "title": "Digital Experience feature privileges resolves choosing the remote clusters with the manage_remote_clusters sub-feature privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
+        "line": 275,
+        "column": 32
+      }
+    },
+    {
+      "id": "ec1e2e4853fab11-ec8e902d7e4258a",
+      "title": "Digital Experience feature privileges resolves no access without the digital_experience privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
+        "line": 275,
+        "column": 32
+      }
+    },
+    {
+      "id": "ddb2a8bc50148b3-5c4fb323f7bb498",
+      "title": "Digital Experience mobile app starts API answers 400 for a range that starts after it ends",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_app_starts.spec.ts",
+        "line": 20,
+        "column": 9
+      }
+    },
+    {
+      "id": "f330a5f7a723147-a9fb783f96c59db",
+      "title": "Digital Experience applications API with mobile data answers 403 for the KPIs without the APM privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_applications.spec.ts",
+        "line": 19,
+        "column": 10
+      }
+    },
+    {
+      "id": "f330a5f7a723147-30bfc4698a4944e",
+      "title": "Digital Experience applications API with mobile data answers 400 for the KPIs of a range that starts after it ends",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_applications.spec.ts",
+        "line": 27,
+        "column": 7
+      }
+    },
+    {
+      "id": "0af858c618ab024-a63f6b1d033ea3b",
+      "title": "Digital Experience mobile crashes API authorization answers 403 to the crash routes naming the read_digital_experience privilege, without it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes_authorization.spec.ts",
+        "line": 91,
+        "column": 7
+      }
+    },
+    {
+      "id": "0af858c618ab024-17b5ee803cb2c10",
+      "title": "Digital Experience mobile crashes API authorization answers 403 to the crash routes naming the apm privilege, without it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes_authorization.spec.ts",
+        "line": 91,
+        "column": 7
+      }
+    },
+    {
+      "id": "0af858c618ab024-30fe1f212464fbb",
+      "title": "Digital Experience mobile crashes API authorization lists no crash group of a user who can't read the crash group summaries, as partial",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes_authorization.spec.ts",
+        "line": 135,
+        "column": 56
+      }
+    },
+    {
+      "id": "0af858c618ab024-f099dd37ba79a6b",
+      "title": "Digital Experience mobile crashes API authorization lists the crash groups of a user who can't read the session summaries, as partial, none new",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes_authorization.spec.ts",
+        "line": 145,
+        "column": 49
+      }
+    },
+    {
+      "id": "0af858c618ab024-af13fb56fd71a0b",
+      "title": "Digital Experience mobile crashes API authorization lists the crash groups of a user who can read both summaries",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes_authorization.spec.ts",
+        "line": 154,
+        "column": 27
+      }
+    },
+    {
+      "id": "0af858c618ab024-5e1e59440176c66",
+      "title": "Digital Experience mobile crashes API authorization lists the crash groups without their messages or frames to a user who can't read the logs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes_authorization.spec.ts",
+        "line": 162,
+        "column": 42
+      }
+    },
+    {
+      "id": "0af858c618ab024-562469780190340",
+      "title": "Digital Experience mobile crashes API authorization answers a group's detail to a user who can't read the traces, without the session's spans",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes_authorization.spec.ts",
+        "line": 183,
+        "column": 67
+      }
+    },
+    {
+      "id": "0af858c618ab024-e4353039640d85e",
+      "title": "Digital Experience mobile crashes API authorization answers no crash to a user who can't read the summaries nor the logs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes_authorization.spec.ts",
+        "line": 198,
+        "column": 11
+      }
+    },
+    {
+      "id": "9e0a065ecbfbadc-ee5418458c24712",
+      "title": "Digital Experience mobile crashes API answers 400 for a kind other than crashes or freezes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
+        "line": 24,
+        "column": 28
+      }
+    },
+    {
+      "id": "9e0a065ecbfbadc-7309428a61999cd",
+      "title": "Digital Experience mobile crashes API has no latest crash for a fingerprint without crashes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
+        "line": 29,
+        "column": 11
+      }
+    },
+    {
+      "id": "9e0a065ecbfbadc-da7929b78be7b8d",
+      "title": "Digital Experience mobile crashes API rejects a fingerprint longer than any",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
+        "line": 36,
+        "column": 32
+      }
+    },
+    {
+      "id": "c8901d6a3f93fc6-e67e9b6f16c0103",
+      "title": "Digital Experience mobile freeze rates API answers 400 for a range that starts after it ends",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_freeze_rates.spec.ts",
+        "line": 20,
+        "column": 9
+      }
+    },
+    {
+      "id": "bb0821aba33fab2-0615aace6a3e798",
+      "title": "Digital Experience mobile freezes API answers 400 for a range that starts after it ends",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_freezes.spec.ts",
+        "line": 17,
+        "column": 99
+      }
+    },
+    {
+      "id": "3018e93676da7c3-dfb1bd3a69f173b",
+      "title": "Digital Experience mobile APIs with partial index access reports the mobile applications as partial when the mobile session summaries are unreadable",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_partial_index_access.spec.ts",
+        "line": 50,
+        "column": 13
+      }
+    },
+    {
+      "id": "f72cccb296ccc7b-13a7a5c2d97b1e2",
+      "title": "Digital Experience mobile releases, crash rate, app starts and freezes API authorization answers 403 naming the apm privilege, without it, for the releases",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_releases_authorization.spec.ts",
+        "line": 46,
+        "column": 44
+      }
+    },
+    {
+      "id": "f72cccb296ccc7b-633b58000cb7882",
+      "title": "Digital Experience mobile releases, crash rate, app starts and freezes API authorization answers 403 naming the apm privilege, without it, for the crash rate",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_releases_authorization.spec.ts",
+        "line": 46,
+        "column": 44
+      }
+    },
+    {
+      "id": "f72cccb296ccc7b-e6c75909b4654b0",
+      "title": "Digital Experience mobile releases, crash rate, app starts and freezes API authorization answers 403 naming the apm privilege, without it, for the app starts",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_releases_authorization.spec.ts",
+        "line": 46,
+        "column": 44
+      }
+    },
+    {
+      "id": "f72cccb296ccc7b-f4c5e29c6e2a045",
+      "title": "Digital Experience mobile releases, crash rate, app starts and freezes API authorization answers 403 naming the apm privilege, without it, for the freezes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_releases_authorization.spec.ts",
+        "line": 46,
+        "column": 44
+      }
+    },
+    {
+      "id": "6cb2d5f54f9f127-e8658d54f68896b",
+      "title": "Digital Experience mobile releases API answers 400 for a range that starts after it ends",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_releases.spec.ts",
+        "line": 17,
+        "column": 100
+      }
+    },
+    {
+      "id": "0425b00ffb45977-b89ddf8dbf85925",
+      "title": "Digital Experience mobile session summaries task summarizes EDOT iOS and EDOT Android sessions, with late crashes at their time",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_sessions_task.spec.ts",
+        "line": 316,
+        "column": 70
+      }
+    },
+    {
+      "id": "073214210d39fff-a7024121be9484e",
+      "title": "Digital Experience mobile views read from the mobile session summaries summarizes the session of the iOS crash report once, whatever the case of its id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 97,
+        "column": 6
+      }
+    },
+    {
+      "id": "073214210d39fff-ecaf3a7b5da71eb",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers the KPIs of the last 24 hours from the summaries, the iOS crash counted once",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 129,
+        "column": 51
+      }
+    },
+    {
+      "id": "073214210d39fff-f5ee106464a152d",
+      "title": "Digital Experience mobile views read from the mobile session summaries narrows the KPIs by the OS of the session, and the releases with it but not the OS names",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 146,
+        "column": 7
+      }
+    },
+    {
+      "id": "073214210d39fff-47c6b9e1817f236",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers 20 days without a comparison, as the previous period is out of the summaries",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 158,
+        "column": 30
+      }
+    },
+    {
+      "id": "073214210d39fff-d72cca4e5f3e290",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers the crash rate points of the last 24 hours from the summaries",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 172,
+        "column": 25
+      }
+    },
+    {
+      "id": "073214210d39fff-8b53f8d25fb18d8",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers the app start points of the last 24 hours from the summaries",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 191,
+        "column": 49
+      }
+    },
+    {
+      "id": "073214210d39fff-f428f19e1cd7e05",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers the freezes of the last 24 hours from the summaries, with their totals",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 204,
+        "column": 6
+      }
+    },
+    {
+      "id": "073214210d39fff-f2ae0e7751b3c43",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers the sessions of each release of the last 24 hours from the summaries",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 213,
+        "column": 22
+      }
+    },
+    {
+      "id": "073214210d39fff-746daa7ab41812c",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers the releases of the last 20 days, whose previous period is out of the summaries",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 231,
+        "column": 14
+      }
+    },
+    {
+      "id": "073214210d39fff-9ce3df3dbfdef58",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers the freeze rates of the last 24 hours from the summaries",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 251,
         "column": 17
+      }
+    },
+    {
+      "id": "073214210d39fff-628510da1ddc733",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers the freeze rates of each platform by the OS of the session",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 274,
+        "column": 9
+      }
+    },
+    {
+      "id": "073214210d39fff-d31a90ec3216a05",
+      "title": "Digital Experience mobile views read from the mobile session summaries lists the crash groups of the last 24 hours from the crash group summaries, with their new release",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 296,
+        "column": 25
+      }
+    },
+    {
+      "id": "073214210d39fff-1d558105ba0ef3e",
+      "title": "Digital Experience mobile views read from the mobile session summaries stores the fingerprint of each golden crash case that ES|QL computes in its crash group summary",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 337,
+        "column": 15
+      }
+    },
+    {
+      "id": "073214210d39fff-4174eac22b09f7f",
+      "title": "Digital Experience mobile views read from the mobile session summaries lists the pickers of the crashes from the crash group summaries, each without its own filter",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 356,
+        "column": 32
+      }
+    },
+    {
+      "id": "073214210d39fff-29afe24b1fae821",
+      "title": "Digital Experience mobile views read from the mobile session summaries narrows the crash groups by the OS and the release of the crash",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 382,
+        "column": 20
+      }
+    },
+    {
+      "id": "073214210d39fff-3f4f794dad865f9",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers a crash group's breakdowns and latest crash from its summaries and its one session",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 418,
+        "column": 22
+      }
+    },
+    {
+      "id": "073214210d39fff-81b223e96aa7c88",
+      "title": "Digital Experience mobile views read from the mobile session summaries groups the ANRs and hangs by their kind, apart from the crashes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 481,
+        "column": 11
+      }
+    },
+    {
+      "id": "073214210d39fff-b56c8a0df06467d",
+      "title": "Digital Experience mobile views read from the mobile session summaries lists the mobile application of the last 24 hours from the summaries",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 515,
+        "column": 6
+      }
+    },
+    {
+      "id": "073214210d39fff-05348a41484b64f",
+      "title": "Digital Experience mobile views read from the mobile session summaries lists the mobile application of the last 20 days without a previous period",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 534,
+        "column": 49
+      }
+    },
+    {
+      "id": "073214210d39fff-e8f3c7b99de71ce",
+      "title": "Digital Experience mobile views read from the mobile session summaries lists none of its mobile applications with status 200 once its summaries are removed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 609,
+        "column": 28
+      }
+    },
+    {
+      "id": "073214210d39fff-4f9741db8f1381a",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers no crash rate points with status 200 when the summaries are not set up",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 559,
+        "column": 16
+      }
+    },
+    {
+      "id": "073214210d39fff-15347a6a67a0ecf",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers no releases with status 200 when the summaries are not set up",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 559,
+        "column": 99
+      }
+    },
+    {
+      "id": "073214210d39fff-baa0c0abc67ed17",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers no app start points with status 200 when the summaries are not set up",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 561,
+        "column": 9
+      }
+    },
+    {
+      "id": "073214210d39fff-cd3d74834364eac",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers no freezes with status 200 when the summaries are not set up",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 564,
+        "column": 16
+      }
+    },
+    {
+      "id": "073214210d39fff-49fa59ddf7c5a18",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers no freeze rates with status 200 when the summaries are not set up",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 572,
+        "column": 16
+      }
+    },
+    {
+      "id": "073214210d39fff-9015f0e1f4c67ae",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers no crash groups with status 200 when the summaries are not set up",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 582,
+        "column": 18
+      }
+    },
+    {
+      "id": "073214210d39fff-1d78e9a0664233f",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers an empty crash group detail with status 200 when the summaries are not set up",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 597,
+        "column": 9
+      }
+    },
+    {
+      "id": "073214210d39fff-cb1a1f98f866f2f",
+      "title": "Digital Experience mobile views read from the mobile session summaries answers empty KPIs with status 200 when the summaries are not set up",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_summaries.spec.ts",
+        "line": 603,
+        "column": 21
+      }
+    },
+    {
+      "id": "fe1c4beda635f77-b576f9fbec2d7c2",
+      "title": "Digital Experience network API returns the HTTP requests and slowest resources of the application",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/network.spec.ts",
+        "line": 22,
+        "column": 13
+      }
+    },
+    {
+      "id": "fe1c4beda635f77-48e6ba725a5b101",
+      "title": "Digital Experience network API returns empty lists for an application without data, or another environment",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/network.spec.ts",
+        "line": 44,
+        "column": 47
+      }
+    },
+    {
+      "id": "fe1c4beda635f77-49109df406e1a81",
+      "title": "Digital Experience network API lists an environment with page loads but no resources",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/network.spec.ts",
+        "line": 72,
+        "column": 47
+      }
+    },
+    {
+      "id": "fe1c4beda635f77-538266efc06a111",
+      "title": "Digital Experience network API returns 403 without the APM privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/network.spec.ts",
+        "line": 90,
+        "column": 8
+      }
+    },
+    {
+      "id": "a96b174c2f77244-2281238a179a7f6",
+      "title": "Digital Experience applications API with partial index access on serverless reports EDOT Browser as partially available when the sessions index is not readable",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/partial_index_access_serverless.spec.ts",
+        "line": 50,
+        "column": 42
+      }
+    },
+    {
+      "id": "a96b174c2f77244-460300abe87d21f",
+      "title": "Digital Experience applications API with partial index access on serverless reports no partially available source for the viewer role",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/partial_index_access_serverless.spec.ts",
+        "line": 61,
+        "column": 39
+      }
+    },
+    {
+      "id": "b11fddbc68c0b06-96165ae5931a269",
+      "title": "Digital Experience applications API with partial index access reports Classic RUM as partially available when only the EDOT Browser indices are readable",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/partial_index_access.spec.ts",
+        "line": 82,
+        "column": 17
+      }
+    },
+    {
+      "id": "b11fddbc68c0b06-349bf359630d6d4",
+      "title": "Digital Experience applications API with partial index access reports EDOT Browser as partially available when the sessions index is not readable",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/partial_index_access.spec.ts",
+        "line": 96,
+        "column": 16
+      }
+    },
+    {
+      "id": "b11fddbc68c0b06-366f847e6947fd2",
+      "title": "Digital Experience applications API with partial index access reports no partially available source for the viewer role",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/partial_index_access.spec.ts",
+        "line": 111,
+        "column": 35
+      }
+    },
+    {
+      "id": "e08d4a09e7354d6-f976293566f58af",
+      "title": "Digital Experience saved views lets the read privilege list the views, and refuses it saving, changing and deleting them",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/saved_views.spec.ts",
+        "line": 56,
+        "column": 5
+      }
+    },
+    {
+      "id": "e08d4a09e7354d6-262e9388eb6c998",
+      "title": "Digital Experience saved views lets the all privilege save, replace and delete a view, and refuses a name that is taken",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/saved_views.spec.ts",
+        "line": 90,
+        "column": 23
+      }
+    },
+    {
+      "id": "e08d4a09e7354d6-67d82573ee38de8",
+      "title": "Digital Experience saved views lists the views that are valid when one holds what no route would save",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/saved_views.spec.ts",
+        "line": 136,
+        "column": 93
+      }
+    },
+    {
+      "id": "e08d4a09e7354d6-a8cffe389d5e22c",
+      "title": "Digital Experience saved views keeps the views of one space from the others",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/saved_views.spec.ts",
+        "line": 172,
+        "column": 9
+      }
+    },
+    {
+      "id": "c004af908bbcd9d-8a5b577f1ca42bf",
+      "title": "Enabling Digital Experience sessions enables sessions for an admin",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_enable.spec.ts",
+        "line": 85,
+        "column": 13
+      }
+    },
+    {
+      "id": "c004af908bbcd9d-c34f5d30d18e569",
+      "title": "Enabling Digital Experience sessions lets a reader who can read the EDOT Browser data in full set sessions up",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_enable.spec.ts",
+        "line": 99,
+        "column": 5
+      }
+    },
+    {
+      "id": "c004af908bbcd9d-3a41a20410d7a62",
+      "title": "Enabling Digital Experience sessions refuses a user whose source read is filtered by document-level security",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_enable.spec.ts",
+        "line": 112,
+        "column": 14
+      }
+    },
+    {
+      "id": "c004af908bbcd9d-85f8e2ed582f130",
+      "title": "Enabling Digital Experience sessions turns sessions off, and only a manager in all spaces turns them back on",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_enable.spec.ts",
+        "line": 128,
+        "column": 14
+      }
+    },
+    {
+      "id": "174cbaee3887102-e3061db65ec42fc",
+      "title": "Digital Experience session summaries settings lets a user who manages sessions in every space read and save them",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_settings.spec.ts",
+        "line": 31,
+        "column": 42
+      }
+    },
+    {
+      "id": "174cbaee3887102-62a6d80f53fc0dd",
+      "title": "Digital Experience session summaries settings saves how long summaries are kept",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_settings.spec.ts",
+        "line": 60,
+        "column": 18
+      }
+    },
+    {
+      "id": "174cbaee3887102-7eb421cd45eed23",
+      "title": "Digital Experience session summaries settings refuses settings out of bounds",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_settings.spec.ts",
+        "line": 76,
+        "column": 54
+      }
+    },
+    {
+      "id": "174cbaee3887102-83d989ad524eba6",
+      "title": "Digital Experience session summaries settings refuses a user who can only read Digital Experience",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_settings.spec.ts",
+        "line": 93,
+        "column": 22
+      }
+    },
+    {
+      "id": "4f9ec263bb0efae-fef534748fff23e",
+      "title": "Digital Experience session summaries task summarizes the OTel events of a session, and recovers from an invalidated key",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_task.spec.ts",
+        "line": 373,
+        "column": 7
+      }
+    },
+    {
+      "id": "44fb3b85f486d9f-69ebcd473573be7",
+      "title": "Digital Experience remote clusters settings searches no remote cluster until someone selects some, and lists those to choose from",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/settings.spec.ts",
+        "line": 41,
+        "column": 7
+      }
+    },
+    {
+      "id": "44fb3b85f486d9f-0607b6fbee52e05",
+      "title": "Digital Experience remote clusters settings rejects a cluster name that is a wildcard",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/settings.spec.ts",
+        "line": 55,
+        "column": 64
+      }
+    },
+    {
+      "id": "44fb3b85f486d9f-b22dade3fe5a778",
+      "title": "Digital Experience remote clusters settings saves the selection, each cluster once, and reads it back",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/settings.spec.ts",
+        "line": 72,
+        "column": 78
+      }
+    },
+    {
+      "id": "44fb3b85f486d9f-7f118aa13795da0",
+      "title": "Digital Experience remote clusters settings lets the read privilege read the settings, and refuses it changing them",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/settings.spec.ts",
+        "line": 103,
+        "column": 11
+      }
+    },
+    {
+      "id": "44fb3b85f486d9f-db3c9568c8764bb",
+      "title": "Digital Experience remote clusters settings lets the all privilege change the settings",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/settings.spec.ts",
+        "line": 119,
+        "column": 82
+      }
+    },
+    {
+      "id": "44fb3b85f486d9f-c7be2bc88545fb1",
+      "title": "Digital Experience remote clusters settings refuses a selection that is too long or has an empty name",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/settings.spec.ts",
+        "line": 131,
+        "column": 97
+      }
+    },
+    {
+      "id": "44fb3b85f486d9f-84ae4d3a51c2f86",
+      "title": "Digital Experience remote clusters settings probes no cluster while none is selected, and names a selected one that does not exist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/settings.spec.ts",
+        "line": 154,
+        "column": 48
+      }
+    },
+    {
+      "id": "44fb3b85f486d9f-13c9ceed5bf3204",
+      "title": "Digital Experience remote clusters settings keeps the views answering with a selected cluster that does not exist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/settings.spec.ts",
+        "line": 183,
+        "column": 48
+      }
+    },
+    {
+      "id": "e886a1833eb4b9f-50dce220a627b29",
+      "title": "Digital Experience histogram buckets in the time zone counts the Overview page loads by 12 hours from local midnight and noon in the time zone",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/time_zone_buckets.spec.ts",
+        "line": 115,
+        "column": 42
+      }
+    },
+    {
+      "id": "e886a1833eb4b9f-a8cf6ce5d005daf",
+      "title": "Digital Experience histogram buckets in the time zone counts the Overview page loads by local days across a daylight saving change",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/time_zone_buckets.spec.ts",
+        "line": 115,
+        "column": 42
+      }
+    },
+    {
+      "id": "e886a1833eb4b9f-6c1ddf102d5b2bf",
+      "title": "Digital Experience histogram buckets in the time zone counts the Overview page loads by 12 hours from UTC midnight and noon without a time zone",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/time_zone_buckets.spec.ts",
+        "line": 115,
+        "column": 42
+      }
+    },
+    {
+      "id": "e886a1833eb4b9f-35b5f65dcb571a2",
+      "title": "Digital Experience histogram buckets in the time zone counts the page loads of the sessions by 12 hours from local midnight and noon",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/time_zone_buckets.spec.ts",
+        "line": 140,
+        "column": 10
+      }
+    },
+    {
+      "id": "e886a1833eb4b9f-b82c1f0e3c5a109",
+      "title": "Digital Experience histogram buckets in the time zone returns 400 for an unknown time zone",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/time_zone_buckets.spec.ts",
+        "line": 163,
+        "column": 32
+      }
+    },
+    {
+      "id": "4de5963868d3a32-445744ba5ddb123",
+      "title": "Digital Experience usage API returns the pages, breakdowns and clicks of the application",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/usage.spec.ts",
+        "line": 43,
+        "column": 36
+      }
+    },
+    {
+      "id": "4de5963868d3a32-3775f92690ba0eb",
+      "title": "Digital Experience usage API leaves the countries and the vitals of the breakdown rows out unless asked for them",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/usage.spec.ts",
+        "line": 62,
+        "column": 18
+      }
+    },
+    {
+      "id": "4de5963868d3a32-9ab78c036653408",
+      "title": "Digital Experience usage API returns empty lists for an application without data",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/usage.spec.ts",
+        "line": 83,
+        "column": 25
+      }
+    },
+    {
+      "id": "4de5963868d3a32-22d14443f3740c2",
+      "title": "Digital Experience usage API only returns the data of the selected environment",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/usage.spec.ts",
+        "line": 95,
+        "column": 20
+      }
+    },
+    {
+      "id": "4de5963868d3a32-fd6ee783272be31",
+      "title": "Digital Experience usage API returns 403 without the APM privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/usage.spec.ts",
+        "line": 121,
+        "column": 99
+      }
+    },
+    {
+      "id": "12d608385ae2769-8d02a0fbae70808",
+      "title": "Delete the mock OTel RUM data",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/global.teardown.ts",
+        "line": 16,
+        "column": 35
+      }
+    },
+    {
+      "id": "12d608385ae2769-7156c27b3549905",
+      "title": "Restore the Digital Experience feature flag",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@local-serverless-observability_logs_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/global.teardown.ts",
+        "line": 44,
+        "column": 10
       }
     }
   ]

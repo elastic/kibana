@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
-import { omitBy, isUndefined } from 'lodash';
 import {
   EuiButton,
   EuiCode,
@@ -18,40 +17,50 @@ import {
   EuiLoadingLogo,
   EuiSpacer,
 } from '@elastic/eui';
-import { getEnvironmentLabel } from '@kbn/apm-types';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { KbnInfoCallout } from '@kbn/ui-callout';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
-import { useAbortableAsync } from '@kbn/react-hooks';
 import { getDateISORange } from '@kbn/timerange';
-import { KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { SESSIONS_LOOKBACK_DAYS, type SessionsStatus } from '../../../common/sessions';
 import type { ApplicationSource } from '../../../common/types/applications';
-import { canManageSessions } from '../../capabilities';
+import { ColumnSelector } from '../../components/column_selector';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { TimeRangePicker } from '../../components/time_range_picker';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../ebt_constants';
-import { useApiClient } from '../../hooks/use_api_client';
 import { useApplicationLinks } from '../../hooks/use_application_links';
 import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
 import { useEnvironment } from '../../hooks/use_environment';
 import { useFormatters } from '../../hooks/use_formatters';
-import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { useTimeRange } from '../../hooks/use_time_range';
-import { EDOT_BROWSER_DOCS_URL } from '../applications_list/applications_list_page';
+import { useClustersWithSummaries } from '../../hooks/use_clusters_with_summaries';
+import { useIndices } from '../../hooks/use_indices';
+import { useRemoteClustersStatusState } from '../../hooks/use_remote_clusters_status';
+import { useVisibleColumns } from '../../hooks/use_visible_columns';
+import { EDOT_BROWSER_DOCS_URL } from '../../utils/doc_links';
 import { SessionsFilters } from './components/sessions_filters';
 import { SessionsKpis } from './components/sessions_kpis';
-import { EnableSessionsPrompt, SessionsStatusCallout } from './components/sessions_status_prompts';
+import {
+  EnableError,
+  EnableSessionsPrompt,
+  SessionsFreshness,
+  SessionsRetentionCallout,
+  SessionsRetentionErrorCallout,
+  SessionsStatusCallout,
+} from './components/sessions_status_prompts';
 import {
   SESSIONS_HIDDEN_BY_DEFAULT,
   SESSIONS_OPTIONAL_COLUMNS,
   SESSIONS_OPTIONAL_COLUMN_IDS,
   SessionsTable,
 } from './components/sessions_table';
-import { ColumnSelector } from '../applications_list/components/column_selector';
-import { useVisibleColumns } from '../applications_list/hooks/use_visible_columns';
-import { pickSessionsListQuery, useSessionsListQuery } from './hooks/use_sessions_list_query';
-import { useSessionsStatus } from './hooks/use_sessions_status';
-import { DURATION_BUCKETS } from './utils/sessions_list_query';
+import { useCheckForSessions } from './hooks/use_check_for_sessions';
+import { useEmptyListCheck } from './hooks/use_empty_list_check';
+import { useSessionsList } from './hooks/sessions_list_request';
+import { useSessionsListQuery } from './hooks/use_sessions_list_query';
+import { useSessionsStatus } from '../../application/sessions_status_provider';
+import type { SessionDetailFocus } from '../../utils/session_detail_focus';
+import { pickSessionsListQuery } from '../../utils/sessions_list_query';
 
 /** The attribute EDOT Browser stamps on every span and log of a session. */
 const SESSION_ID_FIELD = 'session.id';
@@ -112,6 +121,31 @@ const noSessionsPrompt = (
   />
 );
 
+/** The sessions index is being built after setup or an update, so it may still be empty. */
+const rebuildingPrompt = (
+  <EuiEmptyPrompt
+    data-test-subj="digitalExperienceSessionsRebuilding"
+    icon={<EuiLoadingLogo logo="logoObservability" size="xl" />}
+    titleSize="s"
+    title={
+      <h2>
+        {i18n.translate('xpack.digitalExperience.sessions.rebuildingTitle', {
+          defaultMessage: 'Building sessions',
+        })}
+      </h2>
+    }
+    body={
+      <p>
+        {i18n.translate('xpack.digitalExperience.sessions.rebuildingDescription', {
+          defaultMessage:
+            'Sessions are being built from up to {days} days of data. This can take a while; they show up here as they are built.',
+          values: { days: SESSIONS_LOOKBACK_DAYS },
+        })}
+      </p>
+    }
+  />
+);
+
 const NoMatchingSessionsPrompt = ({ onClear }: { onClear: () => void }) => (
   <EuiEmptyPrompt
     data-test-subj="digitalExperienceSessionsNoMatches"
@@ -141,8 +175,21 @@ const NoMatchingSessionsPrompt = ({ onClear }: { onClear: () => void }) => (
   />
 );
 
-function SessionsList({ serviceName, source }: { serviceName: string; source: ApplicationSource }) {
-  const apiClient = useApiClient();
+/** How far before the present a range may end and still count as reaching it, as `now` is read per render. */
+const RANGE_ENDS_NOW_TOLERANCE_MS = 60_000;
+
+function SessionsList({
+  serviceName,
+  source,
+  status,
+  onRefreshStatus,
+}: {
+  serviceName: string;
+  source: ApplicationSource;
+  status: SessionsStatus;
+  onRefreshStatus: () => void;
+}) {
+  const { rebuilding, lastWriteAt } = status;
   const formatters = useFormatters();
   const { timeRange } = useTimeRange();
   const { environment } = useEnvironment();
@@ -151,73 +198,82 @@ function SessionsList({ serviceName, source }: { serviceName: string; source: Ap
   const { sessionHref } = useApplicationLinks(serviceName, source);
   // The list's state goes along to the session, so its Sessions breadcrumb leads back to it.
   const sessionsQuery = pickSessionsListQuery(query);
-  const toSessionHref = (sessionId: string) => sessionHref(sessionId, sessionsQuery);
+  const toSessionHref = (sessionId: string, focus?: SessionDetailFocus) =>
+    sessionHref(sessionId, sessionsQuery, focus);
   const { visibleColumns, setVisibleColumns } = useVisibleColumns({
     storageKey: HIDDEN_COLUMNS_STORAGE_KEY,
     columnIds: SESSIONS_OPTIONAL_COLUMN_IDS,
     hiddenByDefault: SESSIONS_HIDDEN_BY_DEFAULT,
   });
 
-  // A new time range lists other sessions, so a later page may not exist anymore: start over. Not
-  // when Back or Forward (a POP) restores a range, as that URL's page goes with it.
+  // A new time range or environment lists other sessions, so a later page may not exist anymore:
+  // start over. Not when Back or Forward (a POP) restores them, as that URL's page goes with it.
   const history = useHistory();
-  const previousTimeRange = useRef(timeRange);
+  const previousScope = useRef({ timeRange, environment });
   useEffect(() => {
-    if (previousTimeRange.current === timeRange) {
+    const previous = previousScope.current;
+    if (previous.timeRange === timeRange && previous.environment === environment) {
       return;
     }
-    previousTimeRange.current = timeRange;
+    previousScope.current = { timeRange, environment };
     if (state.page > 0 && history.action !== 'POP') {
       update({ page: undefined }, true);
     }
-  }, [timeRange, state.page, update, history]);
+  }, [timeRange, environment, state.page, update, history]);
 
-  const {
-    value: response,
-    loading,
-    error,
-    refresh,
-  } = useAbortableAsync(
-    async ({ signal }) => {
-      const { startDate, endDate } = getDateISORange({
-        from: timeRange.rangeFrom,
-        to: timeRange.rangeTo,
-      });
-      const duration = DURATION_BUCKETS.find(({ id }) => id === state.duration);
-      return apiClient.fetch(
-        'GET /internal/digital_experience/applications/{serviceName}/sessions',
-        {
-          signal,
-          params: {
-            path: { serviceName },
-            query: omitBy(
-              {
-                start: startDate,
-                end: endDate,
-                query: state.search,
-                browser: state.browser,
-                os: state.os,
-                country: state.country,
-                entryPage: state.entryPage,
-                hasErrors: state.hasErrors ? 'true' : undefined,
-                minDurationMs: duration?.minDurationMs,
-                maxDurationMs: duration?.maxDurationMs,
-                sortField: state.sortField,
-                sortDirection: state.sortDirection,
-                page: state.page,
-                perPage: state.perPage,
-              },
-              isUndefined
-            ) as { start: string; end: string },
-          },
-        }
-      );
-    },
-    [apiClient, serviceName, timeRange, state],
-    { unsetValueOnError: true }
-  );
+  const { value: response, loading, error, refresh } = useSessionsList({ serviceName, state });
+  // Every run that wrote sessions, and the end of a rebuild, has sessions the list was fetched
+  // without: show them as they are built rather than once it is done. A run that wrote none, which
+  // is most of them while an application has no data, does not fetch the list.
+  const listed = useRef({ rebuilding, lastWriteAt });
+  useEffect(() => {
+    const previous = listed.current;
+    listed.current = { rebuilding, lastWriteAt };
+    if (previous.lastWriteAt !== lastWriteAt || (previous.rebuilding && !rebuilding)) {
+      refresh();
+    }
+  }, [rebuilding, lastWriteAt, refresh]);
+  const { startDate, endDate } = getDateISORange({
+    from: timeRange.rangeFrom,
+    to: timeRange.rangeTo,
+  });
+  const rangeStart = Date.parse(startDate);
+  const rangeEnd = Date.parse(endDate);
   // Nothing has been fetched before the first request starts.
   const isLoading = loading || (!response && !error);
+
+  // The first sessions of a cluster show up when the summaries reach the first events, which is
+  // the wait the user is looking at after setting up: while the list is empty, check for them now
+  // and then. The list is fetched again by the effect above once a run wrote sessions, so a check
+  // costs one cheap request, and the list is never fetched twice for one run. Only until the first
+  // session is written, as `lastWriteAt` is of every application and says nothing of this one
+  // after that, and only while sessions can still be built and the range reaches the present.
+  // A list with sessions is left as it is, so rows never move under the reader.
+  const canGainSessions =
+    status.installed &&
+    !status.disabled &&
+    status.health === 'healthy' &&
+    lastWriteAt === null &&
+    rangeEnd >= Date.now() - RANGE_ENDS_NOW_TOLERANCE_MS;
+  const checkForSessions = useCheckForSessions(onRefreshStatus);
+  const { restart: restartEmptyCheck } = useEmptyListCheck({
+    isEmpty:
+      canGainSessions &&
+      !isLoading &&
+      !error &&
+      response?.total === 0 &&
+      !hasActiveFilters &&
+      !rebuilding,
+    hasRows: (response?.total ?? 0) > 0,
+    onCheck: checkForSessions,
+  });
+  // A refresh the user asks for checks the status too, so a finished rebuild shows without
+  // reloading, and starts the checks of an empty list over.
+  const refreshAll = useCallback(() => {
+    refresh();
+    onRefreshStatus();
+    restartEmptyCheck();
+  }, [refresh, onRefreshStatus, restartEmptyCheck]);
 
   const getNoItemsMessage = () => {
     if (isLoading) {
@@ -237,69 +293,41 @@ function SessionsList({ serviceName, source }: { serviceName: string; source: Ap
         />
       );
     }
-    return hasActiveFilters ? (
-      <NoMatchingSessionsPrompt onClear={clearFilters} />
-    ) : (
-      noSessionsPrompt
-    );
+    if (hasActiveFilters) {
+      return <NoMatchingSessionsPrompt onClear={clearFilters} />;
+    }
+    return rebuilding ? rebuildingPrompt : noSessionsPrompt;
   };
 
   return (
     <>
-      <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
+      <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false}>
         <EuiFlexItem grow={false}>
-          <TimeRangePicker onRefresh={refresh} />
+          <SessionsFreshness status={status} formatters={formatters} />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <TimeRangePicker onRefresh={refreshAll} />
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="m" />
-      {environment && (
-        <>
-          <KbnInfoCallout
-            data-test-subj="digitalExperienceSessionsAllEnvironments"
-            size="s"
-            title={i18n.translate('xpack.digitalExperience.sessions.allEnvironmentsTitle', {
-              defaultMessage:
-                'Sessions include every environment: the {environment} filter does not apply to them yet.',
-              values: { environment: getEnvironmentLabel(environment) },
-            })}
-          />
-          <EuiSpacer size="m" />
-        </>
-      )}
+      <SessionsRetentionErrorCallout status={status} />
+      <SessionsRetentionCallout
+        retentionDays={status.retentionDays}
+        rangeStart={rangeStart}
+        formatters={formatters}
+      />
       <SessionsKpis kpis={response?.kpis} isLoading={isLoading} formatters={formatters} />
       <EuiSpacer size="m" />
-      {response && response.failedSummaries > 0 && (
-        <>
-          <KbnWarningCallout
-            data-test-subj="digitalExperienceSessionsFailedSummaries"
-            size="s"
-            title={
-              // They are counted by search, facets and duration, but can't be checked for errors.
-              state.hasErrors
-                ? i18n.translate(
-                    'xpack.digitalExperience.sessions.failedSummariesWithErrorsFilterTitle',
-                    {
-                      defaultMessage:
-                        '{count, plural, one {# session} other {# sessions}} in this time range could not be summarized, so {count, plural, one {it is} other {they are}} missing from the list and totals, and whether {count, plural, one {it} other {they}} had errors is unknown.',
-                      values: { count: response.failedSummaries },
-                    }
-                  )
-                : i18n.translate('xpack.digitalExperience.sessions.failedSummariesTitle', {
-                    defaultMessage:
-                      '{count, plural, one {# session} other {# sessions}} in this time range could not be summarized, so {count, plural, one {it is} other {they are}} missing from the list and totals.',
-                    values: { count: response.failedSummaries },
-                  })
-            }
-          />
-          <EuiSpacer size="m" />
-        </>
-      )}
       <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
         <EuiFlexItem>
           <SessionsFilters
             state={state}
             facets={response?.facets}
-            sessionsWithErrors={response?.kpis.sessionsWithErrors}
+            sessionsWithJsErrors={response?.kpis.sessionsWithJsErrors}
+            sessionsWithFailedRequests={response?.kpis.sessionsWithFailedRequests}
+            sessionsWithFrustration={response?.kpis.sessionsWithFrustration}
+            sessionsWithReplay={response?.kpis.sessionsWithReplay}
+            sessionsWithoutUser={response?.kpis.sessionsWithoutUser}
             hasActiveFilters={hasActiveFilters}
             isLoading={loading}
             formatters={formatters}
@@ -340,16 +368,34 @@ function SessionsList({ serviceName, source }: { serviceName: string; source: Ap
 export function SessionsTab({
   serviceName,
   source,
+  onOpenSettings,
 }: {
   serviceName: string;
   source: ApplicationSource;
+  /** Opens the session summaries settings, for users who manage sessions in every space. */
+  onOpenSettings?: () => void;
 }) {
-  const { application } = useKibanaServices();
-  const canManage = canManageSessions(application.capabilities);
-  const { status, loading, error, refresh, enable, enabling, enableError } = useSessionsStatus();
-  const enableProps = { canManage, onEnable: enable, enabling, enableError };
+  const { status, error, refresh, refreshIfIdle, enable, enabling, enableError } =
+    useSessionsStatus();
+  // Sessions this cluster doesn't build can still be read from the remote clusters that do.
+  const { clusters: remoteStatus, isLoading: isRemoteStatusLoading } =
+    useRemoteClustersStatusState();
+  const clustersWithSummaries = useClustersWithSummaries(remoteStatus);
+  // Under cross-project search the linked projects' summaries are read by routing, and there is no
+  // list of clusters to ask which have them: the list can't be told empty before it is read.
+  const { isCrossProjectSearch, isLoading: isIndicesLoading } = useIndices();
+  const readsOtherSummaries = clustersWithSummaries.length > 0 || isCrossProjectSearch;
+  const canManage = status?.canManage === true;
+  const enableProps = {
+    canEnable: status?.canEnable === true,
+    canManage,
+    onEnable: enable,
+    enabling,
+    enableError,
+  };
 
-  if (error) {
+  // A failed background refresh keeps the last status.
+  if (error && !status) {
     return (
       <LoadErrorPrompt
         data-test-subj="digitalExperienceSessionsStatusError"
@@ -363,18 +409,76 @@ export function SessionsTab({
       />
     );
   }
-  if (loading || !status) {
+  if (!status) {
     return statusLoadingPrompt;
   }
-  if (!status.installed) {
-    return <EnableSessionsPrompt {...enableProps} />;
+  // Not the prompt for a moment while the remote clusters' status is on its way.
+  if (!status.installed && !readsOtherSummaries && (isRemoteStatusLoading || isIndicesLoading)) {
+    return statusLoadingPrompt;
+  }
+  if (!status.installed && !readsOtherSummaries) {
+    return <EnableSessionsPrompt {...enableProps} setUpBlocker={status.setUpBlocker} />;
   }
   return (
     <>
       {/* Clears the page header's tabs. */}
       <EuiSpacer size="m" />
-      <SessionsStatusCallout status={status} {...enableProps} />
-      <SessionsList serviceName={serviceName} source={source} />
+      {status.installed ? (
+        <SessionsStatusCallout status={status} {...enableProps} onOpenSettings={onOpenSettings} />
+      ) : (
+        <KbnInfoCallout
+          data-test-subj="digitalExperienceSessionsRemoteOnly"
+          size="s"
+          title={
+            isCrossProjectSearch
+              ? i18n.translate('xpack.digitalExperience.sessions.linkedProjectsOnlyTitle', {
+                  defaultMessage: 'This project builds no sessions of its own',
+                })
+              : i18n.translate('xpack.digitalExperience.sessions.remoteOnlyTitle', {
+                  defaultMessage: 'This cluster builds no sessions of its own',
+                })
+          }
+          text={
+            isCrossProjectSearch
+              ? i18n.translate('xpack.digitalExperience.sessions.linkedProjectsOnlyText', {
+                  defaultMessage: 'Showing the sessions of the linked projects.',
+                })
+              : i18n.translate('xpack.digitalExperience.sessions.remoteOnlyText', {
+                  defaultMessage:
+                    'Showing the sessions of {count, plural, one {the remote cluster} other {the remote clusters}} {clusters}.',
+                  values: {
+                    count: clustersWithSummaries.length,
+                    clusters: clustersWithSummaries.join(', '),
+                  },
+                })
+          }
+          actionProps={
+            enableProps.canEnable
+              ? {
+                  primary: {
+                    children: i18n.translate('xpack.digitalExperience.sessions.remoteOnlyEnable', {
+                      defaultMessage: 'Turn on sessions here',
+                    }),
+                    isLoading: enabling,
+                    onClick: enable,
+                    'data-test-subj': 'digitalExperienceSessionsRemoteOnlyEnable',
+                    ...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.ENABLE_SESSIONS,
+                      element: SESSIONS_EBT_ELEMENTS.ENABLE,
+                    }),
+                  },
+                }
+              : undefined
+          }
+        />
+      )}
+      {!status.installed && enableError && <EnableError error={enableError} />}
+      <SessionsList
+        serviceName={serviceName}
+        source={source}
+        status={status}
+        onRefreshStatus={refreshIfIdle}
+      />
     </>
   );
 }

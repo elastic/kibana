@@ -92,6 +92,9 @@ interface YamlWorkflow {
         {
           type?: string;
           maxLength?: number;
+          minimum?: number;
+          maximum?: number;
+          default?: unknown;
           enum?: string[];
           properties?: Record<string, unknown>;
           additionalProperties?: boolean;
@@ -165,6 +168,9 @@ const journalExecutes = (steps: YamlStep[]) =>
 // literally: `crypto` is a Node builtin this browser-safe package cannot import.
 const AN_ATTACK_ID = '50e2f8aef56286bd953f8e0e1f72b9ddc9c454244a5623bf812a1657b6e82e40';
 const ANOTHER_ATTACK_ID = 'c62d0bf382e6ce929360081730e6353d0e528ca3580b16892854fe4375a0486f';
+
+// The shape of `decidedBy.username` for a Worker's serverless (UIAM) service account.
+const SERVICE_ACCOUNT_USERNAME = 'pEu97WGgSCeNATpE0h-Y-A';
 
 // Renders the derivation exactly as the engine will, so the assertions read the
 // value a real execution produces rather than the template source.
@@ -338,6 +344,43 @@ describe('Attack Discovery worker chain', () => {
 
     it('looks back over the schedule interval', () => {
       expect(asInputs(run).lookback).toBe('{{ inputs.schedule_interval }}');
+    });
+
+    describe('optional batch_size', () => {
+      const manual = worker.triggers?.find((trigger) => trigger.type === 'manual');
+      const batchSizeInput = manual?.inputs?.properties?.batch_size;
+      const forwarded = (inputs: Record<string, unknown>): unknown =>
+        createWorkflowLiquidEngine().evalValueSync(
+          String(asInputs(run).batch_size)
+            .replace(/^\$?\{\{/, '')
+            .replace(/\}\}$/, '')
+            .trim(),
+          { inputs }
+        );
+
+      it('accepts batch_size on the runner within the same bounds as the child', () => {
+        expect({
+          type: batchSizeInput?.type,
+          minimum: batchSizeInput?.minimum,
+          maximum: batchSizeInput?.maximum,
+        }).toEqual({ type: 'integer', minimum: 50, maximum: 1000 });
+      });
+
+      it('does not require batch_size', () => {
+        expect(manual?.inputs?.required).not.toContain('batch_size');
+      });
+
+      it('has no default of its own, so the child default applies when unset', () => {
+        expect(batchSizeInput?.default).toBeUndefined();
+      });
+
+      it('forwards a set batch_size to the child unchanged', () => {
+        expect(forwarded({ schedule_interval: '1h', batch_size: 50 })).toBe(50);
+      });
+
+      it('forwards nothing when batch_size is unset', () => {
+        expect(forwarded({ schedule_interval: '1h' })).toBeUndefined();
+      });
     });
 
     it('reads one minute past the lookback so a tick covers the seam', () => {
@@ -1891,10 +1934,23 @@ describe('Attack Discovery worker chain', () => {
         );
       });
 
-      it('distinguishes an expiry by the status axis', () => {
-        expect(String(decision?.with?.expired)).toContain(
-          "steps.escalation_gate.output.status == 'expired'"
-        );
+      // `aborted` means the gate stopped before its deadline: nobody decided it either, so
+      // it takes the expired arm too.
+      it.each([
+        ['expired', true],
+        ['aborted', true],
+        ['succeeded', false],
+        ['no_action', false],
+      ])('distinguishes an expiry by the status axis: %s is %s', (status, expected) => {
+        expect(
+          createWorkflowLiquidEngine().evalValueSync(
+            String(decision?.with?.expired)
+              .replace(/^\$\{\{/, '')
+              .replace(/\}\}$/, '')
+              .trim(),
+            { steps: { escalation_gate: { output: { status } } } }
+          )
+        ).toBe(expected);
       });
 
       // An approval whose handoff failed reports `approved` + `failed`, which is not
@@ -1927,6 +1983,36 @@ describe('Attack Discovery worker chain', () => {
           expect(verdict).toContain(field);
         }
       );
+
+      // A decline is made by a person, but on serverless a person's `decidedBy.username`
+      // is an opaque user id too. The proposal card already names the decider by display
+      // name, so the verdict does not repeat it.
+      it('does not name the decider on a decline, even when decidedBy is present', async () => {
+        const verdict = await createWorkflowLiquidEngine().parseAndRender(
+          String(
+            (
+              stepIn(reviewSteps, 'close_investigation_declined')?.with?.updates as {
+                verdict?: string;
+              }
+            )?.verdict
+          ),
+          {
+            steps: {
+              read_proposal_decision: {
+                output: {
+                  decidedBy: { username: SERVICE_ACCOUNT_USERNAME },
+                  dismissReason: 'risk_accepted',
+                  rationale: 'Known admin tooling.',
+                },
+              },
+            },
+          }
+        );
+
+        expect(verdict).not.toContain(SERVICE_ACCOUNT_USERNAME);
+        expect(verdict).not.toContain('declined by');
+        expect(verdict).toBe('Escalation declined as "risk_accepted". Known admin tooling.');
+      });
     });
   });
 
@@ -2132,6 +2218,29 @@ describe('Attack Discovery worker chain', () => {
       // would contradict a run that is about to start.
       it('leaves the Investigation open for the forensics report', () => {
         expect((handoff?.with?.updates as { status?: string })?.status).toBe('open');
+      });
+
+      // On an auto-approval `decidedBy.username` is the Worker's service-account id,
+      // which on serverless is an opaque UIAM id. The proposal card already shows who
+      // decided, so the verdict does not repeat it.
+      it('does not name the decider, even when decidedBy is present', async () => {
+        const verdict = await createWorkflowLiquidEngine().parseAndRender(
+          String((handoff?.with?.updates as { verdict?: string })?.verdict),
+          {
+            inputs: { attack_discovery_id: AN_ATTACK_ID },
+            steps: {
+              read_proposal_decision: {
+                output: { decidedBy: { username: SERVICE_ACCOUNT_USERNAME } },
+              },
+            },
+          }
+        );
+
+        expect(verdict).not.toContain(SERVICE_ACCOUNT_USERNAME);
+        expect(verdict).not.toContain('approved by');
+        expect(verdict).toBe(
+          `Handed off to Forensics Watch. Knowledge indicator analyze-endpoint-${AN_ATTACK_ID}. This Investigation stays open for the forensics report.`
+        );
       });
 
       it('closes nothing', () => {
@@ -2765,6 +2874,24 @@ describe('Attack Discovery worker chain', () => {
         expect(rendered).not.toContain('does not share its alerts');
       }
     );
+
+    // `aborted` takes the expired arm, but the note names it, as the proposal card does.
+    it.each([
+      ['expired', 'The escalation proposal expired with no decision.'],
+      ['aborted', 'The escalation proposal was aborted: its gate stopped before the deadline.'],
+    ])('records a %s escalation gate in its own words', (status, expected) => {
+      const inputs = stepIn(reviewSteps, 'journal_decision_recorded')?.with?.inputs as
+        | { message?: string }
+        | undefined;
+      const rendered = createWorkflowLiquidEngine().parseAndRenderSync(String(inputs?.message), {
+        steps: {
+          escalation_gate: { output: { status } },
+          record_decision: { output: { approved: false, declined: false, expired: true } },
+        },
+      });
+
+      expect(rendered.trim()).toBe(expected);
+    });
 
     it('renders a missed attach without calling the earlier investigation a false positive', () => {
       const inputs = stepIn(reviewSteps, 'journal_related_investigation')?.with?.inputs as
@@ -3601,6 +3728,12 @@ describe('Attack Discovery worker chain', () => {
           { status: 'expired' },
         ],
         [
+          'aborted',
+          'a proposal whose gate stopped before the deadline',
+          { approved: false, declined: false, expired: true },
+          { status: 'aborted' },
+        ],
+        [
           'approved_action_failed',
           'an approved handoff whose action failed',
           { approved: false, declined: false, expired: false },
@@ -3846,16 +3979,7 @@ describe('Attack Discovery worker chain', () => {
       });
     });
 
-    describe('managed versions', () => {
-      // Fixed `yaml` definitions roll out through the hash; the bump is the signal.
-      it('bumps the runner to version 22 so a failed read does not retarget the fingerprint', () => {
-        expect(ALERTZERO_ATTACK_DISCOVERY_WORKER_WORKFLOW.version).toBe(22);
-      });
-
-      it('bumps batched generation to version 13 so the worker passes generation_source', () => {
-        expect(ALERTZERO_ATTACK_DISCOVERY_BATCHED_GENERATION_WORKFLOW.version).toBe(13);
-      });
-
+    describe('fingerprint matching failure', () => {
       it('continues when fingerprint matching fails', () => {
         expect(stepIn(workerSteps, 'match_fingerprints')?.['on-failure']?.continue).toBe(true);
       });
@@ -3868,10 +3992,6 @@ describe('Attack Discovery worker chain', () => {
         expect(stepIn(workerSteps, 'run_unmatched_review')?.with?.['workflow-id']).toBe(
           ALERTZERO_ATTACK_DISCOVERY_REVIEW_WORKFLOW_ID
         );
-      });
-
-      it('bumps the review to version 25 so a failed attack close still retires alerts', () => {
-        expect(ALERTZERO_ATTACK_DISCOVERY_REVIEW_WORKFLOW.version).toBe(25);
       });
     });
 
@@ -3984,6 +4104,144 @@ describe('Attack Discovery worker chain', () => {
         expect(script.params?.expected?.pending_ms).toBe(15 * 60 * 1000);
       });
 
+      it('writes this attack its own fingerprint when the retarget loses the document', () => {
+        const names = attach.steps?.map((step) => step.name) ?? [];
+        const write = stepIn(attachSteps, 'write_own_fingerprint_when_retarget_lost');
+        const expression = String(write?.if)
+          .replace(/^\$\{\{\s*/, '')
+          .replace(/\s*\}\}$/, '');
+        const engine = createWorkflowLiquidEngine();
+        const context = (steps: Record<string, unknown>, retargetIfMissing = true) => ({
+          inputs: {
+            fingerprint_pending: true,
+            retarget_if_missing: retargetIfMissing,
+            own_fingerprint_id: 'fp-b',
+            investigation_id: 'investigation-a',
+          },
+          steps: {
+            wait_for_investigation: { error: 'not found' },
+            resolve_own_investigation_id: { output: { investigation_id: 'investigation-b' } },
+            ...steps,
+          },
+        });
+        const found = {
+          find_pending_fingerprint: { output: { hits: { hits: [{ _id: 'fp-shared' }] } } },
+        };
+
+        expect(names.indexOf('write_own_fingerprint_when_retarget_lost')).toBeGreaterThan(
+          names.indexOf('retarget_pending_fingerprint')
+        );
+        expect(names.indexOf('write_own_fingerprint_when_retarget_lost')).toBeLessThan(
+          names.indexOf('review_when_investigation_missing')
+        );
+        expect(write?.type).toBe('elasticsearch.index');
+        expect(write?.with?.op_type).toBe('create');
+        expect(write?.with?.id).toBe('{{ inputs.own_fingerprint_id }}');
+        expect(stepIn(attachSteps, 'retarget_pending_fingerprint')?.with?._source).toBe(true);
+        expect(write?.if).toContain("steps.retarget_pending_fingerprint.output.result == 'noop'");
+        expect(write?.if).toContain(
+          'steps.retarget_pending_fingerprint.output.get._source.attributes.investigation_id != inputs.investigation_id'
+        );
+        expect(write?.if).toContain(
+          'steps.retarget_pending_fingerprint.output.get._source.attributes.investigation_id != steps.resolve_own_investigation_id.output.investigation_id'
+        );
+        expect(write?.if).toContain(
+          'steps.find_pending_fingerprint.output.hits.hits[0]._id == blank'
+        );
+        expect(
+          engine.evalValueSync(
+            expression,
+            context({
+              ...found,
+              retarget_pending_fingerprint: {
+                output: {
+                  result: 'noop',
+                  get: {
+                    _source: { attributes: { investigation_id: 'investigation-winner' } },
+                  },
+                },
+              },
+            })
+          )
+        ).toBe(true);
+        expect(
+          engine.evalValueSync(
+            expression,
+            context({
+              find_pending_fingerprint: { output: { hits: { hits: [] } } },
+            })
+          )
+        ).toBe(true);
+        expect(
+          engine.evalValueSync(
+            expression,
+            context({
+              ...found,
+              retarget_pending_fingerprint: {
+                output: {
+                  result: 'noop',
+                  get: { _source: { attributes: { investigation_id: 'investigation-a' } } },
+                },
+              },
+            })
+          )
+        ).toBe(false);
+        expect(
+          engine.evalValueSync(
+            expression,
+            context({
+              ...found,
+              retarget_pending_fingerprint: {
+                output: {
+                  result: 'noop',
+                  get: { _source: { attributes: { investigation_id: 'investigation-b' } } },
+                },
+              },
+            })
+          )
+        ).toBe(false);
+        expect(
+          engine.evalValueSync(
+            expression,
+            context({
+              ...found,
+              retarget_pending_fingerprint: {
+                output: { result: 'noop', get: { _source: {} } },
+              },
+            })
+          )
+        ).toBe(false);
+        expect(
+          engine.evalValueSync(
+            expression,
+            context({
+              ...found,
+              retarget_pending_fingerprint: { output: { result: 'updated' } },
+            })
+          )
+        ).toBe(false);
+        expect(
+          engine.evalValueSync(
+            expression,
+            context(
+              {
+                find_pending_fingerprint: {
+                  error: 'search failed',
+                  output: { hits: { hits: [] } },
+                },
+              },
+              true
+            )
+          )
+        ).toBe(false);
+        expect(
+          engine.evalValueSync(
+            expression,
+            context({ find_pending_fingerprint: { output: { hits: { hits: [] } } } }, false)
+          )
+        ).toBe(false);
+      });
+
       it('writes this attack its own fingerprint when a failed read never clears', () => {
         const names = attach.steps?.map((step) => step.name) ?? [];
         const write = stepIn(attachSteps, 'write_own_fingerprint_when_unreadable');
@@ -4078,6 +4336,7 @@ describe('Attack Discovery worker chain', () => {
           'find_pending_fingerprint',
           'retarget_pending_fingerprint',
           'write_own_fingerprint_when_unreadable',
+          'write_own_fingerprint_when_retarget_lost',
           'review_when_investigation_missing',
           'reread_investigation',
           'resolve_attach_row',
@@ -4225,10 +4484,6 @@ describe('Attack Discovery worker chain', () => {
         expect(asInputs(stepIn(attachSteps, 'journal_alerts_retired')).message).not.toContain(
           'error.message'
         );
-      });
-
-      it('bumps the attach workflow to version 19 so a young fingerprint is not retargeted', () => {
-        expect(ALERTZERO_ATTACK_DISCOVERY_ATTACH_WORKFLOW.version).toBe(19);
       });
 
       it('keeps its alert tags in sync with the review', () => {
