@@ -7,7 +7,7 @@
 
 import React, { useCallback } from 'react';
 import type { ReactNode } from 'react';
-import { EuiButton, EuiSpacer } from '@elastic/eui';
+import { EuiButton } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
 import {
@@ -16,8 +16,8 @@ import {
   type MobileFilterName,
 } from '../../../../common/mobile/mobile_filters';
 import { ApplicationTabToolbar } from '../../../components/application_tab_toolbar';
-import { FilterPills } from '../../../components/filter_pills';
-import { MultiFacetFilter } from '../../../components/multi_facet_filter';
+import { ClearFiltersButton } from '../../../components/clear_filters_button';
+import { MultiFacetFilter, NO_COUNTRY_VALUES } from '../../../components/multi_facet_filter';
 import {
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
   MOBILE_APPLICATION_EBT_ELEMENTS,
@@ -25,8 +25,34 @@ import {
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
+import { useOverviewKuery } from '../../../hooks/use_overview_search';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
 import type { MobileFilterOptions } from '../../../../common/types/mobile';
+import {
+  OverviewSearchBar,
+  type KuerySource,
+} from '../otel_overview/components/overview_search_bar';
+
+const MOBILE_KUERY_PLACEHOLDER = i18n.translate(
+  'xpack.digitalExperience.mobile.kuery.placeholder',
+  {
+    defaultMessage: 'Filter by any field, e.g. device.model : "Pixel 8"',
+  }
+);
+
+/** The session summaries, which the Overview's panels read. */
+export const MOBILE_SESSIONS_KUERY_SOURCE: KuerySource = {
+  indexPattern: ({ mobileSessions }) => mobileSessions,
+  timeFieldName: 'start_time',
+  placeholder: MOBILE_KUERY_PLACEHOLDER,
+};
+
+/** The crash and freeze group summaries, which the Crashes tab reads. */
+export const MOBILE_CRASH_GROUPS_KUERY_SOURCE: KuerySource = {
+  indexPattern: ({ mobileCrashGroups }) => mobileCrashGroups,
+  timeFieldName: 'times',
+  placeholder: MOBILE_KUERY_PLACEHOLDER,
+};
 
 const FILTER_LABELS: Readonly<Record<MobileFilterName, string>> = {
   os: i18n.translate('xpack.digitalExperience.mobile.filter.os', {
@@ -75,7 +101,7 @@ const FILTER_TEST_SUBJECTS: Readonly<Record<MobileFilterName, string>> = {
   country: 'digitalExperienceMobileCountryFilter',
 };
 
-const ClearFiltersButton = ({ onClear }: { onClear: () => void }) => (
+const ClearAllFiltersButton = ({ onClear }: { onClear: () => void }) => (
   <EuiButton
     data-test-subj="digitalExperienceMobileClearFilters"
     {...getEbtProps({
@@ -90,11 +116,19 @@ const ClearFiltersButton = ({ onClear }: { onClear: () => void }) => (
   </EuiButton>
 );
 
-/** Clears the environment and the page's filters, in one history entry so Back restores them all. */
+/**
+ * Clears the environment, the page's filters and the KQL query, in one history entry so Back
+ * restores them all.
+ */
 const useClearMobileFilters = (): (() => void) => {
   const updateUrlQuery = useUpdateUrlQuery();
   return useCallback(
-    () => updateUrlQuery({ environment: undefined, [MOBILE_FILTERS_URL_PARAM]: undefined }),
+    () =>
+      updateUrlQuery({
+        environment: undefined,
+        [MOBILE_FILTERS_URL_PARAM]: undefined,
+        kuery: undefined,
+      }),
     [updateUrlQuery]
   );
 };
@@ -106,25 +140,30 @@ export const useMobileFilterState = (): {
 } => {
   const { environment } = useEnvironment();
   const { hasActiveFilters } = useMobileFilters();
+  const { kuery } = useOverviewKuery();
   const clearFilters = useClearMobileFilters();
-  const isFiltered = environment !== undefined || hasActiveFilters;
+  const isFiltered = environment !== undefined || hasActiveFilters || kuery !== undefined;
   return {
     isFiltered,
-    clearFiltersButton: isFiltered ? <ClearFiltersButton onClear={clearFilters} /> : undefined,
+    clearFiltersButton: isFiltered ? <ClearAllFiltersButton onClear={clearFilters} /> : undefined,
   };
 };
 
 /**
- * The toolbar every mobile tab shares: the environment, release, OS, OS version, device, network
- * and country filters, kept in the URL so a reload or a shared link keeps them, the date picker,
- * and the selected values as pills below. Country shows once some session has one.
+ * The toolbar every mobile tab shares: the KQL bar and the date picker, then the environment,
+ * release, OS, OS version, device, network and country filters and the button that clears them,
+ * all kept in the URL so a reload or a shared link keeps them. Every filter always shows, so the
+ * row does not move as the values load.
  */
 export function MobileToolbar({
+  kuerySource,
   filterOptions,
   environments,
   isLoading,
   onRefresh,
 }: {
+  /** The summaries the tab reads, which the KQL query is on. */
+  kuerySource: KuerySource;
   /**
    * The values to pick from per filter, `undefined` until they load: the sessions' on the
    * Overview, the crashes' on the Crashes tab, which its release and OS filters are on.
@@ -136,54 +175,41 @@ export function MobileToolbar({
   onRefresh: () => void;
 }) {
   const formatters = useFormatters();
-  // The pills are the page's filters, so clearing them keeps the environment, as the Overview's do.
+  // These are the page's filters, so clearing them keeps the environment, as the Overview's do.
   const { filters, setFilter, clearFilters, hasActiveFilters } = useMobileFilters();
-  // GeoIP needs the ingest pipeline, so without it no session has a country to pick.
-  const isShown = (name: MobileFilterName): boolean =>
-    name !== 'country' ||
-    filterOptions === undefined ||
-    filterOptions.country.length > 0 ||
-    (filters.country?.length ?? 0) > 0;
 
   return (
-    <>
-      <ApplicationTabToolbar
-        environments={environments}
-        isLoading={isLoading}
-        onRefresh={onRefresh}
-        filters={MOBILE_FILTER_NAMES.filter(isShown).map((name) => {
-          const buckets = filterOptions?.[name];
-          return (
-            <MultiFacetFilter
-              key={name}
-              data-test-subj={FILTER_TEST_SUBJECTS[name]}
-              ebtElement={FILTER_EBT_ELEMENTS[name]}
-              label={FILTER_LABELS[name]}
-              note={FILTER_NOTES[name]}
-              buckets={buckets ?? []}
-              values={filters[name] ?? []}
-              onChange={(values) => setFilter(name, values)}
-              formatters={formatters}
-              isLoading={isLoading && !buckets}
-            />
-          );
-        })}
-      />
-      {hasActiveFilters && (
-        <>
-          <EuiSpacer size="s" />
-          <FilterPills
-            names={MOBILE_FILTER_NAMES}
-            labels={FILTER_LABELS}
-            ebtElements={FILTER_EBT_ELEMENTS}
-            clearEbtElement={MOBILE_APPLICATION_EBT_ELEMENTS.CLEAR_FILTERS}
-            testSubjPrefix="digitalExperienceMobileToolbar"
-            filters={filters}
-            setFilter={setFilter}
-            onClear={clearFilters}
+    <ApplicationTabToolbar
+      environments={environments}
+      isLoading={isLoading}
+      onRefresh={onRefresh}
+      searchBar={<OverviewSearchBar onRefresh={onRefresh} source={kuerySource} />}
+      filters={MOBILE_FILTER_NAMES.map((name) => {
+        const buckets = filterOptions?.[name];
+        return (
+          <MultiFacetFilter
+            key={name}
+            data-test-subj={FILTER_TEST_SUBJECTS[name]}
+            ebtElement={FILTER_EBT_ELEMENTS[name]}
+            label={FILTER_LABELS[name]}
+            note={FILTER_NOTES[name]}
+            emptyMessage={name === 'country' ? NO_COUNTRY_VALUES : undefined}
+            buckets={buckets ?? []}
+            values={filters[name] ?? []}
+            onChange={(values) => setFilter(name, values)}
+            formatters={formatters}
+            isLoading={isLoading && !buckets}
           />
-        </>
-      )}
-    </>
+        );
+      })}
+      clearFilters={
+        <ClearFiltersButton
+          onClear={clearFilters}
+          isDisabled={!hasActiveFilters}
+          ebtElement={MOBILE_APPLICATION_EBT_ELEMENTS.CLEAR_FILTERS}
+          data-test-subj="digitalExperienceMobileToolbarClearFilters"
+        />
+      }
+    />
   );
 }

@@ -103,7 +103,7 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       expect(violations).toHaveLength(0);
     });
 
-    await test.step('narrows the KPIs to an OS, kept in the URL and shown as a pill', async () => {
+    await test.step('narrows the KPIs to an OS, kept in the URL and counted on its button', async () => {
       await digitalExperience.selectMobileOs('iOS');
       await expect
         .poll(() => digitalExperience.mobileFiltersInUrl())
@@ -111,7 +111,7 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
           os: include('iOS'),
         });
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('2');
-      await expect(digitalExperience.mobilePill('os')).toBeVisible();
+      await expect(digitalExperience.mobileFilter('Os')).toHaveText(/^OS\s*1/);
     });
 
     await test.step('explains a missing comparison only with Compare on, kept across a reload', async () => {
@@ -338,20 +338,20 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
           osVersion: include('Android 15'),
           network: include('cell'),
         });
-      await expect(digitalExperience.mobilePill('osVersion')).toBeVisible();
-      await expect(digitalExperience.mobilePill('network')).toBeVisible();
+      await expect(digitalExperience.mobileFilter('OsVersion')).toHaveText(/^OS version\s*1/);
+      await expect(digitalExperience.mobileFilter('Network')).toHaveText(/^Network\s*1/);
     });
 
     await test.step('keeps the filters on reload', async () => {
       await page.reload();
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('1');
-      await expect(digitalExperience.mobilePill('network')).toBeVisible();
+      await expect(digitalExperience.mobileFilter('Network')).toHaveText(/^Network\s*1/);
     });
 
     await test.step('restores the previous filters with Back', async () => {
       await page.goBack();
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('2');
-      await expect(digitalExperience.mobilePill('network')).toBeHidden();
+      await expect(digitalExperience.mobileFilter('Network')).toHaveText(/^Network$/);
       await expect
         .poll(() => digitalExperience.mobileFiltersInUrl())
         .toStrictEqual({
@@ -363,7 +363,44 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       await digitalExperience.mobileClearFilters.click();
       await expect(page).not.toHaveURL(/mobileFilters=/);
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
-      await expect(digitalExperience.mobilePill('osVersion')).toBeHidden();
+      await expect(digitalExperience.mobileFilter('OsVersion')).toHaveText(/^OS version$/);
+      await expect(digitalExperience.mobileClearFilters).toBeDisabled();
+    });
+  });
+
+  test('narrows every panel by a KQL query on the session summaries, kept in the URL', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await digitalExperience.gotoApplication(SUMMARIES_FILTERS_APP, {
+      ...SUMMARIES_TIME_RANGE,
+      source: 'otel',
+      applicationType: 'mobile',
+    });
+    const allSessions = '5';
+    await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
+
+    await test.step('narrows the page to the sessions the query matches', async () => {
+      await digitalExperience.submitOverviewKuery(
+        'os.version : 15* and network.connection_type : "cell"'
+      );
+
+      await expect(page).toHaveURL(/kuery=/);
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('1');
+    });
+
+    await test.step('refuses a query that does not parse, and keeps the last one', async () => {
+      await digitalExperience.submitOverviewKuery('network.connection_type :');
+
+      await expect(digitalExperience.overviewKueryError).toBeVisible();
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('1');
+    });
+
+    await test.step('shows every session again without the query', async () => {
+      await digitalExperience.submitOverviewKuery('');
+
+      await expect(page).not.toHaveURL(/kuery=/);
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
     });
   });
 });

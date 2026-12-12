@@ -21,7 +21,7 @@ import {
   groupFilterPillsOf,
   type FilterPillGroup,
 } from '../../../../components/filter_pills';
-import { MultiFacetFilter } from '../../../../components/multi_facet_filter';
+import { MultiFacetFilter, NO_COUNTRY_VALUES } from '../../../../components/multi_facet_filter';
 import {
   APPLICATION_OVERVIEW_EBT_ELEMENTS,
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
@@ -39,40 +39,6 @@ export const PINNED_FILTER_NAMES: readonly OverviewFilterName[] = [
   'pageUrl',
 ];
 
-/**
- * The pinned filters to show: those with values to pick from, and those with a selection, so a
- * value from a link stays visible and removable. A filter nothing reports values for, e.g. the
- * country without GeoIP processing in the collector, stays hidden.
- */
-export const visibleFilters = (
-  options: OverviewFilterOptions | undefined,
-  filters: OverviewFilters
-): OverviewFilterName[] =>
-  // Until the first Overview loads there is nothing to tell, so every filter shows as loading.
-  PINNED_FILTER_NAMES.filter(
-    (name) => !options || options[name].length > 0 || (filters[name] ?? []).length > 0
-  );
-
-/**
- * The `count` filters of `names` to give a button, so the row can keep to one line: those with a
- * selection first, then the others in order of importance. Whatever is left out stays in the pills
- * below the row, the count of "All filters" and the flyout. They come back in the order of `names`.
- */
-export const limitFilters = (
-  names: readonly OverviewFilterName[],
-  filters: OverviewFilters,
-  count: number
-): OverviewFilterName[] => {
-  const isSelected = (name: OverviewFilterName) => (filters[name] ?? []).length > 0;
-  const kept = new Set(
-    [...names.filter(isSelected), ...names.filter((name) => !isSelected(name))].slice(
-      0,
-      Math.max(0, count)
-    )
-  );
-  return names.filter((name) => kept.has(name));
-};
-
 /** How many values the filters select in all, included and excluded. */
 export const countSelectedValues = (filters: OverviewFilters): number =>
   OVERVIEW_FILTER_NAMES.reduce((total, name) => total + (filters[name] ?? []).length, 0);
@@ -82,7 +48,6 @@ export const countSelectedValues = (filters: OverviewFilters): number =>
  * the pinned filters of `names`, and the one that opens all of them.
  */
 export function OverviewFilterButtons({
-  names,
   options,
   filters,
   setFilter,
@@ -90,8 +55,6 @@ export function OverviewFilterButtons({
   isLoading,
   formatters,
 }: {
-  /** The filters to give a button, e.g. from `visibleFilters` and `limitFilters`. */
-  names: readonly OverviewFilterName[];
   options: OverviewFilterOptions | undefined;
   filters: OverviewFilters;
   setFilter: (name: OverviewFilterName, values: FilterValue[]) => void;
@@ -103,13 +66,14 @@ export function OverviewFilterButtons({
 
   return (
     <>
-      {names.map((name) => (
+      {PINNED_FILTER_NAMES.map((name) => (
         <MultiFacetFilter
           key={name}
           data-test-subj={`digitalExperienceOverviewFilter-${name}`}
           ebtElement={FILTER_EBT_ELEMENTS[name]}
           label={FILTER_LABELS[name]}
           note={FILTER_NOTES[name]}
+          emptyMessage={name === 'country' ? NO_COUNTRY_VALUES : undefined}
           buckets={options?.[name] ?? []}
           values={filters[name] ?? []}
           onChange={(values) => setFilter(name, values)}

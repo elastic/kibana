@@ -51,6 +51,9 @@ jest.mock('../../../hooks/use_formatters', () => ({
   ...jest.requireActual('../../../hooks/use_formatters'),
   useFormatters: jest.fn(),
 }));
+jest.mock('../otel_overview/components/overview_search_bar', () => ({
+  OverviewSearchBar: () => <div data-test-subj="kueryBar" />,
+}));
 jest.mock('../../../hooks/use_kibana_services', () => ({
   useKibanaServices: () => ({ notifications: { toasts: { addWarning: jest.fn() } } }),
 }));
@@ -616,8 +619,9 @@ describe('MobileOverview', () => {
     expect(updateUrlQuery).toHaveBeenCalledWith({ compare: undefined });
   });
 
-  it('lets the release health add releases to the filter, kept in the URL', async () => {
-    mockParams({ filters: { release: [...include('2.0.0'), { value: '1.0.0', exclude: true }] } });
+  // An included release limits the table to the included ones, so a release is added beside excluded ones
+  it('lets the release health add a release to the filter, kept in the URL', async () => {
+    mockParams({ filters: { release: [{ value: '1.0.0', exclude: true }] } });
     // Newest first, as the picker lists them.
     mockFilterOptions({
       options: {
@@ -633,14 +637,14 @@ describe('MobileOverview', () => {
     await screen.findByTestId('digitalExperienceMobileKpis');
 
     const props = jest.mocked(ReleaseHealth).mock.calls.at(-1)?.[0];
-    expect(props?.selectedReleases).toEqual(['2.0.0']);
+    expect(props?.selectedReleases).toEqual([]);
     // Every release, whatever the filter, the most used first, so a release keeps its colour when picked
     expect(props?.rankedReleases).toEqual(['2.0.0', '1.9.0', '2.1.0']);
     props?.onToggleRelease('1.9.0');
 
     expect(updateUrlQuery).toHaveBeenCalledWith({
       mobileFilters: mobileFiltersParam.encode({
-        release: [...include('2.0.0'), { value: '1.0.0', exclude: true }, ...include('1.9.0')],
+        release: [{ value: '1.0.0', exclude: true }, ...include('1.9.0')],
       }),
     });
   });

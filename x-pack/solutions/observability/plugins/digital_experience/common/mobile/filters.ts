@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression } from '@elastic/esql/types';
 import { ENVIRONMENT_ALL_VALUE, ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
@@ -24,6 +25,8 @@ export interface MobilePanelFilters {
   serviceName: string;
   /** The page's filters (see `mobile_filters.ts`); none when left out. */
   filters?: MobileFilters;
+  /** The page's KQL query, as a query on the summaries' fields; the summary scopes apply it. */
+  kuery?: estypes.QueryDslQueryContainer;
 }
 
 /**

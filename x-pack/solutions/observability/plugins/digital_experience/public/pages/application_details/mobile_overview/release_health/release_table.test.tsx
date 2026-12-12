@@ -82,11 +82,16 @@ function SortedTable(props: Omit<React.ComponentProps<typeof ReleaseTable>, 'sor
   return <ReleaseTable {...props} sort={sort} onSort={setSort} />;
 }
 
-const renderTable = (selectedReleases: string[] = [], canAddRelease = true) =>
-  render(
+/** An included release limits the rows to the included ones, as the route reads them. */
+const renderTable = (selectedReleases: string[] = [], canAddRelease = true) => {
+  const releases =
+    selectedReleases.length > 0
+      ? RELEASES.filter(({ release }) => selectedReleases.includes(release))
+      : RELEASES;
+  return render(
     <SortedTable
-      releases={RELEASES}
-      colors={getReleaseColors(RELEASES, TEST_VIS_COLORS)}
+      releases={releases}
+      colors={getReleaseColors(releases, TEST_VIS_COLORS)}
       selectedReleases={selectedReleases}
       onToggleRelease={onToggleRelease}
       canAddRelease={canAddRelease}
@@ -99,6 +104,7 @@ const renderTable = (selectedReleases: string[] = [], canAddRelease = true) =>
       ),
     }
   );
+};
 
 const row = (release: string) => screen.getByTestId(`digitalExperienceMobileReleaseRow-${release}`);
 
@@ -319,12 +325,13 @@ describe('ReleaseTable', () => {
   });
 
   it('adds a release to the filter, and takes it off when it is selected', () => {
+    // Without an included release, e.g. with excluded ones only, every release adds itself
     const { unmount } = renderTable();
     fireEvent.click(within(row('1.5.0')).getByRole('button', { name: 'Filter by release 1.5.0' }));
     expect(onToggleRelease).toHaveBeenLastCalledWith('1.5.0');
     unmount();
 
-    // Each selected release is a removable pill; the others still add themselves.
+    // Each included release is a removable pill
     renderTable(['1.5.0', '2.0.0']);
     fireEvent.click(
       within(row('1.5.0')).getByRole('button', { name: 'Stop filtering by release 1.5.0' })
@@ -333,12 +340,11 @@ describe('ReleaseTable', () => {
     expect(
       within(row('2.0.0')).getByRole('button', { name: 'Stop filtering by release 2.0.0' })
     ).toBeInTheDocument();
-    fireEvent.click(within(row('1.0.0')).getByRole('button', { name: 'Filter by release 1.0.0' }));
-    expect(onToggleRelease).toHaveBeenLastCalledWith('1.0.0');
+    expect(screen.queryByRole('button', { name: /^Filter by release/ })).toBeNull();
   });
 
-  it('offers no release to add when the filter is full, saying why, but still takes one off', async () => {
-    renderTable(['2.0.0'], false);
+  it('offers no release to add when the filter is full of excluded ones, saying why', async () => {
+    renderTable([], false);
 
     expect(
       within(row('1.5.0')).queryByRole('button', { name: 'Filter by release 1.5.0' })
@@ -348,6 +354,11 @@ describe('ReleaseTable', () => {
     expect(
       await screen.findByText('A filter takes up to 10 values. Remove one to pick another.')
     ).toBeInTheDocument();
+  });
+
+  it('still takes an included release off when the filter is full', () => {
+    renderTable(['2.0.0'], false);
+
     fireEvent.click(
       within(row('2.0.0')).getByRole('button', { name: 'Stop filtering by release 2.0.0' })
     );

@@ -16,12 +16,14 @@ import type {
 import {
   MOBILE_FILTERS_URL_PARAM,
   mobileFiltersParam,
-  type MobileFilterName,
   type MobileFilters,
 } from '../../../../../common/mobile/mobile_filters';
 import { TIME_RANGE } from '../../../common/fixtures/constants';
 
 const APP_PATH = '/app/digital_experience';
+
+/** What EUI's selectable tells a screen reader of an excluded option, which it shows no text for. */
+const EXCLUDED_OPTION_TEXT = 'Excluded option';
 
 const panelHeadingTestId = (title: string) => `embeddablePanelHeading-${title.replace(/\s/g, '')}`;
 
@@ -324,22 +326,15 @@ export class DigitalExperiencePage {
     return chart.locator(`[data-ech-series-name="${name}"]`);
   }
 
-  /**
-   * The pill of the values a mobile filter includes, or with `exclude` the values it excludes, e.g.
-   * `('release')`; its cross removes those values.
-   */
-  mobilePill(name: MobileFilterName, { exclude = false }: { exclude?: boolean } = {}): Locator {
-    return this.page.getByTestId(
-      `digitalExperienceMobileToolbarPill-${name}${exclude ? '-excluded' : ''}`
-    );
-  }
-
   /** A mobile filter's button, e.g. `OsVersion`, which opens its popover. */
   mobileFilter(filter: MobileFilterSubject): Locator {
     return this.page.getByTestId(`digitalExperienceMobile${filter}Filter`);
   }
 
-  /** The checkbox of a value in a mobile filter's popover, e.g. `('Release', '2.0.0')`; open it first. */
+  /**
+   * The option of a value in a mobile filter's popover, e.g. `('Release', '2.0.0')`; open it first.
+   * A click includes the value, a second excludes it, and a third takes it off.
+   */
   mobileFilterOption(filter: MobileFilterSubject, value: string): Locator {
     return this.page.getByTestId(`digitalExperienceMobile${filter}FilterOption-${value}`);
   }
@@ -498,24 +493,17 @@ export class DigitalExperiencePage {
     return this.page.getByTestId(`digitalExperienceOverviewFilter-${name}List`);
   }
 
-  /** The checkbox of a value in an Overview filter's popover; open the popover first. */
+  /**
+   * The option of a value in an Overview filter's popover; open the popover first. A click includes
+   * the value, a second excludes it, and a third takes it off.
+   */
   overviewFilterOption(name: OverviewFilterName, value: string): Locator {
     return this.page.getByTestId(`digitalExperienceOverviewFilter-${name}Option-${value}`);
   }
 
-  /**
-   * The pill of the values a filter includes, or with `exclude` the values it excludes, e.g.
-   * `('browser')`; its cross removes those values.
-   */
-  overviewPill(name: OverviewFilterName, { exclude = false }: { exclude?: boolean } = {}): Locator {
-    return this.page.getByTestId(
-      `digitalExperienceOverviewPill-${name}${exclude ? '-excluded' : ''}`
-    );
-  }
-
-  /** The button that excludes a value in an Overview filter's popover. */
-  overviewFilterExclude(name: OverviewFilterName, value: string): Locator {
-    return this.page.getByTestId(`digitalExperienceOverviewFilter-${name}Option-${value}-exclude`);
+  /** The button in an Overview filter's popover that takes off all its values. */
+  overviewFilterClear(name: OverviewFilterName): Locator {
+    return this.page.getByTestId(`digitalExperienceOverviewFilter-${name}Clear`);
   }
 
   /** The row of the breakdowns that filters the Overview by a value, e.g. `('browser', 'Safari')`. */
@@ -537,24 +525,27 @@ export class DigitalExperiencePage {
     await this.page.keyboard.press('Escape');
   }
 
-  /** Excludes one value of a filter, e.g. `('browser', 'Firefox')`, and closes the popover. */
+  /**
+   * Excludes one value of a filter that has none selected, e.g. `('browser', 'Firefox')`, and closes
+   * the popover: the first click includes it, the second excludes it.
+   */
   async excludeOverviewFilter(name: OverviewFilterName, value: string): Promise<void> {
     await this.overviewFilter(name).click();
-    await this.overviewFilterExclude(name, value).click();
+    const option = this.overviewFilterOption(name, value);
+    await option.click();
+    await option.and(this.page.getByRole('option', { checked: true })).waitFor();
+    await option.click();
+    await option.filter({ hasText: EXCLUDED_OPTION_TEXT }).waitFor();
     await this.page.keyboard.press('Escape');
   }
 
-  /** The checkbox of a value in the "All filters" flyout. */
+  /**
+   * The option of a value in the "All filters" flyout. A click includes the value, a second
+   * excludes it, and a third takes it off.
+   */
   overviewFlyoutOption(name: OverviewFilterName, value: string): Locator {
     return this.overviewFiltersFlyout.getByTestId(
       `digitalExperienceOverviewFiltersFlyout-${name}Option-${value}`
-    );
-  }
-
-  /** The button that excludes a value in the "All filters" flyout. */
-  overviewFlyoutExclude(name: OverviewFilterName, value: string): Locator {
-    return this.overviewFiltersFlyout.getByTestId(
-      `digitalExperienceOverviewFiltersFlyout-${name}Option-${value}-exclude`
     );
   }
 

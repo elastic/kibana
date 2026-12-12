@@ -49,7 +49,7 @@ const listRoute = createDigitalExperienceServerRoute({
     getSessionsServices,
   }): Promise<MobileCrashGroupsResponse> => {
     const { filters, kind } = params.query;
-    const [{ esClient, indices, serviceName, start, end, environment }, { taskManager }] =
+    const [{ esClient, indices, serviceName, start, end, environment, kuery }, { taskManager }] =
       await Promise.all([
         toApplicationSearch({ params, context, request, logger }),
         getSessionsServices(),
@@ -59,7 +59,7 @@ const listRoute = createDigitalExperienceServerRoute({
     const search = {
       esClient,
       indices,
-      filters: toMobilePanelFilters(serviceName, filters),
+      filters: toMobilePanelFilters(serviceName, filters, kuery),
       start,
       end,
       environment,
@@ -100,17 +100,13 @@ const detailRoute = createDigitalExperienceServerRoute({
     logger,
   }): Promise<MobileCrashGroupDetailResponse> => {
     const { filters, kind } = params.query;
-    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
-      params,
-      context,
-      request,
-      logger,
-    });
+    const { esClient, indices, serviceName, start, end, environment, kuery } =
+      await toApplicationSearch({ params, context, request, logger });
     const [detail, isPartial] = await Promise.all([
       getCrashGroup({
         esClient,
         indices,
-        filters: toMobilePanelFilters(serviceName, filters),
+        filters: toMobilePanelFilters(serviceName, filters, kuery),
         fingerprint: params.path.fingerprint,
         start,
         end,

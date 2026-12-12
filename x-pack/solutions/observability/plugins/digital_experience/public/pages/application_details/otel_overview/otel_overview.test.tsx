@@ -510,7 +510,7 @@ describe('OtelOverview', () => {
     expect(setFilter).toHaveBeenCalledWith('browser', include('Firefox'));
   });
 
-  it('adds a value to the selection, and excludes another', async () => {
+  it('adds a value to the selection, and excludes an included one clicked again', async () => {
     mockFilters({ browser: include('Chrome') });
     renderOverview();
     await findPageLoads('1,533');
@@ -521,17 +521,12 @@ describe('OtelOverview', () => {
     );
     expect(setFilter).toHaveBeenLastCalledWith('browser', include('Chrome', 'Firefox'));
 
-    fireEvent.click(
-      screen.getByTestId('digitalExperienceOverviewFilter-browserOption-Firefox-exclude')
-    );
-    expect(setFilter).toHaveBeenLastCalledWith('browser', [
-      ...include('Chrome'),
-      ...exclude('Firefox'),
-    ]);
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-browserOption-Chrome'));
+    expect(setFilter).toHaveBeenLastCalledWith('browser', exclude('Chrome'));
   });
 
-  it('removes a value picked again, and clears the selection of a filter', async () => {
-    mockFilters({ browser: include('Chrome', 'Firefox') });
+  it('takes off an excluded value clicked again, and clears the selection of a filter', async () => {
+    mockFilters({ browser: [...exclude('Chrome'), ...include('Firefox')] });
     renderOverview();
     await findPageLoads('1,533');
 
@@ -545,20 +540,6 @@ describe('OtelOverview', () => {
     expect(setFilter).toHaveBeenLastCalledWith('browser', []);
   });
 
-  it('shows what the filters select as a pill for each, with "NOT" before an exclusion', async () => {
-    mockFilters({
-      browser: [...include('Chrome', 'Firefox'), ...exclude('Safari')],
-      os: exclude('Linux'),
-    });
-    renderOverview();
-    await findPageLoads('1,533');
-
-    const pills = screen.getByTestId('digitalExperienceOverviewPills');
-    expect(within(pills).getByText('Browser: Chrome, Firefox')).toBeInTheDocument();
-    expect(within(pills).getByText('NOT Browser: Safari')).toBeInTheDocument();
-    expect(within(pills).getByText('NOT OS: Linux')).toBeInTheDocument();
-  });
-
   it('shows the filters on their buttons by how many values they select', async () => {
     mockFilters({ browser: include('Chrome', 'Firefox') });
     renderOverview();
@@ -568,36 +549,6 @@ describe('OtelOverview', () => {
     expect(screen.getByTestId('digitalExperienceOverviewFilter-browser')).not.toHaveTextContent(
       'Chrome'
     );
-  });
-
-  it('removes the values of a pill, and keeps the other values of the filter', async () => {
-    mockFilters({ browser: [...include('Chrome', 'Firefox'), ...exclude('Safari')] });
-    renderOverview();
-    await findPageLoads('1,533');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Browser: Chrome, Firefox' }));
-    expect(setFilter).toHaveBeenLastCalledWith('browser', exclude('Safari'));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove NOT Browser: Safari' }));
-    expect(setFilter).toHaveBeenLastCalledWith('browser', include('Chrome', 'Firefox'));
-  });
-
-  it('lists the first values on a pill and the others in its title', async () => {
-    mockFilters({ browser: include('Chrome', 'Edge', 'Safari', 'Firefox', 'Opera') });
-    renderOverview();
-    await findPageLoads('1,533');
-
-    const pill = screen.getByTestId('digitalExperienceOverviewPill-browser');
-    expect(pill).toHaveTextContent('Browser: Chrome, Edge, Safari');
-    expect(within(pill).getByTestId('digitalExperienceOverviewPillMore')).toHaveTextContent('+2');
-    expect(pill).toHaveAttribute('title', 'Browser: Chrome, Edge, Safari, Firefox, Opera');
-  });
-
-  it('shows no pills while no filter has a value', async () => {
-    renderOverview();
-    await findPageLoads('1,533');
-
-    expect(screen.queryByTestId('digitalExperienceOverviewPills')).not.toBeInTheDocument();
   });
 
   it('keeps a value listed that is selected but has no page loads in the range', async () => {
@@ -612,25 +563,31 @@ describe('OtelOverview', () => {
     ).toBeChecked();
   });
 
-  it('hides the pinned filters nothing reports values for, and keeps device in All filters only', async () => {
+  it('shows every pinned filter, country without values included, and keeps device in All filters only', async () => {
     renderOverview();
     await findPageLoads('1,533');
 
     expect(screen.getByTestId('digitalExperienceOverviewFilter-os')).toBeInTheDocument();
-    expect(screen.queryByTestId('digitalExperienceOverviewFilter-country')).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceOverviewFilter-country')).toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceOverviewFilter-device')).not.toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceOverviewAllFilters')).toBeInTheDocument();
   });
 
-  it('keeps a selected filter visible although it has no values, with its pill to remove it', async () => {
+  it('says in the country filter that the country needs GeoIP when nothing reports one', async () => {
+    renderOverview();
+    await findPageLoads('1,533');
+
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-country'));
+
+    expect(await screen.findAllByText(/needs GeoIP processing at ingest/)).not.toHaveLength(0);
+  });
+
+  it('counts the values of a selected filter without values on its button', async () => {
     mockFilters({ country: include('DE') });
     renderOverview();
     await findPageLoads('1,533');
 
-    expect(screen.getByTestId('digitalExperienceOverviewFilter-country')).toBeInTheDocument();
-    expect(screen.getByTestId('digitalExperienceOverviewPill-country')).toHaveTextContent(
-      'Country: DE'
-    );
+    expect(screen.getByTestId('digitalExperienceOverviewFilter-country')).toHaveTextContent('1');
   });
 
   it('counts the selected values on the All filters button', async () => {
@@ -641,10 +598,10 @@ describe('OtelOverview', () => {
     expect(screen.getByTestId('digitalExperienceOverviewAllFilters')).toHaveTextContent('3');
   });
 
-  it('clears the filters, shown only while one is set', async () => {
+  it('clears the filters, with the button kept in the row and disabled while none is set', async () => {
     const { unmount } = renderOverview();
     await findPageLoads('1,533');
-    expect(screen.queryByTestId('digitalExperienceOverviewClearFilters')).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceOverviewClearFilters')).toBeDisabled();
     unmount();
 
     mockFilters({ os: include('macOS') });
@@ -735,9 +692,9 @@ describe('OtelOverview', () => {
 
       fireEvent.click(flyoutOption('browser', 'Firefox'));
       fireEvent.click(flyoutOption('os', 'macOS'));
-      fireEvent.click(
-        screen.getByTestId('digitalExperienceOverviewFiltersFlyout-browserOption-Chrome-exclude')
-      );
+      // A second click turns an included value into an excluded one.
+      fireEvent.click(flyoutOption('browser', 'Chrome'));
+      fireEvent.click(flyoutOption('browser', 'Chrome'));
       expect(setFilters).not.toHaveBeenCalled();
 
       fireEvent.click(screen.getByTestId('digitalExperienceOverviewFiltersApply'));
@@ -759,9 +716,9 @@ describe('OtelOverview', () => {
     });
 
     it('starts from the applied filters, and applies a removal', async () => {
-      mockFilters({ browser: include('Chrome'), os: include('macOS') });
+      mockFilters({ browser: exclude('Chrome'), os: include('macOS') });
       await openFlyout();
-      expect(flyoutOption('browser', 'Chrome')).toBeChecked();
+      expect(flyoutOption('os', 'macOS')).toBeChecked();
 
       fireEvent.click(flyoutOption('browser', 'Chrome'));
       fireEvent.click(screen.getByTestId('digitalExperienceOverviewFiltersApply'));

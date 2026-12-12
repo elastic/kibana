@@ -221,7 +221,7 @@ export const getCrashGroups = async ({
 export const getCrashFilterOptions = async ({
   esClient,
   indices,
-  filters: { serviceName, filters },
+  filters: { serviceName, filters, kuery },
   start,
   end,
   environment,
@@ -239,7 +239,7 @@ export const getCrashFilterOptions = async ({
       count: 'SUM(count)',
       filters,
       scopeOf: (otherFilters) =>
-        mobileCrashGroupsScopeQuery({ ...scope, filters: otherFilters, environment }),
+        mobileCrashGroupsScopeQuery({ ...scope, filters: otherFilters, kuery, environment }),
     }),
     runEsql<EnvironmentRow>(
       esClient,

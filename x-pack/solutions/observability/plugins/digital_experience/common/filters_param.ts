@@ -63,6 +63,11 @@ export interface FiltersParamCodec<TName extends string> {
   read: (raw?: string) => FilterSelection<TName>;
   /** The filters of a param that are not `names`, as a param. */
   omit: (raw: string | undefined, names: readonly TName[]) => string | undefined;
+  /**
+   * A param with only the values of it that `filters` select, written as it is, so taking values
+   * off a valid param keeps it valid, even when its own form is shorter than `encode`'s.
+   */
+  keep: (raw: string, filters: FilterSelection<TName>) => string | undefined;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -191,5 +196,29 @@ export const createFiltersParam = <TName extends string>({
     return encodeFilters(kept);
   };
 
-  return { toKibanaFilters, encode: encodeFilters, parse, issue, read, omit };
+  const keep = (raw: string, filters: FilterSelection<TName>): string | undefined => {
+    const decoded = safeDecode(raw);
+    if (!Array.isArray(decoded)) {
+      return encodeFilters(filters);
+    }
+    const kept = decoded.flatMap((item: unknown) => {
+      const meta = isRecord(item) ? item.meta : undefined;
+      if (!isRecord(item) || !isRecord(meta) || !isFilterName(meta.key)) {
+        return [];
+      }
+      const { key, type, params, negate = false } = meta;
+      const isKept = (value: unknown) =>
+        (filters[key] ?? []).some(
+          (selected) => selected.value === value && selected.exclude === negate
+        );
+      const values = (valuesOf(type, params) ?? []).filter(isKept);
+      if (values.length === 0) {
+        return [];
+      }
+      return [type === FILTERS.PHRASES ? { ...item, meta: { ...meta, params: values } } : item];
+    });
+    return kept.length === 0 ? undefined : encode(kept);
+  };
+
+  return { toKibanaFilters, encode: encodeFilters, parse, issue, read, omit, keep };
 };

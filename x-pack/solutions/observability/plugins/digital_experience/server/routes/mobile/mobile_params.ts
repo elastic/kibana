@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import { z } from '@kbn/zod/v4';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { MAX_CRASH_FINGERPRINT_LENGTH } from '../../../common/mobile/crash_fingerprint';
@@ -15,6 +16,7 @@ import {
   START_AFTER_END_ISSUE,
   filtersParam,
   isStartBeforeEnd,
+  kueryParam,
   serviceNameParam,
   timeRangeShape,
   timeZoneShape,
@@ -22,19 +24,25 @@ import {
 import type { MobileSummaryIndices } from '../../lib/mobile/summary_queries';
 
 /**
- * The mobile application page's time range and filters, the filters as one `filters` param (see
- * `mobile_filters.ts`).
+ * The mobile application page's time range, filters and KQL query (over the summaries' fields), the
+ * filters as one `filters` param (see `mobile_filters.ts`).
  */
 export const mobileFiltersShape = () => ({
   ...timeRangeShape(),
   filters: filtersParam(mobileFiltersParam),
+  kuery: kueryParam(),
 });
 
-/** The application and the filters of a mobile route's params. */
+/** The application, the filters and the translated KQL query of a mobile route's params. */
 export const toMobilePanelFilters = (
   serviceName: string,
-  filters?: string
-): MobilePanelFilters => ({ serviceName, filters: mobileFiltersParam.read(filters) });
+  filters?: string,
+  kuery?: estypes.QueryDslQueryContainer
+): MobilePanelFilters => ({
+  serviceName,
+  filters: mobileFiltersParam.read(filters),
+  ...(kuery ? { kuery } : {}),
+});
 
 /** The path and query params of the mobile application page's routes. */
 export const mobileFiltersParams = () =>
