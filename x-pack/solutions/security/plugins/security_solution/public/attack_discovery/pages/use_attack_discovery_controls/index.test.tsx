@@ -11,6 +11,7 @@ import { useLoadConnectors } from '@kbn/inference-connectors';
 import { useAttackDiscovery } from '../use_attack_discovery';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
 import { SETTINGS_TAB_ID } from '../settings_flyout/constants';
+import { useSpaceId } from '../../../common/hooks/use_space_id';
 
 const mockConnectors: unknown[] = [
   {
@@ -78,6 +79,10 @@ jest.mock('@kbn/elastic-assistant', () => ({
   MAX_ALERTS_LOCAL_STORAGE_KEY: 'maxAlerts',
   QUERY_LOCAL_STORAGE_KEY: 'query',
   START_LOCAL_STORAGE_KEY: 'start',
+}));
+
+jest.mock('../../../common/hooks/use_space_id', () => ({
+  useSpaceId: jest.fn(),
 }));
 
 jest.mock('../../../data_view_manager/hooks/use_data_view', () => ({
@@ -170,6 +175,67 @@ describe('useAttackDiscoveryControls', () => {
     });
   });
 
+  describe('space isolation', () => {
+    const getStorageKeys = () =>
+      (useLocalStorage as jest.Mock).mock.calls.map(([key]: [string]) => key);
+
+    it('scopes every persisted setting to the current space so other spaces do not see it', () => {
+      (useSpaceId as jest.Mock).mockReturnValue('custom-space');
+
+      renderHook(() => useAttackDiscoveryControls());
+
+      const keys = getStorageKeys();
+      expect(keys.length).toBeGreaterThan(0);
+      expect(keys.every((key: string) => key.endsWith('.custom-space'))).toBe(true);
+    });
+
+    it('uses different storage keys in different spaces', () => {
+      (useSpaceId as jest.Mock).mockReturnValue('default');
+      renderHook(() => useAttackDiscoveryControls());
+      const defaultSpaceKeys = getStorageKeys();
+
+      (useLocalStorage as jest.Mock).mockClear();
+      (useSpaceId as jest.Mock).mockReturnValue('custom-space');
+      renderHook(() => useAttackDiscoveryControls());
+      const customSpaceKeys = getStorageKeys();
+
+      expect(customSpaceKeys.filter((key: string) => defaultSpaceKeys.includes(key))).toEqual([]);
+    });
+
+    it('uses the default space keys until the space id has resolved', () => {
+      (useSpaceId as jest.Mock).mockReturnValue(undefined);
+
+      renderHook(() => useAttackDiscoveryControls());
+
+      expect(getStorageKeys().every((key: string) => key.endsWith('.default'))).toBe(true);
+    });
+
+    it('selects the connector saved for the new space when the space id resolves', () => {
+      (useSpaceId as jest.Mock).mockReturnValue(undefined);
+      (useLocalStorage as jest.Mock).mockImplementation((key: string) => {
+        if (key.includes('connectorId')) {
+          return [key.endsWith('.custom-space') ? 'custom-connector' : 'default-connector', jest.fn()];
+        }
+        return ['test-id', jest.fn()];
+      });
+      (useLoadConnectors as jest.Mock).mockReturnValue({
+        isFetched: true,
+        data: [
+          { id: 'default-connector', name: 'A', actionTypeId: '.inference' },
+          { id: 'custom-connector', name: 'B', actionTypeId: '.inference' },
+        ],
+      });
+
+      const { result, rerender } = renderHook(() => useAttackDiscoveryControls());
+      expect(result.current.connectorId).toBe('default-connector');
+
+      (useSpaceId as jest.Mock).mockReturnValue('custom-space');
+      rerender();
+
+      expect(result.current.connectorId).toBe('custom-connector');
+    });
+  });
+
   describe('when multiple connectors are available', () => {
     const multipleConnectors: unknown[] = [
       { id: 'connector-1', name: 'Connector 1', actionTypeId: '.inference' },
@@ -185,7 +251,7 @@ describe('useAttackDiscoveryControls', () => {
 
     it('defaults to the first (highest-priority) connector when none is selected', () => {
       (useLocalStorage as jest.Mock).mockImplementation((key: string) => {
-        if (key.endsWith('connectorId')) {
+        if (key.includes('connectorId')) {
           return [undefined, jest.fn()];
         }
         return ['test-id', jest.fn()];
@@ -199,7 +265,7 @@ describe('useAttackDiscoveryControls', () => {
     it('defaults to the global default connector when no recommended model is listed', () => {
       mockGetSetting.mockReturnValue('connector-2');
       (useLocalStorage as jest.Mock).mockImplementation((key: string) => {
-        if (key.endsWith('connectorId')) {
+        if (key.includes('connectorId')) {
           return [undefined, jest.fn()];
         }
         return ['test-id', jest.fn()];
@@ -220,7 +286,7 @@ describe('useAttackDiscoveryControls', () => {
         ],
       });
       (useLocalStorage as jest.Mock).mockImplementation((key: string) => {
-        if (key.endsWith('connectorId')) {
+        if (key.includes('connectorId')) {
           return [undefined, jest.fn()];
         }
         return ['test-id', jest.fn()];
@@ -233,7 +299,7 @@ describe('useAttackDiscoveryControls', () => {
 
     it('does not override an existing selected connectorId', () => {
       (useLocalStorage as jest.Mock).mockImplementation((key: string) => {
-        if (key.endsWith('connectorId')) {
+        if (key.includes('connectorId')) {
           return ['connector-2', jest.fn()];
         }
         return ['test-id', jest.fn()];
