@@ -25,6 +25,13 @@ import {
   createToolRegistryMock,
 } from '../../../test_utils';
 import type { AnalyticsService } from '../../../telemetry';
+import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
+import { resourceFromAttributes } from '@opentelemetry/resources';
+import {
+  initInferenceTracerProvider,
+  shutdownInferenceTracerProvider,
+} from '@kbn/inference-tracing';
+import { TOOL_CALL_SOURCE_ATTR } from '../../../tracing/attributes';
 import { RunnerManager } from './runner';
 import { forkContextForAgentRun } from './utils';
 import { runTool, runInternalTool } from './run_tool';
@@ -228,6 +235,40 @@ describe('runTool', () => {
     // MCP is exempt: the original oversized result passes through unchanged.
     expect(result.results).toHaveLength(1);
     expect(result.results![0].data).toEqual(bigData);
+  });
+
+  describe('tracing', () => {
+    let spanExporter: InMemorySpanExporter;
+
+    beforeEach(() => {
+      spanExporter = new InMemorySpanExporter();
+      initInferenceTracerProvider({
+        processors: [new SimpleSpanProcessor({ exporter: spanExporter })],
+        resource: resourceFromAttributes({}),
+      });
+    });
+
+    afterEach(async () => {
+      await shutdownInferenceTracerProvider();
+    });
+
+    it.each(['mcp', 'agent'] as const)(
+      'records a call from %s as the source on the execute_tool span',
+      async (source) => {
+        await runInternalTool({
+          toolExecutionParams: {
+            tool,
+            toolParams: { foo: 'bar' },
+            source,
+          } as ScopedRunnerRunInternalToolParams,
+          parentManager: runnerManager,
+        });
+
+        const [span] = spanExporter.getFinishedSpans();
+        expect(span.name).toBe(`execute_tool ${tool.id}`);
+        expect(span.attributes[TOOL_CALL_SOURCE_ATTR]).toBe(source);
+      }
+    );
   });
 
   it('exposes a context with the expected shape to the tool handler', async () => {

@@ -423,6 +423,22 @@ Across the `service_account_create`, `service_account_workload_bind`, `service_a
 | --- | --- | --- |
 | `http_request` | `unknown` | User is making an HTTP request. |
 
+### Category: api
+
+#### Type: access
+
+| **Action** | **Outcome** | **Description** |
+| --- | --- | --- |
+| `agent_builder_mcp_tool_call` {applies_to}`{stack: ga 9.7+, serverless: ga}` | `success` | User has called tool [id=x] through the MCP server. |
+| | `failure` | Failed attempt to call tool [id=x] through the MCP server. The tool returned only errors or threw, its arguments were rejected, the request was rejected before it reached the tool, or the MCP server does not expose a tool with that name. In the last case the message reads "a tool" and the event has no `gen_ai.tool.name`. `error.code` is `tool_error`; the reason of the failure is not logged, as it can quote the arguments of the call. |
+| | `unknown` | User is calling tool [id=x] through the MCP server. The client closed the request before the result of the call was known, so the tool may have finished, failed, or still be running. |
+
+::::{note}
+An `agent_builder_mcp_tool_call` event is logged once for each `tools/call` request that the Agent Builder MCP server receives, after the call ends. It records which tool was called, by whom, from which client and for how long, and never the arguments or the result of the call. Other MCP requests, such as `initialize` and `tools/list`, leave no such event.
+
+{{kib}} does not know whether a tool reads or writes data, so `event.type` is `access` for every tool, and the event is logged after the call instead of before it. A call that is interrupted because {{kib}} stops leaves no event.
+::::
+
 ### Category: process and file
 
 ```{applies_to}
@@ -463,10 +479,10 @@ Audit logs are written in JSON using the [Elastic Common Schema (ECS)](ecs://ref
 | **Field** | **Description** |
 | --- | --- |
 | `event.action` | The action captured by the event.<br>Refer to [Audit events](./kibana-audit-events.md#xpack-security-ecs-audit-logging) for a table of possible actions. |
-| `event.category` | High level category associated with the event.<br>This field is closely related to `event.type`, which is used as a subcategory.<br>Possible values:`database`,`web`,`authentication`,`iam`,`process`,`file`.<br>{applies_to}`stack: unavailable` {applies_to}`serverless: preview` `process` and `file` are only used by `sandbox_rpc` events. |
+| `event.category` | High level category associated with the event.<br>This field is closely related to `event.type`, which is used as a subcategory.<br>Possible values:`database`,`web`,`authentication`,`iam`,`api`,`process`,`file`.<br>{applies_to}`stack: ga 9.7+` `api` is only used by `agent_builder_mcp_tool_call` events.<br>{applies_to}`stack: unavailable` {applies_to}`serverless: preview` `process` and `file` are only used by `sandbox_rpc` events. |
 | `event.type` | Subcategory associated with the event.<br>This field can be used along with the `event.category` field to enable filtering events down to a level appropriate for single visualization.<br>Possible values:`creation`,`access`,`change`,`deletion`,`start`,`user` |
 | `event.outcome` | Denotes whether the event represents a success or failure:<br><br>* Any actions that the user is not authorized to perform are logged with outcome:  `failure`<br>* Authorized read operations are only logged after successfully fetching the data from {{es}} with outcome: `success`<br>* Authorized create, update, or delete operations are logged before attempting the operation in {{es}} with outcome: `unknown`, unless the event's own description says otherwise (for example `service_account_create` is logged after the operation)<br><br>Possible values: `success`, `failure`, `unknown`<br> |
-| `event.duration` {applies_to}`stack: unavailable` {applies_to}`serverless: preview` | Duration of the operation the event describes, in nanoseconds. Recorded on `sandbox_rpc` events, where {{kib}} measures it from issuing the call to its result. |
+| `event.duration` {applies_to}`stack: ga 9.7+` | Duration of the operation the event describes, in nanoseconds. Recorded on `agent_builder_mcp_tool_call` events, where {{kib}} measures it from receiving the request to answering it.<br>{applies_to}`stack: unavailable` {applies_to}`serverless: preview` Also recorded on `sandbox_rpc` events, where {{kib}} measures it from issuing the call to its result. |
 
 ### User fields
 
@@ -518,6 +534,20 @@ serverless: preview
 | `rpc.method` | Fully qualified name of the sandbox gRPC method that was called. Follows the [OpenTelemetry RPC semantic conventions](https://opentelemetry.io/docs/specs/semconv/rpc/rpc-spans/).<br>Example: `sandbox.SandboxService/RunCommand` |
 | `rpc.status_code` | gRPC status name the call finished with.<br>Example: `OK`, `UNAVAILABLE` |
 | `labels.step_id` | ID of the workflow step that issued the call, within its workflow. Recorded on `sandbox_rpc` events of workflow steps. |
+
+### MCP fields
+
+```{applies_to}
+stack: ga 9.7+
+```
+
+Recorded on `agent_builder_mcp_tool_call` events.
+
+| **Field** | **Description** |
+| --- | --- |
+| `mcp.method.name` | MCP method of the request. Follows the [OpenTelemetry MCP semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/mcp.md).<br>Example: `tools/call` |
+| `gen_ai.tool.name` | ID of the Agent Builder tool that was called. Omitted when the MCP server does not expose a tool with the requested name.<br>Example: `platform.core.search` |
+| `user_agent.original` | `User-Agent` header that the MCP client sent, when it sent one. |
 
 ### Error fields
 

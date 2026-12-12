@@ -33,6 +33,8 @@ messages** — for example:
 - Trends of any of the above over time.
 - User prompts, LLM responses, system prompts, tool results, or other message content captured
   as attributes on the chat spans (when privacy settings allow).
+- Tool calls that external clients make through the Agent Builder MCP server: who called which
+  tool, and whether the call failed.
 - "What did users ask?" / "Show me recent prompts or conversations" about Agent Builder usage.
 
 ## Questions This Skill Can Answer
@@ -47,6 +49,7 @@ messages** — for example:
 - "What's the tool error rate / success rate?"
 - "Show me token usage (or tool calls) over time."
 - "Are there any errors in the Agent Builder OTel traces?"
+- "Who called tools through the MCP server, and which tools?" / "Which MCP tool calls failed?"
 - "What did users ask the agent recently?" / "Show me recent user prompts in traces."
 
 Do **not** use this skill when:
@@ -91,7 +94,8 @@ privacy setting may be disabled or the time window may be empty. Do not fabricat
 Span names follow the OTel \`{operation} {identifier}\` convention:
 
 - \`chat <model>\` — one span per LLM call (token usage lives here). Match with \`span.name LIKE "chat *"\`.
-- \`execute_tool <toolId>\` — one span per tool call. Match with \`span.name LIKE "execute_tool *"\`.
+- \`execute_tool <toolId>\` — one span per tool call, whether an agent or an MCP client made it. Match with \`span.name LIKE "execute_tool *"\`, and split by caller with \`attributes.elastic.tool.call.source\`.
+- \`tools/call <toolId>\` — one root span per tool call that an external client made through the MCP server; the \`execute_tool\` span of the call is its child, unless the call was rejected before the tool ran. Match with \`attributes.mcp.method.name == "tools/call"\`: the name is only \`tools/call\` when the client asked for a tool the server does not expose.
 - \`invoke_agent <name>\` — agent or conversation spans. Distinguish with \`attributes.elastic.inference.span.kind\`:
   - \`"CHAIN"\` — one span per conversation turn.
   - \`"AGENT"\` — one span per agent execution.
@@ -103,8 +107,11 @@ Span names follow the OTel \`{operation} {identifier}\` convention:
 - \`attributes.gen_ai.provider.name\` — provider name.
 - \`attributes.gen_ai.agent.id\` — agent id (hashed for custom agents in exported traces).
 - \`attributes.gen_ai.conversation.id\` — conversation id (hashed unless \`agentBuilder:tracing:includeRealIds\` is on).
-- \`attributes.user.id\` / \`attributes.user.hash\` / \`attributes.user.name\` — real user id and username when \`agentBuilder:tracing:includeUserData\` is on; otherwise a stable \`user.hash\` and no username.
-- \`attributes.user.email\` / \`attributes.user.full_name\` — email and full name from the user's profile, on the conversation-turn (\`CHAIN\`) span only; present only when \`agentBuilder:tracing:includeUserData\` is on and the profile has them. A service account or an external author (for example Slack) has no profile: \`user.full_name\` is then the display name sent with the message, and there is no email. Prefer these over \`user.name\` for a human-readable label, as the username can be a numeric id.
+- \`attributes.user.id\` / \`attributes.user.hash\` / \`attributes.user.name\` — real user id and username when \`agentBuilder:tracing:includeUserData\` is on; otherwise a stable \`user.hash\` and no username. The hash is made from the user id, or from the username for a user without one (an API key whose owner has no profile).
+- \`attributes.user.email\` / \`attributes.user.full_name\` — email and full name from the user's profile, on conversation-turn (\`CHAIN\`) spans and \`tools/call\` spans only; present only when \`agentBuilder:tracing:includeUserData\` is on and the profile has them. A service account or an external author (for example Slack) has no profile: \`user.full_name\` is then the display name sent with the message, and there is no email. Prefer these over \`user.name\` for a human-readable label, as the username can be a numeric id.
+- \`attributes.elastic.tool.call.source\` — on \`execute_tool\` spans, who made the tool call: \`agent\` (the model of an agent), \`mcp\` (an external MCP client), or \`unknown\` (any other call, such as a tool that runs another tool). Spans recorded before this attribute existed do not have it.
+- \`attributes.gen_ai.tool.name\` — tool id, on \`execute_tool\` and \`tools/call\` spans (\`custom\` for a user-created tool unless \`agentBuilder:tracing:includeRealNames\` is on).
+- \`attributes.elastic.api_key.id\` / \`attributes.elastic.api_key.name\` / \`attributes.user_agent.original\` — on \`tools/call\` spans only, the API key the MCP client authenticated with and its \`User-Agent\`; present only when \`agentBuilder:tracing:includeUserData\` is on. The user fields above are on \`tools/call\` spans too.
 - \`attributes.elastic.conversation.title\` — conversation title on the conversation-turn (\`CHAIN\`) span only; omitted unless \`agentBuilder:tracing:includeRealNames\` is on.
 - \`duration\` — span duration in **nanoseconds**; divide by \`1000000000.0\` for seconds.
 - \`status.code\` — equals \`"Error"\` for failed spans.
@@ -181,6 +188,21 @@ FROM <traces-index>
 | LIMIT 15
 \`\`\`
 
+MCP tool calls by tool, with failures:
+
+\`\`\`esql
+FROM <traces-index>
+| WHERE @timestamp >= NOW() - 24 hours
+| WHERE attributes.mcp.method.name == "tools/call"
+| STATS \`Calls\` = COUNT(*), \`Failed\` = COUNT(*) WHERE status.code == "Error"
+    BY \`Tool\` = attributes.gen_ai.tool.name
+| SORT \`Calls\` DESC
+\`\`\`
+
+To break the calls down by caller, add \`attributes.user.name\` to \`BY\`, or \`attributes.user.hash\`
+when \`agentBuilder:tracing:includeUserData\` is off. Name only the one that is recorded: a query
+that names a field no span has fails.
+
 Recent user prompts (requires \`agentBuilder:tracing:includeUserPrompts\`):
 
 \`\`\`esql
@@ -203,6 +225,9 @@ FROM <traces-index>
 - Token fields can be missing on non-LLM spans; always filter to \`span.name LIKE "chat *"\`
   before aggregating token usage.
 - \`duration\` is in nanoseconds — never report it raw; convert to seconds (or ms) for the user.
+- \`execute_tool\` spans include the tool calls of MCP clients. To leave them out, add
+  \`COALESCE(attributes.elastic.tool.call.source, "unknown") != "mcp"\`; the \`COALESCE\` keeps the
+  spans that have no source.
 `,
   getInlineTools: () => [createTracesEsqlTool()],
   getRegistryTools: () => [platformCoreTools.executeEsql],
