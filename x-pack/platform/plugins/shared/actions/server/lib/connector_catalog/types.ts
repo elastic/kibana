@@ -44,7 +44,18 @@ export interface ParsedCatalogManifest {
   hasSkippedEntries: boolean;
 }
 
+/**
+ * Where the catalog comes from. The source vouches for the manifest it returns: the EPR source
+ * returns it only from a package whose signature verified against Elastic's key, as Fleet does.
+ * The actions plugin then checks each definition and asset against its hash in the manifest.
+ */
 export interface CatalogSource {
+  /**
+   * The catalogVersion that getManifest would return, read without downloading the catalog.
+   * The sync stops when it equals the stored catalogVersion. Optional: without it, every sync
+   * reads the manifest.
+   */
+  getLatestVersion?(options?: CatalogRequestOptions): Promise<string>;
   getManifest(options?: CatalogRequestOptions): Promise<string>;
   getDefinition(
     entry: CatalogManifestDefinitionEntry,
@@ -53,11 +64,29 @@ export interface CatalogSource {
   getAsset(entry: CatalogManifestAssetEntry, options?: CatalogRequestOptions): Promise<Buffer>;
 }
 
+/** Checks each definition and asset against the manifest. The source vouches for the manifest. */
 export interface CatalogVerifier {
-  verifyManifest(raw: string): Promise<void>;
   verifyDefinition(entry: CatalogManifestDefinitionEntry, yaml: string): Promise<void>;
   verifyAsset(entry: CatalogManifestAssetEntry, content: Buffer): Promise<void>;
 }
+
+export interface CatalogManifestVersion {
+  raw: string;
+  parsed: ParsedCatalogManifest;
+}
+
+export interface CatalogManifestUpdate {
+  /** The manifest in the index before this sync, if any. */
+  stored: CatalogManifestVersion | undefined;
+  /** The verified manifest from the source. */
+  incoming: CatalogManifestVersion;
+}
+
+/** Throws when the incoming manifest must not be stored. Nothing is written then. */
+export type CheckCatalogManifestUpdate = (update: CatalogManifestUpdate) => void;
+
+/** GETs a catalog file with the actions network settings, and returns its bytes. */
+export type CatalogFileReader = (url: string, options?: CatalogRequestOptions) => Promise<Buffer>;
 
 export interface CatalogSyncResult {
   definitionsCreated: number;

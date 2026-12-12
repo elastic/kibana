@@ -6,7 +6,8 @@
  */
 
 export { createConnectorCatalogStorage } from './connector_catalog_storage';
-export { createAcceptAllCatalogVerifier } from './catalog_verifier';
+export { createContentHashVerifier } from './content_hash_verifier';
+export { createCatalogFileReader } from './create_catalog_file_reader';
 export { parseCatalogManifest } from './parse_catalog_manifest';
 export { syncConnectorCatalog } from './sync_connector_catalog';
 export { loadCatalogConnectorTypes } from './load_catalog_connector_types';
@@ -17,6 +18,9 @@ export type { BuildTypeFromStoredSpec } from './build_type_from_stored_spec';
 export {
   CATALOG_START_LOAD_TIMEOUT_MS,
   CATALOG_MANIFEST_DOC_ID,
+  CATALOG_MAX_MANIFEST_ENTRIES,
+  CATALOG_MAX_RESPONSE_BYTES,
+  CATALOG_REQUEST_TIMEOUT_MS,
   CATALOG_REQUEST_WAIT_MS,
   CONNECTOR_TYPE_CATALOG_INDEX,
   getCatalogAssetDocId,
@@ -27,10 +31,14 @@ export type {
   CatalogDefinitionRef,
   CatalogManifestAssetEntry,
   CatalogManifestDefinitionEntry,
+  CatalogManifestUpdate,
+  CatalogManifestVersion,
   CatalogRequestOptions,
   CatalogSource,
   CatalogSyncResult,
   CatalogVerifier,
+  CheckCatalogManifestUpdate,
+  CatalogFileReader,
   ConnectorCatalogStorage,
   ParsedCatalogManifest,
   StoredCatalogAsset,

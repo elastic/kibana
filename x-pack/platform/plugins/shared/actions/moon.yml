@@ -75,6 +75,11 @@ dependsOn:
   - '@kbn/core-security-server'
   - '@kbn/core-test-helpers-model-versions'
   - '@kbn/kibana-utils-common'
+  - '@kbn/package-registry-plugin'
+  - '@kbn/repo-info'
+  - '@kbn/dev-cli-runner'
+  - '@kbn/dev-cli-errors'
+  - '@kbn/tooling-log'
 tags:
   - plugin
   - prod
@@ -88,5 +93,6 @@ fileGroups:
     - server/**/*.json
     - public/**/*
     - common/**/*
+    - scripts/**/*
     - '!target/**/*'
 tasks: {}

@@ -906,7 +906,14 @@ const BaseActionsConfig: ActionsConfig = {
     ...defaultInboundEventsLimitConfigs,
   },
   connectorSigningKeys: { enabled: false },
-  catalog: { enabled: false },
+  catalog: {
+    enabled: false,
+    epr: {
+      packageName: 'kibana_connector_specs',
+      maxPackageSize: ByteSizeValue.parse('10mb'),
+      includePrerelease: false,
+    },
+  },
 };
 
 function getACUfromConfig(config: Partial<ActionsConfig> = {}): ActionsConfigurationUtilities {

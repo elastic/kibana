@@ -6,9 +6,13 @@
  */
 
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { createAcceptAllCatalogVerifier } from './catalog_verifier';
 import { syncConnectorCatalog } from './sync_connector_catalog';
-import type { CatalogSource, ConnectorCatalogStorage, CatalogVerifier } from './types';
+import type {
+  CatalogSource,
+  CheckCatalogManifestUpdate,
+  ConnectorCatalogStorage,
+  CatalogVerifier,
+} from './types';
 
 const id = '.example';
 const version = '1.0';
@@ -34,11 +38,12 @@ describe('syncConnectorCatalog', () => {
   let controller: AbortController;
   let logger: ReturnType<typeof loggingSystemMock.createLogger>;
 
-  const run = (maxManifestEntries = 10) =>
+  const run = (maxManifestEntries = 10, checkManifestUpdate?: CheckCatalogManifestUpdate) =>
     syncConnectorCatalog({
       source,
       storage,
       verifier,
+      checkManifestUpdate,
       maxManifestEntries,
       logger,
       signal: controller.signal,
@@ -61,11 +66,9 @@ describe('syncConnectorCatalog', () => {
       createAsset: jest.fn().mockResolvedValue({ created: true }),
       replaceManifest: jest.fn().mockResolvedValue({ replaced: true }),
     };
-    const acceptAll = createAcceptAllCatalogVerifier();
     verifier = {
-      verifyManifest: jest.fn(acceptAll.verifyManifest),
-      verifyDefinition: jest.fn(acceptAll.verifyDefinition),
-      verifyAsset: jest.fn(acceptAll.verifyAsset),
+      verifyDefinition: jest.fn().mockResolvedValue(undefined),
+      verifyAsset: jest.fn().mockResolvedValue(undefined),
     };
   });
 
@@ -80,7 +83,6 @@ describe('syncConnectorCatalog', () => {
     const definition = { id, version, path: definitionUrl, contentHash };
     const asset = { sha256, path: iconPath };
     expect(source.getManifest).toHaveBeenCalledWith(options);
-    expect(verifier.verifyManifest).toHaveBeenCalledWith(manifest);
     expect(storage.getManifest).toHaveBeenCalledWith(options);
     expect(storage.getMissingDefinitions).toHaveBeenCalledWith([{ id, version }], options);
     expect(storage.getMissingAssets).toHaveBeenCalledWith([sha256], options);
@@ -101,7 +103,6 @@ describe('syncConnectorCatalog', () => {
     const callOrder = [
       storage.getManifest,
       source.getManifest,
-      verifier.verifyManifest,
       storage.getMissingDefinitions,
       storage.getMissingAssets,
       source.getDefinition,
@@ -132,6 +133,57 @@ describe('syncConnectorCatalog', () => {
     expect(storage.createDefinition).not.toHaveBeenCalled();
     expect(storage.createAsset).not.toHaveBeenCalled();
     expect(storage.replaceManifest).not.toHaveBeenCalled();
+  });
+
+  describe('with a source that reads its latest version', () => {
+    beforeEach(() => {
+      source.getLatestVersion = jest.fn().mockResolvedValue(catalogVersion);
+    });
+
+    it('stops before the manifest when the latest version is stored', async () => {
+      storage.getManifest.mockResolvedValue(storedManifest);
+
+      await expect(run()).resolves.toEqual({
+        definitionsCreated: 0,
+        assetsCreated: 0,
+        manifestReplaced: false,
+        manifestUpdateSkipped: false,
+      });
+      expect(source.getLatestVersion).toHaveBeenCalledWith({
+        signal: controller.signal,
+      });
+      expect(source.getManifest).not.toHaveBeenCalled();
+      expect(storage.getMissingDefinitions).not.toHaveBeenCalled();
+      expect(storage.replaceManifest).not.toHaveBeenCalled();
+    });
+
+    it('reads the manifest when the latest version is not the stored one', async () => {
+      storage.getManifest.mockResolvedValue({
+        ...storedManifest,
+        raw: JSON.stringify({
+          ...JSON.parse(manifest),
+          catalogVersion: '2026.10.1',
+        }),
+      });
+
+      await expect(run()).resolves.toMatchObject({ manifestReplaced: true });
+      expect(source.getLatestVersion).toHaveBeenCalledTimes(1);
+      expect(source.getManifest).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not read the latest version when no catalog is stored', async () => {
+      await expect(run()).resolves.toMatchObject({ manifestReplaced: true });
+      expect(source.getLatestVersion).not.toHaveBeenCalled();
+      expect(source.getManifest).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads the manifest when the stored one cannot be parsed', async () => {
+      storage.getManifest.mockResolvedValue({ ...storedManifest, raw: '{' });
+
+      await expect(run()).resolves.toMatchObject({ manifestReplaced: true });
+      expect(source.getLatestVersion).not.toHaveBeenCalled();
+      expect(source.getManifest).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('only downloads and creates the new version of an existing id', async () => {
@@ -273,19 +325,6 @@ describe('syncConnectorCatalog', () => {
     expect(storage.replaceManifest).not.toHaveBeenCalled();
   });
 
-  it('stops before looking up, downloading or writing documents if manifest verification fails', async () => {
-    verifier.verifyManifest.mockRejectedValue(new Error('invalid manifest'));
-
-    await expect(run()).rejects.toThrow('invalid manifest');
-    expect(storage.getMissingDefinitions).not.toHaveBeenCalled();
-    expect(storage.getMissingAssets).not.toHaveBeenCalled();
-    expect(source.getDefinition).not.toHaveBeenCalled();
-    expect(source.getAsset).not.toHaveBeenCalled();
-    expect(storage.createDefinition).not.toHaveBeenCalled();
-    expect(storage.createAsset).not.toHaveBeenCalled();
-    expect(storage.replaceManifest).not.toHaveBeenCalled();
-  });
-
   it('does not create a rejected definition or replace the manifest', async () => {
     verifier.verifyDefinition.mockRejectedValue(new Error('invalid definition'));
 
@@ -341,5 +380,53 @@ describe('syncConnectorCatalog', () => {
     });
     expect(storage.createAsset).toHaveBeenCalledTimes(1);
     expect(storage.replaceManifest).not.toHaveBeenCalled();
+  });
+
+  describe('checkManifestUpdate', () => {
+    it('gets the parsed stored and incoming manifests before any lookup', async () => {
+      storage.getManifest.mockResolvedValue(storedManifest);
+      const check = jest.fn<void, Parameters<CheckCatalogManifestUpdate>>();
+
+      await run(10, check);
+
+      expect(check).toHaveBeenCalledWith({
+        stored: { raw: manifest, parsed: expect.objectContaining({ catalogVersion }) },
+        incoming: { raw: manifest, parsed: expect.objectContaining({ catalogVersion }) },
+      });
+      expect(check.mock.invocationCallOrder[0]).toBeLessThan(
+        storage.getMissingDefinitions.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('gives no stored manifest when the index has none', async () => {
+      const check = jest.fn<void, Parameters<CheckCatalogManifestUpdate>>();
+      await run(10, check);
+      expect(check).toHaveBeenLastCalledWith(expect.objectContaining({ stored: undefined }));
+    });
+
+    it('writes nothing when the stored manifest no longer parses', async () => {
+      const check = jest.fn<void, Parameters<CheckCatalogManifestUpdate>>();
+      storage.getManifest.mockResolvedValue({ ...storedManifest, raw: '{' });
+
+      await expect(run(10, check)).rejects.toThrow(
+        'The stored connector catalog manifest cannot be parsed, so no update can be checked against it'
+      );
+      expect(check).not.toHaveBeenCalled();
+      expect(storage.getMissingDefinitions).not.toHaveBeenCalled();
+      expect(storage.replaceManifest).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing when the check throws', async () => {
+      await expect(
+        run(10, () => {
+          throw new Error('older catalog');
+        })
+      ).rejects.toThrow('older catalog');
+      expect(storage.getMissingDefinitions).not.toHaveBeenCalled();
+      expect(source.getDefinition).not.toHaveBeenCalled();
+      expect(storage.createDefinition).not.toHaveBeenCalled();
+      expect(storage.createAsset).not.toHaveBeenCalled();
+      expect(storage.replaceManifest).not.toHaveBeenCalled();
+    });
   });
 });

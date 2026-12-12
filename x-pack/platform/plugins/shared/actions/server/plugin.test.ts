@@ -7,6 +7,7 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { createHash } from 'crypto';
 import { errors } from '@elastic/elasticsearch';
 import moment from 'moment';
 import { BehaviorSubject, of } from 'rxjs';
@@ -56,6 +57,7 @@ import {
   CONNECTOR_TYPE_CATALOG_INDEX,
 } from './lib/connector_catalog';
 import { loadFixture } from './lib/declarative_connectors/__fixtures__/load_fixture';
+import { packageRegistryPluginMock } from '@kbn/package-registry-plugin/server/mocks';
 
 function getConfig(overrides = {}) {
   return {
@@ -97,7 +99,14 @@ function getConfig(overrides = {}) {
       ...defaultInboundEventsLimitConfigs,
     },
     connectorSigningKeys: { enabled: false },
-    catalog: { enabled: false },
+    catalog: {
+      enabled: false,
+      epr: {
+        packageName: 'kibana_connector_specs',
+        maxPackageSize: ByteSizeValue.parse('10mb'),
+        includePrerelease: false,
+      },
+    },
     ...overrides,
   };
 }
@@ -167,7 +176,14 @@ describe('Actions Plugin', () => {
           ...defaultInboundEventsLimitConfigs,
         },
         connectorSigningKeys: { enabled: false },
-        catalog: { enabled: false },
+        catalog: {
+          enabled: false,
+          epr: {
+            packageName: 'kibana_connector_specs',
+            maxPackageSize: ByteSizeValue.parse('10mb'),
+            includePrerelease: false,
+          },
+        },
       });
       plugin = new ActionsPlugin(context);
       coreSetup = coreMock.createSetup();
@@ -646,7 +662,14 @@ describe('Actions Plugin', () => {
           ...defaultInboundEventsLimitConfigs,
         },
         connectorSigningKeys: { enabled: false },
-        catalog: { enabled: false },
+        catalog: {
+          enabled: false,
+          epr: {
+            packageName: 'kibana_connector_specs',
+            maxPackageSize: ByteSizeValue.parse('10mb'),
+            includePrerelease: false,
+          },
+        },
       });
       plugin = new ActionsPlugin(context);
       coreSetup = coreMock.createSetup();
@@ -769,6 +792,19 @@ describe('Actions Plugin', () => {
       const SPEC_TYPE_ID = '.abuseipdb';
       const flush = () => new Promise((resolve) => setImmediate(resolve));
 
+      const specYaml = loadFixture('abuseipdb-1.1.yaml');
+      const contentHash = `sha256:${createHash('sha256').update(specYaml).digest('hex')}`;
+      const manifestRaw = JSON.stringify({
+        catalogVersion: '2026.11.1',
+        connectors: [
+          {
+            id: SPEC_TYPE_ID,
+            version: '1.1',
+            definitionUrl: 'definitions/abuseipdb/1.1.yaml',
+            contentHash,
+          },
+        ],
+      });
       const manifestDoc = {
         _index: CONNECTOR_TYPE_CATALOG_INDEX,
         _id: 'manifest',
@@ -777,7 +813,7 @@ describe('Actions Plugin', () => {
         _primary_term: 1,
         _source: {
           type: 'manifest',
-          raw: JSON.stringify({ connectors: [{ id: SPEC_TYPE_ID, version: '1.1' }] }),
+          raw: manifestRaw,
         },
       };
 
@@ -796,8 +832,8 @@ describe('Actions Plugin', () => {
                 type: 'definition',
                 connectorId: SPEC_TYPE_ID,
                 version: '1.1',
-                yaml: loadFixture('abuseipdb-1.1.yaml'),
-                contentHash: 'sha256:abuseipdb',
+                yaml: specYaml,
+                contentHash,
                 catalogVersion: '2026.11.1',
               },
             },
@@ -810,7 +846,16 @@ describe('Actions Plugin', () => {
         { catalogEnabled = true }: { catalogEnabled?: boolean } = {}
       ) => {
         context = coreMock.createPluginInitializerContext<ActionsConfig>({
-          ...getConfig({ catalog: { enabled: catalogEnabled } }),
+          ...getConfig({
+            catalog: {
+              enabled: catalogEnabled,
+              epr: {
+                packageName: 'kibana_connector_specs',
+                maxPackageSize: ByteSizeValue.parse('10mb'),
+                includePrerelease: false,
+              },
+            },
+          }),
           ...(enabledActionTypes && { enabledActionTypes }),
         });
         plugin = new ActionsPlugin(context);
@@ -874,6 +919,56 @@ describe('Actions Plugin', () => {
           expect(getEsClient().index).not.toHaveBeenCalled();
           expect(getEsClient().indices.create).not.toHaveBeenCalled();
           expect(getEsClient().indices.putIndexTemplate).not.toHaveBeenCalled();
+        });
+
+        it('makes no request at start when a catalog manifest is stored', async () => {
+          seedCatalog();
+          await setupPlugin();
+          const packageRegistry = packageRegistryPluginMock.createStartContract();
+
+          const pluginStart = plugin.start(coreStart, {
+            ...pluginsStart,
+            packageRegistry,
+          });
+          await pluginStart.whenCatalogReady();
+
+          expect(packageRegistry.createClient).not.toHaveBeenCalled();
+          expect(context.logger.get().debug).toHaveBeenCalledWith(
+            'A connector catalog manifest is stored. Skipping the catalog sync at start.'
+          );
+          expect(getTypeIds(pluginStart)).toContain(SPEC_TYPE_ID);
+        });
+
+        it('syncs from the package registry before the load when no manifest is stored, and still loads stored types when the sync fails', async () => {
+          seedCatalog();
+          getEsClient().get.mockResolvedValueOnce({
+            ...manifestDoc,
+            found: false,
+          });
+          await setupPlugin();
+          const client = packageRegistryPluginMock.createClient();
+          client.listVersions.mockRejectedValue(new Error('registry unreachable'));
+          const packageRegistry = packageRegistryPluginMock.createStartContract();
+          packageRegistry.createClient.mockReturnValue(client);
+
+          const pluginStart = plugin.start(coreStart, {
+            ...pluginsStart,
+            packageRegistry,
+          });
+          await pluginStart.whenCatalogReady();
+
+          // The registry is read through the actions network settings.
+          expect(packageRegistry.createClient).toHaveBeenCalledWith({
+            read: expect.any(Function),
+          });
+          expect(client.listVersions).toHaveBeenCalledWith('kibana_connector_specs', {
+            signal: expect.any(AbortSignal),
+            includePrerelease: false,
+          });
+          expect(context.logger.get().warn).toHaveBeenCalledWith(
+            'The connector catalog sync failed: registry unreachable'
+          );
+          expect(getTypeIds(pluginStart)).toContain(SPEC_TYPE_ID);
         });
 
         it('resolves whenCatalogReady() when the read fails', async () => {
@@ -1131,6 +1226,19 @@ describe('Actions Plugin', () => {
           expect(() => startServerlessPlugin()).toThrow(
             `Action type "${SPEC_TYPE_ID}" is not registered.`
           );
+        });
+
+        it('does not sync from the package registry', async () => {
+          await setupPlugin(undefined, { catalogEnabled: false });
+          const packageRegistry = packageRegistryPluginMock.createStartContract();
+
+          const pluginStart = plugin.start(coreStart, {
+            ...pluginsStart,
+            packageRegistry,
+          });
+          await pluginStart.whenCatalogReady();
+
+          expect(packageRegistry.createClient).not.toHaveBeenCalled();
         });
 
         it('does not call Elasticsearch for the catalog index, even when the flag is on', async () => {
@@ -1490,7 +1598,14 @@ describe('Actions Plugin', () => {
                 ...defaultInboundEventsLimitConfigs,
               },
               connectorSigningKeys: { enabled: false },
-              catalog: { enabled: false },
+              catalog: {
+                enabled: false,
+                epr: {
+                  packageName: 'kibana_connector_specs',
+                  maxPackageSize: ByteSizeValue.parse('10mb'),
+                  includePrerelease: false,
+                },
+              },
             })
           );
           const enabledPluginSetup = await plugin.setup(coreSetup as any, pluginsSetup);

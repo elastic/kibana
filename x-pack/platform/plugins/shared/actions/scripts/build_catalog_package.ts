@@ -1,0 +1,143 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { existsSync } from 'fs';
+import { mkdir, readdir, readFile, rm, writeFile } from 'fs/promises';
+import { dirname, join, resolve } from 'path';
+import type { SigningKey } from '@kbn/package-registry-plugin/server/test_helpers';
+import {
+  buildPackageZip,
+  generateSigningKey,
+  signZip,
+} from '@kbn/package-registry-plugin/server/test_helpers';
+import type { ToolingLog } from '@kbn/tooling-log';
+import { parseDeclarativeConnectorSpec } from '../server/lib/declarative_connectors';
+import type { CatalogDefinitionFile } from '../server/lib/connector_catalog/epr/test_helpers/catalog_package';
+import { buildCatalogFiles } from '../server/lib/connector_catalog/epr/test_helpers/catalog_package';
+
+export interface BuildCatalogPackageOptions {
+  /** Searched recursively for declarative connector spec YAML files. */
+  specsDir: string;
+  /** Receives `<packageName>-<version>.zip` and its `.zip.sig`. Older versions are removed. */
+  outDir: string;
+  /** Holds the dev signing key, created on first use. */
+  keyDir: string;
+  packageName: string;
+  version: string;
+  kibanaVersionRange: string;
+  log: ToolingLog;
+}
+
+export interface BuiltCatalogPackage {
+  zipPath: string;
+  publicKeyPath: string;
+  connectors: string[];
+}
+
+const PRIVATE_KEY_FILE = 'private.asc';
+const PUBLIC_KEY_FILE = 'public.asc';
+
+// The dev key signs local packages only. Kibana trusts it only where gpgKeyPath points to it.
+const loadOrCreateDevKey = async (keyDir: string, log: ToolingLog): Promise<SigningKey> => {
+  const privatePath = join(keyDir, PRIVATE_KEY_FILE);
+  const publicPath = join(keyDir, PUBLIC_KEY_FILE);
+  if (existsSync(privatePath) && existsSync(publicPath)) {
+    const openpgp = await import('openpgp');
+    return {
+      privateKey: await openpgp.readPrivateKey({ armoredKey: await readFile(privatePath, 'utf8') }),
+      publicKey: await openpgp.readKey({ armoredKey: await readFile(publicPath, 'utf8') }),
+    };
+  }
+  const key = await generateSigningKey();
+  await mkdir(keyDir, { recursive: true });
+  await writeFile(privatePath, key.privateKey.armor(), { mode: 0o600 });
+  await writeFile(publicPath, key.publicKey.armor());
+  log.info(`Created a dev signing key in ${keyDir}`);
+  return key;
+};
+
+const isSpecFile = (path: string) => /\.ya?ml$/.test(path);
+
+// A spec file is YAML with schemaVersion at the top. Other YAML, such as vendor API overlays, is skipped.
+const looksLikeSpec = (raw: string) => /^schemaVersion:/m.test(raw);
+
+const readSpecs = async (
+  specsDir: string,
+  log: ToolingLog
+): Promise<{ definitions: CatalogDefinitionFile[]; icons: Record<string, Buffer> }> => {
+  const definitions: CatalogDefinitionFile[] = [];
+  const icons: Record<string, Buffer> = {};
+  const files = (await readdir(specsDir, { recursive: true })).filter(isSpecFile).sort();
+  for (const file of files) {
+    const path = join(specsDir, file);
+    const yaml = await readFile(path, 'utf8');
+    if (!looksLikeSpec(yaml)) {
+      continue;
+    }
+    // The same parser the actions plugin uses at load, so an invalid spec fails here.
+    let spec: ReturnType<typeof parseDeclarativeConnectorSpec>;
+    try {
+      spec = parseDeclarativeConnectorSpec(yaml);
+    } catch (error) {
+      throw new Error(`${path}: ${error.message}`);
+    }
+    const { id, version, metadata } = spec;
+    if (definitions.some((definition) => definition.id === id && definition.version === version)) {
+      throw new Error(`${path}: ${id}@${version} is in more than one spec file`);
+    }
+    definitions.push({ id, version, yaml });
+    const iconPath = metadata.icon?.path;
+    if (iconPath) {
+      icons[id] = await readFile(resolve(dirname(path), iconPath));
+    }
+    log.debug(`Read ${id}@${version} from ${path}`);
+  }
+  if (definitions.length === 0) {
+    throw new Error(`${specsDir} has no declarative connector spec (YAML with schemaVersion)`);
+  }
+  return { definitions, icons };
+};
+
+/**
+ * Builds a connector catalog package from local spec files and signs it with a dev key, into a
+ * folder for the package registry's folder backend.
+ */
+export const buildCatalogPackage = async ({
+  specsDir,
+  outDir,
+  keyDir,
+  packageName,
+  version,
+  kibanaVersionRange,
+  log,
+}: BuildCatalogPackageOptions): Promise<BuiltCatalogPackage> => {
+  const { definitions, icons } = await readSpecs(specsDir, log);
+  const zip = await buildPackageZip({
+    name: packageName,
+    version,
+    kibanaVersionRange,
+    files: buildCatalogFiles({ packageName, version, definitions, icons }),
+  });
+  const key = await loadOrCreateDevKey(keyDir, log);
+  const signature = await signZip(zip, key);
+
+  await mkdir(outDir, { recursive: true });
+  for (const file of await readdir(outDir)) {
+    if (file.startsWith(`${packageName}-`) && /\.zip(\.sig)?$/.test(file)) {
+      await rm(join(outDir, file));
+    }
+  }
+  const zipPath = join(outDir, `${packageName}-${version}.zip`);
+  await writeFile(zipPath, zip);
+  await writeFile(`${zipPath}.sig`, signature);
+
+  return {
+    zipPath,
+    publicKeyPath: join(keyDir, PUBLIC_KEY_FILE),
+    connectors: definitions.map(({ id, version: specVersion }) => `${id}@${specVersion}`),
+  };
+};
