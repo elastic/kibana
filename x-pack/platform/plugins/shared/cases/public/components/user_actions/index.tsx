@@ -75,8 +75,7 @@ export const UserActions = React.memo((props: UserActionsProps) => {
   const { lastPage } = useLastPage({ userActivityQueryParams, userActionsStats });
 
   const {
-    infiniteCaseUserActions,
-    infiniteLatestAttachments,
+    infinitePages,
     isLoadingInfiniteUserActions,
     hasNextPage,
     fetchNextPage,
@@ -94,12 +93,11 @@ export const UserActions = React.memo((props: UserActionsProps) => {
 
   const { euiTheme } = useEuiTheme();
 
-  const { isLoadingLastPageUserActions, lastPageUserActions, lastPageAttachments } =
-    useLastPageUserActions({
-      userActivityQueryParams,
-      caseId: caseData.id,
-      lastPage,
-    });
+  const { isLoadingLastPageUserActions, lastPagePages } = useLastPageUserActions({
+    userActivityQueryParams,
+    caseId: caseData.id,
+    lastPage,
+  });
 
   const { getCanAddUserComments } = useUserPermissions();
   const shouldShowCommentEditor = getCanAddUserComments(userActivityQueryParams);
@@ -131,17 +129,9 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     handleDeleteComment,
   });
 
-  const builtInfiniteActions = useBuildUserActions({
-    caseUserActions: infiniteCaseUserActions,
-    attachments: infiniteLatestAttachments,
-    ...builderContext,
-  });
+  const builtInfiniteActions = useBuildUserActions({ pages: infinitePages, builderContext });
 
-  const builtLastPageActions = useBuildUserActions({
-    caseUserActions: lastPageUserActions,
-    attachments: lastPageAttachments,
-    ...builderContext,
-  });
+  const builtLastPageActions = useBuildUserActions({ pages: lastPagePages, builderContext });
 
   const commentEditor = useMemo(
     () => (
