@@ -26,15 +26,20 @@ export const registerResponseActionWorkflowSteps = (
     return;
   }
 
-  workflowsExtensions.registerStepDefinition(async () => {
+  // One loader for both steps: each `import()` adds chunk-loading code to the page load bundle, and both
+  // steps are gated on the same product feature.
+  workflowsExtensions.registerStepDefinitions(async () => {
     await deps.getStartServices();
     // The ESS and serverless plugins set the keys during setup, so they are known once start services resolve.
-    // `null` (never set) fails closed: the step is not offered.
+    // `null` (never set) fails closed: no step is offered.
     const keys = await firstValueFrom(deps.productFeatureKeys$);
     if (!keys?.has(ProductFeatureSecurityKey.endpointResponseActions)) {
-      return undefined;
+      return [];
     }
 
-    return import('./isolate_host_step').then((m) => m.isolateHostStepDefinition);
+    return import('./steps').then((m) => [
+      m.isolateHostStepDefinition,
+      m.releaseHostStepDefinition,
+    ]);
   });
 };

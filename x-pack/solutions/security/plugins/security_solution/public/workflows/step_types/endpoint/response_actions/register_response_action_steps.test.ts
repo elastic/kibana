@@ -10,7 +10,11 @@ import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys'
 import type { ProductFeatureKeyType } from '@kbn/security-solution-features';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
 import { isolateHostStepCommonDefinition } from '../../../../../common/workflows/step_types/endpoint/response_actions/isolate_host/isolate_host_step_common';
+import { releaseHostStepCommonDefinition } from '../../../../../common/workflows/step_types/endpoint/response_actions/release_host/release_host_step_common';
 import { registerResponseActionWorkflowSteps } from './register_response_action_steps';
+
+const ISOLATE = isolateHostStepCommonDefinition.id;
+const RELEASE = releaseHostStepCommonDefinition.id;
 
 describe('register_response_action_steps (public)', () => {
   describe('registerResponseActionWorkflowSteps', () => {
@@ -23,6 +27,12 @@ describe('register_response_action_steps (public)', () => {
       },
     });
 
+    const resolveAll = async (extensions: ReturnType<typeof setup>['extensions']) => {
+      expect(extensions.registerStepDefinitions).toHaveBeenCalledTimes(1);
+      const [loader] = extensions.registerStepDefinitions.mock.calls[0];
+      return loader();
+    };
+
     it('should register nothing when the flag is off even with the product feature enabled', () => {
       const { extensions, deps } = setup();
       deps.experimentalFeatures.responseActionsWorkflowStepsEnabled = false;
@@ -30,40 +40,63 @@ describe('register_response_action_steps (public)', () => {
 
       registerResponseActionWorkflowSteps(extensions, deps);
 
-      expect(extensions.registerStepDefinition).not.toHaveBeenCalled();
+      expect(extensions.registerStepDefinitions).not.toHaveBeenCalled();
       expect(deps.getStartServices).not.toHaveBeenCalled();
     });
 
-    it.each(['enabled', 'disabled', 'null'] as const)(
-      'should resolve the loader with %s product feature keys',
-      async (featureState) => {
+    it.each([
+      ['both on', { responseActions: true, hostIsolation: true }, [ISOLATE, RELEASE]],
+      [
+        'response actions only',
+        { responseActions: true, hostIsolation: false },
+        [ISOLATE, RELEASE],
+      ],
+      ['host isolation only', { responseActions: false, hostIsolation: true }, []],
+      ['both off', { responseActions: false, hostIsolation: false }, []],
+    ] as const)(
+      'should register the expected steps when %s',
+      async (_name, { responseActions, hostIsolation }, expectedIds) => {
         const { extensions, deps } = setup();
-        if (featureState !== 'null') {
-          deps.productFeatureKeys$.next(
-            new Set(
-              featureState === 'enabled' ? [ProductFeatureSecurityKey.endpointResponseActions] : []
-            )
-          );
-        }
+        const keys = new Set<ProductFeatureKeyType>();
+        if (responseActions) keys.add(ProductFeatureSecurityKey.endpointResponseActions);
+        if (hostIsolation) keys.add(ProductFeatureSecurityKey.endpointHostIsolation);
+        deps.productFeatureKeys$.next(keys);
 
         registerResponseActionWorkflowSteps(extensions, deps);
 
-        expect(extensions.registerStepDefinition).toHaveBeenCalledTimes(1);
+        expect(extensions.registerStepDefinitions).toHaveBeenCalledTimes(1);
+        expect(extensions.registerStepDefinition).not.toHaveBeenCalled();
         expect(deps.getStartServices).not.toHaveBeenCalled();
-        const [[loader]] = extensions.registerStepDefinition.mock.calls;
-        if (typeof loader !== 'function') throw new Error('Expected an async loader');
+        const definitions = await resolveAll(extensions);
 
-        const definition = await loader();
-
-        expect(deps.getStartServices).toHaveBeenCalledTimes(1);
-        if (featureState === 'enabled') {
-          expect(definition).toMatchObject(isolateHostStepCommonDefinition);
-          expect(definition?.icon).toBeDefined();
-        } else {
-          expect(definition).toBeUndefined();
+        expect(definitions.map((definition) => definition.id)).toEqual(expectedIds);
+        for (const definition of definitions) {
+          expect(definition.icon).toBeDefined();
         }
+        expect(deps.getStartServices).toHaveBeenCalledTimes(1);
       }
     );
+
+    it('should check only the response actions key once for both steps', async () => {
+      const { extensions, deps } = setup();
+      const keys = new Set([ProductFeatureSecurityKey.endpointResponseActions]);
+      const has = jest.spyOn(keys, 'has');
+      deps.productFeatureKeys$.next(keys);
+
+      registerResponseActionWorkflowSteps(extensions, deps);
+      await resolveAll(extensions);
+
+      expect(has).toHaveBeenCalledTimes(1);
+      expect(has).toHaveBeenCalledWith(ProductFeatureSecurityKey.endpointResponseActions);
+    });
+
+    it('should not offer any step when the product feature keys were never set', async () => {
+      const { extensions, deps } = setup();
+
+      registerResponseActionWorkflowSteps(extensions, deps);
+
+      expect(await resolveAll(extensions)).toEqual([]);
+    });
 
     it('should read the current product feature keys only after start services resolve', async () => {
       const { extensions, deps } = setup();
@@ -74,15 +107,13 @@ describe('register_response_action_steps (public)', () => {
         })
       );
       registerResponseActionWorkflowSteps(extensions, deps);
-      const [[loader]] = extensions.registerStepDefinition.mock.calls;
-      if (typeof loader !== 'function') throw new Error('Expected an async loader');
+      const loading = resolveAll(extensions);
 
-      const loading = loader();
       expect(deps.getStartServices).toHaveBeenCalledTimes(1);
       deps.productFeatureKeys$.next(new Set([ProductFeatureSecurityKey.endpointResponseActions]));
       resolveStart();
 
-      await expect(loading).resolves.toMatchObject({ id: 'security.isolateHost' });
+      expect((await loading).map((definition) => definition.id)).toEqual([ISOLATE, RELEASE]);
     });
   });
 });
