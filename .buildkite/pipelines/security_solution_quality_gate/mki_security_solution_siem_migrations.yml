@@ -1,0 +1,20 @@
+# Periodic only: these tests do not gate Kibana serverless release promotion.
+steps:
+  - command: .buildkite/scripts/pipelines/security_solution_quality_gate/upload_image_metadata.sh
+    label: "Upload runtime info"
+    key: upload_runtime_info
+    agents:
+      image: family/kibana-ubuntu-2404
+      imageProject: elastic-images-prod
+      provider: gcp
+      machineType: n2-standard-4
+      preemptible: true
+      spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+    timeout_in_minutes: 300
+    retry:
+      automatic:
+        - exit_status: "*"
+          limit: 1
+
+  - command: "cat .buildkite/pipelines/security_solution_quality_gate/mki_periodic/mki_periodic_siem_migrations.yml | buildkite-agent pipeline upload"
+    label: 'Upload Serverless Periodic SIEM Migrations Pipeline'
