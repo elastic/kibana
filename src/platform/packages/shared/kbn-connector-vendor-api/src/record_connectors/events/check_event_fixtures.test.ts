@@ -10,7 +10,11 @@
 import type { ConnectorSpec, HandleEventsResult } from '@kbn/connector-specs';
 import { z } from '@kbn/zod/v4';
 import type { ConnectorEvents } from '../../emulator/server/event_sender';
-import { checkEventFixtures } from './check_event_fixtures';
+import fs from 'fs/promises';
+import os from 'os';
+import path from 'path';
+import { serializeManifest } from '../../shared/common/manifest';
+import { checkConnectorEvents, checkEventFixtures } from './check_event_fixtures';
 
 // A vendor that sends `{ kind, id }` and a `{ challenge }` handshake, and an `x-delivery` header.
 const connector = (
@@ -179,6 +183,125 @@ describe('checkEventFixtures', () => {
         query: { delivery: 'd-1' },
         rawBody: { kind: 'created' },
       },
+    ]);
+  });
+});
+
+describe('checkConnectorEvents with webhooks', () => {
+  let directory: string;
+
+  // An OpenAPI 3.0 snapshot whose webhook body requires `kind`, and `id` unless `idOptional`.
+  const record = async ({ idOptional = false } = {}) => {
+    await fs.mkdir(path.join(directory, 'snapshots'), { recursive: true });
+    await fs.writeFile(
+      path.join(directory, 'manifest.json'),
+      serializeManifest({
+        sources: {
+          main: {
+            format: 'openapi',
+            url: 'https://specs.example.com/openapi.json',
+            fetchedAt: '2026-12-12T00:00:00.000Z',
+          },
+        },
+        operations: {},
+      })
+    );
+    await fs.writeFile(
+      path.join(directory, 'snapshots', 'main.openapi.json'),
+      JSON.stringify({
+        openapi: '3.0.3',
+        info: { title: 'Example' },
+        paths: {},
+        'x-webhooks': {
+          'item-created': {
+            post: {
+              requestBody: {
+                content: {
+                  'application/json': { schema: { $ref: '#/components/schemas/Created' } },
+                },
+              },
+              responses: {},
+            },
+          },
+        },
+        components: {
+          schemas: {
+            Created: {
+              type: 'object',
+              required: idOptional ? ['kind'] : ['kind', 'id'],
+              properties: {
+                kind: { type: 'string', enum: ['created'] },
+                id: { type: 'string' },
+                note: { type: 'string', nullable: true },
+              },
+            },
+          },
+        },
+      })
+    );
+  };
+
+  const writeEvents = (body: unknown, name = 'item-created') =>
+    fs.writeFile(
+      path.join(directory, 'events.json'),
+      JSON.stringify({
+        handshake: {
+          body: { challenge: 'abc' },
+          expect: { status: 200, body: { challenge: 'abc' } },
+        },
+        events: {
+          created: { emits: ['created'], webhook: { source: 'main', name }, body },
+          deleted: { emits: ['deleted'], body: { kind: 'deleted', id: '2' } },
+        },
+      })
+    );
+
+  beforeEach(async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'event-fixtures-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(directory, { recursive: true, force: true });
+  });
+
+  it('accepts a body that fits its webhook, and bodies sampled from it handled the same way', async () => {
+    await record();
+    await writeEvents({ kind: 'created', id: '1', note: null });
+
+    expect(await checkConnectorEvents({ connector: connector(), directory })).toEqual([]);
+  });
+
+  it("reports a body the webhook's schema rejects", async () => {
+    await record();
+    await writeEvents({ kind: 'created', id: '1', note: 5 });
+
+    expect(await checkConnectorEvents({ connector: connector(), directory })).toEqual([
+      'created: The body of webhook item-created at /note: Instance type "number" is invalid. Expected "string", "null".',
+    ]);
+  });
+
+  it('reports a field the connector needs that the vendor does not promise', async () => {
+    await record({ idOptional: true });
+    await writeEvents({ kind: 'created', id: '1' });
+
+    const problems = await checkConnectorEvents({ connector: connector(), directory });
+
+    expect(problems).toEqual([
+      expect.stringMatching(
+        /^created: on a required-fields-only body of webhook item-created: \{"type":"invalid_payload"/
+      ),
+    ]);
+  });
+
+  it('reports a webhook the snapshot lacks, and webhooks of a connector with no recorded vendor API', async () => {
+    await writeEvents({ kind: 'created', id: '1' }, 'item-renamed');
+    expect(await checkConnectorEvents({ connector: connector(), directory })).toEqual([
+      "created: needs the vendor's spec, but the connector has no recorded vendor API",
+    ]);
+
+    await record();
+    expect(await checkConnectorEvents({ connector: connector(), directory })).toEqual([
+      'created: main describes no body of webhook item-renamed',
     ]);
   });
 });

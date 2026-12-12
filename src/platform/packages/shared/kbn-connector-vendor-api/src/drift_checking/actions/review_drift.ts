@@ -21,6 +21,7 @@ import {
 } from '../spec_diff/oasdiff_text';
 import { usesCoordinate } from '../graphql/resolve_graphql_field_use';
 import { within } from '../spec_diff/field_path';
+import { isWebhookOperation } from '../../shared/spec/webhooks';
 
 export const verdictOf = (
   snapshotProblems: readonly string[],
@@ -112,6 +113,11 @@ export const reviewOfChange = (
           )
         )
       : [];
+    // What an event handler reads of a webhook's body isn't tracked, so only a non-breaking
+    // change to it needs no review.
+    if (isWebhookOperation(change.operation)) {
+      return { needsReview: !verifiedBy(change, false, false), actions: [] };
+    }
     if (callers.length === 0) {
       return { needsReview: !verifiedBy(change, passes, fieldsCompared), actions: [] };
     }

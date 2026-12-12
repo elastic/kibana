@@ -145,7 +145,12 @@ const toFixedQuery = (
   return fixed.length > 0 ? fixed : undefined;
 };
 
-const getDialect = ({ openapi, swagger, smithy }: OpenApiDocument): ContractSpec['dialect'] => {
+/** The schema dialect of an OpenAPI 3.x document, by its version. */
+export const getDialect = ({
+  openapi,
+  swagger,
+  smithy,
+}: OpenApiDocument): ContractSpec['dialect'] => {
   if (swagger === '2.0' || typeof smithy === 'string') {
     throw new Error(
       `${smithy ? 'Smithy models' : 'Swagger 2.0 documents'} must be converted to OpenAPI 3.x ` +

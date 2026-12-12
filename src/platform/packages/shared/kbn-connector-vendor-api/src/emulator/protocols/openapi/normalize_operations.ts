@@ -135,6 +135,24 @@ const toNumericExclusiveBounds = (schema: SchemaNode): void => {
   }
 };
 
+const visit = (schema: SchemaNode) => {
+  normalizeSchema(schema);
+  toNumericExclusiveBounds(schema);
+};
+
+/**
+ * Repairs the defects `normalizeOperations` does in one schema of a spec and those it references,
+ * in place, skipping the schemas in `seen`. For a schema no operation has, such as a webhook's.
+ */
+export const normalizeSpecSchema = (
+  { document }: ContractSpec,
+  schema: unknown,
+  seen: WeakSet<object> = new WeakSet()
+): void => {
+  const resolveRef = (ref: string) => getAtPointer(document, refToPointer(ref));
+  walkSchema(schema, visit, { seen, resolveRef });
+};
+
 /**
  * Repairs schema defects found in vendor specs, and rewrites OpenAPI 3.0 extensions as plain
  * JSON Schema, in place in
@@ -146,13 +164,8 @@ export const normalizeOperations = (operations: ContractOperation[]): ContractOp
     const { spec } = operation;
     const seen = seenBySpec.get(spec) ?? new WeakSet<object>();
     seenBySpec.set(spec, seen);
-    const resolveRef = (ref: string) => getAtPointer(spec.document, refToPointer(ref));
-    const visit = (schema: SchemaNode) => {
-      normalizeSchema(schema);
-      toNumericExclusiveBounds(schema);
-    };
     for (const { schema } of getOperationSchemas(operation)) {
-      walkSchema(schema.schema, visit, { seen, resolveRef });
+      normalizeSpecSchema(spec, schema.schema, seen);
     }
   }
   return operations;
