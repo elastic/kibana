@@ -24,6 +24,7 @@ const IGNORED_FOLDERS = ['.buildkite/'];
 const IGNORED_PATHS = [
   THIS_PATH,
   'src/platform/packages/shared/kbn-jest/src/run_check_jest_configs_cli.ts',
+  'src/platform/packages/shared/kbn-vitest/src/run_check_vitest_configs_cli.ts',
   'x-pack/solutions/observability/plugins/observability_onboarding/e2e/playwright/playwright.config.ts',
   'x-pack/solutions/security/test/cloud_security_posture_functional/config.base.ts',
   'x-pack/solutions/observability/plugins/apm/test/scenarios/agent_config.ts',
@@ -97,6 +98,10 @@ export async function runCheckFtrConfigsCli() {
         }
 
         if (file.match(/jest(\.integration)?\.config\.(t|j)s$/)) {
+          return false;
+        }
+
+        if (file.match(/vitest\.config\.(m?[tj]s)$/)) {
           return false;
         }
 
