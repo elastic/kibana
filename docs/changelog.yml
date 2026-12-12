@@ -459,6 +459,10 @@ bundle:
   profiles:
     kibana-release:
       product: kibana
+      description: |
+        For the Elastic Observability {version} release information, refer to [Elastic Observability release notes](docs-content://release-notes/elastic-observability/index.md).
+
+        For the Elastic Security {version} release information, refer to [Elastic Security release notes](docs-content://release-notes/elastic-security/index.md).
     observability-release:
       product: observability
     security-release:
