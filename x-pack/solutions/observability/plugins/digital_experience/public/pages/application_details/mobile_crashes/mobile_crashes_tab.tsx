@@ -19,11 +19,7 @@ import {
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { useDateRange } from '../../../hooks/use_date_range';
 import { MobileSummariesCallout } from '../mobile_overview/mobile_summaries_callout';
-import {
-  MOBILE_CRASH_GROUPS_KUERY_SOURCE,
-  MobileToolbar,
-  useMobileFilterState,
-} from '../mobile_overview/mobile_toolbar';
+import { MobileToolbar, useMobileFilterState } from '../mobile_overview/mobile_toolbar';
 import { useMobileSummariesReady } from '../mobile_overview/use_mobile_summaries_ready';
 import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
 import { CRASH_KIND_LABELS } from './crash_kind_labels';
@@ -85,7 +81,7 @@ export function MobileCrashesTab({
     serviceName,
     kind
   );
-  const { isFiltered, clearFiltersButton } = useMobileFilterState();
+  const { isFiltered, clearFiltersButton } = useMobileFilterState('crashes');
   const { status: summariesStatus, refresh: refreshSummariesStatus } = useMobileSummariesReady();
   const { start: rangeStart } = useDateRange();
   // In the URL, so a reload or a shared link reopens the group's detail.
@@ -147,7 +143,7 @@ export function MobileCrashesTab({
   return (
     <>
       <MobileToolbar
-        kuerySource={MOBILE_CRASH_GROUPS_KUERY_SOURCE}
+        tab="crashes"
         // What crashed, kept while the list refreshes: crashes sent after the range are listed too.
         filterOptions={lastResponse?.filterOptions}
         environments={lastResponse?.environments}

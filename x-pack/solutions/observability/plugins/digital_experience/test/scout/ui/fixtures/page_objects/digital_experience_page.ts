@@ -339,7 +339,7 @@ export class DigitalExperiencePage {
     return this.page.getByTestId(`digitalExperienceMobile${filter}FilterOption-${value}`);
   }
 
-  /** Includes `value` in a mobile filter from its popover, and closes it. */
+  /** Includes `value` in a mobile filter from its popover, and closes it, which applies it. */
   async selectMobileFilterValue(filter: MobileFilterSubject, value: string): Promise<void> {
     await this.mobileFilter(filter).click();
     await this.mobileFilterOption(filter, value).click();
@@ -385,7 +385,7 @@ export class DigitalExperiencePage {
 
   /**
    * Narrows the mobile page to one OS, e.g. `iPadOS`, by its value: its option's label also has its
-   * sessions, as the Sessions list's facets. Closes the popover.
+   * sessions, as the Sessions list's facets. Closes the popover, which applies it.
    */
   async selectMobileOs(osName: string): Promise<void> {
     await this.mobileOsFilter.click();
@@ -518,7 +518,10 @@ export class DigitalExperiencePage {
       .filter({ hasText: path });
   }
 
-  /** Includes one value of a filter, e.g. `('browser', 'Firefox')`, and closes the popover. */
+  /**
+   * Includes one value of a filter, e.g. `('browser', 'Firefox')`, and closes the popover, which
+   * applies it.
+   */
   async selectOverviewFilter(name: OverviewFilterName, value: string): Promise<void> {
     await this.overviewFilter(name).click();
     await this.overviewFilterOption(name, value).click();
@@ -526,8 +529,8 @@ export class DigitalExperiencePage {
   }
 
   /**
-   * Excludes one value of a filter that has none selected, e.g. `('browser', 'Firefox')`, and closes
-   * the popover: the first click includes it, the second excludes it.
+   * Excludes one value of a filter that has none selected, e.g. `('browser', 'Firefox')`: the first
+   * click includes it, the second excludes it, and closing the popover applies it.
    */
   async excludeOverviewFilter(name: OverviewFilterName, value: string): Promise<void> {
     await this.overviewFilter(name).click();

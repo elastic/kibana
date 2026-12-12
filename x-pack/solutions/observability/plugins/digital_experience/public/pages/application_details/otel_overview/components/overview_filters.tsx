@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiFilterButton } from '@elastic/eui';
+import { EuiFilterButton, EuiToolTip } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { FilterValue } from '../../../../../common/filter_values';
@@ -18,6 +18,8 @@ import type {
 import { OVERVIEW_FILTER_NAMES } from '../../../../../common/overview_filters';
 import {
   FilterPills,
+  filterSelectionTexts,
+  filterSelectionTooltip,
   groupFilterPillsOf,
   type FilterPillGroup,
 } from '../../../../components/filter_pills';
@@ -39,13 +41,19 @@ export const PINNED_FILTER_NAMES: readonly OverviewFilterName[] = [
   'pageUrl',
 ];
 
+/** The filters only the "All filters" flyout sets, e.g. the device and the page text. */
+const UNPINNED_FILTER_NAMES = OVERVIEW_FILTER_NAMES.filter(
+  (name) => !PINNED_FILTER_NAMES.includes(name)
+);
+
 /** How many values the filters select in all, included and excluded. */
 export const countSelectedValues = (filters: OverviewFilters): number =>
   OVERVIEW_FILTER_NAMES.reduce((total, name) => total + (filters[name] ?? []).length, 0);
 
 /**
  * The buttons of the Overview's filters, to put in the `EuiFilterGroup` of the environment picker:
- * the pinned filters of `names`, and the one that opens all of them.
+ * the pinned filters, and the one that opens all of them, whose tooltip lists the values of the
+ * filters without a button.
  */
 export function OverviewFilterButtons({
   options,
@@ -81,21 +89,29 @@ export function OverviewFilterButtons({
           isLoading={isLoading && !options}
         />
       ))}
-      <EuiFilterButton
-        data-test-subj="digitalExperienceOverviewAllFilters"
-        {...getEbtProps({
-          action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_FILTER,
-          element: APPLICATION_OVERVIEW_EBT_ELEMENTS.ALL_FILTERS,
-        })}
-        iconType="controls"
-        hasActiveFilters={selectedCount > 0}
-        numActiveFilters={selectedCount > 0 ? selectedCount : undefined}
-        onClick={onOpenAllFilters}
+      <EuiToolTip
+        content={filterSelectionTooltip(
+          UNPINNED_FILTER_NAMES.flatMap((name) =>
+            filterSelectionTexts(FILTER_LABELS[name], filters[name] ?? [])
+          )
+        )}
       >
-        {i18n.translate('xpack.digitalExperience.overview.filters.allFiltersLabel', {
-          defaultMessage: 'All filters',
-        })}
-      </EuiFilterButton>
+        <EuiFilterButton
+          data-test-subj="digitalExperienceOverviewAllFilters"
+          {...getEbtProps({
+            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_FILTER,
+            element: APPLICATION_OVERVIEW_EBT_ELEMENTS.ALL_FILTERS,
+          })}
+          iconType="controls"
+          hasActiveFilters={selectedCount > 0}
+          numActiveFilters={selectedCount > 0 ? selectedCount : undefined}
+          onClick={onOpenAllFilters}
+        >
+          {i18n.translate('xpack.digitalExperience.overview.filters.allFiltersLabel', {
+            defaultMessage: 'All filters',
+          })}
+        </EuiFilterButton>
+      </EuiToolTip>
       <SavedViewsMenu />
     </>
   );

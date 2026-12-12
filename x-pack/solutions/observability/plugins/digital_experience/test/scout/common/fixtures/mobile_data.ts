@@ -708,6 +708,11 @@ export const SUMMARIES_EXPECTED = {
 };
 
 const SUMMARIES_IOS_OS_VERSION = '18.1';
+/**
+ * The OS version in the iOS crash report of `SUMMARIES_APP`, a major apart from its session's: the
+ * crash groups filter by the OS that crashed, the sessions by their resource's.
+ */
+export const SUMMARIES_IOS_CRASH_OS_VERSION = '17.6';
 
 const SECOND_MS = 1000;
 const MINUTE_MS = 60 * SECOND_MS;
@@ -780,10 +785,13 @@ const SUMMARIES_FILTERS_SESSIONS = {
 
 const SUMMARIES_IOS_RELEASE = '1.0.0';
 
-/** The iOS crash report, with the release and OS version of the session that crashed. */
+/** The iOS crash report, with the release of the session that crashed and an OS of its own. */
 const SUMMARIES_IOS_REPORT = CRASH_FINGERPRINT_CASES.iosLaunchA.stacktrace
   .replace(/^Version:.*$/m, `Version:         ${SUMMARIES_IOS_RELEASE} (100)`)
-  .replace(/^OS Version:.*$/m, `OS Version:      iPhone OS ${SUMMARIES_IOS_OS_VERSION} (22B83)`);
+  .replace(
+    /^OS Version:.*$/m,
+    `OS Version:      iPhone OS ${SUMMARIES_IOS_CRASH_OS_VERSION} (21G80)`
+  );
 
 const ANDROID_CRASH_A = {
   'exception.type': 'java.lang.IllegalStateException',

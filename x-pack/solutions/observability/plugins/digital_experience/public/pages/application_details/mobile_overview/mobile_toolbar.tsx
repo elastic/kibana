@@ -25,9 +25,9 @@ import {
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
-import { useOverviewKuery } from '../../../hooks/use_overview_search';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
 import type { MobileFilterOptions } from '../../../../common/types/mobile';
+import { MOBILE_KUERY_PARAMS, useMobileKuery } from './use_mobile_kuery';
 import {
   OverviewSearchBar,
   type KuerySource,
@@ -40,18 +40,24 @@ const MOBILE_KUERY_PLACEHOLDER = i18n.translate(
   }
 );
 
-/** The session summaries, which the Overview's panels read. */
-export const MOBILE_SESSIONS_KUERY_SOURCE: KuerySource = {
-  indexPattern: ({ mobileSessions }) => mobileSessions,
-  timeFieldName: 'start_time',
-  placeholder: MOBILE_KUERY_PLACEHOLDER,
-};
+/** The tabs with a toolbar, each with its own KQL query. */
+export type MobileToolbarTab = keyof typeof MOBILE_KUERY_PARAMS;
 
-/** The crash and freeze group summaries, which the Crashes tab reads. */
-export const MOBILE_CRASH_GROUPS_KUERY_SOURCE: KuerySource = {
-  indexPattern: ({ mobileCrashGroups }) => mobileCrashGroups,
-  timeFieldName: 'times',
-  placeholder: MOBILE_KUERY_PLACEHOLDER,
+/**
+ * The summaries each tab reads, which its KQL query is on: the sessions on the Overview, the crash
+ * and freeze groups on the Crashes tab.
+ */
+export const MOBILE_KUERY_SOURCES: Readonly<Record<MobileToolbarTab, KuerySource>> = {
+  overview: {
+    indexPattern: ({ mobileSessions }) => mobileSessions,
+    timeFieldName: 'start_time',
+    placeholder: MOBILE_KUERY_PLACEHOLDER,
+  },
+  crashes: {
+    indexPattern: ({ mobileCrashGroups }) => mobileCrashGroups,
+    timeFieldName: 'times',
+    placeholder: MOBILE_KUERY_PLACEHOLDER,
+  },
 };
 
 const FILTER_LABELS: Readonly<Record<MobileFilterName, string>> = {
@@ -117,31 +123,33 @@ const ClearAllFiltersButton = ({ onClear }: { onClear: () => void }) => (
 );
 
 /**
- * Clears the environment, the page's filters and the KQL query, in one history entry so Back
+ * Clears the environment, the page's filters and the tab's KQL query, in one history entry so Back
  * restores them all.
  */
-const useClearMobileFilters = (): (() => void) => {
+const useClearMobileFilters = (tab: MobileToolbarTab): (() => void) => {
   const updateUrlQuery = useUpdateUrlQuery();
   return useCallback(
     () =>
       updateUrlQuery({
         environment: undefined,
         [MOBILE_FILTERS_URL_PARAM]: undefined,
-        kuery: undefined,
+        [MOBILE_KUERY_PARAMS[tab]]: undefined,
       }),
-    [updateUrlQuery]
+    [updateUrlQuery, tab]
   );
 };
 
 /** Whether a mobile tab is filtered, and the button that clears its filters when it is. */
-export const useMobileFilterState = (): {
+export const useMobileFilterState = (
+  tab: MobileToolbarTab
+): {
   isFiltered: boolean;
   clearFiltersButton?: ReactNode;
 } => {
   const { environment } = useEnvironment();
   const { hasActiveFilters } = useMobileFilters();
-  const { kuery } = useOverviewKuery();
-  const clearFilters = useClearMobileFilters();
+  const { kuery } = useMobileKuery(tab);
+  const clearFilters = useClearMobileFilters(tab);
   const isFiltered = environment !== undefined || hasActiveFilters || kuery !== undefined;
   return {
     isFiltered,
@@ -156,14 +164,14 @@ export const useMobileFilterState = (): {
  * row does not move as the values load.
  */
 export function MobileToolbar({
-  kuerySource,
+  tab,
   filterOptions,
   environments,
   isLoading,
   onRefresh,
 }: {
-  /** The summaries the tab reads, which the KQL query is on. */
-  kuerySource: KuerySource;
+  /** The tab, whose summaries and URL param its KQL query is on. */
+  tab: MobileToolbarTab;
   /**
    * The values to pick from per filter, `undefined` until they load: the sessions' on the
    * Overview, the crashes' on the Crashes tab, which its release and OS filters are on.
@@ -177,13 +185,20 @@ export function MobileToolbar({
   const formatters = useFormatters();
   // These are the page's filters, so clearing them keeps the environment, as the Overview's do.
   const { filters, setFilter, clearFilters, hasActiveFilters } = useMobileFilters();
+  const kueryState = useMobileKuery(tab);
 
   return (
     <ApplicationTabToolbar
       environments={environments}
       isLoading={isLoading}
       onRefresh={onRefresh}
-      searchBar={<OverviewSearchBar onRefresh={onRefresh} source={kuerySource} />}
+      searchBar={
+        <OverviewSearchBar
+          onRefresh={onRefresh}
+          source={MOBILE_KUERY_SOURCES[tab]}
+          kueryState={kueryState}
+        />
+      }
       filters={MOBILE_FILTER_NAMES.map((name) => {
         const buckets = filterOptions?.[name];
         return (

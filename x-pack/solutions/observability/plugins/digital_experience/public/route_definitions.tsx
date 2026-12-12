@@ -100,6 +100,8 @@ export const createDigitalExperienceRoutes = (
                 // What the Crashes tab groups: freezes, or crashes when unset. Here rather than on
                 // the tab, so the page's Discover link lists what the tab does.
                 crashKind: t.literal('freezes'),
+                // The Crashes tab's KQL query, apart from the Overview's: other fields.
+                crashesKuery: overviewQueryProps.kuery,
               }),
             ]),
           }),

@@ -10,7 +10,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import type { FilterValue } from '../../common/filter_values';
 import type { FilterSelection } from '../../common/filters_param';
-import { FilterPills, filterPillText } from './filter_pills';
+import { FilterPills, filterPillText, filterSelectionTexts } from './filter_pills';
 
 const include = (...values: string[]): FilterValue[] =>
   values.map((value) => ({ value, exclude: false }));
@@ -31,6 +31,18 @@ describe('filterPillText', () => {
     expect(filterPillText({ label: 'Browser', values: ['Chrome', 'Edge'], exclude: true })).toBe(
       'NOT Browser: Chrome, Edge'
     );
+  });
+});
+
+describe('filterSelectionTexts', () => {
+  it("names a filter's included values, then its excluded ones", () => {
+    expect(filterSelectionTexts('Browser', [...exclude('Safari'), ...include('Chrome', 'Edge')])).toEqual(
+      ['Browser: Chrome, Edge', 'NOT Browser: Safari']
+    );
+  });
+
+  it('has no text without a value', () => {
+    expect(filterSelectionTexts('Browser', [])).toEqual([]);
   });
 });
 

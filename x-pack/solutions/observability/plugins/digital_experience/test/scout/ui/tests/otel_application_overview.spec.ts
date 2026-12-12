@@ -294,8 +294,15 @@ test.describe(
         Number(testData.OTEL_SHOP_PAGE_LOADS) - Number(testData.OTEL_SHOP_SAFARI_PAGE_LOADS)
       );
 
-      await test.step('leaves out the page loads of an excluded browser', async () => {
-        await digitalExperience.excludeOverviewFilter('browser', 'Safari');
+      await test.step('leaves out the page loads of an excluded browser, applied as the popover closes', async () => {
+        await digitalExperience.overviewFilter('browser').click();
+        const safari = digitalExperience.overviewFilterOption('browser', 'Safari');
+        await safari.click();
+        await expect(safari).toBeChecked();
+        // The include on the way to the exclusion narrows nothing.
+        expect(filtersParam(page)).toBe('');
+        await safari.click();
+        await page.keyboard.press('Escape');
 
         await expect(digitalExperience.otelOverviewPageLoads).toContainText(withoutSafari);
         await expect

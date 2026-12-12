@@ -121,15 +121,18 @@ on serverless and stateful.
   environment (Errors, Network, Frustration) keeps it and the date picker on one row.
 - **Mobile KQL:** the bar (the web Overview's `OverviewSearchBar`, with a `KuerySource`) queries the
   summaries the tab reads: the session summaries on the Overview, the crash and freeze group
-  summaries on the Crashes tab, and suggests their fields through an ad hoc data view. It is the
-  same `kuery` URL param as the web Overview's, validated and translated the same way
-  (`kueryToQuery`, a 400 for a query that does not parse), and the summary scopes
-  (`mobileSummariesScopeQuery`, `mobileCrashGroupsScopeQuery`) apply it as they do the filters: not
-  to an application's environments, platforms or crash history. Open in Discover leaves it out, as
-  Discover reads the events rather than the summaries.
+  summaries on the Crashes tab, and suggests their fields through an ad hoc data view. As the two
+  summaries have different fields, each tab keeps its own query (`use_mobile_kuery.ts`): the
+  Overview the same `kuery` URL param as the web Overview's, the Crashes tab `crashesKuery`, so
+  neither reaches the other. Both are validated and translated the same way (`kueryToQuery`, a 400
+  for a query that does not parse), and the summary scopes (`mobileSummariesScopeQuery`,
+  `mobileCrashGroupsScopeQuery`) apply them as they do the filters: not to an application's
+  environments, platforms or crash history. Neither Open in Discover, which reads the events
+  rather than the summaries, nor Create alert applies the query: Discover's tooltip says so, and
+  the alert flyout counts it among the filters the rule leaves out (`toMobileAlertScope`).
 - **Mobile filters:** a `MultiFacetFilter` lists its values in an `EuiSelectable` with
-  exclusions: a click includes a value, the next excludes it and a third takes it off, and each
-  click applies at once. The buttons are as wide as their labels and count the values they select;
+  exclusions, as the web Overview's: the picks apply when the list closes. The buttons are as wide
+  as their labels, count the values they select and list them in their tooltip;
   every filter shows from the start, Country too, whose list says it needs GeoIP at ingest when no
   session has a country, so the row does not move as the options load. **Clear filters** follows
   the filters, disabled while none is set, and removes the mobile filters and keeps the
@@ -599,7 +602,9 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
 - **Layout:** as in Kibana's other search bars (APM, Infra, Discover), the KQL bar and the date
   picker share the first row, and the environment, the filter buttons, **All filters**, the saved
   views and **Clear filters** take the row below (`ApplicationTabToolbar`). Each button counts the
-  values its filter selects, and **Clear filters** stays in the row, disabled while no filter is
+  values its filter selects, and its tooltip lists them, included and excluded apart (the pills'
+  text, `filterSelectionTexts`); the tooltip of **All filters** lists those of the filters without a
+  button (device, URL contains). **Clear filters** stays in the row, disabled while no filter is
   set, so setting one moves nothing. The KQL bar is never narrower than 300px. Errors and the
   reports, which have no filter buttons, show what the filters select as pills (`FilterPills`).
 - **Panel heights:** the Core Web Vitals and Trends panels are as tall as each other, and the two
@@ -611,7 +616,11 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   used values with their page loads in the time range, environment and the other selected filters,
   but not its own selection, so its other values stay selectable. A pinned filter without values
   still has its button, so the row does not move once they load; the country's list says it needs
-  GeoIP processing at ingest. The lists and the flyout are `EuiSelectable`s with exclusions.
+  GeoIP processing at ingest. The lists and the flyout are `EuiSelectable`s with exclusions: a
+  click includes a value, the next excludes it and a third takes it off. A button's list applies
+  its picks when it closes, as the flyout applies its own, so an exclusion never narrows the page
+  to the value first; the ten-value cap counts the picks in the open list. Click telemetry names
+  the click on an included value `excludeFilterValue`.
   A click on a row of the breakdowns or the top pages filters the Overview by it, or takes the
   filter off when it is selected already; the arrow of a browser or system opens its sessions
   instead.

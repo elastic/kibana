@@ -31,6 +31,7 @@ import { useMobileCrashRate } from './stability/use_mobile_crash_rate';
 import { useMobileFreezes } from './stability/use_mobile_freezes';
 import { useMobileDiscoverHref } from './use_mobile_discover_href';
 import { useMobileKpis } from './use_mobile_kpis';
+import { useMobileKuery } from './use_mobile_kuery';
 import type { MobileKpisState } from './use_mobile_kpis';
 
 const historyReplace = jest.fn();
@@ -53,6 +54,7 @@ jest.mock('../../alerts/alerts_tab', () => ({
 }));
 jest.mock('./use_mobile_discover_href');
 jest.mock('./use_mobile_kpis');
+jest.mock('./use_mobile_kuery');
 jest.mock('../../../application/sessions_status_provider');
 jest.mock('../../../hooks/use_api_client');
 jest.mock('./release_health/use_mobile_releases');
@@ -135,6 +137,7 @@ beforeEach(() => {
     release: [{ value: '1.0.0', exclude: false }],
   });
   jest.mocked(useCreateAlertMenuItem).mockReturnValue(undefined);
+  jest.mocked(useMobileKuery).mockReturnValue({ kuery: undefined, setKuery: jest.fn() });
   jest.mocked(useSessionsStatus).mockReturnValue({} as ReturnType<typeof useSessionsStatus>);
 });
 
@@ -199,6 +202,22 @@ describe('MobileApplicationPage', () => {
       ).toBeInTheDocument();
     }
   );
+
+  it("says Discover lists the events without the tab's KQL query", async () => {
+    jest
+      .mocked(useMobileKuery)
+      .mockReturnValue({ kuery: 'device.model : "Pixel 8"', setKuery: jest.fn() });
+    mockFilters({ network: [{ value: 'cell', exclude: false }] });
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);
+    await openAppMenuOverflow();
+
+    fireEvent.mouseOver(screen.getByTestId('digitalExperienceMobileOpenInDiscover'));
+
+    expect(await screen.findByText(/Discover lists the events without the KQL query/)).toHaveTextContent(
+      /Discover filters each event by its own network and country/
+    );
+    expect(useMobileKuery).toHaveBeenLastCalledWith('overview');
+  });
 
   it('has no Discover note without a network or country filter', async () => {
     render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);
@@ -335,6 +354,24 @@ describe('MobileApplicationPage', () => {
       })
     );
   });
+
+  it.each([
+    ['overview', false],
+    ['crashes', true],
+  ] as const)(
+    "says the %s rule leaves out the tab's own KQL query: %s",
+    (tab, hasUnsupportedFilters) => {
+      jest.mocked(useMobileKuery).mockImplementation((queryTab) => ({
+        kuery: queryTab === 'crashes' ? 'kind : "crash"' : undefined,
+        setKuery: jest.fn(),
+      }));
+      render(<MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />);
+
+      expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith(
+        expect.objectContaining({ osName: 'Android', release: '1.0.0', hasUnsupportedFilters })
+      );
+    }
+  );
 
   it('has no header Create alert on the Alerts tab', () => {
     render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="alerts" />);

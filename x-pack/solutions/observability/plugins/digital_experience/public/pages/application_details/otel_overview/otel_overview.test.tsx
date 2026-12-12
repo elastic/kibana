@@ -497,15 +497,20 @@ describe('OtelOverview', () => {
     expect(setPercentile).toHaveBeenCalledWith(99);
   });
 
-  it('lists the values of a filter with their page loads, and includes the one picked', async () => {
+  const toggleBrowserFilter = () =>
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-browser'));
+
+  it('lists the values of a filter with their page loads, and includes the one picked on close', async () => {
     renderOverview();
     await findPageLoads('1,533');
 
-    fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-browser'));
+    toggleBrowserFilter();
     const list = await screen.findByTestId('digitalExperienceOverviewFilter-browserList');
     expect(within(list).getByText('Chrome')).toBeInTheDocument();
     expect(within(list).getByText('1,200')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-browserOption-Firefox'));
+    expect(setFilter).not.toHaveBeenCalled();
+    toggleBrowserFilter();
 
     expect(setFilter).toHaveBeenCalledWith('browser', include('Firefox'));
   });
@@ -515,14 +520,18 @@ describe('OtelOverview', () => {
     renderOverview();
     await findPageLoads('1,533');
 
-    fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-browser'));
+    toggleBrowserFilter();
     fireEvent.click(
       await screen.findByTestId('digitalExperienceOverviewFilter-browserOption-Firefox')
     );
-    expect(setFilter).toHaveBeenLastCalledWith('browser', include('Chrome', 'Firefox'));
-
     fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-browserOption-Chrome'));
-    expect(setFilter).toHaveBeenLastCalledWith('browser', exclude('Chrome'));
+    toggleBrowserFilter();
+
+    expect(setFilter).toHaveBeenCalledTimes(1);
+    expect(setFilter).toHaveBeenLastCalledWith('browser', [
+      ...include('Firefox'),
+      ...exclude('Chrome'),
+    ]);
   });
 
   it('takes off an excluded value clicked again, and clears the selection of a filter', async () => {
@@ -530,13 +539,16 @@ describe('OtelOverview', () => {
     renderOverview();
     await findPageLoads('1,533');
 
-    fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-browser'));
+    toggleBrowserFilter();
     fireEvent.click(
       await screen.findByTestId('digitalExperienceOverviewFilter-browserOption-Chrome')
     );
+    toggleBrowserFilter();
     expect(setFilter).toHaveBeenLastCalledWith('browser', include('Firefox'));
 
+    toggleBrowserFilter();
     fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-browserClear'));
+    toggleBrowserFilter();
     expect(setFilter).toHaveBeenLastCalledWith('browser', []);
   });
 
@@ -596,6 +608,23 @@ describe('OtelOverview', () => {
     await findPageLoads('1,533');
 
     expect(screen.getByTestId('digitalExperienceOverviewAllFilters')).toHaveTextContent('3');
+  });
+
+  it('lists the values of the filters without a button in the All filters tooltip', async () => {
+    mockFilters({
+      browser: include('Chrome'),
+      device: exclude('iPhone'),
+      pageContains: include('checkout'),
+    });
+    renderOverview();
+    await findPageLoads('1,533');
+
+    fireEvent.mouseOver(screen.getByTestId('digitalExperienceOverviewAllFilters'));
+
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('NOT Device: iPhone');
+    expect(tooltip).toHaveTextContent('URL contains: checkout');
+    expect(tooltip).not.toHaveTextContent('Chrome');
   });
 
   it('clears the filters, with the button kept in the row and disabled while none is set', async () => {
