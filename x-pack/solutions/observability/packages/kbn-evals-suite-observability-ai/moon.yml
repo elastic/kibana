@@ -31,7 +31,6 @@ tags:
   - prod
   - group-observability
   - private
-  - jest-unit-tests
 fileGroups:
   src:
     - '**/*.ts'
