@@ -100,6 +100,35 @@ describe('JSON-RPC sources', () => {
       await expect(load(['host/get'])).rejects.toThrow('is not served');
       expect(fetched).toEqual([`${base}host/get`]);
     });
+
+    it('converts a Bitdefender reference at the version its endpoints name', async () => {
+      const reference =
+        'https://www.bitdefender.com/business/support/en/77209-125277-public-api.html';
+      const html = `<article><section><div class="title">getPoliciesList</div>
+        <section><div class="title">Example</div>
+        <pre>{"id": "1", "jsonrpc": "2.0", "result": {"total": 0}}</pre></section></section></article>`;
+      const load = (endpoints: readonly string[]) =>
+        loadProtocolSpec({
+          url: reference,
+          fetchText: async (url) => {
+            expect(url).toBe(
+              'https://www.bitdefender.com/business/support/en/77209-135303-getpolicieslist.html'
+            );
+            return html;
+          },
+          format: 'bitdefender-html',
+          endpoints,
+          pages: ['77209-135303-getpolicieslist.html'],
+        });
+      const api = 'https://cloudap.gravityzone.bitdefender.com/api';
+
+      const loaded = await load([`${api}/v1.0/jsonrpc/policies`]);
+      expect(loaded).toMatchObject({
+        format: 'openrpc',
+        document: { info: { version: '1.0' }, methods: [{ name: 'getPoliciesList' }] },
+      });
+      await expect(load([`${api}/jsonrpc/policies`])).rejects.toThrow('need one API version');
+    });
   });
 
   describe('projectProtocolSpec', () => {

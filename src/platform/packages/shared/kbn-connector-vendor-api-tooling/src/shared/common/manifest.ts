@@ -34,9 +34,9 @@ export const isHtmlFormat = (
 
 /**
  * JSON-RPC API references published as HTML, a page per method, converted to OpenRPC: Zabbix's
- * (`zabbix-html`).
+ * (`zabbix-html`) and Bitdefender GravityZone's (`bitdefender-html`).
  */
-const JSON_RPC_REFERENCE_FORMATS = ['zabbix-html'] as const;
+const JSON_RPC_REFERENCE_FORMATS = ['zabbix-html', 'bitdefender-html'] as const;
 
 export const jsonRpcReferenceFormatSchema = lazySchema(() => z.enum(JSON_RPC_REFERENCE_FORMATS));
 

@@ -16,7 +16,12 @@ import type { ContractContext } from '../contract/create_contract_context';
 import { createContractContext } from '../contract/create_contract_context';
 import type { VendorApiFixtures } from '../../shared/common/fixtures';
 import { toResponseFixtures } from '../../shared/common/fixtures';
-import { authTypeIdsOf, generateFixtureInputs, sampleConfig } from '../record/fixture_inputs';
+import {
+  authTypeIdsOf,
+  fixturesConfigOf,
+  generateFixtureInputs,
+  sampleConfig,
+} from '../record/fixture_inputs';
 import type { MatchedOperation } from '../../shared/common/matched_operation';
 import { operationLabel } from '../../shared/common/matched_operation';
 import { recordedActionsOf } from '../contract/recorded_actions';
@@ -183,7 +188,7 @@ const runChecks = async ({
   visit,
 }: CheckResponseHandlingOptions): Promise<ResponseHandlingFinding[]> => {
   const findings: ResponseHandlingFinding[] = [];
-  const connectorConfig = config ?? (await sampleConfig(connector));
+  const connectorConfig = config ?? (await sampleConfig(connector, fixturesConfigOf(fixtures)));
   const authTypes = authType === undefined ? authTypeIdsOf(connector) : [authType];
 
   const actions = recordedActionsOf(connector);
