@@ -117,7 +117,9 @@ describe('HistorySnapshotClient', () => {
       .mocked(toReindexResult)
       .mockImplementation(jest.requireActual('../../infra/elasticsearch/reindex').toReindexResult);
     mockLogger = loggerMock.create();
-    mockEsClient = {} as jest.Mocked<ElasticsearchClient>;
+    mockEsClient = {
+      count: jest.fn().mockResolvedValue({ count: 5 }),
+    } as unknown as jest.Mocked<ElasticsearchClient>;
     mockInternalEsClient = {} as jest.Mocked<ElasticsearchClient>;
     mockGlobalStateClient = createMockGlobalStateClient();
     mockTaskManager = createMockTaskManager();
@@ -274,12 +276,27 @@ describe('HistorySnapshotClient', () => {
       );
     });
 
-    it('returns success with docCount 0 when latest index has no docs', async () => {
-      mockPollTaskUntil.mockResolvedValueOnce(completed({ total: 0 }));
+    it('counts the latest index before creating the history index', async () => {
+      mockPollTaskUntil.mockResolvedValueOnce(completed({ total: 5, created: 5 }));
+
+      await client.runHistorySnapshot();
+
+      expect(mockEsClient.count).toHaveBeenCalledWith({ index: latestIndex });
+      expect(mockCreateIndex).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns success with docCount 0 without creating a history index when latest index has no docs', async () => {
+      jest.mocked(mockEsClient.count).mockResolvedValueOnce({ count: 0 } as never);
 
       const result = await client.runHistorySnapshot();
 
-      expect(result).toEqual(expect.objectContaining({ ok: true, docCount: 0 }));
+      expect(result).toEqual({
+        ok: true,
+        historySnapshotIndex: expect.stringMatching(/\.entities\.v2\.history\.default\./),
+        docCount: 0,
+      });
+      expect(mockCreateIndex).not.toHaveBeenCalled();
+      expect(mockStartReindex).not.toHaveBeenCalled();
       expect(mockGlobalStateClient.update).toHaveBeenCalledWith({
         historySnapshot: { lastExecutionTimestamp: expect.any(String), lastError: null },
       });
@@ -380,7 +397,7 @@ describe('HistorySnapshotClient', () => {
       const result = await client.runHistorySnapshot({ run });
 
       expect(result.ok).toBe(false);
-      expect(mockDeleteIndex).toHaveBeenCalledWith(mockEsClient, run.historySnapshotIndex);
+      expect(mockDeleteIndex).toHaveBeenCalledWith(mockInternalEsClient, run.historySnapshotIndex);
       expect(mockGlobalStateClient.update).toHaveBeenCalledWith({
         historySnapshot: expect.objectContaining({
           lastError: {
@@ -460,7 +477,7 @@ describe('HistorySnapshotClient', () => {
 
       expect(result).toHaveProperty('skipped', true);
       expect(mockCancelTask).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'node:1' }));
-      expect(mockDeleteIndex).toHaveBeenCalledWith(mockEsClient, run.historySnapshotIndex);
+      expect(mockDeleteIndex).toHaveBeenCalledWith(mockInternalEsClient, run.historySnapshotIndex);
       expect(mockPollTaskUntil).not.toHaveBeenCalled();
     });
 
@@ -533,7 +550,10 @@ describe('HistorySnapshotClient', () => {
         expect(mockStartReindex).not.toHaveBeenCalled();
         expect(mockCreateIndex).not.toHaveBeenCalled();
         expect(mockDeleteIndex).toHaveBeenCalledTimes(1);
-        expect(mockDeleteIndex).toHaveBeenCalledWith(mockEsClient, run.historySnapshotIndex);
+        expect(mockDeleteIndex).toHaveBeenCalledWith(
+          mockInternalEsClient,
+          run.historySnapshotIndex
+        );
       });
 
       it('keeps going while the snapshot stays started', async () => {
@@ -845,7 +865,7 @@ describe('HistorySnapshotClient', () => {
       expect(mockCancelTask).toHaveBeenCalledWith(
         expect.objectContaining({ esClient: mockInternalEsClient, taskId: 'node:1' })
       );
-      expect(mockDeleteIndex).toHaveBeenCalledWith(mockEsClient, run.historySnapshotIndex);
+      expect(mockDeleteIndex).toHaveBeenCalledWith(mockInternalEsClient, run.historySnapshotIndex);
     });
 
     it('does not cancel anything when no run is in progress', async () => {
