@@ -103,7 +103,7 @@ pivot:
       - 'Feature:File Upload'
     'Workflows':
       - 'Team:One Workflow'
-    # Not GA yet: rules.bundle drops this area from every bundle until it is.
+    # Not GA yet. Profiles hide the context_engine feature id until it is.
     'Context Engine':
       - 'Team:context'
     'Connectivity':
@@ -294,6 +294,11 @@ pivot:
     'Entity Analytics':
       - 'Team:Entity Analytics'
 
+  # Feature ids. hide_features on a profile comments out entries with that feature-id.
+  features:
+    context_engine:
+      - 'Team:context'
+
   # Product definitions with labels (optional).
   # Label lists follow kibana-release-notes src/config/templates/common.ts.
   # Deprecated spellings that are not in that file are kept so older pull requests still match.
@@ -396,7 +401,7 @@ rules:
   # match: any
   # Create — controls which PRs generate changelog entries.
   create:
-    exclude: 'release_note:skip, reverted, backport'
+    exclude: 'release_note:skip, reverted, backport, Team:Docs'
 
   # Bundle — filtering applied during 'changelog bundle' and 'changelog gh-release'.
   # Applied after the primary filter (--prs, --issues, --all, ...) has collected changelogs.
@@ -405,29 +410,33 @@ rules:
       'cloud-serverless':
         exclude_types:
           - docs
-        exclude_areas:
-          - 'Context Engine'
+      # Do not exclude the security or observability products. Those entries are also published here.
       'kibana':
         exclude_types:
           - docs
-        exclude_areas:
+        include_areas:
           - 'Context Engine'
-      #     # match_areas: any
-      #     # include_areas:
-      #     #   - "Alerting and Reporting":
-      #     #   - "Dashboards and Visualizations"
-      #     #   - "Discover and ES|QL"
-      #     #   - Other
+          - 'Agent Builder'
+          - 'Machine learning and inference'
+          - 'Workflows'
+          - 'Connectivity'
+          - 'Dashboards and Visualizations'
+          - 'Discover'
+          - 'ES|QL'
+          - 'Sharing and reporting'
+          - 'Alerting'
+          - 'Data ingestion and Fleet'
+          - 'Data management'
+          - 'Developer tools'
+          - 'Kibana platform'
+          - 'Elasticsearch solution'
+          - 'Other'
       'observability':
         exclude_types:
           - docs
-        exclude_areas:
-          - 'Context Engine'
       'security':
         exclude_types:
           - docs
-        exclude_areas:
-          - 'Context Engine'
 
 # Bundle configuration (profiles and defaults)
 bundle:
@@ -463,12 +472,19 @@ bundle:
         For the Elastic Observability {version} release information, refer to [Elastic Observability release notes](docs-content://release-notes/elastic-observability/index.md).
 
         For the Elastic Security {version} release information, refer to [Elastic Security release notes](docs-content://release-notes/elastic-security/index.md).
+      hide_features:
+        - context_engine
     observability-release:
       product: observability
+      hide_features:
+        - context_engine
     security-release:
       product: security
+      hide_features:
+        - context_engine
     serverless-release:
       product: cloud-serverless
       # Feature IDs to hide when bundling with this profile (accepts string or list)
       hide_features:
         - data-federation
+        - context_engine
