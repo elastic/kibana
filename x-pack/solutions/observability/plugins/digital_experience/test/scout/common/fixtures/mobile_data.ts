@@ -630,7 +630,8 @@ export const summariesFingerprintSession = (name: string): string =>
 /**
  * An app of `indexMobileSummariesFixture` whose sessions tell each filter's conditions apart: two
  * iOS majors, a cellular session on Android 14 and one on Android 15, whose last network is a
- * span's, and a Wi-Fi one on Android 15. The Android 14 session crashes twice in one group.
+ * span's, and a Wi-Fi one on Android 15. The Android 14 session crashes twice in one group, and the
+ * cellular Android 15 one once in another.
  */
 export const SUMMARIES_FILTERS_APP = 'dx-mobile-summaries-filters-app';
 export const SUMMARIES_FILTERS_RELEASE = '3.1.0';
