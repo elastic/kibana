@@ -17,7 +17,10 @@ export class MonitorDetailsPage {
   constructor(private readonly page: ScoutPage) {}
 
   async navigateToOverviewPage(params?: Record<string, string>): Promise<void> {
-    await this.page.gotoApp('uptime', params ? { params } : undefined);
+    await this.page.gotoApp('uptime', {
+      params,
+      readyWhen: this.page.testSubj.locator('uptimeOverviewPage'),
+    });
   }
 
   async waitForLoadingToFinish(): Promise<void> {
