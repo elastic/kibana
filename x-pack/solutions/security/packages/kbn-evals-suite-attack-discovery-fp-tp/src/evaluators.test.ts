@@ -651,6 +651,26 @@ describe('trajectory', () => {
     ).toBe(0);
   });
 
+  it('ignores the generic attachment tools Agent Builder attaches to every agent', async () => {
+    expect(
+      await score(
+        trajectory,
+        { ...completed, toolCallIds: ['attachments.list', 'attachments.read'] },
+        'false_positive'
+      )
+    ).toBe(1);
+  });
+
+  it('still scores 0 when a domain tool is called alongside an attachment tool', async () => {
+    expect(
+      await score(
+        trajectory,
+        { ...completed, toolCallIds: ['attachments.list', 'search'] },
+        'false_positive'
+      )
+    ).toBe(0);
+  });
+
   it('returns N/A when traces are unavailable', async () => {
     expect(
       await score(trajectory, { ...completed, toolCallsUnavailable: true }, 'false_positive')

@@ -249,8 +249,8 @@ export const payloadConformance: Evaluator = {
 
 /**
  * Zero-tool guardrail: the workflow gathers the evidence and the agent is tool-less, so
- * any domain tool call fails. Harness tools the runtime attaches to every agent (`write_todos`)
- * are ignored, so models that plan with them stay comparable to models that do not.
+ * any domain tool call fails. Harness tools the runtime attaches to every agent (`write_todos`,
+ * `attachments.*`) are ignored, so models that use them stay comparable to models that do not.
  * N/A when the traces are unavailable.
  */
 export const createFpTpTrajectoryEvaluator = (): Evaluator => {
