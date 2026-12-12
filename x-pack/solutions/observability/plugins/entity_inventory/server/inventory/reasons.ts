@@ -38,3 +38,10 @@ export const alertCountLimitReason = (limit: number): string =>
       'alert counts reached the {limit} entity limit, so entities with fewer alerts may show no count',
     values: { limit },
   });
+
+export const ruleLimitReason = (total: number, limit: number): string =>
+  i18n.translate('xpack.entityInventory.reasons.ruleLimit', {
+    defaultMessage:
+      'the space has {total} alerting v2 rules, more than the {limit} an alert count can be limited to, so alerting v2 alerts were not counted',
+    values: { total, limit },
+  });
