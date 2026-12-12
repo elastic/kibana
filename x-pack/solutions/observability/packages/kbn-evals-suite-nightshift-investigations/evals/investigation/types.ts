@@ -45,7 +45,12 @@ export interface InvestigationTaskOutput extends InvestigationJudgeOutput {
   workflow_status?: InvestigationRunState;
   report_truncated?: boolean;
   conversation_round_count?: number;
+  /** The last of `traceIds`. */
   traceId?: string;
+  /** Every round's traces, in order, so a run's cost can be summed over all of its rounds. */
+  traceIds?: string[];
+  /** From the request until the run saw the investigation finished; unset when it never did. */
+  time_to_report_ms?: number;
   /** Sandbox commands the egress firewall refused, counted over the whole conversation. */
   sandbox_egress_denied_count?: number;
   usage?: InvestigationUsage;
