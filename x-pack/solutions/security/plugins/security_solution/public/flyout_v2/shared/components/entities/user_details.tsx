@@ -194,8 +194,13 @@ export const UserDetails: React.FC<UserDetailsProps> = ({
     onPreviewEntity?.();
   }, [onPreviewEntity]);
 
+  const lookupIdentityFields = useMemo(
+    () => (entityId ? undefined : { 'user.name': userName }),
+    [entityId, userName]
+  );
   const entityFromStoreResult = useEntityFromStore({
     entityId,
+    identityFields: lookupIdentityFields,
     entityType: 'user',
     skip: isInitializing,
   });
