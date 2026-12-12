@@ -15,6 +15,8 @@ import type { InferenceChatModelCallOptions } from '@kbn/inference-langchain';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { EsqlDocumentBase } from '@kbn/inference-plugin/server/tasks/nl_to_esql/doc_base';
 import { correctCommonEsqlMistakes } from '@kbn/inference-plugin/common';
+import type { QuerySourcesCheck } from '@kbn/esql-utils';
+import { checkQuerySources } from '@kbn/esql-utils';
 import { extractRefusal, extractTextContent } from '../../langchain/messages';
 import type { EsqlResponse } from '../utils/esql';
 import { resolveResourceForEsqlWithSamplingStats } from '../utils/resources';
@@ -28,7 +30,8 @@ import {
   buildTimeSeriesTimeRangeFilter,
 } from '../utils/esql';
 import { createRequestDocumentationPrompt, createGenerateEsqlPrompt } from './prompts';
-import type { ResolvedResourceWithSampling } from '../utils/resources';
+import type { SourceGuidance } from './prompts';
+import type { ResolvedResourceWithSampling, ResolveResourceResponse } from '../utils/resources';
 import type {
   Action,
   ExecuteQueryAction,
@@ -83,9 +86,35 @@ const StateAnnotation = Annotation.Root({
   query: Annotation<string>(),
   results: Annotation<EsqlResponse>(),
   error: Annotation<string>(),
+  /** Set when an attempt switched to other sources, which all exist; the pass ends there. */
+  switchedTarget: Annotation<string | undefined>(),
 });
 
 export type StateType = typeof StateAnnotation.State;
+
+/**
+ * Pins the generated query to its target: every candidate must read exactly the target's sources
+ * and exclusions, or, when `availableSources` is set, may switch to other sources that all exist.
+ * `sourceCommand` and `projectRouting`, when set, must be kept too (a `null` routing: none may be
+ * added). A mismatch is fed back to the model as a validation error; a switch ends the pass.
+ */
+export interface SourcePin {
+  /** The names of every source the user can query; when set, the query may switch to them. */
+  availableSources?: string[];
+  sourceCommand?: string;
+  projectRouting?: string | null;
+}
+
+/** Checks a query against the pin: `kept`, `switched` (to sources that exist) or `invalid`. */
+export const checkSourcePin = ({
+  query,
+  target,
+  sourcePin,
+}: {
+  query: string;
+  target: string;
+  sourcePin: SourcePin;
+}): QuerySourcesCheck => checkQuerySources({ query, target, ...sourcePin });
 
 export const createNlToEsqlGraph = ({
   model,
@@ -98,6 +127,9 @@ export const createNlToEsqlGraph = ({
   includeFrozen = false,
   sessionId,
   cacheControl,
+  resolveResource,
+  sourcePin,
+  sourceGuidance,
 }: {
   model: ScopedModel;
   esClient: ElasticsearchClient;
@@ -109,6 +141,12 @@ export const createNlToEsqlGraph = ({
   includeFrozen?: boolean;
   sessionId?: string;
   cacheControl?: ChatCompleteCacheControl;
+  /** Replaces the default resolution of the target, e.g. with an already resolved resource. */
+  resolveResource?: (target: string) => Promise<ResolveResourceResponse>;
+  /** When set, candidates are checked against it (see {@link SourcePin}). */
+  sourcePin?: SourcePin;
+  /** When set, the generation prompt says which sources to read and which may replace them. */
+  sourceGuidance?: SourceGuidance;
 }) => {
   const resolveTarget = async (state: StateType) => {
     const resolvedResource = await resolveResourceForEsqlWithSamplingStats({
@@ -118,9 +156,28 @@ export const createNlToEsqlGraph = ({
       includeViews,
       includeFrozen,
       esClient,
+      resolve: resolveResource,
     });
 
     return { resource: resolvedResource };
+  };
+
+  /**
+   * When pinned, the source check first: a switch to existing sources ends the pass, since the
+   * query was written with the old sources' fields. Otherwise local validation plus any pin error.
+   */
+  const validateCandidate = async (
+    query: string,
+    target: string
+  ): Promise<{ error?: string; switchedTarget?: string }> => {
+    const sourceCheck = sourcePin ? checkSourcePin({ query, target, sourcePin }) : undefined;
+    if (sourceCheck?.status === 'switched') {
+      return { switchedTarget: sourceCheck.target };
+    }
+    const validationError = await validateEsqlQuery(query, esqlCallbacks);
+    const pinError = sourceCheck?.status === 'invalid' ? sourceCheck.error : undefined;
+    const errors = [validationError, pinError].filter((error): error is string => Boolean(error));
+    return errors.length > 0 ? { error: errors.join('\n') } : {};
   };
 
   const requestDocCallConfig: Partial<InferenceChatModelCallOptions> = {
@@ -183,6 +240,7 @@ export const createNlToEsqlGraph = ({
         additionalContext: state.additionalContext,
         rowLimit: state.rowLimit,
         disableNamedParams: state.disableNamedParams,
+        sourceGuidance,
       })
     );
 
@@ -271,7 +329,7 @@ export const createNlToEsqlGraph = ({
       throw new Error(`Last action is not a generate_query or autocorrect_query action`);
     }
 
-    const errorMessage = await validateEsqlQuery(query, esqlCallbacks);
+    const { error: errorMessage, switchedTarget } = await validateCandidate(query, state.target);
     const action: ValidateQueryAction = {
       type: 'validate_query',
       success: !errorMessage,
@@ -281,6 +339,7 @@ export const createNlToEsqlGraph = ({
 
     return {
       actions: [action],
+      ...(switchedTarget ? { switchedTarget } : {}),
     };
   };
 
@@ -289,7 +348,12 @@ export const createNlToEsqlGraph = ({
     if (!isValidateQueryAction(lastAction)) {
       throw new Error(`Last action is not a validate_query action`);
     }
-    if (lastAction.success || state.currentTry >= state.maxRetries || joinTargetRejected(state)) {
+    if (
+      lastAction.success ||
+      state.switchedTarget ||
+      state.currentTry >= state.maxRetries ||
+      joinTargetRejected(state)
+    ) {
       return 'finalize';
     }
     return 'generate_esql';
@@ -307,7 +371,14 @@ export const createNlToEsqlGraph = ({
       throw new Error(`Last action is not a generate_query or autocorrect_query action`);
     }
 
-    const validationError = await validateEsqlQuery(query, esqlCallbacks);
+    const { error: validationError, switchedTarget } = await validateCandidate(query, state.target);
+    if (switchedTarget) {
+      // Not executed: the caller generates again over the new sources.
+      return {
+        switchedTarget,
+        actions: [{ type: 'execute_query', success: true, query }],
+      };
+    }
     if (validationError) {
       return {
         actions: [
