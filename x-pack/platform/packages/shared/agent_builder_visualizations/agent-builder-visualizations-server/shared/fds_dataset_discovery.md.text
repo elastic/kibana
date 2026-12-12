@@ -1,0 +1,99 @@
+# ES|QL Data Federation — dataset discovery and sampling
+
+An external dataset is a federated data source (`FROM <dataset>`) backed by data in
+an external service, not an Elasticsearch index. Do not create an index, ingest
+pipeline, or data view. Do not call `platform.core.get_index_mapping` or
+`platform.core.search` on a dataset — they look up an index and fail or time out.
+`platform.core.generate_esql` resolves datasets and can be used normally.
+
+For format details (Parquet, NDJSON, CSV, TSV), schema inference, and dataset
+settings, call `platform.core.product_documentation` with query
+`"ES|QL data federation file formats schema inference dataset settings"`.
+
+## 1. Dataset definition
+
+Call `platform.core.list_indices` once. Each entry in the `datasets` array
+includes `name`, `data_source`, `resource`, `settings`, and `mappings`.
+If the user did not name a dataset, show the entries and ask which one to use.
+
+Record from the chosen dataset:
+
+- **File format** from `settings.format` or the resource extension (ignoring
+  `.gz`, `.gzip`, `.zst`, `.zstd`).
+- **`schema_resolution`** when present (`union_by_name`, `first_file_wins`, `strict`).
+- **Partition folders** in the glob and `partition_spec` when known.
+- **Date field** from mappings (`type: date`, its `path` and `format`). Queries
+  use the mapped field name, not the path. This expects `@timestamp`.
+
+On NDJSON, CSV, or TSV, cast keyword numerics with `TO_LONG` or `TO_DOUBLE`
+before aggregating — sampled types are provisional.
+
+If no date column is mapped as `date`, stop. A date type is a dataset mapping
+entry, not something to fix in a chart query.
+
+## 2. Find the sample window
+
+If the user gave `SAMPLE_START` and `SAMPLE_END`, use them. Otherwise probe for
+the latest partition that has data. Pick a window matching the finest partition
+unit. Probe with `LIMIT 1`:
+
+```esql
+FROM <dataset>
+| WHERE @timestamp >= TO_DATETIME("<start>") AND @timestamp < TO_DATETIME("<end>")
+| LIMIT 1
+```
+
+If 0 rows, step backward by one partition unit and retry. Try at most 3 windows.
+If all return 0 rows, ask for a range that has data. Do not widen the window.
+
+## 3. Sample and profile
+
+Never run `FROM <dataset>` without a time bound. Use literal bounds, not
+`?_tstart`. Run one call each:
+
+1. `LIMIT 20` sample to see columns and example values.
+2. One profile query: `STATS rows = COUNT(*), <col>_nulls = COUNT(*) - COUNT(<col>), <col>_distinct = COUNT_DISTINCT(<col>)` for every column except `@timestamp` and partition columns.
+3. For up to 6 low-cardinality columns (`<col>_distinct` at most 20), one frequent-values query each: `EVAL v = <col> | STATS n = COUNT(*) BY v | SORT n DESC | LIMIT 10`.
+
+## 4. Confirm inputs
+
+Show the user a summary with the column profile table (column, type, nulls,
+distinct, top values). Ask for `SOURCE_TYPE` and any `FIELD_NOTES` (column
+meanings, sentinel "no data" values). Wait for the answer.
+
+If the user already provided `FIELD_NOTES`, list each input as `- KEY: value`
+and continue on approval.
+
+## 5. Plan panels
+
+Classify each confirmed column using the profile:
+
+| Profile | Chart rule |
+|---|---|
+| `distinct = 1` | Constant — mention in description, do not chart |
+| `distinct 2–10`, categorical | Breakdown: `pie` (donut), or color split on a time series |
+| `distinct 11–100` | Top-N `xy` horizontal bar (`SORT … DESC | LIMIT 10`) |
+| `distinct > 100` | Top-N bar; never use as a breakdown dimension |
+| Numeric, nulls < 50% | Measure: `metric` (SUM/AVG/COUNT_DISTINCT) and/or time series |
+| Nulls >= 90% or type unknown | Skip — note in data-notes markdown |
+
+After excluding agreed "no data" tokens, re-evaluate distinct counts.
+
+## ES|QL rules for external datasets
+
+- `FROM <dataset>`, then `KEEP` only the columns the chart uses, then `WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend`.
+- Do not filter on partition columns. Pruning comes from `@timestamp`.
+- Do not `EVAL` or rename `@timestamp`.
+- `EVAL` an alias before `STATS BY`, and group by the alias.
+- Quote a metric alias with backticks: `` STATS `Total` = COUNT(*) ``.
+- On NDJSON, CSV, or TSV, cast a keyword numeric before aggregating: `EVAL b = TO_DOUBLE(bytes)`. Parquet numeric columns do not need that cast.
+- A nested field is a dotted name. Quote with backticks: `` `user.id` ``.
+- Top-N charts use `SORT` and `LIMIT 10`. Tables use `LIMIT 100`.
+
+## Edge cases
+
+- **0 rows:** window has no files. Ask for another window.
+- **`Glob pattern discovered too many files`:** `partition_spec` not pruning. Say so.
+- **Column missing (text dataset):** inference did not sample it. Do not invent it.
+- **Tool regenerates ES|QL:** your query failed validation. Fix and retry once.
+- **User names an index:** stop and use the normal index-based workflow.

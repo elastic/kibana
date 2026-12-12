@@ -157,4 +157,71 @@ describe('registerSkills', () => {
     expect(skill.content).toContain('- region_map:');
     expect(skill.content).toContain('only when the terms are short strings');
   });
+
+  it('inlines a short external dataset detection pointer, not the full guidance', () => {
+    expect(skill.content).toContain('ES|QL Data Federation — external datasets');
+    expect(skill.content).toContain(
+      'Read the `fds-dataset-discovery` reference before doing anything else'
+    );
+    // The full VFS paths and overrides should NOT be inlined
+    expect(skill.content).not.toContain('/skills/platform/dashboard/dashboards/fds/');
+    expect(skill.content).not.toContain('ES|QL Data Federation — dashboard overrides');
+  });
+
+  it('delegates external dataset format knowledge to product_documentation in referenced content', () => {
+    const discoveryRef = skill.referencedContent?.find(
+      ({ name }) => name === 'fds-dataset-discovery'
+    );
+    expect(discoveryRef).toBeDefined();
+    expect(discoveryRef!.content).toContain('product_documentation');
+    expect(discoveryRef!.content).toContain('file formats schema inference');
+  });
+
+  it('provides external dataset dashboard-specific overrides as referenced content', () => {
+    const overridesRef = skill.referencedContent?.find(
+      ({ name }) => name === 'fds-dashboard-overrides'
+    );
+    expect(overridesRef).toBeDefined();
+    expect(overridesRef!.content).toContain('ES|QL Data Federation — dashboard overrides');
+    expect(overridesRef!.content).not.toContain('Do not add controls');
+    expect(overridesRef!.content).toContain('collapsed: true');
+  });
+
+  it('includes the three external dataset referenced content entries', () => {
+    const fdsRefs = skill.referencedContent?.filter(({ relativePath }) => relativePath === './fds');
+    expect(fdsRefs?.map(({ name }) => name)).toEqual([
+      'fds-dataset-discovery',
+      'fds-esql-recipes',
+      'fds-dashboard-overrides',
+    ]);
+  });
+
+  it('registers execute_esql for external dataset sampling', () => {
+    const registryTools = skill.getRegistryTools?.();
+    expect(registryTools).toContain(platformCoreTools.executeEsql);
+    expect(registryTools).not.toContain(platformCoreTools.executeWorkflow);
+  });
+
+  it('hands off to the Data Federation section instead of duplicating detection in data discovery', () => {
+    expect(skill.content).toContain(
+      'follow the "ES|QL Data Federation" section below instead of calling `platform.core.get_index_mapping`'
+    );
+  });
+
+  it('bundles non-empty content in every external dataset referenced content entry', () => {
+    const fdsRefs = skill.referencedContent?.filter(({ relativePath }) => relativePath === './fds');
+    expect(fdsRefs).toBeDefined();
+    for (const ref of fdsRefs!) {
+      expect(ref.content.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('states BUCKET works in the dashboard overrides reference', () => {
+    const overridesRef = skill.referencedContent?.find(
+      ({ name }) => name === 'fds-dashboard-overrides'
+    );
+    expect(overridesRef).toBeDefined();
+    expect(overridesRef!.content).toContain('BUCKET()` works on this path');
+    expect(overridesRef!.content).not.toContain('BUCKET()` fails');
+  });
 });
