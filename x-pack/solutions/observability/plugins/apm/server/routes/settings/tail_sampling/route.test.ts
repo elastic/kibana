@@ -370,7 +370,8 @@ describe('tail sampling routes', () => {
   });
 
   describe('POST /internal/tail_sampling/_local_control_api/<mode> (development only)', () => {
-    const fail = tailSamplingRouteRepository['POST /internal/tail_sampling/_local_control_api/fail'];
+    const fail =
+      tailSamplingRouteRepository['POST /internal/tail_sampling/_local_control_api/fail'];
     const ok = tailSamplingRouteRepository['POST /internal/tail_sampling/_local_control_api/ok'];
     const save = tailSamplingRouteRepository['PUT /internal/tail_sampling'];
 
