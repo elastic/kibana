@@ -206,11 +206,14 @@ const JUDGEMENT_CUE = new RegExp(
 );
 const ADJECTIVE_CUE = new RegExp(`\\b(?:if|once)\\s+(?:\\w+\\s+)?${SUSPECT_ADJECTIVE}`, 'i');
 /**
- * "known" counts only before the identity it qualifies ("a known gateway"); a bare "is not known"
- * ("if the root cause is not known") is missing knowledge, not a finding about the entity.
+ * "known" counts before the identity it qualifies ("a known gateway"), and before a named party or
+ * role ("not known to the team", "known by the owner", "known as a build server"). It is missing
+ * knowledge, not a finding about the entity, when bare ("if the root cause is not known"), followed
+ * by "yet", or followed by nobody in particular ("known to us", "known by anyone", "known as of now").
+ * "known as a malicious host" names a finding, so it is not a legitimacy cue either.
  */
-const LEGITIMATE_ADJECTIVE =
-  '(?:sanctioned|approved|authori[sz]ed|legitimate|known(?=\\s+(?!(?:to|by|at|yet|for|whether|if|and|or|but|in|as)\\b)[A-Za-z])|recogni[sz]ed|trusted|expected|allow-?listed|whitelisted)';
+const KNOWN_TO_PARTY = `(?:to|by|as)\\s+(?:the|a|an|its|their|our|his|her|your)\\b(?!\\s+${SUSPECT_ADJECTIVE})(?![^,.;:]*\\byet\\b)`;
+const LEGITIMATE_ADJECTIVE = `(?:sanctioned|approved|authori[sz]ed|legitimate|known(?=\\s+(?:${KNOWN_TO_PARTY}|(?!(?:to|by|as|at|yet|for|whether|if|and|or|but|in)\\b)[A-Za-z]))|recogni[sz]ed|trusted|expected|allow-?listed|whitelisted)`;
 /** The same finding stated as a negated legitimacy: "if the IP is not a sanctioned gateway". */
 const NEGATED_LEGITIMACY_CUE = new RegExp(
   `\\bif\\b.*\\b(?:is|are|was|were)(?:\\s+not|n't)\\s+(?:(?:a|an|the|one of the)\\s+)?(?:\\w+\\s+)?${LEGITIMATE_ADJECTIVE}\\b`,
