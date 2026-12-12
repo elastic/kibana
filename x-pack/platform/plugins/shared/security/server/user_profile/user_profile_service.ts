@@ -12,10 +12,11 @@ import type {
 import pLimit from 'p-limit';
 
 import type { IClusterClient, KibanaRequest, Logger } from '@kbn/core/server';
-import type { AuthenticatedUser } from '@kbn/core-security-common';
+import type { AuthenticatedPrincipal, AuthenticatedUser } from '@kbn/core-security-common';
 import {
   extractApiKeyIdFromAuthzHeader,
   HTTPAuthorizationHeader,
+  isUiamBearerCredential,
   isUiamCredential,
 } from '@kbn/core-security-server';
 import type {
@@ -29,6 +30,7 @@ import type {
 } from '@kbn/security-plugin-types-server';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 
+import { getCloudUserProfileId } from './cloud_user_profile_id';
 import {
   createUiamApiKeyProfileIdResolver,
   type UiamApiKeyProfileIdResolver,
@@ -40,6 +42,10 @@ import type {
   UserProfileData,
   UserProfileWithSecurity,
 } from '../../common';
+import {
+  ELASTIC_CLOUD_SSO_REALM_NAME,
+  isMinimallyAuthenticatedUser,
+} from '../authentication/providers/base';
 import type { AuthorizationServiceSetupInternal } from '../authorization';
 import { getDetailedErrorMessage, getErrorStatusCode } from '../errors';
 import { securityTelemetry } from '../otel/instrumentation';
@@ -91,6 +97,7 @@ export interface UserProfileServiceStartParams {
   clusterClient: IClusterClient;
   session: PublicMethodsOf<Session>;
   getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null;
+  getPrincipal: (request: KibanaRequest) => AuthenticatedPrincipal | null;
   /** Only present when UIAM is enabled. */
   uiam?: UiamServicePublic;
 }
@@ -139,22 +146,24 @@ interface GetCurrentTelemetry {
 
 interface ResolvedCurrentUserProfileId {
   profileId?: string;
-  // Set when `profileId` was derived from the creator of a UIAM API key instead of read from a profile, so the
-  // profile may not exist yet: `getCurrent` returns `null` for it, as for an Elasticsearch API key without one.
+  // Set when `profileId` was derived from a UIAM API key creator or UIAM Bearer user instead of read from a profile,
+  // so the profile may not exist yet: `getCurrent` returns `null` for it, as for an Elasticsearch API key without one.
   profileIdIsDerived?: boolean;
   sessionId?: string;
   // Only set when the profile was resolved via Basic auth activation, since activation returns the full profile.
   // `getCurrent` uses it to avoid a redundant `getUserProfile` re-fetch; `getCurrentProfileId` ignores it.
   activatedProfile?: UserProfileWithSecurity;
   telemetry: GetCurrentTelemetry;
-  // Set when a user profile isn't applicable for this request (security disabled, or an `es-security-runas-user`
-  // proxy header is present) so the caller should return `null` without recording failure telemetry.
+  // Set when a user profile isn't applicable for this request (security disabled, an `es-security-runas-user`
+  // proxy header is present, or a non-user Bearer principal) so the caller should return `null` without recording
+  // failure telemetry.
   notApplicable?: boolean;
 }
 
 export class UserProfileService {
   private authz?: AuthorizationServiceSetupInternal;
   private license?: SecurityLicense;
+  private uiamEnabled = false;
   private resolveUiamApiKeyProfileId?: UiamApiKeyProfileIdResolver;
   constructor(private readonly logger: Logger) {}
 
@@ -163,7 +172,14 @@ export class UserProfileService {
     this.license = license;
   }
 
-  start({ clusterClient, session, getCurrentUser, uiam }: UserProfileServiceStartParams) {
+  start({
+    clusterClient,
+    session,
+    getCurrentUser,
+    getPrincipal,
+    uiam,
+  }: UserProfileServiceStartParams) {
+    this.uiamEnabled = Boolean(uiam);
     this.resolveUiamApiKeyProfileId =
       uiam &&
       createUiamApiKeyProfileIdResolver({
@@ -174,12 +190,13 @@ export class UserProfileService {
 
     return {
       activate: this.activate.bind(this, clusterClient),
-      getCurrent: this.getCurrent.bind(this, clusterClient, session, getCurrentUser),
+      getCurrent: this.getCurrent.bind(this, clusterClient, session, getCurrentUser, getPrincipal),
       getCurrentProfileId: this.getCurrentProfileId.bind(
         this,
         clusterClient,
         session,
-        getCurrentUser
+        getCurrentUser,
+        getPrincipal
       ),
       bulkGet: this.bulkGet.bind(this, clusterClient),
       getApiKeyProfileId: this.getApiKeyProfileId.bind(this, clusterClient),
@@ -255,9 +272,11 @@ export class UserProfileService {
   /**
    * Determines the type of authorization from the Authorization header.
    * @param authHeader The Authorization header value
-   * @returns The type of authorization ('basic', 'apikey', or null if neither)
+   * @returns The type of authorization ('basic', 'apikey', 'bearer', or null if none match)
    */
-  private getAuthHeaderType(authHeader: string | string[] | undefined): 'basic' | 'apikey' | null {
+  private getAuthHeaderType(
+    authHeader: string | string[] | undefined
+  ): 'basic' | 'apikey' | 'bearer' | null {
     if (!authHeader || typeof authHeader !== 'string') {
       return null;
     }
@@ -270,6 +289,10 @@ export class UserProfileService {
 
     if (normalizedHeader.startsWith('apikey ')) {
       return 'apikey';
+    }
+
+    if (normalizedHeader.startsWith('bearer ')) {
+      return 'bearer';
     }
 
     return null;
@@ -368,6 +391,61 @@ export class UserProfileService {
       );
       return {};
     }
+  }
+
+  /**
+   * Resolves the user profile ID for a Bearer-authenticated request. Derives the ID for UIAM Bearer
+   * users in the Elastic Cloud SSO realm without a security domain, marks service account and
+   * anonymous principals as not applicable, and leaves other Bearer tokens unresolved.
+   */
+  private getCurrentUserProfileIdViaBearer(
+    getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null,
+    getPrincipal: (request: KibanaRequest) => AuthenticatedPrincipal | null,
+    request: KibanaRequest
+  ): Pick<ResolvedCurrentUserProfileId, 'profileId' | 'profileIdIsDerived' | 'notApplicable'> {
+    const principal = getPrincipal(request);
+    if (!principal) {
+      return {};
+    }
+
+    switch (principal.type) {
+      case 'service_account':
+      case 'anonymous':
+        return { notApplicable: true };
+      case 'api_key':
+        return {};
+      case 'user':
+        break;
+      default: {
+        const exhaustiveCheck: never = principal;
+        throw new Error(`Unhandled principal type: ${String(exhaustiveCheck)}`);
+      }
+    }
+
+    if (request.isFakeRequest || !this.uiamEnabled) {
+      return {};
+    }
+
+    const authorization = HTTPAuthorizationHeader.parseFromRequest(request);
+    if (!authorization || !isUiamBearerCredential(authorization)) {
+      return {};
+    }
+
+    const user = getCurrentUser(request);
+    if (
+      !user ||
+      isMinimallyAuthenticatedUser(user) ||
+      !user.username ||
+      user.authentication_realm?.name !== ELASTIC_CLOUD_SSO_REALM_NAME ||
+      user.authentication_realm.domain
+    ) {
+      return {};
+    }
+
+    return {
+      profileId: getCloudUserProfileId(user.username),
+      profileIdIsDerived: true,
+    };
   }
 
   /**
@@ -476,6 +554,7 @@ export class UserProfileService {
    * @param clusterClient The cluster client
    * @param session Session service instance
    * @param getCurrentUser Function that returns the `AuthenticatedUser` bound to the request, if any
+   * @param getPrincipal Function that returns the `AuthenticatedPrincipal` bound to the request, if any
    * @param request The HTTP request
    * @param recordFailure Callback used to record the caller's own failure telemetry. Only invoked when the Basic
    * auth activation step throws, since that's the one path that can fail before a `profileId` is determined.
@@ -484,6 +563,7 @@ export class UserProfileService {
     clusterClient: IClusterClient,
     session: PublicMethodsOf<Session>,
     getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null,
+    getPrincipal: (request: KibanaRequest) => AuthenticatedPrincipal | null,
     request: KibanaRequest,
     recordFailure: (telemetry: GetCurrentTelemetry) => void
   ): Promise<ResolvedCurrentUserProfileId> {
@@ -563,6 +643,26 @@ export class UserProfileService {
           clusterClient,
           request
         ));
+      } else if (authType === 'bearer') {
+        let notApplicable: boolean | undefined;
+        ({ profileId, profileIdIsDerived, notApplicable } = this.getCurrentUserProfileIdViaBearer(
+          getCurrentUser,
+          getPrincipal,
+          request
+        ));
+
+        if (notApplicable) {
+          this.logger.debug(
+            `Skipping user profile retrieval for non-user Bearer principal [fake=${!!fakeRequestProfileResolution}].`
+          );
+          return { telemetry: {}, notApplicable: true };
+        }
+
+        this.logger.debug(
+          profileId
+            ? `Derived user profile id for UIAM Bearer request [fake=${!!fakeRequestProfileResolution}].`
+            : `Cannot derive user profile id for Bearer request [fake=${!!fakeRequestProfileResolution}].`
+        );
       }
     }
 
@@ -586,12 +686,14 @@ export class UserProfileService {
     clusterClient: IClusterClient,
     session: PublicMethodsOf<Session>,
     getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null,
+    getPrincipal: (request: KibanaRequest) => AuthenticatedPrincipal | null,
     { request, dataPath }: UserProfileGetCurrentParams
   ) {
     const resolved = await this.resolveCurrentUserProfileId(
       clusterClient,
       session,
       getCurrentUser,
+      getPrincipal,
       request,
       (telemetry) => this.recordGetCurrentFailure(telemetry)
     );
@@ -659,12 +761,14 @@ export class UserProfileService {
     clusterClient: IClusterClient,
     session: PublicMethodsOf<Session>,
     getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null,
+    getPrincipal: (request: KibanaRequest) => AuthenticatedPrincipal | null,
     { request }: UserProfileGetCurrentProfileIdParams
   ): Promise<string | null> {
     const resolved = await this.resolveCurrentUserProfileId(
       clusterClient,
       session,
       getCurrentUser,
+      getPrincipal,
       request,
       (telemetry) => this.recordGetCurrentProfileIdFailure(telemetry)
     );
