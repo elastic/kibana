@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorDrift } from './detect_drift';
+import type { ConnectorDrift } from './drift_types';
+import type { OasdiffEntry } from './run_oasdiff';
 
 /** A connector whose actions pass against both the committed snapshot and the latest spec. */
 export const healthy: ConnectorDrift = {
@@ -17,7 +18,6 @@ export const healthy: ConnectorDrift = {
   snapshotProblems: [],
   latestProblems: [],
   verdict: 'healthy',
-  overlayFindings: [],
   outcome: 'none',
 };
 
@@ -64,3 +64,11 @@ export const drifted: ConnectorDrift = {
   otherProblems: { snapshot: [], latest: [] },
   staleCorrections: [],
 };
+
+export const oasdiffEntry = (id: string, level: number): OasdiffEntry => ({
+  id,
+  level,
+  text: id,
+  operation: 'GET',
+  path: '/items',
+});

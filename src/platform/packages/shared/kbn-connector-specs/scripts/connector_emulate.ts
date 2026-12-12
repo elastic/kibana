@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { existsSync } from 'fs';
 import fs from 'fs/promises';
 import path from 'path';
 import type { ContractCall, Emulator, McpControlRequest } from '@kbn/connector-emulate';
@@ -24,15 +23,20 @@ import { run } from '@kbn/dev-cli-runner';
 import { createFlagError } from '@kbn/dev-cli-errors';
 import { REPO_ROOT } from '@kbn/repo-info';
 import type { ToolingLog } from '@kbn/tooling-log';
-import type { FoundConnector } from '../src/test/vendor_api/find_connector';
-import { listConnectors } from '../src/test/vendor_api/find_connector';
-import { fixedHttpsOrigins } from '../src/test/vendor_api/spec/fixed_https_origins';
+import {
+  connectorOAuthEndpoints,
+  oauthOrigins,
+} from '../src/test/vendor_api/emulate/connector_oauth_endpoints';
+import type { FoundConnector } from '../src/test/vendor_api/common/find_connector';
+import { listConnectors } from '../src/test/vendor_api/common/find_connector';
+import { fixedHttpsOrigins } from '../src/test/vendor_api/emulate/fixed_https_origins';
 import {
   readRecordings,
   readResponseFixtures,
   RECORDINGS,
 } from '../src/test/vendor_api/record/load_responses';
-import { loadVendorSpecs, readOptional } from '../src/test/vendor_api/spec/load_vendor_specs';
+import { hasManifest, readOptional } from '../src/test/vendor_api/common/vendor_api_files';
+import { loadVendorSpecs } from '../src/test/vendor_api/spec/load_vendor_specs';
 
 const DEFAULT_PORT = 5690;
 const DEFAULT_CA_DIRECTORY = path.join(REPO_ROOT, 'data', 'connector_emulate');
@@ -141,8 +145,7 @@ const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ?
 /** The connector's `metadata.id` without the leading dot, as flags and credentials name it. */
 const connectorName = ({ connector }: FoundConnector) => connector.metadata.id.replace(/^\./, '');
 
-const hasManifest = ({ directory }: FoundConnector) =>
-  existsSync(path.join(directory, 'manifest.json'));
+const isRecorded = ({ directory }: FoundConnector) => hasManifest(directory);
 
 const SCOPED_PATH = /^([a-z0-9][a-z0-9_-]*)=(.+)$/;
 
@@ -190,8 +193,8 @@ const findConnectors = async (ids: readonly string[], all: boolean): Promise<Fou
   if (all === ids.length > 0) {
     throw createFlagError('pass either --connector or --all');
   }
-  const found = all ? (await listConnectors()).filter(hasManifest) : await findEach(ids);
-  const missing = found.filter((connector) => !hasManifest(connector));
+  const found = all ? (await listConnectors()).filter(isRecorded) : await findEach(ids);
+  const missing = found.filter((connector) => !isRecorded(connector));
   if (missing.length > 0) {
     throw createFlagError(
       `${missing
@@ -238,13 +241,18 @@ run(
 
     const emulators: Record<string, Emulator> = {};
     const originsByConnector = new Map<string, string[]>();
+    const authorizationCodeConnectors: string[] = [];
     const sources: string[] = [];
 
     let fixtureCount = 0;
     let recordingCount = 0;
 
-    for (const [index, { directory }] of found.entries()) {
+    for (const [index, { connector, directory }] of found.entries()) {
       const name = names[index];
+      const oauth = connectorOAuthEndpoints(connector);
+      if ((oauth.authorizationUrls ?? []).length > 0 || oauth.unlisted?.authorization === true) {
+        authorizationCodeConnectors.push(name);
+      }
 
       const { specs, pagination } = await loadVendorSpecs({
         directory,
@@ -272,9 +280,12 @@ run(
         // So GET /_mock/calls shows what Kibana sent and got, with secrets redacted.
         capture: true,
         onCall: (call) => logCall(log, call, single ? '' : `[${name}] `),
+        oauth,
       });
 
-      originsByConnector.set(name, fixedHttpsOrigins(specs));
+      originsByConnector.set(name, [
+        ...new Set([...fixedHttpsOrigins(specs), ...oauthOrigins(oauth)]),
+      ]);
 
       const specNames = Object.keys(specs).join(', ');
 
@@ -367,13 +378,28 @@ run(
       `For vendor hosts that come from connector config, start Kibana with NODE_EXTRA_CA_CERTS=${certFile} instead of the customHostSettings; it trusts the CA for every host. If config/kibana.dev.yml already sets xpack.actions.customHostSettings, add these entries to that list.`
     );
 
+    if (authorizationCodeConnectors.length > 0) {
+      log.info(
+        [
+          `${authorizationCodeConnectors.join(
+            ', '
+          )} can sign in through the browser (OAuth authorization code), which also needs:`,
+          '- server.publicBaseUrl in config/kibana.dev.yml, such as http://localhost:5601 with any base path, which Kibana builds the OAuth redirect URI from;',
+          `- a browser that sends its requests through the emulator, so the vendor's authorize page is the emulator's: for example a throwaway Chrome profile started with --proxy-server=${proxyUrl.href.replace(
+            /\/$/,
+            ''
+          )} --ignore-certificate-errors --user-data-dir=<empty directory>. Browsers don't proxy localhost, so Kibana stays reachable.`,
+        ].join('\n')
+      );
+    }
+
     if (!single) {
       const shared = sharedOrigins(originsByConnector);
       log.info(
         [
           `Requests go to the connector whose credential they carry, such as ${emulatorCredential(
             names[0]
-          )} as an API key, token, Basic auth user or password, or OAuth client ID; other requests go to the first connector whose specs name the URL's host, else the first with a relative server that matches it.`,
+          )} as an API key, token, Basic auth user or password, or OAuth client ID; other requests go to the first connector whose specs name the URL's host. Connectors whose servers match any host, such as self-hosted products', need the credential.`,
           ...(shared.length === 0
             ? []
             : [
@@ -392,7 +418,8 @@ run(
 
       One emulator can serve several connectors, each with its own specs, overlay, fixtures and recordings. Each
       request goes to the connector named by its credential (emulate-<id>, e.g. emulate-outlook); without one, to the
-      first connector whose specs list the request's host, else the first whose relative server URL matches.
+      first connector whose specs list the request's host. Connectors whose servers match any host, such as
+      self-hosted products', need the credential when several are served.
 
       The contracts come from each connector's vendor_api folder, in
       src/platform/packages/shared/kbn-connector-specs/src/specs/<connector>/vendor_api: the vendor's OpenAPI specs in
@@ -406,6 +433,10 @@ run(
 
       Recordings are responses captured from the real vendor API, which show how it really responds. A recording is
       served only while it fits the spec, so one that stops fitting shows the vendor's API has drifted.
+
+      The OAuth token and authorization URLs of each connector's auth types issue stub tokens, as do those its specs
+      declare. A token or authorization URL the user enters can be any URL: give the connector the OAuth client ID
+      emulate-<id>, and requests that read as token or authorization requests are answered as such.
 
       HTTPS traffic is decrypted with certificates from a local CA, so Kibana must trust that CA. Tests read and reset
       the logged calls through the endpoints under ${CONTROL_PATH}.`,

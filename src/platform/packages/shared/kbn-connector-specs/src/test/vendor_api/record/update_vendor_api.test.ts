@@ -12,8 +12,8 @@ import os from 'os';
 import path from 'path';
 import { z } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../../connector_spec';
-import { parseManifest, serializeManifest } from '../manifest';
-import type { UpdateVendorApiOptions } from './update_vendor_api';
+import { parseManifest, serializeManifest } from '../common/manifest';
+import type { UpdateVendorApiOptions } from './update_vendor_api_types';
 import { updateVendorApi } from './update_vendor_api';
 
 const BASE = 'https://api.example.com';
@@ -299,7 +299,7 @@ describe('updateVendorApi', () => {
   it('proposes pagination for review once, then keeps what the manifest declares', async () => {
     await update({ sources: { main: SPEC_URL } });
     expect(warnings).toEqual([
-      'GET /items (main): proposed "pagination" from parameter and field names in manifest.json; review it',
+      'main GET /items: proposed "pagination" from parameter and field names in manifest.json; review it',
     ]);
 
     const manifest = await readJson('manifest.json');

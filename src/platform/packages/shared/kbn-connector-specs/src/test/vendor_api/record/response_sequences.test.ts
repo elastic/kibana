@@ -10,8 +10,9 @@
 import path from 'path';
 import type { ResponseFixture } from '@kbn/connector-emulate';
 import { FirecrawlConnector } from '../../../specs/firecrawl/firecrawl';
-import { createContractContext } from '../create_contract_context';
-import { loadVendorSpecs, SILENT_LOG } from '../spec/load_vendor_specs';
+import { createContractContext } from '../contract/create_contract_context';
+import { offlineFetch, SILENT_LOG } from '../common/vendor_api_files';
+import { loadVendorSpecs } from '../spec/load_vendor_specs';
 
 const JOB_ID = '3c90c3cc-0d44-4b50-8888-8dd25736052a';
 
@@ -50,9 +51,7 @@ describe('response sequences against a connector', () => {
   it("take Firecrawl's crawlAndWait through a pending status to completed, again after reset", async () => {
     const { specs } = await loadVendorSpecs({
       directory: path.resolve(__dirname, '../../../specs/firecrawl/vendor_api'),
-      fetchText: async (url) => {
-        throw new Error(`${url} was fetched; the test uses the committed snapshot`);
-      },
+      fetchText: offlineFetch('the test uses the committed snapshot'),
       log: SILENT_LOG,
     });
     const { mock, runAction } = await createContractContext({

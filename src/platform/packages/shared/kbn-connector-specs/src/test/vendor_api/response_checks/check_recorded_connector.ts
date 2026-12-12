@@ -8,15 +8,12 @@
  */
 
 import type { ConnectorSpec } from '../../../connector_spec';
-import { preferredOperationsOf } from '../manifest';
-import { readFixtures } from '../record/fixtures';
-import { SILENT_LOG, loadVendorSpecs } from '../spec/load_vendor_specs';
-import type { ResponseHandlingFinding } from './check_response_handling';
+import { preferredOperationsOf } from '../common/manifest';
+import { readFixtures } from '../common/fixtures';
+import { offlineFetch, SILENT_LOG } from '../common/vendor_api_files';
+import { loadVendorSpecs } from '../spec/load_vendor_specs';
+import type { ResponseHandlingFinding } from './response_findings';
 import { checkResponseHandling } from './check_response_handling';
-
-const offline = async (url: string): Promise<string> => {
-  throw new Error(`${url} has no snapshot, and response checks run offline`);
-};
 
 /**
  * Checks how a connector's handlers handle boundary, paginated and error responses, against the
@@ -32,7 +29,7 @@ export const checkRecordedConnector = async ({
 }): Promise<ResponseHandlingFinding[]> => {
   const { manifest, specs, pagination } = await loadVendorSpecs({
     directory,
-    fetchText: offline,
+    fetchText: offlineFetch('response checks run offline from the committed snapshots'),
     log: SILENT_LOG,
   });
   return checkResponseHandling({

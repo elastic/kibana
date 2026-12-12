@@ -17,6 +17,7 @@ import ts from 'typescript';
 import { loggerMock } from '@kbn/logging-mocks';
 import { authTypeSpecs } from '../server';
 import type { AuthContext, NormalizedAuthType } from './connector_spec';
+import { isDeclaredTokenUrl } from './declared_token_urls';
 import { getSchemaForAuthType } from './lib/get_schema_for_auth_type';
 import { sampleAuthSecrets } from './test/sample_auth_secrets';
 
@@ -25,20 +26,6 @@ const directNetworkModules =
   /^(?:node:)?(?:axios|node-fetch|undici|got|http|https|http2|net|tls|dgram)(?:\/|$)/;
 const directNetworkGlobals = new Set(['fetch', 'WebSocket', 'XMLHttpRequest']);
 const globalObjects = new Set(['globalThis', 'global', 'window', 'self']);
-
-// These two defaults still use global fetch in production. Their tests exercise the injected fetch.
-const legacyFetchDefaults = new Set(['getGcpAccessToken', 'getGcpIdToken']);
-
-const isLegacyFetchDefault = (name: string, node: ts.Identifier): boolean => {
-  const parameter = node.parent;
-  return (
-    name === 'gcp_jwt_helpers.ts' &&
-    ts.isParameter(parameter) &&
-    parameter.initializer === node &&
-    ts.isFunctionDeclaration(parameter.parent) &&
-    legacyFetchDefaults.has(parameter.parent.name?.text ?? '')
-  );
-};
 
 const getDirectNetworkUses = (name: string): string[] => {
   const file = ts.createSourceFile(
@@ -97,7 +84,6 @@ const getDirectNetworkUses = (name: string): string[] => {
       const isProperty = ts.isPropertyAccessExpression(parent) && parent.name === node;
       if (
         !ts.isTypeQueryNode(parent) &&
-        !isLegacyFetchDefault(name, node) &&
         (!isProperty ||
           (ts.isIdentifier(parent.expression) && globalObjects.has(parent.expression.text)))
       ) {
@@ -130,7 +116,10 @@ const tokenAuthTypes = new Set([
   'oauth_client_credentials_private_key_jwt',
   'oauth_password',
 ]);
-const fetchAuthTypes = new Set(['gcp_service_account', 'kubernetes_gke']);
+// These send their token request through the supplied client while configuring it, to a token
+// URL they declare, so it follows Kibana's proxy settings and skips allowedHosts (#310665).
+const clientTokenAuthTypes = new Set(['gcp_service_account', 'kubernetes_gke']);
+const clientTokenResponse = JSON.stringify({ access_token: 'test-token', expires_in: 3600 });
 
 // Forescout exchanges credentials through the supplied client before the first request (#309026).
 const basicLogin = {
@@ -210,18 +199,22 @@ describe('auth type network contract', () => {
       const getToken = jest.fn(async () =>
         usesHeaderLogin ? basicHeaderLogin.token : 'Bearer test-token'
       );
-      const fetchTestOnly = jest.fn(
-        async () => new Response(JSON.stringify({ access_token: 'test-token', expires_in: 3600 }))
-      );
       const ctx: AuthContext = {
         getCustomHostSettings: () => undefined,
         getToken,
         logger: loggerMock.create(),
         sslSettings: {},
-        fetchTestOnly,
       };
+      const { tokenUrl: declaredTokenUrl, sentThroughClient = false } =
+        authType.tokenRequests?.({}) ?? {};
+      const isTokenRequest = (url = '') =>
+        declaredTokenUrl !== undefined && isDeclaredTokenUrl([declaredTokenUrl], url);
       const adapter = jest.fn(async (config: InternalAxiosRequestConfig) => ({
-        data: usesBasicLogin && config.url === loginUrl ? basicLogin.token : {},
+        data: isTokenRequest(config.url)
+          ? clientTokenResponse
+          : usesBasicLogin && config.url === loginUrl
+            ? basicLogin.token
+            : {},
         status: 200,
         statusText: 'OK',
         headers: {},
@@ -229,16 +222,25 @@ describe('auth type network contract', () => {
       }));
       const client = axios.create({ adapter });
       const expectedTokenRequests = tokenAuthTypes.has(authType.id) ? 1 : 0;
-      const expectedFetchRequests = fetchAuthTypes.has(authType.id) ? 1 : 0;
+      const configureRequests = clientTokenAuthTypes.has(authType.id) ? 1 : 0;
 
       const configuredClient = await authType.configure(ctx, client, secrets);
       expect(configuredClient).toBe(client);
-      expect(adapter).not.toHaveBeenCalled();
+      expect(adapter).toHaveBeenCalledTimes(configureRequests);
+      // Only a type that requests its token through the client may say so: that token URL is then
+      // exempt from allowedHosts. A request sent while configuring must go to that URL.
+      expect(sentThroughClient).toBe(configureRequests > 0);
+      for (const [{ method, url }] of adapter.mock.calls) {
+        expect({ method, url, declared: isTokenRequest(url) }).toEqual({
+          method: 'post',
+          url,
+          declared: true,
+        });
+      }
       expect(getToken).toHaveBeenCalledTimes(expectedTokenRequests);
-      expect(fetchTestOnly).toHaveBeenCalledTimes(expectedFetchRequests);
 
       await configuredClient.get(vendorUrl);
-      const expectedClientRequests = usesBasicLogin ? 2 : 1;
+      const expectedClientRequests = configureRequests + (usesBasicLogin ? 2 : 1);
       expect(adapter).toHaveBeenCalledTimes(expectedClientRequests);
       if (usesBasicLogin) {
         expect(adapter).toHaveBeenNthCalledWith(
@@ -255,7 +257,6 @@ describe('auth type network contract', () => {
         );
       }
       expect(getToken).toHaveBeenCalledTimes(expectedTokenRequests + Number(usesHeaderLogin));
-      expect(fetchTestOnly).toHaveBeenCalledTimes(expectedFetchRequests);
       if (usesHeaderLogin) {
         expect(getToken).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -275,11 +276,9 @@ describe('auth type network contract', () => {
 
       if (authType.getAuthHeaders) {
         getToken.mockClear();
-        fetchTestOnly.mockClear();
         await authType.getAuthHeaders(ctx, secrets);
         expect(adapter).toHaveBeenCalledTimes(expectedClientRequests);
         expect(getToken).toHaveBeenCalledTimes(expectedTokenRequests);
-        expect(fetchTestOnly).not.toHaveBeenCalled();
       }
     });
   });

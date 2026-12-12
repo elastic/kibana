@@ -1,9 +1,4 @@
 {
-  ".cisco_duo": {
-    "category": "permanent",
-    "apiType": "no_public_spec",
-    "reason": "Duo publishes no machine-readable OpenAPI/Swagger spec. The Admin API and Auth API are documented in HTML only (https://duo.com/docs/adminapi, https://duo.com/docs/authapi). There is no vendor-published spec file to record against."
-  },
   ".cisco_fmc": {
     "category": "permanent",
     "apiType": "no_public_spec",
@@ -36,7 +31,7 @@
   },
   ".dynatrace": {
     "category": "temporary",
-    "blockedBy": 303330,
+    "blockedBy": 310909,
     "apiType": "no_public_spec",
     "reason": "Dynatrace publishes the Environment API v2 spec only per tenant, behind authentication (https://{env}.live.dynatrace.com/rest/v2/spec.json returns 401 without a token). There is no public copy on docs.dynatrace.com, in the Dynatrace GitHub org or on APIs.guru; the only downloadable files are community dumps of tenant specs, which are not vendor-published."
   },
@@ -107,7 +102,7 @@
   },
   ".servicenow_search": {
     "category": "temporary",
-    "blockedBy": 303330,
+    "blockedBy": 310909,
     "apiType": "no_public_spec",
     "reason": "ServiceNow publishes no public OpenAPI for the Now Platform REST APIs the connector calls (/api/now/table/{table}[/{sys_id}], /api/now/attachment/{sys_id}[/file], /api/now/attachment/file, /api/now/doc/table/schema/{table}, /api/global/em/jsonv2). Each instance has its own host and its own REST API Explorer, and no official static OpenAPI, Swagger or Discovery document exists. APIs.guru has no entry either."
   },
