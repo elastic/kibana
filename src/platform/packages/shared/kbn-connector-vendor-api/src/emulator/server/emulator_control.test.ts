@@ -15,6 +15,7 @@ import {
   isControlPath,
   MAX_CONTROL_BODY_BYTES,
 } from './emulator_control';
+import { createEventSender } from './event_sender';
 
 const spec: OpenApiDocument = {
   openapi: '3.0.3',
@@ -372,6 +373,129 @@ describe('createEmulatorControlHandler with combined emulators', () => {
     const single = createEmulatorControlHandler(createEmulatorFetch({ specs: [spec] }));
 
     expect((await single(control('/_emulator/calls?connector=first'))).status).toBe(400);
+  });
+});
+
+describe('createEmulatorControlHandler event endpoints', () => {
+  const postJson = (path: string, body: unknown) =>
+    new Request(new URL(path, 'http://emulator.invalid'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  const setup = () => {
+    const emulator = createEmulatorFetch({ specs: [spec] });
+    const received: string[] = [];
+    // Kibana's ingest route: echoes the handshake's challenge, accepts everything else.
+    const fetch = jest.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      received.push(String(url));
+      const body = JSON.parse(String(init?.body));
+      return typeof body.challenge === 'string'
+        ? Response.json({ challenge: body.challenge })
+        : Response.json({ ok: true }, { status: 202 });
+    }) as unknown as typeof globalThis.fetch;
+    const events = createEventSender({
+      connectors: {
+        hooks: {
+          connectorTypeId: '.inboundWebhook',
+          handshake: {
+            body: { challenge: 'abc' },
+            expect: { status: 200, body: { challenge: 'abc' } },
+          },
+          events: {
+            order: {
+              emits: ['received'],
+              body: { orderId: '1' },
+              responses: [
+                {
+                  operation: { method: 'GET', path: '/items' },
+                  response: { status: 200, body: [] },
+                },
+              ],
+            },
+          },
+        },
+      },
+      setFixtures: (fixtures) => emulator.runtimeFixtures.set(fixtures),
+      fetch,
+    });
+    return { emulator, received, handle: createEmulatorControlHandler(emulator, { events }) };
+  };
+
+  it('registers a Kibana connector after the handshake, sends an event, and lists the deliveries', async () => {
+    const { emulator, received, handle } = setup();
+
+    const subscribed = await handle(
+      postJson('/_emulator/subscriptions', {
+        connectorId: 'abc-123',
+        token: 'id.secret',
+        kibanaUrl: 'http://localhost:5601',
+      })
+    );
+    const sent = await handle(postJson('/_emulator/events', { event: 'order' }));
+    const deliveries = await (await handle(control('/_emulator/deliveries?since=1'))).json();
+
+    expect(subscribed.status).toBe(201);
+    expect(await subscribed.json()).toEqual({
+      subscriptions: [
+        { connector: 'hooks', connectorId: 'abc-123', kibanaUrl: 'http://localhost:5601' },
+      ],
+      handshake: expect.objectContaining({ status: 200, body: { challenge: 'abc' } }),
+    });
+    expect(await sent.json()).toEqual({
+      connector: 'hooks',
+      event: 'order',
+      url: 'http://localhost:5601/api/actions/events/.inboundWebhook/abc-123',
+      status: 202,
+      body: { ok: true },
+    });
+    expect(received).toHaveLength(2);
+    expect(deliveries).toEqual({
+      deliveries: [expect.objectContaining({ event: 'order' })],
+      total: 2,
+    });
+    expect(emulator.runtimeFixtures.list()).toEqual([
+      expect.objectContaining({ operation: { method: 'GET', path: '/items' } }),
+    ]);
+    expect((await (await handle(control('/_emulator/events'))).json()).events).toEqual([
+      { connector: 'hooks', event: 'order', emits: ['received'] },
+    ]);
+  });
+
+  it('answers 409 to an event before a Kibana connector is registered, and 400 to an invalid body', async () => {
+    const { handle } = setup();
+
+    const early = await handle(postJson('/_emulator/events', { event: 'order' }));
+    const invalid = await handle(postJson('/_emulator/subscriptions', { connectorId: 'abc' }));
+
+    expect(early.status).toBe(409);
+    expect((await early.json()).detail).toContain('hooks has no Kibana connector to send to');
+    expect(invalid.status).toBe(400);
+  });
+
+  it('empties the deliveries on POST /_emulator/reset', async () => {
+    const { handle } = setup();
+    await handle(
+      postJson('/_emulator/subscriptions', {
+        connectorId: 'abc-123',
+        token: 'id.secret',
+        kibanaUrl: 'http://localhost:5601',
+      })
+    );
+
+    await handle(control('/_emulator/reset', 'POST'));
+
+    expect(await (await handle(control('/_emulator/deliveries'))).json()).toEqual({
+      deliveries: [],
+      total: 0,
+    });
+  });
+
+  it('answers 404 to the event endpoints when no connector has event fixtures', async () => {
+    const handle = createEmulatorControlHandler(createEmulatorFetch({ specs: [spec] }));
+
+    expect((await handle(control('/_emulator/events'))).status).toBe(404);
   });
 });
 

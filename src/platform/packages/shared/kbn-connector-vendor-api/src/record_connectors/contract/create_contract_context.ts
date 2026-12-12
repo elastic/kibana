@@ -199,7 +199,7 @@ const graphQLRequestOf = (method: string | undefined, body: unknown, url: URL): 
 };
 
 // Not a jest emulator, so the vendor API recorder can run outside jest.
-const silentLogger: Logger = {
+export const silentLogger: Logger = {
   trace: () => {},
   debug: () => {},
   info: () => {},

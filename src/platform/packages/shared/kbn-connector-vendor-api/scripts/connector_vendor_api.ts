@@ -35,7 +35,8 @@ import {
 } from '../src/drift_checking/handle_detected_drift/surface_drift';
 import { updateVendorApi } from '../src/record_connectors/record/update_vendor_api';
 import { errorMessage } from '../src/emulator/schema/error_message';
-import { hasManifest, MANIFEST } from '../src/shared/common/vendor_api_files';
+import { checkConnectorEvents } from '../src/record_connectors/events/check_event_fixtures';
+import { EVENTS, hasManifest, MANIFEST } from '../src/shared/common/vendor_api_files';
 
 const SPEC_CACHE = path.join(REPO_ROOT, 'data', 'connector_vendor_api');
 const DRIFT_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift.json');
@@ -326,7 +327,7 @@ run(
         `${id} has no vendor_api/manifest.json yet; pass its specs with --source`
       );
     }
-    const { changed, problems } = await updateVendorApi({
+    const { changed, problems: recordingProblems } = await updateVendorApi({
       connector,
       directory,
       sources,
@@ -343,6 +344,14 @@ run(
       now,
       log,
     });
+    const problems = [
+      ...recordingProblems,
+      ...(connector.events === undefined
+        ? []
+        : (await checkConnectorEvents({ connector, directory })).map(
+            (problem) => `${EVENTS}: ${problem}`
+          )),
+    ];
 
     for (const file of changed) {
       const relative = path.relative(REPO_ROOT, path.join(directory, file));

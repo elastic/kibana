@@ -187,7 +187,8 @@ Other handler errors, auth types that can't be used against the contract emulato
 - a connector has both a `vendor_api/manifest.json` and an exemption, or an exemption names no connector;
 - coverage shrinks since the merge base (`GITHUB_PR_MERGE_BASE` in CI, otherwise the merge base with `upstream/main` or `origin/main`): a connector that had a `vendor_api/manifest.json` there no longer has one, or a new connector has neither a `vendor_api/manifest.json` nor an exemption. Without a merge base, this check is skipped;
 - re-recording a connector against its committed snapshots finds a problem from the list above, or would change `manifest.json` or a snapshot. This catches actions added or changed without rerunning the script;
-- an action mishandles a response its vendor can send (see [Response handling checks](#response-handling-checks)).
+- an action mishandles a response its vendor can send (see [Response handling checks](#response-handling-checks));
+- a connector that declares `events` has no `vendor_api/events.json`, or its `handleEvents` doesn't emit what a fixture says, Kibana would reject the result, an event is covered by no fixture, or a follow-up response breaks the vendor's spec (see [`events.json`](#eventsjson)).
 
 ### Response handling checks
 
@@ -290,6 +291,36 @@ Per action:
 - `responseChecks`: opts the action out of a [response handling check](#response-handling-checks) (`boundary`, `pagination` or `errors`), with the reason it behaves differently on purpose. For `pagination` and `errors`, it can name the operations to opt out, and for `errors` the statuses.
 
 `vendorApiFixturesSchema` is the schema.
+
+### `events.json`
+
+Required for a connector that declares `events`: requests the vendor sends to Kibana's ingest route, for the [emulator](./src/emulator/README.md#inbound-events) to send and the contract test to check offline.
+
+```json
+{
+  "handshake": {
+    "query": { "validationToken": "abc" },
+    "contentType": "text/plain",
+    "body": "",
+    "expect": { "status": 200, "body": "abc" }
+  },
+  "events": {
+    "channel_message": {
+      "description": "A message is posted in a channel.",
+      "emits": ["channel_message"],
+      "headers": { "X-Delivery": "d-1" },
+      "body": { "value": [] },
+      "responses": [{ "source": "v1", "method": "get", "path": "/teams/{team-id}/channels/{channel-id}/messages", "status": 200, "body": { "value": [] } }]
+    }
+  }
+}
+```
+
+- `handshake`: a request the vendor sends to verify the URL before sending events, and the answer it needs.
+- `events`: per key, the request (`contentType`, `headers`, `query`, `body`; a form-encoded `body` is an object of strings) and `emits`, the keys of the event definitions the connector emits for it. `[]` documents a request it ignores. Every definition must be emitted by some fixture.
+- `responses`: vendor responses for a workflow the event triggers, written as in `fixtures.json`, and checked against the committed snapshots.
+
+The contract test runs `handleEvents` on each request as the ingest route would: with only the headers the spec lists, the query without the ingest `token`, and the body parsed by content type. It then validates the result and the payloads with the same checks as Kibana. `eventFixturesSchema` is the schema.
 
 ### GraphQL, MCP and JSON-RPC sources
 
