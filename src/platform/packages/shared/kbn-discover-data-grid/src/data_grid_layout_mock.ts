@@ -65,8 +65,8 @@ export const mockDataGridLayout = ({
     };
   const nativeGetClientRects = Element.prototype.getClientRects;
   const displayedRects = createRectList(createRect(width, rowHeight));
-  // The virtualizer reads the viewport from the client size and rows from the offset size, and the
-  // columns share the grid's client width until a resize is observed, which JSDOM never reports.
+  // The virtualizer reads the viewport from the client size, whose width also sizes the columns,
+  // and rows from the offset size.
   // Focusable content counts as displayed only when it has client rects, which JSDOM never gives.
   const spies = [
     jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(sizeOf('height')),

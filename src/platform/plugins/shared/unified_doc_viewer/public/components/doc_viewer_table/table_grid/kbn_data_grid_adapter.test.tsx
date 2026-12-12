@@ -19,6 +19,7 @@ import { mockDataGridLayout } from '@kbn/discover-data-grid/mocks';
 import { buildHitMock, mockUnifiedDocViewerServices } from '../../../__mocks__';
 import { setUnifiedDocViewerServices } from '../../../plugin';
 import { FieldRow } from '../field_row';
+import { type DocViewerTableRestorableState, withRestorableState } from '../table';
 import { GRID_COLUMN_FIELD_VALUE, TableGrid, type TableGridProps } from '../table_grid';
 import type { TableGridCellContext } from './model';
 
@@ -53,6 +54,8 @@ const renderGrid = (props: Partial<TableGridProps> = {}) =>
   render(<TableGrid {...defaultProps} {...props} />);
 
 const getMountedFieldRows = () => screen.getAllByRole('row').slice(1);
+
+const RestorableTableGrid = withRestorableState(TableGrid);
 
 const expectNoAxeViolations = async (container: HTMLElement) => {
   // The grid's live region updates on a timer after mounting, while axe is still running.
@@ -188,6 +191,43 @@ describe('KbnDataGridAdapter', () => {
       expect(getMountedFieldRows().length).toBeGreaterThan(5);
       expect(getMountedFieldRows().length).toBeLessThan(30);
       expect(screen.queryByText('value999')).toBeNull();
+    });
+  });
+
+  describe('scroll restoration', () => {
+    // Every row is as tall as the grid's estimate of the rows it has not measured, so a scroll
+    // position maps to a field exactly.
+    const ROW_HEIGHT = 34;
+
+    beforeEach(() => {
+      restoreLayout();
+      restoreLayout = mockDataGridLayout({ rowHeight: ROW_HEIGHT });
+    });
+
+    it('starts at the field that was at the top of the view when the table was last shown', () => {
+      const rows = buildRows(200);
+      let restorableState: Partial<DocViewerTableRestorableState> | undefined;
+      const { unmount } = render(
+        <RestorableTableGrid
+          {...defaultProps}
+          rows={rows}
+          onInitialStateChange={(state) => {
+            restorableState = state;
+          }}
+        />
+      );
+      const grid = screen.getByRole('grid');
+      act(() => {
+        grid.scrollTop = 120 * ROW_HEIGHT + 5;
+        grid.dispatchEvent(new Event('scroll'));
+      });
+
+      unmount();
+      render(<RestorableTableGrid {...defaultProps} rows={rows} initialState={restorableState} />);
+
+      expect(restorableState?.scrollAnchor).toEqual({ rowId: 'field120', offset: 5 });
+      expect(screen.getByRole('gridcell', { name: 'value120' })).toBeVisible();
+      expect(screen.queryByRole('gridcell', { name: 'value0' })).toBeNull();
     });
   });
 

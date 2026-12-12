@@ -8,8 +8,16 @@
  */
 
 import React from 'react';
-import type { Meta, StoryObj } from '@storybook/react';
-import { EuiButton, EuiLink, EuiSpacer } from '@elastic/eui';
+import type { Decorator, Meta, StoryObj } from '@storybook/react';
+import {
+  EuiButton,
+  EuiButtonIcon,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiLink,
+  EuiSpacer,
+  EuiToolTip,
+} from '@elastic/eui';
 
 import {
   createDataGridColumnHelper,
@@ -17,6 +25,7 @@ import {
   type DataGridAppearance,
   type DataGridCellDensity,
   type DataGridProps,
+  type DataGridScrollAnchor,
 } from '../..';
 
 interface ExampleRow {
@@ -332,6 +341,179 @@ const PresentationDataGrid = ({
     appearance={{ border, stripes, rowHover, header }}
   />
 );
+
+interface VariableRow {
+  id: string;
+  field: string;
+  values: readonly string[];
+}
+
+const LONG_VALUE = Array.from(
+  { length: 6 },
+  (_, index) =>
+    `Sentence ${index + 1} of a long value that wraps onto several lines, like a message or a stack trace.`
+).join(' ');
+
+const variableRows: VariableRow[] = Array.from({ length: 1_000 }, (_, index) => ({
+  id: `field-${index}`,
+  field: `field_${index}`,
+  values:
+    index % 9 === 0
+      ? [LONG_VALUE]
+      : index % 5 === 0
+        ? [`first_${index}`, `second_${index}`, `third_${index}`]
+        : index % 3 === 0
+          ? [
+              `A value of about a hundred characters, which wraps onto more lines as the grid narrows (${index}).`,
+            ]
+          : [`value_${index}`],
+}));
+
+// Like the Doc Viewer's values, a value taller than 110px is truncated, with a button beside it to
+// view more, and the expanded state outlives the row's unmounting.
+const expandedValueIds = new Set<string>();
+const TRUNCATED_VALUE_HEIGHT = 110;
+
+const CollapsibleValue = ({ rowId, values }: { rowId: string; values: readonly string[] }) => {
+  const [isExpanded, setIsExpanded] = React.useState(() => expandedValueIds.has(rowId));
+  const isCollapsible = values.some((value) => value.length > 200);
+  const toggle = () => {
+    if (isExpanded) {
+      expandedValueIds.delete(rowId);
+    } else {
+      expandedValueIds.add(rowId);
+    }
+    setIsExpanded(!isExpanded);
+  };
+  const toggleLabel = isExpanded ? 'View less' : 'View more';
+
+  return (
+    <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
+      {isCollapsible && (
+        <EuiFlexItem grow={false}>
+          <EuiToolTip content={toggleLabel} disableScreenReaderOutput position="left">
+            <EuiButtonIcon
+              iconType={isExpanded ? 'minusSquare' : 'plusSquare'}
+              size="xs"
+              aria-label={toggleLabel}
+              aria-expanded={isExpanded}
+              onClick={toggle}
+              data-view-more={rowId}
+            />
+          </EuiToolTip>
+        </EuiFlexItem>
+      )}
+      <EuiFlexItem
+        css={
+          isCollapsible && !isExpanded
+            ? { maxBlockSize: TRUNCATED_VALUE_HEIGHT, overflow: 'hidden' }
+            : undefined
+        }
+      >
+        {values.map((value, index) => (
+          <div key={index}>{value}</div>
+        ))}
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+};
+
+const variableColumnHelper = createDataGridColumnHelper<VariableRow>();
+const variableColumns = [
+  variableColumnHelper.accessor({
+    id: 'field',
+    header: 'Field',
+    sizing: { minWidth: 150, maxWidth: 350, grow: 3 },
+    getValue: (row) => row.field,
+    getTextValue: ({ value }) => value,
+    renderCell: ({ value }) => value,
+  }),
+  variableColumnHelper.accessor({
+    id: 'value',
+    header: 'Value',
+    sizing: { minWidth: 100, grow: 7 },
+    getValue: (row) => row.values,
+    getTextValue: ({ value }) => value.join(', '),
+    renderCell: ({ value, rowId }) => <CollapsibleValue rowId={rowId} values={value} />,
+  }),
+];
+const getVariableRowId = (row: VariableRow) => row.id;
+const DOC_VIEWER_DENSITY: DataGridCellDensity = { cellPadding: 'm', fontSize: 's' };
+
+// Drag the container's bottom-right corner to resize it, as a flyout is resized.
+const resizableContainer: Decorator = (Story) => (
+  <div css={{ inlineSize: 640, minInlineSize: 200, resize: 'horizontal', overflow: 'hidden' }}>
+    <Story />
+  </div>
+);
+
+export const VariableRowHeights: StoryObj<typeof meta> = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "1,000 rows of different heights with the Doc Viewer's density and the package's default row estimate: one line, a value that wraps with the width, three values, or a long value truncated behind a button to view more. Drag the container's bottom-right corner to resize it.",
+      },
+    },
+  },
+  decorators: [resizableContainer],
+  render: () => (
+    <DataGrid
+      ariaLabel="Fields of different heights"
+      columns={variableColumns}
+      rows={variableRows}
+      getRowId={getVariableRowId}
+      viewport={{ mode: 'fixed', height: 480 }}
+      density={DOC_VIEWER_DENSITY}
+      data-test-subj="variableRowHeightsGrid"
+    />
+  ),
+};
+
+// Like the Doc Viewer's switch from the table to JSON and back, the grid unmounts while hidden, and
+// its scroll anchor is kept outside it.
+const ScrollRestorationExample = () => {
+  const scrollAnchorRef = React.useRef<DataGridScrollAnchor>();
+  const [isGridShown, setIsGridShown] = React.useState(true);
+
+  return (
+    <>
+      <EuiButton size="s" onClick={() => setIsGridShown(!isGridShown)}>
+        {isGridShown ? 'Hide the grid' : 'Show the grid'}
+      </EuiButton>
+      <EuiSpacer size="s" />
+      {isGridShown ? (
+        <DataGrid
+          ariaLabel="Fields of different heights"
+          columns={variableColumns}
+          rows={variableRows}
+          getRowId={getVariableRowId}
+          viewport={{ mode: 'fixed', height: 480 }}
+          density={DOC_VIEWER_DENSITY}
+          initialScrollAnchor={scrollAnchorRef.current}
+          onScrollAnchorChange={(anchor) => {
+            scrollAnchorRef.current = anchor;
+          }}
+        />
+      ) : (
+        <p data-test-subj="savedScrollAnchor">{JSON.stringify(scrollAnchorRef.current ?? null)}</p>
+      )}
+    </>
+  );
+};
+
+export const ScrollRestoration: StoryObj<typeof meta> = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Scroll, hide the grid, and show it again: it starts at the row that was at the top, at the same offset, even when the container was resized while it was hidden.',
+      },
+    },
+  },
+  decorators: [resizableContainer],
+  render: () => <ScrollRestorationExample />,
+};
 
 export const DensityAndAppearance: StoryObj<typeof PresentationDataGrid> = {
   args: {
