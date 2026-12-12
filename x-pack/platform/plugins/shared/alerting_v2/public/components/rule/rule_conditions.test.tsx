@@ -9,7 +9,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { RuleApiResponse } from '../../services/rules_api';
-import { getQueryOverflowHeight } from '../../utils/rule_display';
+import { EMPTY_VALUE, getQueryOverflowHeight } from '../../utils/rule_display';
 import { RuleConditions } from './rule_conditions';
 
 jest.mock('../../utils/format_duration', () => ({
@@ -111,6 +111,56 @@ describe('RuleConditions', () => {
       'FROM metrics-* | STATS avg(cpu) BY host.name'
     );
     expect(screen.queryByTestId('alertingV2RuleDetailsAlertCondition')).not.toBeInTheDocument();
+  });
+
+  describe('reason template', () => {
+    const reason = { template: 'CPU on {{ data.host.name }} was {{ data.cpu_pct }}%' };
+
+    it('shows the template of an alert rule in its own row', () => {
+      renderConditions({ ...alertRule, reason });
+
+      expect(screen.getByText('Reason template')).toBeInTheDocument();
+      expect(screen.getByTestId('alertingV2RuleDetailsReason')).toHaveTextContent(reason.template);
+    });
+
+    it('shows an empty value for an alert rule without a reason', () => {
+      renderConditions(alertRule);
+
+      expect(screen.getByTestId('alertingV2RuleDetailsReason')).toHaveTextContent(EMPTY_VALUE);
+    });
+
+    it('does not show the row for a signal rule', () => {
+      renderConditions(baseRule);
+
+      expect(screen.queryByTestId('alertingV2RuleDetailsReason')).not.toBeInTheDocument();
+    });
+
+    it('shows the row right after the group key', () => {
+      renderConditions({ ...alertRule, reason });
+
+      const groupKey = screen.getByTestId('alertingV2RuleDetailsGroupBy');
+      const reasonRow = screen.getByTestId('alertingV2RuleDetailsReason');
+      const timeField = screen.getByTestId('alertingV2RuleDetailsTimeField');
+      expect(groupKey.compareDocumentPosition(reasonRow)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(reasonRow.compareDocumentPosition(timeField)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('lets the direction of the template follow the text', () => {
+      renderConditions({ ...alertRule, reason });
+
+      expect(
+        screen.getByTestId('alertingV2RuleDetailsReason').querySelector('[dir="auto"]')
+      ).toHaveTextContent(reason.template);
+    });
+
+    it('renders a template as text, not as HTML', () => {
+      renderConditions({ ...alertRule, reason: { template: '<img src=x onerror=alert(1)>' } });
+
+      expect(screen.getByTestId('alertingV2RuleDetailsReason')).toHaveTextContent(
+        '<img src=x onerror=alert(1)>'
+      );
+      expect(document.querySelector('img')).toBeNull();
+    });
   });
 
   it('renders summary fields for alert rule', () => {

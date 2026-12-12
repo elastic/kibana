@@ -22,6 +22,7 @@ import { lensPluginMock } from '@kbn/lens-plugin/public/mocks';
 import { uiActionsPluginMock } from '@kbn/ui-actions-plugin/public/mocks';
 import type { RuleFormServices } from '../../form/contexts/rule_form_context';
 import type { FormValues, RuleQuery, RuleRecovery } from '../../form/types';
+import { parseReasonTemplate } from '../../form/fields/parse_reason_template';
 import { createTestQueryClient } from '../../test_utils';
 import { ComposeDiscoverFlyout } from './compose_discover_flyout';
 import { RuleBuilderRegistry, type RuleBuilderDefinition } from './rule_builder';
@@ -162,6 +163,7 @@ jest.mock('./compose_discover_form', () => {
       readCommittedQuery = () => getValues('query');
       readRecovery = () => getValues('recovery');
       readRoutingTags = () => getValues('metadata.routingTags');
+      readReason = () => getValues('reason');
       readTimeField = () => getValues('timeField');
       return (
         <div data-test-subj="composeDiscoverFormMock">
@@ -225,6 +227,7 @@ let yamlRuleFormProps:
 let readCommittedQuery: (() => RuleQuery) | undefined;
 let readRecovery: (() => FormValues['recovery']) | undefined;
 let readRoutingTags: (() => FormValues['metadata']['routingTags']) | undefined;
+let readReason: (() => FormValues['reason']) | undefined;
 let readTimeField: (() => FormValues['timeField']) | undefined;
 
 jest.mock('./query_sandbox_flyout', () => ({
@@ -433,6 +436,7 @@ describe('ComposeDiscoverFlyout', () => {
     readCommittedQuery = undefined;
     readRecovery = undefined;
     readRoutingTags = undefined;
+    readReason = undefined;
     readTimeField = undefined;
     mockParseYamlToFormValues = (yaml) => ({
       values: yaml ? defaultYamlFormValues : null,
@@ -699,6 +703,26 @@ describe('ComposeDiscoverFlyout', () => {
       expect(mockComposeDiscoverForm).toHaveBeenCalledWith(
         expect.objectContaining({ isEditing: false })
       );
+    });
+
+    it('keeps the reason of the cloned rule', () => {
+      renderFlyout({
+        mode: 'clone',
+        rule: {
+          id: 'rule-1',
+          kind: 'alert',
+          enabled: true,
+          metadata: { name: 'Source rule' },
+          time_field: '@timestamp',
+          schedule: { every: '5m', lookback: '1m' },
+          query: { base: 'FROM logs-*', breach: { segment: 'WHERE count > 100' } },
+          recovery: { strategy: 'no_breach' },
+          no_data: { strategy: 'ignore' },
+          reason: { template: 'CPU {{ data.cpu }}' },
+        } as any,
+      });
+
+      expect(readReason?.()).toEqual({ template: 'CPU {{ data.cpu }}' });
     });
 
     it('treats the cloned query as committed', () => {
@@ -1482,6 +1506,60 @@ describe('ComposeDiscoverFlyout', () => {
 
       await waitFor(() => {
         expect(onCreateRule).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('reason template', () => {
+      const getParseError = (template: string): string => {
+        const parsed = parseReasonTemplate(template);
+        if (parsed.valid) {
+          throw new Error('Expected the template not to parse');
+        }
+        return parsed.message;
+      };
+
+      const saveYamlWithReason = async (template: string, onCreateRule = jest.fn()) => {
+        mockParseYamlToFormValues = () => ({
+          values: { ...validSplitYamlValues, reason: { template } },
+          error: null,
+        });
+        renderFlyout({ onCreateRule, initialQuery: 'FROM logs-* | WHERE count > 100' });
+        clickEditMode('yaml');
+
+        await act(async () => {
+          fireEvent.click(screen.getByTestId('composeDiscoverYamlSubmit'));
+        });
+        return onCreateRule;
+      };
+
+      it('saves a reason template that parses', async () => {
+        const onCreateRule = await saveYamlWithReason('CPU on {{ data.host.name }}');
+
+        await waitFor(() => {
+          expect(onCreateRule).toHaveBeenCalledTimes(1);
+        });
+        expect(screen.queryByTestId('ruleV2FlyoutYamlReasonError')).not.toBeInTheDocument();
+      });
+
+      it.each([
+        ['an unclosed expression', 'CPU on {{ data.host'],
+        ['an unknown filter', '{{ data.cpu | upcasee }}'],
+      ])('does not save %s and shows what the parser reports', async (_name, template) => {
+        const onCreateRule = await saveYamlWithReason(template);
+
+        expect(onCreateRule).not.toHaveBeenCalled();
+        expect(screen.getByTestId('ruleV2FlyoutYamlReasonError')).toHaveTextContent(
+          getParseError(template)
+        );
+      });
+
+      it('clears the error when the YAML changes', async () => {
+        await saveYamlWithReason('CPU on {{ data.host');
+        expect(screen.getByTestId('ruleV2FlyoutYamlReasonError')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByTestId('mockMakeYamlDirty'));
+
+        expect(screen.queryByTestId('ruleV2FlyoutYamlReasonError')).not.toBeInTheDocument();
       });
     });
   });
@@ -2595,6 +2673,19 @@ describe('ComposeDiscoverFlyout', () => {
       });
 
       expect(readRoutingTags?.()).toBeUndefined();
+    });
+
+    it('clears the reason when kind changes to signal, so it is never sent for signal rules', () => {
+      const rule = { ...ruleWithRecovery, reason: { template: 'CPU {{ data.cpu }}' } };
+      renderFlyout({ mode: 'edit', rule: rule as any });
+
+      expect(readReason?.()).toEqual({ template: 'CPU {{ data.cpu }}' });
+
+      act(() => {
+        getLatestFormProps().onKindChange('signal');
+      });
+
+      expect(readReason?.()).toBeUndefined();
     });
 
     it('resets recovery to no_breach when kind changes back to alert', () => {

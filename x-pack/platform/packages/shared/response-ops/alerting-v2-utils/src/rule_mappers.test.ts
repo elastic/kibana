@@ -86,6 +86,29 @@ describe('buildRulePayload', () => {
     expect(result).not.toHaveProperty('artifacts');
   });
 
+  describe('reason', () => {
+    // The payload feeds a PUT, which replaces the rule: a reason left out here is deleted.
+    const reason = { template: 'CPU on {{ data.host.name }} was {{ data.cpu_pct }}%' };
+
+    it('passes through the reason of an alert rule', () => {
+      const result = buildRulePayload({ ...minimalAlertData, kind: 'alert', reason });
+
+      expect(result).toHaveProperty('reason', reason);
+    });
+
+    it('omits the reason when the data has none', () => {
+      const result = buildRulePayload(minimalAlertData);
+
+      expect(result).not.toHaveProperty('reason');
+    });
+
+    it('passes through the reason of a signal rule, so validation rejects it like the API does', () => {
+      const result = buildRulePayload({ ...minimalData, kind: 'signal', reason });
+
+      expect(result).toHaveProperty('reason', reason);
+    });
+  });
+
   it('drops the lifecycle from a signal rule that carries one', () => {
     const result = buildRulePayload({
       ...minimalData,
