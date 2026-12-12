@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/api/v1/validate",
+        "source": "v1"
+      }
+    ],
     "cancelDowntime": [
       {
         "method": "delete",
@@ -126,7 +133,7 @@
   "sources": {
     "v1": {
       "apiVersion": "1.0",
-      "fetchedAt": "2026-11-25T17:50:27.294Z",
+      "fetchedAt": "2026-12-03T14:58:05.590Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/DataDog/documentation/master/hugo/data/api/v1/full_spec.yaml"
     },

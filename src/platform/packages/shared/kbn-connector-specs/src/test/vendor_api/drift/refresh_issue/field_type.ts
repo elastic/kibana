@@ -18,9 +18,9 @@
  */
 
 import type { SpecChange } from '../detect_drift';
-import { getAtTokens, localRefToPointer, resolvePathItem, toTokens } from '../../json_pointer';
+import { resolveLocalRef } from '../../json_pointer';
 import { isRecord } from '../../values';
-import { pathItemOf } from '../locate_operation';
+import { pathItemOf } from '../../openapi_paths';
 import { quoted, requestParameterOf } from '../oasdiff_text';
 
 type Json = Record<string, unknown>;
@@ -36,22 +36,6 @@ const MAX_DEPTH = 24;
 const MAX_TYPE_DEPTH = 4;
 const MAX_LISTED_TYPES = 6;
 const MAX_TYPE_LENGTH = 80;
-
-const pointer = (document: Json, ref: string): unknown => {
-  const target = localRefToPointer(ref);
-  return target === undefined ? undefined : getAtTokens(document, toTokens(target));
-};
-
-const deref = (document: Json, node: unknown): unknown => {
-  let current = node;
-  for (let depth = 0; depth < MAX_DEPTH; depth++) {
-    if (!isRecord(current) || typeof current.$ref !== 'string') {
-      return current;
-    }
-    current = pointer(document, current.$ref);
-  }
-  return undefined;
-};
 
 const refName = (ref: string): string => decodeURIComponent(ref.slice(ref.lastIndexOf('/') + 1));
 
@@ -85,7 +69,7 @@ const compositionMember = (schema: Json, kind: string, selector: string): unknow
 };
 
 const findProperty = (document: Json, schema: unknown, name: string, depth = 0): unknown => {
-  const resolved = deref(document, schema);
+  const resolved = resolveLocalRef(document, schema);
   if (!isRecord(resolved) || depth > MAX_DEPTH) {
     return undefined;
   }
@@ -105,7 +89,7 @@ const findProperty = (document: Json, schema: unknown, name: string, depth = 0):
 const walk = (document: Json, root: unknown, segments: readonly string[]): unknown => {
   let current: unknown = root;
   for (const segment of segments) {
-    const resolved = deref(document, current);
+    const resolved = resolveLocalRef(document, current);
     if (!isRecord(resolved)) {
       return undefined;
     }
@@ -191,7 +175,7 @@ const mediaTypeOf = (text: string, content: Json): string | undefined => {
 };
 
 const schemaOfContent = (document: Json, holder: unknown, text: string): unknown => {
-  const resolved = deref(document, holder);
+  const resolved = resolveLocalRef(document, holder);
   if (!isRecord(resolved) || !isRecord(resolved.content)) {
     return undefined;
   }
@@ -275,7 +259,7 @@ const lookupIn = ({ id, text, operation }: SpecChange, document: unknown): Looku
     return {};
   }
   const separator = operation.indexOf(' ');
-  const pathItem = resolvePathItem(document, pathItemOf(document, operation.slice(separator + 1)));
+  const pathItem = pathItemOf(document, operation.slice(separator + 1));
   const spec = isRecord(pathItem) ? pathItem[operation.slice(0, separator).toLowerCase()] : null;
   if (!isRecord(spec)) {
     return {};
@@ -291,7 +275,7 @@ const lookupIn = ({ id, text, operation }: SpecChange, document: unknown): Looku
     const parameters = [
       ...(Array.isArray(spec.parameters) ? spec.parameters : []),
       ...(isRecord(pathItem) && Array.isArray(pathItem.parameters) ? pathItem.parameters : []),
-    ].map((declared) => deref(document, declared));
+    ].map((declared) => resolveLocalRef(document, declared));
     const found = parameters.find(
       (candidate) =>
         isRecord(candidate) &&
@@ -327,7 +311,10 @@ const lookupIn = ({ id, text, operation }: SpecChange, document: unknown): Looku
     }
     if (!/(^|\/)items$/.test(field)) break;
     const parent = field.replace(/\/?items$/, '');
-    const holder = deref(document, parent === '' ? root : walk(document, root, splitPath(parent)));
+    const holder = resolveLocalRef(
+      document,
+      parent === '' ? root : walk(document, root, splitPath(parent))
+    );
     if (!isRecord(holder) || (holder.type !== 'array' && holder.items === undefined)) break;
     field = parent || undefined;
   }
@@ -339,7 +326,7 @@ const lookupIn = ({ id, text, operation }: SpecChange, document: unknown): Looku
   // by its values or variants; keys added to a part of it leave the field's own name.
   const shown =
     !ofPart && (/-enum-value-(added|removed)$/.test(id) || VARIANT_RULE.test(id))
-      ? deref(document, node)
+      ? resolveLocalRef(document, node)
       : node;
   return {
     type: lengthened(typeOf(document, shown)),

@@ -1,5 +1,11 @@
 {
   "operations": {
+    "_test": [
+      {
+        "name": "query entityLookup",
+        "source": "cato"
+      }
+    ],
     "addDestination": [
       {
         "name": "mutation container",

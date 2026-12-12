@@ -1,5 +1,26 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 100,
+          "end": "missing",
+          "request": {
+            "cursorParam": "ExclusiveStartTableName",
+            "in": "body",
+            "sizeParam": "Limit"
+          },
+          "response": {
+            "itemsPath": "TableNames",
+            "nextPath": "LastEvaluatedTableName"
+          },
+          "style": "cursor"
+        },
+        "path": "/ListTables",
+        "source": "dynamodb"
+      }
+    ],
     "deleteItem": [
       {
         "method": "post",

@@ -415,6 +415,42 @@
           }
         }
       },
+      "ServerVersionResponse": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "perm_galaxy_editor": {
+                  "nullable": true,
+                  "type": "boolean"
+                },
+                "perm_sighting": {
+                  "nullable": true,
+                  "type": "boolean"
+                },
+                "perm_sync": {
+                  "nullable": true,
+                  "type": "boolean"
+                },
+                "request_encoding": {
+                  "items": {
+                    "enum": [
+                      "gzip",
+                      "br"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "version": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      },
       "SightingResponse": {
         "content": {
           "application/json": {
@@ -2388,6 +2424,25 @@
           },
           "403": {
             "$ref": "#/components/responses/UnauthorizedApiErrorResponse"
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiErrorResponse"
+          }
+        }
+      }
+    },
+    "/servers/getVersion": {
+      "get": {
+        "operationId": "getServerVersion",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ServerVersionResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/UnauthorizedApiErrorResponse"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundApiErrorResponse"
           },
           "default": {
             "$ref": "#/components/responses/ApiErrorResponse"

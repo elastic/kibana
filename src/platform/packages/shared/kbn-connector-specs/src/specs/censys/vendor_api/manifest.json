@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/v3/accounts/organizations/{organization_id}",
+        "source": "platform"
+      }
+    ],
     "censEyeCreateAnalysisJob": [
       {
         "method": "post",
@@ -86,7 +93,7 @@
   "sources": {
     "platform": {
       "apiVersion": "1.0.165",
-      "fetchedAt": "2026-11-23T11:10:09.176Z",
+      "fetchedAt": "2026-12-03T14:56:30.794Z",
       "format": "openapi",
       "url": "https://api.platform.censys.io/openapi.json"
     }
