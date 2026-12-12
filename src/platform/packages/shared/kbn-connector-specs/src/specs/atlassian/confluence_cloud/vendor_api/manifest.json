@@ -1,5 +1,23 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 25,
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "results"
+          },
+          "style": "link"
+        },
+        "path": "/spaces",
+        "source": "v2"
+      }
+    ],
     "getPage": [
       {
         "method": "get",

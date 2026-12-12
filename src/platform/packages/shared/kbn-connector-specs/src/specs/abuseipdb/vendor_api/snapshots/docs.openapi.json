@@ -1,0 +1,395 @@
+{
+  "components": {
+    "securitySchemes": {
+      "AbuseIpdbKey": {
+        "in": "header",
+        "name": "Key",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "AbuseIPDB API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/blacklist": {
+      "get": {
+        "operationId": "blacklist-endpoint",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "confidenceMinimum",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 100,
+              "minimum": 25,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "plaintext",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "onlyCountries",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exceptCountries",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ipVersion",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "properties": {
+                          "abuseConfidenceScore": {
+                            "type": "integer"
+                          },
+                          "ipAddress": {
+                            "type": "string"
+                          },
+                          "lastReportedAt": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "meta": {
+                      "properties": {
+                        "generatedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/check": {
+      "get": {
+        "operationId": "check-endpoint",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ipAddress",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maxAgeInDays",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "verbose",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "properties": {
+                        "abuseConfidenceScore": {
+                          "type": "integer"
+                        },
+                        "countryCode": {
+                          "type": "string"
+                        },
+                        "countryName": {
+                          "type": "string"
+                        },
+                        "domain": {
+                          "type": "string"
+                        },
+                        "hostnames": {
+                          "items": {},
+                          "type": "array"
+                        },
+                        "ipAddress": {
+                          "type": "string"
+                        },
+                        "ipVersion": {
+                          "type": "integer"
+                        },
+                        "isPublic": {
+                          "type": "boolean"
+                        },
+                        "isTor": {
+                          "type": "boolean"
+                        },
+                        "isWhitelisted": {
+                          "type": "boolean"
+                        },
+                        "isp": {
+                          "type": "string"
+                        },
+                        "lastReportedAt": {
+                          "type": "string"
+                        },
+                        "numDistinctUsers": {
+                          "type": "integer"
+                        },
+                        "reports": {
+                          "items": {
+                            "properties": {
+                              "categories": {
+                                "items": {
+                                  "type": "integer"
+                                },
+                                "type": "array"
+                              },
+                              "comment": {
+                                "type": "string"
+                              },
+                              "reportedAt": {
+                                "type": "string"
+                              },
+                              "reporterCountryCode": {
+                                "type": "string"
+                              },
+                              "reporterCountryName": {
+                                "type": "string"
+                              },
+                              "reporterId": {
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "totalReports": {
+                          "type": "integer"
+                        },
+                        "usageType": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/check-block": {
+      "get": {
+        "operationId": "check-block-endpoint",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "network",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maxAgeInDays",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "properties": {
+                        "addressSpaceDesc": {
+                          "type": "string"
+                        },
+                        "maxAddress": {
+                          "type": "string"
+                        },
+                        "minAddress": {
+                          "type": "string"
+                        },
+                        "netmask": {
+                          "type": "string"
+                        },
+                        "networkAddress": {
+                          "type": "string"
+                        },
+                        "numPossibleHosts": {
+                          "type": "integer"
+                        },
+                        "reportedAddress": {
+                          "items": {
+                            "properties": {
+                              "abuseConfidenceScore": {
+                                "type": "integer"
+                              },
+                              "countryCode": {
+                                "nullable": true
+                              },
+                              "ipAddress": {
+                                "type": "string"
+                              },
+                              "mostRecentReport": {
+                                "type": "string"
+                              },
+                              "numReports": {
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/report": {
+      "post": {
+        "operationId": "report-endpoint",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "categories": {
+                    "type": "string"
+                  },
+                  "comment": {
+                    "type": "string"
+                  },
+                  "ip": {
+                    "type": "string"
+                  },
+                  "timestamp": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ip",
+                  "categories"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "properties": {
+                        "abuseConfidenceScore": {
+                          "type": "integer"
+                        },
+                        "ipAddress": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "AbuseIpdbKey": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://api.abuseipdb.com/api/v2"
+    }
+  ]
+}

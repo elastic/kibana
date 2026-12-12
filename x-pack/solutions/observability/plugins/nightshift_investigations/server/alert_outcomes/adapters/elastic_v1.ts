@@ -10,9 +10,15 @@ import {
   isSelectedActionEnabled,
   type SelectedActions,
 } from '@kbn/connector-specs';
-import type { AlertRef, IdentityProposal, ResolveResult, UntrackableReason } from '../types';
+import type {
+  AlertRef,
+  CheckResult,
+  IdentityProposal,
+  ResolveResult,
+  UntrackableReason,
+} from '../types';
 import { LOCAL_CONNECTOR_ID } from '../types';
-import type { AdapterContext, ProviderAdapter } from './types';
+import type { AdapterContext, ProviderAdapter, ReportedCheck } from './types';
 
 export const ELASTIC_V1_ADAPTER_ID = 'elastic_v1';
 export const ELASTICSEARCH_CONNECTOR_TYPE_ID = connectorsSpecs.Elasticsearch.metadata.id;
@@ -20,10 +26,18 @@ export const ELASTICSEARCH_CONNECTOR_TYPE_ID = connectorsSpecs.Elasticsearch.met
 /** Matches the dot-prefixed, hidden alert aliases without `expand_wildcards`. */
 const ALERTS_INDEX = '.alerts-*';
 const SEARCH_SUB_ACTION = 'search';
+/** Active alerts are rewritten on every rule run; one untouched for a day is an orphan. */
+export const STALE_AFTER_MS = 24 * 60 * 60_000;
 /** Slack posts and alert writes come from different clocks and queues. */
 const POST_TIME_TOLERANCE_MS = 2 * 60_000;
 const MAX_RESOLVE_CANDIDATES = 20;
 const MAX_RULE_CANDIDATES = 50;
+const CHECK_CHUNK_SIZE = 100;
+/**
+ * Well under the poll's budget and the Actions response timeout (60s by default), so a cluster
+ * that stops answering costs its own records a transient error instead of the whole poll.
+ */
+export const CHECK_SEARCH_TIMEOUT_MS = 15_000;
 
 const FIELDS = {
   uuid: 'kibana.alert.uuid',
@@ -105,11 +119,13 @@ const searchAlerts = async (
   { actionsClient }: AdapterContext,
   connectorId: string,
   query: Record<string, unknown>,
-  size: number
+  size: number,
+  timeoutMs?: number
 ): Promise<AlertDoc[]> => {
   let result: Awaited<ReturnType<AdapterContext['actionsClient']['execute']>>;
+  let timer: NodeJS.Timeout | undefined;
   try {
-    result = await actionsClient.execute({
+    const execution = actionsClient.execute({
       actionId: connectorId,
       params: {
         subAction: SEARCH_SUB_ACTION,
@@ -122,9 +138,23 @@ const searchAlerts = async (
         },
       },
     });
+    result =
+      timeoutMs === undefined
+        ? await execution
+        : await Promise.race([
+            execution,
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(
+                () => reject(new Error(`The search did not respond within ${timeoutMs / 1000}s`)),
+                timeoutMs
+              );
+            }),
+          ]);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new SearchError(isAccessError(message) ? 'access_denied' : 'transient', message);
+  } finally {
+    clearTimeout(timer);
   }
   if (result.status === 'error') {
     const message = result.serviceMessage ?? result.message ?? 'unknown error';
@@ -272,6 +302,46 @@ const toAlertRef = (connectorId: string, doc: AlertDoc): AlertRef => ({
 });
 
 /**
+ * Maps one alert document to a check result. Only a readable `active` status counts as firing,
+ * so a connector that cannot read `kibana.alert.status` never advances the recovery window.
+ */
+export const toCheckResult = (doc: AlertDoc | undefined, now: number): CheckResult => {
+  if (!doc) return { status: 'unknown' };
+  const updatedAt = doc.timestamp;
+  switch (doc.status) {
+    case 'recovered':
+      return {
+        status: 'recovered',
+        ...(doc.end ? { recovered_at: doc.end } : {}),
+        ...(updatedAt ? { updated_at: updatedAt } : {}),
+      };
+    case 'untracked':
+      return { status: 'unknown', stop: 'untracked_by_source' };
+    case 'active': {
+      const updated = updatedAt ? Date.parse(updatedAt) : NaN;
+      if (!Number.isNaN(updated) && now - updated > STALE_AFTER_MS) {
+        return { status: 'stale', updated_at: updatedAt };
+      }
+      return { status: 'firing', ...(updatedAt ? { updated_at: updatedAt } : {}) };
+    }
+    default:
+      return { status: 'unknown', ...(updatedAt ? { updated_at: updatedAt } : {}) };
+  }
+};
+
+const alertUuidOf = (ref: AlertRef): string | undefined => {
+  const uuid = ref.metadata.alert_uuid;
+  return typeof uuid === 'string' && uuid ? uuid : undefined;
+};
+
+const checkErrorOf = (error: unknown): CheckResult => ({
+  status: 'error',
+  kind:
+    error instanceof SearchError && error.kind === 'access_denied' ? 'access_denied' : 'transient',
+  message: (error instanceof Error ? error.message : String(error)).slice(0, 500),
+});
+
+/**
  * Kibana Alerting v1 alerts (`.alerts-*`) on a remote cluster, read through an External
  * Elasticsearch (`.elasticsearch`) connector. Local alerts are out of scope until the Nightshift
  * service accounts can read `.alerts-*`.
@@ -379,5 +449,73 @@ export const elasticV1AlertsAdapter: ProviderAdapter = {
       return untrackable('ambiguous', `${ruleActive.length} alerts were active`);
     }
     return { ref: toAlertRef(connectorId, ruleActive[0]) };
+  },
+
+  async check(refs, context, now, report) {
+    const unchecked: ReportedCheck[] = [];
+    const byConnector = new Map<string, Array<{ index: number; uuid: string }>>();
+    refs.forEach((ref, index) => {
+      const uuid = alertUuidOf(ref);
+      if (!ref.connector_id || !uuid) {
+        unchecked.push({ index, result: { status: 'unknown' } });
+        return;
+      }
+      byConnector.set(ref.connector_id, [
+        ...(byConnector.get(ref.connector_id) ?? []),
+        { index, uuid },
+      ]);
+    });
+    const checkConnector = async (
+      connectorId: string,
+      entries: Array<{ index: number; uuid: string }>
+    ) => {
+      const connector = await readableConnector(context, connectorId);
+      if (!connector.ok) {
+        // A deleted connector, or one whose search was turned off, counts toward `access_lost`
+        // instead of being retried as transient until the hard cap.
+        const result: CheckResult = {
+          status: 'error',
+          kind: connector.kind === 'transient' ? 'transient' : 'access_denied',
+          message: connector.detail.slice(0, 500),
+        };
+        await report(entries.map(({ index }) => ({ index, result })));
+        return;
+      }
+      for (let i = 0; i < entries.length; i += CHECK_CHUNK_SIZE) {
+        const chunk = entries.slice(i, i + CHECK_CHUNK_SIZE);
+        const uuids = [...new Set(chunk.map(({ uuid }) => uuid))];
+        let results: ReportedCheck[];
+        try {
+          const docs = await searchAlerts(
+            context,
+            connectorId,
+            { bool: { filter: [{ terms: { [FIELDS.uuid]: uuids } }] } },
+            uuids.length * 2,
+            CHECK_SEARCH_TIMEOUT_MS
+          );
+          // Sorted newest first, so the first document of a uuid is its latest state.
+          const latest = new Map<string, AlertDoc>();
+          for (const doc of docs) {
+            if (doc.uuid && !latest.has(doc.uuid)) latest.set(doc.uuid, doc);
+          }
+          results = chunk.map(({ index, uuid }) => ({
+            index,
+            result: toCheckResult(latest.get(uuid), now),
+          }));
+        } catch (error) {
+          const result = checkErrorOf(error);
+          results = chunk.map(({ index }) => ({ index, result }));
+        }
+        await report(results);
+      }
+    };
+    if (unchecked.length > 0) await report(unchecked);
+    const settled = await Promise.allSettled(
+      [...byConnector].map(([connectorId, entries]) => checkConnector(connectorId, entries))
+    );
+    const failure = settled.find(
+      (outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected'
+    );
+    if (failure) throw failure.reason;
   },
 };

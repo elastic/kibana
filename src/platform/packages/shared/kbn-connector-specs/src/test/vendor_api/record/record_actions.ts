@@ -16,18 +16,22 @@ import type {
   OpenApiDocument,
   Violation,
 } from '@kbn/connector-emulate';
-import { InvalidSchemaError } from '@kbn/connector-emulate';
+import { InvalidSchemaError, isGraphQLSpec, isMcpSpec } from '@kbn/connector-emulate';
 import type { ActionDefinition, ConnectorSpec } from '../../../connector_spec';
 import type { ContractContext, ContractContextOptions } from '../create_contract_context';
 import { createContractContext } from '../create_contract_context';
 import type { FieldUse } from '../field_use';
-import { createFieldUse } from '../field_use';
+import { createFieldUse, FIELD_USE_KINDS } from '../field_use';
+import type { ActionRun, LooseInput } from './check_input_strictness';
+import { checkInputStrictness } from './check_input_strictness';
 import type { ActionFixture, QueryOperation, VendorApiFixtures } from './fixtures';
 import { toResponseFixtures } from './fixtures';
 import type { GeneratedInputs, RejectedInput } from './generate_action_inputs';
-import { generateActionInputs } from './generate_action_inputs';
+import { generateActionInputs, toInputJsonSchema } from './generate_action_inputs';
 import type { ManifestCall, ManifestOperation } from '../manifest';
 import { matchesPathTemplate } from '../manifest';
+import { matchedOperationOf, operationLabel } from '../matched_operation';
+import { recordedActionsOf } from '../recorded_actions';
 import { errorMessage } from '../values';
 
 const SAFE_METHODS = new Set(['get', 'head', 'options']);
@@ -72,7 +76,31 @@ export interface RecordedFieldUse {
   readonly returned: readonly string[];
   /** Fields of the JSON request bodies it sent, and query parameters as `?name`; left out when none. */
   readonly sent?: readonly string[];
+  /** GraphQL only: the fields its queries select; left out when none. */
+  readonly selected?: readonly string[];
+  /** GraphQL only: the fields its queries select under an alias, as `path=field`; left out when none. */
+  readonly aliased?: readonly string[];
+  /** GraphQL only: the enum values and strings its queries send as arguments; left out when none. */
+  readonly values?: readonly string[];
+  /** GraphQL only: the arguments each selection of a field sent; left out when none. */
+  readonly occurrences?: readonly string[];
+  /** GraphQL only: the type condition each selected field is under, as `path=Type`; left out when none. */
+  readonly conditions?: readonly string[];
 }
+
+// Recorded even when empty; the other kinds are left out then.
+const ALWAYS_RECORDED: ReadonlySet<string> = new Set(['read', 'copied', 'returned']);
+
+/** A field use with its sets as sorted lists, leaving out the empty optional kinds. */
+export const toRecordedFieldUse = (use: FieldUse): RecordedFieldUse => {
+  const recorded: Partial<Record<keyof FieldUse, string[]>> = {};
+  for (const kind of FIELD_USE_KINDS) {
+    if (use[kind].size > 0 || ALWAYS_RECORDED.has(kind)) {
+      recorded[kind] = [...use[kind]].sort();
+    }
+  }
+  return { read: [], copied: [], returned: [], ...recorded };
+};
 
 export interface RequestedPath {
   /** Lowercase. */
@@ -121,7 +149,11 @@ export type RecordingFinding =
       readonly action: string;
       readonly operation: string;
       readonly violations: readonly Violation[];
-    };
+    }
+  /** An input accepts values the vendor field it feeds rejects. */
+  | { readonly kind: 'loose-input'; readonly action: string; readonly loose: LooseInput }
+  /** A `looseInputs` entry no gap needs: the input is no looser than the vendor field it feeds. */
+  | { readonly kind: 'unused-loose-input'; readonly action: string; readonly input: string };
 
 export interface ActionsRecording {
   /** Per action, the operations its runs matched, sorted by source, path and method. */
@@ -132,6 +164,8 @@ export interface ActionsRecording {
   readonly namedTypes: Record<string, string[]>;
   /** Per source, the root fields GraphQL requests' documents mention, likewise. */
   readonly namedRootFields: Record<string, string[]>;
+  /** Per source, the properties requests named in an OData `$expand`, which its snapshot keeps. */
+  readonly expanded: Record<string, string[]>;
   readonly findings: RecordingFinding[];
   /**
    * With `invalidSchemas: 'skip'`: the operations the mock left out, as their schemas are broken,
@@ -161,8 +195,6 @@ export const fieldUseKey = ({
   readonly path: string;
 }): string => `${source ?? ''} ${method.toUpperCase()} ${path}`;
 
-const sortedList = (values: Set<string>): string[] => [...values].sort();
-
 const toRequestedPath = ({ request }: ContractCall): RequestedPath => {
   const [method, url] = request.split(' ');
   return { method: method.toLowerCase(), path: new URL(url).pathname };
@@ -176,12 +208,15 @@ const uniqueSorted = <T>(items: readonly T[], keyOf: (item: T) => string): T[] =
 const isOperation = (
   { source, method, path }: { source?: string; method: string; path: string },
   matched: ContractCall['matched']
-): boolean =>
-  matched !== undefined &&
-  'method' in matched &&
-  (source === undefined || source === matched.source) &&
-  method.toLowerCase() === matched.method &&
-  path === matched.path;
+): boolean => {
+  const operation = matchedOperationOf(matched);
+  return (
+    operation !== undefined &&
+    (source === undefined || source === operation.source) &&
+    method.toLowerCase() === operation.method &&
+    path === operation.path
+  );
+};
 
 const isNamedOperation = (
   { source, name }: { source?: string; name: string },
@@ -191,6 +226,20 @@ const isNamedOperation = (
   'name' in matched &&
   (source === undefined || source === matched.source) &&
   name === matched.name;
+
+// The properties an OData `$expand` query parameter names, as `alerts`, `a,b`, `a/b`, or
+// `a($select=id;$expand=b)`, where options other than a nested `$expand` are left out.
+const expandedNamesOf = (request: RequestInfo | URL): string[] => {
+  const url =
+    request instanceof URL ? request : new URL(typeof request === 'string' ? request : request.url);
+  const expand = url.searchParams.get('$expand') ?? '';
+  return (
+    expand
+      .replace(/\$(?!expand=)\w+=[^;)]*/g, '')
+      .match(/\$?[A-Za-z_][\w.]*/g)
+      ?.filter((name) => !name.startsWith('$')) ?? []
+  );
+};
 
 // GraphQL and MCP go over POST whatever they do, so a call counts as read-only by what it called:
 // a query or a tool annotated as read-only. Messages such as MCP's `initialize` call nothing.
@@ -220,7 +269,7 @@ const isQueryCall = (query: QueryOperation, call: ContractCall): boolean => {
 };
 
 // Required properties only, so optional settings such as custom base URLs keep their defaults.
-const sampleConfig = async ({ schema }: ConnectorSpec): Promise<Record<string, unknown>> => {
+export const sampleConfig = async ({ schema }: ConnectorSpec): Promise<Record<string, unknown>> => {
   if (!schema) {
     return {};
   }
@@ -230,7 +279,7 @@ const sampleConfig = async ({ schema }: ConnectorSpec): Promise<Record<string, u
   return (config as Record<string, unknown> | undefined) ?? {};
 };
 
-const authTypeIdsOf = ({ auth }: ConnectorSpec): string[] =>
+export const authTypeIdsOf = ({ auth }: ConnectorSpec): string[] =>
   auth?.types.length
     ? auth.types.map((definition) =>
         typeof definition === 'string' ? definition : definition.type
@@ -238,7 +287,7 @@ const authTypeIdsOf = ({ auth }: ConnectorSpec): string[] =>
     : ['none'];
 
 // A list of overrides generates the inputs once per entry; inputs that come out the same run once.
-const generateFixtureInputs = async (
+export const generateFixtureInputs = async (
   definition: ActionDefinition,
   input: ActionFixture['input']
 ): Promise<GeneratedInputs> => {
@@ -272,6 +321,12 @@ export const recordActions = async ({
   trackFields = false,
   ...contextOptions
 }: RecordActionsOptions): Promise<ActionsRecording> => {
+  // GraphQL and MCP calls have no parameters to compare with an input's rules.
+  const openApiDocuments = Object.fromEntries(
+    Object.entries(specs).flatMap(([source, spec]) =>
+      isGraphQLSpec(spec) || isMcpSpec(spec) ? [] : [[source, spec]]
+    )
+  );
   const fieldUse = new Map<string, Map<string, FieldUse>>();
   const untracked = new Set<string>();
   const fieldUseOf = (
@@ -303,6 +358,7 @@ export const recordActions = async ({
   const unmatched: ActionsRecording['unmatched'] = {};
   const namedTypes = new Map<string, Set<string>>();
   const namedRootFields = new Map<string, Set<string>>();
+  const expanded = new Map<string, Set<string>>();
   const addNamed = (names: Map<string, Set<string>>, source: string, items: readonly string[]) => {
     if (items.length > 0) {
       names.set(source, new Set([...(names.get(source) ?? []), ...items]));
@@ -314,16 +370,17 @@ export const recordActions = async ({
   const invalidOperations = new Map<string, Emulator['invalidOperations'][number]>();
   const brokenAuthTypes = new Map<string, BrokenAuthType>();
 
-  for (const action of Object.keys(connector.actions).sort()) {
+  const actions = recordedActionsOf(connector);
+  for (const action of Object.keys(actions).sort()) {
     const fixture = fixtures[action] ?? {};
-    const { inputs, rejected } = await generateFixtureInputs(
-      connector.actions[action],
-      fixture.input
-    );
+    const { inputs, rejected } = await generateFixtureInputs(actions[action], fixture.input);
     if (inputs.length === 0) {
       findings.push({ kind: 'no-input', action, rejected });
     }
     const calls: ContractCall[] = [];
+    // The input of each run with the calls it made, so an input can be compared with the vendor
+    // field it feeds, including one the handler renames.
+    const runs: ActionRun[] = [];
     // Per auth type under which every run threw without sending a request, the first error.
     const unavailable: Record<string, string> = {};
     const handlerErrors: Record<string, string[]> = {};
@@ -335,6 +392,13 @@ export const recordActions = async ({
         const contextFor = (tracked: boolean) =>
           createContractContext({
             ...contextOptions,
+            onCall: (call, request) => {
+              contextOptions.onCall?.(call, request);
+              const source = call.matched?.source;
+              if (source !== undefined && !call.token) {
+                addNamed(expanded, source, expandedNamesOf(request));
+              }
+            },
             checkScopes,
             connector,
             authType: id,
@@ -391,13 +455,14 @@ export const recordActions = async ({
         const vendorCalls = mock.calls.filter(({ token }) => !token);
         worked ||= vendorCalls.length > 0;
         calls.push(...vendorCalls);
+        runs.push({ input, calls: vendorCalls });
         for (const { request, matched, scopeViolations: violations = [] } of vendorCalls) {
           if (violations.length > 0) {
             // Named by operation, so the runs of one action report each shortfall once.
-            const operation =
-              matched && 'method' in matched
-                ? `${matched.method.toUpperCase()} ${matched.path}`
-                : request;
+            const named = matchedOperationOf(matched);
+            const operation = named
+              ? operationLabel({ method: named.method, path: named.path })
+              : request;
             findings.push({
               kind: 'insufficient-scope',
               action,
@@ -431,7 +496,7 @@ export const recordActions = async ({
       }
     }
 
-    const isRead = connector.actions[action].scope === 'read';
+    const isRead = actions[action].scope === 'read';
     const queries = fixture.queries ?? [];
     const usedQueries = new Set<QueryOperation>();
     for (const call of calls) {
@@ -455,13 +520,13 @@ export const recordActions = async ({
           violations: requestViolations,
         });
       }
+      const named = matchedOperationOf(matched);
       if (
-        matched &&
-        'method' in matched &&
+        named &&
         responseViolations.length > 0 &&
         fixture.responses?.some((response) => isOperation(response, matched))
       ) {
-        const operation = `${matched.method.toUpperCase()} ${matched.path}`;
+        const operation = operationLabel({ method: named.method, path: named.path });
         findings.push({
           kind: 'rejected-response',
           action,
@@ -472,8 +537,20 @@ export const recordActions = async ({
     }
     for (const query of queries.filter((candidate) => !usedQueries.has(candidate))) {
       const operation =
-        'name' in query ? query.name : `${query.method.toUpperCase()} ${query.path}`;
+        'name' in query ? query.name : operationLabel({ method: query.method, path: query.path });
       findings.push({ kind: 'unused-query', action, operation });
+    }
+    const strictness = checkInputStrictness({
+      inputSchema: toInputJsonSchema(actions[action]),
+      runs,
+      documents: openApiDocuments,
+      allowed: fixture.looseInputs?.inputs,
+    });
+    for (const loose of strictness.loose) {
+      findings.push({ kind: 'loose-input', action, loose });
+    }
+    for (const input of strictness.unusedAllowed) {
+      findings.push({ kind: 'unused-loose-input', action, input });
     }
     operations[action] = uniqueSorted(
       calls.flatMap(({ matched }): ManifestCall[] => {
@@ -521,21 +598,14 @@ export const recordActions = async ({
     invalidOperations: [...invalidOperations.values()],
     namedTypes: toSortedRecord(namedTypes),
     namedRootFields: toSortedRecord(namedRootFields),
+    expanded: toSortedRecord(expanded),
     ...(trackFields
       ? {
           fieldUse: Object.fromEntries(
             [...fieldUse].map(([action, byOperation]) => [
               action,
               Object.fromEntries(
-                [...byOperation].map(([key, use]) => [
-                  key,
-                  {
-                    read: sortedList(use.read),
-                    copied: sortedList(use.copied),
-                    returned: sortedList(use.returned),
-                    ...(use.sent.size > 0 ? { sent: sortedList(use.sent) } : {}),
-                  },
-                ])
+                [...byOperation].map(([key, use]) => [key, toRecordedFieldUse(use)])
               ),
             ])
           ),

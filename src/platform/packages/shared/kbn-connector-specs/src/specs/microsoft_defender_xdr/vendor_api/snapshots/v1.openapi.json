@@ -285,19 +285,9 @@
             "#microsoft.graph.security.artifact": "#/components/schemas/microsoft.graph.security.artifact",
             "#microsoft.graph.security.detectionRule": "#/components/schemas/microsoft.graph.security.detectionRule",
             "#microsoft.graph.security.host": "#/components/schemas/microsoft.graph.security.host",
-            "#microsoft.graph.security.hostComponent": "#/components/schemas/microsoft.graph.security.hostComponent",
-            "#microsoft.graph.security.hostCookie": "#/components/schemas/microsoft.graph.security.hostCookie",
-            "#microsoft.graph.security.hostPair": "#/components/schemas/microsoft.graph.security.hostPair",
-            "#microsoft.graph.security.hostPort": "#/components/schemas/microsoft.graph.security.hostPort",
             "#microsoft.graph.security.hostReputation": "#/components/schemas/microsoft.graph.security.hostReputation",
-            "#microsoft.graph.security.hostSslCertificate": "#/components/schemas/microsoft.graph.security.hostSslCertificate",
-            "#microsoft.graph.security.hostTracker": "#/components/schemas/microsoft.graph.security.hostTracker",
             "#microsoft.graph.security.incident": "#/components/schemas/microsoft.graph.security.incident",
-            "#microsoft.graph.security.passiveDnsRecord": "#/components/schemas/microsoft.graph.security.passiveDnsRecord",
-            "#microsoft.graph.security.sslCertificate": "#/components/schemas/microsoft.graph.security.sslCertificate",
-            "#microsoft.graph.security.subdomain": "#/components/schemas/microsoft.graph.security.subdomain",
             "#microsoft.graph.security.whoisBaseRecord": "#/components/schemas/microsoft.graph.security.whoisBaseRecord",
-            "#microsoft.graph.security.whoisHistoryRecord": "#/components/schemas/microsoft.graph.security.whoisHistoryRecord",
             "#microsoft.graph.security.whoisRecord": "#/components/schemas/microsoft.graph.security.whoisRecord"
           },
           "propertyName": "@odata.type"
@@ -1034,13 +1024,7 @@
           {
             "discriminator": {
               "mapping": {
-                "#microsoft.graph.security.host": "#/components/schemas/microsoft.graph.security.host",
-                "#microsoft.graph.security.hostComponent": "#/components/schemas/microsoft.graph.security.hostComponent",
-                "#microsoft.graph.security.hostCookie": "#/components/schemas/microsoft.graph.security.hostCookie",
-                "#microsoft.graph.security.hostSslCertificate": "#/components/schemas/microsoft.graph.security.hostSslCertificate",
-                "#microsoft.graph.security.hostTracker": "#/components/schemas/microsoft.graph.security.hostTracker",
-                "#microsoft.graph.security.passiveDnsRecord": "#/components/schemas/microsoft.graph.security.passiveDnsRecord",
-                "#microsoft.graph.security.sslCertificate": "#/components/schemas/microsoft.graph.security.sslCertificate"
+                "#microsoft.graph.security.host": "#/components/schemas/microsoft.graph.security.host"
               },
               "propertyName": "@odata.type"
             },
@@ -1811,194 +1795,23 @@
                 "default": "#microsoft.graph.security.host",
                 "type": "string"
               },
-              "childHostPairs": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.security.hostPair"
-                },
-                "type": "array"
-              },
-              "components": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.security.hostComponent"
-                },
-                "type": "array"
-              },
-              "cookies": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.security.hostCookie"
-                },
-                "type": "array"
-              },
               "firstSeenDateTime": {
                 "format": "date-time",
                 "nullable": true,
                 "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
                 "type": "string"
               },
-              "hostPairs": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.security.hostPair"
-                },
-                "type": "array"
-              },
               "lastSeenDateTime": {
                 "format": "date-time",
                 "nullable": true,
                 "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
                 "type": "string"
-              },
-              "parentHostPairs": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.security.hostPair"
-                },
-                "type": "array"
-              },
-              "passiveDns": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.security.passiveDnsRecord"
-                },
-                "type": "array"
-              },
-              "passiveDnsReverse": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.security.passiveDnsRecord"
-                },
-                "type": "array"
-              },
-              "ports": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.security.hostPort"
-                },
-                "type": "array"
-              },
-              "reputation": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/microsoft.graph.security.hostReputation"
-                  },
-                  {
-                    "nullable": true,
-                    "type": "object"
-                  }
-                ]
-              },
-              "sslCertificates": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.security.hostSslCertificate"
-                },
-                "type": "array"
-              },
-              "subdomains": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.security.subdomain"
-                },
-                "type": "array"
-              },
-              "trackers": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.security.hostTracker"
-                },
-                "type": "array"
-              },
-              "whois": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/microsoft.graph.security.whoisRecord"
-                  },
-                  {
-                    "nullable": true,
-                    "type": "object"
-                  }
-                ]
               }
             },
             "required": [
               "@odata.type"
             ],
             "title": "host",
-            "type": "object"
-          }
-        ]
-      },
-      "microsoft.graph.security.hostComponent": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/microsoft.graph.security.artifact"
-          },
-          {
-            "properties": {
-              "@odata.type": {
-                "default": "#microsoft.graph.security.hostComponent",
-                "type": "string"
-              },
-              "category": {
-                "nullable": true,
-                "type": "string"
-              },
-              "firstSeenDateTime": {
-                "format": "date-time",
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "host": {
-                "$ref": "#/components/schemas/microsoft.graph.security.host"
-              },
-              "lastSeenDateTime": {
-                "format": "date-time",
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "version": {
-                "nullable": true,
-                "type": "string"
-              }
-            },
-            "required": [
-              "@odata.type"
-            ],
-            "title": "hostComponent",
-            "type": "object"
-          }
-        ]
-      },
-      "microsoft.graph.security.hostCookie": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/microsoft.graph.security.artifact"
-          },
-          {
-            "properties": {
-              "@odata.type": {
-                "default": "#microsoft.graph.security.hostCookie",
-                "type": "string"
-              },
-              "domain": {
-                "type": "string"
-              },
-              "firstSeenDateTime": {
-                "format": "date-time",
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "host": {
-                "$ref": "#/components/schemas/microsoft.graph.security.host"
-              },
-              "lastSeenDateTime": {
-                "format": "date-time",
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "@odata.type"
-            ],
-            "title": "hostCookie",
             "type": "object"
           }
         ]
@@ -2042,241 +1855,6 @@
             "type": "object"
           }
         ]
-      },
-      "microsoft.graph.security.hostPair": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/microsoft.graph.entity"
-          },
-          {
-            "properties": {
-              "@odata.type": {
-                "type": "string"
-              },
-              "childHost": {
-                "$ref": "#/components/schemas/microsoft.graph.security.host"
-              },
-              "firstSeenDateTime": {
-                "format": "date-time",
-                "nullable": true,
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "lastSeenDateTime": {
-                "format": "date-time",
-                "nullable": true,
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "linkKind": {
-                "nullable": true,
-                "type": "string"
-              },
-              "parentHost": {
-                "$ref": "#/components/schemas/microsoft.graph.security.host"
-              }
-            },
-            "required": [
-              "@odata.type"
-            ],
-            "title": "hostPair",
-            "type": "object"
-          }
-        ]
-      },
-      "microsoft.graph.security.hostPort": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/microsoft.graph.entity"
-          },
-          {
-            "properties": {
-              "@odata.type": {
-                "type": "string"
-              },
-              "banners": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.security.hostPortBanner"
-                },
-                "type": "array"
-              },
-              "firstSeenDateTime": {
-                "format": "date-time",
-                "nullable": true,
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "host": {
-                "$ref": "#/components/schemas/microsoft.graph.security.host"
-              },
-              "lastScanDateTime": {
-                "format": "date-time",
-                "nullable": true,
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "lastSeenDateTime": {
-                "format": "date-time",
-                "nullable": true,
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "mostRecentSslCertificate": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/microsoft.graph.security.sslCertificate"
-                  },
-                  {
-                    "nullable": true,
-                    "type": "object"
-                  }
-                ]
-              },
-              "port": {
-                "format": "int32",
-                "maximum": 2147483647,
-                "minimum": -2147483648,
-                "type": "number"
-              },
-              "protocol": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/microsoft.graph.security.hostPortProtocol"
-                  },
-                  {
-                    "nullable": true,
-                    "type": "object"
-                  }
-                ]
-              },
-              "services": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.security.hostPortComponent"
-                },
-                "type": "array"
-              },
-              "status": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/microsoft.graph.security.hostPortStatus"
-                  },
-                  {
-                    "nullable": true,
-                    "type": "object"
-                  }
-                ]
-              },
-              "timesObserved": {
-                "format": "int32",
-                "maximum": 2147483647,
-                "minimum": -2147483648,
-                "nullable": true,
-                "type": "number"
-              }
-            },
-            "required": [
-              "@odata.type"
-            ],
-            "title": "hostPort",
-            "type": "object"
-          }
-        ]
-      },
-      "microsoft.graph.security.hostPortBanner": {
-        "properties": {
-          "@odata.type": {
-            "type": "string"
-          },
-          "banner": {
-            "type": "string"
-          },
-          "firstSeenDateTime": {
-            "format": "date-time",
-            "nullable": true,
-            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-            "type": "string"
-          },
-          "lastSeenDateTime": {
-            "format": "date-time",
-            "nullable": true,
-            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-            "type": "string"
-          },
-          "scanProtocol": {
-            "nullable": true,
-            "type": "string"
-          },
-          "timesObserved": {
-            "format": "int32",
-            "maximum": 2147483647,
-            "minimum": -2147483648,
-            "nullable": true,
-            "type": "number"
-          }
-        },
-        "required": [
-          "@odata.type"
-        ],
-        "title": "hostPortBanner",
-        "type": "object"
-      },
-      "microsoft.graph.security.hostPortComponent": {
-        "properties": {
-          "@odata.type": {
-            "type": "string"
-          },
-          "component": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/microsoft.graph.security.hostComponent"
-              },
-              {
-                "nullable": true,
-                "type": "object"
-              }
-            ]
-          },
-          "firstSeenDateTime": {
-            "format": "date-time",
-            "nullable": true,
-            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-            "type": "string"
-          },
-          "isRecent": {
-            "nullable": true,
-            "type": "boolean"
-          },
-          "lastSeenDateTime": {
-            "format": "date-time",
-            "nullable": true,
-            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "@odata.type"
-        ],
-        "title": "hostPortComponent",
-        "type": "object"
-      },
-      "microsoft.graph.security.hostPortProtocol": {
-        "enum": [
-          "tcp",
-          "udp",
-          "unknownFutureValue"
-        ],
-        "title": "hostPortProtocol",
-        "type": "string"
-      },
-      "microsoft.graph.security.hostPortStatus": {
-        "enum": [
-          "open",
-          "filtered",
-          "closed",
-          "unknownFutureValue"
-        ],
-        "title": "hostPortStatus",
-        "type": "string"
       },
       "microsoft.graph.security.hostReputation": {
         "allOf": [
@@ -2358,136 +1936,6 @@
         ],
         "title": "hostReputationRuleSeverity",
         "type": "string"
-      },
-      "microsoft.graph.security.hostSslCertificate": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/microsoft.graph.security.artifact"
-          },
-          {
-            "properties": {
-              "@odata.type": {
-                "default": "#microsoft.graph.security.hostSslCertificate",
-                "type": "string"
-              },
-              "firstSeenDateTime": {
-                "format": "date-time",
-                "nullable": true,
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "host": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/microsoft.graph.security.host"
-                  },
-                  {
-                    "nullable": true,
-                    "type": "object"
-                  }
-                ]
-              },
-              "lastSeenDateTime": {
-                "format": "date-time",
-                "nullable": true,
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "ports": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.security.hostSslCertificatePort"
-                },
-                "type": "array"
-              },
-              "sslCertificate": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/microsoft.graph.security.sslCertificate"
-                  },
-                  {
-                    "nullable": true,
-                    "type": "object"
-                  }
-                ]
-              }
-            },
-            "required": [
-              "@odata.type"
-            ],
-            "title": "hostSslCertificate",
-            "type": "object"
-          }
-        ]
-      },
-      "microsoft.graph.security.hostSslCertificatePort": {
-        "properties": {
-          "@odata.type": {
-            "type": "string"
-          },
-          "firstSeenDateTime": {
-            "format": "date-time",
-            "nullable": true,
-            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-            "type": "string"
-          },
-          "lastSeenDateTime": {
-            "format": "date-time",
-            "nullable": true,
-            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-            "type": "string"
-          },
-          "port": {
-            "format": "int32",
-            "maximum": 2147483647,
-            "minimum": -2147483648,
-            "nullable": true,
-            "type": "number"
-          }
-        },
-        "required": [
-          "@odata.type"
-        ],
-        "title": "hostSslCertificatePort",
-        "type": "object"
-      },
-      "microsoft.graph.security.hostTracker": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/microsoft.graph.security.artifact"
-          },
-          {
-            "properties": {
-              "@odata.type": {
-                "default": "#microsoft.graph.security.hostTracker",
-                "type": "string"
-              },
-              "firstSeenDateTime": {
-                "format": "date-time",
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "host": {
-                "$ref": "#/components/schemas/microsoft.graph.security.host"
-              },
-              "kind": {
-                "type": "string"
-              },
-              "lastSeenDateTime": {
-                "format": "date-time",
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "value": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "@odata.type"
-            ],
-            "title": "hostTracker",
-            "type": "object"
-          }
-        ]
       },
       "microsoft.graph.security.incident": {
         "allOf": [
@@ -2897,50 +2345,6 @@
         "title": "organizationalScope",
         "type": "object"
       },
-      "microsoft.graph.security.passiveDnsRecord": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/microsoft.graph.security.artifact"
-          },
-          {
-            "properties": {
-              "@odata.type": {
-                "default": "#microsoft.graph.security.passiveDnsRecord",
-                "type": "string"
-              },
-              "artifact": {
-                "$ref": "#/components/schemas/microsoft.graph.security.artifact"
-              },
-              "collectedDateTime": {
-                "format": "date-time",
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "firstSeenDateTime": {
-                "format": "date-time",
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "lastSeenDateTime": {
-                "format": "date-time",
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "parentHost": {
-                "$ref": "#/components/schemas/microsoft.graph.security.host"
-              },
-              "recordType": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "@odata.type"
-            ],
-            "title": "passiveDnsRecord",
-            "type": "object"
-          }
-        ]
-      },
       "microsoft.graph.security.processEntityMapping": {
         "allOf": [
           {
@@ -3080,148 +2484,6 @@
         "title": "serviceSource",
         "type": "string"
       },
-      "microsoft.graph.security.sslCertificate": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/microsoft.graph.security.artifact"
-          },
-          {
-            "properties": {
-              "@odata.type": {
-                "default": "#microsoft.graph.security.sslCertificate",
-                "type": "string"
-              },
-              "expirationDateTime": {
-                "format": "date-time",
-                "nullable": true,
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "fingerprint": {
-                "nullable": true,
-                "type": "string"
-              },
-              "firstSeenDateTime": {
-                "format": "date-time",
-                "nullable": true,
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "issueDateTime": {
-                "format": "date-time",
-                "nullable": true,
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "issuer": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/microsoft.graph.security.sslCertificateEntity"
-                  },
-                  {
-                    "nullable": true,
-                    "type": "object"
-                  }
-                ]
-              },
-              "lastSeenDateTime": {
-                "format": "date-time",
-                "nullable": true,
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "relatedHosts": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.security.host"
-                },
-                "type": "array"
-              },
-              "serialNumber": {
-                "nullable": true,
-                "type": "string"
-              },
-              "sha1": {
-                "nullable": true,
-                "type": "string"
-              },
-              "subject": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/microsoft.graph.security.sslCertificateEntity"
-                  },
-                  {
-                    "nullable": true,
-                    "type": "object"
-                  }
-                ]
-              }
-            },
-            "required": [
-              "@odata.type"
-            ],
-            "title": "sslCertificate",
-            "type": "object"
-          }
-        ]
-      },
-      "microsoft.graph.security.sslCertificateEntity": {
-        "properties": {
-          "@odata.type": {
-            "type": "string"
-          },
-          "address": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/microsoft.graph.physicalAddress"
-              },
-              {
-                "nullable": true,
-                "type": "object"
-              }
-            ]
-          },
-          "alternateNames": {
-            "items": {
-              "nullable": true,
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "commonName": {
-            "nullable": true,
-            "type": "string"
-          },
-          "email": {
-            "nullable": true,
-            "type": "string"
-          },
-          "givenName": {
-            "nullable": true,
-            "type": "string"
-          },
-          "organizationName": {
-            "nullable": true,
-            "type": "string"
-          },
-          "organizationUnitName": {
-            "nullable": true,
-            "type": "string"
-          },
-          "serialNumber": {
-            "nullable": true,
-            "type": "string"
-          },
-          "surname": {
-            "nullable": true,
-            "type": "string"
-          }
-        },
-        "required": [
-          "@odata.type"
-        ],
-        "title": "sslCertificateEntity",
-        "type": "object"
-      },
       "microsoft.graph.security.stopAndQuarantineFileAction": {
         "allOf": [
           {
@@ -3244,34 +2506,6 @@
               "@odata.type"
             ],
             "title": "stopAndQuarantineFileAction",
-            "type": "object"
-          }
-        ]
-      },
-      "microsoft.graph.security.subdomain": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/microsoft.graph.entity"
-          },
-          {
-            "properties": {
-              "@odata.type": {
-                "type": "string"
-              },
-              "firstSeenDateTime": {
-                "format": "date-time",
-                "nullable": true,
-                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
-                "type": "string"
-              },
-              "host": {
-                "$ref": "#/components/schemas/microsoft.graph.security.host"
-              }
-            },
-            "required": [
-              "@odata.type"
-            ],
-            "title": "subdomain",
             "type": "object"
           }
         ]
@@ -3307,7 +2541,6 @@
           {
             "discriminator": {
               "mapping": {
-                "#microsoft.graph.security.whoisHistoryRecord": "#/components/schemas/microsoft.graph.security.whoisHistoryRecord",
                 "#microsoft.graph.security.whoisRecord": "#/components/schemas/microsoft.graph.security.whoisRecord"
               },
               "propertyName": "@odata.type"
@@ -3507,26 +2740,6 @@
         "title": "whoisContact",
         "type": "object"
       },
-      "microsoft.graph.security.whoisHistoryRecord": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/microsoft.graph.security.whoisBaseRecord"
-          },
-          {
-            "properties": {
-              "@odata.type": {
-                "default": "#microsoft.graph.security.whoisHistoryRecord",
-                "type": "string"
-              }
-            },
-            "required": [
-              "@odata.type"
-            ],
-            "title": "whoisHistoryRecord",
-            "type": "object"
-          }
-        ]
-      },
       "microsoft.graph.security.whoisNameserver": {
         "properties": {
           "@odata.type": {
@@ -3564,12 +2777,6 @@
               "@odata.type": {
                 "default": "#microsoft.graph.security.whoisRecord",
                 "type": "string"
-              },
-              "history": {
-                "items": {
-                  "$ref": "#/components/schemas/microsoft.graph.security.whoisHistoryRecord"
-                },
-                "type": "array"
               }
             },
             "required": [

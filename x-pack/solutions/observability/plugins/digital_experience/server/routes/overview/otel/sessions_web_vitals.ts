@@ -10,7 +10,7 @@ import { withSpan } from '@kbn/apm-utils';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { CORE_WEB_VITALS, type CoreWebVital } from '../../../../common/core_web_vitals';
-import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { WebVitals } from '../../../../common/types/applications';
 import { toSummedVitalAggregation, toWebVitals } from '../../../lib/helpers/web_vitals';
 import {
@@ -20,7 +20,10 @@ import {
 import { OVERVIEW_SESSIONS_WEB_VITALS_SPAN_NAME } from '../constants';
 import { summariesScopeQuery, type SummariesScope } from './summary_filters';
 
-export type SessionsWebVitalsParams = SummariesScope;
+export type SessionsWebVitalsParams = SummariesScope & {
+  /** The index expressions the summaries are read from. */
+  indices: DigitalExperienceIndices;
+};
 
 /** The columns of one vital in `sessionsWebVitalsQuery`'s row. */
 type VitalColumn = 'samples' | 'good' | 'needs_improvement' | 'p75' | 'crossing_samples';
@@ -40,9 +43,10 @@ type SessionsWebVitalsRow = Record<`${CoreWebVital}_${VitalColumn}`, number | nu
 export const sessionsWebVitalsQuery = ({
   start,
   end,
-}: Pick<SessionsWebVitalsParams, 'start' | 'end'>) =>
+  indices,
+}: Pick<SessionsWebVitalsParams, 'start' | 'end' | 'indices'>) =>
   [
-    `FROM ${SESSIONS_INDEX_PATTERN}`,
+    `FROM ${indices.browserSessions}`,
     `| EVAL is_crossing = ${crossingEdgesCondition(start, end)}`,
     `| STATS ${[
       'recorded_sessions = COUNT(*)',

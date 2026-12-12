@@ -48,6 +48,7 @@ export const AD_WORKER_HANDOFF_OUTCOMES = [
   'approved',
   'dismissed',
   'expired',
+  'aborted',
   'approved_action_failed',
 ] as const;
 

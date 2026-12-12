@@ -11,6 +11,7 @@ import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import {
   CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
+  CONTEXT_ENGINE_MAINTENANCE_WORKFLOW,
   CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
@@ -22,6 +23,7 @@ import { ExecutionStatus } from '@kbn/workflows';
 import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/types';
 import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import { DEFAULT_TRANSCRIPT_SETTLE_MINUTES } from '../../common/step_types/dreaming_memory';
+import { MAX_MAINTENANCE_LISTED_CHANGES } from '../../common/step_types/gather_maintenance';
 import type { AiIndexService } from '../ai_indices/service';
 import type { DreamingWorkflowsApi } from './schedule';
 import { attachedDreamingWorkflowIdsFor } from './schedule';
@@ -186,6 +188,7 @@ describe('createDreamingScheduleService', () => {
         relationshipTypes: dreaming.relationships,
         maintenanceIntervalMinutes: 1440,
         maintenanceMode: 'report',
+        maintenanceConflictResolution: 'auto',
       },
     });
   });
@@ -461,7 +464,11 @@ describe('createDreamingScheduleService', () => {
 
     it('installs, enables and attaches its workflow last, on its own schedule and mode', async () => {
       await createService(workflowsManagement).reconcile({
-        aiIndex: maintaining({ mode: 'apply', schedule: { interval: '12h' } }),
+        aiIndex: maintaining({
+          mode: 'apply',
+          schedule: { interval: '12h' },
+          conflict_resolution: 'auto',
+        }),
         spaceId: SPACE,
         request,
       });
@@ -470,8 +477,17 @@ describe('createDreamingScheduleService', () => {
       const [definitionId, install] = client.install.mock.calls[6];
       expect(definitionId).toBe(CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID);
       expect(install.values).toEqual(
-        expect.objectContaining({ maintenanceIntervalMinutes: 720, maintenanceMode: 'apply' })
+        expect.objectContaining({
+          maintenanceIntervalMinutes: 720,
+          maintenanceMode: 'apply',
+          maintenanceConflictResolution: 'auto',
+        })
       );
+      expect(
+        CONTEXT_ENGINE_MAINTENANCE_WORKFLOW.yamlTemplate(
+          dreamingTemplateValuesFor(aiIndex(), dreaming, SPACE)
+        )
+      ).toContain(`max_listed_changes: ${MAX_MAINTENANCE_LISTED_CHANGES}`);
       expect(workflowsManagement.updateWorkflow).toHaveBeenCalledWith(
         maintenanceWorkflowId,
         { enabled: true },
