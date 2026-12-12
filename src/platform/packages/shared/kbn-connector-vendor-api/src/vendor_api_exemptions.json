@@ -120,10 +120,5 @@
     "category": "permanent",
     "apiType": "not_an_api_client",
     "reason": "Signs Security Event Tokens (OpenID Shared Signals Framework) locally with a key Kibana manages, through ctx.signJwt. It sends no requests to a vendor API, so there is no spec to pin; the caller delivers the token to the receiver it configures."
-  },
-  ".zabbix": {
-    "category": "permanent",
-    "apiType": "jsonrpc",
-    "reason": "JSON-RPC 2.0 API: every call is a POST to a single endpoint ({baseUrl}/api_jsonrpc.php) and the method name is in the request body. Zabbix publishes no OpenAPI/Swagger description, and OpenAPI path templates cannot distinguish its operations."
   }
 }
