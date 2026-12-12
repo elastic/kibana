@@ -8,9 +8,13 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import type { ActionDefinition } from '../../connector_spec';
 import { RawUserSchema, tolerant, withoutUndefined } from './normalize';
 import type { GithubListResponse } from './pagination';
 import { paramOfLink } from './pagination';
+import { githubRestGet } from './rest';
+import type { GetIssueTimelineInput } from './types';
+import { GetIssueTimelineInputSchema } from './types';
 
 const RawGitIdentitySchema = lazySchema(() =>
   z.looseObject({ name: tolerant(z.string()), date: tolerant(z.string()) })
@@ -207,3 +211,26 @@ export const toTimelinePage = (
   const lastPage = pageOfLink(headers.link, 'last') ?? (!hasMore && data.length > 0 ? page : null);
   return { events, page, nextPage, lastPage, hasMore };
 };
+
+const getIssueTimeline: ActionDefinition<GetIssueTimelineInput> = {
+  isTool: true,
+  scope: 'read',
+  description:
+    'Get the timeline of an issue or pull request with exact timestamps: label added or removed, comments, cross-references from other issues or repositories, close and reopen with the reason, review requests and reviews. Use it to answer "when" and "who" questions about the history of an issue. Pass excludeEventTypes such as ["subscribed","mentioned"] to drop the noise before paging, and eventTypes to keep only some types. Returns one page of up to 100 events, oldest first, so the most recent events are on the last page: the result has lastPage, which you can pass as page to jump straight to them. Use page to read more while hasMore is true. When eventTypes is set, an empty page does not mean you are done: keep paging while hasMore is true. The connected and disconnected events show when and who, not which pull request or issue was linked. The line-commented and commit-commented events group several comments: createdAt, actor, id and url are those of the first comment, and commentCount says how many there are.',
+  input: GetIssueTimelineInputSchema,
+  handler: async (ctx, input: GetIssueTimelineInput) => {
+    const { owner, repo, issueNumber, eventTypes, excludeEventTypes, page, perPage } = input;
+    const response = await githubRestGet<object[]>(
+      ctx,
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}/timeline`,
+      {
+        page,
+        per_page: perPage,
+        exclude: excludeEventTypes?.length ? excludeEventTypes.join(',') : undefined,
+      }
+    );
+    return toTimelinePage(response, { page, eventTypes });
+  },
+};
+
+export const timelineActions = { getIssueTimeline };

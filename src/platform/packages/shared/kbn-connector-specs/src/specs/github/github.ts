@@ -23,7 +23,7 @@ import { githubEvents } from './events';
 import { githubSkillFile } from './skills/github_skill';
 import { GITHUB_API_BASE, GITHUB_API_VERSION_HEADER, GITHUB_MCP_SERVER_URL } from './constants';
 import { projectActions } from './projects';
-import { toTimelinePage } from './timeline';
+import { timelineActions } from './timeline';
 import type {
   AddAssigneeInput,
   AddIssueCommentInput,
@@ -37,7 +37,6 @@ import type {
   GetFileContentsInput,
   GetIssueCommentsInput,
   GetIssueInput,
-  GetIssueTimelineInput,
   GetLatestReleaseInput,
   ListBranchesInput,
   ListCommitsInput,
@@ -70,7 +69,6 @@ import {
   GetFileContentsInputSchema,
   GetIssueCommentsInputSchema,
   GetIssueInputSchema,
-  GetIssueTimelineInputSchema,
   GetLatestReleaseInputSchema,
   GetMeInputSchema,
   ListBranchesInputSchema,
@@ -434,31 +432,7 @@ export const GithubConnector: ConnectorSpec = {
       },
     },
 
-    getIssueTimeline: {
-      isTool: true,
-      scope: 'read',
-      description:
-        'Get the timeline of an issue or pull request with exact timestamps: label added or removed, comments, cross-references from other issues or repositories, close and reopen with the reason, review requests and reviews. Use it to answer "when" and "who" questions about the history of an issue. Pass excludeEventTypes such as ["subscribed","mentioned"] to drop the noise before paging, and eventTypes to keep only some types. Returns one page of up to 100 events, oldest first, so the most recent events are on the last page: the result has lastPage, which you can pass as page to jump straight to them. Use page to read more while hasMore is true. When eventTypes is set, an empty page does not mean you are done: keep paging while hasMore is true. The connected and disconnected events show when and who, not which pull request or issue was linked. The line-commented and commit-commented events group several comments: createdAt, actor, id and url are those of the first comment, and commentCount says how many there are.',
-      input: GetIssueTimelineInputSchema,
-      handler: async (ctx, input: GetIssueTimelineInput) => {
-        const { owner, repo, issueNumber, eventTypes, excludeEventTypes, page, perPage } = input;
-        const response = await ctx.client.get<object[]>(
-          `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
-            repo
-          )}/issues/${issueNumber}/timeline`,
-          {
-            params: {
-              page,
-              per_page: perPage,
-              ...(excludeEventTypes?.length ? { exclude: excludeEventTypes.join(',') } : {}),
-            },
-            headers: GITHUB_API_VERSION_HEADER,
-          }
-        );
-        return toTimelinePage(response, { page, eventTypes });
-      },
-    },
-
+    ...timelineActions,
     ...projectActions,
 
     createIssue: {
