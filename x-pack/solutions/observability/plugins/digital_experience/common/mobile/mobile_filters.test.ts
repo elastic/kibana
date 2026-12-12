@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { encode } from '@kbn/rison';
 import { overviewFiltersParam } from '../overview_filters_param';
 import {
   mobileFiltersParam,
@@ -86,6 +87,25 @@ describe('mobileFiltersParam', () => {
     const filters: MobileFilters = { device: include('Pixel 8'), country: exclude('ES') };
 
     expect(mobileFiltersParam.read(mobileFiltersParam.encode(filters))).toEqual(filters);
+  });
+
+  it('keeps the values a selection still has, in the form the param has them', () => {
+    // Without the optional `negate`, `disabled` and `alias`, and the included OS split in two
+    const raw = encode([
+      { meta: { key: 'release', type: 'phrases', params: ['2.0.0', '1.9.0'] } },
+      { meta: { key: 'os', type: 'phrase', params: { query: 'iOS' } } },
+      { meta: { key: 'os', type: 'phrase', params: { query: 'iPadOS' } } },
+      { meta: { key: 'country', type: 'phrase', params: { query: 'ES' }, negate: true } },
+    ]);
+
+    expect(mobileFiltersParam.keep(raw, { release: include('1.9.0'), os: include('iPadOS') })).toBe(
+      encode([
+        { meta: { key: 'release', type: 'phrases', params: ['1.9.0'] } },
+        { meta: { key: 'os', type: 'phrase', params: { query: 'iPadOS' } } },
+      ])
+    );
+    // An excluded value is not the included one
+    expect(mobileFiltersParam.keep(raw, { country: include('ES') })).toBeUndefined();
   });
 });
 

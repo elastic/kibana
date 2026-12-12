@@ -19,7 +19,11 @@ import {
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { useDateRange } from '../../../hooks/use_date_range';
 import { MobileSummariesCallout } from '../mobile_overview/mobile_summaries_callout';
-import { MobileToolbar, useMobileFilterState } from '../mobile_overview/mobile_toolbar';
+import {
+  MOBILE_CRASH_GROUPS_KUERY_SOURCE,
+  MobileToolbar,
+  useMobileFilterState,
+} from '../mobile_overview/mobile_toolbar';
 import { useMobileSummariesReady } from '../mobile_overview/use_mobile_summaries_ready';
 import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
 import { CRASH_KIND_LABELS } from './crash_kind_labels';
@@ -143,6 +147,7 @@ export function MobileCrashesTab({
   return (
     <>
       <MobileToolbar
+        kuerySource={MOBILE_CRASH_GROUPS_KUERY_SOURCE}
         // What crashed, kept while the list refreshes: crashes sent after the range are listed too.
         filterOptions={lastResponse?.filterOptions}
         environments={lastResponse?.environments}

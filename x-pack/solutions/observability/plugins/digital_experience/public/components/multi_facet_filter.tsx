@@ -5,31 +5,42 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { css } from '@emotion/react';
 import {
   EuiButtonEmpty,
-  EuiFieldSearch,
   EuiFilterButton,
   EuiPopover,
   EuiPopoverFooter,
   EuiPopoverTitle,
+  EuiSelectable,
   EuiText,
-  useEuiTheme,
   useGeneratedHtmlId,
+  type EuiSelectableOption,
 } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
-import { FILTER_VALUE_CAP, toggleFilterValue } from '../../common/filter_values';
+import { FILTER_VALUE_CAP } from '../../common/filter_values';
 import type { FilterValue } from '../../common/filter_values';
 import type { FacetBucket } from '../../common/sessions';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../ebt_constants';
 import type { Formatters } from '../hooks/use_formatters';
-import { FacetOptionRow } from './facet_option_row';
 import { FilterLimitNote } from './filter_limit_note';
 
 const listCss = css({ inlineSize: 320 });
-const optionsCss = css({ maxBlockSize: 288, overflowY: 'auto' });
+
+const NO_VALUES = i18n.translate('xpack.digitalExperience.multiFacetFilter.noValues', {
+  defaultMessage: 'No values',
+});
+
+/** The empty list of a country filter: the collector only reports a country with GeoIP. */
+export const NO_COUNTRY_VALUES = i18n.translate(
+  'xpack.digitalExperience.multiFacetFilter.noCountryValues',
+  {
+    defaultMessage:
+      'No countries in the selected time range. The country needs GeoIP processing at ingest.',
+  }
+);
 
 export interface FacetRow {
   value: string;
@@ -47,32 +58,58 @@ export const facetRows = (buckets: FacetBucket[], selected: readonly FilterValue
 };
 
 /**
- * The text of the values of one filter that are all included or all excluded, e.g. "Browser:
- * Chrome, Edge", or "NOT Browser: Chrome, Edge" when excluded, as the pills of Discover.
+ * The rows of a facet as the options of an `EuiSelectable` with exclusions: an included value is
+ * checked `on`, an excluded one `off`, and once the selection is full the other values are disabled.
  */
-export const filterPillText = ({
-  label,
-  values,
-  exclude,
+export const facetSelectableOptions = ({
+  rows,
+  selected,
+  formatNumber,
+  ebtElement,
+  'data-test-subj': dataTestSubj,
 }: {
-  label: string;
-  values: readonly string[];
-  exclude: boolean;
-}): string =>
-  exclude
-    ? i18n.translate('xpack.digitalExperience.multiFacetFilter.excludedPill', {
-        defaultMessage: 'NOT {label}: {values}',
-        values: { label, values: values.join(', ') },
-      })
-    : i18n.translate('xpack.digitalExperience.multiFacetFilter.includedPill', {
-        defaultMessage: '{label}: {values}',
-        values: { label, values: values.join(', ') },
-      });
+  rows: readonly FacetRow[];
+  selected: readonly FilterValue[];
+  formatNumber: Formatters['formatNumber'];
+  ebtElement: string;
+  'data-test-subj': string;
+}): EuiSelectableOption[] => {
+  // A value past the cap would be dropped, so the values left cannot be picked.
+  const isFull = selected.length >= FILTER_VALUE_CAP;
+  return rows.map(({ value, count }) => {
+    const selection = selected.find((item) => item.value === value);
+    return {
+      key: value,
+      label: value,
+      checked: selection === undefined ? undefined : selection.exclude ? 'off' : 'on',
+      disabled: isFull && selection === undefined,
+      append:
+        count === undefined ? undefined : (
+          <EuiText size="xs" color="subdued">
+            {formatNumber(count)}
+          </EuiText>
+        ),
+      'data-test-subj': `${dataTestSubj}Option-${value}`,
+      ...getEbtProps({ action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER, element: ebtElement }),
+    };
+  });
+};
+
+/**
+ * `selected` once the option of `label` is checked as `checked`, as an `EuiSelectable` with
+ * exclusions cycles it: included, then excluded, then neither.
+ */
+export const withCheckedFacetValue = (
+  selected: readonly FilterValue[],
+  { label, checked }: Pick<EuiSelectableOption, 'label' | 'checked'>
+): FilterValue[] => {
+  const rest = selected.filter(({ value }) => value !== label);
+  return checked === undefined ? rest : [...rest, { value: label, exclude: checked === 'off' }];
+};
 
 /**
  * A filter button of an `EuiFilterGroup` that lists the values of one facet with their counts, to
- * include or exclude several of them. Each pick applies at once, and the button counts them; the
- * values themselves are shown as one pill per filter beside the filters.
+ * include or exclude several of them. Each pick applies at once, and the button counts them.
  */
 export function MultiFacetFilter({
   label,
@@ -83,6 +120,7 @@ export function MultiFacetFilter({
   isLoading,
   ebtElement,
   note,
+  emptyMessage = NO_VALUES,
   'data-test-subj': dataTestSubj,
 }: {
   label: string;
@@ -95,31 +133,28 @@ export function MultiFacetFilter({
   ebtElement: string;
   /** What the filter leaves out, e.g. the data it does not narrow, shown below the values. */
   note?: string;
+  /** What the list says when the time range has no values, e.g. why a facet is never reported. */
+  emptyMessage?: string;
   'data-test-subj': string;
 }) {
-  const { euiTheme } = useEuiTheme();
   const [isOpen, setIsOpen] = useState(false);
-  const [search, setSearch] = useState('');
   const popoverId = useGeneratedHtmlId({ prefix: dataTestSubj });
-  // A value past the cap would be dropped, so the values left cannot be picked.
   const isFull = values.length >= FILTER_VALUE_CAP;
 
-  const rows = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    return facetRows(buckets, values).filter(
-      ({ value }) => needle === '' || value.toLowerCase().includes(needle)
-    );
-  }, [buckets, values, search]);
+  const options = facetSelectableOptions({
+    rows: facetRows(buckets, values),
+    selected: values,
+    formatNumber,
+    ebtElement,
+    'data-test-subj': dataTestSubj,
+  });
 
   return (
     <EuiPopover
       id={popoverId}
       aria-label={label}
       isOpen={isOpen}
-      closePopover={() => {
-        setIsOpen(false);
-        setSearch('');
-      }}
+      closePopover={() => setIsOpen(false)}
       panelPaddingSize="none"
       button={
         <EuiFilterButton
@@ -139,48 +174,32 @@ export function MultiFacetFilter({
       }
     >
       <div css={listCss} data-test-subj={`${dataTestSubj}List`}>
-        <EuiPopoverTitle paddingSize="s">
-          <EuiFieldSearch
-            compressed
-            fullWidth
-            isLoading={isLoading}
-            placeholder={i18n.translate('xpack.digitalExperience.multiFacetFilter.search', {
+        <EuiSelectable
+          aria-label={label}
+          searchable
+          searchProps={{
+            compressed: true,
+            placeholder: i18n.translate('xpack.digitalExperience.multiFacetFilter.search', {
               defaultMessage: 'Filter options',
-            })}
-            aria-label={label}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            data-test-subj={`${dataTestSubj}Search`}
-          />
-        </EuiPopoverTitle>
-        <div css={optionsCss}>
-          {rows.length === 0 ? (
-            <EuiText size="s" color="subdued" css={css({ padding: euiTheme.size.m })}>
-              {i18n.translate('xpack.digitalExperience.multiFacetFilter.noValues', {
-                defaultMessage: 'No values',
-              })}
-            </EuiText>
-          ) : (
-            rows.map(({ value, count }, index) => {
-              const selection = values.find((item) => item.value === value);
-              return (
-                <FacetOptionRow
-                  key={value}
-                  id={`${popoverId}-${index}`}
-                  label={value}
-                  count={count === undefined ? undefined : formatNumber(count)}
-                  isIncluded={selection !== undefined && !selection.exclude}
-                  isExcluded={selection?.exclude === true}
-                  isDisabled={isFull && selection === undefined}
-                  onInclude={() => onChange(toggleFilterValue(values, value, false))}
-                  onExclude={() => onChange(toggleFilterValue(values, value, true))}
-                  ebtElement={ebtElement}
-                  data-test-subj={`${dataTestSubj}Option-${value}`}
-                />
-              );
-            })
+            }),
+            'data-test-subj': `${dataTestSubj}Search`,
+          }}
+          allowExclusions
+          options={options}
+          onChange={(_options, _event, changedOption) =>
+            onChange(withCheckedFacetValue(values, changedOption))
+          }
+          isLoading={isLoading}
+          emptyMessage={emptyMessage}
+          noMatchesMessage={NO_VALUES}
+        >
+          {(list, search) => (
+            <>
+              <EuiPopoverTitle paddingSize="s">{search}</EuiPopoverTitle>
+              {list}
+            </>
           )}
-        </div>
+        </EuiSelectable>
         {(note !== undefined || values.length > 0) && (
           <EuiPopoverFooter paddingSize="s">
             {note !== undefined && (

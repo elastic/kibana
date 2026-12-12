@@ -11,24 +11,48 @@ import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { MobileFilters } from '../../../../common/mobile/mobile_filters';
 import type { MobileFilterOptions } from '../../../../common/types/mobile';
-import { FilterPills } from '../../../components/filter_pills';
 import { MultiFacetFilter } from '../../../components/multi_facet_filter';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
+import { useOverviewKuery } from '../../../hooks/use_overview_search';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
-import { MobileToolbar, useMobileFilterState } from './mobile_toolbar';
+import { OverviewSearchBar } from '../otel_overview/components/overview_search_bar';
+import {
+  MOBILE_CRASH_GROUPS_KUERY_SOURCE,
+  MOBILE_SESSIONS_KUERY_SOURCE,
+  MobileToolbar,
+  useMobileFilterState,
+} from './mobile_toolbar';
 
 jest.mock('../../../hooks/use_environment');
 jest.mock('../../../hooks/use_formatters');
 jest.mock('../../../hooks/use_mobile_filters');
+jest.mock('../../../hooks/use_overview_search');
 jest.mock('../../../hooks/use_update_url_query');
+jest.mock('../otel_overview/components/overview_search_bar', () => ({
+  OverviewSearchBar: jest.fn(() => null),
+}));
 jest.mock('../../../components/multi_facet_filter', () => ({
   MultiFacetFilter: jest.fn(() => null),
+  NO_COUNTRY_VALUES: 'No countries',
 }));
-jest.mock('../../../components/filter_pills', () => ({ FilterPills: jest.fn(() => null) }));
 jest.mock('../../../components/application_tab_toolbar', () => ({
-  ApplicationTabToolbar: ({ filters }: { filters: ReactNode }) => <>{filters}</>,
+  ApplicationTabToolbar: ({
+    searchBar,
+    filters,
+    clearFilters,
+  }: {
+    searchBar: ReactNode;
+    filters: ReactNode;
+    clearFilters: ReactNode;
+  }) => (
+    <>
+      {searchBar}
+      {filters}
+      {clearFilters}
+    </>
+  ),
 }));
 
 const OPTIONS: MobileFilterOptions = {
@@ -53,8 +77,9 @@ const filterProps = (testSubj: string) =>
 
 const releaseFilterProps = () => filterProps('digitalExperienceMobileReleaseFilter');
 
-const mockFilters = (filters: MobileFilters, environment?: string) => {
+const mockFilters = (filters: MobileFilters, environment?: string, kuery?: string) => {
   jest.mocked(useEnvironment).mockReturnValue({ environment } as ReturnType<typeof useEnvironment>);
+  jest.mocked(useOverviewKuery).mockReturnValue({ kuery, setKuery: jest.fn() });
   jest.mocked(useMobileFilters).mockReturnValue({
     filters,
     param: undefined,
@@ -78,6 +103,7 @@ const renderToolbar = ({
 }: { filterOptions?: MobileFilterOptions; isLoading?: boolean } = {}) =>
   render(
     <MobileToolbar
+      kuerySource={MOBILE_SESSIONS_KUERY_SOURCE}
       filterOptions={filterOptions}
       environments={['production']}
       isLoading={isLoading}
@@ -86,6 +112,26 @@ const renderToolbar = ({
   );
 
 describe('MobileToolbar', () => {
+  it("gives the KQL bar the tab's summaries", () => {
+    const { rerender } = renderToolbar();
+    expect(jest.mocked(OverviewSearchBar).mock.calls.at(-1)?.[0].source).toBe(
+      MOBILE_SESSIONS_KUERY_SOURCE
+    );
+
+    rerender(
+      <MobileToolbar
+        kuerySource={MOBILE_CRASH_GROUPS_KUERY_SOURCE}
+        filterOptions={OPTIONS}
+        environments={['production']}
+        isLoading={false}
+        onRefresh={jest.fn()}
+      />
+    );
+    expect(jest.mocked(OverviewSearchBar).mock.calls.at(-1)?.[0].source).toBe(
+      MOBILE_CRASH_GROUPS_KUERY_SOURCE
+    );
+  });
+
   it('lists the options in a filter each: release, OS, OS version, device, network and country', () => {
     renderToolbar();
 
@@ -125,6 +171,7 @@ describe('MobileToolbar', () => {
   it('loads every filter until the options load, and none once they fail', () => {
     const { rerender } = render(
       <MobileToolbar
+        kuerySource={MOBILE_SESSIONS_KUERY_SOURCE}
         filterOptions={undefined}
         environments={undefined}
         isLoading
@@ -137,6 +184,7 @@ describe('MobileToolbar', () => {
 
     rerender(
       <MobileToolbar
+        kuerySource={MOBILE_SESSIONS_KUERY_SOURCE}
         filterOptions={undefined}
         environments={undefined}
         isLoading={false}
@@ -148,37 +196,27 @@ describe('MobileToolbar', () => {
     );
   });
 
-  it('hides the country without a session that has one, unless it filters by one', () => {
+  it('shows the country without a session that has one, saying it needs GeoIP', () => {
     renderToolbar({ filterOptions: { ...OPTIONS, country: [] } });
-    expect(filterProps('digitalExperienceMobileCountryFilter')).toBeUndefined();
 
-    mockFilters({ country: [{ value: 'ES', exclude: true }] });
-    renderToolbar({ filterOptions: { ...OPTIONS, country: [] } });
-    expect(filterProps('digitalExperienceMobileCountryFilter')?.values).toEqual([
-      { value: 'ES', exclude: true },
-    ]);
-  });
-
-  it('shows no pills without a filter', () => {
-    renderToolbar();
-
-    expect(FilterPills).not.toHaveBeenCalled();
-  });
-
-  it('shows the selected values as pills, whose Clear drops the filters and keeps the environment', () => {
-    const filters = { os: [{ value: 'iOS', exclude: false }] };
-    mockFilters(filters, 'production');
-    renderToolbar();
-
-    const [[props]] = jest.mocked(FilterPills).mock.calls;
-    expect(props).toEqual(
-      expect.objectContaining({
-        filters,
-        setFilter,
-        testSubjPrefix: 'digitalExperienceMobileToolbar',
-      })
+    expect(filterProps('digitalExperienceMobileCountryFilter')).toEqual(
+      expect.objectContaining({ buckets: [], emptyMessage: 'No countries' })
     );
-    props.onClear();
+    expect(releaseFilterProps()?.emptyMessage).toBeUndefined();
+  });
+
+  it('keeps Clear filters in the row, disabled without a filter', () => {
+    renderToolbar();
+
+    expect(screen.getByTestId('digitalExperienceMobileToolbarClearFilters')).toBeDisabled();
+  });
+
+  it('clears the filters and keeps the environment', () => {
+    mockFilters({ os: [{ value: 'iOS', exclude: false }] }, 'production');
+    renderToolbar();
+
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileToolbarClearFilters'));
+
     expect(clearFilters).toHaveBeenCalledTimes(1);
     expect(updateUrlQuery).not.toHaveBeenCalled();
   });
@@ -195,18 +233,23 @@ describe('useMobileFilterState', () => {
   });
 
   it.each([
-    ['an environment', {}, 'production'],
-    ['a filter', { network: [{ value: 'cell', exclude: true }] }, undefined],
-  ])('is filtered by %s, with a button that clears everything', (_, filters, environment) => {
-    mockFilters(filters, environment);
-    const { isFiltered, clearFiltersButton } = renderState();
+    ['an environment', {}, 'production', undefined],
+    ['a filter', { network: [{ value: 'cell', exclude: true }] }, undefined, undefined],
+    ['a KQL query', {}, undefined, 'device.model : "Pixel 8"'],
+  ])(
+    'is filtered by %s, with a button that clears everything',
+    (_, filters, environment, kuery) => {
+      mockFilters(filters, environment, kuery);
+      const { isFiltered, clearFiltersButton } = renderState();
 
-    expect(isFiltered).toBe(true);
-    render(<I18nProvider>{clearFiltersButton}</I18nProvider>);
-    fireEvent.click(screen.getByTestId('digitalExperienceMobileClearFilters'));
-    expect(updateUrlQuery).toHaveBeenCalledWith({
-      environment: undefined,
-      mobileFilters: undefined,
-    });
-  });
+      expect(isFiltered).toBe(true);
+      render(<I18nProvider>{clearFiltersButton}</I18nProvider>);
+      fireEvent.click(screen.getByTestId('digitalExperienceMobileClearFilters'));
+      expect(updateUrlQuery).toHaveBeenCalledWith({
+        environment: undefined,
+        mobileFilters: undefined,
+        kuery: undefined,
+      });
+    }
+  );
 });

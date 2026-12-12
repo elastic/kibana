@@ -29,8 +29,6 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   DELETE_VIEW: 'deleteView',
   /** The user keeps a saved view they were about to delete. */
   CANCEL_DELETE_VIEW: 'cancelDeleteView',
-  /** The user leaves a value out of the data, e.g. every Chrome page load. */
-  EXCLUDE_FILTER_VALUE: 'excludeFilterValue',
   /** The user opens the list of columns to show or hide. */
   SELECT_COLUMNS: 'selectColumns',
   /** The user loads the list again after it failed. */

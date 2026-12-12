@@ -125,7 +125,6 @@ export const RESULT_COLUMNS = {
   lastSeen: 'last_seen',
   release: 'release',
   osVersion: 'os_version',
-  networkType: 'network_type',
   deviceModel: 'device_model',
   latestRelease: 'latest_release',
   numericRelease: 'numeric_release',

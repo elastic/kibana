@@ -8,12 +8,15 @@
 import { useCallback } from 'react';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
+import { useOverviewKuery } from '../../../hooks/use_overview_search';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { toTimeRangeQuery, type TimeRangeQuery } from '../../../utils/time_range_query';
 
 export interface MobileFiltersQuery extends TimeRangeQuery {
   /** The page's filters, as `mobileFiltersParam` encodes them. */
   filters?: string;
+  /** The page's KQL query, on the summaries' fields. */
+  kuery?: string;
 }
 
 export interface MobileFiltersQueryState {
@@ -24,17 +27,18 @@ export interface MobileFiltersQueryState {
 }
 
 /**
- * The URL's range, environment and filters, as the mobile routes take them. A fetch calls
+ * The URL's range, environment, filters and KQL query, as the mobile routes take them. A fetch calls
  * `toQuery` each time, so a refresh resolves "now" again.
  */
 export const useMobileFiltersQuery = (timeZone?: string): MobileFiltersQueryState => {
   const { timeRange } = useTimeRange();
   const { environment } = useEnvironment();
   const { param: filters } = useMobileFilters();
+  const { kuery } = useOverviewKuery();
 
   const toQuery = useCallback(
-    () => ({ ...toTimeRangeQuery(timeRange, environment, timeZone), filters }),
-    [timeRange, environment, timeZone, filters]
+    () => ({ ...toTimeRangeQuery(timeRange, environment, timeZone), filters, kuery }),
+    [timeRange, environment, timeZone, filters, kuery]
   );
-  return { toQuery, key: JSON.stringify([timeRange, environment, timeZone, filters]) };
+  return { toQuery, key: JSON.stringify([timeRange, environment, timeZone, filters, kuery]) };
 };

@@ -64,7 +64,11 @@ import { Stability } from './stability/stability';
 import { useMobileCrashRate } from './stability/use_mobile_crash_rate';
 import { useMobileFreezeRates } from './stability/use_mobile_freeze_rates';
 import { useMobileFreezes } from './stability/use_mobile_freezes';
-import { MobileToolbar, useMobileFilterState } from './mobile_toolbar';
+import {
+  MOBILE_SESSIONS_KUERY_SOURCE,
+  MobileToolbar,
+  useMobileFilterState,
+} from './mobile_toolbar';
 import { MobileSummariesCallout } from './mobile_summaries_callout';
 import { useMobileFilterOptions } from './use_mobile_filter_options';
 import { useMobileSummariesReady } from './use_mobile_summaries_ready';
@@ -335,6 +339,7 @@ export function MobileOverview({
   return (
     <>
       <MobileToolbar
+        kuerySource={MOBILE_SESSIONS_KUERY_SOURCE}
         filterOptions={filterOptions}
         environments={kpis?.environments}
         isLoading={isLoading || areFilterOptionsLoading}

@@ -18,6 +18,9 @@ import { useMobileCrashGroups } from './use_mobile_crash_groups';
 jest.mock('../../../hooks/use_api_client');
 jest.mock('../../../hooks/use_environment');
 jest.mock('../../../hooks/use_mobile_filters');
+jest.mock('../../../hooks/use_overview_search', () => ({
+  useOverviewKuery: () => ({ kuery: undefined, setKuery: jest.fn() }),
+}));
 jest.mock('../../../hooks/use_query_param');
 jest.mock('../../../hooks/use_time_range');
 

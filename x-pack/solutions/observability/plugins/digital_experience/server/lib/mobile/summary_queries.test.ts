@@ -33,6 +33,7 @@ import {
   mobileLatestCrashGroupSummaryQuery,
   mobilePlatformsQuery,
   mobileReleaseFirstSeenQuery,
+  mobileReleaseHistoryScopeQuery,
   mobileSessionSummaries,
   mobileSummariesScopeQuery,
   mobileSummaryFreezeStats,
@@ -178,6 +179,25 @@ describe('mobileFilterClauses', () => {
 });
 
 describe('mobileSummariesScopeQuery', () => {
+  it('applies the KQL query, translated, only when set', () => {
+    const kuery = { match_phrase: { 'device.model': 'Pixel 8' } };
+
+    expect(
+      filtersOf(mobileSummariesScopeQuery({ kuery, start, end, overlap: false }))
+    ).toContainEqual(kuery);
+    expect(
+      filtersOf(
+        mobileCrashGroupsScopeQuery({ serviceName: 'shop', kuery, start, end, kind: 'crashes' })
+      )
+    ).toContainEqual(kuery);
+    expect(
+      filtersOf(mobileReleaseHistoryScopeQuery({ serviceName: 'shop', kuery }))
+    ).toContainEqual(kuery);
+    expect(JSON.stringify(mobileSummariesScopeQuery({ start, end, overlap: false }))).not.toMatch(
+      /Pixel/
+    );
+  });
+
   it('applies the terms only when set', () => {
     const bare = filtersOf(mobileSummariesScopeQuery({ start, end, overlap: false }));
     const full = filtersOf(

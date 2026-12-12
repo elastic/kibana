@@ -80,13 +80,16 @@ export const filtersParam = <TName extends string>(
     })
     .optional();
 
+/** A KQL query, which `kueryToQuery` translates; all the data when left out. */
+export const kueryParam = () => z.string().min(1).max(OVERVIEW_KUERY_MAX_LENGTH).optional();
+
 /**
  * The Overview's filters, each narrowing the data to its values, and its KQL query (over the stored
  * fields of the OTel indices); all the data when left out.
  */
 export const overviewFiltersShape = (unsupported: readonly OverviewFilterName[] = []) => ({
   filters: filtersParam(overviewFiltersParam, unsupported),
-  kuery: z.string().min(1).max(OVERVIEW_KUERY_MAX_LENGTH).optional(),
+  kuery: kueryParam(),
 });
 
 /** The params of a route over a time range, an optional environment and the Overview's filters. */

@@ -72,16 +72,12 @@ const mobileSeriesRoute = <TResponse>(
     logger,
   }: MobileSeriesHandlerResources): Promise<TResponse> => {
     const { filters, timeZone } = params.query;
-    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
-      params,
-      context,
-      request,
-      logger,
-    });
+    const { esClient, indices, serviceName, start, end, environment, kuery } =
+      await toApplicationSearch({ params, context, request, logger });
     return fetchSeries({
       esClient,
       indices,
-      filters: toMobilePanelFilters(serviceName, filters),
+      filters: toMobilePanelFilters(serviceName, filters, kuery),
       start,
       end,
       environment,
@@ -129,7 +125,7 @@ const kpisRoute = createDigitalExperienceServerRoute({
     logger,
     getSessionsServices,
   }): Promise<MobileKpisResponse> => {
-    const [{ esClient, indices, serviceName, start, end, environment }, { taskManager }] =
+    const [{ esClient, indices, serviceName, start, end, environment, kuery }, { taskManager }] =
       await Promise.all([
         toApplicationSearch({ params, context, request, logger }),
         getSessionsServices(),
@@ -139,7 +135,7 @@ const kpisRoute = createDigitalExperienceServerRoute({
       getMobileKpis({
         esClient,
         indices,
-        filters: toMobilePanelFilters(serviceName, params.query.filters),
+        filters: toMobilePanelFilters(serviceName, params.query.filters, kuery),
         start,
         end,
         environment,
@@ -164,16 +160,12 @@ const filterOptionsRoute = createDigitalExperienceServerRoute({
   security: APPLICATION_TAB_ROUTE_SECURITY,
   params: lazySchema(mobileFiltersParams),
   handler: async ({ params, context, request, logger }): Promise<MobileFilterOptionsResponse> => {
-    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
-      params,
-      context,
-      request,
-      logger,
-    });
+    const { esClient, indices, serviceName, start, end, environment, kuery } =
+      await toApplicationSearch({ params, context, request, logger });
     const options = await getMobileSessionFilterOptions({
       esClient,
       indices,
-      filters: toMobilePanelFilters(serviceName, params.query.filters),
+      filters: toMobilePanelFilters(serviceName, params.query.filters, kuery),
       start,
       end,
       environment,

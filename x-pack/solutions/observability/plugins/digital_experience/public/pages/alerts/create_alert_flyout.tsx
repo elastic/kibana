@@ -661,7 +661,7 @@ export function CreateAlertFlyout({
                 }
               )}
               text={
-                prefill.isMobile
+                isMobile
                   ? i18n.translate(
                       'xpack.digitalExperience.alerts.createFlyout.mobileFiltersIgnoredBody',
                       {

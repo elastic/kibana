@@ -7,13 +7,36 @@
 
 import React from 'react';
 import { css } from '@emotion/react';
-import { EuiBadge, EuiButtonEmpty, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { EuiBadge, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { FilterValue } from '../../common/filter_values';
 import type { FilterSelection } from '../../common/filters_param';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../ebt_constants';
-import { filterPillText } from './multi_facet_filter';
+import { ClearFiltersButton } from './clear_filters_button';
+
+/**
+ * The text of the values of one filter that are all included or all excluded, e.g. "Browser:
+ * Chrome, Edge", or "NOT Browser: Chrome, Edge" when excluded, as the pills of Discover.
+ */
+export const filterPillText = ({
+  label,
+  values,
+  exclude,
+}: {
+  label: string;
+  values: readonly string[];
+  exclude: boolean;
+}): string =>
+  exclude
+    ? i18n.translate('xpack.digitalExperience.multiFacetFilter.excludedPill', {
+        defaultMessage: 'NOT {label}: {values}',
+        values: { label, values: values.join(', ') },
+      })
+    : i18n.translate('xpack.digitalExperience.multiFacetFilter.includedPill', {
+        defaultMessage: '{label}: {values}',
+        values: { label, values: values.join(', ') },
+      });
 
 /** The values of one filter shown on a pill: all included, or all excluded. */
 export interface FilterPillGroup<TName extends string> {
@@ -151,20 +174,11 @@ export function FilterPills<TName extends string>({
         );
       })}
       <EuiFlexItem grow={false}>
-        <EuiButtonEmpty
+        <ClearFiltersButton
+          onClear={onClear}
+          ebtElement={clearEbtElement}
           data-test-subj={`${testSubjPrefix}ClearFilters`}
-          {...getEbtProps({
-            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_FILTERS,
-            element: clearEbtElement,
-          })}
-          size="xs"
-          iconType="cross"
-          onClick={onClear}
-        >
-          {i18n.translate('xpack.digitalExperience.filterPills.clearButtonLabel', {
-            defaultMessage: 'Clear filters',
-          })}
-        </EuiButtonEmpty>
+        />
       </EuiFlexItem>
     </EuiFlexGroup>
   );

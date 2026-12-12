@@ -194,6 +194,24 @@ describe('mobile KPIs route', () => {
       expect(isValid({ filters: 'not rison' })).toBe(false);
       expect(isValid({ filters: TOO_LONG_RELEASE_PARAM })).toBe(false);
     });
+
+    it('takes a KQL query, but not an empty one', () => {
+      expect(isValid({ kuery: 'device.model : "Pixel 8"' })).toBe(true);
+      expect(isValid({ kuery: '' })).toBe(false);
+    });
+  });
+
+  it('narrows the KPIs by the KQL query, translated, and answers a query that does not parse with a 400', async () => {
+    await runKpisHandler({ query: { start: START, end: END, kuery: 'device.model : "Pixel 8"' } });
+
+    expect(jest.mocked(getMobileKpis).mock.calls[0][0].filters).toEqual({
+      serviceName: 'shop-mobile',
+      filters: {},
+      kuery: expect.objectContaining({ bool: expect.anything() }),
+    });
+    await expect(
+      runKpisHandler({ query: { start: START, end: END, kuery: 'device.model :' } })
+    ).rejects.toMatchObject({ output: { statusCode: 400 } });
   });
 });
 

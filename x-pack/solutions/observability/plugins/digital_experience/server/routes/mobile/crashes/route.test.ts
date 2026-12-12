@@ -142,6 +142,14 @@ describe('mobile crash groups route', () => {
     );
   });
 
+  it('narrows the groups and their pickers by the KQL query, translated', async () => {
+    await runHandler({ start: START, end: END, kuery: 'kind : "crash"' });
+
+    const kuery = expect.objectContaining({ bool: expect.anything() });
+    expect(jest.mocked(getCrashGroups).mock.calls[0][0].filters.kuery).toEqual(kuery);
+    expect(jest.mocked(getCrashFilterOptions).mock.calls[0][0].filters.kuery).toEqual(kuery);
+  });
+
   it('reads the summaries of the remote clusters the space searches, and checks the access to this cluster only', async () => {
     const get = jest.fn().mockResolvedValue({
       attributes: { useAllRemoteClusters: true, selectedRemoteClusters: [] },

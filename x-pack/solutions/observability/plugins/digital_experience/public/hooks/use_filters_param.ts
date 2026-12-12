@@ -31,6 +31,19 @@ const TOO_MANY_VALUES_TEXT = i18n.translate('xpack.digitalExperience.filters.too
   values: { cap: FILTER_VALUE_CAP },
 });
 
+/** Whether every value `patch` sets is one of `filters` already. */
+const takesValuesOff = <TName extends string>(
+  filters: FilterSelection<TName>,
+  patch: FilterSelection<TName>
+): boolean => {
+  const current = new Map(Object.entries<FilterValue[] | undefined>(filters));
+  return Object.entries<FilterValue[] | undefined>(patch).every(([name, values = []]) =>
+    values.every(({ value, exclude }) =>
+      (current.get(name) ?? []).some((kept) => kept.value === value && kept.exclude === exclude)
+    )
+  );
+};
+
 export interface FiltersParamState<TName extends string> {
   filters: FilterSelection<TName>;
   /** The param the routes take, written out from `filters`; unset for none. */
@@ -68,15 +81,25 @@ export const useFiltersParam = <TName extends string>(
   /**
    * Sets the values of the filters in `patch` at once, and removes a filter given none. A selection
    * the param cannot hold, e.g. a value past its limit, is left out with a warning: the router
-   * would drop the whole param, and every other filter with it. A change that leaves the filters
-   * as they are writes nothing, so it adds no history entry.
+   * would drop the whole param, and every other filter with it. A change that only takes values
+   * off always applies: a valid hand-written param can be shorter than its written-out form, so
+   * when that form is too long, the values are taken off the param as written. A change that leaves
+   * the filters as they are writes nothing, so it adds no history entry.
    */
   const setFilters = useCallback(
     (patch: FilterSelection<TName>) => {
-      const next = codec.encode({ ...filters, ...patch });
-      if (next === codec.encode(filters)) {
+      const nextFilters = { ...filters, ...patch };
+      const encoded = codec.encode(nextFilters);
+      if (encoded === codec.encode(filters)) {
         return;
       }
+      const next =
+        encoded !== undefined &&
+        codec.issue(encoded) !== undefined &&
+        raw !== undefined &&
+        takesValuesOff(filters, patch)
+          ? codec.keep(raw, nextFilters)
+          : encoded;
       if (next !== undefined && codec.issue(next) !== undefined) {
         const hasTooManyValues = Object.values<FilterValue[] | undefined>(patch).some(
           (values) => (values?.length ?? 0) > FILTER_VALUE_CAP
@@ -89,7 +112,7 @@ export const useFiltersParam = <TName extends string>(
       }
       updateUrlQuery({ [paramKey]: next });
     },
-    [codec, filters, paramKey, toasts, updateUrlQuery]
+    [codec, filters, paramKey, raw, toasts, updateUrlQuery]
   );
 
   const setFilter = useCallback(

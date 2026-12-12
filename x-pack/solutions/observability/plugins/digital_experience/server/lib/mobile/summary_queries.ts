@@ -145,6 +145,8 @@ export interface MobileSummariesScope {
   serviceName?: string;
   /** The page's filters, on the session's own values. */
   filters?: MobileFilters;
+  /** The page's KQL query, on the session summaries' fields. */
+  kuery?: estypes.QueryDslQueryContainer;
   environment?: string;
   start: number;
   end: number;
@@ -159,6 +161,7 @@ export interface MobileSummariesScope {
 export const mobileSummariesScopeQuery = ({
   serviceName,
   filters,
+  kuery,
   environment,
   start,
   end,
@@ -168,6 +171,7 @@ export const mobileSummariesScopeQuery = ({
     filter: [
       ...(serviceName ? [{ term: { 'service.name': serviceName } }] : []),
       ...mobileFilterClauses(filters),
+      ...(kuery ? [kuery] : []),
       environmentFilter([ENVIRONMENT_FIELD], environment),
       ...(overlap
         ? sessionOverlapFilters({
@@ -183,15 +187,17 @@ export const mobileSummariesScopeQuery = ({
 export const mobileReleaseHistoryScopeQuery = ({
   serviceName,
   filters = {},
+  kuery,
   environment,
 }: { serviceName: string } & Pick<
   MobileSummariesScope,
-  'filters' | 'environment'
+  'filters' | 'kuery' | 'environment'
 >): estypes.QueryDslQueryContainer => ({
   bool: {
     filter: [
       { term: { 'service.name': serviceName } },
       ...mobileFilterClauses(omitMobileFilters(filters, ['release'])),
+      ...(kuery ? [kuery] : []),
       environmentFilter([ENVIRONMENT_FIELD], environment),
     ],
   },
@@ -207,6 +213,8 @@ export interface MobileCrashGroupsScope {
   serviceName: string;
   /** The page's filters: the release and OS on the crash's own, the others on its session's. */
   filters?: MobileFilters;
+  /** The page's KQL query, on the crash group summaries' fields. */
+  kuery?: estypes.QueryDslQueryContainer;
   environment?: string;
   start: number;
   end: number;
@@ -217,6 +225,7 @@ export interface MobileCrashGroupsScope {
 export const mobileCrashGroupsScopeQuery = ({
   serviceName,
   filters,
+  kuery,
   environment,
   start,
   end,
@@ -227,6 +236,7 @@ export const mobileCrashGroupsScopeQuery = ({
       { term: { 'service.name': serviceName } },
       { terms: { kind: [...SUMMARY_KINDS[kind]] } },
       ...mobileFilterClauses(filters, CRASH_GROUP_FILTER_FIELDS),
+      ...(kuery ? [kuery] : []),
       environmentFilter([ENVIRONMENT_FIELD], environment),
       rangeMs('times', { gte: start, lt: end, format: 'epoch_millis' }),
     ],

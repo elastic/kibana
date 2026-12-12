@@ -21,6 +21,9 @@ jest.mock('../../../hooks/use_formatters', () => ({
   useFormatters: jest.fn(),
 }));
 jest.mock('../../../hooks/use_mobile_filters');
+jest.mock('../../../hooks/use_overview_search', () => ({
+  useOverviewKuery: () => ({ kuery: undefined, setKuery: jest.fn() }),
+}));
 jest.mock('../../../hooks/use_time_range');
 
 const fetch = jest.fn();

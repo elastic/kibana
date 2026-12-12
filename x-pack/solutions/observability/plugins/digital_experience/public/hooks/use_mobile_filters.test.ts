@@ -94,6 +94,29 @@ describe('useMobileFilters', () => {
     expect(result.current.param).toBe(raw);
   });
 
+  it('takes a value off a valid URL param whose written-out form is too long, as it is written', () => {
+    const LONG_RELEASES = Array.from({ length: 8 }, (_, index) => `${index}`.repeat(1000));
+    const compact = (releases: string[]) =>
+      encode([{ meta: { key: 'release', type: 'phrases', params: releases } }]);
+    const last = '8'.repeat(
+      FILTERS_PARAM_MAX_LENGTH - compact([...LONG_RELEASES, 'a', '']).length - 10
+    );
+    const raw = compact([...LONG_RELEASES, 'a', last]);
+    mockQuery({ mobileFilters: raw });
+    const { result } = renderHook(() => useMobileFilters());
+    const remaining = result.current.filters.release?.filter(({ value }) => value !== 'a') ?? [];
+
+    expect(mobileFiltersParam.encode({ release: remaining })?.length).toBeGreaterThan(
+      FILTERS_PARAM_MAX_LENGTH
+    );
+    result.current.setFilter('release', remaining);
+
+    expect(addWarning).not.toHaveBeenCalled();
+    expect(updateUrlQuery).toHaveBeenCalledWith({
+      mobileFilters: compact([...LONG_RELEASES, last]),
+    });
+  });
+
   it('writes nothing when a change leaves the filters as they are, so Back never repeats them', () => {
     mockQuery({ mobileFilters: mobileFiltersParam.encode({ os: include('iOS') }) });
     const { result } = renderHook(() => useMobileFilters());
