@@ -101,10 +101,10 @@ describe('transformSearchSourceOut', () => {
     expect(result.warnings[0].message).toMatchInlineSnapshot(`
       "Unexpected error transforming filter state on read.
 
-      [filters.1]: ✖ Invalid discriminator value. Expected 'condition' | 'group' | 'dsl' | 'spatial'
+      [filters.1]: ✖ Invalid discriminator value. Expected 'condition' | 'esql_condition' | 'group' | 'dsl' | 'spatial'
         → at type
 
-      [filters.2]: ✖ Invalid discriminator value. Expected 'condition' | 'group' | 'dsl' | 'spatial'
+      [filters.2]: ✖ Invalid discriminator value. Expected 'condition' | 'esql_condition' | 'group' | 'dsl' | 'spatial'
         → at type"
     `);
 

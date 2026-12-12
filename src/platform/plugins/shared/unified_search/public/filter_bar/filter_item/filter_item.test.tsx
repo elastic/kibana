@@ -124,4 +124,50 @@ describe('FilterItemComponent.closePopover', () => {
 
     expect(onCloseFilterPopover).toHaveBeenCalledTimes(1);
   });
+
+  it('does not allow editing an ES|QL filter, but keeps the other options', () => {
+    const props = makeProps(jest.fn());
+    render(
+      <FilterItemComponent
+        {...props}
+        filter={{ ...filter, meta: { ...filter.meta, kind: 'esql' as const } }}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('filter-badge'));
+
+    expect(screen.queryByTestId('editFilter')).not.toBeInTheDocument();
+    expect(screen.getByTestId('negateFilter')).toBeInTheDocument();
+    expect(screen.getByTestId('disableFilter')).toBeInTheDocument();
+    expect(screen.getByTestId('deleteFilter')).toBeInTheDocument();
+  });
+
+  describe('pinning', () => {
+    const esqlFilter: Filter = { ...filter, meta: { ...filter.meta, kind: 'esql' as const } };
+
+    it('does not allow pinning an ES|QL filter, as the other apps do not apply it', () => {
+      render(<FilterItemComponent {...makeProps(jest.fn())} filter={esqlFilter} />);
+
+      fireEvent.click(screen.getByTestId('filter-badge'));
+
+      expect(screen.queryByTestId('pinFilter')).not.toBeInTheDocument();
+    });
+
+    it('allows unpinning an ES|QL filter that is already pinned', () => {
+      const pinned = { ...esqlFilter, $state: { store: 'globalState' } } as Filter;
+      render(<FilterItemComponent {...makeProps(jest.fn())} filter={pinned} />);
+
+      fireEvent.click(screen.getByTestId('filter-badge'));
+
+      expect(screen.getByTestId('pinFilter')).toHaveTextContent('Unpin');
+    });
+
+    it('allows pinning a filter that is not an ES|QL one', () => {
+      render(<FilterItemComponent {...makeProps(jest.fn())} />);
+
+      fireEvent.click(screen.getByTestId('filter-badge'));
+
+      expect(screen.getByTestId('pinFilter')).toHaveTextContent('Pin across all apps');
+    });
+  });
 });

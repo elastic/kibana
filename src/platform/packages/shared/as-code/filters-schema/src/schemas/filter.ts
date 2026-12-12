@@ -14,7 +14,7 @@
  * in * as Code APIs.
  */
 
-import { z } from '@kbn/zod';
+import { z, lazySchema } from '@kbn/zod';
 import {
   ASCODE_FILTER_OPERATOR,
   ASCODE_GROUPED_CONDITION_TYPE,
@@ -65,30 +65,32 @@ const negatePropertySchema = z.boolean().optional().meta({
 /**
  * Common top-level properties shared by all as code filters
  */
-const commonBasePropertiesSchema = z
-  .object({
-    disabled: z.boolean().optional().meta({
-      description:
-        'When `true`, the filter is inactive and does not affect query results. Defaults to `false`.',
-    }),
-    negate: negatePropertySchema,
-    controlled_by: z.string().optional().meta({
-      description:
-        'Identifier of the panel that manages this filter. When set, the filter is treated as owned by that panel.',
-    }),
-    data_view_id: z.string().optional().meta({
-      description: 'Identifier of the data view used as context for this filter.',
-    }),
-    label: z
-      .string()
-      .optional()
-      .meta({ description: 'Human-readable label for the filter, used for display purposes.' }),
-    is_multi_index: z.boolean().optional().meta({
-      description:
-        'When `true`, the filter can be applied across multiple indices. Defaults to `false`.',
-    }),
-  })
-  .strict();
+const commonBasePropertiesSchema = lazySchema(() =>
+  z
+    .object({
+      disabled: z.boolean().optional().meta({
+        description:
+          'When `true`, the filter is inactive and does not affect query results. Defaults to `false`.',
+      }),
+      negate: negatePropertySchema,
+      controlled_by: z.string().optional().meta({
+        description:
+          'Identifier of the panel that manages this filter. When set, the filter is treated as owned by that panel.',
+      }),
+      data_view_id: z.string().optional().meta({
+        description: 'Identifier of the data view used as context for this filter.',
+      }),
+      label: z
+        .string()
+        .optional()
+        .meta({ description: 'Human-readable label for the filter, used for display purposes.' }),
+      is_multi_index: z.boolean().optional().meta({
+        description:
+          'When `true`, the filter can be applied across multiple indices. Defaults to `false`.',
+      }),
+    })
+    .strict()
+);
 
 // ====================================================================
 // FILTER CONDITION SCHEMAS
@@ -219,6 +221,65 @@ export const asCodeConditionFilterSchema = commonBasePropertiesSchema
     id: 'kbn-as-code-filters-schema_asCodeConditionFilterSchema',
   });
 
+/**
+ * Schema for 'is_one_of' of an ES|QL condition, which needs at least one value to filter anything
+ */
+const esqlOneOfConditionSchema = lazySchema(() =>
+  baseConditionSchema
+    .extend({
+      operator: z.literal(ASCODE_FILTER_OPERATOR.IS_ONE_OF),
+      value: z
+        .union([
+          z.array(z.string()).min(1).max(10000),
+          z.array(z.number()).min(1).max(10000),
+          z.array(z.boolean()).min(1).max(10000),
+        ])
+        .meta({
+          description: 'Homogeneous array of values to match against the column.',
+        }),
+    })
+    .meta({
+      description: 'Matches rows where `field` equals any value in a provided list.',
+      title: ASCODE_FILTER_OPERATOR.IS_ONE_OF,
+      id: 'kbn-as-code-filters-schema_esql_condition_is_one_of',
+    })
+);
+
+/**
+ * Conditions of an ES|QL filter, which can't be a range as it is not applied
+ */
+const esqlConditionSchema = lazySchema(() =>
+  z
+    .discriminatedUnion('operator', [
+      singleConditionSchema,
+      esqlOneOfConditionSchema,
+      existsConditionSchema,
+    ])
+    .meta({
+      description:
+        'A condition on a column created by an ES|QL query: `is`, `is_one_of` or `exists`.',
+      id: 'kbn-as-code-filters-schema_esqlConditionSchema',
+    })
+);
+
+/**
+ * Schema for the filters on the columns that an ES|QL query creates
+ */
+export const asCodeEsqlConditionFilterSchema = lazySchema(() =>
+  commonBasePropertiesSchema
+    .extend({
+      type: z.literal(ASCODE_FILTER_TYPE.ESQL_CONDITION),
+      condition: esqlConditionSchema,
+    })
+    .meta({
+      openapi: { availability: { stability: 'stable', since: '9.7.0' } },
+      description:
+        'A filter on a column that an ES|QL query creates, such as the result of an `EVAL` command. Use it instead of `condition`, because a DSL query cannot filter that column. Set `field` to the column name. Kibana applies the filter as a `WHERE` clause to the ES|QL queries that output the column and ignores it in the other queries. The `value` of an `is` condition must match the type of the column; a string also works for date, ip and version columns.',
+      title: ASCODE_FILTER_TYPE.ESQL_CONDITION,
+      id: 'kbn-as-code-filters-schema_asCodeEsqlConditionFilterSchema',
+    })
+);
+
 // Inner group shape (recursing shape)
 const groupConditionSchema: z.ZodType<AsCodeGroupFilterRecursive> = z
   .object({
@@ -298,17 +359,20 @@ export const asCodeSpatialFilterSchema = commonBasePropertiesSchema
 
 /**
  * Main discriminated union schema for Filter
- * Uses 'type' as discriminator to validate condition, group, dsl, or spatial filters
+ * Uses 'type' as discriminator to validate condition, esql_condition, group, dsl, or spatial filters
  */
-export const asCodeFilterSchema = z
-  .discriminatedUnion('type', [
-    asCodeConditionFilterSchema,
-    asCodeGroupFilterSchema,
-    asCodeDSLFilterSchema,
-    asCodeSpatialFilterSchema,
-  ])
-  .meta({
-    description:
-      'A filter applied to query results. Can be a field condition (`condition`), a logical group of conditions (`group`), a raw Elasticsearch DSL query (`dsl`), or a geo spatial query (`spatial`).',
-    id: 'kbn-as-code-filters-schema_asCodeFilterSchema',
-  });
+export const asCodeFilterSchema = lazySchema(() =>
+  z
+    .discriminatedUnion('type', [
+      asCodeConditionFilterSchema,
+      asCodeEsqlConditionFilterSchema,
+      asCodeGroupFilterSchema,
+      asCodeDSLFilterSchema,
+      asCodeSpatialFilterSchema,
+    ])
+    .meta({
+      description:
+        'A filter applied to query results. Can be a field condition (`condition`), a condition on an ES|QL column (`esql_condition`), a logical group of conditions (`group`), a raw Elasticsearch DSL query (`dsl`), or a geo spatial query (`spatial`).',
+      id: 'kbn-as-code-filters-schema_asCodeFilterSchema',
+    })
+);
