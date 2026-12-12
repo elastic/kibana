@@ -64,6 +64,9 @@ spaceTest.describe(
             threatMatchRuleCreatePage.indicatorQueryInput,
             RULE.threat_query
           );
+          await expect(threatMatchRuleCreatePage.indicatorQueryInput).toHaveValue(
+            RULE.threat_query
+          );
           await threatMatchRuleCreatePage.continueFromDefineStep();
         });
 
