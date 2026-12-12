@@ -427,29 +427,44 @@ describe('handleExecutionDelay', () => {
       }
     });
 
-    it('still handshakes when arming the parent wake task fails and the graph has no timeout', async () => {
-      const params = makeParams();
-      (params.workflowTaskManager.ensureWakeTask as jest.Mock).mockRejectedValue(
-        new Error('arm failed')
-      );
-      (params.workflowExecutionRepository.getWorkflowExecutionById as jest.Mock).mockResolvedValue({
-        id: 'child-exec-1',
-        status: ExecutionStatus.COMPLETED,
-      });
+    // Without a wake task nothing can resume the parent, whether its child has finished or not.
+    describe('when no wake task can be armed', () => {
+      const armError = new Error('arm failed');
 
-      const stepRuntime = makeStepRuntime({
-        node: { stepType: WORKFLOW_EXECUTE_STEP_TYPE } as any,
-        stepExecution: {
-          status: ExecutionStatus.WAITING_FOR_CHILD,
-          state: { executionId: 'child-exec-1' },
-        } as any,
-      });
+      it.each([
+        ['the graph has no timeout', undefined],
+        ['the workflow timeout task is refused too', '2h'],
+      ])('fails the parent instead of parking it when %s', async (_, workflowTimeout) => {
+        const params = makeParams();
+        (params.workflowExecutionGraph.getWorkflowLevelTimeout as jest.Mock).mockReturnValue(
+          workflowTimeout
+        );
+        (
+          params.workflowTaskManager.scheduleWorkflowGlobalTimeoutResumeTask as jest.Mock
+        ).mockRejectedValue(armError);
+        (params.workflowTaskManager.ensureWakeTask as jest.Mock).mockRejectedValue(armError);
+        (
+          params.workflowExecutionRepository.getWorkflowExecutionById as jest.Mock
+        ).mockResolvedValue({
+          id: 'child-exec-1',
+          status: ExecutionStatus.COMPLETED,
+        });
 
-      await expect(handleExecutionDelay(params, stepRuntime)).resolves.toBeUndefined();
-      expect(params.workflowLogger.logWarn).toHaveBeenCalledWith(
-        expect.stringContaining('Failed to arm sync parent wake task')
-      );
-      expect(params.workflowTaskManager.runExistingResumeTask).toHaveBeenCalledWith('exec-parent');
+        const stepRuntime = makeStepRuntime({
+          node: { stepType: WORKFLOW_EXECUTE_STEP_TYPE } as any,
+          stepExecution: {
+            status: ExecutionStatus.WAITING_FOR_CHILD,
+            state: { executionId: 'child-exec-1' },
+          } as any,
+        });
+
+        const error = await handleExecutionDelay(params, stepRuntime).catch((e) => e);
+
+        expect(error).toBeInstanceOf(ResumeTaskSchedulingError);
+        expect(error.cause).toBe(armError);
+        expect(params.workflowExecutionCursor.stop).not.toHaveBeenCalled();
+        expect(params.workflowTaskManager.runExistingResumeTask).not.toHaveBeenCalled();
+      });
     });
 
     it('should schedule workflow timeout resume when WAITING_FOR_CHILD and workflow-level timeout exists', async () => {

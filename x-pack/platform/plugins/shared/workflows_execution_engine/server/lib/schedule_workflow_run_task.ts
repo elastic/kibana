@@ -24,7 +24,7 @@ export type WorkflowRunTaskInstance = TaskInstance & {
 };
 
 // Task Manager rethrows a per-item saved object error, which is a plain object, not an Error.
-const getErrorMessage = (error: unknown): string => {
+export const getErrorMessage = (error: unknown): string => {
   if (error instanceof Error) {
     return error.message;
   }
@@ -34,9 +34,17 @@ const getErrorMessage = (error: unknown): string => {
   return String(error);
 };
 
+export const taskScheduleError = (message: string): { type: string; message: string } => ({
+  type: 'TaskScheduleError',
+  message,
+});
+
 // A persisted execution with no task would otherwise stay pending forever.
-const markExecutionsFailed = async (
-  { workflowExecutionRepository, logger }: ScheduleWorkflowRunTaskDeps,
+export const markExecutionsFailed = async (
+  {
+    workflowExecutionRepository,
+    logger,
+  }: Pick<ScheduleWorkflowRunTaskDeps, 'workflowExecutionRepository' | 'logger'>,
   executions: Array<{ id: string; spaceId: string }>,
   message: string
 ): Promise<void> => {
@@ -44,7 +52,7 @@ const markExecutionsFailed = async (
     return;
   }
   const finishedAt = new Date().toISOString();
-  const error = { type: 'TaskScheduleError', message };
+  const error = taskScheduleError(message);
   const existing = await Promise.all(
     executions.map(async ({ id, spaceId }) => {
       try {

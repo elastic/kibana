@@ -20,6 +20,8 @@ describe('handleConcurrencyBlockedExecution', () => {
   const logger = {
     warn: jest.fn(),
     info: jest.fn(),
+    debug: jest.fn(),
+    error: jest.fn(),
   } as unknown as Logger;
 
   const createExecution = (overrides: Partial<EsWorkflowExecution> = {}): EsWorkflowExecution =>
@@ -45,6 +47,7 @@ describe('handleConcurrencyBlockedExecution', () => {
   const createDependencies = (execution: EsWorkflowExecution | null) => {
     const workflowExecutionRepository = {
       getWorkflowExecutionById: jest.fn().mockResolvedValue(execution),
+      bulkUpdateWorkflowExecutions: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<WorkflowExecutionRepository>;
     const workflowTaskManager = {
       scheduleDormantQueuedRunTask: jest.fn().mockResolvedValue(undefined),
@@ -160,6 +163,154 @@ describe('handleConcurrencyBlockedExecution', () => {
 
     expect(workflowTaskManager.scheduleDormantQueuedRunTask).not.toHaveBeenCalled();
     expect(workflowTaskManager.promoteQueuedRunTask).not.toHaveBeenCalled();
+  });
+
+  // The dormant task is what expires a queued run at its queue-ttl and what the drainer starts.
+  // Without it the run stays queued forever, so it must end now instead.
+  describe('when the dormant run task cannot be scheduled', () => {
+    const schedulingError = new Error('[0x3196F8/VALIDATION.REQUEST] Bad request');
+
+    it.each([ExecutionStatus.QUEUED, ExecutionStatus.PENDING])(
+      'fails a %s execution with the schedule error',
+      async (status) => {
+        const execution = createExecution({
+          status,
+          context: { parentWorkflowInvocation: 'async' },
+        });
+        const {
+          workflowExecutionRepository,
+          workflowTaskManager,
+          internalResumeWorkflowExecution,
+        } = createDependencies(execution);
+        workflowTaskManager.scheduleDormantQueuedRunTask.mockRejectedValue(schedulingError);
+
+        await handleConcurrencyBlockedExecution({
+          workflowExecutionId,
+          spaceId,
+          request,
+          workflowExecutionRepository,
+          workflowTaskManager,
+          internalResumeWorkflowExecution,
+          logger,
+        });
+
+        expect(workflowExecutionRepository.bulkUpdateWorkflowExecutions).toHaveBeenCalledWith([
+          expect.objectContaining({
+            id: workflowExecutionId,
+            status: ExecutionStatus.FAILED,
+            error: { type: 'TaskScheduleError', message: schedulingError.message },
+            finishedAt: expect.any(String),
+          }),
+        ]);
+        expect(workflowTaskManager.promoteQueuedRunTask).not.toHaveBeenCalled();
+      }
+    );
+
+    it('wakes the sync parent of the failed execution', async () => {
+      const execution = createExecution({ status: ExecutionStatus.QUEUED });
+      const { workflowExecutionRepository, workflowTaskManager, internalResumeWorkflowExecution } =
+        createDependencies(execution);
+      workflowTaskManager.scheduleDormantQueuedRunTask.mockRejectedValue(schedulingError);
+
+      await handleConcurrencyBlockedExecution({
+        workflowExecutionId,
+        spaceId,
+        request,
+        workflowExecutionRepository,
+        workflowTaskManager,
+        internalResumeWorkflowExecution,
+        logger,
+      });
+
+      expect(internalResumeWorkflowExecution).toHaveBeenCalledWith(
+        parentWorkflowExecutionId,
+        spaceId,
+        undefined
+      );
+    });
+
+    // A pending run holds a slot. Failing it frees the slot, but nothing else would start the
+    // next queued run until another run in the group finishes or joins.
+    describe('queue drain', () => {
+      const nextQueuedId = 'next-queued-execution-id';
+
+      const setUpQueuedNeighbour = (status: ExecutionStatus) => {
+        const execution = createExecution({
+          status,
+          concurrencyGroupKey: 'group-a',
+          context: { parentWorkflowInvocation: 'async' },
+          workflowDefinition: {
+            settings: { concurrency: { strategy: 'queue', max: 1 } },
+          } as EsWorkflowExecution['workflowDefinition'],
+        });
+        const nextQueued = createExecution({
+          id: nextQueuedId,
+          status: ExecutionStatus.PENDING,
+          triggeredBy: 'scheduled',
+          context: {},
+        });
+        const deps = createDependencies(execution);
+        Object.assign(deps.workflowExecutionRepository, {
+          getWorkflowExecutionById: jest.fn(async (id: string) =>
+            id === nextQueuedId ? nextQueued : execution
+          ),
+          countExecutionsByConcurrencyGroupAndStatuses: jest.fn().mockResolvedValue(0),
+          getOldestQueuedExecutionIdByConcurrencyGroup: jest
+            .fn()
+            .mockResolvedValueOnce(nextQueuedId)
+            .mockResolvedValue(null),
+          tryCasPromoteQueuedWorkflowExecutionToPending: jest.fn().mockResolvedValue(true),
+        });
+        deps.workflowTaskManager.scheduleDormantQueuedRunTask.mockRejectedValue(schedulingError);
+        return deps;
+      };
+
+      it('starts the next queued run after failing a pending execution', async () => {
+        const {
+          workflowExecutionRepository,
+          workflowTaskManager,
+          internalResumeWorkflowExecution,
+        } = setUpQueuedNeighbour(ExecutionStatus.PENDING);
+
+        await handleConcurrencyBlockedExecution({
+          workflowExecutionId,
+          spaceId,
+          request,
+          workflowExecutionRepository,
+          workflowTaskManager,
+          internalResumeWorkflowExecution,
+          logger,
+        });
+
+        expect(workflowTaskManager.promoteQueuedRunTask).toHaveBeenCalledWith({
+          executionId: nextQueuedId,
+          triggeredBy: 'scheduled',
+        });
+      });
+
+      it('does not drain after failing a queued execution, which held no slot', async () => {
+        const {
+          workflowExecutionRepository,
+          workflowTaskManager,
+          internalResumeWorkflowExecution,
+        } = setUpQueuedNeighbour(ExecutionStatus.QUEUED);
+
+        await handleConcurrencyBlockedExecution({
+          workflowExecutionId,
+          spaceId,
+          request,
+          workflowExecutionRepository,
+          workflowTaskManager,
+          internalResumeWorkflowExecution,
+          logger,
+        });
+
+        expect(
+          workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses
+        ).not.toHaveBeenCalled();
+        expect(workflowTaskManager.promoteQueuedRunTask).not.toHaveBeenCalled();
+      });
+    });
   });
 
   it('does not resume when the terminal execution has no sync parent context', async () => {

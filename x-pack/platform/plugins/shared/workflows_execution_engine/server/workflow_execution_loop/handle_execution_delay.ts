@@ -133,19 +133,22 @@ async function armSyncParentWakeTask(
     )
   );
 
+  await params.workflowTaskManager.ensureWakeTask({
+    executionId: workflowExecution.id,
+    spaceId: workflowExecution.spaceId || 'default',
+    fakeRequest: params.fakeRequest,
+    runAt,
+  });
+}
+
+async function armSyncParentWakeTaskOrFail(
+  params: WorkflowExecutionLoopParams,
+  workflowExecution: EsWorkflowExecution
+): Promise<void> {
   try {
-    await params.workflowTaskManager.ensureWakeTask({
-      executionId: workflowExecution.id,
-      spaceId: workflowExecution.spaceId || 'default',
-      fakeRequest: params.fakeRequest,
-      runAt,
-    });
-  } catch (error: unknown) {
-    params.workflowLogger.logWarn(
-      `Failed to arm sync parent wake task (execution=${workflowExecution.id}): ${
-        error instanceof Error ? error.message : String(error)
-      }`
-    );
+    await armSyncParentWakeTask(params, workflowExecution);
+  } catch (error) {
+    throw new ResumeTaskSchedulingError(error);
   }
 }
 
@@ -239,7 +242,15 @@ export async function ensureWorkflowIdleTimeoutResumeAfterLoop(
       return;
     }
 
-    await armSyncParentWakeTask(params, workflowExecution);
+    try {
+      await armSyncParentWakeTask(params, workflowExecution);
+    } catch (error: unknown) {
+      params.workflowLogger.logWarn(
+        `Failed to arm sync parent wake task (execution=${workflowExecution.id}): ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
     const node = params.workflowRuntime.getCurrentNode();
     if (node?.stepId) {
       const stepExecution = params.workflowExecutionState.getLatestStepExecution(node.stepId);
@@ -292,9 +303,10 @@ export async function handleExecutionDelay(
       stepExecutionRuntime
     );
     if (stepStatus === ExecutionStatus.WAITING_FOR_CHILD) {
-      // Arm 1st when the timeout scheduler did not, so the handshake can wake it
+      // Arm 1st when the timeout scheduler did not, so the handshake can wake it. A parent parked
+      // without a wake task could never be resumed, so it fails like an unschedulable wait.
       if (!scheduledResume) {
-        await armSyncParentWakeTask(params, workflowExecution);
+        await armSyncParentWakeTaskOrFail(params, workflowExecution);
       }
       await wakeIfSyncChildAlreadyTerminal(
         params,
