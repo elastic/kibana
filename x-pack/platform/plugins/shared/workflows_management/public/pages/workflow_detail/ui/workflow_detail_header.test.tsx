@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { of } from 'rxjs';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
@@ -15,14 +15,17 @@ import { createMockWorkflowsCapabilities } from '@kbn/workflows-ui/mocks';
 import { WorkflowDetailHeader, type WorkflowDetailHeaderProps } from './workflow_detail_header';
 import { PLUGIN_ID } from '../../../../common';
 import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
+import { selectHasChanges } from '../../../entities/workflows/store/workflow_detail/selectors';
 import {
   _clearComputedData,
+  seedCreateYaml,
   setActiveTab,
   setHasYamlSchemaValidationErrors,
   setWorkflow,
   setYamlString,
 } from '../../../entities/workflows/store/workflow_detail/slice';
 import { saveYamlThunk } from '../../../entities/workflows/store/workflow_detail/thunks/save_yaml_thunk';
+import { useWorkflowsExperimentalUiSetting } from '../../../hooks/use_workflows_experimental_ui_setting';
 import { TestWrapper } from '../../../shared/test_utils/test_wrapper';
 import { triggerSchemas } from '../../../trigger_schemas';
 
@@ -69,6 +72,13 @@ jest.mock('../../../entities/workflows/model/use_update_workflow', () => ({
 }));
 jest.mock('@kbn/css-utils/public/use_memo_css', () => ({
   useMemoCss: (styles: any) => mockUseMemoCss(styles),
+}));
+jest.mock('../../../hooks/use_workflows_experimental_ui_setting', () => ({
+  useWorkflowsExperimentalUiSetting: jest.fn().mockReturnValue(false),
+}));
+jest.mock('../../../entities/workflows/model/use_workflow_stats', () => ({
+  useWorkflowFiltersOptions: () => ({ data: { tags: [] } }),
+  useWorkflowStats: () => ({ data: undefined }),
 }));
 
 describe('WorkflowDetailHeader', () => {
@@ -148,6 +158,7 @@ describe('WorkflowDetailHeader', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    (useWorkflowsExperimentalUiSetting as jest.Mock).mockReturnValue(false);
     localStorage.clear();
     mockNavigateToApp = jest.fn();
     mockUseKibana.mockReturnValue({
@@ -230,7 +241,7 @@ describe('WorkflowDetailHeader', () => {
   });
 
   describe('Share page', () => {
-    const renderWithPage = (permissions: { execute: boolean }) => {
+    const renderWithPage = (permissions: { execute: boolean }, withHistory = false) => {
       jest.spyOn(triggerSchemas, 'getTriggerSchemaOptions').mockReturnValue({
         includePageTrigger: true,
       });
@@ -246,12 +257,34 @@ describe('WorkflowDetailHeader', () => {
           definition: { triggers: [{ type: 'page', id: 'default', title: 'Form' }] },
         } as unknown as Parameters<typeof setWorkflow>[0])
       );
-      return render(<WorkflowDetailHeader {...defaultProps} />, {
-        wrapper: ({ children }) => <TestWrapper store={store}>{children}</TestWrapper>,
-      });
+      const header = <WorkflowDetailHeader {...defaultProps} />;
+      return render(
+        withHistory ? (
+          <ChangeHistoryModalContext.Provider
+            value={{ isOpen: false, openModal: jest.fn(), closeModal: jest.fn() }}
+          >
+            {header}
+          </ChangeHistoryModalContext.Provider>
+        ) : (
+          header
+        ),
+        { wrapper: ({ children }) => <TestWrapper store={store}>{children}</TestWrapper> }
+      );
     };
 
     afterEach(() => jest.restoreAllMocks());
+
+    it('keeps Executions and Share page inline, with History in the overflow, as before the visual editor', async () => {
+      const result = renderWithPage({ execute: true }, true);
+
+      // The header fits two items: a workflow with a page shows Share page next to Executions.
+      expect(result.getByTestId('workflowDetailExecutionsButton')).toBeInTheDocument();
+      expect(result.getByTestId('workflowDetailSharePageButton')).toBeInTheDocument();
+      expect(result.queryByTestId('workflowDetailHistoryButton')).not.toBeInTheDocument();
+
+      await openAppMenuOverflow();
+      expect(result.getByTestId('workflowDetailHistoryButton')).toBeInTheDocument();
+    });
 
     it('shows Share page when the user can run this workflow', async () => {
       const result = renderWithPage({ execute: true });
@@ -269,6 +302,40 @@ describe('WorkflowDetailHeader', () => {
   it('should render', () => {
     const { getAllByText } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
     expect(getAllByText('Test Workflow').length).toBeGreaterThan(0);
+  });
+
+  describe('workflow settings flyout', () => {
+    it('opens from the header gear and is editable with the visual editor on', () => {
+      (useWorkflowsExperimentalUiSetting as jest.Mock).mockReturnValue(true);
+      const { getByTestId } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
+
+      expect(screen.queryByTestId('workflowSettingsFlyout')).not.toBeInTheDocument();
+      fireEvent.click(getByTestId('workflowSettingsButton'));
+      expect(getByTestId('workflowSettingsFlyout')).toBeInTheDocument();
+      expect(getByTestId('workflowSettingsNameInput')).toBeEnabled();
+    });
+
+    it('is still reachable, but read-only, with the visual editor off', () => {
+      (useWorkflowsExperimentalUiSetting as jest.Mock).mockReturnValue(false);
+      const { getByTestId } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
+
+      fireEvent.click(getByTestId('workflowSettingsButton'));
+
+      expect(getByTestId('workflowSettingsFlyout')).toBeInTheDocument();
+      expect(getByTestId('workflowSettingsNameInput')).toBeDisabled();
+      expect(screen.queryByTestId('workflowSettingsFlyoutDone')).not.toBeInTheDocument();
+    });
+
+    it('is read-only for a workflow the user cannot edit, even with the visual editor on', () => {
+      (useWorkflowsExperimentalUiSetting as jest.Mock).mockReturnValue(true);
+      const { getByTestId } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />, {
+        isManaged: true,
+      });
+
+      fireEvent.click(getByTestId('workflowSettingsButton'));
+
+      expect(getByTestId('workflowSettingsNameInput')).toBeDisabled();
+    });
   });
 
   it('links to connector management from the overflow menu', async () => {
@@ -342,6 +409,16 @@ describe('WorkflowDetailHeader', () => {
     expect(getByTestId('saveWorkflowHeaderButton')).toBeDisabled();
   });
 
+  it('says there is nothing to save for a saved workflow without changes', async () => {
+    const { getByTestId, findByText } = renderWithProviders(
+      <WorkflowDetailHeader {...defaultProps} />
+    );
+
+    fireEvent.mouseOver(getByTestId('saveWorkflowHeaderButton'));
+
+    expect(await findByText('No changes to save')).toBeInTheDocument();
+  });
+
   it('shows unsaved changes when there are changes', () => {
     const { getByTestId } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />, {
       isValid: true,
@@ -349,6 +426,16 @@ describe('WorkflowDetailHeader', () => {
     });
     expect(getByTestId('saveWorkflowHeaderButton')).not.toBeDisabled();
   });
+
+  it.each([true, false])(
+    'has no Run action in the header (it lives on the bottom bar), with the experimental flag %s',
+    (enabled) => {
+      (useWorkflowsExperimentalUiSetting as jest.Mock).mockReturnValue(enabled);
+      renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
+
+      expect(screen.queryByTestId('runWorkflowHeaderButton')).not.toBeInTheDocument();
+    }
+  );
 
   it('disables enabled toggle for a disabled workflow when yaml has validation errors', () => {
     const result = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />, {
@@ -606,6 +693,52 @@ describe('WorkflowDetailHeader', () => {
         hasChanges: true,
       });
       expect(await result.findByTestId('saveWorkflowHeaderButton')).not.toBeDisabled();
+    });
+  });
+
+  describe('a new workflow that was prefilled', () => {
+    const remix = 'name: From library\nsteps:\n  - name: a\n    type: console\n';
+
+    it('can be saved before any edit: it was never saved, whatever it was seeded with', async () => {
+      mockUseParams.mockReturnValue({});
+      mockUseWorkflowsCapabilities.mockReturnValue({
+        ...defaultWorkflowsCapabilities,
+        canCreateWorkflow: true,
+      });
+      const { store, findByTestId } = renderWithProviders(
+        <WorkflowDetailHeader {...defaultProps} />
+      );
+
+      act(() => {
+        store.dispatch(seedCreateYaml(remix));
+      });
+
+      // Untouched, it still leaves without a prompt (the seed is the page's baseline)...
+      expect(selectHasChanges(store.getState())).toBe(false);
+      // ...but there is nothing saved to compare it with, so Save stays available.
+      expect(await findByTestId('saveWorkflowHeaderButton')).not.toBeDisabled();
+    });
+
+    it('does not say there is nothing to save on the Save button it enabled', async () => {
+      mockUseParams.mockReturnValue({});
+      mockUseWorkflowsCapabilities.mockReturnValue({
+        ...defaultWorkflowsCapabilities,
+        canCreateWorkflow: true,
+      });
+      const { store, findByTestId, queryByText } = renderWithProviders(
+        <WorkflowDetailHeader {...defaultProps} />
+      );
+      act(() => {
+        store.dispatch(seedCreateYaml(remix));
+      });
+
+      fireEvent.mouseOver(await findByTestId('saveWorkflowHeaderButton'));
+      // The same hover shows "No changes to save" for a saved workflow without changes (above).
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      });
+
+      expect(queryByText('No changes to save')).not.toBeInTheDocument();
     });
   });
 
