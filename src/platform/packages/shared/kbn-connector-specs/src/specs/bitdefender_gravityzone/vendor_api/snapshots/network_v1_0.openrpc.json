@@ -1,0 +1,615 @@
+{
+  "info": {
+    "title": "Bitdefender GravityZone API",
+    "version": "1.0"
+  },
+  "methods": [
+    {
+      "name": "createScanTask",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "targetIds",
+          "required": true,
+          "schema": {
+            "type": [
+              "array",
+              "object"
+            ]
+          }
+        },
+        {
+          "name": "type",
+          "required": true,
+          "schema": {
+            "type": "number"
+          }
+        },
+        {
+          "name": "name",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "customScanSettings",
+          "schema": {
+            "type": [
+              "array",
+              "object"
+            ]
+          }
+        },
+        {
+          "name": "returnAllTaskIds",
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      }
+    },
+    {
+      "name": "getCustomGroupsList",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "parentId",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "x-read-only": true
+    },
+    {
+      "name": "getManagedEndpointDetails",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "endpointId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "options",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "agent": {
+              "properties": {
+                "engineVersion": {
+                  "type": "string"
+                },
+                "fallbackEngine": {
+                  "type": "integer"
+                },
+                "lastUpdate": {
+                  "type": "string"
+                },
+                "licensed": {
+                  "type": "integer"
+                },
+                "primaryEngine": {
+                  "type": "integer"
+                },
+                "productOutdated": {
+                  "type": "boolean"
+                },
+                "productUpdateDisabled": {
+                  "type": "boolean"
+                },
+                "productVersion": {
+                  "type": "string"
+                },
+                "signatureOutdated": {
+                  "type": "boolean"
+                },
+                "signatureUpdateDisabled": {
+                  "type": "boolean"
+                },
+                "type": {
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "companyId": {
+              "type": "string"
+            },
+            "firstSeen": {
+              "type": "string"
+            },
+            "group": {
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "id": {
+              "type": "string"
+            },
+            "ip": {
+              "type": "string"
+            },
+            "isIsolated": {
+              "type": "boolean"
+            },
+            "label": {
+              "type": "string"
+            },
+            "lastLoggedUsers": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "lastSeen": {
+              "type": "string"
+            },
+            "lastSuccessfulScan": {
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "machineType": {
+              "type": "integer"
+            },
+            "macs": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "malwareStatus": {
+              "properties": {
+                "detection": {
+                  "type": "boolean"
+                },
+                "infected": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "modules": {
+              "properties": {
+                "advancedThreatControl": {
+                  "type": "boolean"
+                },
+                "antimalware": {
+                  "type": "boolean"
+                },
+                "contentControl": {
+                  "type": "boolean"
+                },
+                "deviceControl": {
+                  "type": "boolean"
+                },
+                "firewall": {
+                  "type": "boolean"
+                },
+                "integrityMonitoring": {
+                  "type": "boolean"
+                },
+                "networkAttackDefense": {
+                  "type": "boolean"
+                },
+                "powerUser": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "moveState": {
+              "type": "integer"
+            },
+            "name": {
+              "type": "string"
+            },
+            "operatingSystem": {
+              "type": "string"
+            },
+            "policy": {
+              "properties": {
+                "applied": {
+                  "type": "boolean"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "publicIp": {
+              "type": "string"
+            },
+            "riskScore": {
+              "properties": {
+                "appVulnerabilities": {
+                  "type": "string"
+                },
+                "humanRisks": {
+                  "type": "string"
+                },
+                "impact": {
+                  "type": "string"
+                },
+                "misconfigurations": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "state": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "x-read-only": true
+    },
+    {
+      "name": "getNetworkInventoryItems",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "parentId",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "filters",
+          "schema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "page",
+          "schema": {
+            "type": "number"
+          }
+        },
+        {
+          "name": "perPage",
+          "schema": {
+            "type": "number"
+          }
+        },
+        {
+          "name": "options",
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "items": {
+              "items": {
+                "properties": {
+                  "companyId": {
+                    "type": "string"
+                  },
+                  "details": {
+                    "properties": {
+                      "address": {
+                        "type": "string"
+                      },
+                      "canBeManagedByAbove": {
+                        "type": "boolean"
+                      },
+                      "country": {
+                        "type": "string"
+                      },
+                      "createdAt": {
+                        "type": "string"
+                      },
+                      "duplicateClosedIncidentsOnUpdate": {
+                        "type": "boolean"
+                      },
+                      "enforce2FA": {
+                        "type": "boolean"
+                      },
+                      "industry": {
+                        "type": "integer"
+                      },
+                      "isSuspended": {
+                        "type": "boolean"
+                      },
+                      "licenseInfo": {
+                        "properties": {
+                          "additionalProductTypes": {
+                            "items": {
+                              "type": "integer"
+                            },
+                            "type": "array"
+                          },
+                          "additionalProtectionModels": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "assignedProductType": {
+                            "type": "integer"
+                          },
+                          "assignedProtectionModel": {
+                            "type": "string"
+                          },
+                          "expiryDate": {
+                            "type": "string"
+                          },
+                          "isAddon": {
+                            "type": "boolean"
+                          },
+                          "licensedServices": {
+                            "properties": {
+                              "mdrServiceFlavor": {
+                                "type": "integer"
+                              },
+                              "mdrServiceResell": {
+                                "type": "boolean"
+                              },
+                              "mdrServiceStatus": {
+                                "type": "integer"
+                              },
+                              "mdrStatusStartDate": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "manageComplianceManager": {
+                            "type": "boolean"
+                          },
+                          "manageContainerProtection": {
+                            "type": "boolean"
+                          },
+                          "manageEASM": {
+                            "type": "boolean"
+                          },
+                          "manageEmailSecurity": {
+                            "type": "boolean"
+                          },
+                          "manageEncryption": {
+                            "type": "boolean"
+                          },
+                          "manageEventCorrelator": {
+                            "type": "boolean"
+                          },
+                          "manageExchange": {
+                            "type": "boolean"
+                          },
+                          "manageExtendedEmailSecurity": {
+                            "type": "boolean"
+                          },
+                          "manageHyperDetect": {
+                            "type": "boolean"
+                          },
+                          "manageIntegrityMonitoring": {
+                            "type": "boolean"
+                          },
+                          "manageMobileSecurity": {
+                            "type": "boolean"
+                          },
+                          "managePHASR": {
+                            "type": "boolean"
+                          },
+                          "managePatchManagement": {
+                            "type": "boolean"
+                          },
+                          "manageRemoteEnginesScanning": {
+                            "type": "boolean"
+                          },
+                          "manageSandboxAnalyzer": {
+                            "type": "boolean"
+                          },
+                          "ownUse": {
+                            "properties": {
+                              "manageAiSpm": {
+                                "type": "boolean"
+                              },
+                              "manageComplianceManager": {
+                                "type": "boolean"
+                              },
+                              "manageContainerProtection": {
+                                "type": "boolean"
+                              },
+                              "manageEASM": {
+                                "type": "boolean"
+                              },
+                              "manageEventCorrelator": {
+                                "type": "boolean"
+                              },
+                              "manageExtendedEmailSecurity": {
+                                "type": "boolean"
+                              },
+                              "manageHyperDetect": {
+                                "type": "boolean"
+                              },
+                              "managePHASR": {
+                                "type": "boolean"
+                              },
+                              "manageRemoteEnginesScanning": {
+                                "type": "boolean"
+                              },
+                              "manageSandboxAnalyzer": {
+                                "type": "boolean"
+                              },
+                              "manageXDRCloudWorkloads": {
+                                "type": "boolean"
+                              },
+                              "manageXDRIdentityProviders": {
+                                "type": "boolean"
+                              },
+                              "manageXDRNetwork": {
+                                "type": "boolean"
+                              },
+                              "manageXDRProductivityApps": {
+                                "type": "boolean"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "resell": {
+                            "properties": {
+                              "manageComplianceManagerResell": {
+                                "type": "boolean"
+                              },
+                              "manageContainerProtectionResell": {
+                                "type": "boolean"
+                              },
+                              "manageEASMResell": {
+                                "type": "boolean"
+                              },
+                              "manageEventCorrelatorResell": {
+                                "type": "boolean"
+                              },
+                              "manageExtendedEmailSecurityResell": {
+                                "type": "boolean"
+                              },
+                              "manageHyperDetectResell": {
+                                "type": "boolean"
+                              },
+                              "managePHASRResell": {
+                                "type": "boolean"
+                              },
+                              "manageRemoteEnginesScanningResell": {
+                                "type": "boolean"
+                              },
+                              "manageSandboxAnalyzerResell": {
+                                "type": "boolean"
+                              },
+                              "manageXDRResell": {
+                                "type": "boolean"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "reservedSlots": {
+                            "type": "integer"
+                          },
+                          "subscriptionType": {
+                            "type": "integer"
+                          },
+                          "totalSlots": {},
+                          "usedSlots": {
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "phone": {
+                        "type": "string"
+                      },
+                      "skip2FAPeriod": {
+                        "type": "integer"
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "firstSeen": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "isIsolated": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "parentId": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "page": {
+              "type": "integer"
+            },
+            "pagesCount": {
+              "type": "integer"
+            },
+            "perPage": {
+              "type": "integer"
+            },
+            "total": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "x-read-only": true
+    }
+  ],
+  "openrpc": "1.3.2"
+}
