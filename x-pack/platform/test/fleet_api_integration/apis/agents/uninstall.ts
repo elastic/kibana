@@ -63,6 +63,7 @@ export default function (providerContext: FtrProviderContext) {
         policy_revision_idx: 1,
         namespaces: ['default'],
         uninstall_pending: uninstallPending,
+        ...(uninstallPending ? { uninstall_pending_since: now } : {}),
         agent: { id: agentId, version: '9.7.0' },
         local_metadata: {
           host: { hostname: `host-${agentId}` },
@@ -282,6 +283,13 @@ export default function (providerContext: FtrProviderContext) {
           .find((action) => action.data?.target_id === body.actionId);
         expect(cancelAction).to.be.ok();
         expect(cancelAction.agents).to.contain('uninstall-cancel');
+
+        const { body: statusBody } = await supertest
+          .get(`/api/fleet/agents/action_status`)
+          .set('kbn-xsrf', 'xxx')
+          .expect(200);
+        const cancelledStatus = statusBody.items.find((a: any) => a.actionId === body.actionId);
+        expect(cancelledStatus.status).to.eql('CANCELLED');
       });
 
       it('shows the UNINSTALL type in the action status API', async () => {
@@ -421,6 +429,58 @@ export default function (providerContext: FtrProviderContext) {
           .expect(403);
 
         expect(await countUninstallActions()).to.eql(before);
+      });
+    });
+
+    describe('force unenroll (revoke) of an agent that is pending uninstall', () => {
+      const getAgentSource = async (agentId: string) =>
+        (await es.get({ index: AGENTS_INDEX, id: agentId })) as { _source: Record<string, any> };
+
+      it('clears the pending-uninstall state when a single agent is revoked', async () => {
+        await createAgent('revoke-pending');
+        await createAgent('revoke-normal', { uninstallPending: false });
+
+        await supertest
+          .post(`/api/fleet/agents/revoke-pending/unenroll`)
+          .set('kbn-xsrf', 'xxx')
+          .send({ revoke: true })
+          .expect(200);
+
+        const pending = (await getAgentSource('revoke-pending'))._source;
+        expect(pending.active).to.be(false);
+        expect(pending.uninstall_pending).to.be(false);
+        expect(pending.uninstall_pending_since ?? null).to.be(null);
+
+        // an agent that was not pending is left without those fields
+        await supertest
+          .post(`/api/fleet/agents/revoke-normal/unenroll`)
+          .set('kbn-xsrf', 'xxx')
+          .send({ revoke: true })
+          .expect(200);
+        const normal = (await getAgentSource('revoke-normal'))._source;
+        expect(normal.active).to.be(false);
+        expect(normal.uninstall_pending).to.be(false);
+        expect(normal).not.to.have.property('uninstall_pending_since');
+      });
+
+      it('clears the pending-uninstall state when agents are revoked in bulk', async () => {
+        await createAgent('bulk-revoke-pending');
+        await createAgent('bulk-revoke-normal', { uninstallPending: false });
+
+        await supertest
+          .post(`/api/fleet/agents/bulk_unenroll`)
+          .set('kbn-xsrf', 'xxx')
+          .send({ agents: ['bulk-revoke-pending', 'bulk-revoke-normal'], revoke: true })
+          .expect(200);
+
+        const pending = (await getAgentSource('bulk-revoke-pending'))._source;
+        expect(pending.active).to.be(false);
+        expect(pending.uninstall_pending).to.be(false);
+        expect(pending.uninstall_pending_since ?? null).to.be(null);
+
+        const normal = (await getAgentSource('bulk-revoke-normal'))._source;
+        expect(normal.active).to.be(false);
+        expect(normal).not.to.have.property('uninstall_pending_since');
       });
     });
   });
