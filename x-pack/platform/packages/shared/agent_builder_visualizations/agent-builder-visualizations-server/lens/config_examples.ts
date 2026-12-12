@@ -282,7 +282,7 @@ const lensConfigExamples: Record<SupportedChartType, readonly LensConfigExample[
   [SupportedChartType.Datatable]: [
     {
       label:
-        'Top rows by a measure, with a formatted column and a status badge. The query already sorts and limits the rows, so leave sorting and paging to it',
+        'Rows ranked by measures without a good or bad direction: every column stays plain. The query already sorts and limits the rows, so leave sorting and paging to it',
       config: {
         type: 'data_table',
         title: '<Measures> by <category>',
@@ -290,11 +290,49 @@ const lensConfigExamples: Record<SupportedChartType, readonly LensConfigExample[
         metrics: [
           { column: '<count column>' },
           { column: '<bytes column>', format: { type: 'bytes', decimals: 1 } },
+        ],
+      } satisfies AuthoredLensConfig<SupportedChartType.Datatable>,
+    },
+    {
+      label:
+        'One measure where higher is worse and no threshold is given (already scaled to 0-100) next to plain context columns: a badge on that column only',
+      config: {
+        type: 'data_table',
+        title: '<Measures> by <category>',
+        rows: [{ column: '<category column>' }],
+        metrics: [
+          { column: '<count column>' },
           {
-            column: '<error rate column>',
+            column: '<higher-is-worse column>',
             format: { type: 'number', decimals: 1, suffix: '%' },
             apply_color_to: 'badge',
-            color: { type: 'auto' },
+            color: { type: 'distributed_palette', palette: 'negative' },
+          },
+        ],
+      } satisfies AuthoredLensConfig<SupportedChartType.Datatable>,
+    },
+    {
+      label:
+        'One measure with limits the request gives (here 1 and 5, already scaled to 0-100) next to plain context columns: Status bands at those limits, open at both ends, a badge on that column only',
+      config: {
+        type: 'data_table',
+        title: '<Measures> by <category>',
+        rows: [{ column: '<category column>' }],
+        metrics: [
+          { column: '<count column>' },
+          {
+            column: '<measure column>',
+            format: { type: 'number', decimals: 1, suffix: '%' },
+            apply_color_to: 'badge',
+            color: {
+              type: 'dynamic',
+              range: 'absolute',
+              steps: [
+                { lt: 1, color: lowErrorRateColor },
+                { gte: 1, lt: 5, color: mediumErrorRateColor },
+                { gte: 5, color: highErrorRateColor },
+              ],
+            },
           },
         ],
       } satisfies AuthoredLensConfig<SupportedChartType.Datatable>,
