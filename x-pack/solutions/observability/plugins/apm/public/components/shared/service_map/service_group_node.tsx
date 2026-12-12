@@ -14,7 +14,7 @@ import { getSeverity, getSeverityColor } from '../../../../common/anomaly_detect
 import type { ServiceGroupNodeData } from '../../../../common/service_map';
 import {
   getServiceGroupAriaLabel,
-  getServiceGroupMemberCountLabel,
+  getServiceGroupCountLabel,
 } from '../../../../common/service_map';
 import {
   NODE_BORDER_WIDTH_DEFAULT,
@@ -56,7 +56,11 @@ export const ServiceGroupNode = memo(
 
     const ariaLabel = useMemo(() => {
       const parts = [
-        getServiceGroupAriaLabel({ groupName: data.label, memberCount: data.memberCount }),
+        getServiceGroupAriaLabel({
+          groupName: data.label,
+          memberCount: data.memberCount,
+          matchedCount: data.matchedMemberCount,
+        }),
       ];
 
       if (data.serviceAnomalyStats?.anomalyScore !== undefined) {
@@ -95,7 +99,13 @@ export const ServiceGroupNode = memo(
       }
 
       return parts.join('. ');
-    }, [data.label, data.memberCount, data.serviceAnomalyStats?.anomalyScore, data.stats]);
+    }, [
+      data.label,
+      data.matchedMemberCount,
+      data.memberCount,
+      data.serviceAnomalyStats?.anomalyScore,
+      data.stats,
+    ]);
 
     const containerStyles = css`
       position: relative;
@@ -164,7 +174,10 @@ export const ServiceGroupNode = memo(
     const showSloBadge =
       canReadSlos && (data.sloStatus === 'violated' || data.sloStatus === 'degrading');
 
-    const memberCountLabel = getServiceGroupMemberCountLabel(data.memberCount);
+    const memberCountLabel = getServiceGroupCountLabel({
+      matchedCount: data.matchedMemberCount,
+      memberCount: data.memberCount,
+    });
 
     return (
       <HighlightWrapper nodeId={data.id} contextHighlight={Boolean(data.contextHighlight)}>

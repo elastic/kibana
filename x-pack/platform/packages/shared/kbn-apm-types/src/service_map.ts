@@ -111,7 +111,11 @@ export interface SharedServiceMapGroup {
   kind: 'shared';
 }
 
-/** Services with no calls, or in a small piece of the call graph cut off from the rest. */
+/**
+ * Services with no calls, or in a small piece of the call graph cut off from the rest, once the
+ * shared services are out: a service that only calls shared ones is here, and its calls to them are
+ * still drawn.
+ */
 export interface NotConnectedServiceMapGroup {
   id: 'notConnected';
   kind: 'notConnected';
@@ -346,6 +350,15 @@ export interface GroupedNodeData extends BaseNodeData {
 }
 
 /**
+ * What the connection filter reads from one member of a closed group, so the group matches it when
+ * any of its members does, and the map can tell how many do.
+ */
+export interface ServiceGroupMemberFilterData {
+  /** The member has a call to or from any node, including the other members of its group. */
+  isConnected: boolean;
+}
+
+/**
  * A closed service group (2+ services drawn as one node). Distinct from resource
  * `GroupedNodeData` (`isGrouped`).
  */
@@ -355,6 +368,10 @@ export interface ServiceGroupNodeData extends BaseNodeData {
   groupKind: ServiceMapGroup['kind'];
   memberServiceIds: string[];
   memberCount: number;
+  /** One entry for each member. A group without it is filtered as one service, from its own edges. */
+  memberFilterData?: ServiceGroupMemberFilterData[];
+  /** Set while the map filters hide some members of the group: how many match them. */
+  matchedMemberCount?: number;
   /** True when a selected / highlighted service is a member of this closed group */
   contextHighlight?: boolean;
   serviceAnomalyStats?: ServiceAnomalyStats;
@@ -377,6 +394,8 @@ export interface ServiceGroupBoxNodeData extends BaseNodeData {
   groupKind: ServiceMapGroup['kind'];
   memberServiceIds: string[];
   memberCount: number;
+  /** Set while the map filters hide some members of the group: how many match them. */
+  matchedMemberCount?: number;
 }
 
 export type ServiceMapNodeData =

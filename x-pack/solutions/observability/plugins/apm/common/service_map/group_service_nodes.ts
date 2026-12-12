@@ -8,6 +8,7 @@
 import type { AlertStatus } from '@kbn/rule-data-utils';
 import { SLO_STATUS_PRIORITY } from '@kbn/apm-types';
 import type {
+  ServiceGroupMemberFilterData,
   ServiceGroupNodeData,
   ServiceGroupingSource,
   ServiceMapEdge,
@@ -74,6 +75,8 @@ export function groupServiceNodes(
   // Edge endpoints may use node.id or data.label; map both to the closed group id, or for the
   // members of an open group, to their own id.
   const endpointToNodeId = new Map<string, string>();
+  // Every node with a call, read before the calls inside a closed group are dropped.
+  const connectedEndpoints = new Set(edges.flatMap((edge) => [edge.source, edge.target]));
   const groupNodes: ServiceMapNode[] = [];
   const collapsedServiceIds = new Set<string>();
   const openedServiceIds = new Set<string>();
@@ -108,7 +111,7 @@ export function groupServiceNodes(
       return;
     }
 
-    const groupNode = createServiceGroupNode(group, memberNodes);
+    const groupNode = createServiceGroupNode(group, memberNodes, connectedEndpoints);
     groupNodes.push(groupNode);
 
     for (const member of memberNodes) {
@@ -169,7 +172,8 @@ function createServiceGroupBoxNode(
 
 function createServiceGroupNode(
   group: ServiceMapGroup,
-  memberNodes: ServiceMapNode[]
+  memberNodes: ServiceMapNode[],
+  connectedEndpoints: ReadonlySet<string>
 ): ServiceMapNode {
   const members = memberNodes.map((node) => node.data as ServiceNodeData);
   const label = formatServiceGroupName(group);
@@ -188,8 +192,19 @@ function createServiceGroupNode(
       groupKind: group.kind,
       memberServiceIds: members.map((m) => m.id),
       memberCount: members.length,
+      memberFilterData: members.map((member) => getMemberFilterData(member, connectedEndpoints)),
       ...rollupMemberFields(members),
     },
+  };
+}
+
+/** What the connection filter reads from a member, kept on its closed group. */
+function getMemberFilterData(
+  member: ServiceNodeData,
+  connectedEndpoints: ReadonlySet<string>
+): ServiceGroupMemberFilterData {
+  return {
+    isConnected: connectedEndpoints.has(member.id) || connectedEndpoints.has(member.label),
   };
 }
 

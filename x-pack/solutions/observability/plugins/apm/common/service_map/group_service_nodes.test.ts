@@ -333,6 +333,32 @@ describe('groupServiceNodes', () => {
     });
   });
 
+  it('keeps whether each member has calls, for the connection filter', () => {
+    const nodes = [
+      serviceNode('frontend', { alertsCount: 2, sloStatus: 'degrading' }),
+      serviceNode('cart'),
+      serviceNode('checkout'),
+      ...ILLUSTRATION_GROUPING.services
+        .filter((n) => !['frontend', 'cart', 'checkout'].includes(n))
+        .map((n) => serviceNode(n)),
+    ];
+    // frontend calls cart inside the group, which is dropped from the edges once it is closed, and
+    // checkout has no call at all. The members come in the order of the grouping.
+    const edges = [edge('frontend', 'cart')];
+
+    const { nodes: nextNodes, edges: nextEdges } = groupServiceNodes(
+      nodes,
+      edges,
+      ILLUSTRATION_GROUPING
+    );
+
+    expect(nextEdges).toEqual([]);
+    const shop = nextNodes.find((n) => n.id === 'service.namespace:shop');
+    expect(shop?.data).toMatchObject({
+      memberFilterData: [{ isConnected: true }, { isConnected: false }, { isConnected: true }],
+    });
+  });
+
   it('sums sloCount only for members matching the rolled-up worst status', () => {
     // Per-service sloCount is status-scoped (getWorstSloStatus). Mixing statuses must not
     // inflate the badge — e.g. 1 violated + 10 healthy must stay "1 Violated", not "11".
