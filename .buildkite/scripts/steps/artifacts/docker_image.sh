@@ -89,6 +89,8 @@ if [[ "$SKIP_BUILD" == "false" ]]; then
 
   echo "--- Tag images"
   retag_image_with_architecture "$BUILD_OUTPUT_IMAGE" "$KIBANA_IMAGE" "kibana-serverless-$BASE_VERSION-docker-image"
+  set_image_cdn_url "$KIBANA_IMAGE-amd64"
+  set_image_cdn_url "$KIBANA_IMAGE-arm64"
 
   echo "--- Push images"
   docker_with_retry push "$KIBANA_IMAGE-arm64"

@@ -31,6 +31,7 @@ else
     --skip-docker-image-archive \
     --tar-zstd \
     --docker-tag-qualifier="$GIT_COMMIT"
+  set_image_cdn_url "$BUILD_OUTPUT_IMAGE"
   retag_and_push_image "$BUILD_OUTPUT_IMAGE" "$KIBANA_CLOUD_IMAGE"
 
   echo "--- Upload CDN assets"
