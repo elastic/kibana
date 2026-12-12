@@ -408,8 +408,8 @@ run(
                      abuseipdb-html (Slate) or duo-html (Duo's). Or graphql, whose url serves SDL
                      or an introspection result, mcp, whose url serves a tools/list result, or
                      openrpc, whose url serves an OpenRPC document. Or a JSON-RPC reference with a
-                     page per method, whose url the --pages are relative to: zabbix-html. Kept in
-                     manifest.json.
+                     page per method, whose url the --pages are relative to: zabbix-html or
+                     bitdefender-html. Kept in manifest.json.
         --endpoint   name=url the connector calls for a graphql, mcp or JSON-RPC source;
                      repeatable. Kept in manifest.json.
         --pages      name=prefix of the reference pages to fetch, absolute or relative to the

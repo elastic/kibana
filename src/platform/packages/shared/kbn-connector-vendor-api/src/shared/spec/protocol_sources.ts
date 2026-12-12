@@ -116,11 +116,11 @@ export const loadProtocolSpec = async ({
   if (format === 'openrpc') {
     return { format, document: readOpenRpc(await fetchText(url)), endpoints };
   }
-  if (format === 'zabbix-html') {
+  if (format === 'zabbix-html' || format === 'bitdefender-html') {
     if (pages === undefined) {
       throw new Error('A JSON-RPC reference needs the pages of the methods to convert');
     }
-    const document = await loadJsonRpcReference({ format, url, pages, fetchText });
+    const document = await loadJsonRpcReference({ format, url, pages, endpoints, fetchText });
     return { format: 'openrpc', document, endpoints };
   }
   if (format === 'mcp') {

@@ -9,7 +9,7 @@
 
 import type { OpenRpcDocument } from '../../../emulator/protocols/jsonrpc/openrpc';
 import type { JsonRpcReferenceFormat } from '../../common/manifest';
-import type { ZabbixReferencePage } from './zabbix/convert_zabbix_reference';
+import { convertBitdefenderReference } from './bitdefender/convert_bitdefender_reference';
 import { convertZabbixReference } from './zabbix/convert_zabbix_reference';
 
 export interface LoadJsonRpcReferenceOptions {
@@ -18,32 +18,63 @@ export interface LoadJsonRpcReferenceOptions {
   readonly url: string;
   /** The pages of the methods to convert, such as `host/get`. */
   readonly pages: readonly string[];
+  /** The URLs the methods are called at, which name the API version for Bitdefender. */
+  readonly endpoints: readonly string[];
   readonly fetchText: (url: string) => Promise<string>;
 }
 
+interface FetchedPage {
+  readonly url: string;
+  readonly html: string;
+}
+
+// One page at a time, as a reader would fetch them.
+const fetchPages = async (
+  urls: readonly string[],
+  fetchText: (url: string) => Promise<string>
+): Promise<FetchedPage[]> => {
+  const fetched: FetchedPage[] = [];
+  for (const url of urls) {
+    fetched.push({ url, html: await fetchText(url) });
+  }
+  return fetched;
+};
+
+// The version in a JSON-RPC endpoint such as `/api/v1.0/jsonrpc/network`.
+const versionOf = (endpoints: readonly string[]): string => {
+  const versions = new Set(endpoints.map((endpoint) => /\/v(\d+\.\d+)\//.exec(endpoint)?.[1]));
+  const [version] = versions;
+  if (versions.size !== 1 || version === undefined) {
+    throw new Error(
+      `A Bitdefender source's endpoints need one API version between them, as /v1.0/: ${endpoints.join(', ')}`
+    );
+  }
+  return version;
+};
+
 /**
- * Fetches a JSON-RPC reference's method pages, and for Zabbix the object page of each method's
- * API, such as `host/object` for `host/get`, and converts them to OpenRPC.
+ * Fetches a JSON-RPC reference's method pages and converts them to OpenRPC. Zabbix's also needs
+ * the object page of each method's API, such as `host/object` for `host/get`; Bitdefender's
+ * documents a method's versions on its page, and the version is read from the endpoints.
  */
 export const loadJsonRpcReference = async ({
+  format,
   url,
   pages,
+  endpoints,
   fetchText,
 }: LoadJsonRpcReferenceOptions): Promise<OpenRpcDocument> => {
-  const base = url.endsWith('/') ? url : `${url}/`;
-  const fetchPages = async (urls: readonly string[]): Promise<ZabbixReferencePage[]> => {
-    const fetched: ZabbixReferencePage[] = [];
-    // One page at a time, as a reader would fetch them.
-    for (const page of urls) {
-      fetched.push({ url: page, html: await fetchText(page) });
-    }
-    return fetched;
-  };
-  const methodUrls = pages.map((page) => new URL(page, base).href);
+  const methodUrls = pages.map((page) => new URL(page, url).href);
+  if (format === 'bitdefender-html') {
+    return convertBitdefenderReference({
+      pages: await fetchPages(methodUrls, fetchText),
+      version: versionOf(endpoints),
+    });
+  }
   // `object` beside `get`, as in `.../reference/host/object`.
   const objectUrls = [...new Set(methodUrls.map((page) => new URL('object', page).href))];
   return convertZabbixReference({
-    methods: await fetchPages(methodUrls),
-    objects: await fetchPages(objectUrls),
+    methods: await fetchPages(methodUrls, fetchText),
+    objects: await fetchPages(objectUrls, fetchText),
   });
 };

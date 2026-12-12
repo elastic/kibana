@@ -24,6 +24,7 @@ import { isTestAction, recordedActionsOf } from '../contract/recorded_actions';
 import { byText } from '../../shared/common/values';
 import {
   authTypeIdsOf,
+  fixturesConfigOf,
   generateFixtureInputs,
   NoUsableAuthTypeError,
   runInput,
@@ -150,7 +151,7 @@ export const recordActions = async ({
     byOperation.set(key, use);
     return use;
   };
-  const connectorConfig = config ?? (await sampleConfig(connector));
+  const connectorConfig = config ?? (await sampleConfig(connector, fixturesConfigOf(fixtures)));
   const validateConfig = async (candidate: Record<string, unknown>, subject: string) => {
     const result = await connector.schema?.safeParseAsync(candidate);
     if (result?.success === false) {

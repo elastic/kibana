@@ -303,14 +303,17 @@ node scripts/connector_vendor_api --connector monday_com \
 
 - A `graphql` source's URL serves SDL or an introspection result, and an `mcp` source's serves a `tools/list` result, wrapped in JSON-RPC or not. The URL is only read with `GET`, so a server that needs an introspection request or an MCP session, or credentials, is captured once and served from a file.
 - GraphQL sources take no overlay corrections or pagination declarations yet.
-- A JSON-RPC source's snapshot is an [OpenRPC](https://spec.open-rpc.org/) document with the methods the connector calls, their schemas' refs inlined. An `openrpc` source's URL serves one. Vendors that only publish an HTML reference, a page per method, are converted from it: name the format, and the pages of the methods the connector calls, relative to the source's URL. Zabbix (`zabbix-html`) is one; the converter also reads each method's API object page (`host/object` for `host/get`) to type the params of `create` and `update` methods and the objects `get` methods return:
+- A JSON-RPC source's snapshot is an [OpenRPC](https://spec.open-rpc.org/) document with the methods the connector calls, their schemas' refs inlined. An `openrpc` source's URL serves one. Vendors that only publish an HTML reference, a page per method, are converted from it: name the format, and the pages of the methods the connector calls, relative to the source's URL. Two are supported:
+  - Zabbix (`zabbix-html`). The converter also reads each method's API object page (`host/object` for `host/get`) to type the params of `create` and `update` methods and the objects `get` methods return:
 
-  ```bash
-  node scripts/connector_vendor_api --connector zabbix \
-    --source zabbix=https://www.zabbix.com/documentation/8.0/en/manual/api/reference/ \
-    --format zabbix=zabbix-html --endpoint zabbix=https://zabbix.example.com/api_jsonrpc.php \
-    --pages zabbix=host/get --pages zabbix=host/update
-  ```
+    ```bash
+    node scripts/connector_vendor_api --connector zabbix \
+      --source zabbix=https://www.zabbix.com/documentation/8.0/en/manual/api/reference/ \
+      --format zabbix=zabbix-html --endpoint zabbix=https://zabbix.example.com/api_jsonrpc.php \
+      --pages zabbix=host/get --pages zabbix=host/update
+    ```
+
+  - Bitdefender GravityZone (`bitdefender-html`). Its API is versioned per service, at endpoints such as `/api/v1.0/jsonrpc/network`, so a source is one service at one version, and the converter reads that version from the endpoint. A method's page documents its latest version and earlier ones in sections of their own. The reference shows no result schemas, so results are inferred from the examples' responses.
 
   OpenRPC can only describe a fixed list of params, so two extensions say what else a method takes: `x-params-value`, a single param that is the whole `params` value (Zabbix's `maintenance.delete` takes an array of IDs), and `x-params-list`, params that may also be a list of objects of the named params (Zabbix's `host.update`). `x-read-only` marks a method that only reads, such as Zabbix's `get` methods.
 - Where an MCP server's own `tools/list` needs a session or credentials but its vendor publishes a document per tool, `--tool name=url` lists those instead, as URLs absolute or relative to the source's URL. GitHub's server is an example: its repository publishes a definition per tool. This excerpt lists two of them, and a real source lists every tool the connector's actions call, as recording runs them all:

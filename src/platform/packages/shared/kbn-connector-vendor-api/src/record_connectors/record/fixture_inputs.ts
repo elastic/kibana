@@ -13,7 +13,7 @@ import type { InvalidSchemaFailure } from '../../emulator/protocols/openapi/asse
 import type { RejectedResponse } from '../../emulator/engine/stored_responses';
 import { InvalidSchemaError } from '../../emulator/protocols/openapi/assert_schemas_valid';
 import { generateActionInputs } from './generate_action_inputs';
-import type { ActionFixture } from '../../shared/common/fixtures';
+import type { ActionFixture, VendorApiFixtures } from '../../shared/common/fixtures';
 import type { GeneratedInputs } from './generate_action_inputs';
 import type { ContractContext } from '../contract/create_contract_context';
 import { errorMessage } from '../../emulator/schema/error_message';
@@ -41,13 +41,26 @@ export class NoUsableAuthTypeError extends Error {
 }
 
 // Required properties only, so optional settings such as custom base URLs keep their defaults.
-export const sampleConfig = async ({ schema }: ConnectorSpec): Promise<Record<string, unknown>> => {
+/** The config the fixtures set, from the first action that sets one. */
+export const fixturesConfigOf = (
+  fixtures: VendorApiFixtures
+): Record<string, unknown> | undefined =>
+  Object.values(fixtures).find((fixture) => fixture.config !== undefined)?.config;
+
+/**
+ * A config sampled from the connector's schema, with `override` merged in: the fixtures' config,
+ * for a schema that refines a value beyond what can be sampled, such as a URL on the vendor's hosts.
+ */
+export const sampleConfig = async (
+  { schema }: ConnectorSpec,
+  override?: Record<string, unknown>
+): Promise<Record<string, unknown>> => {
   if (!schema) {
     return {};
   }
   const {
     inputs: [config],
-  } = await generateActionInputs({ input: schema });
+  } = await generateActionInputs({ input: schema }, override);
   return (config as Record<string, unknown> | undefined) ?? {};
 };
 
