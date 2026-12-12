@@ -18,6 +18,7 @@ project:
   sourceRoot: x-pack/platform/plugins/shared/cases
 dependsOn:
   - '@kbn/core'
+  - '@kbn/scout'
   - '@kbn/lens-plugin'
   - '@kbn/lens-common'
   - '@kbn/security-plugin'
@@ -143,11 +144,13 @@ tags:
   - actions-registry-publisher
   - workflows-extensions-registry-publisher
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
     - public/**/*
     - server/**/*
     - scripts/**/*
+    - test/scout/**/*
     - '!target/**/*'
 tasks: {}
