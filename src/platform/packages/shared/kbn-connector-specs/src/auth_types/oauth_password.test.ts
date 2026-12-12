@@ -44,4 +44,22 @@ describe('OAuthPassword', () => {
       false
     );
   });
+
+  it('accepts a token request without a client ID', () => {
+    const { tokenUrl, username, password } = secrets;
+    expect(OAuthPassword.schema.safeParse({ tokenUrl, username, password }).success).toBe(true);
+  });
+
+  it('accepts an optional PEM CA certificate and verification mode', () => {
+    expect(
+      OAuthPassword.schema.safeParse({
+        ...secrets,
+        caCert: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----',
+        verificationMode: 'certificate',
+      }).success
+    ).toBe(true);
+    expect(OAuthPassword.schema.safeParse({ ...secrets, verificationMode: 'off' }).success).toBe(
+      false
+    );
+  });
 });

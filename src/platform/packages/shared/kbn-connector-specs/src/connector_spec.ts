@@ -120,6 +120,8 @@ export interface OAuthPasswordGetTokenOpts {
   usernameField?: 'username' | 'email';
   requestBodyFormat?: 'form' | 'json';
   tokenType?: string;
+  /** TLS settings for the token request, from the auth type's optional CA certificate and verification mode. */
+  sslOverrides?: SSLSettings;
 }
 
 /**
