@@ -67,6 +67,8 @@ const FAILURE_SCHEMA: JsonSchema = {
     message_detail: { type: 'string' },
   },
 };
+// Every error status of every endpoint answers with it, so it is written once.
+const FAILURE_REF: JsonSchema = { $ref: '#/components/schemas/Failure' };
 
 type Cells = ReadonlyArray<Cheerio<AnyNode>>;
 
@@ -363,7 +365,7 @@ const toOperation = (
           status,
           {
             description: `Response ${status}`,
-            content: { 'application/json': { schema: FAILURE_SCHEMA } },
+            content: { 'application/json': { schema: FAILURE_REF } },
           },
         ])
     ),
@@ -500,6 +502,7 @@ export const convertDuoReference = ({
     servers,
     paths,
     components: {
+      schemas: { Failure: FAILURE_SCHEMA },
       securitySchemes: {
         // Requests are signed with HMAC, and the signature sent as the password of Basic auth.
         DuoHmac: { type: 'http', scheme: 'basic' },
