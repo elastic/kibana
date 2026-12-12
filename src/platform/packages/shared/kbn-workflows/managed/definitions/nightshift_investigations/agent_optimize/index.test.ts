@@ -8,9 +8,12 @@
  */
 
 import { parse } from 'yaml';
+import { evaluateKql, parseKqlTemplate } from '@kbn/eval-kql';
 import { NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW, NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID } from '.';
+import { createWorkflowLiquidEngine } from '../../../../common/utils/create_workflow_liquid_engine/create_workflow_liquid_engine';
 import { convertToWorkflowGraph } from '../../../../graph/build_execution_graph/build_execution_graph';
 import type { WorkflowYaml } from '../../../../spec/schema';
+import { NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW } from '../onboarding_suggestions';
 
 const workflow = parse(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW.yaml) as {
   name: string;
@@ -22,6 +25,7 @@ const workflow = parse(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW.yaml) as {
     name: string;
     type?: string;
     if?: string;
+    condition?: string;
     mode?: string;
     timeout?: string;
     'branch-timeout'?: string;
@@ -33,10 +37,33 @@ const workflow = parse(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW.yaml) as {
       name: string;
       steps: Array<{ name: string; type?: string; with?: Record<string, string> }>;
     }>;
+    steps?: Array<{ type: string }>;
   }>;
 };
 
 describe('nightshift agent optimize workflow', () => {
+  it('ends onboarding runs before loading or learning from a round', () => {
+    const onboarding = parse(NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW.yaml) as {
+      steps: Array<{ name: string; with?: { conversation_id?: string } }>;
+    };
+    const conversationIdTemplate = onboarding.steps.find((step) => step.name === 'suggest')?.with
+      ?.conversation_id;
+    if (!conversationIdTemplate) throw new Error('Onboarding conversation ID is missing');
+    const conversationId = createWorkflowLiquidEngine().parseAndRenderSync(conversationIdTemplate, {
+      execution: { id: 'execution-123' },
+    });
+    const gate = workflow.steps[0];
+    expect(gate.type).toBe('if');
+    expect(gate.steps?.[0].type).toBe('workflow.output');
+    if (!gate.condition) throw new Error('Onboarding gate condition is missing');
+    const condition = parseKqlTemplate(gate.condition);
+    expect(evaluateKql(condition, { inputs: { conversation_id: conversationId } })).toBe(true);
+    expect(evaluateKql(condition, { inputs: { conversation_id: 'ordinary-conversation' } })).toBe(
+      false
+    );
+    expect(evaluateKql(condition, { inputs: {} })).toBe(false);
+  });
+
   // The schema is strict, so any after-execution input Agent Builder sends must be declared here.
   it('declares every input the after-execution hook sends', () => {
     const [{ inputs }] = workflow.triggers;
@@ -73,6 +100,7 @@ describe('nightshift agent optimize workflow', () => {
     );
     expect(workflow.description).toContain('trusted current-Space execution context');
     expect(workflow.steps).toEqual([
+      expect.objectContaining({ name: 'skip_onboarding', type: 'if' }),
       expect.objectContaining({
         name: 'obtain_sandbox',
         type: 'nightshift.obtainSandbox',

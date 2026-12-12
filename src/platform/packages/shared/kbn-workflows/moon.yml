@@ -33,6 +33,7 @@ dependsOn:
   - '@kbn/crypto'
   - '@kbn/oxfmt'
   - '@kbn/liquid-engine'
+  - '@kbn/eval-kql'
 tags:
   - shared-common
   - package
