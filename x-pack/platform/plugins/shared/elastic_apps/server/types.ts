@@ -17,20 +17,27 @@ import type {
   CreateRestAPIKeyWithKibanaPrivilegesParams,
   SecurityPluginStart,
 } from '@kbn/security-plugin/server';
+import type { KibanaSolution } from '@kbn/projects-solutions-groups';
 import type { SlackAppStatusResponse, SlackAppBindingsResponse } from '@kbn/elastic-apps-common';
 import type { ListBindingsOptions } from './slack/service';
 
 /**
- * What the solution that owns the Elastic apps supplies. Until one registers, no app routes exist.
+ * What a solution supplies to turn the Elastic apps on. Until the active solution's provider
+ * registers, no app routes exist.
  */
 export interface ElasticAppsProvider {
+  /** Only the provider for the running solution is used: the serverless project type, else Observability. */
+  solution: KibanaSolution;
   /**
    * The solution's own API privileges the app routes require: `read` to view a connection, and
    * both `manage` and `configure` to change it.
    */
   privileges: { read: string; manage: string; configure: string };
-  /** Checked on every request and reconcile, so turning it off withdraws the connector. */
-  isEnabled(): Promise<boolean>;
+  /**
+   * An extra gate on top of Agent Builder and the Relay client. Checked on every request and
+   * reconcile, so turning it off withdraws the connector.
+   */
+  isEnabled?(): Promise<boolean>;
   /** Agents that answer turns, in order of preference. The first available one is declared. */
   getAgentIds(): string[];
   /** The UIAM service account Relay presents. Every role must exist, or connect is refused. */
@@ -70,7 +77,6 @@ export interface ElasticAppsPluginStartDependencies {
 }
 
 export interface ElasticAppsPluginSetup {
-  /** Only one provider can register. */
   registerProvider(provider: ElasticAppsProvider): void;
 }
 

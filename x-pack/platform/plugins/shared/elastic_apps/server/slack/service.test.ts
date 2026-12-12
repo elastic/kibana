@@ -42,6 +42,7 @@ const providerApiKey: ElasticAppsProvider['apiKey'] = {
 interface HarnessOptions {
   hasProvider?: boolean;
   providerEnabled?: boolean;
+  providerGated?: boolean;
   /** Whether `server.relayClient` (provided by the Actions plugin) exists. */
   hasRelayClient?: boolean;
   /** `xpack.actions.relay.uiam.enabled`. Defaults to off, which keeps the API-key install. */
@@ -56,6 +57,7 @@ interface HarnessOptions {
 function createHarness({
   hasProvider = true,
   providerEnabled = true,
+  providerGated = true,
   hasRelayClient = true,
   uiamEnabled = false,
   isServerless = false,
@@ -76,8 +78,9 @@ function createHarness({
   const invalidateAsInternalUser = jest.fn().mockResolvedValue({});
   const isEnabled = jest.fn().mockResolvedValue(providerEnabled);
   const provider: ElasticAppsProvider = {
+    solution: 'observability',
     privileges: { read: 'read', manage: 'manage', configure: 'configure' },
-    isEnabled,
+    ...(providerGated ? { isEnabled } : {}),
     getAgentIds: () =>
       assistantEnabled
         ? ['nightshift.assistant', 'nightshift.investigation']
@@ -753,8 +756,11 @@ describe('SlackAppService', () => {
       expect(isEnabled).toHaveBeenCalled();
     });
 
-    it('reports not_connected when no connection exists', async () => {
-      const { server } = createHarness();
+    it.each([
+      ['no connection exists', {}],
+      ['the provider adds no gate', { providerGated: false }],
+    ])('reports available and not_connected when %s', async (_, options) => {
+      const { server } = createHarness(options);
       await expect(
         new SlackAppService(server).getStatus(request, { canAdvanceInstall: true })
       ).resolves.toEqual({
