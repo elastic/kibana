@@ -5,10 +5,9 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { css } from '@emotion/react';
 import {
-  EuiButton,
   EuiFlexGroup,
   EuiLoadingSpinner,
   EuiProgress,
@@ -50,6 +49,16 @@ import {
 } from './canvas_context_menu';
 import { CanvasEmptyState } from './canvas_empty_state';
 import { FlowHighlightProvider, useHoveredFlow } from './canvas_flow_highlight';
+import {
+  CanvasUnsavedLegend,
+  CanvasUnsavedMarksProvider,
+  useUnsavedAriaLabels,
+} from './canvas_unsaved_marks';
+import { UnitReviewModal } from './unit_review_modal';
+import { useUnitReviewCheck } from './use_unit_review_check';
+import { UnitDiscardModal } from './unit_discard_modal';
+import { CanvasSaveArea } from './canvas_save_area';
+import { getUnitProblems } from '../../../../services/unit_problems';
 import { applyCanvasSearch, resolveCanvasSearch } from './canvas_search';
 import { CanvasSearchBar } from './canvas_search_bar';
 import { CanvasSearchOverlay } from './canvas_search_overlay';
@@ -85,7 +94,12 @@ import {
   CanvasStateContextProvider,
   useBindCanvasCreateHistory,
   useCanvasEvents,
-  useCanvasHasUnsavedChanges,
+  useCanvasUnitChanges,
+  useCanvasRoutingSignalEdits,
+  useCanvasSaveDiagnostics,
+  useCanvasSaveError,
+  useCanvasDiscardError,
+  useCanvasIsDiscarding,
   useCanvasIsInitializing,
   useCanvasIsSaving,
   useCanvasFlyoutStagedUnit,
@@ -99,14 +113,20 @@ import {
   useCanvasRoutingDiagnostics,
   useCanvasRoutingFlyout,
   useCanvasProcessingFlyout,
+  useCanvasUnitSaveRequest,
 } from './state_management';
+import { runLeaveDiscard } from './state_management/wait_for_unit_settled';
 import type { CanvasEditSnapshot } from './state_management/types';
 import {
   useSourceApiKeyGenerationDeps,
   useSourceEnvironmentLoader,
   useSources,
 } from '../../../streams_layout/sources/sources_context';
-import { createUnitRepository, type Unit } from '../../../../services/unit_repository';
+import {
+  createUnitRepository,
+  type Unit,
+  type UnitRepository,
+} from '../../../../services/unit_repository';
 import type { SourceType, SourceViewModel } from '../../../streams_layout/sources/types';
 import { SOURCE_TYPE_CONFIG_BY_TYPE } from '../../../streams_layout/sources/source_type_config';
 import {
@@ -147,6 +167,9 @@ import { StatsManagerProvider } from '../../../unit_stats/state_management/use_s
 const KEYBOARD_INSTRUCTIONS_ID = 'streamsCanvasKbdInstructions';
 
 const noop = () => {};
+const DISCARD_REFUSED_MESSAGE = i18n.translate('xpack.streams.canvas.leaveModal.discardRefused', {
+  defaultMessage: 'The map is busy. Try again in a moment.',
+});
 const NO_DESTINATION_INDICES: ResolvedDestinationIndex[] = [];
 const canvasColumnStyles = css`
   display: flex;
@@ -204,13 +227,15 @@ export function StreamsCanvas() {
       persistUnitDefinition={unitDefinitionRepository.persist}
     >
       <StatsManagerProvider unitId={unitId} pollIntervalMs={STATS_POLL_INTERVAL_MS}>
-        <StreamsCanvasInner />
+        <CanvasUnsavedMarksProvider>
+          <StreamsCanvasInner validateUnit={unitDefinitionRepository.validate} />
+        </CanvasUnsavedMarksProvider>
       </StatsManagerProvider>
     </CanvasStateContextProvider>
   );
 }
 
-function StreamsCanvasInner() {
+function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['validate'] }) {
   useSyncStatsWithSavedUnit();
   const { euiTheme } = useEuiTheme();
   const {
@@ -219,6 +244,7 @@ function StreamsCanvasInner() {
   const readOnly = !canManage;
   const { flyoutName, flyoutKind, flyoutTab, query } = useCanvasUrlRef();
   const {
+    service,
     openFlyout,
     closeFlyout,
     selectTab,
@@ -226,14 +252,89 @@ function StreamsCanvasInner() {
     updateNodePositions,
     restoreNodePositions,
     saveUnit,
+    discardUnit,
     changeUnitConnection,
+    restoreUnit,
     openProcessingFlyout,
     openRoutingFlyout,
+    markCheckDiagnostics,
   } = useCanvasEvents();
   const unitDefinition = useCanvasUnitDefinition();
-  const hasUnsavedChanges = useCanvasHasUnsavedChanges();
-  usePageLeavePrompt({ hasUnsavedChanges: hasUnsavedChanges && !readOnly });
+  const unitChanges = useCanvasUnitChanges();
+  const hasUnsavedChanges = unitChanges.length > 0;
   const isSaving = useCanvasIsSaving();
+  const [isReviewOpen, setIsReviewOpen] = useState(false);
+  const [reviewSaveStarted, setReviewSaveStarted] = useState(false);
+  const saveError = useCanvasSaveError();
+  const saveDiagnostics = useCanvasSaveDiagnostics();
+  const reviewProblems = useMemo(
+    () => (isReviewOpen ? getUnitProblems(unitDefinition) : []),
+    [isReviewOpen, unitDefinition]
+  );
+  // Settles the review that the leave modal opened, with whether the Map saved.
+  const leaveReviewRef = useRef<(saved: boolean) => void>();
+  const openReview = useCallback(() => setIsReviewOpen(true), []);
+  const finishReview = useCallback((saved: boolean) => {
+    setIsReviewOpen(false);
+    setReviewSaveStarted(false);
+    leaveReviewRef.current?.(saved);
+    leaveReviewRef.current = undefined;
+  }, []);
+  const closeReview = useCallback(() => finishReview(false), [finishReview]);
+  const reviewBeforeLeaving = useCallback(
+    () =>
+      new Promise<boolean>((resolve) => {
+        // A second leave attempt replaces the first, which then stays on the map.
+        leaveReviewRef.current?.(false);
+        leaveReviewRef.current = resolve;
+        setIsReviewOpen(true);
+      }),
+    []
+  );
+  useEffect(() => () => leaveReviewRef.current?.(false), []);
+  const saveFromReview = useCallback(() => {
+    setReviewSaveStarted(saveUnit());
+  }, [saveUnit]);
+  useEffect(() => {
+    if (isReviewOpen && reviewSaveStarted && !isSaving && !hasUnsavedChanges) {
+      finishReview(true);
+    }
+  }, [finishReview, hasUnsavedChanges, isReviewOpen, isSaving, reviewSaveStarted]);
+  const isDiscarding = useCanvasIsDiscarding();
+  const discardError = useCanvasDiscardError();
+  const unitSaveRequest = useCanvasUnitSaveRequest();
+  // The canvas cannot change while the review is open, so this runs once per open.
+  const reviewCheck = useUnitReviewCheck({
+    enabled: isReviewOpen && reviewProblems.length === 0 && hasUnsavedChanges,
+    request: unitSaveRequest,
+    validate: validateUnit,
+    onDiagnostics: markCheckDiagnostics,
+  });
+  const [isDiscardOpen, setIsDiscardOpen] = useState(false);
+  const [discardStarted, setDiscardStarted] = useState(false);
+  const openDiscard = useCallback(() => setIsDiscardOpen(true), []);
+  const closeDiscard = useCallback(() => {
+    setIsDiscardOpen(false);
+    setDiscardStarted(false);
+  }, []);
+  const confirmDiscard = useCallback(() => {
+    setDiscardStarted(discardUnit());
+  }, [discardUnit]);
+  const discardBeforeLeaving = useCallback(async (): Promise<Error | undefined> => {
+    const outcome = await runLeaveDiscard(service, discardUnit);
+    if (outcome === 'discarded') {
+      return undefined;
+    }
+    if (outcome === 'refused') {
+      return new Error(DISCARD_REFUSED_MESSAGE);
+    }
+    return service.getSnapshot().context.discardError ?? new Error(DISCARD_REFUSED_MESSAGE);
+  }, [discardUnit, service]);
+  useEffect(() => {
+    if (isDiscardOpen && discardStarted && !isDiscarding && !discardError) {
+      closeDiscard();
+    }
+  }, [closeDiscard, discardError, discardStarted, isDiscardOpen, isDiscarding]);
   const flyoutStagedUnit = useCanvasFlyoutStagedUnit();
   const isInitializing = useCanvasIsInitializing();
   const isUnitUnavailable = useCanvasIsUnitUnavailable();
@@ -292,6 +393,12 @@ function StreamsCanvasInner() {
 
   // Stats describe the deployed unit, so the saved unit decides which destinations are requested.
   const savedUnit = useCanvasPersistedUnit();
+  usePageLeavePrompt({
+    hasUnsavedChanges: hasUnsavedChanges && !readOnly,
+    changeCount: unitChanges.length,
+    reviewAndSave: reviewBeforeLeaving,
+    discard: discardBeforeLeaving,
+  });
   const savedConnectedDestinationIds = useMemo(
     () =>
       new Set(
@@ -369,10 +476,12 @@ function StreamsCanvasInner() {
         : visible.edges.map((edge) => ({ ...edge, reconnectable: false })),
     [canEditConnections, visible.edges]
   );
+  const labeledFlow = useUnsavedAriaLabels(visible.nodes, visibleEdges);
+  const routingSignalEdits = useCanvasRoutingSignalEdits();
   const restoreHistory = useCallback(
     (extra: CanvasEditSnapshot) => {
-      if (extra.unit !== unitDefinition) {
-        changeUnitConnection(extra.unit);
+      if (extra.unit !== unitDefinition || extra.routingSignalEdits !== routingSignalEdits) {
+        restoreUnit(extra.unit, extra.routingSignalEdits);
       }
       // Stored positions go back with the unit, or the graph sync below would
       // re-apply the ones written after this snapshot was taken.
@@ -380,20 +489,22 @@ function StreamsCanvasInner() {
         restoreNodePositions(extra.nodePositions);
       }
     },
-    [changeUnitConnection, nodePositions, restoreNodePositions, unitDefinition]
+    [nodePositions, restoreNodePositions, restoreUnit, routingSignalEdits, unitDefinition]
   );
-  const { record, reset, rebase, undo, redo, canUndo, canRedo, restoreCount } = useCanvasHistory({
+  const historyExtra: CanvasEditSnapshot = {
+    unit: unitDefinition,
+    nodePositions,
+    routingSignalEdits,
+  };
+  const { record, reset, undo, redo, canUndo, canRedo, restoreCount } = useCanvasHistory({
     nodes,
     edges,
-    extra: {
-      unit: unitDefinition,
-      nodePositions,
-    },
+    extra: historyExtra,
     setNodes,
     setEdges,
     onRestore: restoreHistory,
   });
-  useBindCanvasCreateHistory({ record, reset, rebase });
+  useBindCanvasCreateHistory({ record, reset });
 
   // The unit an edit on this canvas last staged, until the graph sync below sees
   // it. This is how the sync tells a node the user just placed from one that
@@ -563,14 +674,25 @@ function StreamsCanvasInner() {
       if (!previousOrigin || !previousTarget || !origin || !target) {
         return;
       }
-      const next = moveLine(unitDefinition, { previousOrigin, previousTarget, origin, target });
+      const next = moveLine(
+        unitDefinition,
+        { previousOrigin, previousTarget, origin, target },
+        savedUnit
+      );
       // Dropping the line back where it started changes nothing, so it is not an undo step.
       if (next === unitDefinition) {
         return;
       }
       stageUserEdit(next);
     },
-    [canEditConnections, readConnectionOrigin, readConnectionTarget, stageUserEdit, unitDefinition]
+    [
+      canEditConnections,
+      readConnectionOrigin,
+      readConnectionTarget,
+      savedUnit,
+      stageUserEdit,
+      unitDefinition,
+    ]
   );
 
   const onReconnectEnd = useCallback<
@@ -587,7 +709,7 @@ function StreamsCanvasInner() {
       if (!origin || !target) {
         return;
       }
-      const next = disconnectLine(unitDefinition, origin, target);
+      const next = disconnectLine(unitDefinition, origin, target, savedUnit);
       // A line that cannot be unhooked (a delegated child's last destination) snaps back.
       if (next === unitDefinition) {
         return;
@@ -599,6 +721,7 @@ function StreamsCanvasInner() {
       endReconnect,
       readConnectionOrigin,
       readConnectionTarget,
+      savedUnit,
       stageUserEdit,
       unitDefinition,
     ]
@@ -609,9 +732,9 @@ function StreamsCanvasInner() {
       if (isSaving || (sourceIds.length === 0 && destinationIds.length === 0)) {
         return;
       }
-      stageUserEdit(withoutDeletedComponents(unitDefinition, sourceIds, destinationIds));
+      stageUserEdit(withoutDeletedComponents(unitDefinition, sourceIds, destinationIds, savedUnit));
     },
-    [isSaving, stageUserEdit, unitDefinition]
+    [isSaving, savedUnit, stageUserEdit, unitDefinition]
   );
 
   const onNodesDelete = useCallback<OnNodesDelete<ClassicCanvasNode>>(
@@ -765,12 +888,14 @@ function StreamsCanvasInner() {
     isSourceEnvironmentLoading ||
     ((!hasReceivedUnit || !hasReceivedDestinationsUnit) && !isUnitUnavailable);
 
-  const searchBar = <CanvasSearchBar query={query ?? ''} onQueryChange={changeSearchQuery} />;
+  const renderSearchBar = (append?: ReactNode) => (
+    <CanvasSearchBar query={query ?? ''} onQueryChange={changeSearchQuery} append={append} />
+  );
 
   if (isCanvasLoading) {
     return (
       <div css={canvasColumnStyles}>
-        {searchBar}
+        {renderSearchBar()}
         <EuiFlexGroup
           justifyContent="center"
           alignItems="center"
@@ -790,7 +915,24 @@ function StreamsCanvasInner() {
 
   return (
     <div css={canvasColumnStyles}>
-      {searchBar}
+      {renderSearchBar(
+        readOnly ? undefined : (
+          <CanvasSaveArea
+            changeCount={unitChanges.length}
+            isBusy={
+              isSaving ||
+              isDiscarding ||
+              sourcesController.isCreatingSource ||
+              sourcesController.isGeneratingApiKey ||
+              destinationsController.isCreatingDestination ||
+              destinationsController.isCheckingDestination
+            }
+            isSaving={isSaving}
+            onDiscard={openDiscard}
+            onSave={openReview}
+          />
+        )
+      )}
       {readOnly && (
         <div
           css={css`
@@ -801,37 +943,35 @@ function StreamsCanvasInner() {
           <UnitReadOnlyCallout />
         </div>
       )}
-      {!readOnly && (hasUnsavedChanges || isSaving) && (
-        <EuiFlexGroup
-          responsive={false}
-          justifyContent="flexEnd"
-          css={css`
-            flex: 0 0 auto;
-            padding: ${euiTheme.size.m};
-            border-bottom: ${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseSubdued};
-            background: ${euiTheme.colors.backgroundBasePlain};
-          `}
-        >
-          <EuiButton
-            size="s"
-            fill
-            onClick={saveUnit}
-            isDisabled={!hasUnsavedChanges || isSaving}
-            isLoading={isSaving}
-            data-test-subj="streamsCanvasSaveChanges"
-          >
-            {i18n.translate('xpack.streams.canvas.saveChangesButtonLabel', {
-              defaultMessage: 'Save changes',
-            })}
-          </EuiButton>
-        </EuiFlexGroup>
+      {isReviewOpen && (
+        <UnitReviewModal
+          changes={unitChanges}
+          savedUnit={savedUnit}
+          unsavedUnit={unitDefinition}
+          problems={reviewProblems}
+          isSaving={isSaving}
+          error={reviewSaveStarted ? saveError : undefined}
+          diagnostics={reviewSaveStarted ? saveDiagnostics : []}
+          check={reviewCheck}
+          onCancel={closeReview}
+          onSave={saveFromReview}
+        />
+      )}
+      {isDiscardOpen && (
+        <UnitDiscardModal
+          changeCount={unitChanges.length}
+          isDiscarding={isDiscarding}
+          error={discardStarted ? discardError : undefined}
+          onCancel={closeDiscard}
+          onDiscard={confirmDiscard}
+        />
       )}
       <CanvasReadOnlyProvider value={readOnly}>
         <PendingConnectionProvider value={pendingConnection}>
           <FlowHighlightProvider value={hoveredFlow}>
             <CanvasShell<ClassicCanvasNode, ClassicCanvasEdge>
-              nodes={visible.nodes}
-              edges={visibleEdges}
+              nodes={labeledFlow.nodes}
+              edges={labeledFlow.edges}
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
               onNodesDelete={onNodesDelete}
@@ -922,10 +1062,15 @@ function StreamsCanvasInner() {
                   onDelete={(id) => stageComponentDeletes([id], [])}
                   isDeleteDisabled={isSaving}
                   readOnly={readOnly}
+                  isUnsaved={!savedUnit.unit.sources.some(({ id }) => id === selectedSource.id)}
                 />
               )}
               {!readOnly && isCreateModalOpen && (
-                <CreateSourceModal sources={sourcesController} onClose={closeCreateModal} />
+                <CreateSourceModal
+                  addsToMap
+                  sources={sourcesController}
+                  onClose={closeCreateModal}
+                />
               )}
               {!readOnly && isCreateDestinationModalOpen && (
                 <CreateDestinationModal
@@ -956,6 +1101,7 @@ function StreamsCanvasInner() {
                   })}
                 </p>
               </EuiScreenReaderOnly>
+              {hasUnsavedChanges && <CanvasUnsavedLegend />}
               {!readOnly && (
                 <CanvasToolbar
                   onUndo={handleUndo}
@@ -1136,7 +1282,8 @@ export const buildConfiguredDestinationNode = (
 const withoutDeletedComponents = (
   unit: Unit,
   sourceIds: readonly string[],
-  destinationIds: readonly string[]
+  destinationIds: readonly string[],
+  saved: Unit
 ): Unit => {
   const removedSources = new Set(sourceIds);
   const removedDestinations = new Set(destinationIds);
@@ -1148,7 +1295,7 @@ const withoutDeletedComponents = (
     getUnitDestinations(unit).filter(({ id }) => !removedDestinations.has(id))
   );
   return [...sourceIds, ...destinationIds].reduce(
-    (nextUnit, componentId) => removeComponentFromPipelines(nextUnit, componentId),
+    (nextUnit, componentId) => removeComponentFromPipelines(nextUnit, componentId, saved),
     withoutComponents
   );
 };

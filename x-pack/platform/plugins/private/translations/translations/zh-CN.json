@@ -67592,7 +67592,6 @@
     "xpack.streams.destinations.destinationNameDuplicateErrorMessage": "已存在具有此名称的目标。",
     "xpack.streams.destinations.destinationNameHelpDescription": "目标无法重命名。",
     "xpack.streams.destinations.destinationNameRequiredErrorMessage": "输入目标名称。",
-    "xpack.streams.destinations.destinationNotSavedDescription": "未能保存该目标。关闭此对话框，然后重试。",
     "xpack.streams.destinations.externalStorageLabel": "外部存储",
     "xpack.streams.destinations.loadingTitle": "正在加载目标",
     "xpack.streams.destinations.localElasticsearchTypeLabel": "本地 Elasticsearch",

@@ -23,6 +23,7 @@ import {
   writePipelineRoutes,
 } from '../../../../../services/unit_connections';
 import type { Unit } from '../../../../../services/unit_repository';
+import { recordRoutingSignalEdit } from '../../../../../services/unit_changes';
 import type { RoutingDiagnostic } from '../../../../../services/unit_diagnostics';
 import type { CanvasState, CanvasUrlEvent } from './types';
 
@@ -121,6 +122,15 @@ export const getRoutingStageUpdate = ({
   return {
     nextUnit,
     error: undefined,
+    routingSignalEdits:
+      target.kind === 'pipeline'
+        ? recordRoutingSignalEdit(
+            context.routingSignalEdits,
+            target.pipelineId,
+            context.nextUnit,
+            nextUnit
+          )
+        : context.routingSignalEdits,
     routingDiagnostics:
       target.kind === 'pipeline'
         ? context.routingDiagnostics?.filter(({ pipelineId }) => pipelineId !== target.pipelineId)

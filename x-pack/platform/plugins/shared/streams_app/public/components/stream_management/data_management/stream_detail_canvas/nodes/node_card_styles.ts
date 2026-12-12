@@ -13,6 +13,7 @@ interface NodeCardStyleOptions {
   selected?: boolean;
   dragging?: boolean;
   danger?: boolean;
+  unsaved?: boolean;
 }
 
 // The selected card's shadow: an on-brand primary ring plus a soft primary glow.
@@ -24,18 +25,20 @@ const raisedShadow = (euiTheme: UseEuiTheme['euiTheme']) =>
 
 export const getNodeCardStyles = (
   euiTheme: UseEuiTheme['euiTheme'],
-  { width, selected, dragging, danger }: NodeCardStyleOptions
+  { width, selected, dragging, danger, unsaved }: NodeCardStyleOptions
 ) => {
   const borderColor = danger
     ? euiTheme.colors.borderStrongDanger
     : selected
       ? euiTheme.colors.primary
-      : euiTheme.colors.borderBaseSubdued;
+      : unsaved
+        ? euiTheme.colors.borderStrongText
+        : euiTheme.colors.borderBaseSubdued;
 
   return css`
     width: ${width}px;
     cursor: ${dragging ? 'grabbing' : 'grab'};
-    border: ${euiTheme.border.width.thin} solid ${borderColor};
+    border: ${euiTheme.border.width.thin} ${unsaved ? 'dashed' : 'solid'} ${borderColor};
     transition:
       transform 120ms ease-out,
       box-shadow 120ms ease-out,
@@ -51,7 +54,7 @@ export const getNodeCardStyles = (
     &:hover {
       transform: translateY(-2px);
       box-shadow: ${selected ? selectedShadow(euiTheme) : raisedShadow(euiTheme)};
-      ${!selected && !danger ? `border-color: ${euiTheme.colors.borderBasePlain};` : ''}
+      ${!selected && !danger && !unsaved ? `border-color: ${euiTheme.colors.borderBasePlain};` : ''}
     }
   `;
 };

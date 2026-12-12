@@ -19,6 +19,12 @@ export type Unit = StreamsUnit.GetResponse;
 export interface UnitRepository {
   load: () => Promise<Unit>;
   persist: (unit: Unit, secrets?: StreamsUnit.Secrets) => Promise<Unit>;
+  /** Runs the checks of a Save on the server without storing anything. */
+  validate: (
+    unit: Unit,
+    secrets: StreamsUnit.Secrets,
+    signal: AbortSignal
+  ) => Promise<StreamsUnit.ValidateResponse>;
 }
 
 const DEFAULT_SOURCE_ID = 'nop-input';
@@ -88,9 +94,7 @@ export const createUnitRepository = ({
     }
   },
   persist: async (stagedUnit, secrets) => {
-    // A component save (create a destination, save processing) persists the staged
-    // unit while lines may be unhooked. What comes back is the unit as stored; the
-    // canvas keeps its own staged copy.
+    // Lines may be unhooked in the staged unit, so only its published form is sent and returned.
     const unit = toPublishedUnit(stagedUnit);
     const response = await streamsRepositoryClient.fetch('PUT /internal/streams/unit/{id}', {
       params: {
@@ -127,16 +131,24 @@ export const createUnitRepository = ({
 
     return unit;
   },
+  validate: async (stagedUnit, secrets, signal) =>
+    streamsRepositoryClient.fetch('POST /internal/streams/unit/{id}/_validate', {
+      params: {
+        path: { id: unitId },
+        body: { ...toPublishedUnit(stagedUnit), secrets },
+      },
+      signal,
+    }),
 });
 
-export const notifyApiKeysMayRemain = (toasts: ToastsStart): void => {
+const notifyApiKeysMayRemain = (toasts: ToastsStart): void => {
   toasts.addWarning({
     title: i18n.translate('xpack.streams.unitRepository.apiKeysMayRemainTitle', {
       defaultMessage: 'Some API keys may still be active',
     }),
     text: i18n.translate('xpack.streams.unitRepository.apiKeysMayRemainText', {
       defaultMessage:
-        "Not all API keys for the removed sources or destinations could be revoked, for example keys created by other users. Revoke any that remain in Stack Management's API keys page.",
+        "Not all unused API keys could be revoked, for example keys created by other users. A replaced key has the same name as the one in use, so check which is which before you revoke any in Stack Management's API keys page.",
     }),
   });
 };
@@ -145,32 +157,53 @@ type RemoteDestinationUnverified = NonNullable<
   APIReturnType<'PUT /internal/streams/unit/{id}'>['remote_destinations_unverified']
 >[number];
 
-const getRemoteClusterUnverifiedText = ({
-  host,
-  reason,
-  status,
-}: RemoteDestinationUnverified): string => {
+const getRemoteClusterUnverifiedText = (
+  { host, reason, status }: RemoteDestinationUnverified,
+  { saved }: { saved: boolean } = { saved: true }
+): string => {
   switch (reason) {
     case 'unexpected_status':
-      return i18n.translate('xpack.streams.unitRepository.remoteClusterUnverifiedStatusText', {
-        defaultMessage:
-          'The destination was saved, but {host} answered with HTTP {status}. Check that the cluster is reachable and the API key can write.',
-        values: { host, status },
-      });
+      return saved
+        ? i18n.translate('xpack.streams.unitRepository.remoteClusterUnverifiedStatusText', {
+            defaultMessage:
+              'The destination was saved, but {host} answered with HTTP {status}. Check that the cluster is reachable and the API key can write.',
+            values: { host, status },
+          })
+        : i18n.translate('xpack.streams.unitRepository.remoteClusterUncheckedStatusText', {
+            defaultMessage:
+              '{host} answered with HTTP {status}. Check that the cluster is reachable and the API key can write.',
+            values: { host, status },
+          });
     case 'timeout':
-      return i18n.translate('xpack.streams.unitRepository.remoteClusterUnverifiedTimeoutText', {
-        defaultMessage:
-          'The destination was saved, but {host} did not answer in time. Check that the cluster is reachable and the API key can write.',
-        values: { host },
-      });
+      return saved
+        ? i18n.translate('xpack.streams.unitRepository.remoteClusterUnverifiedTimeoutText', {
+            defaultMessage:
+              'The destination was saved, but {host} did not answer in time. Check that the cluster is reachable and the API key can write.',
+            values: { host },
+          })
+        : i18n.translate('xpack.streams.unitRepository.remoteClusterUncheckedTimeoutText', {
+            defaultMessage:
+              '{host} did not answer in time. Check that the cluster is reachable and the API key can write.',
+            values: { host },
+          });
     case 'unreachable':
-      return i18n.translate('xpack.streams.unitRepository.remoteClusterUnverifiedUnreachableText', {
-        defaultMessage:
-          'The destination was saved, but {host} could not be reached. Check that the cluster is reachable and the API key can write.',
-        values: { host },
-      });
+      return saved
+        ? i18n.translate('xpack.streams.unitRepository.remoteClusterUnverifiedUnreachableText', {
+            defaultMessage:
+              'The destination was saved, but {host} could not be reached. Check that the cluster is reachable and the API key can write.',
+            values: { host },
+          })
+        : i18n.translate('xpack.streams.unitRepository.remoteClusterUncheckedUnreachableText', {
+            defaultMessage:
+              '{host} could not be reached. Check that the cluster is reachable and the API key can write.',
+            values: { host },
+          });
   }
 };
+
+/** The unverified-remote text for a check before Save, which has saved nothing. */
+export const getRemoteClusterUncheckedText = (unverified: RemoteDestinationUnverified): string =>
+  getRemoteClusterUnverifiedText(unverified, { saved: false });
 
 // A proxy can answer with these while Kibana still handles the request.
 const GATEWAY_ERROR_STATUSES = new Set([502, 503, 504]);

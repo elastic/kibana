@@ -205,6 +205,30 @@ describe('getUnitDestinationWritePatterns', () => {
       'traces-*',
     ]);
   });
+
+  describe('on a unit that is not validated yet', () => {
+    const malformed = (destination: Record<string, unknown>) =>
+      getUnitDestinationWritePatterns({
+        id: 'es',
+        type: 'elasticsearch',
+        supported_telemetry: ['logs'],
+        ...destination,
+      } as unknown as UnitDestination);
+
+    it('treats an entry with a numeric telemetry on index as unscoped', () => {
+      expect(
+        malformed({ config: [{ name: 'index', telemetry: 5, value: 'logs-app-default' }] })
+      ).toEqual(['logs-app-default']);
+    });
+
+    it.each([
+      ['a config that is not an array', { config: { name: 'index' } }],
+      ['config entries that are not objects', { config: [null, 5, 'index'] }],
+      ['signals that are not an array', { supported_telemetry: 'logs' }],
+    ])('does not throw on %s', (_, destination) => {
+      expect(() => malformed(destination)).not.toThrow();
+    });
+  });
 });
 
 describe('getUnitDestinationSignalTargets', () => {

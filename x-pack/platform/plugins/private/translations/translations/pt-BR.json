@@ -67613,7 +67613,6 @@
     "xpack.streams.destinations.destinationNameDuplicateErrorMessage": "Já existe um destino com esse nome.",
     "xpack.streams.destinations.destinationNameHelpDescription": "Não é possível renomear destinos.",
     "xpack.streams.destinations.destinationNameRequiredErrorMessage": "Insira um nome de destino.",
-    "xpack.streams.destinations.destinationNotSavedDescription": "O destino não foi salvo. Feche esta caixa de diálogo e tente novamente.",
     "xpack.streams.destinations.externalStorageLabel": "Armazenamento externo",
     "xpack.streams.destinations.loadingTitle": "Carregando destinos",
     "xpack.streams.destinations.localElasticsearchTypeLabel": "Elasticsearch local",

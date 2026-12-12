@@ -11,6 +11,7 @@ import { expect } from '@kbn/scout/ui';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import { mockComponentCatalogue } from '../../../scout/common/ui/fixtures/component_catalogue_mocks';
 import type { StreamsApp } from '../../../scout/common/ui/fixtures/page_objects/streams_app';
+import { mockUnitValidate } from '../../../scout/common/ui/fixtures/unit_validate_mocks';
 import { test } from '../fixtures';
 
 const SOURCE = 'intake';
@@ -91,6 +92,7 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     writes = [];
     await browserAuth.loginAsAdmin();
     await mockComponentCatalogue(page);
+    await mockUnitValidate(page);
     await page.route('**/internal/streams/unit/default', async (route) => {
       if (route.request().method() === 'PUT') {
         writes.push(route.request().postDataJSON());
@@ -113,16 +115,6 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     );
     await page.route('**/internal/streams/destinations/api_key/privileges', (route) =>
       route.fulfill({ json: { canCreate: true } })
-    );
-    await page.route('**/internal/streams/destinations/api_key', (route) =>
-      route.fulfill({
-        json: {
-          id: 'mock-key',
-          name: CREATED,
-          encodedApiKey: 'test-key',
-          createdAt: '2026-01-01T00:00:00Z',
-        },
-      })
     );
     await streams.gotoStreamsLayoutTab('map');
   });
@@ -152,13 +144,13 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     await expect(streams.getCanvasDestinationNode(FIRST)).toBeVisible();
     await expect(destination).toBeHidden();
     await expect(unsavedLine).toBeHidden();
-    await expect(streams.canvasSaveChanges).toBeHidden();
+    await expect(streams.canvasSaveChanges).toBeDisabled();
     expect(writes).toHaveLength(0);
 
     await stageLine(page, streams);
     await createDestination(page, streams);
-    await streams.canvasSaveChanges.click();
-    await expect(streams.canvasSaveChanges).toBeHidden();
+    await streams.saveCanvasChanges();
+    await expect(streams.canvasSaveChanges).toBeDisabled();
     expect(writes).toHaveLength(1);
     expect(writes[0].unit.destinations).toContainEqual(expect.objectContaining({ name: CREATED }));
     expect(writes[0].unit.pipelines).not.toStrictEqual(initialUnit.unit.pipelines);
@@ -188,14 +180,33 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     await streams.canvasUndo.click();
     await expect(destination).toBeVisible();
     await expect(edge).toBeVisible();
-    await expect(saveChanges).toBeHidden();
+    await expect(saveChanges).toBeDisabled();
     expect(writes).toHaveLength(0);
 
     await removeDestination();
-    await saveChanges.click();
-    await expect(saveChanges).toBeHidden();
+    await streams.saveCanvasChanges();
+    await expect(saveChanges).toBeDisabled();
     expect(writes).toHaveLength(1);
     expect(writes[0].unit.destinations.map(({ id }) => id)).toStrictEqual([SECOND]);
     expect(writes[0].unit.pipelines).toStrictEqual([]);
+  });
+
+  test('Discard drops staged edits without a request', async ({
+    page,
+    pageObjects: { streams },
+  }) => {
+    const unsavedLine = streams.getCanvasEdge(`unit-connection-${SOURCE}->${SECOND}`);
+    await expect(streams.canvasDiscardChanges).toBeDisabled();
+    await stageLine(page, streams);
+    await expect(unsavedLine).toHaveAttribute('data-unsaved', 'true');
+    await expect(streams.canvasUnsavedCount).toHaveText('1 unsaved change');
+
+    await streams.canvasDiscardChanges.click();
+    await streams.canvasDiscardConfirm.click();
+    await expect(streams.canvasDiscardModal).toBeHidden();
+    await expect(unsavedLine).toBeHidden();
+    await expect(streams.canvasUnsavedCount).toBeEmpty();
+    await expect(streams.canvasSaveChanges).toBeDisabled();
+    expect(writes).toHaveLength(0);
   });
 });

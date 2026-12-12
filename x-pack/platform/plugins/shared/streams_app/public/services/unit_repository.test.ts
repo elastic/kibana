@@ -231,6 +231,39 @@ describe('unit repository', () => {
     ]);
   });
 
+  it('validates the unit as it would be published', async () => {
+    const fetch = jest.fn().mockResolvedValue({ valid: true, diagnostics: [] });
+    const repository = createRepository(fetch);
+    const routedUnit: StreamsUnit.GetResponse = {
+      ...storedUnit,
+      unit: {
+        ...storedUnit.unit,
+        pipelines: [
+          {
+            id: 'main',
+            supported_telemetry: ['logs'],
+            config: [
+              { name: 'sources', value: ['otlp-input'] },
+              {
+                name: 'routes',
+                value: [{ when: 'true', destinations: [] }, { destinations: ['es-prod'] }],
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    await repository.validate(routedUnit, {}, new AbortController().signal);
+
+    const [[, { params }]] = fetch.mock.calls;
+    expect(params.body.unit.pipelines[0].config[1]).toEqual({
+      name: 'routes',
+      value: [{ destinations: ['es-prod'] }],
+    });
+    expect(params.body.secrets).toEqual({});
+  });
+
   it('sends secrets in the PUT envelope when given', async () => {
     const fetch = jest.fn().mockResolvedValue({ acknowledged: true });
     const repository = createRepository(fetch);

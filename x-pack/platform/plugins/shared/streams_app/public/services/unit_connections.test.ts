@@ -36,6 +36,8 @@ import {
   type UnitLineOrigin,
   type UnitLineTarget,
 } from './unit_connections';
+import { diffUnits } from './unit_changes';
+import { applyProcessingDraft } from './unit_processing';
 
 const destination = (id: string): UnitLineTarget => ({ kind: 'destination', id });
 const pipelineTarget = (id: string): UnitLineTarget => ({ kind: 'pipeline', id });
@@ -320,6 +322,207 @@ describe('unit connections', () => {
       { sourceId: 'bulk-input', destinationId: 'es-metrics', forwarding: 'direct' },
       { sourceId: 'otlp-input', destinationId: 'es-logs', forwarding: 'direct' },
     ]);
+  });
+
+  describe('unhooking a line that split a source off a saved shared pipeline', () => {
+    const saved = unitWith([sharedPipeline()]);
+    const otlp = source('otlp-input');
+
+    it('keeps unrelated staged edits when it puts the shared pipeline back', () => {
+      const staged = connectLine(saved, source('nop-input'), destination('es-traces'));
+      const split = connectLine(staged, otlp, destination('debug-out'));
+
+      expect(disconnectLine(split, otlp, destination('debug-out'), saved)).toEqual(staged);
+    });
+
+    it('keeps the split when the shared pipeline was edited since', () => {
+      const split = connectLine(saved, otlp, destination('debug-out'));
+      const edited = connectLine(split, source('bulk-input'), destination('es-traces'));
+      const next = disconnectLine(edited, otlp, destination('debug-out'), saved);
+
+      expect(pipelineConfig(next, 'main')).toEqual([
+        { name: 'sources', value: ['bulk-input'] },
+        { name: 'destinations', value: ['es-logs', 'es-metrics', 'es-traces'] },
+      ]);
+      expect(pipelineConfig(next, 'p-otlp-input')).toEqual([
+        { name: 'sources', value: ['otlp-input'] },
+        { name: 'destinations', value: ['es-logs', 'es-metrics'] },
+      ]);
+    });
+
+    it('keeps separate saved pipelines apart', () => {
+      const separate = unitWith([
+        {
+          id: 'main',
+          supported_telemetry: ['logs', 'metrics', 'traces'],
+          config: [
+            { name: 'sources', value: ['bulk-input'] },
+            { name: 'destinations', value: ['es-logs'] },
+          ],
+        },
+        {
+          id: 'p-otlp-input',
+          supported_telemetry: ['logs', 'metrics', 'traces'],
+          config: [
+            { name: 'sources', value: ['otlp-input'] },
+            { name: 'destinations', value: ['es-logs'] },
+          ],
+        },
+      ]);
+      const connected = connectLine(separate, otlp, destination('debug-out'));
+
+      expect(disconnectLine(connected, otlp, destination('debug-out'), separate)).toEqual(separate);
+    });
+  });
+
+  describe('lines from sources of a saved shared pipeline, unhooked in any order', () => {
+    const backup = destination('debug-out');
+    const sharedSaved = (sourceIds: string[]): Unit =>
+      unitWith([
+        {
+          id: 'main',
+          supported_telemetry: ['logs', 'metrics', 'traces'],
+          config: [
+            { name: 'sources', value: sourceIds },
+            { name: 'destinations', value: ['es-logs'] },
+          ],
+        },
+      ]);
+    const connectToBackup = (unit: Unit, sourceIds: readonly string[]): Unit =>
+      sourceIds.reduce((current, id) => connectLine(current, source(id), backup), unit);
+    const unhookFromBackup = (unit: Unit, sourceIds: readonly string[], saved: Unit): Unit =>
+      sourceIds.reduce((current, id) => disconnectLine(current, source(id), backup, saved), unit);
+
+    it('puts the shared pipeline back whichever line is unhooked first', () => {
+      const saved = sharedSaved(['otlp-input', 'bulk-input']);
+      const connected = connectToBackup(saved, ['bulk-input', 'otlp-input']);
+
+      expect(unhookFromBackup(connected, ['otlp-input', 'bulk-input'], saved)).toEqual(saved);
+      expect(unhookFromBackup(connected, ['bulk-input', 'otlp-input'], saved)).toEqual(saved);
+    });
+
+    it('puts a named shared pipeline back, although the split-off pipelines have no name', () => {
+      const shared = sharedSaved(['otlp-input', 'bulk-input']);
+      const saved = unitWith(
+        shared.unit.pipelines.map((pipeline) => ({ ...pipeline, name: 'Main' }))
+      );
+      const connected = connectToBackup(saved, ['bulk-input', 'otlp-input']);
+
+      expect(unhookFromBackup(connected, ['bulk-input', 'otlp-input'], saved)).toEqual(saved);
+    });
+
+    it('puts a shared pipeline of three sources back after any two or all three were connected', () => {
+      const saved = sharedSaved(['otlp-input', 'bulk-input', 'nop-input']);
+      const groups = [
+        ['otlp-input', 'bulk-input'],
+        ['otlp-input', 'nop-input'],
+        ['bulk-input', 'nop-input'],
+        ['otlp-input', 'bulk-input', 'nop-input'],
+      ];
+      for (const group of groups) {
+        const connected = connectToBackup(saved, group);
+        expect(unhookFromBackup(connected, group, saved)).toEqual(saved);
+        expect(unhookFromBackup(connected, [...group].reverse(), saved)).toEqual(saved);
+      }
+    });
+
+    it('puts the shared pipeline back when a destination a source was split off for is deleted', () => {
+      const saved = sharedSaved(['otlp-input', 'bulk-input']);
+      const withDestination: Unit = {
+        ...saved,
+        unit: {
+          ...saved.unit,
+          destinations: [
+            ...saved.unit.destinations,
+            { id: 'es-new', type: 'elasticsearch', supported_telemetry: ['logs'] },
+          ],
+        },
+      };
+      const connected = connectLine(withDestination, source('bulk-input'), destination('es-new'));
+      const withoutDestination: Unit = {
+        ...connected,
+        unit: { ...connected.unit, destinations: saved.unit.destinations },
+      };
+
+      expect(removeComponentFromPipelines(withoutDestination, 'es-new', saved)).toEqual(saved);
+    });
+
+    it('keeps the split while a split-off source still has a line of its own', () => {
+      const saved = sharedSaved(['otlp-input', 'bulk-input']);
+      const next = unhookFromBackup(
+        connectToBackup(saved, ['bulk-input', 'otlp-input']),
+        ['otlp-input'],
+        saved
+      );
+
+      expect(next.unit.pipelines).toHaveLength(2);
+      expect(diffUnits(saved, next)).toEqual([
+        {
+          kind: 'connection',
+          op: 'added',
+          from: { kind: 'source', id: 'bulk-input' },
+          to: { kind: 'destination', id: 'debug-out' },
+        },
+      ]);
+    });
+
+    it('keeps the split while the shared pipeline id holds an edited pipeline', () => {
+      const saved = sharedSaved(['otlp-input', 'bulk-input']);
+      const split = connectToBackup(saved, ['otlp-input']);
+      const processed = applyProcessingDraft(split, { kind: 'pipeline', pipelineId: 'main' }, [
+        { type: 'add_fields', supported_telemetry: ['logs'], config: [] },
+      ]);
+      if (!processed.ok) {
+        throw new Error('Expected the processors to apply');
+      }
+      const unhooked = disconnectLine(
+        processed.unit,
+        processing('main'),
+        destination('es-logs'),
+        saved
+      );
+      const rewired = connectLine(unhooked, source('bulk-input'), destination('es-logs'));
+      const next = unhookFromBackup(rewired, ['otlp-input'], saved);
+
+      expect(next.unit.pipelines).toHaveLength(3);
+      expect(pipelineConfig(next, 'main')).toEqual(pipelineConfig(unhooked, 'main'));
+      expect(next.unit.processors).toEqual(unhooked.unit.processors);
+    });
+
+    it('keeps pipelines that were separate in the saved unit apart', () => {
+      const saved = unitWith([
+        ...sharedSaved(['otlp-input', 'bulk-input']).unit.pipelines,
+        {
+          id: 'p-nop-input',
+          supported_telemetry: ['logs', 'metrics', 'traces'],
+          config: [
+            { name: 'sources', value: ['nop-input'] },
+            { name: 'destinations', value: ['es-logs'] },
+          ],
+        },
+      ]);
+      const connected = connectToBackup(saved, ['otlp-input', 'nop-input']);
+
+      expect(unhookFromBackup(connected, ['nop-input', 'otlp-input'], saved)).toEqual(saved);
+    });
+
+    it('keeps the split, and reports it, when the shared pipeline has an edit with no row', () => {
+      const saved = sharedSaved(['otlp-input', 'bulk-input']);
+      const connected = connectToBackup(saved, ['bulk-input', 'otlp-input']);
+      const renamed: Unit = {
+        ...connected,
+        unit: {
+          ...connected.unit,
+          pipelines: connected.unit.pipelines.map((pipeline) =>
+            pipeline.id === 'main' ? { ...pipeline, name: 'Renamed' } : pipeline
+          ),
+        },
+      };
+      const next = unhookFromBackup(renamed, ['bulk-input', 'otlp-input'], saved);
+
+      expect(next.unit.pipelines).toHaveLength(2);
+      expect(diffUnits(saved, next)).toEqual([{ kind: 'other' }]);
+    });
   });
 
   it('reuses the pipeline ID when reconnecting a source after a disconnect', () => {

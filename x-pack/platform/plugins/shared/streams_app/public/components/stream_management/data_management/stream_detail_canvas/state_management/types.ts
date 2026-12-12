@@ -11,6 +11,7 @@ import type { XYPosition } from '@xyflow/react';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import type { Unit, UnitRepository } from '../../../../../services/unit_repository';
 import type { ProcessingNodeRef, UnitLine } from '../../../../../services/unit_graph';
+import type { RoutingSignalEdits } from '../../../../../services/unit_changes';
 import type {
   ProcessingDiagnostic,
   RoutingDiagnostic,
@@ -37,14 +38,13 @@ import type { SourceEnvironmentLoader } from '../../../../streams_layout/sources
 export interface CanvasEditSnapshot {
   unit: Unit;
   nodePositions: Record<string, XYPosition>;
+  routingSignalEdits?: RoutingSignalEdits;
 }
 
 export interface CanvasCreateHistoryHandlers {
   record: () => void;
   /** Clear the stack after a successful persist so undo cannot restore revoked keys. */
   reset: () => void;
-  /** Apply a change saved outside the Undo stack, such as a new source, to every step. */
-  rebase: (update: (snapshot: CanvasEditSnapshot) => CanvasEditSnapshot) => void;
 }
 
 export interface CanvasCreateHistoryRef {
@@ -88,23 +88,8 @@ export interface CanvasProcessingFlyout {
   line?: UnitLine;
 }
 
-/** A destination key sent in a PUT whose outcome is unknown, kept so a retry can send it again. */
-export interface HeldDestinationKey {
-  id: string;
-  encoded: string;
-  /** Client time when the mint was requested, never later than the server's `created_at`. */
-  mintedAt: number;
-}
-
-export interface DestinationKeyRef {
-  destinationId: string;
-  apiKeyId: string;
-}
-
 export interface CanvasSaveResult {
   unit: Unit;
-  /** Replaced keys whose delete failed. */
-  undeletedDestinationKeys: DestinationKeyRef[];
 }
 
 export interface CanvasRoutingFlyout {
@@ -118,9 +103,7 @@ export interface CanvasState {
   urlState: CanvasUrlInput;
   unit: Unit;
   nextUnit: Unit;
-  draftDestinations: Record<string, { secrets?: StreamsUnit.Secrets; apiKeyPatterns?: string[] }>;
-  /** The source create being saved on top of `unit`. */
-  sourceSave?: { unit: Unit; sourceIds: string[] };
+  draftDestinations: Record<string, { secrets?: StreamsUnit.Secrets }>;
   routingFlyout?: CanvasRoutingFlyout;
   flyoutStagedUnit?: Unit;
   processingFlyout?: CanvasProcessingFlyout;
@@ -128,13 +111,14 @@ export interface CanvasState {
   /** Diagnostics of the last failed save that point at routing nodes of `nextUnit`. */
   routingDiagnostics?: RoutingDiagnostic[];
   processingDiagnostics?: ProcessingDiagnostic[];
-  heldDestinationKeys?: Record<string, HeldDestinationKey>;
-  /** Held keys a retry replaced. Deleted once a save succeeds, as a saved destination may use one until then. */
-  supersededDestinationKeys?: DestinationKeyRef[];
   /** Ids that were on the Map since the last save or load, see `getReservedIds`. */
   reservedIds?: readonly string[];
-  /** A Save failed without a Kibana response. A source create would PUT the older saved unit over it. */
+  /** A Save failed without a Kibana response, so the stored unit may differ from `unit`. */
   saveOutcomeUnknown?: boolean;
+  /** Signal edits applied in the routing flyout since the last load or save, see `diffUnits`. */
+  routingSignalEdits?: RoutingSignalEdits;
+  /** Why the last Discard failed to load the stored unit. */
+  discardError?: Error;
   sourcesRef: SourcesActorRef;
   destinationsRef: DestinationsActorRef;
   error?: Error;
@@ -155,11 +139,15 @@ export type CanvasUrlEvent =
       destinationIds: string[];
       intent: 'create' | 'delete';
       secrets?: StreamsUnit.Secrets;
-      draftApiKeyPatterns?: string[];
     }
   | { type: 'unit.stage'; unitDefinition: Unit }
+  /** Undo or Redo puts back a unit with the routing signal edits recorded next to it. */
+  | { type: 'unit.restore'; unitDefinition: Unit; routingSignalEdits?: RoutingSignalEdits }
   | { type: 'unit.save' }
+  | { type: 'unit.discard' }
   | { type: 'unit.reload' }
+  /** The review check found the unit invalid: mark the nodes its diagnostics point at. */
+  | { type: 'unit.check.invalid'; diagnostics: StreamsUnit.Diagnostic[] }
   | { type: 'nodes.positions.change'; positions: Record<string, XYPosition> }
   | { type: 'nodes.positions.restore'; positions: Record<string, XYPosition> }
   | { type: 'xstate.done.actor.loadUnitDefinition'; output: Unit }
@@ -168,8 +156,6 @@ export type CanvasUrlEvent =
   | { type: 'xstate.error.actor.validateUnitDefinition'; error: unknown }
   | { type: 'xstate.done.actor.persistUnitDefinition'; output: CanvasSaveResult }
   | { type: 'xstate.error.actor.persistUnitDefinition'; error: unknown }
-  | { type: 'xstate.done.actor.persistSourceCreate'; output: Unit }
-  | { type: 'xstate.error.actor.persistSourceCreate'; error: unknown }
   | { type: 'flyout.open'; flyoutName: string; flyoutKind?: CanvasFlyoutKind }
   | { type: 'flyout.tab'; flyoutTab: string }
   | { type: 'flyout.close' }

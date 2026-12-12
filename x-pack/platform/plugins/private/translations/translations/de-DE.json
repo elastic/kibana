@@ -67424,7 +67424,6 @@
     "xpack.streams.destinations.destinationNameDuplicateErrorMessage": "Ein Ziel mit diesem Namen existiert bereits.",
     "xpack.streams.destinations.destinationNameHelpDescription": "Ziele können nicht umbenannt werden.",
     "xpack.streams.destinations.destinationNameRequiredErrorMessage": "Geben Sie einen Namen für das Ziel ein.",
-    "xpack.streams.destinations.destinationNotSavedDescription": "Das Ziel wurde nicht gespeichert. Schließen Sie dieses Dialogfeld und versuchen Sie es erneut.",
     "xpack.streams.destinations.externalStorageLabel": "Externer Speicher",
     "xpack.streams.destinations.loadingTitle": "Ziele werden geladen",
     "xpack.streams.destinations.localElasticsearchTypeLabel": "Lokales Elasticsearch",

@@ -76,6 +76,7 @@ export interface RoutingNodeRule {
 
 export interface RoutingNodeData extends Record<string, unknown> {
   pipelineId: string;
+  title: string;
   rules: RoutingNodeRule[];
   /** Why the last save rejected the routing, for every rule and the node itself. */
   diagnostics?: string[];
