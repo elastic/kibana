@@ -707,6 +707,7 @@
     "@kbn/ebt-tools": "workspace:*",
     "@kbn/ecs-data-quality-dashboard": "workspace:*",
     "@kbn/ecs-data-quality-dashboard-plugin": "workspace:*",
+    "@kbn/eis-model-pricing": "workspace:*",
     "@kbn/elastic-agent-condition-language": "workspace:*",
     "@kbn/elastic-agent-utils": "workspace:*",
     "@kbn/elastic-apps-common": "workspace:*",

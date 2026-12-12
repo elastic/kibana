@@ -127,6 +127,7 @@ it('executes the manual investigation and reads what it recorded from the shared
       proposals: [{ title: 'Pause the load test', comment: 'Stop it', status: 'pending' }],
     },
     traceId: 'agent-trace',
+    traceIds: ['first-trace', 'agent-trace'],
     conversation_round_count: 1,
   });
   expect(result.execution_error).toBeUndefined();
