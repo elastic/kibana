@@ -35,6 +35,7 @@ export {
   inlineCastsMapping,
   isNumericType,
   logicalOperators,
+  matchesWildcardPattern,
   nullCheckOperators,
   operatorsDefinitions,
   resolveNamedSubquerySources,

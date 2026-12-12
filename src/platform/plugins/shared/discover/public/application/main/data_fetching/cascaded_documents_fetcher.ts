@@ -8,7 +8,7 @@
  */
 
 import type { BehaviorSubject } from 'rxjs';
-import { constructCascadeQuery } from '@kbn/esql-utils';
+import { constructCascadeQuery, type SkippedAggregateFilter } from '@kbn/esql-utils';
 import type { TimeRange } from '@kbn/es-query';
 import type { CascadeQueryArgs } from '@kbn/esql-utils/src/utils/cascaded_documents_helpers';
 import { apm } from '@elastic/apm-rum';
@@ -30,7 +30,11 @@ export interface FetchCascadedDocumentsParams extends CascadeQueryArgs {
 export interface CascadedDocumentsStateManager {
   getIsActiveInstance(): boolean;
   getCascadedDocuments(nodeId: string): DataTableRecord[] | undefined;
-  setCascadedDocuments(nodeId: string, records: DataTableRecord[]): void;
+  setCascadedDocuments(
+    nodeId: string,
+    records: DataTableRecord[],
+    skippedAggregateFilters?: SkippedAggregateFilter[]
+  ): void;
 }
 
 export class CascadedDocumentsFetcher {
@@ -54,11 +58,13 @@ export class CascadedDocumentsFetcher {
     nodeType,
     nodePath,
     nodePathMap,
+    nodeAggregatedValues,
     query,
     esqlVariables,
     dataView,
     timeRange,
     esqlApproximation,
+    operationConfiguration,
   }: FetchCascadedDocumentsParams) {
     this.cancelFetch(nodeId);
 
@@ -75,6 +81,8 @@ export class CascadedDocumentsFetcher {
     let records: DataTableRecord[] = [];
 
     try {
+      const skippedAggregateFilters: SkippedAggregateFilter[] = [];
+
       const cascadeQuery = constructCascadeQuery({
         query,
         esqlVariables,
@@ -82,6 +90,13 @@ export class CascadedDocumentsFetcher {
         nodeType,
         nodePath,
         nodePathMap,
+        nodeAggregatedValues,
+        operationConfiguration: {
+          onAggregateFilterSkipped: (skipped) => {
+            skippedAggregateFilters.push(skipped);
+          },
+          maxAggregateFilterValues: operationConfiguration?.maxAggregateFilterValues,
+        },
       });
 
       if (!cascadeQuery) {
@@ -128,7 +143,11 @@ export class CascadedDocumentsFetcher {
       ) {
         this.cascadedLeafDataSource$.next(leafDataSource);
       }
-      this.stateManager.setCascadedDocuments(nodeId, records);
+
+      this.stateManager.setCascadedDocuments(nodeId, records, skippedAggregateFilters);
+      skippedAggregateFilters.forEach((skipped) =>
+        operationConfiguration?.onAggregateFilterSkipped?.(skipped)
+      );
     } finally {
       this.abortControllers.delete(nodeId);
     }

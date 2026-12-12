@@ -8,7 +8,11 @@
  */
 
 import type { UnifiedDataTableProps } from '@kbn/unified-data-table';
-import { GROUP_NOT_SET_VALUE, type ESQLStatsQueryMeta } from '@kbn/esql-utils';
+import {
+  GROUP_NOT_SET_VALUE,
+  isAggregateFilteringFunction,
+  type ESQLStatsQueryMeta,
+} from '@kbn/esql-utils';
 import { useMemo, useState } from 'react';
 import {
   type DataCascadeRowProps,
@@ -21,7 +25,10 @@ import type { DataView } from '@kbn/data-views-plugin/common';
 import useLatest from 'react-use/lib/useLatest';
 import { type ESQLDataGroupNode } from '../blocks';
 import type { CascadedDocumentsContext } from '../cascaded_documents_provider';
-import { useCascadedDocumentsContext } from '../cascaded_documents_provider';
+import {
+  MAX_AGGREGATE_FILTER_VALUES,
+  useCascadedDocumentsContext,
+} from '../cascaded_documents_provider';
 import { useCascadedDocumentsTelemetry } from '../telemetry';
 
 interface UseGroupedCascadeDataProps
@@ -71,16 +78,36 @@ export const useGroupedCascadeData = ({
             groupValue,
             aggregatedValues: groupRows.reduce<ESQLDataGroupNode['aggregatedValues']>(
               (allValues, row) => {
-                queryMeta.appliedFunctions.forEach(({ identifier }) => {
+                queryMeta.appliedFunctions.forEach(({ identifier, aggregation }) => {
                   const currentValue = row.flattened[identifier];
 
-                  if (isNil(currentValue)) {
+                  if (currentValue === undefined) {
+                    return;
+                  }
+
+                  if (currentValue === null) {
+                    // Recording the null keeps "every result row held null for this aggregate"
+                    // distinguishable from "this aggregate never appeared", which the leaf query
+                    // needs in order to filter on null rather than leave documents unconstrained.
+                    // A later row carrying a real value still overwrites it, because every branch
+                    // below treats a nil existing value as nothing collected yet.
+                    if (!(identifier in allValues)) {
+                      allValues[identifier] = null;
+                    }
                     return;
                   }
 
                   const existingValue = allValues[identifier];
 
-                  if (typeof currentValue === 'number') {
+                  // Several result rows collapse into one cascade node whenever the cascade groups
+                  // by fewer columns than the STATS command does. Adding the figures together is
+                  // right for an aggregate that reduces its group to a single number, but an
+                  // aggregate that collects the values held by the group has to keep them apart,
+                  // otherwise the row displays a number no document ever held, and the leaf query
+                  // built from it looks for that number.
+                  const collectsGroupValues = isAggregateFilteringFunction(aggregation);
+
+                  if (typeof currentValue === 'number' && !collectsGroupValues) {
                     if (!columnTypes.has(identifier)) {
                       columnTypes.set(identifier, 'number');
                     }
@@ -89,23 +116,33 @@ export const useGroupedCascadeData = ({
                     } else if (isNil(existingValue)) {
                       allValues[identifier] = currentValue;
                     }
-                  } else if (typeof currentValue === 'string') {
+                  } else if (
+                    typeof currentValue === 'string' ||
+                    typeof currentValue === 'number' ||
+                    typeof currentValue === 'boolean'
+                  ) {
                     if (!columnTypes.has(identifier)) {
                       columnTypes.set(identifier, 'array');
                     }
+                    const normalizedValue =
+                      typeof currentValue === 'boolean' ? String(currentValue) : currentValue;
                     if (Array.isArray(existingValue)) {
-                      allValues[identifier] = [...existingValue, currentValue];
+                      allValues[identifier] = [...existingValue, normalizedValue];
                     } else if (isNil(existingValue)) {
-                      allValues[identifier] = [currentValue];
+                      allValues[identifier] = [normalizedValue];
                     }
                   } else if (Array.isArray(currentValue)) {
                     if (!columnTypes.has(identifier)) {
                       columnTypes.set(identifier, 'array');
                     }
 
-                    const valuesArray = currentValue.map((value) =>
-                      typeof value === 'number' ? value : String(value)
-                    );
+                    const valuesArray = currentValue
+                      .filter((value) => !isNil(value))
+                      .map((value) => (typeof value === 'number' ? value : String(value)));
+
+                    if (valuesArray.length === 0) {
+                      return;
+                    }
 
                     if (Array.isArray(existingValue)) {
                       allValues[identifier] = [...existingValue, ...valuesArray];
@@ -156,8 +193,10 @@ const useStableHandler = <T extends (...args: Parameters<T>) => ReturnType<T>>(h
 
 export function useDataCascadeRowExpansionHandlers({
   dataView,
+  maxAggregateFilterValues = MAX_AGGREGATE_FILTER_VALUES,
 }: {
   dataView: DataView;
+  maxAggregateFilterValues?: number;
 }): Pick<
   DataCascadeRowProps<ESQLDataGroupNode, DataTableRecord>,
   'onCascadeGroupNodeExpanded' | 'onCascadeGroupNodeCollapsed'
@@ -168,7 +207,9 @@ export function useDataCascadeRowExpansionHandlers({
   > {
   const { cascadedDocumentsFetcher, esqlQuery, esqlVariables, timeRange, esqlApproximation } =
     useCascadedDocumentsContext();
-  const { trackCascadeExpanded, trackCascadeCollapsed } = useCascadedDocumentsTelemetry();
+
+  const { trackCascadeExpanded, trackCascadeCollapsed, trackCascadeAggregateFilterSkipped } =
+    useCascadedDocumentsTelemetry();
 
   /**
    * Callback invoked when a group node gets expanded, used to fetch data for group nodes.
@@ -208,11 +249,16 @@ export function useDataCascadeRowExpansionHandlers({
       nodeType: 'leaf',
       nodePath,
       nodePathMap,
+      nodeAggregatedValues: row.aggregatedValues,
       query: esqlQuery,
       esqlVariables,
       timeRange,
       dataView,
       esqlApproximation,
+      operationConfiguration: {
+        onAggregateFilterSkipped: (skipped) => trackCascadeAggregateFilterSkipped(row.id, skipped),
+        maxAggregateFilterValues,
+      },
     });
   });
 
