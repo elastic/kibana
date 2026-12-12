@@ -256,7 +256,9 @@ export const AgentConnectors = ({ agentId }: AgentConnectorsProps) => {
       {isLibraryOpen && (
         <ConnectorLibraryPanel
           onClose={closeLibrary}
-          allConnectors={allConnectors}
+          allConnectors={allConnectors.filter(
+            ({ id, chatCallable }) => chatCallable || activeConnectorIdSet.has(id)
+          )}
           activeConnectorIdSet={activeConnectorIdSet}
           onToggle={(connector, isActive) => (isActive ? assign(connector) : unassign(connector))}
         />
