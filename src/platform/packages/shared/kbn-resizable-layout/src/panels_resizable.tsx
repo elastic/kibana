@@ -8,11 +8,16 @@
  */
 
 import type { UseEuiTheme } from '@elastic/eui';
-import { EuiResizableContainer, useGeneratedHtmlId, mathWithUnits } from '@elastic/eui';
+import {
+  EuiResizableContainer,
+  useCombinedRefs,
+  useGeneratedHtmlId,
+  mathWithUnits,
+} from '@elastic/eui';
 import type { ResizeTrigger } from '@elastic/eui/src/components/resizable_container/types';
 import { css } from '@emotion/react';
 import { isEqual, round } from 'lodash';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import useLatest from 'react-use/lib/useLatest';
@@ -31,6 +36,7 @@ export const PanelsResizable = ({
   resizeButtonClassName,
   ['data-test-subj']: dataTestSubj = 'resizableLayout',
   onFixedPanelSizeChange,
+  containerRef: externalContainerRef,
 }: {
   className?: string;
   direction: ResizableLayoutDirection;
@@ -43,9 +49,11 @@ export const PanelsResizable = ({
   resizeButtonClassName?: string;
   ['data-test-subj']?: string;
   onFixedPanelSizeChange?: (fixedPanelSize: number) => void;
+  containerRef?: Ref<HTMLDivElement>;
 }) => {
   const fixedPanelId = useGeneratedHtmlId({ prefix: 'fixedPanel' });
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const setContainerRef = useCombinedRefs([containerRef, externalContainerRef]);
   const containerSizeRef = useRef(0);
   const [panelSizes, setPanelSizes] = useState({ fixedPanelSizePct: 50, flexPanelSizePct: 50 });
 
@@ -188,7 +196,7 @@ export const PanelsResizable = ({
   }, [isResizing]);
 
   return (
-    <div ref={containerRef} css={containerCss}>
+    <div ref={setContainerRef} css={containerCss}>
       <EuiResizableContainer
         className={className}
         direction={direction}

@@ -8,3 +8,8 @@
  */
 
 export { PanelsToggle, type PanelsToggleProps } from './panels_toggle';
+export {
+  useLinkedPanelsToggles,
+  type LinkedPanelsToggles,
+  type UseLinkedPanelsTogglesParams,
+} from './use_linked_panels_toggles';

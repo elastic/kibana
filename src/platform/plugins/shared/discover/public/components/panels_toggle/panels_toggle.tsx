@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, type Ref } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useIsWithinBreakpoints } from '@elastic/eui';
 import { IconButtonGroup } from '@kbn/shared-ux-button-toolbar';
@@ -19,6 +19,7 @@ import {
   useInternalStateDispatch,
 } from '../../application/main/state_management/redux';
 import { useDiscoverServices } from '../../hooks/use_discover_services';
+import { useFocusHandover, type FocusHandoverLink } from './use_focus_handover';
 
 const disabledCollapsingTooltip = i18n.translate(
   'discover.panelsToggle.atLeastOnePanelMustRemain',
@@ -31,6 +32,11 @@ export interface PanelsToggleProps {
   omitChartButton?: boolean;
   omitTableButton?: boolean;
   dataTestSubjSuffix?: string;
+  /**
+   * Hands focus over to the chart button of the panels toggle shown in place of this one when the
+   * chart is toggled, see `useLinkedPanelsToggles`
+   */
+  chartButtonFocusHandover?: FocusHandoverLink;
 }
 
 const getSidebarButton = ({
@@ -63,10 +69,12 @@ const getChartButton = ({
   isHidden,
   toggleChart,
   isDisabled,
+  buttonRef,
 }: {
   isHidden: boolean;
   toggleChart: () => void;
   isDisabled?: boolean;
+  buttonRef: Ref<HTMLButtonElement>;
 }) => {
   const label = isHidden
     ? i18n.translate('discover.panelsToggle.showChartButton', {
@@ -85,6 +93,7 @@ const getChartButton = ({
     isDisabled,
     toolTipContent: isDisabled ? disabledCollapsingTooltip : label,
     onClick: toggleChart,
+    buttonRef,
   };
 };
 
@@ -117,15 +126,13 @@ const getTableButton = ({
 };
 
 /**
- * @param omitChartButton
- * @param omitTableButton
- * @param dataTestSubjSuffix
- * @constructor
+ * Toggles the visibility of the Discover panels (field list, chart, results table).
  */
 export const PanelsToggle: React.FC<PanelsToggleProps> = ({
   omitChartButton = false,
   omitTableButton = false,
   dataTestSubjSuffix,
+  chartButtonFocusHandover,
 }) => {
   const { storage } = useDiscoverServices();
   const dispatch = useInternalStateDispatch();
@@ -134,12 +141,16 @@ export const PanelsToggle: React.FC<PanelsToggleProps> = ({
   const isTableHidden = useAppStateSelector((state) => Boolean(state.hideTable));
   const isSidebarHidden = useAppStateSelector((state) => Boolean(state.hideSidebar));
   const isMobile = useIsWithinBreakpoints(['xs', 's']);
+  const { ref: chartButtonRef, requestHandover: requestChartButtonFocusHandover } =
+    useFocusHandover<HTMLButtonElement>(chartButtonFocusHandover);
 
   const onToggleChart = useCallback(() => {
     const hideChart = !isChartHidden;
+    // toggling the chart swaps the toolbar this toggle is shown in
+    requestChartButtonFocusHandover();
     setChartHidden(storage, 'discover', hideChart);
     dispatch(updateAppState({ appState: { hideChart } }));
-  }, [dispatch, isChartHidden, storage, updateAppState]);
+  }, [dispatch, isChartHidden, requestChartButtonFocusHandover, storage, updateAppState]);
 
   const onToggleTable = useCallback(() => {
     const hideTable = !isTableHidden;
@@ -173,6 +184,7 @@ export const PanelsToggle: React.FC<PanelsToggleProps> = ({
         isHidden: isChartHidden,
         toggleChart: onToggleChart,
         isDisabled: disableHideChart,
+        buttonRef: chartButtonRef,
       })
     );
   }

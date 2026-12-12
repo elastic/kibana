@@ -9,7 +9,7 @@
 
 import { EuiFlexGroup, EuiFlexItem, EuiHorizontalRule } from '@elastic/eui';
 import { type DropType, DropOverlayWrapper, Droppable } from '@kbn/dom-drag-drop';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState, type ReactElement } from 'react';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import { METRIC_TYPE } from '@kbn/analytics';
 import { i18n } from '@kbn/i18n';
@@ -24,7 +24,6 @@ import { FieldStatisticsTab } from '../field_stats_table';
 import { DiscoverDocuments } from './discover_documents';
 import { DOCUMENTS_VIEW_CLICK, FIELD_STATISTICS_VIEW_CLICK } from '../field_stats_table/constants';
 import { useAppStateSelector } from '../../state_management/redux';
-import { PanelsToggle } from '../../../../components/panels_toggle';
 import { PatternAnalysisTab } from '../pattern_analysis/pattern_analysis_tab';
 import { PATTERN_ANALYSIS_VIEW_CLICK } from '../pattern_analysis/constants';
 import { useIsEsqlMode } from '../../hooks/use_is_esql_mode';
@@ -61,6 +60,10 @@ export interface DiscoverMainContentProps {
   onDropFieldToTable?: () => void;
   columns: string[];
   isChartAvailable?: boolean; // it will be injected by UnifiedHistogram
+  /**
+   * Panels toggle rendered in the table toolbar while the chart is unavailable or hidden
+   */
+  panelsToggle?: ReactElement;
 }
 
 export const DiscoverMainContent = ({
@@ -71,6 +74,7 @@ export const DiscoverMainContent = ({
   columns,
   onDropFieldToTable,
   isChartAvailable,
+  panelsToggle,
 }: DiscoverMainContentProps) => {
   const { trackUiMetric } = useDiscoverServices();
   const dispatch = useInternalStateDispatch();
@@ -133,15 +137,7 @@ export const DiscoverMainContent = ({
           hitsCounterVariant={hitsCounterVariant}
           dataView={dataView}
           focusOnMountRef={viewModeFocusOnMountRef}
-          prepend={
-            showPanelsToggle ? (
-              <PanelsToggle
-                omitChartButton={!isChartAvailable}
-                omitTableButton={!isChartAvailable}
-                dataTestSubjSuffix="InPage"
-              />
-            ) : undefined
-          }
+          prepend={showPanelsToggle ? panelsToggle : undefined}
         />
       );
     },
@@ -152,7 +148,7 @@ export const DiscoverMainContent = ({
       fieldsCount,
       dataView,
       showPanelsToggle,
-      isChartAvailable,
+      panelsToggle,
     ]
   );
 

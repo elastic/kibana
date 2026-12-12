@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React from 'react';
+import React, { createRef } from 'react';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
@@ -118,5 +118,18 @@ describe('<IconButtonGroup />', () => {
       'data-ebt-detail',
       'detail'
     );
+  });
+
+  it('forwards buttonRef to the button element', () => {
+    const buttonRef = createRef<HTMLButtonElement>();
+
+    renderWithI18n(
+      <IconButtonGroup
+        legend="Legend"
+        buttons={[{ label: 'Text', onClick: jest.fn(), iconType: 'text', buttonRef }]}
+      />
+    );
+
+    expect(buttonRef.current).toBe(screen.getByRole('button', { name: 'Text' }));
   });
 });
