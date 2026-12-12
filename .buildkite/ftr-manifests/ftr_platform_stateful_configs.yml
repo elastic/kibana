@@ -243,8 +243,6 @@ enabled:
   - x-pack/platform/test/rule_registry/security_and_spaces/config_trial.ts
   - x-pack/platform/test/rule_registry/spaces_only/config_trial.ts
   - x-pack/platform/test/saved_objects_field_count/config.ts
-  - x-pack/platform/test/security_api_integration/anonymous_es_anonymous.config.ts
-  - x-pack/platform/test/security_api_integration/anonymous.config.ts
   - x-pack/platform/test/security_api_integration/api_keys.config.ts
   - x-pack/platform/test/security_api_integration/audit.config.ts
   - x-pack/platform/test/security_api_integration/http_bearer.config.ts
