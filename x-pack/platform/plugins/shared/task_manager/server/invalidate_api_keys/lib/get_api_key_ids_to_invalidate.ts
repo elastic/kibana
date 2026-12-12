@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import type { SavedObjectsFindResponse, SavedObjectsClientContract } from '@kbn/core/server';
+import type { Logger, SavedObject, SavedObjectsClientContract } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-shared';
 import type { AggregationsStringTermsBucketKeys } from '@elastic/elasticsearch/lib/api/types';
 import type { ApiKeyToInvalidate } from '../../saved_objects/schemas/api_key_to_invalidate';
@@ -33,8 +34,9 @@ interface RunningTask {
 }
 
 interface GetApiKeyIdsToInvalidateOpts {
-  apiKeySOsPendingInvalidation: SavedObjectsFindResponse<ApiKeyToInvalidate>;
+  apiKeySOsPendingInvalidation: { saved_objects: Array<SavedObject<ApiKeyToInvalidate>> };
   encryptedSavedObjectsClient?: EncryptedSavedObjectsClient;
+  logger: Logger;
   savedObjectsClient: SavedObjectsClientContract;
   savedObjectType: string;
   savedObjectTypesToQuery: SavedObjectTypesToQuery[];
@@ -49,6 +51,7 @@ interface GetApiKeysToInvalidateResult {
 export async function getApiKeyIdsToInvalidate({
   apiKeySOsPendingInvalidation,
   encryptedSavedObjectsClient,
+  logger,
   savedObjectsClient,
   savedObjectType,
   savedObjectTypesToQuery,
@@ -67,11 +70,24 @@ export async function getApiKeyIdsToInvalidate({
     // Decrypt the apiKeyId for each pending invalidation SO
     await Promise.all(
       apiKeySOsPendingInvalidation.saved_objects.map(async (apiKeyPendingInvalidationSO) => {
-        const decryptedApiKeyPendingInvalidationObject =
-          await encryptedSavedObjectsClient.getDecryptedAsInternalUser<ApiKeyToInvalidate>(
-            savedObjectType,
-            apiKeyPendingInvalidationSO.id
-          );
+        let decryptedApiKeyPendingInvalidationObject: SavedObject<ApiKeyToInvalidate>;
+        try {
+          decryptedApiKeyPendingInvalidationObject =
+            await encryptedSavedObjectsClient.getDecryptedAsInternalUser<ApiKeyToInvalidate>(
+              savedObjectType,
+              apiKeyPendingInvalidationSO.id
+            );
+        } catch (err) {
+          // One that cannot be decrypted is left in place. Failing here would end the run on it
+          // every time, before the other pending invalidations are reached.
+          // One that no longer exists was removed after it was read, and needs nothing more.
+          if (!SavedObjectsErrorHelpers.isNotFoundError(err)) {
+            logger.error(
+              `Failed to decrypt pending API key invalidation "${apiKeyPendingInvalidationSO.id}": ${err.message}`
+            );
+          }
+          return;
+        }
 
         trackRunningTask(
           decryptedApiKeyPendingInvalidationObject.id,
@@ -112,6 +128,11 @@ export async function getApiKeyIdsToInvalidate({
         });
       }
     });
+  }
+
+  // Nothing is left to look up when none of the pending invalidations could be decrypted.
+  if (apiKeyIds.length === 0 && uiamApiKeys.length === 0) {
+    return { apiKeyIdsToInvalidate: [], apiKeyIdsToExclude: [] };
   }
 
   // Query saved objects index to see if any API keys are in use

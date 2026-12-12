@@ -385,6 +385,114 @@ describe('invalidateApiKeysAndDeletePendingApiKeySavedObject', () => {
       expect(result.totalInvalidated).toEqual(0);
     });
 
+    test('should delete SO without calling UIAM when the stored key is not a UIAM credential', async () => {
+      invalidateUiamApiKeyFn.mockImplementation(async (request, { id }) => ({
+        invalidated_api_keys: [id],
+        previously_invalidated_api_keys: [],
+        error_count: 0,
+      }));
+
+      const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
+        apiKeyIdsToInvalidate: [],
+        uiamApiKeysToInvalidate: [
+          // The first SO holds a value that was queued without being decrypted.
+          { id: 'so_1', apiKeyId: 'uiam_key_1', uiamApiKey: 'bm90LWRlY3J5cHRlZC12YWx1ZQ==' },
+          { id: 'so_2', apiKeyId: 'uiam_key_2', uiamApiKey: 'essu_cred_2' },
+          {
+            id: 'so_3',
+            apiKeyId: 'uiam_key_3',
+            uiamApiKey: Buffer.from('uiam_key_3:essu_cred_3').toString('base64'),
+          },
+        ],
+        invalidateUiamApiKeyFn,
+        logger,
+        missingApiKeyRetries: { so_1: 2 },
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: 'api_key_to_invalidate',
+      });
+
+      expect(invalidateUiamApiKeyFn).toHaveBeenCalledTimes(2);
+      expect(invalidateUiamApiKeyFn).toHaveBeenNthCalledWith(1, expect.anything(), {
+        id: 'uiam_key_2',
+      });
+      expect(invalidateUiamApiKeyFn).toHaveBeenNthCalledWith(2, expect.anything(), {
+        id: 'uiam_key_3',
+      });
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(
+        'UIAM APIKey "uiam_key_1" cannot be invalidated because its stored value is not a UIAM credential, removing pending invalidation "so_1".',
+        expect.objectContaining({ tags: expect.arrayContaining(['uiam-api-key-invalidate']) })
+      );
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(3);
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(
+        'api_key_to_invalidate',
+        'so_1'
+      );
+      // The key that could not be revoked is not counted as invalidated.
+      expect(result.totalInvalidated).toEqual(2);
+      expect(result.missingApiKeyRetries).toEqual({});
+    });
+
+    test('should continue with the next key when UIAM invalidation throws', async () => {
+      invalidateUiamApiKeyFn.mockRejectedValueOnce(new Error('Unexpected failure'));
+      invalidateUiamApiKeyFn.mockResolvedValueOnce({
+        invalidated_api_keys: ['uiam_key_2'],
+        previously_invalidated_api_keys: [],
+        error_count: 0,
+      });
+
+      const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
+        apiKeyIdsToInvalidate: [],
+        uiamApiKeysToInvalidate: [
+          { id: 'so_1', apiKeyId: 'uiam_key_1', uiamApiKey: 'essu_cred_1' },
+          { id: 'so_2', apiKeyId: 'uiam_key_2', uiamApiKey: 'essu_cred_2' },
+        ],
+        invalidateUiamApiKeyFn,
+        logger,
+        missingApiKeyRetries: {},
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: 'api_key_to_invalidate',
+      });
+
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to invalidate UIAM APIKey "uiam_key_1": Unexpected failure',
+        expect.objectContaining({ tags: expect.arrayContaining(['uiam-api-key-invalidate']) })
+      );
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(1);
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(
+        'api_key_to_invalidate',
+        'so_2'
+      );
+      expect(result.totalInvalidated).toEqual(1);
+    });
+
+    test('should not count the key as invalidated when its SO cannot be deleted', async () => {
+      invalidateUiamApiKeyFn.mockResolvedValueOnce({
+        invalidated_api_keys: ['uiam_key_1'],
+        previously_invalidated_api_keys: [],
+        error_count: 0,
+      });
+      internalSavedObjectsRepository.delete.mockRejectedValueOnce(new Error('Delete failed'));
+
+      const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
+        apiKeyIdsToInvalidate: [],
+        uiamApiKeysToInvalidate: [
+          { id: 'so_1', apiKeyId: 'uiam_key_1', uiamApiKey: 'essu_cred_1' },
+        ],
+        invalidateUiamApiKeyFn,
+        logger,
+        missingApiKeyRetries: {},
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: 'api_key_to_invalidate',
+      });
+
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to delete invalidated UIAM API key. Error: Delete failed',
+        expect.objectContaining({ tags: expect.arrayContaining(['uiam-api-key-invalidate']) })
+      );
+      expect(result.totalInvalidated).toEqual(0);
+    });
+
     test('should delete SO when UIAM security is disabled', async () => {
       const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
         apiKeyIdsToInvalidate: [],

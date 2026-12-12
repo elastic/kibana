@@ -176,7 +176,11 @@ apiTest.describe(
 
         // The omitted task has no entry in the bulk response, but its granted key must still be
         // queued for invalidation, while the persisted task's keys must be left alone.
-        const markerKeyIds = await readInvalidationMarkerKeyIds(esClient);
+        const markerKeyIds = await readInvalidationMarkerKeyIds(esClient, [
+          grantedForOmitted[0].id,
+          persistedUserScope.apiKeyId,
+          persistedUserScope.uiamApiKeyId,
+        ]);
         await expectKeyMarkedOrInvalidated(
           esClient,
           markerKeyIds,
@@ -265,7 +269,10 @@ apiTest.describe(
           })
           .toBe(1);
 
-        const markerKeyIds = await readInvalidationMarkerKeyIds(esClient);
+        const markerKeyIds = await readInvalidationMarkerKeyIds(esClient, [
+          grantedForSupported[0].id,
+          grantedForUnsupported[0].id,
+        ]);
         await expectKeyMarkedOrInvalidated(
           esClient,
           markerKeyIds,
