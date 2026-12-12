@@ -1,5 +1,5 @@
 {
-  "sha1": "384eb296ce6e5b9260d7af8b4321ada91812bc1b",
+  "sha1": "c7844cb40c091f19cfdb94f2bb27909693145b08",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1560,7 +1560,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 34,
+        "line": 35,
         "column": 7
       }
     },
@@ -1576,8 +1576,24 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 60,
+        "line": 61,
         "column": 15
+      }
+    },
+    {
+      "id": "6a80f754a8758b3-8a336c1b49fb276",
+      "title": "Service map - nodes, edges and popovers shows sparklines in the flyout transactions table on a wide viewport",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
+        "line": 78,
+        "column": 13
       }
     },
     {
@@ -1592,8 +1608,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 75,
-        "column": 13
+        "line": 99,
+        "column": 56
       }
     },
     {
@@ -1608,8 +1624,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 86,
-        "column": 18
+        "line": 104,
+        "column": 13
       }
     },
     {
@@ -1624,8 +1640,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 108,
-        "column": 7
+        "line": 127,
+        "column": 13
       }
     },
     {
@@ -1640,8 +1656,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 121,
-        "column": 54
+        "line": 136,
+        "column": 13
       }
     },
     {
@@ -1656,8 +1672,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 130,
-        "column": 26
+        "line": 147,
+        "column": 77
       }
     },
     {
@@ -1672,8 +1688,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 139,
-        "column": 11
+        "line": 158,
+        "column": 26
       }
     },
     {
@@ -1688,8 +1704,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 149,
-        "column": 7
+        "line": 166,
+        "column": 13
       }
     },
     {
@@ -1704,7 +1720,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 154,
+        "line": 177,
         "column": 11
       }
     },
@@ -1720,8 +1736,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 165,
-        "column": 14
+        "line": 180,
+        "column": 13
       }
     },
     {

@@ -1,5 +1,5 @@
 {
-  "sha1": "9b7b30f97cca7b7d036b5d7c43e942e866cb2da4",
+  "sha1": "275484565d8a49a2fbf24608bc38e1512afe3af4",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -397,6 +397,34 @@
       }
     },
     {
+      "id": "3a55f8179c224f9-02de65080470037",
+      "title": "Public feature settings validation rejects a feature with no endpoints",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_validation.spec.ts",
+        "line": 68,
+        "column": 29
+      }
+    },
+    {
+      "id": "3a55f8179c224f9-7e6b2c9cc655bdc",
+      "title": "Public feature settings validation rejects an empty endpoint list on the single feature route",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_validation.spec.ts",
+        "line": 80,
+        "column": 7
+      }
+    },
+    {
       "id": "3a55f8179c224f9-603d865633a3547",
       "title": "Public feature settings validation rejects a document that lists the same saved feature twice",
       "expectedStatus": "passed",
@@ -406,7 +434,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_validation.spec.ts",
-        "line": 68,
+        "line": 94,
         "column": 29
       }
     },
@@ -420,8 +448,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_validation.spec.ts",
-        "line": 86,
-        "column": 41
+        "line": 115,
+        "column": 7
       }
     },
     {

@@ -1,5 +1,5 @@
 {
-  "sha1": "5fc36ab3db3f43fa8e86c8148d1d3f6174d74097",
+  "sha1": "3fb748dce18e266b1f9dbd703f7f5c8c1e02590e",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -346,6 +346,36 @@
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/discover_session_dashboard_linked_editing.spec.ts",
         "line": 53,
         "column": 36
+      }
+    },
+    {
+      "id": "1151e248c6a96d2-85b21bf327acde3",
+      "title": "Discover session history lists the versions, previews an older one and restores it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/discover_session_history.spec.ts",
+        "line": 67,
+        "column": 56
+      }
+    },
+    {
+      "id": "1151e248c6a96d2-644812291b6da92",
+      "title": "Discover session history hides the history entry for a session that is not saved",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/discover_session_history.spec.ts",
+        "line": 110,
+        "column": 11
       }
     },
     {
