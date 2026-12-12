@@ -60,6 +60,8 @@ export const METRIC_AGGS = [
 /** Closed set of units the inventory client can format. */
 export const METRIC_UNITS = ['percent', 'ratio', 'bytes', 'ms', 's', 'count'] as const;
 
+export const DEFINITION_CATEGORIES = ['hosts', 'kubernetes'] as const;
+
 const COUNT_AGGS: ReadonlySet<(typeof METRIC_AGGS)[number]> = new Set(['count', 'count_distinct']);
 /** Aggregates with a true zero (rates), so an offset is meaningless. */
 const TRUE_ZERO_AGGS: ReadonlySet<(typeof METRIC_AGGS)[number]> = new Set([
@@ -270,6 +272,7 @@ export const dynamicBlockSchema = lazySchema(() =>
       // entity. Presentation only: query generation never reads it, and the whole-definition rules
       // check which columns it may name.
       defaultColumns: z.array(literalFieldPathSchema).max(MAX_DEFAULT_COLUMNS).optional(),
+      category: z.enum(DEFINITION_CATEGORIES).optional(),
     })
     .superRefine(({ displayLabels = [], suggestedFilters = [], defaultColumns = [] }, ctx) => {
       addDuplicateIssues(
@@ -307,3 +310,4 @@ export type DynamicValueLabels = z.infer<typeof dynamicValueLabelsSchema>;
 export type DynamicMetricAgg = (typeof METRIC_AGGS)[number];
 /** Unit of a dynamic metric. */
 export type DynamicMetricUnit = (typeof METRIC_UNITS)[number];
+export type DynamicCategory = (typeof DEFINITION_CATEGORIES)[number];
