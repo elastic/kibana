@@ -513,6 +513,25 @@ describe('useSingleAgentMenuItems', () => {
       expect(unenroll?.toolTipContent).toBeDefined();
     });
 
+    it('should not claim the unenroll was unacknowledged for an agent pending uninstall', () => {
+      // The agent did acknowledge its unenroll: it is waiting for the follow-up uninstall.
+      const { result } = renderer.renderHook(() =>
+        useSingleAgentMenuItems({
+          agent: createMockAgent({
+            unenrollment_started_at: '2026-11-02T14:02:00Z',
+            uninstall_pending: true,
+          }),
+          agentPolicy: createMockAgentPolicy(),
+          callbacks: mockCallbacks,
+        })
+      );
+
+      const security = result.current.find((item) => item.id === 'security');
+      const unenroll = security?.children?.find((item) => item.id === 'unenroll');
+
+      expect(unenroll?.toolTipContent).toBeUndefined();
+    });
+
     it('should not explain anything when no unenroll is pending', () => {
       const { result } = renderer.renderHook(() =>
         useSingleAgentMenuItems({

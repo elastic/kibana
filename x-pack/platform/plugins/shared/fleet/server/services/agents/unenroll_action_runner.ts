@@ -9,7 +9,7 @@ import type { SavedObjectsClientContract, ElasticsearchClient } from '@kbn/core/
 
 import { intersection } from 'lodash';
 
-import type { Agent } from '../../types';
+import type { Agent, AgentSOAttributes } from '../../types';
 
 import {
   AgentlessAgentRestrictionError,
@@ -52,6 +52,15 @@ export class UnenrollActionRunner extends ActionRunner {
     return 'UNENROLL';
   }
 }
+
+/**
+ * A forced unenroll deactivates the agent without Fleet Server, which is what normally clears the
+ * pending-uninstall state, so it has to be cleared here. Agents that are not pending are left alone.
+ */
+export const getPendingUninstallReset = (
+  agent: Pick<Agent, 'uninstall_pending'>
+): Pick<AgentSOAttributes, 'uninstall_pending' | 'uninstall_pending_since'> | undefined =>
+  agent.uninstall_pending ? { uninstall_pending: false, uninstall_pending_since: null } : undefined;
 
 export function isAgentUnenrolled(agent: Agent, revoke?: boolean): boolean {
   return Boolean(
@@ -134,13 +143,14 @@ export async function unenrollBatch(
   }
 
   // Update the necessary agents
-  const updateData = options.revoke
-    ? { unenrolled_at: now, active: false }
-    : { unenrollment_started_at: now };
-
   await bulkUpdateAgents(
     esClient,
-    agentsToUpdate.map(({ id }) => ({ agentId: id, data: updateData })),
+    agentsToUpdate.map((agent) => ({
+      agentId: agent.id,
+      data: options.revoke
+        ? { unenrolled_at: now, active: false, ...getPendingUninstallReset(agent) }
+        : { unenrollment_started_at: now },
+    })),
     outgoingErrors
   );
 
