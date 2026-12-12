@@ -74,7 +74,7 @@ describe('visualizationCreationSkill', () => {
     );
     expect(overridesRef).toBeDefined();
     expect(overridesRef!.content).toContain('ES|QL Data Federation — standalone chart overrides');
-    expect(overridesRef!.content).toContain('Write `target.esql` yourself');
+    expect(overridesRef!.content).toContain('`target.esql` from `platform.core.generate_esql`');
     expect(overridesRef!.content).toContain('DATE_TRUNC');
   });
 
