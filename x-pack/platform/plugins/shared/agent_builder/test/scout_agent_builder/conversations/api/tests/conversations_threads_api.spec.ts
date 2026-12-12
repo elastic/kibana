@@ -42,7 +42,7 @@ apiTest.describe.skip(
     let parentConversationId: string;
     let originalThreadsSetting: unknown;
 
-    /** Conversations this suite creates, deleted in reverse order after it. */
+    /** Root conversations this suite creates, deleted (with their threads) after it. */
     const createdIds: string[] = [];
     const track = (id: string) => {
       createdIds.push(id);
@@ -74,15 +74,15 @@ apiTest.describe.skip(
 
     apiTest.afterAll(async ({ asAdmin, kbnClient }) => {
       try {
-        const failedDeletes: string[] = [];
-
-        for (const id of [...createdIds].reverse()) {
-          const { statusCode } = await asAdmin.delete(CONVERSATION_PATH(id));
-
-          if (statusCode !== 200 && statusCode !== 404) {
-            failedDeletes.push(`${id} (${statusCode})`);
-          }
-        }
+        const deletes = await Promise.all(
+          createdIds.map(async (id) => ({
+            id,
+            statusCode: (await asAdmin.delete(CONVERSATION_PATH(id))).statusCode,
+          }))
+        );
+        const failedDeletes = deletes
+          .filter(({ statusCode }) => statusCode !== 200 && statusCode !== 404)
+          .map(({ id, statusCode }) => `${id} (${statusCode})`);
 
         llmProxy?.close();
 
@@ -112,7 +112,6 @@ apiTest.describe.skip(
         expect(created).toHaveStatusCode(200);
 
         const { id: threadId } = created.body as CreateThreadResponse;
-        track(threadId);
 
         const thread = await asAdmin.get(CONVERSATION_PATH(threadId), { responseType: 'json' });
         expect(thread).toHaveStatusCode(200);
@@ -144,7 +143,6 @@ apiTest.describe.skip(
       const body = { conversation_id: threadId };
 
       expect(await asAdmin.post(THREAD_PATH(parentConversationId), { body })).toHaveStatusCode(200);
-      track(threadId);
       expect(await asAdmin.post(THREAD_PATH(parentConversationId), { body })).toHaveStatusCode(409);
 
       const parent = await asAdmin.get(CONVERSATION_PATH(parentConversationId), {
@@ -169,7 +167,6 @@ apiTest.describe.skip(
           responseType: 'json',
         });
         expect(created).toHaveStatusCode(200);
-        track(threadId);
 
         const { events } = created.body as CreateThreadResponse;
         expect(events?.map(({ type }) => type)).toStrictEqual([TimelineEventType.threadStarted]);
@@ -212,7 +209,6 @@ apiTest.describe.skip(
             body: { conversation_id: threadId },
           })
         ).toHaveStatusCode(200);
-        track(threadId);
 
         await setupAgentDirectAnswer({ proxy: llmProxy, title: 'Thread', response: 'It is' });
         const converse = await asAdmin.post(`${chatApiPath}/converse`, {
@@ -258,7 +254,7 @@ apiTest.describe.skip(
             responseType: 'json',
           });
           expect(created).toHaveStatusCode(200);
-          threadIds.push(track((created.body as CreateThreadResponse).id));
+          threadIds.push((created.body as CreateThreadResponse).id);
         }
 
         const rowOfParentConversation = async (query: string) => {
@@ -296,7 +292,6 @@ apiTest.describe.skip(
         body: { conversation_id: threadId },
       });
       expect(created).toHaveStatusCode(200);
-      track(threadId);
     });
 
     apiTest('deleting the parent deletes its threads', async ({ asAdmin }) => {
@@ -306,7 +301,6 @@ apiTest.describe.skip(
       expect(
         await asAdmin.post(THREAD_PATH(deletedParentId), { body: { conversation_id: threadId } })
       ).toHaveStatusCode(200);
-      track(threadId);
 
       expect(await asAdmin.delete(CONVERSATION_PATH(deletedParentId))).toHaveStatusCode(200);
 
@@ -319,7 +313,6 @@ apiTest.describe.skip(
       await asAdmin.post(THREAD_PATH(parentConversationId), {
         body: { conversation_id: threadId },
       });
-      track(threadId);
 
       const nested = await asAdmin.post(THREAD_PATH(threadId), {
         body: { conversation_id: uuidv4() },
