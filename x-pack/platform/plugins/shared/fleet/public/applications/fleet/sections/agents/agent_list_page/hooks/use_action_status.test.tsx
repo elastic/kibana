@@ -161,4 +161,56 @@ describe('useActionStatus', () => {
       title: 'An error happened while cancelling unenrollment',
     });
   });
+
+  it('should post cancel and invoke callback on cancel uninstall', async () => {
+    mockOpenConfirm.mockResolvedValue(true);
+    mockSendPostCancelAction.mockResolvedValue({});
+    const { result } = renderHook(() => useActionStatus(mockOnAbortSuccess, false, 20, null));
+    await act(async () => {
+      await result.current.abortUninstall(mockActionStatuses[0]);
+    });
+    expect(mockSendPostCancelAction).toHaveBeenCalledWith('action1');
+    expect(mockOnAbortSuccess).toHaveBeenCalled();
+    expect(mockOpenConfirm).toHaveBeenCalledWith(
+      expect.stringContaining('cancel the scheduled uninstall of 1 agent'),
+      { title: 'Cancel uninstall?' }
+    );
+  });
+
+  it('should post cancel and invoke callback on cancel uninstall - plural', async () => {
+    mockOpenConfirm.mockResolvedValue(true);
+    mockSendPostCancelAction.mockResolvedValue({});
+    const { result } = renderHook(() => useActionStatus(mockOnAbortSuccess, false, 20, null));
+    await act(async () => {
+      await result.current.abortUninstall({ ...mockActionStatuses[0], nbAgentsAck: 0 });
+    });
+    expect(mockOpenConfirm).toHaveBeenCalledWith(
+      expect.stringContaining('cancel the scheduled uninstall of 2 agents'),
+      { title: 'Cancel uninstall?' }
+    );
+  });
+
+  it('should not call sendPostCancelAction if confirm is dismissed for uninstall', async () => {
+    mockOpenConfirm.mockResolvedValue(false);
+    const { result } = renderHook(() => useActionStatus(mockOnAbortSuccess, false, 20, null));
+    await act(async () => {
+      await result.current.abortUninstall(mockActionStatuses[0]);
+    });
+    expect(mockSendPostCancelAction).not.toHaveBeenCalled();
+    expect(mockOnAbortSuccess).not.toHaveBeenCalled();
+  });
+
+  it('should report error on cancel uninstall failure', async () => {
+    mockOpenConfirm.mockResolvedValue(true);
+    const error = new Error('uninstall error');
+    mockSendPostCancelAction.mockRejectedValue(error);
+    const { result } = renderHook(() => useActionStatus(mockOnAbortSuccess, false, 20, null));
+    await act(async () => {
+      await result.current.abortUninstall(mockActionStatuses[0]);
+    });
+    expect(mockOnAbortSuccess).not.toHaveBeenCalled();
+    expect(mockErrorToast).toHaveBeenCalledWith(error, {
+      title: 'An error happened while cancelling the uninstall',
+    });
+  });
 });
