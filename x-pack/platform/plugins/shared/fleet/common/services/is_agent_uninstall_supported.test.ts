@@ -27,7 +27,7 @@ const makeAgent = ({
     active,
     uninstall_pending: uninstallPending,
     local_metadata: { elastic: { agent: agentMetadata } },
-  } as any);
+  }) as any;
 
 describe('getAgentUninstallIneligibleReason', () => {
   it('returns undefined for an active, uninstallable, privileged, unenrolled agent', () => {

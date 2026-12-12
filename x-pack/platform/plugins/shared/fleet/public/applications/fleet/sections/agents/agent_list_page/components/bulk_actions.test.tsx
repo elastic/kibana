@@ -80,7 +80,7 @@ const makeUninstallableAgent = (id: string): Agent =>
   ({
     id,
     local_metadata: { elastic: { agent: { uninstallable: true } } },
-  } as Partial<Agent> as Agent);
+  }) as Partial<Agent> as Agent;
 
 describe('AgentBulkActions', () => {
   const mockStartServices = (isServerlessEnabled?: boolean) => {

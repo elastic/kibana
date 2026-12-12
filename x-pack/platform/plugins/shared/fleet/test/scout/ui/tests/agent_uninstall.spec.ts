@@ -62,6 +62,12 @@ test.describe('Uninstall agent action', { tag: tags.stateful.classic }, () => {
     });
   });
 
+  test.beforeEach(async ({ browserAuth, pageObjects }) => {
+    await browserAuth.loginAsPrivilegedUser();
+    await pageObjects.fleetHome.navigateTo();
+    await pageObjects.fleetHome.waitForPageToLoad();
+  });
+
   test.afterAll(async ({ apiServices, esClient }) => {
     await esClient.deleteByQuery({
       index: AGENTS_INDEX,
@@ -76,12 +82,6 @@ test.describe('Uninstall agent action', { tag: tags.stateful.classic }, () => {
       ignore_unavailable: true,
     });
     await apiServices.fleet.agent_policies.delete(policyId);
-  });
-
-  test.beforeEach(async ({ browserAuth, pageObjects }) => {
-    await browserAuth.loginAsPrivilegedUser();
-    await pageObjects.fleetHome.navigateTo();
-    await pageObjects.fleetHome.waitForPageToLoad();
   });
 
   test('is disabled with an "Unenroll first" tooltip while the agent is still enrolled', async ({

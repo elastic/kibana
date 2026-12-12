@@ -81,7 +81,7 @@ const makeAgent = (overrides: Record<string, unknown> = {}) =>
     uninstall_pending: true,
     local_metadata: { elastic: { agent: { uninstallable: true } } },
     ...overrides,
-  } as any);
+  }) as any;
 
 describe('uninstall', () => {
   let esClient: jest.Mocked<ElasticsearchClient>;
@@ -292,7 +292,7 @@ describe('uninstall', () => {
       mockOpenPointInTime.mockResolvedValue('pit-id');
       const mockRunActionAsyncTask = jest.fn().mockResolvedValue({ actionId: 'runner-action-1' });
       mockUninstallActionRunner.mockImplementation(
-        () => ({ runActionAsyncTask: mockRunActionAsyncTask } as any)
+        () => ({ runActionAsyncTask: mockRunActionAsyncTask }) as any
       );
 
       const result = await bulkUninstallAgents(esClient, soClient, { kuery: 'status:online' });

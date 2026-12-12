@@ -700,7 +700,7 @@ describe('AgentDetailsActionMenu', () => {
     });
   });
 
-  describe('Uninstall agent action', () => {
+  describe('Remote uninstall agent action', () => {
     const uninstallableMetadata = { elastic: { agent: { version: '9.7.0', uninstallable: true } } };
     const policy = { is_managed: false } as AgentPolicy;
 

@@ -32,7 +32,7 @@ const mockSendPostAgentUninstall = sendPostAgentUninstall as jest.Mock;
 const mockSendPostBulkAgentUninstall = sendPostBulkAgentUninstall as jest.Mock;
 
 const makeAgent = (id: string, hostname = 'host-1') =>
-  ({ id, active: true, local_metadata: { host: { hostname } } } as any);
+  ({ id, active: true, local_metadata: { host: { hostname } } }) as any;
 
 describe('AgentUninstallModal', () => {
   const renderModal = (props: React.ComponentProps<typeof AgentUninstallModal>) =>
