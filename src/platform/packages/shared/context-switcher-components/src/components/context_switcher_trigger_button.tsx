@@ -7,17 +7,25 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { ReactElement } from 'react';
-import type { IconType } from '@elastic/eui';
+import type { IconType, UseEuiTheme } from '@elastic/eui';
 import { EuiButtonEmpty, EuiIcon, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { POPOVER_WIDTH_PX } from './types';
+import { POPOVER_WIDTH_PX } from './constants';
+import { useContextSwitcherState } from './context';
+
+const createStyles = ({ euiTheme }: Pick<UseEuiTheme, 'euiTheme'>) => ({
+  button: css`
+    color: ${euiTheme.colors.textSubdued};
+    max-inline-size: ${POPOVER_WIDTH_PX}px;
+  `,
+  label: css`
+    padding-left: ${euiTheme.size.s};
+  `,
+});
 
 interface ContextSwitcherTriggerButtonProps {
-  readonly solutionIcon: IconType;
-  readonly label: string;
-  readonly spaceName: string;
   readonly onClick: () => void;
   readonly isSelected?: boolean;
 }
@@ -27,13 +35,32 @@ interface ContextSwitcherTriggerButtonProps {
  * Solution logo (left), space name (middle), down arrow (right).
  */
 export const ContextSwitcherTriggerButton = ({
-  solutionIcon,
-  label,
-  spaceName,
   onClick,
   isSelected,
 }: ContextSwitcherTriggerButtonProps): ReactElement => {
   const { euiTheme } = useEuiTheme();
+  const styles = useMemo(() => createStyles({ euiTheme }), [euiTheme]);
+  const state = useContextSwitcherState();
+
+  const activeSpace = useMemo(() => {
+    return state.spaces.find((space) => space.id === state.activeSpaceId);
+  }, [state.spaces, state.activeSpaceId]);
+
+  const solutionIcon = useMemo<IconType>(() => {
+    return activeSpace?.solutionIcon ?? 'logoElastic';
+  }, [activeSpace]);
+
+  const label = useMemo(() => {
+    if (!state.environmentContext) {
+      return activeSpace?.name ?? '';
+    }
+
+    if (state.spaces.length <= 1) {
+      return state.environmentContext.name;
+    }
+
+    return `${state.environmentContext.name}: ${activeSpace?.name ?? ''}`;
+  }, [activeSpace, state.environmentContext, state.spaces]);
 
   return (
     <EuiButtonEmpty
@@ -43,21 +70,12 @@ export const ContextSwitcherTriggerButton = ({
       iconType="chevronSingleDown"
       iconSide="right"
       isSelected={isSelected}
-      data-space-name={spaceName}
+      data-space-name={activeSpace?.name ?? ''}
       data-test-subj="contextSwitcherTriggerButton"
-      css={css`
-        color: ${euiTheme.colors.textSubdued};
-        max-inline-size: ${POPOVER_WIDTH_PX}px;
-      `}
+      css={styles.button}
     >
       <EuiIcon type={solutionIcon} size="m" aria-hidden={true} />
-      <span
-        css={css`
-          padding-left: ${euiTheme.size.s};
-        `}
-      >
-        {label}
-      </span>
+      <span css={styles.label}>{label}</span>
     </EuiButtonEmpty>
   );
 };

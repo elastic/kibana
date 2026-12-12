@@ -11,10 +11,11 @@ import React, { useCallback, useMemo } from 'react';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { EuiSelectable, useEuiTheme } from '@elastic/eui';
 import type { EuiSelectableOption } from '@elastic/eui';
-import { css } from '@emotion/react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import classNames from 'classnames';
-import { SELECTABLE_ROW_HEIGHT_PX } from './types';
+import { createStyles } from './selectable_list.styles';
+
+export const SELECTABLE_ROW_HEIGHT_PX = 40;
 
 const SELECTABLE_LIST_CHECKED_ITEM_CLASS = 'kbnContextSwitcherSelectableListItem--checked';
 
@@ -73,6 +74,8 @@ export const SelectableList = ({
 }: SelectableListProps) => {
   const { euiTheme } = useEuiTheme();
 
+  const styles = useMemo(() => createStyles({ euiTheme }), [euiTheme]);
+
   const previousSelectedId = useMemo(() => items.find((i) => i.checked)?.id, [items]);
 
   const itemById = useMemo(() => {
@@ -117,15 +120,6 @@ export const SelectableList = ({
     [itemById, onSelect, previousSelectedId]
   );
 
-  const selectableStyles = css`
-    /* badges: no background + no border */
-    .euiSelectableListItem__append .euiBadge:not(.euiSelectableListItem__onFocusBadge) {
-      --euiBadgeTextColor: ${euiTheme.colors.textSubdued};
-      background-color: transparent;
-      border: 0;
-    }
-  `;
-
   const searchableProps = search?.enabled
     ? { searchable: true as const, searchProps: search.props }
     : { searchable: false as const };
@@ -139,7 +133,7 @@ export const SelectableList = ({
       isLoading={isLoading}
       loadingMessage={loadingMessage}
       noMatchesMessage={noMatchesMessage ?? defaultNoMatchesMessage}
-      css={selectableStyles}
+      css={styles.selectableStyles}
       listProps={{
         rowHeight: SELECTABLE_ROW_HEIGHT_PX,
         showIcons: true,

@@ -8,19 +8,26 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { ContextSwitcher } from './context_switcher';
 import type { ContextSwitcherProps, SpaceItem } from './types';
 import userEvent from '@testing-library/user-event';
 import { waitForEuiPopoverClose, waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 
 const buildSpaces = (): SpaceItem[] => [
-  { id: 'default', name: 'Default', solution: 'Security', solutionIcon: 'logoSecurity' },
+  {
+    id: 'default',
+    name: 'Default',
+    solution: 'Security',
+    solutionIcon: 'logoSecurity',
+    badge: <span data-test-subj="space-badge-default">Security badge</span>,
+  },
   {
     id: 'obs',
     name: 'Observability',
     solution: 'Observability',
     solutionIcon: 'logoObservability',
+    badge: <span data-test-subj="space-badge-obs">Observability badge</span>,
   },
   { id: 'marketing', name: 'Marketing' },
 ];
@@ -37,12 +44,14 @@ const buildEnvironmentContext = (
       'data-test-subj': 'contextSwitcherSubmenuItem-manage',
     },
   ],
-  submenuFooterAction: {
-    id: 'create-project',
-    label: 'Create project',
-    onClick: jest.fn(),
-    'data-test-subj': 'contextSwitcherSubmenuFooterAction-createProject',
-  },
+  submenuFooterAction: [
+    {
+      id: 'create-project',
+      label: 'Create project',
+      onClick: jest.fn(),
+      'data-test-subj': 'contextSwitcherSubmenuFooterAction-createProject',
+    },
+  ],
   ...overrides,
 });
 
@@ -52,6 +61,7 @@ const buildProps = (overrides?: Partial<ContextSwitcherProps>): ContextSwitcherP
     items: buildSpaces(),
     onSelect: jest.fn(),
   },
+  allowSpaceSolutionVisibility: true,
   ...overrides,
 });
 
@@ -62,6 +72,61 @@ describe('ContextSwitcher', () => {
     expect(trigger).toBeInTheDocument();
     expect(trigger).toHaveAttribute('data-space-name', 'Default');
     expect(screen.getByText('Default')).toBeInTheDocument();
+  });
+
+  it('updates the trigger when the active space prop changes', () => {
+    const items = buildSpaces();
+    const props = buildProps({ spaces: { active: items[0], items, onSelect: jest.fn() } });
+
+    const { rerender } = render(<ContextSwitcher {...props} />);
+    expect(screen.getByTestId('contextSwitcherTriggerButton')).toHaveAttribute(
+      'data-space-name',
+      'Default'
+    );
+
+    rerender(<ContextSwitcher {...props} spaces={{ ...props.spaces, active: items[1] }} />);
+    expect(screen.getByTestId('contextSwitcherTriggerButton')).toHaveAttribute(
+      'data-space-name',
+      'Observability'
+    );
+  });
+
+  it('shows spaces that are provided after the first render', async () => {
+    const user = userEvent.setup();
+    const items = buildSpaces().slice(0, 1);
+    const props = buildProps({ spaces: { active: items[0], items, onSelect: jest.fn() } });
+
+    const { rerender } = render(<ContextSwitcher {...props} />);
+
+    await user.click(screen.getByTestId('contextSwitcherTriggerButton'));
+    await waitForEuiPopoverOpen();
+    expect(screen.queryByTestId('space-marketing')).not.toBeInTheDocument();
+
+    rerender(<ContextSwitcher {...props} spaces={{ ...props.spaces, items: buildSpaces() }} />);
+    expect(await screen.findByTestId('space-marketing')).toBeInTheDocument();
+  });
+
+  it('shows the updated environment name when the environmentContext prop changes', () => {
+    const items = buildSpaces();
+    const props = buildProps({
+      spaces: { active: items[0], items, onSelect: jest.fn() },
+      environmentContext: buildEnvironmentContext(),
+    });
+
+    const { rerender } = render(<ContextSwitcher {...props} />);
+    expect(screen.getByTestId('contextSwitcherTriggerButton')).toHaveTextContent(
+      'My Awesome Project: Default'
+    );
+
+    rerender(
+      <ContextSwitcher
+        {...props}
+        environmentContext={buildEnvironmentContext({ name: 'Renamed Project' })}
+      />
+    );
+    expect(screen.getByTestId('contextSwitcherTriggerButton')).toHaveTextContent(
+      'Renamed Project: Default'
+    );
   });
 
   it('opens the popover on trigger click and shows spaces', async () => {
@@ -169,45 +234,138 @@ describe('ContextSwitcher', () => {
     expect(trigger).toHaveAttribute('data-space-name', 'Default');
   });
 
-  it('shows two-step navigation when environmentContext is present', async () => {
+  it('shows the spaces row, footer links and environment links in the root panel when environmentContext is present', async () => {
     const user = userEvent.setup();
-    const props = buildProps({ environmentContext: buildEnvironmentContext() });
+    const props = buildProps({
+      environmentContext: buildEnvironmentContext(),
+      footerLinks: [{ id: 'connection-details', label: 'Connection details' }],
+    });
 
     render(<ContextSwitcher {...props} />);
 
     await user.click(screen.getByTestId('contextSwitcherTriggerButton'));
     await waitForEuiPopoverOpen();
-    expect(screen.getByTestId('contextSwitcherEnvironmentRow')).toBeInTheDocument();
-    expect(screen.getByTestId('contextSwitcherSpacesRow')).toBeInTheDocument();
+    expect(screen.getByTestId('contextSwitcherSpacesRow')).toHaveTextContent('Default');
+    expect(screen.getByText('Connection details')).toBeInTheDocument();
+    expect(screen.getByTestId('contextSwitcherSubmenuItem-manage')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('contextSwitcherSubmenuFooterAction-createProject')
+    ).toBeInTheDocument();
+    // the spaces list is only shown once the spaces row is opened
     expect(screen.queryByTestId('space-default')).not.toBeInTheDocument();
     expect(screen.queryByTestId('space-obs')).not.toBeInTheDocument();
   });
 
-  it('navigates to environment submenu and back to root', async () => {
-    const user = userEvent.setup();
+  it('navigates to the spaces panel and back to root', async () => {
+    // EuiContextMenu panels keep `pointer-events: none` until their CSS animation ends, which never fires in jsdom.
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
     const props = buildProps({ environmentContext: buildEnvironmentContext() });
 
     render(<ContextSwitcher {...props} />);
 
     await user.click(screen.getByTestId('contextSwitcherTriggerButton'));
     await waitForEuiPopoverOpen();
-    await user.click(screen.getByTestId('contextSwitcherEnvironmentRow'));
-    expect(screen.queryByTestId('contextSwitcherEnvironmentRow')).not.toBeInTheDocument();
-    expect(screen.getByTestId('contextSwitcherSubmenuBackButton')).toBeInTheDocument();
+    await user.click(screen.getByTestId('contextSwitcherSpacesRow'));
+    // the back button is rendered by EuiContextMenu as part of the panel title
+    expect(await screen.findByTestId('contextMenuPanelTitleButton')).toBeInTheDocument();
+    expect(screen.getByTestId('space-default')).toBeInTheDocument();
+    expect(screen.getByTestId('space-obs')).toBeInTheDocument();
 
     // back to root view
-    await user.click(screen.getByTestId('contextSwitcherSubmenuBackButton'));
-    expect(screen.getByTestId('contextSwitcherEnvironmentRow')).toBeInTheDocument();
+    await user.click(screen.getByTestId('contextMenuPanelTitleButton'));
     expect(screen.getByTestId('contextSwitcherSpacesRow')).toBeInTheDocument();
-    expect(screen.queryByTestId('contextSwitcherSubmenuBackButton')).not.toBeInTheDocument();
+    expect(screen.getByTestId('contextSwitcherSubmenuItem-manage')).toBeInTheDocument();
   });
 
-  it('closes the popover when clicking footer link or submenu footer action', async () => {
+  it('renders the spaces panel heading without the Manage button inside h2 and keeps the back button label clean', async () => {
+    const user = userEvent.setup();
+    const onManageClick = jest.fn();
+    const props = buildProps({
+      environmentContext: buildEnvironmentContext(),
+      spaces: {
+        active: buildSpaces()[0],
+        items: buildSpaces(),
+        onSelect: jest.fn(),
+        headerAction: {
+          id: 'manageSpaces',
+          label: 'Manage',
+          onClick: onManageClick,
+          'data-test-subj': 'manageSpaces',
+        },
+      },
+    });
+
+    render(<ContextSwitcher {...props} />);
+
+    const trigger = screen.getByTestId('contextSwitcherTriggerButton');
+    await user.click(trigger);
+    await waitForEuiPopoverOpen();
+    await user.click(screen.getByTestId('contextSwitcherSpacesRow'));
+
+    const heading = await screen.findByRole('heading', { level: 2 });
+    const manageButton = screen.getByTestId('manageSpaces');
+    const backButton = screen.getByTestId('contextMenuPanelTitleButton');
+
+    expect(heading).toHaveTextContent('My spaces');
+    expect(heading).not.toContainElement(manageButton);
+    expect(backButton).toHaveAccessibleName('Close current panel: My spaces');
+
+    await user.click(manageButton);
+    expect(onManageClick).toHaveBeenCalledTimes(1);
+    await waitForEuiPopoverClose();
+    expect(trigger).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('calls spaces.onSelect and closes the popover when selecting a space from the spaces panel', async () => {
+    // EuiContextMenu panels keep `pointer-events: none` until their CSS animation ends, which never fires in jsdom.
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const onSelect = jest.fn();
+    const props = buildProps({ environmentContext: buildEnvironmentContext() });
+    props.spaces.onSelect = onSelect;
+
+    render(<ContextSwitcher {...props} />);
+
+    const trigger = screen.getByTestId('contextSwitcherTriggerButton');
+    await user.click(trigger);
+    await waitForEuiPopoverOpen();
+    await user.click(screen.getByTestId('contextSwitcherSpacesRow'));
+    await user.click(await screen.findByTestId('space-obs'));
+
+    expect(onSelect).toHaveBeenCalledWith('obs', expect.any(Object));
+    await waitForEuiPopoverClose();
+    expect(trigger).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it.each([
+    ['a footer link', () => screen.getByText('Connection details')],
+    ['an environment link', () => screen.getByTestId('contextSwitcherSubmenuItem-manage')],
+    [
+      'the environment footer action',
+      () => screen.getByTestId('contextSwitcherSubmenuFooterAction-createProject'),
+    ],
+  ])('calls onClick and closes the popover when clicking %s', async (_name, getElement) => {
     const user = userEvent.setup();
     const onFooterLinkClick = jest.fn();
-    const onSubmenuFooterActionClick = jest.fn();
-    const env = buildEnvironmentContext();
-    env.submenuFooterAction = { ...env.submenuFooterAction, onClick: onSubmenuFooterActionClick };
+    const onEnvironmentLinkClick = jest.fn();
+    const onFooterActionClick = jest.fn();
+    const env = buildEnvironmentContext({
+      submenuItems: [
+        {
+          id: 'manage',
+          label: 'Manage project',
+          onClick: onEnvironmentLinkClick,
+          'data-test-subj': 'contextSwitcherSubmenuItem-manage',
+        },
+      ],
+      submenuFooterAction: [
+        {
+          id: 'create-project',
+          label: 'Create project',
+          onClick: onFooterActionClick,
+          'data-test-subj': 'contextSwitcherSubmenuFooterAction-createProject',
+        },
+      ],
+    });
     const props = buildProps({
       footerLinks: [
         { id: 'connection-details', label: 'Connection details', onClick: onFooterLinkClick },
@@ -222,19 +380,111 @@ describe('ContextSwitcher', () => {
     await waitForEuiPopoverOpen();
     expect(trigger).toHaveAttribute('aria-pressed', 'true');
 
-    // close via footer link (root view)
-    await user.click(screen.getByText('Connection details'));
-    expect(onFooterLinkClick).toHaveBeenCalledTimes(1);
-    await waitForEuiPopoverClose();
-    expect(trigger).toHaveAttribute('aria-pressed', 'false');
-    await user.click(trigger);
-    await waitForEuiPopoverOpen();
+    await user.click(getElement());
 
-    // close via submenu footer action (environment submenu)
-    await user.click(screen.getByTestId('contextSwitcherEnvironmentRow'));
-    await user.click(screen.getByTestId('contextSwitcherSubmenuFooterAction-createProject'));
-    expect(onSubmenuFooterActionClick).toHaveBeenCalledTimes(1);
+    const calls = [onFooterLinkClick, onEnvironmentLinkClick, onFooterActionClick].map(
+      (fn) => fn.mock.calls.length
+    );
+    expect(calls.reduce((a, b) => a + b, 0)).toBe(1);
     await waitForEuiPopoverClose();
     expect(trigger).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  describe('space solution visibility', () => {
+    const openPopover = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(screen.getByTestId('contextSwitcherTriggerButton'));
+      await waitForEuiPopoverOpen();
+    };
+
+    it('shows the solution badge in the spaces list when allowSpaceSolutionVisibility is true', async () => {
+      const user = userEvent.setup();
+      render(<ContextSwitcher {...buildProps({ allowSpaceSolutionVisibility: true })} />);
+
+      await openPopover(user);
+
+      expect(screen.getByTestId('space-badge-default')).toBeInTheDocument();
+      expect(screen.getByTestId('space-badge-obs')).toBeInTheDocument();
+    });
+
+    it('hides the solution badge in the spaces list when allowSpaceSolutionVisibility is false', async () => {
+      const user = userEvent.setup();
+      render(<ContextSwitcher {...buildProps({ allowSpaceSolutionVisibility: false })} />);
+
+      await openPopover(user);
+
+      expect(screen.getByTestId('space-default')).toBeInTheDocument();
+      expect(screen.queryByTestId('space-badge-default')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('space-badge-obs')).not.toBeInTheDocument();
+    });
+
+    it('hides the solution badge in the spaces panel when allowSpaceSolutionVisibility is false', async () => {
+      // EuiContextMenu panels keep `pointer-events: none` until their CSS animation ends, which never fires in jsdom.
+      const user = userEvent.setup({ pointerEventsCheck: 0 });
+      render(
+        <ContextSwitcher
+          {...buildProps({
+            allowSpaceSolutionVisibility: false,
+            environmentContext: buildEnvironmentContext({ environmentType: 'deployment' }),
+          })}
+        />
+      );
+
+      await openPopover(user);
+      await user.click(screen.getByTestId('contextSwitcherSpacesRow'));
+
+      expect(await screen.findByTestId('space-obs')).toBeInTheDocument();
+      expect(screen.queryByTestId('space-badge-obs')).not.toBeInTheDocument();
+    });
+
+    it('shows the active space solution on the spaces row of a deployment when allowSpaceSolutionVisibility is true', async () => {
+      const user = userEvent.setup();
+      render(
+        <ContextSwitcher
+          {...buildProps({
+            allowSpaceSolutionVisibility: true,
+            environmentContext: buildEnvironmentContext({ environmentType: 'deployment' }),
+          })}
+        />
+      );
+
+      await openPopover(user);
+
+      expect(screen.getByTestId('contextSwitcherSpacesRow')).toHaveTextContent('Security space');
+    });
+
+    it('does not show the active space solution on the spaces row of a deployment when allowSpaceSolutionVisibility is false', async () => {
+      const user = userEvent.setup();
+      render(
+        <ContextSwitcher
+          {...buildProps({
+            allowSpaceSolutionVisibility: false,
+            environmentContext: buildEnvironmentContext({ environmentType: 'deployment' }),
+          })}
+        />
+      );
+
+      await openPopover(user);
+
+      const row = screen.getByTestId('contextSwitcherSpacesRow');
+      expect(row).not.toHaveTextContent('Security space');
+      expect(row).toHaveTextContent('Space');
+    });
+
+    it('updates the open popover when allowSpaceSolutionVisibility changes', async () => {
+      const user = userEvent.setup();
+      const props = buildProps({ allowSpaceSolutionVisibility: false });
+
+      const { rerender } = render(<ContextSwitcher {...props} />);
+      await openPopover(user);
+      expect(screen.queryByTestId('space-badge-default')).not.toBeInTheDocument();
+
+      rerender(<ContextSwitcher {...props} allowSpaceSolutionVisibility />);
+      expect(await screen.findByTestId('space-badge-default')).toBeInTheDocument();
+
+      rerender(<ContextSwitcher {...props} allowSpaceSolutionVisibility={false} />);
+      await waitFor(() =>
+        expect(screen.queryByTestId('space-badge-default')).not.toBeInTheDocument()
+      );
+    });
   });
 });
