@@ -563,6 +563,191 @@ describe('fromStoredFilter', () => {
     });
   });
 
+  describe('Combined filters with clauses that cannot be expressed as a group', () => {
+    const phraseChild = {
+      meta: { key: 'a', type: 'phrase', params: { query: '1' } },
+      query: { match_phrase: { a: '1' } },
+    };
+
+    it('should preserve an OR combined filter with a custom clause as bool DSL', () => {
+      const result = fromStoredFilter({
+        meta: {
+          type: 'combined',
+          relation: 'OR',
+          params: [
+            phraseChild,
+            {
+              meta: { type: 'custom', key: 'query' },
+              query: { bool: { filter: [{ term: { b: 2 } }] } },
+            },
+          ],
+        },
+        query: {},
+      }) as AsCodeFilter;
+
+      expect(isDSLFilter(result)).toBe(true);
+      if (isDSLFilter(result)) {
+        expect(result.dsl).toEqual({
+          query: {
+            bool: {
+              should: [
+                { match_phrase: { a: '1' } },
+                { bool: { filter: [{ term: { b: 2 } }] } },
+              ],
+              minimum_should_match: 1,
+            },
+          },
+        });
+      }
+    });
+
+    it('should preserve an AND combined filter with a scripted clause as bool DSL', () => {
+      const scriptQuery = {
+        script: {
+          script: {
+            source: "doc['bytes'].value > params.threshold",
+            params: { threshold: 100 },
+          },
+        },
+      };
+      const result = fromStoredFilter({
+        meta: {
+          type: 'combined',
+          relation: 'AND',
+          params: [
+            phraseChild,
+            {
+              meta: { type: 'phrase', key: 'bytes', field: 'bytes' },
+              query: scriptQuery,
+            },
+          ],
+        },
+        query: {},
+      }) as AsCodeFilter;
+
+      expect(isDSLFilter(result)).toBe(true);
+      if (isDSLFilter(result)) {
+        expect(result.dsl).toEqual({
+          query: {
+            bool: {
+              must: [{ match_phrase: { a: '1' } }, scriptQuery],
+            },
+          },
+        });
+      }
+    });
+
+    it('should preserve an OR combined filter with a spatial clause as bool DSL', () => {
+      const result = fromStoredFilter({
+        meta: {
+          type: 'combined',
+          relation: 'OR',
+          params: [phraseChild, spatialFilterFixture],
+        },
+        query: {},
+      }) as AsCodeFilter;
+
+      expect(isDSLFilter(result)).toBe(true);
+      if (isDSLFilter(result)) {
+        expect(result.dsl).toEqual({
+          query: {
+            bool: {
+              should: [{ match_phrase: { a: '1' } }, spatialFilterFixture.query],
+              minimum_should_match: 1,
+            },
+          },
+        });
+      }
+    });
+
+    it('should preserve a nested combined group with a custom clause and negation', () => {
+      const result = fromStoredFilter({
+        meta: {
+          type: 'combined',
+          relation: 'AND',
+          params: [
+            {
+              meta: { key: 'a', type: 'phrase', params: { query: '1' }, negate: true },
+              query: { match_phrase: { a: '1' } },
+            },
+            {
+              meta: {
+                type: 'combined',
+                relation: 'OR',
+                params: [
+                  {
+                    meta: { key: 'b', type: 'phrase', params: { query: '2' } },
+                    query: { match_phrase: { b: '2' } },
+                  },
+                  {
+                    meta: { type: 'custom', key: 'query' },
+                    query: { term: { c: 3 } },
+                  },
+                ],
+              },
+              query: {},
+            },
+          ],
+        },
+        query: {},
+      }) as AsCodeFilter;
+
+      expect(isDSLFilter(result)).toBe(true);
+      if (isDSLFilter(result)) {
+        expect(result.dsl).toEqual({
+          query: {
+            bool: {
+              must: [
+                { bool: { must_not: [{ match_phrase: { a: '1' } }] } },
+                {
+                  bool: {
+                    should: [{ match_phrase: { b: '2' } }, { term: { c: 3 } }],
+                    minimum_should_match: 1,
+                  },
+                },
+              ],
+            },
+          },
+        });
+      }
+    });
+
+    it('should not return an empty DSL query for a filter with no query', () => {
+      const mockLogger = { warn: jest.fn() } as any;
+
+      const result = fromStoredFilter(
+        { meta: { type: 'custom', key: 'query' }, query: {} },
+        mockLogger
+      );
+
+      expect(result).toBeUndefined();
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Failed to convert stored filter')
+      );
+    });
+
+    it('should fail visibly when a combined child has no query to preserve', () => {
+      const mockLogger = { warn: jest.fn() } as any;
+
+      const result = fromStoredFilter(
+        {
+          meta: {
+            type: 'combined',
+            relation: 'AND',
+            params: [phraseChild, { meta: { type: 'custom', key: 'query' }, query: {} }],
+          },
+          query: {},
+        },
+        mockLogger
+      );
+
+      expect(result).toBeUndefined();
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Failed to convert stored filter')
+      );
+    });
+  });
+
   describe('Type-based routing: DSL filters (custom, spatial, script queries)', () => {
     it('should preserve script queries as DSL', () => {
       const storedFilter = {
