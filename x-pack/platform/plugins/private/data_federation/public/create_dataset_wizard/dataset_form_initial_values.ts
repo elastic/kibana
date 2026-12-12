@@ -17,6 +17,7 @@ import type { MappingEditorValue } from './mapping_step/mapping_editor';
 import { emptyMappingEditorValue } from './mapping_step/mapping_editor';
 import { TIMESTAMP_FIELD_ID, TIMESTAMP_LOGICAL_FIELD_NAME } from './constants';
 import {
+  settingsToFieldListValues,
   settingsToFieldValues,
   type CreateDatasetFormValues,
   type CreateDatasetSettingsFormValues,
@@ -29,14 +30,12 @@ import {
 /** Unset settings, with an empty value for every field a definition configures. */
 export const emptyCreateDatasetSettingsFormValues = (): CreateDatasetSettingsFormValues => ({
   format: '',
-  file_exclusions: [],
-  partition_detection: '',
   schema_resolution: '',
-  partition_path: '',
   error_mode: '',
   max_errors: '',
   max_error_ratio: '',
-  fieldValues: Object.fromEntries(getAllFieldDefinitionIds().map((id) => [id, ''])),
+  fieldValues: settingsToFieldValues({}, getAllFieldDefinitions()),
+  fieldListValues: settingsToFieldListValues({}, getAllFieldDefinitions()),
 });
 
 const mappingsToEditorValue = (mappings: DatasetMappings | undefined): MappingEditorValue => {
@@ -58,13 +57,16 @@ const mappingsToEditorValue = (mappings: DatasetMappings | undefined): MappingEd
   };
 };
 
-const FIELD_VALUES_KEY = 'fieldValues' satisfies keyof CreateDatasetSettingsFormValues;
+const FIELD_VALUE_KEYS: ReadonlySet<string> = new Set([
+  'fieldValues' satisfies keyof CreateDatasetSettingsFormValues,
+  'fieldListValues' satisfies keyof CreateDatasetSettingsFormValues,
+]);
 
 /** Dataset settings the form manages: its typed settings and the fields definitions configure. */
 export const getManagedSettingKeys = (): ReadonlySet<string> =>
   new Set([
     ...Object.keys(emptyCreateDatasetSettingsFormValues()).filter(
-      (key) => key !== FIELD_VALUES_KEY
+      (key) => !FIELD_VALUE_KEYS.has(key)
     ),
     ...getAllFieldDefinitionIds(),
   ]);
@@ -97,7 +99,6 @@ export const emptyDatasetFormValues = (): CreateDatasetFormValues => ({
     additionalAdvancedSettingsIsOpen: false,
     createdDataSourceNames: [],
     comboBoxValidity: {},
-    partitionDetectionIsValid: true,
     errorModeIsValid: true,
     schemaResolutionIsValid: true,
     unmanagedSettings: {},
@@ -136,11 +137,7 @@ const settingsToFormValues = (
   return {
     ...defaults,
     format: s.format ?? '',
-    // Universal
-    file_exclusions: s.file_exclusions ? [...s.file_exclusions] : [...defaults.file_exclusions],
-    partition_detection: s.partition_detection ?? '',
     schema_resolution: s.schema_resolution ?? '',
-    partition_path: s.partition_path ?? '',
     // CSV/TSV error handling
     error_mode: s.error_mode ?? '',
     max_errors: s.max_errors !== undefined ? String(s.max_errors) : '',
@@ -149,6 +146,10 @@ const settingsToFormValues = (
     fieldValues: {
       ...defaults.fieldValues,
       ...settingsToFieldValues(s, getAllFieldDefinitions()),
+    },
+    fieldListValues: {
+      ...defaults.fieldListValues,
+      ...settingsToFieldListValues(s, getAllFieldDefinitions()),
     },
     // API-only fields (segment_size) are not in the form.
   };
@@ -166,7 +167,6 @@ export const dataSetToFormValues = (data: DataSetWithName): CreateDatasetFormVal
     additionalAdvancedSettingsIsOpen: false,
     createdDataSourceNames: [],
     comboBoxValidity: {},
-    partitionDetectionIsValid: true,
     errorModeIsValid: true,
     schemaResolutionIsValid: true,
     unmanagedSettings: getUnmanagedDatasetSettings(data.settings),

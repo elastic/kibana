@@ -26,14 +26,21 @@ import {
   type CreateDatasetSettingsFormValues,
   type DatasetFormatFormValue,
   type FieldFormValues,
+  type FieldListFormValues,
 } from './create_dataset_form_state';
 
 const settingsWith = (
-  settings: Partial<Omit<CreateDatasetSettingsFormValues, 'fieldValues'>> = {},
-  fieldValues: FieldFormValues = {}
+  settings: Partial<Omit<CreateDatasetSettingsFormValues, 'fieldValues' | 'fieldListValues'>> = {},
+  fieldValues: FieldFormValues = {},
+  fieldListValues: FieldListFormValues = {}
 ): CreateDatasetSettingsFormValues => {
   const empty = emptyCreateDatasetSettingsFormValues();
-  return { ...empty, ...settings, fieldValues: { ...empty.fieldValues, ...fieldValues } };
+  return {
+    ...empty,
+    ...settings,
+    fieldValues: { ...empty.fieldValues, ...fieldValues },
+    fieldListValues: { ...empty.fieldListValues, ...fieldListValues },
+  };
 };
 
 const build = (settings: CreateDatasetSettingsFormValues) =>
@@ -43,8 +50,8 @@ describe('create_dataset_form_state', () => {
   describe('validatePartitionPath', () => {
     const formWith = (partitionDetection: '' | 'hive' | 'template', partitionPath = '') => {
       const values = emptyDatasetFormValues();
-      values.settings.partition_detection = partitionDetection;
-      values.settings.partition_path = partitionPath;
+      values.settings.fieldValues.partition_detection = partitionDetection;
+      values.settings.fieldValues.partition_path = partitionPath;
       return values;
     };
 
@@ -291,18 +298,20 @@ describe('create_dataset_form_state', () => {
     it('returns empty-string defaults for all fields', () => {
       expect(emptyCreateDatasetSettingsFormValues()).toEqual({
         format: '',
-        file_exclusions: [],
-        partition_detection: '',
         schema_resolution: '',
-        partition_path: '',
         error_mode: '',
         max_errors: '',
         max_error_ratio: '',
-        fieldValues: Object.fromEntries(getAllFieldDefinitionIds().map((id) => [id, ''])),
+        fieldValues: Object.fromEntries(
+          getAllFieldDefinitionIds()
+            .filter((id) => id !== 'file_exclusions')
+            .map((id) => [id, ''])
+        ),
+        fieldListValues: { file_exclusions: [] },
       });
     });
 
-    it('includes an empty value for every CSV/TSV field', () => {
+    it('includes an empty value for every field definition except string lists', () => {
       expect(Object.keys(emptyCreateDatasetSettingsFormValues().fieldValues)).toEqual([
         'delimiter',
         'mode',
@@ -315,6 +324,8 @@ describe('create_dataset_form_state', () => {
         'escape',
         'column_prefix',
         'trim_spaces',
+        'partition_detection',
+        'partition_path',
       ]);
     });
   });
@@ -325,7 +336,7 @@ describe('create_dataset_form_state', () => {
     });
 
     it('omits empty-string fields and returns only set fields', () => {
-      expect(build(settingsWith({ partition_detection: 'hive' }))).toEqual({
+      expect(build(settingsWith({}, { partition_detection: 'hive' }))).toEqual({
         partition_detection: 'hive',
       });
     });
@@ -338,16 +349,18 @@ describe('create_dataset_form_state', () => {
 
     it('maps partition_path only when partition detection is template', () => {
       expect(
-        build(settingsWith({ partition_detection: 'template', partition_path: '/year={year}/' }))
+        build(
+          settingsWith({}, { partition_detection: 'template', partition_path: '/year={year}/' })
+        )
       ).toEqual({ partition_detection: 'template', partition_path: '/year={year}/' });
       expect(
-        build(settingsWith({ partition_detection: 'hive', partition_path: '/year={year}/' }))
+        build(settingsWith({}, { partition_detection: 'hive', partition_path: '/year={year}/' }))
       ).toEqual({ partition_detection: 'hive' });
     });
 
     it('omits file_exclusions when empty and includes custom values', () => {
       expect(build(settingsWith())).toBeUndefined();
-      expect(build(settingsWith({ file_exclusions: ['**/tmp/**'] }))).toEqual({
+      expect(build(settingsWith({}, {}, { file_exclusions: ['**/tmp/**'] }))).toEqual({
         file_exclusions: ['**/tmp/**'],
       });
     });

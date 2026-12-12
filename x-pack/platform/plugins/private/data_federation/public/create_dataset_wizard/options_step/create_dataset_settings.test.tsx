@@ -144,7 +144,9 @@ describe('CreateDatasetSettings', () => {
       fireEvent.click(getByTestId('createDatasetSettingsPartitionDetectionOption-hive'));
     });
 
-    expect(getSettingsValue(getByTestId)).toMatchObject({ partition_detection: 'hive' });
+    expect(getSettingsValue(getByTestId)).toMatchObject({
+      fieldValues: { partition_detection: 'hive' },
+    });
   });
 
   it('supports partition_detection template in form state', async () => {
@@ -155,7 +157,9 @@ describe('CreateDatasetSettings', () => {
       fireEvent.click(getByTestId('createDatasetSettingsPartitionDetectionOption-template'));
     });
 
-    expect(getSettingsValue(getByTestId)).toMatchObject({ partition_detection: 'template' });
+    expect(getSettingsValue(getByTestId)).toMatchObject({
+      fieldValues: { partition_detection: 'template' },
+    });
     expect(getByTestId('createDatasetSettingsPartitionPath')).toBeInTheDocument();
   });
 
@@ -493,7 +497,7 @@ describe('CreateDatasetAdditionalSettings', () => {
                 <button
                   type="button"
                   data-test-subj="validateSettings"
-                  onClick={() => methods.trigger('settings.partition_path')}
+                  onClick={() => methods.trigger('settings.fieldValues.partition_path')}
                 >
                   Validate
                 </button>

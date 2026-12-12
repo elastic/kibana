@@ -11,6 +11,7 @@ import {
   validateDelimiter,
   validateDistinctCsvCharacter,
   validateEscapeCharacter,
+  validatePartitionPath,
   validateQuoteCharacter,
   validateSkipRows,
   type CreateDatasetFormValues,
@@ -26,13 +27,14 @@ interface FieldValidationRules {
   readonly deps?: Array<`settings.fieldValues.${string}`>;
 }
 
-/** Predefined form validation rules for CSV/TSV settings, referenced by a field definition's `validator`. */
+/** Predefined form validation rules for settings configured by field definitions, referenced by a field definition's `validator`. */
 export const FIELD_VALIDATION_RULES: {
   readonly quote: FieldValidationRules;
   readonly escape: FieldValidationRules;
   readonly skipRows: FieldValidationRules;
   readonly mode: FieldValidationRules;
   readonly delimiter: FieldValidationRules;
+  readonly partitionPath: FieldValidationRules;
 } = {
   quote: {
     validate: {
@@ -64,6 +66,9 @@ export const FIELD_VALIDATION_RULES: {
       distinct: validateDistinctCsvCharacter('delimiter'),
     },
     deps: [getFieldValueFormName('quote'), getFieldValueFormName('escape')],
+  },
+  partitionPath: {
+    validate: { required: validatePartitionPath },
   },
 };
 

@@ -10,7 +10,7 @@ import {
   errorModeAllowsBudget,
   validateMaxErrorRatio,
   validateMaxErrors,
-  validatePartitionPath,
+  isFieldDefinitionVisible,
   type CreateDatasetFormValues,
 } from './create_dataset_form_state';
 import type { MappingEditorValue } from './mapping_step/mapping_editor';
@@ -33,10 +33,12 @@ export const isTimestampFieldValid = ({ fields }: MappingEditorValue): boolean =
 export const isDefineSchemaValid = ({ dynamic, fields }: MappingEditorValue): boolean =>
   dynamic || fields.some((field) => !isTimestampField(field) && field.name.trim() && field.type);
 
-/** Runs the validation rules of the field definitions of the chosen format against values. */
+/** Runs the validation rules of the shown field definitions of the chosen format against values. */
 const getFieldDefinitionResults = (values: CreateDatasetFormValues): Array<true | string> => {
   const { format, fieldValues } = values.settings;
-  return getFormatFieldDefinitions(format).flatMap(({ id, validator }) => {
+  return getFormatFieldDefinitions(format).flatMap((definition) => {
+    const { id, validator } = definition;
+    if (!isFieldDefinitionVisible(definition, fieldValues)) return [];
     const validate = validator ? FIELD_VALIDATION_RULES[validator].validate : undefined;
     return Object.values(validate ?? {}).map((rule) => rule(fieldValues[id] ?? '', values));
   });
@@ -49,7 +51,6 @@ const getFieldDefinitionResults = (values: CreateDatasetFormValues): Array<true 
 const isSettingsStepValid = (values: CreateDatasetFormValues): boolean => {
   const { settings } = values;
   const results = [
-    validatePartitionPath(settings.partition_path, values),
     ...(errorModeAllowsBudget(settings.error_mode)
       ? [validateMaxErrors(settings.max_errors), validateMaxErrorRatio(settings.max_error_ratio)]
       : []),

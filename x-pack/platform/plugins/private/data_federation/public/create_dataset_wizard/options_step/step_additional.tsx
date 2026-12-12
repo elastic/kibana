@@ -17,19 +17,13 @@ import { useWizardStep } from '../wizard_step_context';
 import type { DataFederationKibanaServices } from '../../types';
 
 const ADDITIONAL_STEP_FIELDS: Array<FieldPath<CreateDatasetFormValues>> = [
-  'settings.partition_detection',
-  'settings.partition_path',
   'settings.error_mode',
   'settings.max_errors',
   'settings.max_error_ratio',
   'settings.fieldValues',
 ];
 
-const COMBO_BOX_VALIDITY_FIELDS = [
-  'ui.comboBoxValidity',
-  'ui.partitionDetectionIsValid',
-  'ui.errorModeIsValid',
-] as const;
+const COMBO_BOX_VALIDITY_FIELDS = ['ui.comboBoxValidity', 'ui.errorModeIsValid'] as const;
 
 export function StepAdditional() {
   const { control, getFieldState, trigger } = useFormContext<CreateDatasetFormValues>();

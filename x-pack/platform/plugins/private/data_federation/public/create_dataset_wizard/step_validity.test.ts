@@ -46,7 +46,7 @@ describe('getValidStepIds', () => {
       ['an invalid escape character', {}, { escape: 'ab' }],
       ['an out of range skip rows', {}, { skip_rows: '1001' }],
       ['a quote character equal to the escape character', {}, { quote: "'", escape: "'" }],
-      ['a template partition detection without a path', { partition_detection: 'template' }, {}],
+      ['a template partition detection without a path', {}, { partition_detection: 'template' }],
       [
         'an invalid max errors with a budget error mode',
         { error_mode: 'skip_row', max_errors: 'x' },
@@ -66,7 +66,7 @@ describe('getValidStepIds', () => {
     it.each<[string, SettingsInput, FieldFormValues]>([
       ['CSV characters for a non CSV format', { format: 'parquet' }, { delimiter: 'ab' }],
       ['max errors without a budget error mode', { error_mode: 'fail_fast', max_errors: 'x' }, {}],
-      ['a partition path without template detection', { partition_detection: 'hive' }, {}],
+      ['a partition path without template detection', {}, { partition_detection: 'hive' }],
     ])('SHOULD include the settings step for %s', (_label, settings, fieldValues) => {
       expect(getValidStepIds(buildValues({ settings, fieldValues }))).toEqual([
         'settings',

@@ -11,7 +11,6 @@ import type {
   DatasetSettingsFile,
   DatasetFormat,
   DatasetErrorMode,
-  DatasetPartitionDetection,
   DatasetSchemaResolution,
   DatasetBooleanString,
 } from '../../common/dataset_types';
@@ -28,21 +27,12 @@ import type { FieldDefinition } from './options_step/csv_tsv/csv_tsv_field_defin
 
 export type DatasetFormatFormValue = '' | DatasetFormat;
 export type DatasetErrorModeFormValue = '' | DatasetErrorMode;
-export type DatasetPartitionDetectionFormValue = '' | DatasetPartitionDetection;
 export type DatasetSchemaResolutionFormValue = '' | DatasetSchemaResolution;
-
-export const DEFAULT_FILE_EXCLUSIONS = [
-  '**/_*',
-  '**/.*',
-  '**/_temporary/**',
-  '**/_delta_log/**',
-] as const;
 
 export const DEFAULT_DATETIME_FORMAT = 'strict_date_optional_time';
 export const DEFAULT_MAX_ERROR_RATIO = '0.0';
 export const DEFAULT_SCHEMA_RESOLUTION: Exclude<DatasetSchemaResolutionFormValue, ''> =
   'first_file_wins';
-export const DEFAULT_PARTITION_DETECTION: Exclude<DatasetPartitionDetectionFormValue, ''> = 'auto';
 export const DEFAULT_ERROR_MODE: Exclude<DatasetErrorModeFormValue, ''> = 'fail_fast';
 export const isDatasetBooleanString = (value: string): value is DatasetBooleanString =>
   value === 'true' || value === 'false';
@@ -68,29 +58,36 @@ export const encodeEscapeCharacterToFormValue = (value: string): string => {
 /** Form values of the settings configured by field definitions, keyed by field id; every value is held as text. */
 export type FieldFormValues = Record<string, string>;
 
+/** Form values of the `stringList` field definitions, keyed by field id. */
+export type FieldListFormValues = Record<string, string[]>;
+
 export interface CreateDatasetSettingsFormValues {
   format: DatasetFormatFormValue;
-  // Universal
-  file_exclusions: string[];
-  partition_detection: DatasetPartitionDetectionFormValue;
   schema_resolution: DatasetSchemaResolutionFormValue;
-  partition_path: string;
   // CSV/TSV error handling
   error_mode: DatasetErrorModeFormValue;
   max_errors: string;
   max_error_ratio: string;
   fieldValues: FieldFormValues;
+  fieldListValues: FieldListFormValues;
 }
 
 /** Form field holding the value of the field definition with the given id. */
 export const getFieldValueFormName = (fieldId: string): `settings.fieldValues.${string}` =>
   `settings.fieldValues.${fieldId}`;
 
+/** Form field holding the values of the `stringList` field definition with the given id. */
+export const getFieldListValueFormName = (fieldId: string): `settings.fieldListValues.${string}` =>
+  `settings.fieldListValues.${fieldId}`;
+
+/** Whether a field definition is shown, given the form values of the field definitions. */
+export const isFieldDefinitionVisible = (
+  { visibleWhen }: FieldDefinition,
+  fieldValues: FieldFormValues
+): boolean => visibleWhen === undefined || fieldValues[visibleWhen.field] === visibleWhen.equals;
+
 /** UI flags that are false while a combo box holds typed text that has not been resolved to an option. */
-export type ComboBoxValidityFlag =
-  | 'partitionDetectionIsValid'
-  | 'errorModeIsValid'
-  | 'schemaResolutionIsValid';
+export type ComboBoxValidityFlag = 'errorModeIsValid' | 'schemaResolutionIsValid';
 
 /** Validity of a combo box configured by a field definition, keyed by field id. */
 export type FieldComboBoxValidityFlag = `comboBoxValidity.${string}`;
@@ -154,7 +151,7 @@ export const validatePartitionPath = (
   value: string,
   formValues: CreateDatasetFormValues
 ): true | string => {
-  if (formValues.settings.partition_detection !== 'template') return true;
+  if (formValues.settings.fieldValues.partition_detection !== 'template') return true;
   return value?.trim() ? true : createDatasetWizardStrings.settingsPartitionPathRequired;
 };
 
@@ -245,8 +242,10 @@ const parseNumberFormValue = (
 
 const fieldValueToSetting = (
   definition: FieldDefinition,
-  value: string
-): string | number | boolean | undefined => {
+  { fieldValues, fieldListValues }: CreateDatasetSettingsFormValues
+): string | number | boolean | string[] | undefined => {
+  const { id } = definition;
+  const value = fieldValues[id] ?? '';
   switch (definition.valueType) {
     case 'boolean':
       return parseBooleanFormValue(value);
@@ -256,6 +255,10 @@ const fieldValueToSetting = (
       return (
         (definition.escapeSequences ? decodeEscapeCharacterFormValue(value) : value) || undefined
       );
+    case 'stringList': {
+      const values = fieldListValues[id] ?? [];
+      return values.length > 0 ? values : undefined;
+    }
   }
 };
 
@@ -268,27 +271,46 @@ const settingToFieldValue = (
   return escapeSequences ? encodeEscapeCharacterToFormValue(value) : value;
 };
 
-/** Form values of the given field definitions, read from the settings they configure. */
+/** Form values of the given field definitions, except `stringList` ones, read from the settings they configure. */
 export const settingsToFieldValues = (
   settings: DatasetSettingsFile,
   fieldDefinitions: readonly FieldDefinition[]
 ): FieldFormValues => {
   const settingValues = new Map(Object.entries(settings));
   return Object.fromEntries(
-    fieldDefinitions.map((definition) => [
-      definition.id,
-      settingToFieldValue(definition, settingValues.get(definition.id)),
-    ])
+    fieldDefinitions
+      .filter(({ valueType }) => valueType !== 'stringList')
+      .map((definition) => [
+        definition.id,
+        settingToFieldValue(definition, settingValues.get(definition.id)),
+      ])
+  );
+};
+
+/** Form values of the given `stringList` field definitions, read from the settings they configure. */
+export const settingsToFieldListValues = (
+  settings: DatasetSettingsFile,
+  fieldDefinitions: readonly FieldDefinition[]
+): FieldListFormValues => {
+  const settingValues = new Map(Object.entries(settings));
+  return Object.fromEntries(
+    fieldDefinitions
+      .filter(({ valueType }) => valueType === 'stringList')
+      .map(({ id }) => {
+        const value = settingValues.get(id);
+        return [id, Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []];
+      })
   );
 };
 
 const fieldValuesToSettings = (
-  fieldValues: FieldFormValues,
+  settings: CreateDatasetSettingsFormValues,
   fieldDefinitions: readonly FieldDefinition[]
-): Record<string, string | number | boolean> =>
+): Record<string, string | number | boolean | string[]> =>
   Object.fromEntries(
     fieldDefinitions.flatMap((definition) => {
-      const setting = fieldValueToSetting(definition, fieldValues[definition.id] ?? '');
+      if (!isFieldDefinitionVisible(definition, settings.fieldValues)) return [];
+      const setting = fieldValueToSetting(definition, settings);
       return setting === undefined ? [] : [[definition.id, setting]];
     })
   );
@@ -309,15 +331,7 @@ export const buildDatasetSettingsFromFormValues = (
 
   if (settings.format) applied.format = settings.format;
 
-  // Universal — applies under every format
-  if (settings.file_exclusions.length > 0) {
-    applied.file_exclusions = settings.file_exclusions;
-  }
-  if (settings.partition_detection) applied.partition_detection = settings.partition_detection;
   if (settings.schema_resolution) applied.schema_resolution = settings.schema_resolution;
-  if (settings.partition_detection === 'template' && settings.partition_path) {
-    applied.partition_path = settings.partition_path;
-  }
 
   if (settings.error_mode) applied.error_mode = settings.error_mode;
   if (errorModeAllowsBudget(settings.error_mode)) {
@@ -328,7 +342,7 @@ export const buildDatasetSettingsFromFormValues = (
   }
 
   const result: DatasetSettingsFile = {
-    ...fieldValuesToSettings(settings.fieldValues, fieldDefinitions),
+    ...fieldValuesToSettings(settings, fieldDefinitions),
     ...applied,
   };
   return Object.keys(result).length > 0 ? result : undefined;

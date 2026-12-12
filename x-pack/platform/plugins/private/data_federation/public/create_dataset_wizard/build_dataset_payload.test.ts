@@ -7,16 +7,25 @@
 
 import type { SerializableRecord } from '@kbn/utility-types';
 import { buildDatasetPayload } from './build_dataset_payload';
-import type { CreateDatasetSettingsFormValues, FieldFormValues } from './create_dataset_form_state';
+import type {
+  CreateDatasetSettingsFormValues,
+  FieldFormValues,
+  FieldListFormValues,
+} from './create_dataset_form_state';
 import { emptyDatasetFormValues } from './dataset_form_initial_values';
 
 const buildSettings = (
-  settings: Partial<Omit<CreateDatasetSettingsFormValues, 'fieldValues'>>,
+  settings: Partial<Omit<CreateDatasetSettingsFormValues, 'fieldValues' | 'fieldListValues'>>,
   unmanagedSettings: SerializableRecord,
   {
     fileExclusionsExplicitlyEmpty = false,
     fieldValues = {},
-  }: { fileExclusionsExplicitlyEmpty?: boolean; fieldValues?: FieldFormValues } = {}
+    fieldListValues = {},
+  }: {
+    fileExclusionsExplicitlyEmpty?: boolean;
+    fieldValues?: FieldFormValues;
+    fieldListValues?: FieldListFormValues;
+  } = {}
 ) => {
   const values = emptyDatasetFormValues();
   return buildDatasetPayload({
@@ -28,6 +37,7 @@ const buildSettings = (
       ...values.settings,
       ...settings,
       fieldValues: { ...values.settings.fieldValues, ...fieldValues },
+      fieldListValues: { ...values.settings.fieldListValues, ...fieldListValues },
     },
     ui: { ...values.ui, unmanagedSettings, fileExclusionsExplicitlyEmpty },
   }).settings;
@@ -154,9 +164,12 @@ describe('buildDatasetPayload', () => {
     it('SHOULD send the user-entered exclusions instead', () => {
       expect(
         buildSettings(
-          { file_exclusions: ['**/tmp/**'] },
           {},
-          { fileExclusionsExplicitlyEmpty: true }
+          {},
+          {
+            fileExclusionsExplicitlyEmpty: true,
+            fieldListValues: { file_exclusions: ['**/tmp/**'] },
+          }
         )
       ).toEqual({ file_exclusions: ['**/tmp/**'] });
     });

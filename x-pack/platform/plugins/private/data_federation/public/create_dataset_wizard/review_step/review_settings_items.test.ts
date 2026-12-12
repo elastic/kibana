@@ -9,7 +9,6 @@ import {
   buildDatasetSettingsFromFormValues,
   type CreateDatasetSettingsFormValues,
 } from '../create_dataset_form_state';
-import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { emptyCreateDatasetSettingsFormValues } from '../dataset_form_initial_values';
 import { getFormatFieldDefinitions } from '../options_step/csv_tsv/csv_tsv_field_definitions';
 import { getSettingsReviewItems } from './review_settings_items';
@@ -31,10 +30,7 @@ const allSettingsForFormat = (format: CreateDatasetSettingsFormValues['format'])
   const settings: CreateDatasetSettingsFormValues = {
     ...emptyCreateDatasetSettingsFormValues(),
     format,
-    file_exclusions: ['**/skip/*'],
-    partition_detection: 'hive',
     schema_resolution: 'union_by_name',
-    partition_path: 'year=*/month=*',
     error_mode: 'skip_row',
     max_errors: '5',
     max_error_ratio: '0.5',
@@ -50,7 +46,10 @@ const allSettingsForFormat = (format: CreateDatasetSettingsFormValues['format'])
       escape: '/',
       column_prefix: 'field',
       trim_spaces: 'true',
+      partition_detection: 'hive',
+      partition_path: 'year=*/month=*',
     },
+    fieldListValues: { file_exclusions: ['**/skip/*'] },
   };
 
   // API-supported settings the form doesn't manage: kept in the request on edit,
@@ -105,15 +104,18 @@ describe('getSettingsReviewItems', () => {
   });
 
   it.each([
-    ['auto', createDatasetWizardStrings.settingsPartitionDetectionAuto],
-    ['hive', createDatasetWizardStrings.settingsPartitionDetectionHive],
-    ['template', createDatasetWizardStrings.settingsPartitionDetectionTemplate],
-    ['none', createDatasetWizardStrings.settingsPartitionDetectionNone],
+    ['auto', 'Auto'],
+    ['hive', 'Hive-style (key=value)'],
+    ['template', 'Template'],
+    ['none', 'No partition detection'],
   ] as const)('translates the %s partition detection value', (partitionDetection, label) => {
     const { settings, unmanagedSettings } = allSettingsForFormat('csv');
     const items = allReviewItems(
       mergedSettingsFromForm(
-        { ...settings, partition_detection: partitionDetection },
+        {
+          ...settings,
+          fieldValues: { ...settings.fieldValues, partition_detection: partitionDetection },
+        },
         unmanagedSettings
       )
     );

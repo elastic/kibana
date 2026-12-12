@@ -10,6 +10,7 @@ import { i18n } from '@kbn/i18n';
 
 import {
   getFieldComboBoxValidityFlag,
+  getFieldListValueFormName,
   getFieldValueFormName,
   type DatasetFormatFormValue,
   type FieldComboBoxValidityFlag,
@@ -18,6 +19,7 @@ import { isFieldValidatorKey, type FieldValidatorKey } from './field_validation_
 import csvFields from './csv_fields.json';
 import tsvFields from './tsv_fields.json';
 import ndjsonFields from '../ndjson/ndjson_fields.json';
+import universalFields from '../all_types/universal_fields.json';
 
 export interface FieldOptionDefinition {
   /** Names the option in message ids and test subjects when its value is not suited to them. */
@@ -28,7 +30,7 @@ export interface FieldOptionDefinition {
   readonly description?: string;
 }
 
-const FIELD_VALUE_TYPES = ['string', 'boolean', 'number'] as const;
+const FIELD_VALUE_TYPES = ['string', 'boolean', 'number', 'stringList'] as const;
 
 /** Type of the value the field contributes to the dataset settings. */
 export type FieldValueType = (typeof FIELD_VALUE_TYPES)[number];
@@ -44,16 +46,27 @@ export type FieldSet = (typeof FIELD_SETS)[number];
 const isFieldSet = (value: string): value is FieldSet =>
   FIELD_SETS.some((fieldSet) => fieldSet === value);
 
+/** Shows a field only while another field has the given value. */
+export interface FieldVisibilityCondition {
+  readonly field: string;
+  readonly equals: string;
+}
+
 export interface FieldDefinition {
   readonly id: string;
   readonly valueType: FieldValueType;
   /** Omitted for fields that are defined but not rendered from the definition. */
   readonly fieldSet?: FieldSet;
   readonly label: string;
-  readonly helpText: string;
+  /** Describes the default value; omitted for fields without one. */
+  readonly helpText?: string;
   readonly infoText: string;
   readonly placeholder?: string;
   readonly defaultValue?: string;
+  /** Default values of a `stringList` field. */
+  readonly defaultValues?: readonly string[];
+  /** Omitted for fields that are always shown. Hidden fields are not validated or sent. */
+  readonly visibleWhen?: FieldVisibilityCondition;
   readonly maxLength?: number;
   /** Bounds and increment of a number field's input. */
   readonly min?: number;
@@ -97,12 +110,14 @@ const toFieldDefinitions = (fields: FieldDefinitionJson): readonly FieldDefiniti
 const CSV_FIELD_DEFINITIONS = toFieldDefinitions(csvFields);
 const TSV_FIELD_DEFINITIONS = toFieldDefinitions(tsvFields);
 const NDJSON_FIELD_DEFINITIONS = toFieldDefinitions(ndjsonFields);
+const UNIVERSAL_FIELD_DEFINITIONS = toFieldDefinitions(universalFields);
 
 /** One definition per field id across formats; the first format defining an id provides it. */
 const ALL_FIELD_DEFINITIONS: readonly FieldDefinition[] = [
   ...CSV_FIELD_DEFINITIONS,
   ...TSV_FIELD_DEFINITIONS,
   ...NDJSON_FIELD_DEFINITIONS,
+  ...UNIVERSAL_FIELD_DEFINITIONS,
 ].filter(
   (definition, index, definitions) =>
     definitions.findIndex(({ id }) => id === definition.id) === index
@@ -129,14 +144,18 @@ export const getCsvTsvFieldDefinitions = (
 const FIELD_DEFINITIONS_BY_FORMAT: Readonly<
   Record<DatasetFormatFormValue, readonly FieldDefinition[]>
 > = {
-  csv: CSV_FIELD_DEFINITIONS,
-  tsv: TSV_FIELD_DEFINITIONS,
-  ndjson: NDJSON_FIELD_DEFINITIONS,
-  parquet: [],
-  '': [],
+  csv: [...CSV_FIELD_DEFINITIONS, ...UNIVERSAL_FIELD_DEFINITIONS],
+  tsv: [...TSV_FIELD_DEFINITIONS, ...UNIVERSAL_FIELD_DEFINITIONS],
+  ndjson: [...NDJSON_FIELD_DEFINITIONS, ...UNIVERSAL_FIELD_DEFINITIONS],
+  parquet: UNIVERSAL_FIELD_DEFINITIONS,
+  '': UNIVERSAL_FIELD_DEFINITIONS,
 };
 
-/** Field definitions that configure the settings of a format. */
+/** Field definitions shared by every format, from `universal_fields.json`. */
+export const getUniversalFieldDefinitions = (): readonly FieldDefinition[] =>
+  UNIVERSAL_FIELD_DEFINITIONS;
+
+/** Field definitions that configure the settings of a format, followed by the universal ones. */
 export const getFormatFieldDefinitions = (
   format: DatasetFormatFormValue
 ): readonly FieldDefinition[] => FIELD_DEFINITIONS_BY_FORMAT[format];
@@ -173,6 +192,11 @@ export const getFieldTestSubj = ({ id }: FieldDefinition): string =>
 /** Form field a definition binds to, e.g. `column_prefix` binds to `settings.fieldValues.column_prefix`. */
 export const getFieldFormName = ({ id }: FieldDefinition): `settings.fieldValues.${string}` =>
   getFieldValueFormName(id);
+
+/** Form field a `stringList` definition binds to, e.g. `settings.fieldListValues.file_exclusions`. */
+export const getFieldListFormName = ({
+  id,
+}: FieldDefinition): `settings.fieldListValues.${string}` => getFieldListValueFormName(id);
 
 /**
  * Form field and combo box validity flag a definition binds to, e.g. `trim_spaces` binds to

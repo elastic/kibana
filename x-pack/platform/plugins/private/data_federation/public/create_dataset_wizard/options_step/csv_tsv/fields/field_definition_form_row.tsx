@@ -42,7 +42,7 @@ export function FieldDefinitionFormRow({
         />
       }
       helpText={
-        defaultValue === undefined ? undefined : (
+        defaultValue === undefined || definition.helpText === undefined ? undefined : (
           <FormattedMessage
             id={getFieldMessageId(definition.id, 'helpText')}
             defaultMessage={definition.helpText}

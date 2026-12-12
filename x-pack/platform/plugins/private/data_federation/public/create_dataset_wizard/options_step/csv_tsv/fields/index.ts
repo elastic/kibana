@@ -5,11 +5,14 @@
  * 2.0.
  */
 
+export * from './conditional_field_definition_row';
 export * from './field_definition_boolean_row';
 export * from './field_definition_combo_box_row';
 export * from './field_definition_form_row';
 export * from './field_definition_number_row';
+export * from './field_definition_row';
 export * from './field_definition_string_combo_box_row';
+export * from './field_definition_string_list_row';
 export * from './field_definition_string_row';
 export * from './field_definition_string_select_row';
 export * from './field_definitions';

@@ -485,83 +485,6 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsFileExclusionsLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsFileExclusionsLabel',
-    {
-      defaultMessage: 'File exclusions',
-    }
-  ),
-
-  settingsPartitionDetectionLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionLabel',
-    {
-      defaultMessage: 'Partition detection',
-    }
-  ),
-
-  settingsPartitionDetectionPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionPlaceholder',
-    {
-      defaultMessage: 'Select partition detection',
-    }
-  ),
-
-  settingsPartitionDetectionAuto: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionAuto',
-    {
-      defaultMessage: 'Auto',
-    }
-  ),
-
-  settingsPartitionDetectionAutoDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionAutoDescription',
-    {
-      defaultMessage: 'Detect partitions automatically from the resource path.',
-    }
-  ),
-
-  settingsPartitionDetectionHive: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionHive',
-    {
-      defaultMessage: 'Hive-style (key=value)',
-    }
-  ),
-
-  settingsPartitionDetectionHiveDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionHiveDescription',
-    {
-      defaultMessage: 'Use Hive-style partition directories (key=value).',
-    }
-  ),
-
-  settingsPartitionDetectionTemplate: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionTemplate',
-    {
-      defaultMessage: 'Template',
-    }
-  ),
-
-  settingsPartitionDetectionTemplateDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionTemplateDescription',
-    {
-      defaultMessage: 'Read partition values from path template.',
-    }
-  ),
-
-  settingsPartitionDetectionNone: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionNone',
-    {
-      defaultMessage: 'No partition detection',
-    }
-  ),
-
-  settingsPartitionDetectionNoneDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionNoneDescription',
-    {
-      defaultMessage: 'Do not infer partitions from the path.',
-    }
-  ),
-
   settingsSchemaResolutionLabel: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsSchemaResolutionLabel',
     {
@@ -626,20 +549,6 @@ export const createDatasetWizardStrings = {
     'xpack.dataFederation.createDatasetForm.settingsSchemaResolutionUnionByNameDescription',
     {
       defaultMessage: 'Merge columns by name across files.',
-    }
-  ),
-
-  settingsPartitionPathLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionPathLabel',
-    {
-      defaultMessage: 'Partition path template',
-    }
-  ),
-
-  settingsPartitionPathPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionPathPlaceholder',
-    {
-      defaultMessage: 'Select or enter a partition path',
     }
   ),
 
@@ -711,24 +620,6 @@ export const createDatasetWizardStrings = {
     'xpack.dataFederation.createDatasetWizard.additionalSettings.infoIconAriaLabel',
     {
       defaultMessage: 'More information',
-    }
-  ),
-  settingsFileExclusionsDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.fileExclusions.description',
-    {
-      defaultMessage:
-        'Patterns naming objects to drop from wildcard discovery. Default skips files starting with _ or . and _temporary/ and _delta_log/ directories. Setting replaces the default list entirely.',
-    }
-  ),
-  settingsPartitionDetectionDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.partitionDetection.description',
-    { defaultMessage: 'How partitions are discovered in the resource path' }
-  ),
-  settingsPartitionPathDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.partitionPath.description',
-    {
-      defaultMessage:
-        'Only used when partition detection is Template. If your partition path is not available, create a custom one.',
     }
   ),
   settingsErrorModeDescription: i18n.translate(

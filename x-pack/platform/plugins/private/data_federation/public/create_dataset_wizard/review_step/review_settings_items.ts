@@ -7,7 +7,6 @@
 
 import { decodeCsvCharacterSequence, type DatasetSettings } from '../../../common';
 import { getSchemaResolutionDisplayLabel } from '../components/fields/schema_resolution_select';
-import { getPartitionDetectionDisplayLabel } from '../components/fields/partition_detection_select';
 import type { DatasetFormatFormValue } from '../create_dataset_form_state';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { getManagedSettingKeys } from '../dataset_form_initial_values';
@@ -46,12 +45,6 @@ const getSettingLabelsByStep = (format: DatasetFormatFormValue) =>
         key: definition.id,
         label: getFieldLabel(definition),
       })),
-      { key: 'file_exclusions', label: createDatasetWizardStrings.settingsFileExclusionsLabel },
-      {
-        key: 'partition_detection',
-        label: createDatasetWizardStrings.settingsPartitionDetectionLabel,
-      },
-      { key: 'partition_path', label: createDatasetWizardStrings.settingsPartitionPathLabel },
       { key: 'error_mode', label: createDatasetWizardStrings.settingsErrorModeLabel },
       { key: 'max_errors', label: createDatasetWizardStrings.settingsMaxErrorsLabel },
       { key: 'max_error_ratio', label: createDatasetWizardStrings.settingsMaxErrorRatioLabel },
@@ -102,7 +95,6 @@ const getValueLabelGetters = (
     ])
   ),
   format: getFormatDisplayLabel,
-  partition_detection: getPartitionDetectionDisplayLabel,
   error_mode: getErrorModeDisplayLabel,
   schema_resolution: getSchemaResolutionDisplayLabel,
 });
