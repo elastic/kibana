@@ -16,7 +16,7 @@ import type {
   PluginInitializerContext,
 } from '@kbn/core/server';
 import { registerRoutes } from '@kbn/server-route-repository';
-import { asSpaceId, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { asSpaceId, DEFAULT_SPACE_ID, type SpaceId } from '@kbn/core-spaces-common';
 import type { AlertActionsClientApi, AlertEventsClientApi } from '@kbn/alerting-v2-plugin/server';
 import { combineLatest, distinctUntilChanged, filter, skip, switchMap } from 'rxjs';
 import type { Subscription } from 'rxjs';
@@ -886,21 +886,26 @@ export class SignificantEventsPlugin implements Plugin<
 
     const { knowledgeIndicatorService } = this;
 
-    return {
-      getKnowledgeIndicatorReader: ({ spaceId }) => {
-        if (!knowledgeIndicatorService) {
-          throw new Error('Knowledge indicators are read only after the plugin is set up');
-        }
+    const getIndicatorReader = (spaceId: SpaceId) => {
+      if (!knowledgeIndicatorService) {
+        throw new Error('Knowledge indicators are read only after the plugin is set up');
+      }
+      // The data stream is read as the internal user, filtered by the space, as the plugin's own
+      // knowledge indicator client does.
+      return knowledgeIndicatorService.getReader({
+        esClient: core.elasticsearch.client.asInternalUser,
+        space: spaceId,
+      });
+    };
 
-        return createKnowledgeIndicatorReader({
-          // The data stream is read as the internal user, filtered by the space, as the plugin's
-          // own knowledge indicator client does.
-          indicatorReader: knowledgeIndicatorService.getReader({
-            esClient: core.elasticsearch.client.asInternalUser,
-            space: spaceId,
-          }),
-        });
-      },
+    return {
+      getKnowledgeIndicatorReader: ({ spaceId }) =>
+        createKnowledgeIndicatorReader({ indicatorReader: getIndicatorReader(spaceId) }),
+      getTopologySnapshotReader: ({ spaceId }) =>
+        new TopologySnapshotClient({
+          reader: getIndicatorReader(spaceId),
+          logger: this.logger.get('topology'),
+        }),
     };
   }
 

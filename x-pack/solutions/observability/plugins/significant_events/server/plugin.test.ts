@@ -7,9 +7,18 @@
 
 import { coreMock } from '@kbn/core/server/mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
-import { knowledgeIndicatorsDataStream } from './lib/knowledge_indicators';
+import { of } from 'rxjs';
+import { asSpaceId } from '@kbn/core-spaces-common';
+import {
+  knowledgeIndicatorsDataStream,
+  KnowledgeIndicatorService,
+  TopologySnapshotClient,
+} from './lib/knowledge_indicators';
 import { detectionsDataStream } from './lib/significant_events/detections';
-import type { SignificantEventsPluginSetupDependencies } from './types';
+import type {
+  SignificantEventsPluginSetupDependencies,
+  SignificantEventsPluginStartDependencies,
+} from './types';
 import { SignificantEventsPlugin } from './plugin';
 
 jest.mock('./routes', () => ({ significantEventsRouteRepository: {} }));
@@ -80,6 +89,51 @@ describe('SignificantEventsPlugin setup', () => {
     expect(
       core.dataStreams.registerDataStream.mock.calls.map(([definition]) => definition)
     ).toEqual([detectionsDataStream, knowledgeIndicatorsDataStream]);
+  });
+});
+
+describe('SignificantEventsPlugin start contract', () => {
+  const createStartDeps = () =>
+    ({
+      licensing: {
+        license$: of({}),
+        getLicense: jest.fn().mockResolvedValue({ getFeature: () => ({ isEnabled: false }) }),
+      },
+    }) as unknown as SignificantEventsPluginStartDependencies;
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('gives a topology snapshot client that reads the space as the internal user', async () => {
+    const reader = {
+      search: jest.fn().mockResolvedValue({ hits: [], total: 0 }),
+    } as unknown as ReturnType<KnowledgeIndicatorService['getReader']>;
+    const getReader = jest
+      .spyOn(KnowledgeIndicatorService.prototype, 'getReader')
+      .mockReturnValue(reader);
+    const plugin = createPlugin();
+    plugin.setup(createCoreSetup(), createSetupDeps());
+    const coreStart = coreMock.createStart();
+
+    const { getTopologySnapshotReader } = plugin.start(coreStart, createStartDeps());
+    const client = getTopologySnapshotReader({ spaceId: asSpaceId('space-1') });
+
+    expect(client).toBeInstanceOf(TopologySnapshotClient);
+    expect(getReader).toHaveBeenCalledWith({
+      esClient: coreStart.elasticsearch.client.asInternalUser,
+      space: 'space-1',
+    });
+  });
+
+  it('refuses a topology snapshot client before the plugin is set up', () => {
+    const plugin = createPlugin();
+
+    const { getTopologySnapshotReader } = plugin.start(coreMock.createStart(), createStartDeps());
+
+    expect(() => getTopologySnapshotReader({ spaceId: asSpaceId('default') })).toThrow(
+      'Knowledge indicators are read only after the plugin is set up'
+    );
   });
 });
 

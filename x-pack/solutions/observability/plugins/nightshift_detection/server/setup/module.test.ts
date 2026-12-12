@@ -17,6 +17,9 @@ import type { DetectionSignal } from '../../common/detection_signal';
 import { NIGHTSHIFT_DETECTION_TIERED_FEATURES } from '../../common/constants';
 import { module } from '..';
 import { AvailabilityService } from '../lib/availability/availability_service';
+import { DependencyMapCache } from '../lib/dependency_map/dependency_map_cache';
+import { DependencyMap } from '../lib/dependency_map/tokens';
+import { AccountScope } from '../lib/engine/account_scope';
 import { DetectionEngineSystemClient } from '../lib/engine/tokens';
 import { SpaceRunLock } from '../lib/engine/space_run_lock';
 import { ScopedTickRunner } from '../lib/engine/scoped_tick_runner';
@@ -85,6 +88,17 @@ function createContainer() {
       listQueries: async () => [],
       listFeatures: async () => [],
     }),
+    getTopologySnapshotReader: () => ({
+      get: async () => ({
+        built_at: '2026-01-01T00:00:00.000Z',
+        source_ids: [],
+        nodes: [],
+        edges: [],
+        node_count: 0,
+        edge_count: 0,
+        truncated: false,
+      }),
+    }),
   });
   container.bind(PluginStart('workflowsExtensions')).toConstantValue({});
   container.bind(PluginSetup('workflowsExtensions')).toConstantValue({
@@ -115,6 +129,7 @@ describe('module', () => {
     // The rule budget comes from the plugin config, not from a constant in the binding.
     expect(container.get(MaxRunsPerMinute)).toBe(123);
     container.get(AvailabilityService);
+    expect(container.get(DependencyMapCache)).toBe(container.get(DependencyMapCache));
     container.get(StrategyCatalog);
     container.get(DetectionSignalStore);
     container.get(DetectionStateClient);
@@ -142,6 +157,22 @@ describe('module', () => {
     expect(container.get(DetectionEngineSystemClient)).toBe(
       core.elasticsearch.client.asInternalUser
     );
+  });
+
+  it('resolves the dependency map in a forked scope, over the cache the module shares', async () => {
+    const { container, core } = createContainer();
+    core.dataStreams.initializeClient.mockResolvedValue({ create: jest.fn() } as never);
+
+    const edges = await container.get(AccountScope).run({
+      accountRequest: httpServerMock.createKibanaRequest(),
+      spaceId: 'default',
+      runId: 'map-run',
+      // No source is listed, so the map is unavailable, which reaches the cache and the lister.
+      fn: (scope) => scope.get(DependencyMap).edgesOf({ service: 'web', sourceId: 'src-1' }),
+    });
+
+    expect(edges).toEqual({ edges: [], coverage: 'unavailable' });
+    expect(container.get(DependencyMapCache).get('default', 'src-1')).toBeDefined();
   });
 
   // The runner is bound in a scope forked per tick, which no route test reaches, so this is where a
