@@ -1,0 +1,118 @@
+{
+  "events": {
+    "incident_created": {
+      "description": "An incident is created; the body is the connector's documented Business Rule payload.",
+      "emits": [
+        "incident_created"
+      ],
+      "body": {
+        "occurrence": "incident.created",
+        "table": "incident",
+        "sys_id": "46b66a40a9fe198101d44d884e7d3a1a",
+        "number": "INC0010001",
+        "summary": "Checkout service returns 500s",
+        "state": "1",
+        "priority": "2",
+        "assignment_group": "287ebd7da9fe198100f92cc8d1d2154e",
+        "assigned_to": "5137153cc611227c000bbd1bd8cd2005",
+        "sys_updated_on": "2026-12-12 09:00:00"
+      }
+    },
+    "incident_updated": {
+      "description": "An incident's priority and assignee change.",
+      "emits": [
+        "incident_updated"
+      ],
+      "body": {
+        "occurrence": "incident.updated",
+        "table": "incident",
+        "sys_id": "46b66a40a9fe198101d44d884e7d3a1a",
+        "number": "INC0010001",
+        "sys_updated_on": "2026-12-12 09:10:00",
+        "changed_fields": [
+          {
+            "field": "priority",
+            "previous": "2",
+            "current": "1"
+          },
+          {
+            "field": "assigned_to",
+            "previous": "5137153cc611227c000bbd1bd8cd2005",
+            "current": "46d44a23a9fe19810012d100cca80666"
+          }
+        ]
+      }
+    },
+    "incident_resolved": {
+      "description": "An incident is resolved.",
+      "emits": [
+        "incident_resolved"
+      ],
+      "body": {
+        "occurrence": "incident.resolved",
+        "table": "incident",
+        "sys_id": "46b66a40a9fe198101d44d884e7d3a1a",
+        "number": "INC0010001",
+        "state": "6",
+        "close_code": "Solved (Permanently)",
+        "close_notes": "Rolled back the faulty deployment.",
+        "sys_updated_on": "2026-12-12 10:00:00"
+      }
+    },
+    "comment_added": {
+      "description": "A customer-visible comment is added.",
+      "emits": [
+        "comment_added"
+      ],
+      "body": {
+        "occurrence": "comment.added",
+        "table": "incident",
+        "sys_id": "46b66a40a9fe198101d44d884e7d3a1a",
+        "number": "INC0010001",
+        "journal_entry_id": "a9e3c8f1db2e3010c0a7a3f2ca96191e",
+        "author": "abel.tuter",
+        "text": "We are rolling back the deployment.",
+        "timestamp": "2026-12-12 09:20:00"
+      }
+    },
+    "work_note_added": {
+      "description": "An internal work note is added.",
+      "emits": [
+        "work_note_added"
+      ],
+      "body": {
+        "occurrence": "work_note.added",
+        "table": "incident",
+        "sys_id": "46b66a40a9fe198101d44d884e7d3a1a",
+        "number": "INC0010001",
+        "journal_entry_id": "b1f4d9a2db2e3010c0a7a3f2ca96192f",
+        "author": "beth.anglin",
+        "text": "Root cause: a bad config push at 08:55.",
+        "timestamp": "2026-12-12 09:25:00"
+      }
+    },
+    "change_approval_state_changed": {
+      "description": "A change request's approval is approved.",
+      "emits": [
+        "change_approval_state_changed"
+      ],
+      "body": {
+        "occurrence": "change.approval_state_changed",
+        "change_request_id": "c286d61347c12200e0ef563dbb9a71df",
+        "approval_id": "d4c2b5a1db2e3010c0a7a3f2ca961930",
+        "state": "approved",
+        "previous_state": "requested",
+        "approver": "6816f79cc0a8016401c5a33be04be441"
+      }
+    },
+    "unknown_occurrence": {
+      "description": "A payload from another Business Rule, which the connector ignores.",
+      "emits": [],
+      "body": {
+        "occurrence": "problem.created",
+        "table": "problem",
+        "sys_id": "57af7aec73d423002728660c4cf6a71c"
+      }
+    }
+  }
+}
