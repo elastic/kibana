@@ -103,5 +103,39 @@ apiTest.describe(
         expect(selfCall).toHaveStatusCode(401);
       }
     );
+
+    apiTest(
+      'OAuth token exchange resolves the current user profile for a user without a Kibana session',
+      async ({ apiClient, kbnUrl, config: { organizationId, projectType } }) => {
+        const audience = `${new URL(kbnUrl.get()).origin}/${MCP_ENDPOINT}`;
+        const oauthAccessToken = await createUiamOAuthAccessToken({
+          username: '1234567899',
+          organizationId: organizationId!,
+          projectType: projectType!,
+          roles: ['admin'],
+          email: 'oauth_profile_user@elastic.co',
+          audience,
+        });
+
+        const response = await apiClient.get(
+          'internal/test_endpoints/self_client/oauth_current_profile',
+          {
+            headers: {
+              ...COMMON_HEADERS,
+              Authorization: `Bearer ${oauthAccessToken}`,
+            },
+            responseType: 'json',
+          }
+        );
+
+        expect(response).toHaveStatusCode(200);
+        expect(typeof response.body.profileId).toBe('string');
+        expect(response.body.profileId.length).toBeGreaterThan(0);
+        expect(response.body).toStrictEqual({
+          profileId: response.body.profileId,
+          profileUid: response.body.profileId,
+        });
+      }
+    );
   }
 );

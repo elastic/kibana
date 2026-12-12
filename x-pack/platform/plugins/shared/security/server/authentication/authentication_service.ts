@@ -10,6 +10,7 @@ import url from 'url';
 
 import type { BuildFlavor } from '@kbn/config';
 import type {
+  AuthHeaders,
   CustomBrandingSetup,
   ElasticsearchServiceSetup,
   HttpServiceSetup,
@@ -626,5 +627,9 @@ export class AuthenticationService {
        */
       getCurrentUser,
     };
+  }
+
+  getAuthHeaders(request: KibanaRequest): AuthHeaders | undefined {
+    return this.authHeadersStorage?.get(request);
   }
 }

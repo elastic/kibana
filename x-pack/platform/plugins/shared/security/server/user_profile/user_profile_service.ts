@@ -11,11 +11,18 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import pLimit from 'p-limit';
 
-import type { IClusterClient, KibanaRequest, Logger } from '@kbn/core/server';
-import type { AuthenticatedUser } from '@kbn/core-security-common';
+import type {
+  GetAuthHeaders,
+  Headers,
+  IClusterClient,
+  KibanaRequest,
+  Logger,
+} from '@kbn/core/server';
+import type { AuthenticatedPrincipal, AuthenticatedUser } from '@kbn/core-security-common';
 import {
   extractApiKeyIdFromAuthzHeader,
   HTTPAuthorizationHeader,
+  isUiamBearerCredential,
   isUiamCredential,
 } from '@kbn/core-security-server';
 import type {
@@ -91,9 +98,23 @@ export interface UserProfileServiceStartParams {
   clusterClient: IClusterClient;
   session: PublicMethodsOf<Session>;
   getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null;
+  getPrincipal: (request: KibanaRequest) => AuthenticatedPrincipal | null;
+  getAuthHeaders: GetAuthHeaders;
   /** Only present when UIAM is enabled. */
   uiam?: UiamServicePublic;
 }
+
+interface UserProfileResolutionDeps {
+  readonly clusterClient: IClusterClient;
+  readonly session: PublicMethodsOf<Session>;
+  readonly getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null;
+  readonly getPrincipal: (request: KibanaRequest) => AuthenticatedPrincipal | null;
+  readonly getAuthHeaders: GetAuthHeaders;
+  readonly uiam?: UiamServicePublic;
+  readonly uiamBearerActivations: WeakMap<Headers, Promise<UserProfileWithSecurity>>;
+}
+
+type AuthHeaderType = 'basic' | 'apikey' | 'bearer';
 
 function parseUserProfile<D extends UserProfileData>(
   rawUserProfile: SecurityUserProfile
@@ -137,20 +158,24 @@ interface GetCurrentTelemetry {
   fakeRequestProfileResolution?: boolean;
 }
 
-interface ResolvedCurrentUserProfileId {
-  profileId?: string;
-  // Set when `profileId` was derived from the creator of a UIAM API key instead of read from a profile, so the
-  // profile may not exist yet: `getCurrent` returns `null` for it, as for an Elasticsearch API key without one.
-  profileIdIsDerived?: boolean;
-  sessionId?: string;
-  // Only set when the profile was resolved via Basic auth activation, since activation returns the full profile.
-  // `getCurrent` uses it to avoid a redundant `getUserProfile` re-fetch; `getCurrentProfileId` ignores it.
-  activatedProfile?: UserProfileWithSecurity;
-  telemetry: GetCurrentTelemetry;
-  // Set when a user profile isn't applicable for this request (security disabled, or an `es-security-runas-user`
-  // proxy header is present) so the caller should return `null` without recording failure telemetry.
-  notApplicable?: boolean;
-}
+type ResolvedCurrentUserProfileId =
+  | { readonly status: 'not_applicable' }
+  | { readonly status: 'missing'; readonly telemetry: GetCurrentTelemetry }
+  | {
+      readonly status: 'resolved';
+      readonly profileId: string;
+      // Set when `profileId` was derived from the creator of a UIAM API key instead of read from a profile, so the
+      // profile may not exist yet: `getCurrent` returns `null` for it, as for an Elasticsearch API key without one.
+      readonly profileIdIsDerived?: boolean;
+      readonly sessionId?: string;
+      readonly activatedProfile?: UserProfileWithSecurity;
+      readonly telemetry: GetCurrentTelemetry;
+    }
+  | {
+      readonly status: 'failed';
+      readonly error: unknown;
+      readonly telemetry: GetCurrentTelemetry;
+    };
 
 export class UserProfileService {
   private authz?: AuthorizationServiceSetupInternal;
@@ -163,7 +188,14 @@ export class UserProfileService {
     this.license = license;
   }
 
-  start({ clusterClient, session, getCurrentUser, uiam }: UserProfileServiceStartParams) {
+  start({
+    clusterClient,
+    session,
+    getCurrentUser,
+    getPrincipal,
+    getAuthHeaders,
+    uiam,
+  }: UserProfileServiceStartParams) {
     this.resolveUiamApiKeyProfileId =
       uiam &&
       createUiamApiKeyProfileIdResolver({
@@ -172,15 +204,20 @@ export class UserProfileService {
         logger: this.logger,
       });
 
+    const resolutionDeps: UserProfileResolutionDeps = {
+      clusterClient,
+      session,
+      getCurrentUser,
+      getPrincipal,
+      getAuthHeaders,
+      uiam,
+      uiamBearerActivations: new WeakMap(),
+    };
+
     return {
       activate: this.activate.bind(this, clusterClient),
-      getCurrent: this.getCurrent.bind(this, clusterClient, session, getCurrentUser),
-      getCurrentProfileId: this.getCurrentProfileId.bind(
-        this,
-        clusterClient,
-        session,
-        getCurrentUser
-      ),
+      getCurrent: this.getCurrent.bind(this, resolutionDeps),
+      getCurrentProfileId: this.getCurrentProfileId.bind(this, resolutionDeps),
       bulkGet: this.bulkGet.bind(this, clusterClient),
       getApiKeyProfileId: this.getApiKeyProfileId.bind(this, clusterClient),
       update: this.update.bind(this, clusterClient),
@@ -252,12 +289,7 @@ export class UserProfileService {
     throw new Error('Failed to activate user profile, max retries exceeded.');
   }
 
-  /**
-   * Determines the type of authorization from the Authorization header.
-   * @param authHeader The Authorization header value
-   * @returns The type of authorization ('basic', 'apikey', or null if neither)
-   */
-  private getAuthHeaderType(authHeader: string | string[] | undefined): 'basic' | 'apikey' | null {
+  private getAuthHeaderType(authHeader: string | string[] | undefined): AuthHeaderType | null {
     if (!authHeader || typeof authHeader !== 'string') {
       return null;
     }
@@ -270,6 +302,10 @@ export class UserProfileService {
 
     if (normalizedHeader.startsWith('apikey ')) {
       return 'apikey';
+    }
+
+    if (normalizedHeader.startsWith('bearer ')) {
+      return 'bearer';
     }
 
     return null;
@@ -324,7 +360,7 @@ export class UserProfileService {
   private async activateProfileViaBasicAuth(
     clusterClient: IClusterClient,
     request: UserProfileGetCurrentParams['request']
-  ): Promise<UserProfileWithSecurity | undefined> {
+  ): Promise<UserProfileWithSecurity> {
     const authHeader = request.headers.authorization as string;
     const base64Credentials = authHeader.trim().substring('basic '.length);
     const [username, password] = Buffer.from(base64Credentials, 'base64').toString().split(':');
@@ -352,7 +388,7 @@ export class UserProfileService {
   private async getCurrentUserProfileIdViaApiKey(
     clusterClient: IClusterClient,
     request: UserProfileGetCurrentParams['request']
-  ): Promise<Pick<ResolvedCurrentUserProfileId, 'profileId' | 'profileIdIsDerived'>> {
+  ): Promise<{ profileId?: string; profileIdIsDerived?: boolean }> {
     const isUiamApiKey = this.isUiamApiKeyRequest(request);
     try {
       return {
@@ -470,28 +506,15 @@ export class UserProfileService {
     });
   }
 
-  /**
-   * Resolves the profile identifier of the current user extracted from the specified request, without fetching the
-   * full user profile document from Elasticsearch. Shared by {@link getCurrent} and {@link getCurrentProfileId}.
-   * @param clusterClient The cluster client
-   * @param session Session service instance
-   * @param getCurrentUser Function that returns the `AuthenticatedUser` bound to the request, if any
-   * @param request The HTTP request
-   * @param recordFailure Callback used to record the caller's own failure telemetry. Only invoked when the Basic
-   * auth activation step throws, since that's the one path that can fail before a `profileId` is determined.
-   */
   private async resolveCurrentUserProfileId(
-    clusterClient: IClusterClient,
-    session: PublicMethodsOf<Session>,
-    getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null,
-    request: KibanaRequest,
-    recordFailure: (telemetry: GetCurrentTelemetry) => void
+    deps: UserProfileResolutionDeps,
+    request: KibanaRequest
   ): Promise<ResolvedCurrentUserProfileId> {
     if (!this.license?.isEnabled()) {
       this.logger.debug(
         'Skipping user profile retrieval: security features are disabled in Elasticsearch.'
       );
-      return { telemetry: {}, notApplicable: true };
+      return { status: 'not_applicable' };
     }
 
     // Fake requests carry a bound `profile_uid` instead of an HTTP auth state,
@@ -500,26 +523,31 @@ export class UserProfileService {
       throw new Error('Request to get current user profile is not authenticated.');
     }
 
-    let profileId: string | undefined;
-    let profileIdIsDerived: boolean | undefined;
-    let sessionId: string | undefined;
-    let activatedProfile: UserProfileWithSecurity | undefined;
-    let profileActivationRequired: boolean | undefined;
-    let apiKeyRetrievalRequired: boolean | undefined;
-    let fakeRequestProfileResolution: boolean | undefined;
-
     if (request.isFakeRequest) {
-      profileId = getCurrentUser(request)?.profile_uid;
+      const profileId = deps.getCurrentUser(request)?.profile_uid;
       if (profileId) {
-        fakeRequestProfileResolution = true;
         this.logger.debug(`Resolving current user profile directly from profile_uid [fake=true].`);
+        return {
+          status: 'resolved',
+          profileId,
+          telemetry: { fakeRequestProfileResolution: true },
+        };
       }
     }
 
-    if (!profileId && (await session.getSID(request))) {
+    if (await deps.session.getSID(request)) {
       this.logger.debug(`Request to get current user profile is authenticated via session.`);
-      ({ profileId, sessionId } = await this.getCurrentUserProfileIdViaSession(session, request));
-    } else if (!profileId && request.headers[RUNAS_HEADER]) {
+      const { profileId, sessionId } = await this.getCurrentUserProfileIdViaSession(
+        deps.session,
+        request
+      );
+      if (!profileId) {
+        return { status: 'missing', telemetry: {} };
+      }
+      return { status: 'resolved', profileId, sessionId, telemetry: {} };
+    }
+
+    if (request.headers[RUNAS_HEADER]) {
       // When a proxy sets `es-security-runas-user`, the Authorization header belongs to the proxy
       // credential (e.g. `elastic`), not the effective user. Activating a profile from those
       // credentials would associate the avatar with the proxy account, not the impersonated user.
@@ -527,77 +555,175 @@ export class UserProfileService {
       this.logger.debug(
         `Skipping user profile retrieval for request with 'es-security-runas-user' header.`
       );
-      return { telemetry: {}, notApplicable: true };
-    } else if (!profileId) {
-      const authType = this.getAuthHeaderType(request.headers.authorization);
+      return { status: 'not_applicable' };
+    }
 
-      if (authType === 'basic') {
-        profileActivationRequired = true;
+    const authType = this.getAuthHeaderType(request.headers.authorization);
 
+    switch (authType) {
+      case 'basic': {
+        const telemetry: GetCurrentTelemetry = { profileActivationRequired: true };
         this.logger.debug(
-          `Request to get current user profile is authenticated via Basic credentials [fake=${!!fakeRequestProfileResolution}].`
+          `Request to get current user profile is authenticated via Basic credentials [fake=${request.isFakeRequest}].`
         );
 
         try {
-          activatedProfile = await this.activateProfileViaBasicAuth(clusterClient, request);
+          const activatedProfile = await this.activateProfileViaBasicAuth(
+            deps.clusterClient,
+            request
+          );
+          return {
+            status: 'resolved',
+            profileId: activatedProfile.uid,
+            activatedProfile,
+            telemetry,
+          };
         } catch (error) {
-          recordFailure({
-            profileActivationRequired,
-            apiKeyRetrievalRequired,
-            fakeRequestProfileResolution,
-          });
           this.logger.debug(
             `Failed to activate profile via basic credentials: ${getDetailedErrorMessage(error)}`
           );
-          throw error;
+          return { status: 'failed', error, telemetry };
         }
-
-        profileId = activatedProfile?.uid;
-      } else if (authType === 'apikey') {
-        apiKeyRetrievalRequired = true;
+      }
+      case 'apikey': {
+        const telemetry: GetCurrentTelemetry = { apiKeyRetrievalRequired: true };
         this.logger.debug(
-          `Request to get current user profile is authenticated via API key [fake=${!!fakeRequestProfileResolution}].`
+          `Request to get current user profile is authenticated via API key [fake=${request.isFakeRequest}].`
         );
 
-        ({ profileId, profileIdIsDerived } = await this.getCurrentUserProfileIdViaApiKey(
-          clusterClient,
+        const { profileId, profileIdIsDerived } = await this.getCurrentUserProfileIdViaApiKey(
+          deps.clusterClient,
           request
-        ));
+        );
+        if (!profileId) {
+          return { status: 'missing', telemetry };
+        }
+        return { status: 'resolved', profileId, profileIdIsDerived, telemetry };
+      }
+      case 'bearer':
+        return this.resolveCurrentUserProfileIdViaBearer(deps, request);
+      case null:
+        return { status: 'missing', telemetry: {} };
+      default: {
+        const exhaustiveCheck: never = authType;
+        return exhaustiveCheck;
+      }
+    }
+  }
+
+  private async resolveCurrentUserProfileIdViaBearer(
+    deps: UserProfileResolutionDeps,
+    request: KibanaRequest
+  ): Promise<ResolvedCurrentUserProfileId> {
+    const principal = deps.getPrincipal(request);
+    if (!principal) {
+      return { status: 'missing', telemetry: {} };
+    }
+
+    switch (principal.type) {
+      case 'service_account':
+      case 'anonymous':
+        this.logger.debug(
+          `Skipping user profile retrieval for '${principal.type}' principal authenticated via Bearer token.`
+        );
+        return { status: 'not_applicable' };
+      case 'api_key':
+        return { status: 'missing', telemetry: {} };
+      case 'user':
+        break;
+      default: {
+        const exhaustiveCheck: never = principal;
+        return exhaustiveCheck;
       }
     }
 
-    return {
-      profileId,
-      profileIdIsDerived,
-      sessionId,
-      activatedProfile,
-      telemetry: {
-        profileActivationRequired,
-        apiKeyRetrievalRequired,
-        fakeRequestProfileResolution,
-      },
-    };
+    const { uiam } = deps;
+    if (!uiam) {
+      return { status: 'missing', telemetry: {} };
+    }
+
+    const authHeaders = deps.getAuthHeaders(request) ?? request.headers;
+    const authorization = HTTPAuthorizationHeader.parseFromRequest({ headers: authHeaders });
+    if (!authorization || !isUiamBearerCredential(authorization)) {
+      return { status: 'missing', telemetry: {} };
+    }
+
+    const telemetry: GetCurrentTelemetry = { profileActivationRequired: true };
+    this.logger.debug(
+      `Request to get current user profile is authenticated via UIAM Bearer token [fake=${request.isFakeRequest}].`
+    );
+
+    try {
+      const activatedProfile = await this.activateProfileViaUiamBearer(
+        deps,
+        uiam,
+        authHeaders,
+        authorization.credentials
+      );
+      return {
+        status: 'resolved',
+        profileId: activatedProfile.uid,
+        activatedProfile,
+        telemetry,
+      };
+    } catch (error) {
+      this.logger.debug(
+        `Failed to activate profile via UIAM Bearer token: ${getDetailedErrorMessage(error)}`
+      );
+      return { status: 'failed', error, telemetry };
+    }
+  }
+
+  private activateProfileViaUiamBearer(
+    deps: UserProfileResolutionDeps,
+    uiam: UiamServicePublic,
+    authHeaders: Headers,
+    accessToken: string
+  ): Promise<UserProfileWithSecurity> {
+    const cached = deps.uiamBearerActivations.get(authHeaders);
+    if (cached) {
+      return cached;
+    }
+
+    const clientAuthentication = uiam.getClientAuthentication({ headers: authHeaders });
+    const activation = this.activate(deps.clusterClient, {
+      type: 'uiamAccessToken',
+      accessToken,
+      clientAuthentication,
+    });
+    deps.uiamBearerActivations.set(authHeaders, activation);
+    activation.catch(() => {
+      if (deps.uiamBearerActivations.get(authHeaders) === activation) {
+        deps.uiamBearerActivations.delete(authHeaders);
+      }
+    });
+    return activation;
   }
 
   /**
    * See {@link UserProfileServiceStart} for documentation.
    */
   private async getCurrent<D extends UserProfileData>(
-    clusterClient: IClusterClient,
-    session: PublicMethodsOf<Session>,
-    getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null,
+    deps: UserProfileResolutionDeps,
     { request, dataPath }: UserProfileGetCurrentParams
   ) {
-    const resolved = await this.resolveCurrentUserProfileId(
-      clusterClient,
-      session,
-      getCurrentUser,
-      request,
-      (telemetry) => this.recordGetCurrentFailure(telemetry)
-    );
+    const resolved = await this.resolveCurrentUserProfileId(deps, request);
 
-    if (resolved.notApplicable) {
-      return null;
+    switch (resolved.status) {
+      case 'not_applicable':
+        return null;
+      case 'missing':
+        this.recordGetCurrentFailure(resolved.telemetry);
+        return null;
+      case 'failed':
+        this.recordGetCurrentFailure(resolved.telemetry);
+        throw resolved.error;
+      case 'resolved':
+        break;
+      default: {
+        const exhaustiveCheck: never = resolved;
+        return exhaustiveCheck;
+      }
     }
 
     const { profileId, profileIdIsDerived, sessionId, activatedProfile, telemetry } = resolved;
@@ -609,18 +735,13 @@ export class UserProfileService {
       return activatedProfile;
     }
 
-    if (!profileId) {
-      this.recordGetCurrentFailure(telemetry);
-      return null;
-    }
-
     const requestDescriptor = sessionId
       ? ` [sid=${getPrintableSessionId(sessionId)}]`
       : ` [fake=${!!telemetry.fakeRequestProfileResolution}]`;
 
     let body;
     try {
-      body = await clusterClient.asInternalUser.security.getUserProfile({
+      body = await deps.clusterClient.asInternalUser.security.getUserProfile({
         uid: profileId,
         data: dataPath ? prefixCommaSeparatedValues(dataPath, KIBANA_DATA_ROOT) : undefined,
       });
@@ -656,32 +777,29 @@ export class UserProfileService {
    * See {@link UserProfileServiceStart} for documentation.
    */
   private async getCurrentProfileId(
-    clusterClient: IClusterClient,
-    session: PublicMethodsOf<Session>,
-    getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null,
+    deps: UserProfileResolutionDeps,
     { request }: UserProfileGetCurrentProfileIdParams
   ): Promise<string | null> {
-    const resolved = await this.resolveCurrentUserProfileId(
-      clusterClient,
-      session,
-      getCurrentUser,
-      request,
-      (telemetry) => this.recordGetCurrentProfileIdFailure(telemetry)
-    );
+    const resolved = await this.resolveCurrentUserProfileId(deps, request);
 
-    if (resolved.notApplicable) {
-      return null;
+    switch (resolved.status) {
+      case 'not_applicable':
+        return null;
+      case 'missing':
+        this.recordGetCurrentProfileIdFailure(resolved.telemetry);
+        return null;
+      case 'failed':
+        this.recordGetCurrentProfileIdFailure(resolved.telemetry);
+        throw resolved.error;
+      case 'resolved':
+        this.recordGetCurrentProfileIdSuccess(resolved.telemetry);
+        this.logger.debug(`Returning current user profile id.`);
+        return resolved.profileId;
+      default: {
+        const exhaustiveCheck: never = resolved;
+        return exhaustiveCheck;
+      }
     }
-
-    const { profileId, telemetry } = resolved;
-    if (!profileId) {
-      this.recordGetCurrentProfileIdFailure(telemetry);
-      return null;
-    }
-
-    this.recordGetCurrentProfileIdSuccess(telemetry);
-    this.logger.debug(`Returning current user profile id.`);
-    return profileId;
   }
 
   /**

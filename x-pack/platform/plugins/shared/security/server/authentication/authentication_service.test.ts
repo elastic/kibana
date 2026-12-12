@@ -2688,4 +2688,27 @@ describe('AuthenticationService', () => {
       });
     });
   });
+
+  describe('#getAuthHeaders', () => {
+    it('returns undefined before setup() is called', () => {
+      const request = httpServerMock.createKibanaRequest();
+
+      expect(service.getAuthHeaders(request)).toBeUndefined();
+    });
+
+    it('returns stored authentication headers from authHeadersStorage after setup()', () => {
+      service.setup(mockSetupAuthenticationParams);
+      const request = httpServerMock.createKibanaRequest();
+      const storedHeaders: AuthHeaders = {
+        authorization: 'Bearer essu_ephemeral_token',
+        'es-client-authentication': 'kibana-shared-secret',
+      };
+
+      expect(service.getAuthHeaders(request)).toBeUndefined();
+
+      authHeadersStorage.set(request, storedHeaders);
+
+      expect(service.getAuthHeaders(request)).toBe(storedHeaders);
+    });
+  });
 });

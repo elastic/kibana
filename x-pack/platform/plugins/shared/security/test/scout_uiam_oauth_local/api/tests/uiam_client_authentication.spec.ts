@@ -176,6 +176,43 @@ apiTest.describe(
       }
     );
 
+    apiTest(
+      'preserves the gateway secret when resolving the current user profile',
+      async ({ apiClient, ephemeralToken }) => {
+        const headers = {
+          ...COMMON_HEADERS,
+          Authorization: `Bearer ${ephemeralToken}`,
+          [ES_CLIENT_AUTHENTICATION_HEADER]: MOCK_IDP_GATEWAY_SHARED_SECRET,
+        };
+
+        const profileResponse = await apiClient.get('internal/security/user_profile', {
+          headers,
+          responseType: 'json',
+        });
+
+        expect(profileResponse).toHaveStatusCode(200);
+        expect(profileResponse.body).toMatchObject({
+          user: { username: TEST_USERNAME },
+        });
+        expect(typeof profileResponse.body.uid).toBe('string');
+        expect(profileResponse.body.uid.length).toBeGreaterThan(0);
+
+        const selfClientProfileResponse = await apiClient.get(
+          'internal/test_endpoints/self_client/current_profile',
+          {
+            headers,
+            responseType: 'json',
+          }
+        );
+
+        expect(selfClientProfileResponse).toHaveStatusCode(200);
+        expect(selfClientProfileResponse.body).toStrictEqual({
+          profileId: profileResponse.body.uid,
+          profileUid: profileResponse.body.uid,
+        });
+      }
+    );
+
     for (const { description, clientHeaders } of [
       { description: 'missing', clientHeaders: {} },
       {
