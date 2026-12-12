@@ -8,6 +8,11 @@
 import { renderHook, act } from '@testing-library/react';
 import * as ReactUse from 'react-use/lib/useLocalStorage';
 import { useAttackDiscoveryHistoryTimerange } from '.';
+import { useSpaceId } from '../../../common/hooks/use_space_id';
+
+jest.mock('../../../common/hooks/use_space_id', () => ({
+  useSpaceId: jest.fn(),
+}));
 
 describe('useAttackDiscoveryHistoryTimerange', () => {
   const defaultStart = 'now-24h';
@@ -89,5 +94,41 @@ describe('useAttackDiscoveryHistoryTimerange', () => {
     });
 
     expect(setHistoryEnd).toHaveBeenCalledWith('new-end');
+  });
+
+  describe('space isolation', () => {
+    beforeEach(() => {
+      jest.restoreAllMocks();
+      localStorage.clear();
+    });
+
+    it('does not show a history time range saved in one space when viewing another space', () => {
+      (useSpaceId as jest.Mock).mockReturnValue('default');
+      const defaultSpace = renderHook(() => useAttackDiscoveryHistoryTimerange());
+      act(() => {
+        defaultSpace.result.current.setHistoryStart(customStart);
+        defaultSpace.result.current.setHistoryEnd(customEnd);
+      });
+      defaultSpace.unmount();
+
+      (useSpaceId as jest.Mock).mockReturnValue('custom-space');
+      const customSpace = renderHook(() => useAttackDiscoveryHistoryTimerange());
+
+      expect(customSpace.result.current.historyStart).toBe(defaultStart);
+      expect(customSpace.result.current.historyEnd).toBe(defaultEnd);
+    });
+
+    it('restores the history time range saved in the same space', () => {
+      (useSpaceId as jest.Mock).mockReturnValue('custom-space');
+      const first = renderHook(() => useAttackDiscoveryHistoryTimerange());
+      act(() => {
+        first.result.current.setHistoryStart(customStart);
+      });
+      first.unmount();
+
+      const second = renderHook(() => useAttackDiscoveryHistoryTimerange());
+
+      expect(second.result.current.historyStart).toBe(customStart);
+    });
   });
 });

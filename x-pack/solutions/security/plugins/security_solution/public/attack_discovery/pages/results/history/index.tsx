@@ -17,7 +17,9 @@ import {
 import type { AttackDiscoveryAlert, Replacements } from '@kbn/elastic-assistant-common';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 
+import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { useAttackDiscoveryHistoryTimerange } from '../../use_attack_discovery_history_timerange';
 import { AttackDiscoveryPanel } from '../attack_discovery_panel';
 import { EmptyPrompt } from '../empty_states/empty_prompt';
@@ -62,13 +64,14 @@ const HistoryComponent: React.FC<Props> = ({
 }) => {
   const { assistantAvailability, http } = useAssistantContext();
 
+  const spaceId = useSpaceId() ?? DEFAULT_SPACE_ID;
   const { ids: filterByAlertIds, setIdsUrl: setFilterByAlertIds } = useIdsFromUrl();
   const { historyStart, setHistoryStart, historyEnd, setHistoryEnd } =
     useAttackDiscoveryHistoryTimerange();
 
   // search bar query:
   const [query, setQuery] = useLocalStorage<string>(
-    `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${HISTORY_QUERY_LOCAL_STORAGE_KEY}`,
+    `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${HISTORY_QUERY_LOCAL_STORAGE_KEY}.${spaceId}`,
     EMPTY_QUERY
   );
 
