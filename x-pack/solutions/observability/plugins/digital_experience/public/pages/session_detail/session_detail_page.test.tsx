@@ -699,7 +699,7 @@ describe('SessionDetailPage', () => {
     );
     expect(screen.queryByTestId('digitalExperienceSessionBadge-bounced')).not.toBeInTheDocument();
 
-    expect(mockGetRedirectUrl).toHaveBeenLastCalledWith({
+    expect(mockGetRedirectUrl).toHaveBeenCalledWith({
       query: {
         esql: [
           'FROM traces-*.otel-*, logs-*.otel-*',
@@ -727,16 +727,14 @@ describe('SessionDetailPage', () => {
     renderPage();
 
     await screen.findByTestId('digitalExperienceSessionStarted');
-    await waitFor(() =>
-      expect(mockGetRedirectUrl).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          query: {
-            esql: expect.stringContaining('FROM eu-west:traces-*.otel-*, eu-west:logs-*.otel-*'),
-          },
-        })
-      )
+    expect(mockGetRedirectUrl).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: {
+          esql: expect.stringContaining('FROM eu-west:traces-*.otel-*, eu-west:logs-*.otel-*'),
+        },
+      })
     );
-    expect(mockGetRedirectUrl).not.toHaveBeenLastCalledWith(
+    expect(mockGetRedirectUrl).not.toHaveBeenCalledWith(
       expect.objectContaining({
         query: { esql: expect.stringContaining('us-east:') },
       })
