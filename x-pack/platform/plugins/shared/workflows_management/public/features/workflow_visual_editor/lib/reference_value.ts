@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { isReferenceValue } from '@kbn/workflows-yaml';
 import type { DataReferenceCatalog, DataReferenceItem } from './build_data_reference_catalog';
 import { formatValueReferenceToken, toReferenceIconType } from './build_data_reference_catalog';
 import type { ReferenceForm } from './reference_grammar';
@@ -50,20 +51,54 @@ export interface ReferenceInsertion {
   readonly to: number;
 }
 
+/** Whether `offset` falls between the quotes of a JSON string; only the text before it is read. */
+export const isInsideJsonString = (text: string, offset: number): boolean => {
+  let inside = false;
+  for (let index = 0; index < offset && index < text.length; index++) {
+    if (inside && text[index] === '\\') index++;
+    else if (text[index] === '"') inside = !inside;
+  }
+  return inside;
+};
+
+/**
+ * The value a JSON field's text stands for: what it parses to, or, when it does not parse, a whole
+ * `${{ }}` reference, which is a string that the engine reads as the data it points at. That is
+ * what a pick into the field stores, so it must read back as a value too.
+ */
+export const parseJsonDraft = (
+  text: string
+): { readonly ok: true; readonly value: unknown } | { readonly ok: false } => {
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    const trimmed = text.trim();
+    return isReferenceValue(trimmed) ? { ok: true, value: trimmed } : { ok: false };
+  }
+};
+
 /**
  * What to write for a picked reference, and over which range. A field that asks for it
  * (`valueFormWhenWhole`) gets the value form when the pick fills the whole field, i.e. nothing
  * but whitespace is left outside `[start, end)`. The engine reads the value form only when the
  * value starts with `${{` and ends with `}}`, so that pick replaces the whole text, whitespace
  * included. Any other pick stays as picked, over `[start, end)`.
+ *
+ * In a JSON field (`json`), a pick outside a string is written as a JSON string holding the value
+ * form: a bare `{{ }}` is not JSON, and the field would stop parsing. Inside a string the pick is
+ * already part of a value, so it stays as picked.
  */
 export const referenceInsertion = (
   picked: string,
   text: string,
   start: number,
   end: number,
-  valueFormWhenWhole: boolean
+  valueFormWhenWhole: boolean,
+  json: boolean = false
 ): ReferenceInsertion => {
+  if (json && !isInsideJsonString(text, start)) {
+    return { token: JSON.stringify(toValueFormToken(picked)), from: start, to: end };
+  }
   const fillsField =
     valueFormWhenWhole && `${text.slice(0, start)}${text.slice(end)}`.trim() === '';
   const valueForm = fillsField ? toValueFormToken(picked) : picked;
