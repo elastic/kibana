@@ -92,13 +92,17 @@ const kueryErrorOf = (kuery: string): string | undefined => {
 export function OverviewSearchBar({
   onRefresh,
   source = OTEL_SOURCE,
+  kueryState,
 }: {
   onRefresh: () => void;
   source?: KuerySource;
+  /** The query and its setter, the URL's `kuery` param by default. */
+  kueryState?: { kuery: string | undefined; setKuery: (kuery: string) => void };
 }) {
   const { indexPattern, timeFieldName, placeholder } = source;
+  const overviewKuery = useOverviewKuery();
   const { unifiedSearch, data } = useKibanaServices();
-  const { kuery, setKuery } = useOverviewKuery();
+  const { kuery, setKuery } = kueryState ?? overviewKuery;
   const { indices, isLoading: isIndicesLoading } = useIndices();
   const [kueryError, setKueryError] = useState<string>();
   const [dataViewState, setDataViewState] = useState<{ dataView?: AdHocDataView }>();

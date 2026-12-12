@@ -380,12 +380,32 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     const allSessions = '5';
     await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
 
-    await test.step('narrows the page to the sessions the query matches', async () => {
-      await digitalExperience.submitOverviewKuery(
-        'os.version : 15* and network.connection_type : "cell"'
-      );
+    const overviewKuery = 'os.version : 15* and network.connection_type : "cell"';
+    const releaseSessions = digitalExperience.mobileReleaseTable
+      .getByRole('row')
+      .filter({ hasText: SUMMARIES_FILTERS_RELEASE })
+      .getByTestId('digitalExperienceMobileReleaseSessions');
 
-      await expect(page).toHaveURL(/kuery=/);
+    await test.step('narrows the page to the sessions the query matches', async () => {
+      await digitalExperience.submitOverviewKuery(overviewKuery);
+
+      await expect(page).toHaveURL(/[?&]kuery=/);
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('1');
+      await expect(releaseSessions).toHaveText('1 (100%)');
+    });
+
+    await test.step('keeps a query of its own on the Crashes tab, apart from the Overview one', async () => {
+      // The crashing session is the Android 14 one, which the Overview query leaves out
+      await digitalExperience.mobileCrashesTab.click();
+      await expect(digitalExperience.overviewKuery).toHaveValue('');
+      await expect(digitalExperience.mobileCrashGroupLinks).toHaveCount(1);
+
+      await digitalExperience.submitOverviewKuery('release : "9.9.9"');
+      await expect(page).toHaveURL(/crashesKuery=/);
+      await expect(digitalExperience.mobileCrashGroupLinks).toHaveCount(0);
+
+      await digitalExperience.mobileOverviewTab.click();
+      await expect(digitalExperience.overviewKuery).toHaveValue(overviewKuery);
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('1');
     });
 
@@ -399,7 +419,7 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     await test.step('shows every session again without the query', async () => {
       await digitalExperience.submitOverviewKuery('');
 
-      await expect(page).not.toHaveURL(/kuery=/);
+      await expect(page).not.toHaveURL(/[?&]kuery=/);
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
     });
   });

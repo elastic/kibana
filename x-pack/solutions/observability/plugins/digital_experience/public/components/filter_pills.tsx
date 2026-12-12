@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { type ReactNode } from 'react';
 import { css } from '@emotion/react';
 import { EuiBadge, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
@@ -37,6 +37,17 @@ export const filterPillText = ({
         defaultMessage: '{label}: {values}',
         values: { label, values: values.join(', ') },
       });
+
+/** The texts of one filter's values: its included ones, then its excluded ones (`filterPillText`). */
+export const filterSelectionTexts = (label: string, values: readonly FilterValue[]): string[] =>
+  [false, true].flatMap((exclude) => {
+    const picked = values.filter((item) => item.exclude === exclude).map(({ value }) => value);
+    return picked.length > 0 ? [filterPillText({ label, values: picked, exclude })] : [];
+  });
+
+/** Texts of `filterSelectionTexts` as the lines of a tooltip, none without a text. */
+export const filterSelectionTooltip = (texts: readonly string[]): ReactNode =>
+  texts.length > 0 ? texts.map((text) => <div key={text}>{text}</div>) : undefined;
 
 /** The values of one filter shown on a pill: all included, or all excluded. */
 export interface FilterPillGroup<TName extends string> {

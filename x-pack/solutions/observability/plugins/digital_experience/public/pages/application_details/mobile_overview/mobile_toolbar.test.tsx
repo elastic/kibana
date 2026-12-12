@@ -15,20 +15,18 @@ import { MultiFacetFilter } from '../../../components/multi_facet_filter';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
-import { useOverviewKuery } from '../../../hooks/use_overview_search';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
 import { OverviewSearchBar } from '../otel_overview/components/overview_search_bar';
-import {
-  MOBILE_CRASH_GROUPS_KUERY_SOURCE,
-  MOBILE_SESSIONS_KUERY_SOURCE,
-  MobileToolbar,
-  useMobileFilterState,
-} from './mobile_toolbar';
+import { MOBILE_KUERY_SOURCES, MobileToolbar, useMobileFilterState } from './mobile_toolbar';
+import { useMobileKuery } from './use_mobile_kuery';
 
 jest.mock('../../../hooks/use_environment');
 jest.mock('../../../hooks/use_formatters');
 jest.mock('../../../hooks/use_mobile_filters');
-jest.mock('../../../hooks/use_overview_search');
+jest.mock('./use_mobile_kuery', () => ({
+  ...jest.requireActual('./use_mobile_kuery'),
+  useMobileKuery: jest.fn(),
+}));
 jest.mock('../../../hooks/use_update_url_query');
 jest.mock('../otel_overview/components/overview_search_bar', () => ({
   OverviewSearchBar: jest.fn(() => null),
@@ -65,6 +63,7 @@ const OPTIONS: MobileFilterOptions = {
 };
 
 const setFilter = jest.fn();
+const setKuery = jest.fn();
 const clearFilters = jest.fn();
 const updateUrlQuery = jest.fn();
 
@@ -79,7 +78,7 @@ const releaseFilterProps = () => filterProps('digitalExperienceMobileReleaseFilt
 
 const mockFilters = (filters: MobileFilters, environment?: string, kuery?: string) => {
   jest.mocked(useEnvironment).mockReturnValue({ environment } as ReturnType<typeof useEnvironment>);
-  jest.mocked(useOverviewKuery).mockReturnValue({ kuery, setKuery: jest.fn() });
+  jest.mocked(useMobileKuery).mockReturnValue({ kuery, setKuery });
   jest.mocked(useMobileFilters).mockReturnValue({
     filters,
     param: undefined,
@@ -103,7 +102,7 @@ const renderToolbar = ({
 }: { filterOptions?: MobileFilterOptions; isLoading?: boolean } = {}) =>
   render(
     <MobileToolbar
-      kuerySource={MOBILE_SESSIONS_KUERY_SOURCE}
+      tab="overview"
       filterOptions={filterOptions}
       environments={['production']}
       isLoading={isLoading}
@@ -112,15 +111,19 @@ const renderToolbar = ({
   );
 
 describe('MobileToolbar', () => {
-  it("gives the KQL bar the tab's summaries", () => {
+  it("gives the KQL bar the tab's summaries and query", () => {
     const { rerender } = renderToolbar();
-    expect(jest.mocked(OverviewSearchBar).mock.calls.at(-1)?.[0].source).toBe(
-      MOBILE_SESSIONS_KUERY_SOURCE
+    expect(jest.mocked(OverviewSearchBar).mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({
+        source: MOBILE_KUERY_SOURCES.overview,
+        kueryState: { kuery: undefined, setKuery },
+      })
     );
+    expect(useMobileKuery).toHaveBeenLastCalledWith('overview');
 
     rerender(
       <MobileToolbar
-        kuerySource={MOBILE_CRASH_GROUPS_KUERY_SOURCE}
+        tab="crashes"
         filterOptions={OPTIONS}
         environments={['production']}
         isLoading={false}
@@ -128,8 +131,9 @@ describe('MobileToolbar', () => {
       />
     );
     expect(jest.mocked(OverviewSearchBar).mock.calls.at(-1)?.[0].source).toBe(
-      MOBILE_CRASH_GROUPS_KUERY_SOURCE
+      MOBILE_KUERY_SOURCES.crashes
     );
+    expect(useMobileKuery).toHaveBeenLastCalledWith('crashes');
   });
 
   it('lists the options in a filter each: release, OS, OS version, device, network and country', () => {
@@ -171,7 +175,7 @@ describe('MobileToolbar', () => {
   it('loads every filter until the options load, and none once they fail', () => {
     const { rerender } = render(
       <MobileToolbar
-        kuerySource={MOBILE_SESSIONS_KUERY_SOURCE}
+        tab="overview"
         filterOptions={undefined}
         environments={undefined}
         isLoading
@@ -184,7 +188,7 @@ describe('MobileToolbar', () => {
 
     rerender(
       <MobileToolbar
-        kuerySource={MOBILE_SESSIONS_KUERY_SOURCE}
+        tab="overview"
         filterOptions={undefined}
         environments={undefined}
         isLoading={false}
@@ -223,8 +227,8 @@ describe('MobileToolbar', () => {
 });
 
 describe('useMobileFilterState', () => {
-  const renderState = () =>
-    renderHook(() => useMobileFilterState(), {
+  const renderState = (tab: 'overview' | 'crashes' = 'overview') =>
+    renderHook(() => useMobileFilterState(tab), {
       wrapper: ({ children }) => <I18nProvider>{children}</I18nProvider>,
     }).result.current;
 
@@ -252,4 +256,18 @@ describe('useMobileFilterState', () => {
       });
     }
   );
+
+  it("clears the Crashes tab's own query, and reads it", () => {
+    mockFilters({}, undefined, 'kind : "crash"');
+    const { clearFiltersButton } = renderState('crashes');
+
+    expect(useMobileKuery).toHaveBeenLastCalledWith('crashes');
+    render(<I18nProvider>{clearFiltersButton}</I18nProvider>);
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileClearFilters'));
+    expect(updateUrlQuery).toHaveBeenCalledWith({
+      environment: undefined,
+      mobileFilters: undefined,
+      crashesKuery: undefined,
+    });
+  });
 });

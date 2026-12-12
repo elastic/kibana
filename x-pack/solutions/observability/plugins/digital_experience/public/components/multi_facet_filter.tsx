@@ -7,6 +7,7 @@
 
 import React, { useState } from 'react';
 import { css } from '@emotion/react';
+import { isEqual, xorWith } from 'lodash';
 import {
   EuiButtonEmpty,
   EuiFilterButton,
@@ -15,6 +16,7 @@ import {
   EuiPopoverTitle,
   EuiSelectable,
   EuiText,
+  EuiToolTip,
   useGeneratedHtmlId,
   type EuiSelectableOption,
 } from '@elastic/eui';
@@ -26,6 +28,7 @@ import type { FacetBucket } from '../../common/sessions';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../ebt_constants';
 import type { Formatters } from '../hooks/use_formatters';
 import { FilterLimitNote } from './filter_limit_note';
+import { filterSelectionTexts, filterSelectionTooltip } from './filter_pills';
 
 const listCss = css({ inlineSize: 320 });
 
@@ -60,6 +63,7 @@ export const facetRows = (buckets: FacetBucket[], selected: readonly FilterValue
 /**
  * The rows of a facet as the options of an `EuiSelectable` with exclusions: an included value is
  * checked `on`, an excluded one `off`, and once the selection is full the other values are disabled.
+ * The click on an included value excludes it, so its telemetry says so.
  */
 export const facetSelectableOptions = ({
   rows,
@@ -90,7 +94,13 @@ export const facetSelectableOptions = ({
           </EuiText>
         ),
       'data-test-subj': `${dataTestSubj}Option-${value}`,
-      ...getEbtProps({ action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER, element: ebtElement }),
+      ...getEbtProps({
+        action:
+          selection?.exclude === false
+            ? DIGITAL_EXPERIENCE_EBT_ACTIONS.EXCLUDE_FILTER_VALUE
+            : DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+        element: ebtElement,
+      }),
     };
   });
 };
@@ -109,7 +119,9 @@ export const withCheckedFacetValue = (
 
 /**
  * A filter button of an `EuiFilterGroup` that lists the values of one facet with their counts, to
- * include or exclude several of them. Each pick applies at once, and the button counts them.
+ * include or exclude several of them. The picks apply when the popover closes, so excluding a value,
+ * which takes a second click on it, never narrows the page to it first. The button counts the
+ * values, and its tooltip lists them.
  */
 export function MultiFacetFilter({
   label,
@@ -137,13 +149,23 @@ export function MultiFacetFilter({
   emptyMessage?: string;
   'data-test-subj': string;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
+  // `undefined` while the popover is closed.
+  const [draft, setDraft] = useState<FilterValue[]>();
   const popoverId = useGeneratedHtmlId({ prefix: dataTestSubj });
-  const isFull = values.length >= FILTER_VALUE_CAP;
+  const isOpen = draft !== undefined;
+  const selected = draft ?? values;
+  const isFull = selected.length >= FILTER_VALUE_CAP;
+
+  const closePopover = () => {
+    if (draft !== undefined && xorWith(draft, values, isEqual).length > 0) {
+      onChange(draft);
+    }
+    setDraft(undefined);
+  };
 
   const options = facetSelectableOptions({
-    rows: facetRows(buckets, values),
-    selected: values,
+    rows: facetRows(buckets, selected),
+    selected,
     formatNumber,
     ebtElement,
     'data-test-subj': dataTestSubj,
@@ -154,23 +176,27 @@ export function MultiFacetFilter({
       id={popoverId}
       aria-label={label}
       isOpen={isOpen}
-      closePopover={() => setIsOpen(false)}
+      closePopover={closePopover}
       panelPaddingSize="none"
       button={
-        <EuiFilterButton
-          data-test-subj={dataTestSubj}
-          {...getEbtProps({
-            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_FILTER,
-            element: ebtElement,
-          })}
-          iconType="chevronSingleDown"
-          onClick={() => setIsOpen((open) => !open)}
-          isSelected={isOpen}
-          hasActiveFilters={values.length > 0}
-          numActiveFilters={values.length > 0 ? values.length : undefined}
+        <EuiToolTip
+          content={isOpen ? undefined : filterSelectionTooltip(filterSelectionTexts(label, values))}
         >
-          {label}
-        </EuiFilterButton>
+          <EuiFilterButton
+            data-test-subj={dataTestSubj}
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_FILTER,
+              element: ebtElement,
+            })}
+            iconType="chevronSingleDown"
+            onClick={() => (isOpen ? closePopover() : setDraft(values))}
+            isSelected={isOpen}
+            hasActiveFilters={values.length > 0}
+            numActiveFilters={values.length > 0 ? values.length : undefined}
+          >
+            {label}
+          </EuiFilterButton>
+        </EuiToolTip>
       }
     >
       <div css={listCss} data-test-subj={`${dataTestSubj}List`}>
@@ -187,7 +213,7 @@ export function MultiFacetFilter({
           allowExclusions
           options={options}
           onChange={(_options, _event, changedOption) =>
-            onChange(withCheckedFacetValue(values, changedOption))
+            setDraft(withCheckedFacetValue(selected, changedOption))
           }
           isLoading={isLoading}
           emptyMessage={emptyMessage}
@@ -200,7 +226,7 @@ export function MultiFacetFilter({
             </>
           )}
         </EuiSelectable>
-        {(note !== undefined || values.length > 0) && (
+        {(note !== undefined || selected.length > 0) && (
           <EuiPopoverFooter paddingSize="s">
             {note !== undefined && (
               <EuiText size="xs" color="subdued" data-test-subj={`${dataTestSubj}Note`}>
@@ -208,12 +234,12 @@ export function MultiFacetFilter({
               </EuiText>
             )}
             {isFull && <FilterLimitNote data-test-subj={`${dataTestSubj}LimitNote`} />}
-            {values.length > 0 && (
+            {selected.length > 0 && (
               <EuiButtonEmpty
                 size="xs"
                 flush="left"
                 iconType="cross"
-                onClick={() => onChange([])}
+                onClick={() => setDraft([])}
                 data-test-subj={`${dataTestSubj}Clear`}
                 {...getEbtProps({
                   action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_FILTERS,

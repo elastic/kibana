@@ -40,6 +40,7 @@ import { MobileOverview } from './mobile_overview';
 import { useMobileDiscoverHref } from './use_mobile_discover_href';
 import { useMobileKpis } from './use_mobile_kpis';
 import { useMobileSummariesReady } from './use_mobile_summaries_ready';
+import { useMobileKuery } from './use_mobile_kuery';
 
 /** Mobile applications are EDOT data. */
 const SOURCE = APPLICATION_SOURCE.otel;
@@ -49,6 +50,14 @@ const DISCOVER_EVENTS_TOOLTIP = i18n.translate(
   {
     defaultMessage:
       "Discover filters each event by its own network and country, while Overview and Crashes filter each session by its last ones, so Discover can list a session's events in part.",
+  }
+);
+
+const DISCOVER_KUERY_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.openInDiscoverKueryTooltip',
+  {
+    defaultMessage:
+      "Discover lists the events without the KQL query, which is on the summaries' fields.",
   }
 );
 
@@ -104,6 +113,13 @@ export function MobileApplicationPage({
   const isUnsupportedTab = !isMobileTab(selectedTab);
   const { environment } = useEnvironment();
   const { filters } = useMobileFilters();
+  const { kuery } = useMobileKuery(tab);
+  const discoverTooltip = [
+    kuery !== undefined ? DISCOVER_KUERY_TOOLTIP : undefined,
+    filters.network || filters.country ? DISCOVER_EVENTS_TOOLTIP : undefined,
+  ]
+    .filter(Boolean)
+    .join(' ');
   const createAlertMenuItem = useCreateAlertMenuItem(
     tab !== 'alerts' && !isUnsupportedTab
       ? {
@@ -111,7 +127,7 @@ export function MobileApplicationPage({
           isMobile: true,
           templateId: 'mobile_crash_free_sessions',
           environment,
-          ...toMobileAlertScope(filters),
+          ...toMobileAlertScope(filters, kuery),
         }
       : undefined
   );
@@ -148,8 +164,7 @@ export function MobileApplicationPage({
                     label: OPEN_IN_DISCOVER_LABEL,
                     iconType: 'discoverApp',
                     href: discoverHref,
-                    tooltipContent:
-                      filters.network || filters.country ? DISCOVER_EVENTS_TOOLTIP : undefined,
+                    tooltipContent: discoverTooltip || undefined,
                     testId: 'digitalExperienceMobileOpenInDiscover',
                     ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_IN_DISCOVER },
                   },

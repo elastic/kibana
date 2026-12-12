@@ -11,6 +11,7 @@ import {
   MOBILE_CRASH_GROUPS_INDEX_PATTERN,
   MOBILE_SESSIONS_INDEX_PATTERN,
 } from '../../../../common/sessions';
+import { MOBILE_FILTER_NAMES } from '../../../../common/mobile/mobile_filters';
 import type { ApplicationsResponse } from '../../../../common/types/applications';
 import type {
   MobileAppStartsResponse,
@@ -40,6 +41,7 @@ import {
   SUMMARIES_FILTERS_DEVICE,
   SUMMARIES_FILTERS_RELEASE,
   SUMMARIES_FINGERPRINTS_APP,
+  SUMMARIES_IOS_CRASH_OS_VERSION,
   SUMMARIES_IOS_CRASH_SESSION,
   SUMMARIES_SERVICES,
 } from '../../common/fixtures/mobile_data';
@@ -64,6 +66,9 @@ const {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SUMMARIZE_TEST_TIMEOUT_MS = 240_000;
+
+/** The filter options of no session: every filter, none with a value. */
+const NO_FILTER_OPTIONS = Object.fromEntries(MOBILE_FILTER_NAMES.map((name) => [name, []]));
 
 const rangeQuery = (days: number) => {
   const end = Date.now();
@@ -212,6 +217,41 @@ apiTest.describe(
         expect(options.os).toStrictEqual(SUMMARIES_EXPECTED.filterOptions.os);
         expect(options.network).toStrictEqual([{ key: 'wifi', count: 1 }]);
         expect(options.country).toStrictEqual([]);
+      }
+    );
+
+    apiTest(
+      'narrows the filter values by the environment',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const optionsIn = (environment: string) =>
+          getFilterOptions(apiClient, cookieHeader, { ...rangeQuery(1), environment });
+
+        expect(await optionsIn(SUMMARIES_ENVIRONMENT)).toStrictEqual(
+          SUMMARIES_EXPECTED.filterOptions
+        );
+        expect(await optionsIn('dx-no-such-environment')).toStrictEqual(NO_FILTER_OPTIONS);
+      }
+    );
+
+    apiTest(
+      'narrows the KPIs and the filter values by a KQL query on the session summaries',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const query = { ...rangeQuery(1), kuery: 'os.name : "iOS"' };
+
+        const kpis = await getKpis(apiClient, cookieHeader, query);
+        const options = await getFilterOptions(apiClient, cookieHeader, query);
+        const invalid = await apiClient.get(
+          mobileKpisPath(SUMMARIES_APP, { ...rangeQuery(1), kuery: 'os.name :' }),
+          { headers: { ...COMMON_HEADERS, ...cookieHeader }, responseType: 'json' }
+        );
+
+        expect(kpis.sessions.value).toBe(2);
+        // Unlike the OS filter, the query narrows the OS values too
+        expect(options.os).toStrictEqual([{ key: 'iOS', count: 2 }]);
+        expect(options.release).toStrictEqual([{ key: '1.0.0', count: 2 }]);
+        expect(invalid).toHaveStatusCode(400);
       }
     );
 
@@ -406,7 +446,7 @@ apiTest.describe(
     );
 
     apiTest(
-      'lists only the included releases, and leaves the excluded ones out of the top and "Other"',
+      'lists only the included releases, and leaves the excluded ones out',
       async ({ apiClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
         const releasesOf = async (filters: string) =>
@@ -612,9 +652,10 @@ apiTest.describe(
             { key: 'Android', count: 2 },
             { key: 'iOS', count: 1 },
           ],
+          // The iOS crash's own OS, not its session's
           osVersion: [
             { key: 'Android 15', count: 2 },
-            { key: 'iOS 18', count: 1 },
+            { key: 'iOS 17', count: 1 },
           ],
           device: [{ key: SUMMARIES_ANDROID_DEVICE_MODEL, count: 2 }],
           network: [
@@ -631,9 +672,10 @@ apiTest.describe(
     );
 
     apiTest(
-      'narrows the crash groups by the OS and the release of the crash',
+      'narrows the crash groups by the OS, the OS version and the release of the crash, not of its session',
       async ({ apiClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const iosCrashMajor = `iOS ${SUMMARIES_IOS_CRASH_OS_VERSION.split('.')[0]}`;
 
         const ios = await getCrashGroups(apiClient, cookieHeader, {
           ...rangeQuery(1),
@@ -643,8 +685,19 @@ apiTest.describe(
           ...rangeQuery(1),
           filters: mobileFilters({ release: ['2.0.0'] }),
         });
+        const crashedOn = await getCrashGroups(apiClient, cookieHeader, {
+          ...rangeQuery(1),
+          filters: mobileFilters({ osVersion: [iosCrashMajor] }),
+        });
+        const sessionsOn = await getKpis(apiClient, cookieHeader, {
+          ...rangeQuery(1),
+          filters: mobileFilters({ osVersion: [iosCrashMajor] }),
+        });
 
         expect(ios.crashGroups.map(({ type }) => type)).toStrictEqual(['SIGSEGV']);
+        // The iOS report crashed on iOS 17, while its session's resource is on iOS 18
+        expect(crashedOn.crashGroups.map(({ type }) => type)).toStrictEqual(['SIGSEGV']);
+        expect(sessionsOn.sessions.value).toBe(0);
         expect(newest.crashGroups.map(({ type }) => type).sort()).toStrictEqual([
           'java.lang.IllegalStateException',
           'java.lang.NullPointerException',
@@ -673,6 +726,40 @@ apiTest.describe(
           'SIGSEGV',
           'java.lang.IllegalStateException',
         ]);
+      }
+    );
+
+    apiTest(
+      'narrows the crash groups and a crash group detail by a KQL query on the crash group summaries',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const query = { ...rangeQuery(1), kuery: 'release : "1.0.0"' };
+        const { crashGroups } = await getCrashGroups(apiClient, cookieHeader, rangeQuery(1));
+        const ios = crashGroups.find(({ type }) => type === 'SIGSEGV');
+
+        const narrowed = await getCrashGroups(apiClient, cookieHeader, query);
+        const detail = await getCrashGroupDetail(
+          apiClient,
+          cookieHeader,
+          ios?.fingerprint ?? '',
+          query
+        );
+        const otherDetail = await getCrashGroupDetail(
+          apiClient,
+          cookieHeader,
+          ios?.fingerprint ?? '',
+          { ...rangeQuery(1), kuery: 'release : "2.0.0"' }
+        );
+        const invalid = await apiClient.get(
+          mobileCrashGroupsPath(SUMMARIES_APP, { ...rangeQuery(1), kuery: 'release :' }),
+          { headers: { ...COMMON_HEADERS, ...cookieHeader }, responseType: 'json' }
+        );
+
+        expect(narrowed.crashGroups.map(({ type }) => type)).toStrictEqual(['SIGSEGV']);
+        expect(narrowed.filterOptions.release).toStrictEqual([{ key: '1.0.0', count: 1 }]);
+        expect(detail.latestCrash).toMatchObject({ release: '1.0.0' });
+        expect(otherDetail.latestCrash).toBeNull();
+        expect(invalid).toHaveStatusCode(400);
       }
     );
 
@@ -717,9 +804,12 @@ apiTest.describe(
         expect(iosDetail.latestCrash).toMatchObject({
           time: crashedAt(SUMMARIES_CRASH_OFFSETS_MS.ios),
           sessionId: SUMMARIES_IOS_CRASH_SESSION.toUpperCase(),
-          osVersion: '18.1',
+          osVersion: SUMMARIES_IOS_CRASH_OS_VERSION,
         });
-        expect(iosDetail.osVersions).toStrictEqual({ top: [{ key: '18.1', count: 1 }], other: 0 });
+        expect(iosDetail.osVersions).toStrictEqual({
+          top: [{ key: SUMMARIES_IOS_CRASH_OS_VERSION, count: 1 }],
+          other: 0,
+        });
         expect(iosDetail.releases).toStrictEqual({ top: [{ key: '1.0.0', count: 1 }], other: 0 });
         // The iOS sessions have no device model: its crash is counted in "Other".
         expect(iosDetail.deviceModels).toStrictEqual({ top: [], other: 1 });
@@ -995,7 +1085,7 @@ apiTest.describe(
 
         [crashes, freezes].forEach((response) => {
           expect(response.crashGroups).toStrictEqual([]);
-          expect(Object.values(response.filterOptions).flat()).toStrictEqual([]);
+          expect(response.filterOptions).toStrictEqual(NO_FILTER_OPTIONS);
           expect(response.environments).toStrictEqual([]);
         });
       }
@@ -1034,7 +1124,7 @@ apiTest.describe(
 
         expect(kpis.hasData).toBe(false);
         expect(kpis.environments).toStrictEqual([]);
-        expect(Object.values(options).flat()).toStrictEqual([]);
+        expect(options).toStrictEqual(NO_FILTER_OPTIONS);
       }
     );
   }

@@ -157,4 +157,12 @@ describe('toMobileAlertScope', () => {
       hasUnsupportedFilters: true,
     });
   });
+
+  it("flags a KQL query, which a rule can't apply, but keeps the OS and release it can", () => {
+    expect(toMobileAlertScope({ os: include('iOS') }, 'device.model : "Pixel 8"')).toEqual({
+      osName: 'iOS',
+      release: undefined,
+      hasUnsupportedFilters: true,
+    });
+  });
 });

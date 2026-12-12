@@ -64,11 +64,8 @@ import { Stability } from './stability/stability';
 import { useMobileCrashRate } from './stability/use_mobile_crash_rate';
 import { useMobileFreezeRates } from './stability/use_mobile_freeze_rates';
 import { useMobileFreezes } from './stability/use_mobile_freezes';
-import {
-  MOBILE_SESSIONS_KUERY_SOURCE,
-  MobileToolbar,
-  useMobileFilterState,
-} from './mobile_toolbar';
+import { MobileToolbar, useMobileFilterState } from './mobile_toolbar';
+import { useMobileKuery } from './use_mobile_kuery';
 import { MobileSummariesCallout } from './mobile_summaries_callout';
 import { useMobileFilterOptions } from './use_mobile_filter_options';
 import { useMobileSummariesReady } from './use_mobile_summaries_ready';
@@ -297,7 +294,8 @@ export function MobileOverview({
   const { environment } = useEnvironment();
   // In the URL, so a reload or a shared link keeps them; the toolbar sets the filters.
   const { filters, setFilter } = useMobileFilters();
-  const alertScope = toMobileAlertScope(filters);
+  const { kuery } = useMobileKuery('overview');
+  const alertScope = toMobileAlertScope(filters, kuery);
   const { value: compare, setValue: setCompare } = useQueryParam('compare');
   const isComparing = compare === 'true';
   const { start: rangeStart } = useDateRange();
@@ -324,7 +322,7 @@ export function MobileOverview({
   const hasNoData = currentKpis !== undefined && !currentKpis.hasData;
   const areSummariesReady =
     summariesStatus === undefined || (summariesStatus.installed && !summariesStatus.rebuilding);
-  const { isFiltered, clearFiltersButton } = useMobileFilterState();
+  const { isFiltered, clearFiltersButton } = useMobileFilterState('overview');
   const errorPrompt = error ? (
     <LoadErrorPrompt
       data-test-subj="digitalExperienceMobileKpisError"
@@ -339,7 +337,7 @@ export function MobileOverview({
   return (
     <>
       <MobileToolbar
-        kuerySource={MOBILE_SESSIONS_KUERY_SOURCE}
+        tab="overview"
         filterOptions={filterOptions}
         environments={kpis?.environments}
         isLoading={isLoading || areFilterOptionsLoading}
