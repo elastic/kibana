@@ -285,6 +285,28 @@ describe('AwsSsmConnector', () => {
         status: 'Pending',
       });
     });
+
+    it.each(['Environment', 'aws:cloudformation:stack-name', 'Team Name', 'owner@example.com'])(
+      'accepts the tag key %s, as SSM does',
+      (key) => {
+        const { sendCommandToTargets } = AwsSsmConnector.actions;
+        expect(
+          sendCommandToTargets.input.safeParse({
+            tags: [{ key, values: ['prod'] }],
+            documentName: 'AWS-RunShellScript',
+          }).success
+        ).toBe(true);
+      }
+    );
+
+    it.each(['a+b', 'a#b'])('rejects the tag key %s, as SSM does', (key) => {
+      const { sendCommandToTargets } = AwsSsmConnector.actions;
+      const { error } = sendCommandToTargets.input.safeParse({
+        tags: [{ key, values: ['prod'] }],
+        documentName: 'AWS-RunShellScript',
+      });
+      expect(error?.issues.map(({ path }) => path.join('.'))).toEqual(['tags.0.key']);
+    });
   });
 
   describe('getCommandInvocation', () => {

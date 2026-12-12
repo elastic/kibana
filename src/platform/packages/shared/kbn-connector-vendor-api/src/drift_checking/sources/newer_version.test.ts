@@ -21,6 +21,7 @@ describe('findNewerVersion', () => {
     expect(await findNewerVersion(source, async () => page)).toEqual({
       current: 'v10.4.57',
       latest: 'v11.0.97',
+      match: '/network/v11.0.97',
     });
   });
 
@@ -28,6 +29,7 @@ describe('findNewerVersion', () => {
     expect(await findNewerVersion(source, async () => '/network/v10.10.0/x')).toEqual({
       current: 'v10.4.57',
       latest: 'v10.10.0',
+      match: '/network/v10.10.0',
     });
   });
 
@@ -78,7 +80,11 @@ describe('compareVersions', () => {
 
     expect(
       await findNewerVersion(preview, async () => 'stable/2024-03-01/metricAlert.json')
-    ).toEqual({ current: '2024-03-01-preview', latest: '2024-03-01' });
+    ).toEqual({
+      current: '2024-03-01-preview',
+      latest: '2024-03-01',
+      match: 'stable/2024-03-01/metricAlert.json',
+    });
   });
 });
 
@@ -103,5 +109,26 @@ describe('newerUrlOf', () => {
         '2026-09-01'
       )
     ).toBe('https://x.test/stable/2026-09-01/openapi.json');
+  });
+
+  // Azure publishes a newer version under `stable/` or `preview/`, which the version alone can't say
+  it('fills in next with all the pattern matched around the version', async () => {
+    const metricAlerts = {
+      url: 'https://x.test/Insights/preview/2024-03-01-preview/metricAlert.json',
+      latest: {
+        url: 'https://x.test/tree',
+        pattern: '(?:stable|preview)/(\\d{4}-\\d{2}-\\d{2}(?:-preview)?)/metricAlert\\.json',
+        next: 'https://x.test/Insights/{match}',
+      },
+    };
+    const listing =
+      'stable/2026-01-01/metricAlert.json preview/2026-06-01-preview/metricAlert.json';
+
+    const newer = await findNewerVersion(metricAlerts, async () => listing);
+
+    expect(newer).toMatchObject({ latest: '2026-06-01-preview' });
+    expect(newerUrlOf(metricAlerts, '2026-06-01-preview', newer?.match)).toBe(
+      'https://x.test/Insights/preview/2026-06-01-preview/metricAlert.json'
+    );
   });
 });

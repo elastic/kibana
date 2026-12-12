@@ -113,7 +113,8 @@ export const describeAction = ({
             current,
             { method, path: opPath },
             fields,
-            fieldUse[key]?.aliased
+            fieldUse[key]?.aliased,
+            fieldUse[key]?.conditions
           ).map(({ field, changes }) => ({ operation, field, changes }))
         : [];
     }

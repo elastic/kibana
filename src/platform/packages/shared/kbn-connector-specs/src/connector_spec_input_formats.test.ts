@@ -19,7 +19,6 @@ import type { ActionDefinition, ConnectorSpec } from './connector_spec';
  */
 const FIELDS: ReadonlyArray<{
   readonly connector: string;
-  /** A path into the input, with `0` for an array's first item. */
   readonly field: string;
   /** The actions to check, where others of the connector give the same name to another field. */
   readonly actions?: readonly string[];
@@ -54,13 +53,6 @@ const FIELDS: ReadonlyArray<{
     accepts: ['0', '123456789'],
     rejects: ['', 'abc'],
   })),
-  {
-    connector: '.aws_ssm',
-    field: 'tags.0.key',
-    actions: ['sendCommandToTargets'],
-    accepts: ['Environment', 'aws:cloudformation:stack-name', 'Team Name', 'owner@example.com'],
-    rejects: ['a+b', 'a#b'],
-  },
   {
     connector: '.dropbox',
     field: 'path',
@@ -178,38 +170,20 @@ const FIELDS: ReadonlyArray<{
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);
 
-interface JsonSchemaNode {
-  readonly properties?: Record<string, JsonSchemaNode>;
-  readonly items?: JsonSchemaNode;
-}
-
-// A numeric segment of a field's path is an array item, as in `tags.0.key`.
 const hasField = (input: ActionDefinition['input'], field: string): boolean => {
   if (input === undefined) {
     return false;
   }
-  const schema = z.toJSONSchema(input, { io: 'input', unrepresentable: 'any' }) as JsonSchemaNode;
-  const found = field
-    .split('.')
-    .reduce<JsonSchemaNode | undefined>(
-      (node, segment) => (/^\d+$/.test(segment) ? node?.items : node?.properties?.[segment]),
-      schema
-    );
-  return found !== undefined;
+  const schema = z.toJSONSchema(input, { io: 'input', unrepresentable: 'any' }) as {
+    properties?: Record<string, unknown>;
+  };
+  return schema.properties?.[field] !== undefined;
 };
-
-const inputWith = (field: string, value: unknown): unknown =>
-  field
-    .split('.')
-    .reduceRight<unknown>(
-      (inner, segment) => (/^\d+$/.test(segment) ? [inner] : { [segment]: inner }),
-      value
-    );
 
 /** The issues an input raises at the field, leaving out those for the fields it doesn't give. */
 const issuesAt = (input: ActionDefinition['input'], field: string, value: unknown) =>
   input
-    ?.safeParse(inputWith(field, value))
+    ?.safeParse({ [field]: value })
     .error?.issues.filter(({ path }) => path.join('.') === field) ?? [];
 
 describe('connector input formats', () => {

@@ -114,6 +114,28 @@ describe('recordActions', () => {
     });
   });
 
+  it('records the properties requests expand, by source', async () => {
+    const { expanded } = await recordActions({
+      connector: {
+        ...connector,
+        actions: {
+          getItem: action(
+            z.object({ id: z.string() }),
+            async ({ client }, { id }) =>
+              (
+                await client.get(`${V1}/items/${id}`, {
+                  params: { $expand: 'owner($select=id;$expand=manager),tags/label' },
+                })
+              ).data
+          ),
+        },
+      },
+      specs,
+    });
+
+    expect(expanded).toEqual({ v1: ['label', 'manager', 'owner', 'tags'] });
+  });
+
   it('records an enabled test as the _test action, with what it calls', async () => {
     const tested: ConnectorSpec = {
       ...connector,
@@ -630,6 +652,8 @@ describe('recordActions with a GraphQL spec', () => {
       selected: ['items', 'items/id', 'name'],
       values: ['ids/items=1'],
       occurrences: ['(ids)', 'items()', 'items/id()', 'name()'],
+      // No fragments, so no field is under a type condition
+      conditions: ['items/id=', 'items=', 'name='],
     });
     expect(recording.fieldUse?.archiveItem['api MUTATION archiveItem']).toEqual({
       read: [],
@@ -638,6 +662,7 @@ describe('recordActions with a GraphQL spec', () => {
       sent: ['itemId', 'options', 'options/reason'],
       selected: ['id', 'name'],
       occurrences: ['(itemId,options)', 'id()', 'name()'],
+      conditions: ['id=', 'name='],
     });
   });
 });

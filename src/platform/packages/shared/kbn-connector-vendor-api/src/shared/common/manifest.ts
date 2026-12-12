@@ -109,10 +109,17 @@ const sourceSchema = lazySchema(() =>
           url: z.url(),
           pattern: z.string().min(1),
           /**
-           * The newer version's URL, with `{version}` for the version, where it isn't the source's
-           * URL with the version replaced: Azure App Service, for one, renamed its file.
+           * The newer version's URL, where it isn't the source's URL with the version replaced:
+           * Azure App Service, for one, renamed its file. `{version}` stands for the version, and
+           * `{match}` for all the pattern matched around it in the page, for a URL that depends on
+           * more than the version, such as Azure's `stable/` or `preview/` folder.
            */
-          next: z.string().includes('{version}').optional(),
+          next: z
+            .string()
+            .refine((next) => next.includes('{version}') || next.includes('{match}'), {
+              message: '"latest.next" needs {version} or {match}',
+            })
+            .optional(),
           /**
            * Set when the connector sends the version itself, such as Azure's `api-version` or
            * GitHub's `X-GitHub-Api-Version`. Moving such a source changes what the connector calls,
@@ -178,11 +185,14 @@ const sourceSchema = lazySchema(() =>
     .refine(
       ({ latest, url }) => {
         const pattern = latest?.next === undefined ? undefined : patternOf(latest.pattern);
-        const version = pattern?.exec(url)?.[1];
+        const [match, version] = pattern?.exec(url) ?? [];
         return (
           latest?.next === undefined ||
+          match === undefined ||
           version === undefined ||
-          pattern?.exec(latest.next.replaceAll('{version}', version))?.[1] === version
+          pattern?.exec(
+            latest.next.replaceAll('{version}', version).replaceAll('{match}', match)
+          )?.[1] === version
         );
       },
       {

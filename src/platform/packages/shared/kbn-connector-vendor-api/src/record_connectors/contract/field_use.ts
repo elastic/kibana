@@ -43,6 +43,12 @@ export interface FieldUse {
    * twice, or in several queries, is there once for each different set.
    */
   readonly occurrences: Set<string>;
+  /**
+   * GraphQL only: the type condition of the fragment each selected field is under, as
+   * `field path=Type`, or `field path=` where it is under none. Several fields of a union's or an
+   * interface's types share a name, and this says which of them the query selects.
+   */
+  readonly conditions: Set<string>;
 }
 
 /** Every kind of use a `FieldUse` records. */
@@ -55,6 +61,7 @@ export const FIELD_USE_KINDS = [
   'aliased',
   'values',
   'occurrences',
+  'conditions',
 ] as const satisfies ReadonlyArray<keyof FieldUse>;
 
 export const createFieldUse = (): FieldUse => ({
@@ -66,6 +73,7 @@ export const createFieldUse = (): FieldUse => ({
   aliased: new Set(),
   values: new Set(),
   occurrences: new Set(),
+  conditions: new Set(),
 });
 
 // Properties that every object answers, or that runtimes and test tools ask for; not fields.

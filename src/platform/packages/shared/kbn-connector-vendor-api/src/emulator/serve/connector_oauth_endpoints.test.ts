@@ -213,7 +213,6 @@ describe('connectorOAuthEndpoints', () => {
         grants: [
           { grantType: 'client_credentials' },
           { grantType: 'password', bodyFormat: 'json', usernameField: 'email' },
-          { grantType: 'refresh_token', bodyFormat: 'json' },
         ],
       },
     });

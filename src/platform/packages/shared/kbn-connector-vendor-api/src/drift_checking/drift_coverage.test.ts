@@ -33,15 +33,21 @@ const action = (
   })),
 });
 
-const manifest = (sources: Record<string, { captured?: true }>): VendorApiManifest => ({
+const manifest = (
+  sources: Record<string, { captured?: true; pinned?: true; latest?: true }>
+): VendorApiManifest => ({
   sources: Object.fromEntries(
-    Object.entries(sources).map(([name, { captured }]) => [
+    Object.entries(sources).map(([name, { captured, pinned, latest }]) => [
       name,
       {
         format: 'openapi',
-        url: `https://example.com/${name}.json`,
+        url: `https://example.com/v1/${name}.json`,
         fetchedAt: '2026-11-27T00:00:00.000Z',
         ...(captured ? { captured, note: 'Captured with a trial account' } : {}),
+        ...(pinned ? { pinned, note: 'A file per release' } : {}),
+        ...(latest
+          ? { latest: { url: 'https://example.com/releases', pattern: '/v(\\d+)/' } }
+          : {}),
       },
     ])
   ),
@@ -61,22 +67,20 @@ describe('driftCoverageOf', () => {
       trackedActions: 2,
       totalActions: 4,
       followingSources: ['rest'],
-      pinnedSources: [],
       capturedSources: ['mcp'],
+      pinnedSources: [],
       unmatchedRequests: 4,
     });
   });
 
-  it('names the pinned sources among the following ones', () => {
-    const pinned = manifest({ rest: {}, release: {} });
-    const sources = {
-      ...pinned.sources,
-      release: { ...pinned.sources.release, pinned: true as const, note: 'Per release only' },
-    };
-    expect(driftCoverageOf({ ...pinned, sources }, [])).toMatchObject({
-      followingSources: ['release', 'rest'],
-      pinnedSources: ['release'],
-    });
+  // A pinned URL is still fetched, but a version published at another URL goes unnoticed
+  it('keeps sources pinned without a latest lookup apart from those following the vendor', () => {
+    expect(
+      driftCoverageOf(
+        manifest({ fixed: { pinned: true }, watched: { pinned: true, latest: true }, rest: {} }),
+        []
+      )
+    ).toMatchObject({ followingSources: ['rest', 'watched'], pinnedSources: ['fixed'] });
   });
 });
 
@@ -104,12 +108,14 @@ const drift = (
       totalActions: 3,
       followingSources: ['rest'],
       capturedSources: [],
+      pinnedSources: [],
       unmatchedRequests: 1,
       ...coverage,
     },
   }) as ConnectorDrift;
 
 const captured = { followingSources: [], capturedSources: ['mcp'] };
+const pinned = { followingSources: [], pinnedSources: ['rest'] };
 
 // An entry of a report written before `coverage` existed.
 const legacy = (connector: string, sources: ConnectorDrift['sources']): ConnectorDrift => ({
@@ -157,6 +163,7 @@ describe('summarizeDriftCoverage', () => {
         failed: 1,
         detectVendorChanges: 1,
         capturedOnly: 1,
+        pinnedOnly: 0,
         unreachable: 0,
         detectionUnknown: 0,
         withoutCoverage: 0,
@@ -217,10 +224,20 @@ describe('summarizeDriftCoverage', () => {
     );
   });
 
+  it("doesn't count a connector with only pinned sources as detecting changes", () => {
+    const summary = summarizeDriftCoverage(documents, [drift('.github'), drift('.unifi', pinned)]);
+
+    expect(summary.totals).toMatchObject({ checked: 2, detectVendorChanges: 1, pinnedOnly: 1 });
+    expect(renderCoverageAnnotation(summary)).toContain(
+      'Of the 2 connectors checked, 1 can detect a vendor change (1 only has sources pinned to a fixed URL).'
+    );
+  });
+
   it('gives each checked connector one outcome', () => {
     const { totals } = summarizeDriftCoverage(documents, [
       drift('.github'),
       drift('.box', captured, { mcp: { status: 'captured' } }),
+      drift('.unifi', pinned),
       drift('.zoom', {}, { rest: { status: 'unreachable', error: '503' } }),
       legacy('.zendesk', { rest: { status: 'changed' } }),
       legacy('.sentry', { rest: { status: 'unreachable', error: '503' } }),
@@ -229,6 +246,7 @@ describe('summarizeDriftCoverage', () => {
     expect(
       totals.detectVendorChanges +
         totals.capturedOnly +
+        totals.pinnedOnly +
         totals.unreachable +
         totals.detectionUnknown
     ).toBe(totals.checked);
@@ -251,8 +269,8 @@ describe('renderCoverageAnnotation', () => {
     expect(markdown).toContain(
       'Of the 2 connectors checked, 1 can detect a vendor change (1 only has captured sources). They track 4 of their 6 actions. The connectors in this checkout declare 32 actions.'
     );
-    expect(markdown).toContain('| `.box` | 2 of 3 | — | `mcp` | 1 |');
-    expect(markdown).toContain('| `.github` | 2 of 3 | `rest` | — | 1 |');
+    expect(markdown).toContain('| `.box` | 2 of 3 | — | `mcp` | — | 1 |');
+    expect(markdown).toContain('| `.github` | 2 of 3 | `rest` | — | — | 1 |');
     expect(markdown).toContain('<details><summary>Coverage per connector</summary>');
   });
 
@@ -275,24 +293,7 @@ describe('renderCoverageAnnotation', () => {
     expect(markdown).toContain(
       "0 can detect a vendor change (1 had a source that couldn't be fetched)."
     );
-    expect(markdown).toContain('| `.github` | 2 of 3 | `rest` (unreachable) | — | 1 |');
-  });
-
-  it('marks pinned sources, and heads the captured column as such', () => {
-    const markdown = renderCoverageAnnotation(
-      summarizeDriftCoverage(documents, [
-        drift(
-          '.github',
-          { followingSources: ['release', 'rest'], pinnedSources: ['release'] },
-          { release: { status: 'unreachable', error: '404' }, rest: { status: 'unchanged' } }
-        ),
-      ])
-    );
-
-    expect(markdown).toContain('| Captured sources |');
-    expect(markdown).toContain(
-      '| `.github` | 2 of 3 | `release` (pinned, unreachable), `rest` | — | 1 |'
-    );
+    expect(markdown).toContain('| `.github` | 2 of 3 | `rest` (unreachable) | — | — | 1 |');
   });
 
   it('says a report without coverage has no action counts, and has no table', () => {

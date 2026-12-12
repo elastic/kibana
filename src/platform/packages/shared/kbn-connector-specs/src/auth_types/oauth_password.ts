@@ -61,12 +61,12 @@ export const OAuthPassword: AuthTypeSpec<z.infer<typeof authSchema>> = {
     const usernameField = stringDefault(defaults, 'usernameField');
     return {
       grants: [
+        // Kibana asks for a new token with the password when it expires; it never refreshes.
         {
           grantType: 'password',
           bodyFormat,
           ...(usernameField === undefined ? {} : { usernameField }),
         },
-        { grantType: 'refresh_token', bodyFormat },
       ],
       tokenUrl: stringDefault(defaults, 'tokenUrl'),
     };

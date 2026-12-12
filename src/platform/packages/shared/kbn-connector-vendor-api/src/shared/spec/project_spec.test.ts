@@ -357,6 +357,59 @@ describe('projectSpec', () => {
     expect(loadContractOperations(projected)).toHaveLength(1);
   });
 
+  describe('with Microsoft Graph navigation properties', () => {
+    const graph = {
+      openapi: '3.0.4',
+      info: { title: 'Graph', version: 'v1.0' },
+      paths: {
+        '/me': { get: { responses: { '200': ok({ $ref: '#/components/schemas/user' }) } } },
+      },
+      components: {
+        schemas: {
+          user: {
+            type: 'object',
+            properties: {
+              displayName: { type: 'string' },
+              manager: {
+                $ref: '#/components/schemas/directoryObject',
+                'x-ms-navigationProperty': true,
+              },
+              drive: { $ref: '#/components/schemas/drive', 'x-ms-navigationProperty': true },
+            },
+          },
+          directoryObject: { type: 'object', properties: { id: { type: 'string' } } },
+          drive: { type: 'object', properties: { id: { type: 'string' } } },
+        },
+      },
+    };
+    const getMe = [{ method: 'get', path: '/me' }];
+
+    it('leaves them out, with the schemas only they reference', () => {
+      const projected = projectSpec(graph, getMe);
+
+      expect(projected.components).toEqual({
+        schemas: { user: { type: 'object', properties: { displayName: { type: 'string' } } } },
+      });
+    });
+
+    it('keeps the ones requests expanded', () => {
+      const projected = projectSpec(graph, getMe, [], ['drive']);
+
+      expect(projected.components).toEqual({
+        schemas: {
+          user: {
+            type: 'object',
+            properties: {
+              displayName: { type: 'string' },
+              drive: { $ref: '#/components/schemas/drive' },
+            },
+          },
+          drive: { type: 'object', properties: { id: { type: 'string' } } },
+        },
+      });
+    });
+  });
+
   it('keeps operations under x-ms-paths, with what they reference', () => {
     const azure = {
       openapi: '3.0.3',

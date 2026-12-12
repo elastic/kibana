@@ -68,8 +68,15 @@ export interface StepResult {
   scoresFailed: number;
 }
 
+/** Counts of resolution targets and aliases considered during resolution scoring. */
+export interface ResolutionCounts {
+  resolutionTargetsCount: number;
+  resolutionAliasesCount: number;
+}
+
 /** Phase 2 scoring summary with optional skip reason. */
 export interface ResolutionStepResult extends StepResult {
-  skippedReason?: 'lookup_empty';
+  skippedReason?: 'no_alias_groups';
+  resolutionCounts?: ResolutionCounts;
   scores: Record<string, number>;
 }

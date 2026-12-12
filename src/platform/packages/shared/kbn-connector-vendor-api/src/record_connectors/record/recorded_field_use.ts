@@ -25,6 +25,8 @@ export interface RecordedFieldUse {
   readonly values?: readonly string[];
   /** GraphQL only: the arguments each selection of a field sent; left out when none. */
   readonly occurrences?: readonly string[];
+  /** GraphQL only: the type condition each selected field is under, as `path=Type`; left out when none. */
+  readonly conditions?: readonly string[];
 }
 
 // Recorded even when empty; the other kinds are left out then.

@@ -147,6 +147,47 @@ const mappingTargetTokens = (target: string): string[] | undefined => {
   return target.includes('/') ? undefined : ['components', 'schemas', target];
 };
 
+// Microsoft Graph marks the properties that link to other entities, which it returns only when
+// a request names them in `$expand`. Most of Graph is reachable through them.
+const NAVIGATION_PROPERTY = 'x-ms-navigationProperty';
+
+/**
+ * Leaves out the navigation properties of schemas, other than those named in `expanded`, so a
+ * snapshot keeps what responses carry rather than everything they could link to.
+ */
+const withoutNavigationProperties = (
+  value: unknown,
+  expanded: ReadonlySet<string>,
+  isNameMap = false
+): unknown => {
+  if (Array.isArray(value)) {
+    return value.map((item) => withoutNavigationProperties(item, expanded));
+  }
+  if (!isRecord(value)) {
+    return value;
+  }
+  const result: JsonObject = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (isNameMap) {
+      result[key] = withoutNavigationProperties(child, expanded);
+    } else if (LITERAL_KEYWORDS.has(key)) {
+      result[key] = child;
+    } else if (key === 'properties' && isRecord(child)) {
+      result[key] = Object.fromEntries(
+        Object.entries(child)
+          .filter(
+            ([name, property]) =>
+              !isRecord(property) || property[NAVIGATION_PROPERTY] !== true || expanded.has(name)
+          )
+          .map(([name, property]) => [name, withoutNavigationProperties(property, expanded)])
+      );
+    } else {
+      result[key] = withoutNavigationProperties(child, expanded, NAME_MAPS.has(key));
+    }
+  }
+  return result;
+};
+
 /**
  * Drops the `discriminator.mapping` entries that name a schema the projection left out. Mapping
  * values are plain strings, so keeping what they name isn't part of following `$ref`s, and
@@ -196,14 +237,21 @@ const pruneDiscriminatorMappings = (projected: JsonObject): void => {
  * they reference, directly or through other components. Documentation, examples, `x-`
  * extensions other than pagination ones and those the emulator reads, and `info` other than the
  * title are left out, so the result only changes when the contract does. `refs` keeps more
- * components, e.g. those that an overlay applied to the result references.
+ * components, e.g. those that an overlay applied to the result references. Microsoft Graph's
+ * navigation properties are left out unless `expanded` names them, as requests that don't
+ * `$expand` them get none back.
  */
 export const projectSpec = (
   source: OpenApiDocument,
   operations: readonly ProjectedOperation[],
-  refs: readonly string[] = []
+  refs: readonly string[] = [],
+  expanded: readonly string[] = []
 ): OpenApiDocument => {
   const document = source.swagger === '2.0' ? convertSwagger2(source) : source;
+  // Applied to the parts kept rather than to the whole document, which may be large.
+  const expandedNames = new Set(expanded);
+  const withoutUnexpanded = (value: unknown, isNameMap = false) =>
+    withoutNavigationProperties(value, expandedNames, isNameMap);
   const { openapi, jsonSchemaDialect, info, servers, security } = document;
   const projected = normalizeSpecNode({
     openapi,
@@ -211,12 +259,12 @@ export const projectSpec = (
     info: { title: isRecord(info) ? info.title : undefined },
     ...(servers === undefined ? {} : { servers }),
     ...(security === undefined ? {} : { security }),
-    paths: pickPaths(document, operations, 'paths'),
+    paths: withoutUnexpanded(pickPaths(document, operations, 'paths'), true),
   }) as JsonObject;
   // Added after normalizing, which drops `x-` keys; left out when empty, as in most specs.
   const msPaths = pickPaths(document, operations, MS_PATHS_EXTENSION);
   if (Object.keys(msPaths).length > 0) {
-    projected[MS_PATHS_EXTENSION] = normalizeSpecNode(msPaths, true);
+    projected[MS_PATHS_EXTENSION] = normalizeSpecNode(withoutUnexpanded(msPaths, true), true);
   }
   // Converted awsJson models are served by `X-Amz-Target`, which this marks.
   const awsJson = document[AWS_JSON_EXTENSION];
@@ -233,7 +281,7 @@ export const projectSpec = (
       return;
     }
     kept.add(pointer);
-    const normalized = normalizeSpecNode(target);
+    const normalized = normalizeSpecNode(withoutUnexpanded(target));
     setAtTokens(projected, tokens, normalized);
     queue.push(normalized);
   };

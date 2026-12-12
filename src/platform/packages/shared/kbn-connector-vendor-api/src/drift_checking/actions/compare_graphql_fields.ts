@@ -17,7 +17,7 @@ import {
   schemaOf,
 } from '../graphql/graphql_schema';
 import type { GraphQLRootField } from '../graphql/graphql_schema';
-import { aliasesOf, resolvePaths } from '../graphql/resolve_graphql_field_use';
+import { aliasesOf, conditionsOf, resolvePaths } from '../graphql/resolve_graphql_field_use';
 
 const describeType = (type: GraphQLType): string => String(type);
 
@@ -75,7 +75,8 @@ export const compareGraphQLFields = (
   afterSdl: string,
   rootField: GraphQLRootField,
   fields: readonly string[],
-  aliased?: readonly string[]
+  aliased?: readonly string[],
+  selectedConditions?: readonly string[]
 ): Array<{ field: string; changes: string[] }> => {
   const before = schemaOf(beforeSdl);
   const after = schemaOf(afterSdl);
@@ -84,29 +85,32 @@ export const compareGraphQLFields = (
     return [];
   }
   const aliases = aliasesOf(aliased);
+  const conditions = conditionsOf(selectedConditions);
   const rootChanges = fields.length > 0 ? changesOfType([was.type, is.type], [before, after]) : [];
   return [
     ...(rootChanges.length > 0 ? [{ field: rootField.path, changes: rootChanges }] : []),
     ...fields.flatMap((field) => {
-      const changes = resolvePaths(before, was.type, field, false, aliases).flatMap((previous) => {
-        if (!previous.coordinate || !previous.parent || !previous.field) {
-          return [];
+      const changes = resolvePaths(before, was.type, field, false, aliases, conditions).flatMap(
+        (previous) => {
+          if (!previous.coordinate || !previous.parent || !previous.field) {
+            return [];
+          }
+          const latestParent = after.getType(previous.parent.name);
+          const latest = latestParent ? fieldsOf(latestParent)[previous.field] : undefined;
+          if (!latest) {
+            return ['not in the latest spec'];
+          }
+          const found = changesOfType([previous.type, latest.type], [before, after]);
+          const wasField = fieldsOf(previous.parent)[previous.field];
+          if (
+            deprecationReasonOf(latest) !== undefined &&
+            deprecationReasonOf(wasField) === undefined
+          ) {
+            found.push('deprecated');
+          }
+          return found;
         }
-        const latestParent = after.getType(previous.parent.name);
-        const latest = latestParent ? fieldsOf(latestParent)[previous.field] : undefined;
-        if (!latest) {
-          return ['not in the latest spec'];
-        }
-        const found = changesOfType([previous.type, latest.type], [before, after]);
-        const wasField = fieldsOf(previous.parent)[previous.field];
-        if (
-          deprecationReasonOf(latest) !== undefined &&
-          deprecationReasonOf(wasField) === undefined
-        ) {
-          found.push('deprecated');
-        }
-        return found;
-      });
+      );
       const unique = [...new Set(changes)];
       return unique.length > 0 ? [{ field, changes: unique }] : [];
     }),

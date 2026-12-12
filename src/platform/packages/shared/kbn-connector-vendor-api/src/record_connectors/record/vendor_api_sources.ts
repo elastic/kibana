@@ -301,7 +301,8 @@ export const buildSources = async ({
             projectSpec(
               raw[name],
               used.flatMap((call) => (isNamedCall(call) ? [] : [call])),
-              overlayRefs
+              overlayRefs,
+              recording.expanded[name]
             )
           );
     const known = previous?.sources[name];

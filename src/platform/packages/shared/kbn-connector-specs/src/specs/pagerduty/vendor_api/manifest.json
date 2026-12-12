@@ -236,7 +236,7 @@
       {
         "method": "post",
         "path": "/response_plays/{id}/run",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
+        "reason": "Response Plays were deprecated in favour of Incident Workflows with end-of-life in late 2023 and are no longer in PagerDuty's REST spec; see the 2023-02-22 and 2025-09-09 entries in https://github.com/PagerDuty/api-schema/blob/main/docs/CHANGELOG.md"
       }
     ]
   }

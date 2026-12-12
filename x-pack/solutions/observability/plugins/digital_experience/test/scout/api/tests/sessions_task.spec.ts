@@ -306,7 +306,7 @@ const runSessionsTask = (kbnClient: KbnClient) =>
   });
 
 const getSummary = async (esClient: EsClient, sessionId: string) => {
-  const { hits } = await esClient.search({
+  const { hits } = await esClient.search<Record<string, unknown>>({
     index: SESSIONS_INDEX_PATTERN,
     ignore_unavailable: true,
     query: { term: { 'session.id': sessionId } },
@@ -402,7 +402,11 @@ apiTest.describe(
 
           const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
           const noSamples = { count: 0, good: 0, needs_improvement: 0, poor: 0 };
-          expect(await getSummary(esClient, SESSION)).toStrictEqual({
+          // The Kibana the summary was built by, which another cluster links back to, depends on
+          // where the test Kibana runs.
+          const { kibana_url: kibanaUrl, ...summary } = (await getSummary(esClient, SESSION)) ?? {};
+          expect(kibanaUrl).toMatch(/^https?:\/\//);
+          expect(summary).toStrictEqual({
             // The test events report no sampling rate: the session counts as recorded in full.
             session: { id: SESSION, sampling_rate: 1 },
             service: { name: APP, version: null },

@@ -182,6 +182,12 @@ export interface AuthTypeTokenRequests {
   readonly authorizes?: boolean;
   /** The authorization URL, when it's fixed. */
   readonly authorizationUrl?: string;
+  /**
+   * Whether the auth type sends the token request itself, through the connector's client, rather
+   * than through `AuthContext.getToken`. Only such a fixed `tokenUrl` is exempt from
+   * `xpack.actions.allowedHosts` on that client; `getToken` checks its own requests.
+   */
+  readonly sentThroughClient?: boolean;
 }
 
 export interface AuthTypeDefinition {
@@ -319,6 +325,25 @@ export interface ActionDefinition<TInput = unknown, TOutput = unknown, TError = 
   scope: ActionScope;
 }
 
+export interface SessionCache {
+  /**
+   * Returns the cached session token for this connector if one exists and has not expired,
+   * otherwise `null`.
+   */
+  get(): Promise<string | null>;
+  /**
+   * Stores a short-lived session token for this connector, encrypted at rest and shared
+   * across executions and Kibana nodes.
+   */
+  set(token: string, opts: { expiresInSec: number }): Promise<void>;
+  /**
+   * Deletes the cached session token for this connector.
+   * When `expectedToken` is provided, only deletes if the currently cached token matches it
+   * so a stale error does not drop a fresher session stored by another execution.
+   */
+  delete(expectedToken?: string): Promise<void>;
+}
+
 export interface ActionContext {
   client: AxiosInstance;
   /**
@@ -347,6 +372,13 @@ export interface ActionContext {
    * configured.
    */
   relay?: RelayActionClient;
+  /**
+   * Per-connector encrypted cache for short-lived session tokens (such as vendor login session IDs)
+   * shared across action executions and Kibana nodes, for code-defined connector action handlers.
+   * Undefined for per-user connectors or when no connector token store is available (for example,
+   * unsaved connector tests).
+   */
+  sessionCache?: SessionCache;
 }
 
 // ============================================================================

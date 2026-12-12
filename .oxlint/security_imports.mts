@@ -69,6 +69,20 @@ const AXIOS_LEGACY_CONSUMERS = [
   'x-pack/solutions/security/test/security_solution_cypress/cypress/support/**/*.{js,mjs,ts,tsx}',
 ];
 
+const LIQUID_ENGINE_MESSAGE =
+  'Create liquidjs engines with createSafeLiquidEngine from @kbn/liquid-engine, the shared factory with no file loading and an explicit tag allowlist.';
+
+/**
+ * Restricted import patterns, for subpaths of a package. Passed with the paths above in the
+ * `{ paths, patterns }` form of the options.
+ */
+const SECURITY_RESTRICTED_IMPORT_PATTERNS = [
+  {
+    group: ['liquidjs/*'],
+    message: LIQUID_ENGINE_MESSAGE,
+  },
+];
+
 /**
  * Security-related restricted imports. These are enforced by the dedicated
  * `@kbn/eslint/security_imports_restriction` rule so that local
@@ -134,27 +148,52 @@ const SECURITY_RESTRICTED_IMPORTS = [
     message: 'lodash.template is unsafe, and not compatible with our content security policy.',
   },
   {
+    name: 'liquidjs',
+    importNames: ['Liquid'],
+    allowTypeImports: true,
+    message: `${LIQUID_ENGINE_MESSAGE} Type imports are fine.`,
+  },
+  {
     name: 'axios',
     message:
       'Do not introduce new axios usage. Use the native `fetch` API instead (available in Node.js 22 and modern browsers). Existing consumers are being migrated incrementally; the allowlist in AXIOS_LEGACY_CONSUMERS will shrink over time.',
   },
 ];
 
-/** Order matters: the axios allowlist replaces the general options for its files. */
+/** The rule options without the restrictions of the packages in `allowed`. */
+const securityImportsRestriction = (
+  allowed: readonly string[] = []
+): NonNullable<OxlintOverride['rules']>[string] => [
+  'error',
+  {
+    paths: SECURITY_RESTRICTED_IMPORTS.filter(({ name }) => !allowed.includes(name)),
+    patterns: SECURITY_RESTRICTED_IMPORT_PATTERNS.filter(
+      ({ group }) => !group.some((pattern) => allowed.some((name) => pattern.startsWith(`${name}/`)))
+    ),
+  },
+];
+
+/** Order matters: each allowlist replaces the general options for its files. */
 export const securityImportsOverrides: OxlintOverride[] = [
   {
     files: ['**/*.{js,mjs,ts,tsx}'],
     rules: {
-      '@kbn/eslint/security_imports_restriction': ['error', ...SECURITY_RESTRICTED_IMPORTS],
+      '@kbn/eslint/security_imports_restriction': securityImportsRestriction(),
+      // A rule of its own, so an override that configures another rule cannot drop it.
+      '@kbn/eslint/no_dynamic_liquidjs_imports': 'error',
     },
   },
   {
     files: AXIOS_LEGACY_CONSUMERS,
     rules: {
-      '@kbn/eslint/security_imports_restriction': [
-        'error',
-        ...SECURITY_RESTRICTED_IMPORTS.filter(({ name }) => name !== 'axios'),
-      ],
+      '@kbn/eslint/security_imports_restriction': securityImportsRestriction(['axios']),
+    },
+  },
+  {
+    files: ['src/platform/packages/shared/kbn-liquid-engine/**/*.{js,mjs,ts,tsx}'],
+    rules: {
+      '@kbn/eslint/security_imports_restriction': securityImportsRestriction(['liquidjs']),
+      '@kbn/eslint/no_dynamic_liquidjs_imports': 'off',
     },
   },
 ];

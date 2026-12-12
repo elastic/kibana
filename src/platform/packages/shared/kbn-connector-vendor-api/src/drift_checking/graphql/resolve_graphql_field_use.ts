@@ -10,11 +10,13 @@
 import type { GraphQLNamedType, GraphQLSchema, GraphQLType } from 'graphql';
 import {
   getNamedType,
+  isAbstractType,
   isEnumType,
   isInputObjectType,
   isInterfaceType,
   isListType,
   isNonNullType,
+  isObjectType,
   isScalarType,
   isUnionType,
 } from 'graphql';
@@ -91,6 +93,39 @@ export const aliasesOf = (
   return aliases;
 };
 
+// `items/name=Item` pairs: the type condition of the fragment a selected field is under, or none
+// (`items/name=`). Calls of one action may select a field under several, so a path has all of them.
+export const conditionsOf = (
+  conditions: readonly string[] = []
+): ReadonlyMap<string, readonly string[]> => {
+  const byPath = new Map<string, string[]>();
+  for (const entry of conditions) {
+    const separator = entry.lastIndexOf('=');
+    if (separator < 0) {
+      continue;
+    }
+    const path = entry.slice(0, separator);
+    byPath.set(path, [...(byPath.get(path) ?? []), entry.slice(separator + 1)]);
+  }
+  return byPath;
+};
+
+// Whether a query that selected a field under these type conditions selected it on `owner`. A
+// field under no condition, or one recorded before conditions were, is selected on every type.
+const selectedOn = (
+  schema: GraphQLSchema,
+  owner: GraphQLNamedType,
+  conditions: readonly string[] | undefined
+): boolean =>
+  conditions === undefined ||
+  conditions.some((condition) => {
+    if (condition === '' || condition === owner.name) {
+      return true;
+    }
+    const type = schema.getType(condition);
+    return isAbstractType(type) && isObjectType(owner) && schema.isSubType(type, owner);
+  });
+
 // Follows a field use path (`items/name`, array elements as `items`) from a type, to each field
 // it can mean.
 export const resolvePaths = (
@@ -100,7 +135,9 @@ export const resolvePaths = (
   // Selection paths name fields only, so lists are stepped into by themselves.
   unwrapLists = false,
   // Read paths go by the keys of the response, which are aliases where the query gave one.
-  aliases?: ReadonlyMap<string, readonly string[]>
+  aliases?: ReadonlyMap<string, readonly string[]>,
+  // The type conditions each selected field is under, by selection path.
+  conditions?: ReadonlyMap<string, readonly string[]>
 ): Resolved[] => {
   const segments = path === '' ? [] : path.split('/');
   const walk = (resolved: Resolved, index: number, responsePath: string): Resolved[] => {
@@ -129,21 +166,28 @@ export const resolvePaths = (
         ? [named, ...schema.getPossibleTypes(named)]
         : [named];
     const keyPath = responsePath ? `${responsePath}/${segment}` : segment;
+    // Every type that has the field and the query selects it on: two union members can both
+    // have `name`, and a query can select it on one of them or on both.
     return (aliases?.get(keyPath) ?? [segment]).flatMap((name) => {
-      const owner = candidates.find((candidate) => Object.hasOwn(fieldsOf(candidate), name));
-      return owner
-        ? walk(
-            {
-              type: fieldsOf(owner)[name].type,
-              coordinate: `${owner.name}.${name}`,
-              parent: owner,
-              field: name,
-              selectionPath: resolved.selectionPath ? `${resolved.selectionPath}/${name}` : name,
-            },
-            index + 1,
-            keyPath
-          )
-        : [];
+      const selectionPath = resolved.selectionPath ? `${resolved.selectionPath}/${name}` : name;
+      const owners = candidates.filter((candidate) => Object.hasOwn(fieldsOf(candidate), name));
+      const selected = owners.filter((owner) =>
+        selectedOn(schema, owner, conditions?.get(selectionPath))
+      );
+      // Conditions naming no type that has the field are from another schema; keep them all.
+      return (selected.length > 0 ? selected : owners).flatMap((owner) =>
+        walk(
+          {
+            type: fieldsOf(owner)[name].type,
+            coordinate: `${owner.name}.${name}`,
+            parent: owner,
+            field: name,
+            selectionPath,
+          },
+          index + 1,
+          keyPath
+        )
+      );
     });
   };
   return walk({ type: start, selectionPath: '' }, 0, '');
@@ -165,17 +209,21 @@ export const resolveGraphQLFieldUse = (
     return undefined;
   }
   const aliases = aliasesOf(use.aliased);
+  const conditions = conditionsOf(use.conditions);
   const withCoordinate = (path: string) =>
-    resolvePaths(schema, field.type, path, false, aliases).filter(({ coordinate }) => coordinate);
+    resolvePaths(schema, field.type, path, false, aliases, conditions).filter(
+      ({ coordinate }) => coordinate
+    );
   const resolvedRead = use.read.flatMap(withCoordinate);
   // A GraphQL response has only the fields the query selects, so those are what passes along.
-  const selected = (use.selected ?? []).flatMap((path) => {
-    const resolved = resolvePath(schema, field.type, path, true);
-    return resolved?.coordinate ? [{ path, ...resolved }] : [];
-  });
+  const selected = (use.selected ?? []).flatMap((path) =>
+    resolvePaths(schema, field.type, path, true, undefined, conditions).flatMap((resolved) =>
+      resolved.coordinate ? [{ path, ...resolved }] : []
+    )
+  );
   const passedPaths = [...use.copied, ...use.returned];
   const resolvedPassed = passedPaths.flatMap((path) =>
-    resolvePaths(schema, field.type, path, false, aliases).flatMap((resolved) => {
+    resolvePaths(schema, field.type, path, false, aliases, conditions).flatMap((resolved) => {
       const prefix = resolved.selectionPath;
       const under = selected.filter((candidate) => prefix === '' || within(candidate.path, prefix));
       return [...(resolved.coordinate ? [resolved] : []), ...under];
@@ -185,14 +233,18 @@ export const resolveGraphQLFieldUse = (
   const reached =
     use.selected === undefined
       ? passedPaths.flatMap((path) =>
-          resolvePaths(schema, field.type, path, false, aliases).flatMap((resolved) =>
+          resolvePaths(schema, field.type, path, false, aliases, conditions).flatMap((resolved) =>
             [...outputTypesFrom(schema, getNamedType(resolved.type))].filter(
               (name) => !isScalarType(schema.getType(name))
             )
           )
         )
       : [];
-  const read = resolvedRead.flatMap(({ coordinate }) => (coordinate ? [coordinate] : []));
+  // `''` is the root field itself, read where its result is a scalar.
+  const read = [
+    ...resolvedRead.flatMap(({ coordinate }) => (coordinate ? [coordinate] : [])),
+    ...(use.read.includes('') ? [`${rootType.name}.${rootField.path}`] : []),
+  ];
   const passed = [
     ...resolvedPassed.flatMap(({ coordinate }) => (coordinate ? [coordinate] : [])),
     ...reached,

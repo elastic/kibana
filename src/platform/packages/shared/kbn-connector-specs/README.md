@@ -459,6 +459,12 @@ The connector doc page (`docs/reference/connectors-kibana/{type}-action-type.md`
 
 ## Authentication Patterns
 
+When adding an auth type, put its implementation and tests in `src/auth_types` and add a CODEOWNERS rule for the implementing team. Export the definition from `src/all_auth_types.ts`. If it needs Node-only code, export the server implementation from `server.ts` under the same name and reuse the shared schema.
+
+The auth type contract suite in `server.test.ts` checks every registered type. Add tests for the auth type's own behavior, including how it uses credentials and handles errors, with external requests mocked.
+
+Use the client supplied by Actions for connector requests and `AuthContext.getToken` for token exchanges supported by the platform. The auth network contract in `src/auth_type_network_contract.test.ts` checks for direct network calls in auth modules and exercises each registered type with external requests blocked. If a type needs a new token exchange, use a platform-provided request function and declare the expected calls in that test. An auth type may also send its token request through the supplied client while configuring it, as the GCP types do, if it declares that token URL in `tokenRequests` with `sentThroughClient: true`: the network contract checks this, and Actions then exempts POSTs to that URL from `xpack.actions.allowedHosts` on that connector's client. Token URLs requested through `getToken` don't set it, as `getToken` checks them itself.
+
 ### Header-Based Authentication
 
 ```typescript

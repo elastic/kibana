@@ -218,4 +218,74 @@ describe('resolveGraphQLFieldUse', () => {
     expect(usesCoordinate(use, { id, coordinate: 'State.OPEN' })).toBe(true);
     expect(usesCoordinate(use, { id, coordinate: 'State.CLOSED' })).toBe(false);
   });
+
+  // A change to either member's field concerns the query, whichever the response holds
+  it('finds a field of every union member that has it', () => {
+    const search = `
+      type Query { search: Result }
+      union Result = Issue | Board
+      type Issue { name: String, number: Int }
+      type Board { name: String }
+    `;
+    expect(
+      resolveGraphQLFieldUse(
+        search,
+        { method: 'query', path: 'search' },
+        { read: ['name'], copied: [], returned: [], selected: ['name'] }
+      )
+    ).toMatchObject({
+      read: ['Board.name', 'Issue.name'],
+      selectedFields: ['Board.name', 'Issue.name'],
+    });
+  });
+
+  it('finds a field only on the union members the query selects it on', () => {
+    const search = `
+      type Query { search: Result }
+      union Result = Issue | Board
+      type Issue { name: String }
+      type Board { name: String, id: ID }
+    `;
+    // ... on Issue { name } ... on Board { id }
+    expect(
+      resolveGraphQLFieldUse(
+        search,
+        { method: 'query', path: 'search' },
+        {
+          read: ['name'],
+          copied: [],
+          returned: [],
+          selected: ['id', 'name'],
+          conditions: ['id=Board', 'name=Issue'],
+        }
+      )
+    ).toMatchObject({ read: ['Issue.name'], selectedFields: ['Board.id', 'Issue.name'] });
+  });
+
+  it('finds a field on every type of an interface the query selects it on', () => {
+    const node = `
+      type Query { node: Node }
+      interface Node { name: String }
+      type Item implements Node { name: String }
+      type Board implements Node { name: String }
+    `;
+    // node { name }
+    expect(
+      resolveGraphQLFieldUse(
+        node,
+        { method: 'query', path: 'node' },
+        { read: ['name'], copied: [], returned: [], selected: ['name'], conditions: ['name='] }
+      )
+    ).toMatchObject({ read: ['Board.name', 'Item.name', 'Node.name'] });
+  });
+
+  it('reads a scalar root field as the root field itself', () => {
+    expect(
+      resolveGraphQLFieldUse(
+        before,
+        { method: 'query', path: 'old' },
+        { read: [''], copied: [], returned: [] }
+      )
+    ).toMatchObject({ read: ['Query.old'] });
+  });
 });
