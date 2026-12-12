@@ -109,6 +109,7 @@ const createInternalStaticAssetsMock = (
     getPluginServerPath: jest.fn((v, _) => v),
     prependServerPath: jest.fn((v) => v),
     prependPublicUrl: jest.fn((v) => v),
+    setCdnEnabled: jest.fn(),
   });
 
 const createAuthMock = () => {
@@ -288,6 +289,7 @@ const createInternalStartContractMock = () => {
     setRedactedSessionIdGetter: jest.fn(),
     setSelfClientUiamAttestationGetter: jest.fn(),
     setSelfClientOwnClientAuthenticationCheck: jest.fn(),
+    observeCdnFeatureFlag: jest.fn(),
   };
 
   mock.isListening.mockReturnValue(true);

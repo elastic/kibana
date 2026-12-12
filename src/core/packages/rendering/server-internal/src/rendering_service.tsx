@@ -94,7 +94,7 @@ export class RenderingService {
         router,
         renderer: bootstrapRendererFactory({
           uiPlugins,
-          baseHref: http.staticAssets.getHrefBase(),
+          getBaseHref: () => http.staticAssets.getHrefBase(),
           packageInfo: this.coreContext.env.packageInfo,
           auth: http.auth,
           themeName$: this.themeName$,
@@ -135,7 +135,7 @@ export class RenderingService {
       router: http.createRouter<InternalRenderingRequestHandlerContext>(''),
       renderer: bootstrapRendererFactory({
         uiPlugins,
-        baseHref: http.staticAssets.getHrefBase(),
+        getBaseHref: () => http.staticAssets.getHrefBase(),
         packageInfo: this.coreContext.env.packageInfo,
         auth: http.auth,
         themeName$: this.themeName$,
