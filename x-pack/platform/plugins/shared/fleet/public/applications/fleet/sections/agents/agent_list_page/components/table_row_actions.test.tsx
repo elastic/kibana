@@ -795,6 +795,7 @@ describe('TableRowActions', () => {
           onReassignClick={jest.fn()}
           onRequestDiagnosticsClick={jest.fn()}
           onUnenrollClick={jest.fn()}
+          onForceUnenrollClick={jest.fn()}
           onUpgradeClick={jest.fn()}
           onGetUninstallCommandClick={onGetUninstallCommandClick}
           onMigrateAgentClick={jest.fn()}

@@ -61,7 +61,7 @@ const makeAgent = (
     local_metadata: {
       elastic: { agent: overrides.agentMetadata ?? { uninstallable: true } },
     },
-  } as any);
+  }) as any;
 
 describe('uninstallBatch', () => {
   let esClient: jest.Mocked<ElasticsearchClient>;
@@ -78,7 +78,7 @@ describe('uninstallBatch', () => {
     mockIsHostedAgent.mockReturnValue(false);
     mockIsAgentlessAgent.mockReturnValue(false);
     mockCreateAgentAction.mockResolvedValue({ id: 'action-1' } as any);
-    mockCreateErrorActionResults.mockResolvedValue(undefined);
+    mockCreateErrorActionResults.mockResolvedValue([]);
   });
 
   it('creates an UNINSTALL action with start_time and expiration for eligible agents', async () => {
@@ -195,6 +195,7 @@ describe('uninstallBatch', () => {
     });
     mockCreateErrorActionResults.mockImplementation(async () => {
       callOrder.push('createErrorActionResults');
+      return [];
     });
 
     await uninstallBatch(esClient, soClient, [makeAgent('x', { uninstallPending: false })], timing);
