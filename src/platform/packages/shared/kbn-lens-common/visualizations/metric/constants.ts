@@ -113,6 +113,17 @@ export const LENS_METRIC_AVAILABLE_METRIC_ICONS = {
   TAG: 'tag',
   GLOBE: 'globe',
   TEMPERATURE: 'temperature',
+  ARTICLE: 'article',
+  BRANCH: 'branch',
+  CALENDAR: 'calendar',
+  DOCUMENT: 'document',
+  DOCUMENTS: 'documents',
+  MONEY: 'money',
+  PAYMENT: 'payment',
+  PRODUCT_AGENT: 'productAgent',
+  SERVER: 'server',
+  USER: 'user',
+  USERS: 'users',
 } as const satisfies Record<string, VisIconType>;
 
 export const LENS_EXPRESSION_METRIC_TRENDLINE_NAME = 'metricTrendline';

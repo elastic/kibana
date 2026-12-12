@@ -203605,6 +203605,39 @@ components:
             - enum:
                 - temperature
               type: string
+            - enum:
+                - article
+              type: string
+            - enum:
+                - branch
+              type: string
+            - enum:
+                - calendar
+              type: string
+            - enum:
+                - document
+              type: string
+            - enum:
+                - documents
+              type: string
+            - enum:
+                - money
+              type: string
+            - enum:
+                - payment
+              type: string
+            - enum:
+                - product_agent
+              type: string
+            - enum:
+                - server
+              type: string
+            - enum:
+                - user
+              type: string
+            - enum:
+                - users
+              type: string
           description: Icon name
       required:
         - name
