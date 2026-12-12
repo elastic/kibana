@@ -14,30 +14,24 @@ import {
   DEFAULT_SCHEMA_RESOLUTION,
   type CreateDatasetFormValues,
 } from './create_dataset_form_state';
+import { getFormatFieldDefinitions } from './options_step/csv_tsv/csv_tsv_field_definitions';
 
+// todo this should eventually be removed
 const CSV_TSV_SETTING_KEYS: readonly string[] = [
-  'delimiter',
-  'mode',
-  'quote',
-  'escape',
   'comment',
-  'null_value',
-  'encoding',
-  'datetime_format',
   'max_field_size',
   'multi_value_syntax',
-  'header_row',
-  'column_prefix',
-  'trim_spaces',
   'schema_sample_size',
-  'skip_rows',
 ];
 
-/** Settings Elasticsearch accepts only for the listed formats; every other setting applies to all formats. */
+/**
+ * Unmanaged settings Elasticsearch accepts only for the listed formats; every other unmanaged
+ * setting applies to all formats. Settings configured by field definitions are never unmanaged.
+ */
 const FORMAT_SPECIFIC_SETTING_KEYS: Readonly<Record<DatasetFormat, readonly string[]>> = {
   csv: CSV_TSV_SETTING_KEYS,
   tsv: CSV_TSV_SETTING_KEYS,
-  ndjson: ['schema_sample_size', 'segment_size', 'datetime_format'],
+  ndjson: ['schema_sample_size', 'segment_size'],
   parquet: [],
 };
 
@@ -81,9 +75,13 @@ const getCompatibleUnmanagedSettings = (
 export const buildDatasetPayload = (values: CreateDatasetFormValues): DataSetWithName => {
   const description = values.description?.trim();
   const keepsEmptyFileExclusions =
-    values.ui.fileExclusionsExplicitlyEmpty && values.settings.file_exclusions.length === 0;
+    values.ui.fileExclusionsExplicitlyEmpty &&
+    (values.settings.fieldListValues.file_exclusions ?? []).length === 0;
   const appliedSettings: DatasetSettingsFile = {
-    ...buildDatasetSettingsFromFormValues(values.settings),
+    ...buildDatasetSettingsFromFormValues(
+      values.settings,
+      getFormatFieldDefinitions(values.settings.format)
+    ),
     ...(keepsEmptyFileExclusions ? { file_exclusions: [] } : {}),
   };
   const unmanagedSettings = getCompatibleUnmanagedSettings(

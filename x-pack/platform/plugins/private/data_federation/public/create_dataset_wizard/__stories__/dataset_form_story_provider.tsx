@@ -14,25 +14,42 @@ import { FormProvider, useForm } from 'react-hook-form';
 import type {
   CreateDatasetFormValues,
   CreateDatasetSettingsFormValues,
+  FieldFormValues,
 } from '../create_dataset_form_state';
 import { emptyDatasetFormValues } from '../dataset_form_initial_values';
 
 interface DatasetFormStoryProviderProps {
-  settings: Partial<CreateDatasetSettingsFormValues>;
+  settings?: Partial<Omit<CreateDatasetSettingsFormValues, 'fieldValues'>>;
+  /** Values of fields configured by field definitions, keyed by field id. */
+  fieldValues?: FieldFormValues;
   children: (control: Control<CreateDatasetFormValues>) => ReactNode;
 }
 
 const logSettingsChange = action('settings');
 
-const toFormValues = (
-  settings: Partial<CreateDatasetSettingsFormValues>
-): CreateDatasetFormValues => {
+const toFormValues = ({
+  settings,
+  fieldValues,
+}: Pick<DatasetFormStoryProviderProps, 'settings' | 'fieldValues'>): CreateDatasetFormValues => {
   const emptyValues = emptyDatasetFormValues();
-  return { ...emptyValues, settings: { ...emptyValues.settings, ...settings } };
+  return {
+    ...emptyValues,
+    settings: {
+      ...emptyValues.settings,
+      ...settings,
+      fieldValues: { ...emptyValues.settings.fieldValues, ...fieldValues },
+    },
+  };
 };
 
-const DatasetFormStoryForm = ({ settings, children }: DatasetFormStoryProviderProps) => {
-  const methods = useForm<CreateDatasetFormValues>({ defaultValues: toFormValues(settings) });
+const DatasetFormStoryForm = ({
+  settings,
+  fieldValues,
+  children,
+}: DatasetFormStoryProviderProps) => {
+  const methods = useForm<CreateDatasetFormValues>({
+    defaultValues: toFormValues({ settings, fieldValues }),
+  });
   const { watch } = methods;
 
   useEffect(() => {
@@ -44,11 +61,19 @@ const DatasetFormStoryForm = ({ settings, children }: DatasetFormStoryProviderPr
 };
 
 /**
- * Hosts a dataset wizard field in a real form seeded with `settings`. The form remounts whenever
- * `settings` changes so edits made through Storybook controls take effect.
+ * Hosts a dataset wizard field in a real form seeded with `settings` and `fieldValues`. The form
+ * remounts whenever they change so edits made through Storybook controls take effect.
  */
-export const DatasetFormStoryProvider = ({ settings, children }: DatasetFormStoryProviderProps) => (
-  <DatasetFormStoryForm key={JSON.stringify(settings)} settings={settings}>
+export const DatasetFormStoryProvider = ({
+  settings,
+  fieldValues,
+  children,
+}: DatasetFormStoryProviderProps) => (
+  <DatasetFormStoryForm
+    key={JSON.stringify({ settings, fieldValues })}
+    settings={settings}
+    fieldValues={fieldValues}
+  >
     {children}
   </DatasetFormStoryForm>
 );

@@ -13,6 +13,7 @@ import {
   dataSetToFormValues,
   emptyDatasetFormValues,
   getClonedDatasetName,
+  getManagedSettingKeys,
 } from './dataset_form_initial_values';
 
 describe('dataset_form_initial_values', () => {
@@ -27,10 +28,7 @@ describe('dataset_form_initial_values', () => {
       additionalCommonSettingsIsOpen: true,
       additionalAdvancedSettingsIsOpen: false,
       createdDataSourceNames: [],
-      modeIsValid: true,
-      headerRowIsValid: true,
-      trimSpacesIsValid: true,
-      partitionDetectionIsValid: true,
+      comboBoxValidity: {},
       errorModeIsValid: true,
       schemaResolutionIsValid: true,
       unmanagedSettings: {},
@@ -38,16 +36,44 @@ describe('dataset_form_initial_values', () => {
     });
     expect(values.settings.format).toBe('');
     expect(values.settings.error_mode).toBe('');
-    expect(values.settings.partition_detection).toBe('');
+    expect(values.settings.fieldValues.partition_detection).toBe('');
     expect(values.settings.schema_resolution).toBe('');
-    expect(values.settings.partition_path).toBe('');
-    expect(values.settings.file_exclusions).toEqual([]);
-    expect(values.settings.delimiter).toBe('');
-    expect(values.settings.header_row).toBe('');
-    expect(values.settings.skip_rows).toBe('');
-    expect(values.settings.encoding).toBe('');
-    expect(values.settings.column_prefix).toBe('');
-    expect(values.settings.trim_spaces).toBe('');
+    expect(values.settings.fieldValues.partition_path).toBe('');
+    expect(values.settings.fieldListValues.file_exclusions).toEqual([]);
+    expect(values.settings.fieldValues.delimiter).toBe('');
+    expect(values.settings.fieldValues.header_row).toBe('');
+    expect(values.settings.fieldValues.skip_rows).toBe('');
+    expect(values.settings.fieldValues.encoding).toBe('');
+    expect(values.settings.fieldValues.column_prefix).toBe('');
+    expect(values.settings.fieldValues.trim_spaces).toBe('');
+  });
+
+  describe('getManagedSettingKeys', () => {
+    it('SHOULD include the typed settings and every field definition id', () => {
+      expect([...getManagedSettingKeys()].sort()).toEqual(
+        [
+          'format',
+          'file_exclusions',
+          'partition_detection',
+          'schema_resolution',
+          'partition_path',
+          'error_mode',
+          'max_errors',
+          'max_error_ratio',
+          'delimiter',
+          'mode',
+          'header_row',
+          'skip_rows',
+          'datetime_format',
+          'null_value',
+          'encoding',
+          'quote',
+          'escape',
+          'column_prefix',
+          'trim_spaces',
+        ].sort()
+      );
+    });
   });
 
   it('maps list-table item and defaults description to empty string', () => {
@@ -69,7 +95,7 @@ describe('dataset_form_initial_values', () => {
     expect(result.data_source).toBe('source');
     expect(result.resource).toBe('r');
     expect(result.settings.error_mode).toBe('skip_row');
-    expect(result.settings.partition_detection).toBe('');
+    expect(result.settings.fieldValues.partition_detection).toBe('');
     expect(result.settings.format).toBe('');
   });
 
@@ -84,7 +110,7 @@ describe('dataset_form_initial_values', () => {
     };
 
     const result = dataSetToFormValues(data);
-    expect(result.settings.header_row).toBe('false');
+    expect(result.settings.fieldValues.header_row).toBe('false');
   });
 
   it('maps numeric settings to strings', () => {
@@ -102,7 +128,7 @@ describe('dataset_form_initial_values', () => {
     const result = dataSetToFormValues(data);
     expect(result.settings.max_errors).toBe('10');
     expect(result.settings.max_error_ratio).toBe('0.1');
-    expect(result.settings.skip_rows).toBe('12');
+    expect(result.settings.fieldValues.skip_rows).toBe('12');
   });
 
   it('encodes non-printable escape characters into \\t / \\n / \\r for the form', () => {
@@ -116,7 +142,7 @@ describe('dataset_form_initial_values', () => {
     };
 
     const result = dataSetToFormValues(data);
-    expect(result.settings.escape).toBe('\\t');
+    expect(result.settings.fieldValues.escape).toBe('\\t');
   });
 
   it('maps new universal settings', () => {
@@ -133,8 +159,8 @@ describe('dataset_form_initial_values', () => {
 
     const result = dataSetToFormValues(data);
     expect(result.settings.schema_resolution).toBe('union_by_name');
-    expect(result.settings.partition_path).toBe('/year={year}/');
-    expect(result.settings.file_exclusions).toEqual(['**/tmp/**']);
+    expect(result.settings.fieldValues.partition_path).toBe('/year={year}/');
+    expect(result.settings.fieldListValues.file_exclusions).toEqual(['**/tmp/**']);
     expect(result.ui.fileExclusionsExplicitlyEmpty).toBe(false);
   });
 
@@ -150,7 +176,7 @@ describe('dataset_form_initial_values', () => {
       settings,
     });
 
-    expect(result.settings.file_exclusions).toEqual([]);
+    expect(result.settings.fieldListValues.file_exclusions).toEqual([]);
     expect(result.ui.fileExclusionsExplicitlyEmpty).toBe(expected);
   });
 

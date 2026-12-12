@@ -1,0 +1,54 @@
+[
+  {
+    "id": "file_exclusions",
+    "valueType": "stringList",
+    "fieldSet": "advanced",
+    "label": "File exclusions",
+    "helpText": "{defaultValue} by default",
+    "infoText": "Patterns naming objects to drop from wildcard discovery. Default skips files starting with _ or . and _temporary/ and _delta_log/ directories. Setting replaces the default list entirely.",
+    "defaultValues": ["**/_*", "**/.*", "**/_temporary/**", "**/_delta_log/**"]
+  },
+  {
+    "id": "partition_detection",
+    "valueType": "string",
+    "fieldSet": "advanced",
+    "label": "Partition detection",
+    "helpText": "{defaultValue} by default",
+    "infoText": "How partitions are discovered in the resource path",
+    "placeholder": "Select partition detection",
+    "defaultValue": "auto",
+    "restrictToOptions": true,
+    "options": [
+      {
+        "value": "auto",
+        "label": "Auto",
+        "description": "Detect partitions automatically from the resource path."
+      },
+      {
+        "value": "hive",
+        "label": "Hive-style (key=value)",
+        "description": "Use Hive-style partition directories (key=value)."
+      },
+      {
+        "value": "template",
+        "label": "Template",
+        "description": "Read partition values from path template."
+      },
+      {
+        "value": "none",
+        "label": "No partition detection",
+        "description": "Do not infer partitions from the path."
+      }
+    ]
+  },
+  {
+    "id": "partition_path",
+    "valueType": "string",
+    "fieldSet": "advanced",
+    "label": "Partition path template",
+    "infoText": "Only used when partition detection is Template. If your partition path is not available, create a custom one.",
+    "placeholder": "Select or enter a partition path",
+    "validator": "partitionPath",
+    "visibleWhen": { "field": "partition_detection", "equals": "template" }
+  }
+]

@@ -7,13 +7,25 @@
 
 import type { SerializableRecord } from '@kbn/utility-types';
 import { buildDatasetPayload } from './build_dataset_payload';
-import type { CreateDatasetSettingsFormValues } from './create_dataset_form_state';
+import type {
+  CreateDatasetSettingsFormValues,
+  FieldFormValues,
+  FieldListFormValues,
+} from './create_dataset_form_state';
 import { emptyDatasetFormValues } from './dataset_form_initial_values';
 
 const buildSettings = (
-  settings: Partial<CreateDatasetSettingsFormValues>,
+  settings: Partial<Omit<CreateDatasetSettingsFormValues, 'fieldValues' | 'fieldListValues'>>,
   unmanagedSettings: SerializableRecord,
-  { fileExclusionsExplicitlyEmpty = false }: { fileExclusionsExplicitlyEmpty?: boolean } = {}
+  {
+    fileExclusionsExplicitlyEmpty = false,
+    fieldValues = {},
+    fieldListValues = {},
+  }: {
+    fileExclusionsExplicitlyEmpty?: boolean;
+    fieldValues?: FieldFormValues;
+    fieldListValues?: FieldListFormValues;
+  } = {}
 ) => {
   const values = emptyDatasetFormValues();
   return buildDatasetPayload({
@@ -21,7 +33,12 @@ const buildSettings = (
     name: 'logs',
     data_source: 'source-1',
     resource: 's3://bucket/*',
-    settings: { ...values.settings, ...settings },
+    settings: {
+      ...values.settings,
+      ...settings,
+      fieldValues: { ...values.settings.fieldValues, ...fieldValues },
+      fieldListValues: { ...values.settings.fieldListValues, ...fieldListValues },
+    },
     ui: { ...values.ui, unmanagedSettings, fileExclusionsExplicitlyEmpty },
   }).settings;
 };
@@ -105,7 +122,10 @@ describe('buildDatasetPayload', () => {
       ['escaped mode', { format: 'tsv', mode: 'escaped' }],
       ['quote none', { format: 'csv', quote: 'none' }],
     ] as const)('SHOULD omit it when quoting is off via %s', (_label, settings) => {
-      expect(buildSettings(settings, { multi_value_syntax: 'brackets' })).toEqual(settings);
+      const { format, ...fieldValues } = settings;
+      expect(
+        buildSettings({ format }, { multi_value_syntax: 'brackets' }, { fieldValues })
+      ).toEqual(settings);
     });
 
     it.each([
@@ -114,7 +134,10 @@ describe('buildDatasetPayload', () => {
       ['CSV plain mode with the default quote', { format: 'csv', mode: 'plain', quote: '"' }],
       ['quoted mode', { format: 'tsv', mode: 'quoted' }],
     ] as const)('SHOULD keep it for %s', (_label, settings) => {
-      expect(buildSettings(settings, { multi_value_syntax: 'brackets' })).toEqual({
+      const { format, ...fieldValues } = settings;
+      expect(
+        buildSettings({ format }, { multi_value_syntax: 'brackets' }, { fieldValues })
+      ).toEqual({
         ...settings,
         multi_value_syntax: 'brackets',
       });
@@ -122,7 +145,11 @@ describe('buildDatasetPayload', () => {
 
     it('SHOULD keep multi_value_syntax none when quoting is off', () => {
       expect(
-        buildSettings({ format: 'csv', mode: 'plain' }, { multi_value_syntax: 'none' })
+        buildSettings(
+          { format: 'csv' },
+          { multi_value_syntax: 'none' },
+          { fieldValues: { mode: 'plain' } }
+        )
       ).toEqual({ format: 'csv', mode: 'plain', multi_value_syntax: 'none' });
     });
   });
@@ -137,9 +164,12 @@ describe('buildDatasetPayload', () => {
     it('SHOULD send the user-entered exclusions instead', () => {
       expect(
         buildSettings(
-          { file_exclusions: ['**/tmp/**'] },
           {},
-          { fileExclusionsExplicitlyEmpty: true }
+          {},
+          {
+            fileExclusionsExplicitlyEmpty: true,
+            fieldListValues: { file_exclusions: ['**/tmp/**'] },
+          }
         )
       ).toEqual({ file_exclusions: ['**/tmp/**'] });
     });

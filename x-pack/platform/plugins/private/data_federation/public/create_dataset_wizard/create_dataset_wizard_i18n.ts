@@ -76,12 +76,6 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  commonSettingsReference: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.commonSettingsReference',
-    {
-      defaultMessage: 'Common settings',
-    }
-  ),
   advancedSettingsSectionTitle: i18n.translate(
     'xpack.dataFederation.createDatasetWizard.advancedSettingsSectionTitle',
     {
@@ -94,12 +88,14 @@ export const createDatasetWizardStrings = {
   falseLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.falseLabel', {
     defaultMessage: 'False',
   }),
-  enabledLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.enabledLabel', {
-    defaultMessage: 'Enabled',
-  }),
-  disabledLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.disabledLabel', {
-    defaultMessage: 'Disabled',
-  }),
+  emptyDefaultValueLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.emptyDefaultValueLabel',
+    {
+      defaultMessage: 'empty',
+      description:
+        'Shown in a field help text, e.g. "empty by default", when the default value is an empty string',
+    }
+  ),
   reviewStepLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.reviewStepLabel', {
     defaultMessage: 'Review',
   }),
@@ -489,83 +485,6 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsFileExclusionsLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsFileExclusionsLabel',
-    {
-      defaultMessage: 'File exclusions',
-    }
-  ),
-
-  settingsPartitionDetectionLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionLabel',
-    {
-      defaultMessage: 'Partition detection',
-    }
-  ),
-
-  settingsPartitionDetectionPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionPlaceholder',
-    {
-      defaultMessage: 'Select partition detection',
-    }
-  ),
-
-  settingsPartitionDetectionAuto: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionAuto',
-    {
-      defaultMessage: 'Auto',
-    }
-  ),
-
-  settingsPartitionDetectionAutoDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionAutoDescription',
-    {
-      defaultMessage: 'Detect partitions automatically from the resource path.',
-    }
-  ),
-
-  settingsPartitionDetectionHive: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionHive',
-    {
-      defaultMessage: 'Hive-style (key=value)',
-    }
-  ),
-
-  settingsPartitionDetectionHiveDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionHiveDescription',
-    {
-      defaultMessage: 'Use Hive-style partition directories (key=value).',
-    }
-  ),
-
-  settingsPartitionDetectionTemplate: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionTemplate',
-    {
-      defaultMessage: 'Template',
-    }
-  ),
-
-  settingsPartitionDetectionTemplateDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionTemplateDescription',
-    {
-      defaultMessage: 'Read partition values from path template.',
-    }
-  ),
-
-  settingsPartitionDetectionNone: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionNone',
-    {
-      defaultMessage: 'No partition detection',
-    }
-  ),
-
-  settingsPartitionDetectionNoneDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionDetectionNoneDescription',
-    {
-      defaultMessage: 'Do not infer partitions from the path.',
-    }
-  ),
-
   settingsSchemaResolutionLabel: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsSchemaResolutionLabel',
     {
@@ -633,38 +552,10 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsPartitionPathLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionPathLabel',
-    {
-      defaultMessage: 'Partition path template',
-    }
-  ),
-
-  settingsPartitionPathPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsPartitionPathPlaceholder',
-    {
-      defaultMessage: 'Select or enter a partition path',
-    }
-  ),
-
   settingsPartitionPathRequired: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsPartitionPathRequired',
     {
       defaultMessage: 'Partition path is required.',
-    }
-  ),
-
-  settingsDelimiterLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsDelimiterLabel',
-    {
-      defaultMessage: 'Delimiter',
-    }
-  ),
-
-  settingsDelimiterPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsDelimiterPlaceholder',
-    {
-      defaultMessage: 'Select or enter a delimiter',
     }
   ),
 
@@ -675,109 +566,10 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsDelimiterOptionComma: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsDelimiterOptionComma',
-    { defaultMessage: 'Comma (,)' }
-  ),
-  settingsDelimiterOptionTab: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsDelimiterOptionTab',
-    { defaultMessage: 'Tab (\\t)' }
-  ),
-  settingsDelimiterOptionSemicolon: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsDelimiterOptionSemicolon',
-    { defaultMessage: 'Semicolon (;)' }
-  ),
-  settingsDelimiterOptionPipe: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsDelimiterOptionPipe',
-    { defaultMessage: 'Pipe (|)' }
-  ),
-
-  settingsModeLabel: i18n.translate('xpack.dataFederation.createDatasetForm.settingsModeLabel', {
-    defaultMessage: 'Quote mode',
-  }),
-
-  settingsModePlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsModePlaceholder',
-    {
-      defaultMessage: 'Select quote mode',
-    }
-  ),
-
   comboBoxSelectValidOption: i18n.translate(
     'xpack.dataFederation.createDatasetForm.comboBoxSelectValidOption',
     {
       defaultMessage: 'Please select a valid option or clear your entry',
-    }
-  ),
-
-  settingsModeQuoted: i18n.translate('xpack.dataFederation.createDatasetForm.settingsModeQuoted', {
-    defaultMessage: 'Quoted',
-  }),
-
-  settingsModeEscaped: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsModeEscaped',
-    {
-      defaultMessage: 'Escaped',
-    }
-  ),
-
-  settingsModePlain: i18n.translate('xpack.dataFederation.createDatasetForm.settingsModePlain', {
-    defaultMessage: 'Plain',
-  }),
-
-  settingsModeQuotedDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsModeQuotedDescription',
-    {
-      defaultMessage: 'Fields may be wrapped in quote characters.',
-    }
-  ),
-
-  settingsModeEscapedDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsModeEscapedDescription',
-    {
-      defaultMessage: 'Special characters are escaped within fields.',
-    }
-  ),
-
-  settingsModePlainDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsModePlainDescription',
-    {
-      defaultMessage: 'Fields are read without quoting rules.',
-    }
-  ),
-
-  settingsHeaderRowLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsHeaderRowLabel',
-    {
-      defaultMessage: 'Header row',
-    }
-  ),
-
-  settingsHeaderRowDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsHeaderRowDescription',
-    {
-      defaultMessage: 'Whether the first row holds column names rather than data.',
-    }
-  ),
-
-  settingsHeaderRowPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsHeaderRowPlaceholder',
-    {
-      defaultMessage: 'Select header row',
-    }
-  ),
-
-  settingsHeaderRowTrueDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsHeaderRowTrueDescription',
-    {
-      defaultMessage: 'First row holds column names.',
-    }
-  ),
-
-  settingsHeaderRowFalseDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsHeaderRowFalseDescription',
-    {
-      defaultMessage: 'First row has data.',
     }
   ),
 
@@ -795,106 +587,10 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsSkipRowsLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsSkipRowsLabel',
-    {
-      defaultMessage: 'Skip rows',
-    }
-  ),
-
-  settingsSkipRowsPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsSkipRowsPlaceholder',
-    {
-      defaultMessage: 'e.g. 0',
-    }
-  ),
-
   settingsSkipRowsInvalid: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsSkipRowsInvalid',
     {
       defaultMessage: 'Must be a whole number between 0 and 1000 or empty.',
-    }
-  ),
-
-  settingsNullValueLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsNullValueLabel',
-    {
-      defaultMessage: 'Null value',
-    }
-  ),
-
-  settingsNullValuePlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsNullValuePlaceholder',
-    {
-      defaultMessage: 'Select or enter a null value',
-    }
-  ),
-
-  settingsEncodingLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEncodingLabel',
-    {
-      defaultMessage: 'Encoding',
-    }
-  ),
-
-  settingsEncodingDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEncodingDescription',
-    {
-      defaultMessage:
-        'Character encoding of the file. If your encoding is not available, create a custom one.',
-    }
-  ),
-
-  settingsEncodingPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEncodingPlaceholder',
-    {
-      defaultMessage: 'Select or enter an encoding',
-    }
-  ),
-
-  settingsEncodingUtf8: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEncodingUtf8',
-    {
-      defaultMessage: 'UTF-8',
-    }
-  ),
-
-  settingsEncodingUtf16: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEncodingUtf16',
-    {
-      defaultMessage: 'UTF-16',
-    }
-  ),
-
-  settingsEncodingIso88591: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEncodingIso88591',
-    {
-      defaultMessage: 'ISO-8859-1',
-    }
-  ),
-
-  settingsEncodingUsAscii: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEncodingUsAscii',
-    {
-      defaultMessage: 'US-ASCII',
-    }
-  ),
-
-  settingsEncodingWindows1252: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEncodingWindows1252',
-    {
-      defaultMessage: 'windows-1252',
-    }
-  ),
-
-  settingsQuoteLabel: i18n.translate('xpack.dataFederation.createDatasetForm.settingsQuoteLabel', {
-    defaultMessage: 'Quote character',
-  }),
-
-  settingsQuotePlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsQuotePlaceholder',
-    {
-      defaultMessage: 'Enter a quote character',
     }
   ),
 
@@ -912,80 +608,10 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsEscapeLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEscapeLabel',
-    {
-      defaultMessage: 'Escape character',
-    }
-  ),
-
-  settingsEscapePlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEscapePlaceholder',
-    {
-      defaultMessage: 'Enter an escape character',
-    }
-  ),
-
   settingsEscapeInvalid: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsEscapeInvalidCharacterOrNone',
     {
       defaultMessage: "Must be a single character, \\t, \\\\, or 'none'.",
-    }
-  ),
-
-  settingsColumnPrefixLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsColumnPrefixLabel',
-    {
-      defaultMessage: 'Column prefix',
-    }
-  ),
-
-  settingsColumnPrefixDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsColumnPrefixDescription',
-    {
-      defaultMessage: 'Prefix for generated column names when no header row is present.',
-    }
-  ),
-
-  settingsColumnPrefixPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsColumnPrefixPlaceholder',
-    {
-      defaultMessage: 'Enter a column prefix',
-    }
-  ),
-
-  settingsTrimSpacesLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsTrimSpacesLabel',
-    {
-      defaultMessage: 'Trim whitespace',
-    }
-  ),
-
-  settingsTrimSpacesDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsTrimSpacesDescription',
-    {
-      defaultMessage: 'Remove surrounding ASCII whitespace from string field values.',
-    }
-  ),
-
-  settingsTrimSpacesPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsTrimSpacesPlaceholder',
-    {
-      defaultMessage: 'Select trim spaces',
-    }
-  ),
-
-  settingsDatetimeFormatLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsDatetimeFormatLabel',
-    {
-      defaultMessage: 'Date and time format',
-    }
-  ),
-
-  settingsDatetimeFormatPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsDatetimeFormatPlaceholder',
-    {
-      defaultMessage: 'Select or enter a datetime format',
     }
   ),
 
@@ -994,24 +620,6 @@ export const createDatasetWizardStrings = {
     'xpack.dataFederation.createDatasetWizard.additionalSettings.infoIconAriaLabel',
     {
       defaultMessage: 'More information',
-    }
-  ),
-  settingsFileExclusionsDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.fileExclusions.description',
-    {
-      defaultMessage:
-        'Patterns naming objects to drop from wildcard discovery. Default skips files starting with _ or . and _temporary/ and _delta_log/ directories. Setting replaces the default list entirely.',
-    }
-  ),
-  settingsPartitionDetectionDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.partitionDetection.description',
-    { defaultMessage: 'How partitions are discovered in the resource path' }
-  ),
-  settingsPartitionPathDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.partitionPath.description',
-    {
-      defaultMessage:
-        'Only used when partition detection is Template. If your partition path is not available, create a custom one.',
     }
   ),
   settingsErrorModeDescription: i18n.translate(
@@ -1028,47 +636,6 @@ export const createDatasetWizardStrings = {
     'xpack.dataFederation.createDatasetWizard.additionalSettings.maxErrorRatio.description',
     {
       defaultMessage: 'Maximum ratio of row errors before failing (0 to 1).',
-    }
-  ),
-  settingsDelimiterDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.delimiter.description',
-    {
-      defaultMessage:
-        'The character that separates fields. If your delimiter is not available, create a custom one.',
-    }
-  ),
-  settingsQuoteModeDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.quoteMode.description',
-    {
-      defaultMessage: 'How quoting and escaping are handled while reading fields.',
-    }
-  ),
-  settingsSkipRowsDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.skipRows.description',
-    {
-      defaultMessage:
-        'Number of leading rows to skip before reading data. Blank and comment lines do not count.',
-    }
-  ),
-  settingsDatetimeFormatDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.datetimeFormat.description',
-    {
-      defaultMessage:
-        'Pattern used to parse date and time values. If your datetime format is not available, create a custom one.',
-    }
-  ),
-  settingsNullValueDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.nullValue.description',
-    {
-      defaultMessage:
-        'The string treated as null, for example NULL or NA. If your null value is not available, create a custom one.',
-    }
-  ),
-  settingsDatetimeFormatNdjsonDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.datetimeFormatNdjson.description',
-    {
-      defaultMessage:
-        'Pattern used to parse date and time values. If your datetime format is not available, create a custom one.',
     }
   ),
   settingsDatetimeFormatNdjsonAdvancedDescription: i18n.translate(

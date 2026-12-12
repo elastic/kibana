@@ -10,21 +10,21 @@ import type { Meta, StoryObj } from '@storybook/react';
 
 import { DatasetFormStoryProvider } from '../../../__stories__/dataset_form_story_provider';
 import { fieldStoryDecorator } from '../../../__stories__/field_story_decorator';
-import {
-  DEFAULT_FILE_EXCLUSIONS,
-  type CreateDatasetSettingsFormValues,
-} from '../../../create_dataset_form_state';
-import { FileExclusionsSelect } from './file_exclusions_select';
+import type { FieldFormValues } from '../../../create_dataset_form_state';
+import { getCsvTsvFieldDefinition, SKIP_ROWS_FIELD_ID } from '../csv_tsv_field_definitions';
+import { FieldDefinitionNumberRow } from './field_definition_number_row';
 
-type StoryArgs = Pick<CreateDatasetSettingsFormValues, 'file_exclusions'>;
+type StoryArgs = Pick<FieldFormValues, 'skip_rows'>;
+
+const skipRowsDefinition = getCsvTsvFieldDefinition('csv', SKIP_ROWS_FIELD_ID);
 
 const meta: Meta<StoryArgs> = {
-  title: 'data_federation/Fields/FileExclusionsSelect',
+  title: 'data_federation/Fields/FieldDefinitionNumberRow',
   decorators: [fieldStoryDecorator],
-  args: { file_exclusions: [] },
+  args: { skip_rows: '' },
   render: (args) => (
-    <DatasetFormStoryProvider settings={args}>
-      {(control) => <FileExclusionsSelect control={control} />}
+    <DatasetFormStoryProvider fieldValues={args}>
+      {() => <FieldDefinitionNumberRow definition={skipRowsDefinition} />}
     </DatasetFormStoryProvider>
   ),
 };
@@ -32,8 +32,8 @@ const meta: Meta<StoryArgs> = {
 export default meta;
 type Story = StoryObj<StoryArgs>;
 
-export const Empty: Story = {};
+export const SkipRowsEmpty: Story = {};
 
-export const DefaultExclusions: Story = {
-  args: { file_exclusions: [...DEFAULT_FILE_EXCLUSIONS] },
+export const SkipRowsWithValue: Story = {
+  args: { skip_rows: '3' },
 };

@@ -7,18 +7,21 @@
 
 import {
   buildDatasetSettingsFromFormValues,
-  emptyCreateDatasetSettingsFormValues,
   type CreateDatasetSettingsFormValues,
 } from '../create_dataset_form_state';
-import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
+import { emptyCreateDatasetSettingsFormValues } from '../dataset_form_initial_values';
+import { getFormatFieldDefinitions } from '../options_step/csv_tsv/csv_tsv_field_definitions';
 import { getSettingsReviewItems } from './review_settings_items';
 import type { DatasetSettings } from '../../../common';
+
+const toApiSettings = (settings: CreateDatasetSettingsFormValues): DatasetSettings | undefined =>
+  buildDatasetSettingsFromFormValues(settings, getFormatFieldDefinitions(settings.format));
 
 const mergedSettingsFromForm = (
   settings: CreateDatasetSettingsFormValues,
   unmanagedSettings: DatasetSettings
 ): DatasetSettings | undefined => {
-  const applied = buildDatasetSettingsFromFormValues(settings) ?? {};
+  const applied = toApiSettings(settings) ?? {};
   const merged = { ...applied, ...unmanagedSettings };
   return Object.keys(merged).length > 0 ? merged : undefined;
 };
@@ -27,24 +30,26 @@ const allSettingsForFormat = (format: CreateDatasetSettingsFormValues['format'])
   const settings: CreateDatasetSettingsFormValues = {
     ...emptyCreateDatasetSettingsFormValues(),
     format,
-    file_exclusions: ['**/skip/*'],
-    partition_detection: 'hive',
     schema_resolution: 'union_by_name',
-    partition_path: 'year=*/month=*',
-    delimiter: ';',
-    mode: 'quoted',
-    header_row: 'false',
-    skip_rows: '2',
-    datetime_format: 'yyyy-MM-dd',
-    null_value: 'NA',
-    encoding: 'UTF-16',
-    quote: "'",
-    escape: '/',
-    column_prefix: 'field',
-    trim_spaces: 'true',
     error_mode: 'skip_row',
     max_errors: '5',
     max_error_ratio: '0.5',
+    fieldValues: {
+      delimiter: ';',
+      mode: 'quoted',
+      header_row: 'false',
+      skip_rows: '2',
+      datetime_format: 'yyyy-MM-dd',
+      null_value: 'NA',
+      encoding: 'UTF-16',
+      quote: "'",
+      escape: '/',
+      column_prefix: 'field',
+      trim_spaces: 'true',
+      partition_detection: 'hive',
+      partition_path: 'year=*/month=*',
+    },
+    fieldListValues: { file_exclusions: ['**/skip/*'] },
   };
 
   // API-supported settings the form doesn't manage: kept in the request on edit,
@@ -70,7 +75,7 @@ describe('getSettingsReviewItems', () => {
   it('labels every setting the form sends and leaves the rest out', () => {
     for (const format of ['csv', 'tsv', 'ndjson', 'parquet'] as const) {
       const values = allSettingsForFormat(format);
-      const formSettings = buildDatasetSettingsFromFormValues(values.settings) ?? {};
+      const formSettings = toApiSettings(values.settings) ?? {};
       const items = reviewItemsFor(values);
 
       for (const key of Object.keys(formSettings)) {
@@ -99,15 +104,18 @@ describe('getSettingsReviewItems', () => {
   });
 
   it.each([
-    ['auto', createDatasetWizardStrings.settingsPartitionDetectionAuto],
-    ['hive', createDatasetWizardStrings.settingsPartitionDetectionHive],
-    ['template', createDatasetWizardStrings.settingsPartitionDetectionTemplate],
-    ['none', createDatasetWizardStrings.settingsPartitionDetectionNone],
+    ['auto', 'Auto'],
+    ['hive', 'Hive-style (key=value)'],
+    ['template', 'Template'],
+    ['none', 'No partition detection'],
   ] as const)('translates the %s partition detection value', (partitionDetection, label) => {
     const { settings, unmanagedSettings } = allSettingsForFormat('csv');
     const items = allReviewItems(
       mergedSettingsFromForm(
-        { ...settings, partition_detection: partitionDetection },
+        {
+          ...settings,
+          fieldValues: { ...settings.fieldValues, partition_detection: partitionDetection },
+        },
         unmanagedSettings
       )
     );
@@ -127,7 +135,10 @@ describe('getSettingsReviewItems', () => {
   it('renders non-printable escape characters using escape sequences', () => {
     const { settings, unmanagedSettings } = allSettingsForFormat('tsv');
     const items = allReviewItems(
-      mergedSettingsFromForm({ ...settings, escape: '\\t' }, unmanagedSettings)
+      mergedSettingsFromForm(
+        { ...settings, fieldValues: { ...settings.fieldValues, escape: '\\t' } },
+        unmanagedSettings
+      )
     );
     expect(items.find((item) => item.key === 'escape')?.value).toBe('\\t');
   });
@@ -137,7 +148,10 @@ describe('getSettingsReviewItems', () => {
     (escape) => {
       const { settings, unmanagedSettings } = allSettingsForFormat('tsv');
       const items = allReviewItems(
-        mergedSettingsFromForm({ ...settings, escape }, unmanagedSettings)
+        mergedSettingsFromForm(
+          { ...settings, fieldValues: { ...settings.fieldValues, escape } },
+          unmanagedSettings
+        )
       );
       expect(items.find((item) => item.key === 'escape')?.value).toBe('\\');
     }

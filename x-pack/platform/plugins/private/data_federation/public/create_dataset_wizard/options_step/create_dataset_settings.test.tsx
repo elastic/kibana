@@ -21,9 +21,29 @@ import type {
   DatasetErrorModeFormValue,
   DatasetFormatFormValue,
 } from '../create_dataset_form_state';
-import { emptyCreateDatasetSettingsFormValues } from '../create_dataset_form_state';
+import { emptyCreateDatasetSettingsFormValues } from '../dataset_form_initial_values';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { docLinksMock } from '../../doc_links_mock';
+import {
+  COLUMN_PREFIX_FIELD_ID,
+  DELIMITER_FIELD_ID,
+  ESCAPE_FIELD_ID,
+  getCsvTsvFieldDefinition,
+  getFieldOptionKey,
+  getFieldOptionLabel,
+  getFieldPlaceholder,
+  QUOTE_FIELD_ID,
+  TRIM_SPACES_FIELD_ID,
+} from './csv_tsv/csv_tsv_field_definitions';
+
+const getDelimiterOptionLabel = (optionKey: string): string => {
+  const definition = getCsvTsvFieldDefinition('csv', DELIMITER_FIELD_ID);
+  const option = definition.options?.find(
+    (candidate) => getFieldOptionKey(candidate) === optionKey
+  );
+  if (!option) throw new Error(`Unknown delimiter option ${optionKey}`);
+  return getFieldOptionLabel(definition, option);
+};
 
 const renderSettings = () => {
   const Wrapper = () => {
@@ -124,7 +144,9 @@ describe('CreateDatasetSettings', () => {
       fireEvent.click(getByTestId('createDatasetSettingsPartitionDetectionOption-hive'));
     });
 
-    expect(getSettingsValue(getByTestId)).toMatchObject({ partition_detection: 'hive' });
+    expect(getSettingsValue(getByTestId)).toMatchObject({
+      fieldValues: { partition_detection: 'hive' },
+    });
   });
 
   it('supports partition_detection template in form state', async () => {
@@ -135,7 +157,9 @@ describe('CreateDatasetSettings', () => {
       fireEvent.click(getByTestId('createDatasetSettingsPartitionDetectionOption-template'));
     });
 
-    expect(getSettingsValue(getByTestId)).toMatchObject({ partition_detection: 'template' });
+    expect(getSettingsValue(getByTestId)).toMatchObject({
+      fieldValues: { partition_detection: 'template' },
+    });
     expect(getByTestId('createDatasetSettingsPartitionPath')).toBeInTheDocument();
   });
 
@@ -160,9 +184,7 @@ describe('CreateDatasetSettings', () => {
       await selectFormat(getByTestId, 'csv');
       await openComboBox(getByTestId, 'createDatasetSettingsDelimiter');
 
-      const commaLabel = await waitFor(() =>
-        getByText(createDatasetWizardStrings.settingsDelimiterOptionComma)
-      );
+      const commaLabel = await waitFor(() => getByText(getDelimiterOptionLabel('comma')));
       const commaOption = commaLabel.closest('button') ?? commaLabel.parentElement;
       expect(commaOption).not.toBeNull();
       expect(commaOption).toHaveTextContent(createDatasetWizardStrings.defaultBadgeLabel);
@@ -202,10 +224,10 @@ describe('CreateDatasetSettings', () => {
       await selectFormat(getByTestId, 'csv');
       await openComboBox(getByTestId, 'createDatasetSettingsDelimiter');
       await act(async () => {
-        fireEvent.click(getByText(createDatasetWizardStrings.settingsDelimiterOptionPipe));
+        fireEvent.click(getByText(getDelimiterOptionLabel('pipe')));
       });
 
-      expect(getSettingsValue(getByTestId)).toMatchObject({ delimiter: '|' });
+      expect(getSettingsValue(getByTestId)).toMatchObject({ fieldValues: { delimiter: '|' } });
     });
   });
 
@@ -216,9 +238,7 @@ describe('CreateDatasetSettings', () => {
       await selectFormat(getByTestId, 'tsv');
       await openComboBox(getByTestId, 'createDatasetSettingsDelimiter');
 
-      const tabLabel = await waitFor(() =>
-        getByText(createDatasetWizardStrings.settingsDelimiterOptionTab)
-      );
+      const tabLabel = await waitFor(() => getByText(getDelimiterOptionLabel('tab')));
       const tabOption = tabLabel.closest('button') ?? tabLabel.parentElement;
       expect(tabOption).not.toBeNull();
       expect(tabOption).toHaveTextContent(createDatasetWizardStrings.defaultBadgeLabel);
@@ -370,14 +390,14 @@ describe('CreateDatasetAdditionalSettings', () => {
     // `Trim spaces` defaults to false, represented by an empty selection (placeholder shown).
     expect(
       within(trimSpacesField).getByPlaceholderText(
-        createDatasetWizardStrings.settingsTrimSpacesPlaceholder
+        getFieldPlaceholder(getCsvTsvFieldDefinition('csv', TRIM_SPACES_FIELD_ID))
       )
     ).toBeInTheDocument();
     const quoteField = getByTestId('createDatasetSettingsQuote') as HTMLInputElement;
     expect(quoteField).toHaveValue('');
     expect(quoteField).toHaveAttribute(
       'placeholder',
-      createDatasetWizardStrings.settingsQuotePlaceholder
+      getFieldPlaceholder(getCsvTsvFieldDefinition('csv', QUOTE_FIELD_ID))
     );
     const quoteRow = quoteField.closest('.euiFormRow');
     expect(quoteRow).not.toBeNull();
@@ -387,7 +407,7 @@ describe('CreateDatasetAdditionalSettings', () => {
     expect(columnPrefixField).toHaveValue('');
     expect(columnPrefixField).toHaveAttribute(
       'placeholder',
-      createDatasetWizardStrings.settingsColumnPrefixPlaceholder
+      getFieldPlaceholder(getCsvTsvFieldDefinition('csv', COLUMN_PREFIX_FIELD_ID))
     );
     const columnPrefixRow = columnPrefixField.closest('.euiFormRow');
     expect(columnPrefixRow).not.toBeNull();
@@ -396,7 +416,7 @@ describe('CreateDatasetAdditionalSettings', () => {
     expect(escapeField).toHaveValue('');
     expect(escapeField).toHaveAttribute(
       'placeholder',
-      createDatasetWizardStrings.settingsEscapePlaceholder
+      getFieldPlaceholder(getCsvTsvFieldDefinition('csv', ESCAPE_FIELD_ID))
     );
     const escapeRow = escapeField.closest('.euiFormRow');
     expect(escapeRow).not.toBeNull();
@@ -477,7 +497,7 @@ describe('CreateDatasetAdditionalSettings', () => {
                 <button
                   type="button"
                   data-test-subj="validateSettings"
-                  onClick={() => methods.trigger('settings.partition_path')}
+                  onClick={() => methods.trigger('settings.fieldValues.partition_path')}
                 >
                   Validate
                 </button>
@@ -532,15 +552,17 @@ describe('CreateDatasetAdditionalSettings', () => {
     );
   });
 
-  it('shows an error message when skip rows is not a whole number from 0 through 1000', () => {
-    const { getByTestId, getByText } = renderAdditionalSettings('csv');
+  it('shows an error message when skip rows is not a whole number from 0 through 1000', async () => {
+    const { getByTestId, findByText } = renderAdditionalSettings('csv');
 
     fireEvent.change(getByTestId('createDatasetSettingsSkipRows'), {
       target: { value: '1001' },
     });
 
+    expect(
+      await findByText(createDatasetWizardStrings.settingsSkipRowsInvalid)
+    ).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsSkipRows')).toHaveAttribute('aria-invalid', 'true');
-    expect(getByText(createDatasetWizardStrings.settingsSkipRowsInvalid)).toBeInTheDocument();
   });
 
   it('shows an error message when max errors is not a whole number', () => {

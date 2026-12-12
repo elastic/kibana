@@ -6,30 +6,18 @@
  */
 
 import React from 'react';
-import { EuiFormRow } from '@elastic/eui';
-import type { Control } from 'react-hook-form';
 
-import { createDatasetWizardStrings } from '../../create_dataset_wizard_i18n';
-import type { CreateDatasetFormValues } from '../../create_dataset_form_state';
-import { DatetimeFormatSelect } from '../../components/fields/datetime_format_select';
-import { DatetimeFormatHelpText } from '../../components/datetime_format_help_text';
-import { FormRowLabelWithInfo } from '../../components/form_row_label_with_info';
+import { getFormatFieldDefinitions } from '../csv_tsv/csv_tsv_field_definitions';
+import { FieldDefinitions } from '../csv_tsv/fields/field_definitions';
 
-export function NdjsonCommonSettings({ control }: { control: Control<CreateDatasetFormValues> }) {
+const NDJSON_COMMON_FIELD_DEFINITIONS = getFormatFieldDefinitions('ndjson').filter(
+  ({ fieldSet }) => fieldSet === 'common'
+);
+
+export function NdjsonCommonSettings() {
   return (
     <div data-test-subj="createDatasetNdjsonCommonSettings">
-      <EuiFormRow
-        label={
-          <FormRowLabelWithInfo
-            label={createDatasetWizardStrings.settingsDatetimeFormatLabel}
-            infoText={createDatasetWizardStrings.settingsDatetimeFormatNdjsonDescription}
-          />
-        }
-        helpText={<DatetimeFormatHelpText />}
-        fullWidth
-      >
-        <DatetimeFormatSelect control={control} />
-      </EuiFormRow>
+      <FieldDefinitions definitions={NDJSON_COMMON_FIELD_DEFINITIONS} />
     </div>
   );
 }
