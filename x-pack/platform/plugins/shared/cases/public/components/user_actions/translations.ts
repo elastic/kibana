@@ -208,10 +208,17 @@ const ACTION_SOURCE_KIND_LABELS: Record<ActionSourceType, string> = {
 export const getActionSourceKindLabel = (type: ActionSourceType): string =>
   ACTION_SOURCE_KIND_LABELS[type];
 
-export const MORE_ACTIVITIES = (count: number) =>
-  i18n.translate('xpack.cases.caseView.userActions.moreActivities', {
+export const SHOW_MORE_ACTIVITIES = (count: number) =>
+  i18n.translate('xpack.cases.caseView.userActions.showMoreActivitiesButton', {
     values: { count },
-    defaultMessage: '{count} more {count, plural, =1 {activity} other {activities}}',
+    defaultMessage: 'Show {count, number} more {count, plural, =1 {activity} other {activities}}',
+  });
+
+export const SHOWING_ACTIVITIES = (shown: number, total: number) =>
+  i18n.translate('xpack.cases.caseView.userActions.showingActivities', {
+    values: { shown, total },
+    defaultMessage:
+      'Showing {shown, number} of {total, number} {total, plural, =1 {activity} other {activities}}',
   });
 
 export const SHOW_MORE_ACTIVITIES_ARIA = i18n.translate(
