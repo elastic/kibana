@@ -31,10 +31,18 @@ export class WaitForResourcesStep implements RuleExecutionStep {
   public executeStream(streamState: PipelineStateStream): PipelineStateStream {
     return mapStep(streamState, async (state) => {
       const logger = state.logger.withLabels({ step: this.name });
+      const { executionContext } = state.input;
 
       logger.debug({ message: 'Waiting for resources' });
 
-      await this.resourcesService.waitForResources(RULE_EXECUTOR_RESOURCE_KEYS);
+      try {
+        await this.resourcesService.waitForResources(RULE_EXECUTOR_RESOURCE_KEYS, {
+          signal: executionContext.signal,
+        });
+      } catch (error) {
+        executionContext.throwIfAborted();
+        throw error;
+      }
 
       logger.debug({ message: 'Resources ready' });
 

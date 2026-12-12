@@ -110,6 +110,7 @@ export interface BulkIndexDocsAcrossIndicesParams {
   refresh?: boolean | 'wait_for';
 }
 
+/** Every write must target a data stream; Elasticsearch rejects any other target per document. */
 export interface StorageServiceContract {
   /**
    * Bulk-index N documents into a single target index.
@@ -175,6 +176,9 @@ export class StorageService implements StorageServiceContract {
       const response = await this.esClient.bulk({
         operations,
         refresh,
+        // Without it, a write landing before the index template exists auto-creates a plain index
+        // that then blocks the data stream from ever being created.
+        require_data_stream: true,
       });
 
       this.logBulkIndexResponse({ index: indexLabel, docsCount: entries.length, response });
