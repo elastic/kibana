@@ -250,13 +250,22 @@ describe('convertDuoReference', () => {
     const { responses } = operation('get', '/admin/v1/users/{user_id}');
     expect(Object.keys(responses)).toEqual(['200', '401', '404', '429']);
     expect(responses['404'].content['application/json'].schema).toEqual({
-      type: 'object',
-      required: ['stat', 'code', 'message'],
-      properties: {
-        stat: { type: 'string', enum: ['FAIL'] },
-        code: { type: 'integer' },
-        message: { type: 'string' },
-        message_detail: { type: 'string' },
+      $ref: '#/components/schemas/Failure',
+    });
+    expect(document).toMatchObject({
+      components: {
+        schemas: {
+          Failure: {
+            type: 'object',
+            required: ['stat', 'code', 'message'],
+            properties: {
+              stat: { type: 'string', enum: ['FAIL'] },
+              code: { type: 'integer' },
+              message: { type: 'string' },
+              message_detail: { type: 'string' },
+            },
+          },
+        },
       },
     });
   });

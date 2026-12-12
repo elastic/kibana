@@ -1,5 +1,32 @@
 {
   "components": {
+    "schemas": {
+      "Failure": {
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "message_detail": {
+            "type": "string"
+          },
+          "stat": {
+            "enum": [
+              "FAIL"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "stat",
+          "code",
+          "message"
+        ],
+        "type": "object"
+      }
+    },
     "securitySchemes": {
       "DuoHmac": {
         "scheme": "basic",
@@ -107,29 +134,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -138,29 +143,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -169,29 +152,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -200,29 +161,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -231,29 +170,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -314,29 +231,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -345,29 +240,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -376,29 +249,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -407,29 +258,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -620,29 +449,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -651,29 +458,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -682,29 +467,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -713,29 +476,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -744,29 +485,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1131,29 +850,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1162,29 +859,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1193,29 +868,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1224,29 +877,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1255,29 +886,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1327,29 +936,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1358,29 +945,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1389,29 +954,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1420,29 +963,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1723,29 +1244,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1754,29 +1253,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1785,29 +1262,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1816,29 +1271,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1847,29 +1280,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2204,29 +1615,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2235,29 +1624,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2266,29 +1633,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2297,29 +1642,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2328,29 +1651,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2359,29 +1660,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2461,29 +1740,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2492,29 +1749,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2523,29 +1758,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2554,29 +1767,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2585,29 +1776,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2616,29 +1785,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2647,29 +1794,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2764,29 +1889,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2795,29 +1898,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2826,29 +1907,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2857,29 +1916,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2888,29 +1925,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2976,29 +1991,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3007,29 +2000,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3038,29 +2009,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3069,29 +2018,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3100,29 +2027,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3131,29 +2036,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3162,29 +2045,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3242,29 +2103,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3273,29 +2112,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3304,29 +2121,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3335,29 +2130,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3366,29 +2139,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3528,29 +2279,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3559,29 +2288,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3590,29 +2297,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3621,29 +2306,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3652,29 +2315,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3732,29 +2373,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3763,29 +2382,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3794,29 +2391,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3825,29 +2400,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3856,29 +2409,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3887,29 +2418,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3918,29 +2427,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -4023,29 +2510,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -4054,29 +2519,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -4085,29 +2528,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -4116,29 +2537,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -4147,29 +2546,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -4396,29 +2773,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -4427,29 +2782,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -4458,29 +2791,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -4489,29 +2800,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -4520,29 +2809,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -5030,29 +3297,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -5061,29 +3306,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -5092,29 +3315,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -5123,29 +3324,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -5154,29 +3333,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -5303,29 +3460,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -5334,29 +3469,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -5365,29 +3478,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -5396,29 +3487,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -5427,29 +3496,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "message_detail": {
-                      "type": "string"
-                    },
-                    "stat": {
-                      "enum": [
-                        "FAIL"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stat",
-                    "code",
-                    "message"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
