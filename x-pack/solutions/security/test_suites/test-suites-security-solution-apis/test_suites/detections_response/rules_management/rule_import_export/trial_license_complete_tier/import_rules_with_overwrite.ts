@@ -8,7 +8,8 @@
 import expect from 'expect';
 
 import { DETECTION_ENGINE_RULES_IMPORT_URL } from '@kbn/security-solution-plugin/common/constants';
-import { createRule, deleteAllRules } from '@kbn/detections-response-ftr-services';
+import { RuleExecutionStatusEnum } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_monitoring';
+import { createRule, deleteAllRules, waitFor } from '@kbn/detections-response-ftr-services';
 import {
   getImportExceptionsListItemNewerVersionSchemaMock,
   getImportExceptionsListSchemaMock,
@@ -36,8 +37,24 @@ export default ({ getService }: FtrProviderContext): void => {
   const es = getService('es');
   const log = getService('log');
 
-  // Failing: See https://github.com/elastic/kibana/issues/309098
-  describe.skip('@ess @serverless @skipInServerlessMKI import_rules with rule overwrite set to "true"', () => {
+  const waitForFirstExecution = async (id: string): Promise<void> => {
+    await waitFor(
+      async () => {
+        const status = (await fetchRule(supertest, { id })).execution_summary?.last_execution
+          .status;
+
+        return (
+          status !== undefined &&
+          status !== RuleExecutionStatusEnum.running &&
+          status !== RuleExecutionStatusEnum['going to run']
+        );
+      },
+      'waitForFirstExecution',
+      log
+    );
+  };
+
+  describe('@ess @serverless @skipInServerlessMKI import_rules with rule overwrite set to "true"', () => {
     beforeEach(async () => {
       await deleteAllRules(supertest, log);
       await deleteAllExceptions(supertest, log);
@@ -396,6 +413,7 @@ export default ({ getService }: FtrProviderContext): void => {
           enabled: true,
         })
       );
+      await waitForFirstExecution(existing.id);
       const getApiKey = async () =>
         (await getRuleSOById(es, existing.id)).hits.hits[0]?._source?.alert.apiKey;
       const keyBefore = await getApiKey();
