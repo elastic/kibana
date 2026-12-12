@@ -395,10 +395,10 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     });
 
     await test.step('keeps a query of its own on the Crashes tab, apart from the Overview one', async () => {
-      // The crashing session is the Android 14 one, which the Overview query leaves out
+      // Both crash groups, the Android 14 one included, which the Overview query leaves out.
       await digitalExperience.mobileCrashesTab.click();
       await expect(digitalExperience.overviewKuery).toHaveValue('');
-      await expect(digitalExperience.mobileCrashGroupLinks).toHaveCount(1);
+      await expect(digitalExperience.mobileCrashGroupLinks).toHaveCount(2);
 
       await digitalExperience.submitOverviewKuery('release : "9.9.9"');
       await expect(page).toHaveURL(/crashesKuery=/);
