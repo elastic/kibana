@@ -78,9 +78,9 @@ import type {
 import { jumpTo } from '../../../reducers/non_serializable_instances';
 
 function setMapSettingsFromEncodedState(settings: Partial<MapSettings>) {
-  const decodedCustomIcons = settings.customIcons
+  const decodedCustomIcons = settings.custom_icons
     ? // base64 decode svg string
-      settings.customIcons.map((icon) => {
+      settings.custom_icons.map((icon) => {
         return { ...icon, svg: Buffer.from(icon.svg, 'base64').toString('utf-8') };
       })
     : [];
@@ -88,7 +88,7 @@ function setMapSettingsFromEncodedState(settings: Partial<MapSettings>) {
     ...settings,
     // Set projection to 'mercator' to avoid changing existing maps
     projection: !settings.projection ? 'mercator' : settings.projection,
-    customIcons: decodedCustomIcons,
+    custom_icons: decodedCustomIcons,
   });
 }
 
@@ -392,9 +392,9 @@ export class SavedMap {
   }
 
   public getAutoFitToBounds(): boolean {
-    return this._mapEmbeddableState?.mapSettings?.autoFitToDataBounds !== undefined
-      ? this._mapEmbeddableState.mapSettings.autoFitToDataBounds
-      : (this._attributes?.settings?.autoFitToDataBounds ?? false);
+    return this._mapEmbeddableState?.mapSettings?.auto_fit_to_data_bounds !== undefined
+      ? this._mapEmbeddableState.mapSettings.auto_fit_to_data_bounds
+      : (this._attributes?.settings?.auto_fit_to_data_bounds ?? false);
   }
 
   /**
@@ -568,7 +568,7 @@ export class SavedMap {
       settings: {
         ...mapSettings,
         // base64 encode custom icons to avoid svg strings breaking saved object stringification/parsing.
-        customIcons: mapSettings.customIcons.map((icon) => {
+        custom_icons: mapSettings.custom_icons.map((icon) => {
           return { ...icon, svg: Buffer.from(icon.svg).toString('base64') };
         }),
       },
