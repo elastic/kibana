@@ -5,134 +5,81 @@
  * 2.0.
  */
 
-import { useMemo } from 'react';
-import type { EuiThemeComputed } from '@elastic/eui';
-import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
+import { useMemo, useRef } from 'react';
 
-import type {
-  AttachmentUIV2,
-  UserActionUI,
-  CasesConfigurationUI,
-  CaseUI,
-  CaseConnectors,
-} from '../../../containers/types';
-import type { CurrentUserProfile } from '../../types';
-import type { UnifiedAttachmentTypeRegistry } from '../../../client/attachment_framework/unified_attachment_registry';
-import type { RelatedRemovalOptions } from '../../../client/attachment_framework/types';
-import type { CasesPermissions } from '../../../../common/ui/types';
-import type { EuiCommentPropsWithActionId } from '../types';
+import type { InternalFindCaseUserActions } from '../../../../common/ui/types';
+import type { EuiCommentPropsWithActionId, UserActionBuilderArgs } from '../types';
 import { UserActionActions, UserActionTypes } from '../../../../common/types/domain';
 import { isUserActionTypeSupported } from '../helpers';
 import { builderMap } from '../builder';
 
+type BuilderContext = Omit<UserActionBuilderArgs, 'userAction' | 'attachments' | 'index'>;
+
 interface UseBuildUserActionsArgs {
-  caseUserActions: UserActionUI[];
-  attachments: AttachmentUIV2[];
-  caseData: CaseUI;
-  casesConfiguration: CasesConfigurationUI;
-  caseConnectors: CaseConnectors;
-  userProfiles: Map<string, UserProfileWithAvatar>;
-  currentUserProfile: CurrentUserProfile;
-  appId: string;
-  unifiedAttachmentTypeRegistry: UnifiedAttachmentTypeRegistry;
-  permissions: CasesPermissions;
-  manageMarkdownEditIds: string[];
-  selectedOutlineCommentId: string;
-  loadingCommentIds: string[];
-  euiTheme: EuiThemeComputed<{}>;
-  handleOutlineComment: (id: string) => void;
-  handleDeleteComment: (
-    id: string,
-    successToasterTitle: string,
-    options?: RelatedRemovalOptions
-  ) => void;
+  pages: InternalFindCaseUserActions[];
+  builderContext: BuilderContext;
 }
 
-export const useBuildUserActions = ({
-  caseUserActions,
-  attachments,
-  caseData,
-  casesConfiguration,
-  caseConnectors,
-  userProfiles,
-  currentUserProfile,
-  appId,
-  unifiedAttachmentTypeRegistry,
-  permissions,
-  manageMarkdownEditIds,
-  selectedOutlineCommentId,
-  loadingCommentIds,
-  euiTheme,
-  handleOutlineComment,
-  handleDeleteComment,
-}: UseBuildUserActionsArgs): EuiCommentPropsWithActionId[] => {
-  return useMemo(() => {
-    if (!caseUserActions) {
+const buildPage = (
+  { userActions, latestAttachments }: InternalFindCaseUserActions,
+  builderContext: BuilderContext
+): EuiCommentPropsWithActionId[] =>
+  userActions.flatMap((userAction, index) => {
+    if (!isUserActionTypeSupported(userAction.type)) {
       return [];
     }
 
-    return caseUserActions.reduce<EuiCommentPropsWithActionId[]>(
-      (userActions, userAction, index) => {
-        if (!isUserActionTypeSupported(userAction.type)) {
-          return userActions;
-        }
+    const builder = builderMap[userAction.type];
 
-        const builder = builderMap[userAction.type];
+    if (builder == null) {
+      return [];
+    }
 
-        if (builder == null) {
-          return userActions;
-        }
+    // The server returns the attachments of each page's own user actions, so the page's list is enough.
+    const userActionBuilder = builder({
+      ...builderContext,
+      userAction,
+      attachments: latestAttachments,
+      index,
+    });
+    // A created comment is linked by the comment's id, every other row by its user action's id.
+    const linkId =
+      userAction.type === UserActionTypes.comment && userAction.action === UserActionActions.create
+        ? (userAction.commentId ?? userAction.id)
+        : userAction.id;
 
-        const userActionBuilder = builder({
-          appId,
-          caseData,
-          casesConfiguration,
-          caseConnectors,
-          unifiedAttachmentTypeRegistry,
-          permissions,
-          userAction,
-          userProfiles,
-          currentUserProfile,
-          attachments,
-          index,
-          manageMarkdownEditIds,
-          selectedOutlineCommentId,
-          loadingCommentIds,
-          euiTheme,
-          handleOutlineComment,
-          handleDeleteComment,
-        });
-        // A created comment is linked by the comment's id, every other row by its user action's id.
-        const linkId =
-          userAction.type === UserActionTypes.comment &&
-          userAction.action === UserActionActions.create
-            ? (userAction.commentId ?? userAction.id)
-            : userAction.id;
-        const rows = userActionBuilder.build().map((row, rowIndex) => ({
-          ...row,
-          actionId: `${userAction.id}-${rowIndex}`,
-          linkId,
-        }));
-        return [...userActions, ...rows];
-      },
-      []
-    );
-  }, [
-    caseUserActions,
-    appId,
-    caseData,
-    casesConfiguration,
-    caseConnectors,
-    unifiedAttachmentTypeRegistry,
-    permissions,
-    userProfiles,
-    currentUserProfile,
-    attachments,
-    manageMarkdownEditIds,
-    selectedOutlineCommentId,
-    loadingCommentIds,
-    euiTheme,
-    handleOutlineComment,
-    handleDeleteComment,
-  ]);
+    return userActionBuilder.build().map((row, rowIndex) => ({
+      ...row,
+      actionId: `${userAction.id}-${rowIndex}`,
+      linkId,
+    }));
+  });
+
+export const useBuildUserActions = ({
+  pages,
+  builderContext,
+}: UseBuildUserActionsArgs): EuiCommentPropsWithActionId[] => {
+  const cacheRef = useRef<{
+    builderContext: BuilderContext;
+    builtPages: WeakMap<InternalFindCaseUserActions, EuiCommentPropsWithActionId[]>;
+  }>();
+
+  return useMemo(() => {
+    // Rows depend on the whole context, so a new context starts a new cache.
+    if (cacheRef.current?.builderContext !== builderContext) {
+      cacheRef.current = { builderContext, builtPages: new WeakMap() };
+    }
+    const { builtPages } = cacheRef.current;
+
+    return pages.flatMap((page) => {
+      const cached = builtPages.get(page);
+      if (cached) {
+        return cached;
+      }
+
+      const rows = buildPage(page, builderContext);
+      builtPages.set(page, rows);
+      return rows;
+    });
+  }, [pages, builderContext]);
 };

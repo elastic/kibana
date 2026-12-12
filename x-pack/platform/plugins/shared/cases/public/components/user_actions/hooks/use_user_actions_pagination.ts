@@ -8,7 +8,7 @@
 import { useEffect, useMemo } from 'react';
 
 import { useInfiniteFindCaseUserActions } from '../../../containers/use_infinite_find_case_user_actions';
-import type { AttachmentUIV2, UserActionUI } from '../../../containers/types';
+import type { InternalFindCaseUserActions } from '../../../../common/ui/types';
 import type { UserActivityParams } from '../../user_actions_activity_bar/types';
 
 interface UserActionsPagination {
@@ -47,23 +47,12 @@ export const useUserActionsPagination = ({
     isErrorInfiniteUserActions,
   ]);
 
-  const infiniteCaseUserActions = useMemo<{
-    userActions: UserActionUI[];
-    latestAttachments: AttachmentUIV2[];
-  }>(() => {
+  const infinitePages = useMemo<InternalFindCaseUserActions[]>(() => {
     if (!caseInfiniteUserActionsData?.pages?.length || isLoadingInfiniteUserActions) {
-      return { userActions: [], latestAttachments: [] };
+      return [];
     }
 
-    const userActionsData: UserActionUI[] = [];
-    const latestAttachments: AttachmentUIV2[] = [];
-
-    caseInfiniteUserActionsData.pages.forEach((page) => userActionsData.push(...page.userActions));
-    caseInfiniteUserActionsData.pages.forEach((page) =>
-      latestAttachments.push(...page.latestAttachments)
-    );
-
-    return { userActions: userActionsData, latestAttachments };
+    return caseInfiniteUserActionsData.pages;
   }, [caseInfiniteUserActionsData, isLoadingInfiniteUserActions]);
 
   const remainingActionCount = useMemo(() => {
@@ -88,8 +77,7 @@ export const useUserActionsPagination = ({
 
   return {
     isLoadingInfiniteUserActions,
-    infiniteCaseUserActions: infiniteCaseUserActions.userActions,
-    infiniteLatestAttachments: infiniteCaseUserActions.latestAttachments,
+    infinitePages,
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,

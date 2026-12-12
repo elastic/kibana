@@ -10,7 +10,9 @@ import type { EuiThemeComputed } from '@elastic/eui';
 
 import { useBuildUserActions } from './use_build_user_actions';
 import { builderMap } from '../builder';
-import { basicCase, getUserAction } from '../../../containers/mock';
+import { basicCase, basicCommentUnified, getUserAction } from '../../../containers/mock';
+import type { UserActionUI } from '../../../containers/types';
+import type { InternalFindCaseUserActions } from '../../../../common/ui/types';
 import { casesConfigurationsMock } from '../../../containers/configure/mock';
 import { getCaseConnectorsMockResponse } from '../../../common/mock/connectors';
 import { UnifiedAttachmentTypeRegistry } from '../../../client/attachment_framework/unified_attachment_registry';
@@ -21,9 +23,7 @@ jest.mock('../builder');
 
 const builderMapMock = jest.mocked(builderMap);
 
-const defaultArgs = {
-  caseUserActions: [],
-  attachments: [],
+const builderContext = {
   caseData: basicCase,
   casesConfiguration: casesConfigurationsMock,
   caseConnectors: getCaseConnectorsMockResponse(),
@@ -40,13 +40,21 @@ const defaultArgs = {
   handleDeleteComment: jest.fn(),
 };
 
+const toPage = (userActions: UserActionUI[]): InternalFindCaseUserActions => ({
+  userActions,
+  latestAttachments: [],
+  page: 1,
+  perPage: 10,
+  total: userActions.length,
+});
+
 describe('useBuildUserActions', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it('returns empty array when caseUserActions is empty', () => {
-    const { result } = renderHook(() => useBuildUserActions(defaultArgs));
+  it('returns empty array when there are no pages', () => {
+    const { result } = renderHook(() => useBuildUserActions({ pages: [], builderContext }));
 
     expect(result.current).toEqual([]);
   });
@@ -55,7 +63,7 @@ describe('useBuildUserActions', () => {
     const unsupportedAction = getUserAction(UserActionTypes.delete_case, 'delete');
 
     const { result } = renderHook(() =>
-      useBuildUserActions({ ...defaultArgs, caseUserActions: [unsupportedAction] })
+      useBuildUserActions({ pages: [toPage([unsupportedAction])], builderContext })
     );
 
     expect(result.current).toEqual([]);
@@ -69,7 +77,7 @@ describe('useBuildUserActions', () => {
     builderMapMock.comment.mockReturnValue({ build: buildMock });
 
     const { result } = renderHook(() =>
-      useBuildUserActions({ ...defaultArgs, caseUserActions: [commentAction] })
+      useBuildUserActions({ pages: [toPage([commentAction])], builderContext })
     );
 
     expect(result.current).toHaveLength(1);
@@ -96,7 +104,7 @@ describe('useBuildUserActions', () => {
     builderMapMock.title.mockReturnValue({ build: () => [{ username: 'elastic' }] });
 
     const { result } = renderHook(() =>
-      useBuildUserActions({ ...defaultArgs, caseUserActions: [created, edited, title] })
+      useBuildUserActions({ pages: [toPage([created, edited, title])], builderContext })
     );
 
     expect(result.current.map(({ linkId }) => linkId)).toEqual([
@@ -106,7 +114,7 @@ describe('useBuildUserActions', () => {
     ]);
   });
 
-  it('accumulates results from multiple user actions', () => {
+  it('accumulates results from multiple user actions across pages', () => {
     const action1 = getUserAction(UserActionTypes.comment, 'create');
     const action2 = getUserAction(UserActionTypes.title, 'update');
 
@@ -117,9 +125,54 @@ describe('useBuildUserActions', () => {
     builderMapMock.title.mockReturnValue({ build: buildMock2 });
 
     const { result } = renderHook(() =>
-      useBuildUserActions({ ...defaultArgs, caseUserActions: [action1, action2] })
+      useBuildUserActions({ pages: [toPage([action1]), toPage([action2])], builderContext })
     );
 
-    expect(result.current).toHaveLength(2);
+    expect(result.current.map(({ username }) => username)).toEqual(['user1', 'user2']);
+  });
+
+  it('builds each page once when more pages arrive', () => {
+    const firstPage = toPage([getUserAction(UserActionTypes.title, 'update', { id: 'first' })]);
+    const secondPage = toPage([getUserAction(UserActionTypes.title, 'update', { id: 'second' })]);
+
+    builderMapMock.title.mockReturnValue({ build: () => [{ username: 'elastic' }] });
+
+    const { result, rerender } = renderHook(
+      ({ pages }) => useBuildUserActions({ pages, builderContext }),
+      { initialProps: { pages: [firstPage] } }
+    );
+    rerender({ pages: [firstPage, secondPage] });
+
+    expect(builderMapMock.title).toHaveBeenCalledTimes(2);
+    expect(result.current.map(({ linkId }) => linkId)).toEqual(['first', 'second']);
+  });
+
+  it('rebuilds every page when the builder context changes', () => {
+    const page = toPage([getUserAction(UserActionTypes.title, 'update')]);
+
+    builderMapMock.title.mockReturnValue({ build: () => [{ username: 'elastic' }] });
+
+    const { rerender } = renderHook(
+      ({ context }) => useBuildUserActions({ pages: [page], builderContext: context }),
+      { initialProps: { context: builderContext } }
+    );
+    rerender({ context: { ...builderContext, selectedOutlineCommentId: 'comment-id' } });
+
+    expect(builderMapMock.title).toHaveBeenCalledTimes(2);
+  });
+
+  it('passes each page its own attachments', () => {
+    const page = {
+      ...toPage([getUserAction(UserActionTypes.comment, 'create')]),
+      latestAttachments: [basicCommentUnified],
+    };
+
+    builderMapMock.comment.mockReturnValue({ build: () => [] });
+
+    renderHook(() => useBuildUserActions({ pages: [toPage([]), page], builderContext }));
+
+    expect(builderMapMock.comment).toHaveBeenCalledWith(
+      expect.objectContaining({ attachments: [basicCommentUnified] })
+    );
   });
 });

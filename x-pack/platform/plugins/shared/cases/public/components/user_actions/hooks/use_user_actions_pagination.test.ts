@@ -39,8 +39,7 @@ describe('useUserActionsPagination', () => {
   it('returns empty arrays when loading', () => {
     const { result } = renderHook(() => useUserActionsPagination(defaultParams));
 
-    expect(result.current.infiniteCaseUserActions).toEqual([]);
-    expect(result.current.infiniteLatestAttachments).toEqual([]);
+    expect(result.current.infinitePages).toEqual([]);
     expect(result.current.remainingActionCount).toBe(0);
   });
 
@@ -70,14 +69,13 @@ describe('useUserActionsPagination', () => {
     expect(result.current.remainingActionCount).toBe(7);
   });
 
-  it('flattens user actions from all pages', () => {
+  it('returns the loaded pages as they are', () => {
+    const pages = [
+      { userActions: [{ id: '1' }], latestAttachments: [{ id: 'a1' }], total: 2 },
+      { userActions: [{ id: '2' }], latestAttachments: [{ id: 'a2' }], total: 2 },
+    ];
     useInfiniteFindCaseUserActionsMock.mockReturnValue({
-      data: {
-        pages: [
-          { userActions: [{ id: '1' }], latestAttachments: [{ id: 'a1' }], total: 2 },
-          { userActions: [{ id: '2' }], latestAttachments: [{ id: 'a2' }], total: 2 },
-        ],
-      },
+      data: { pages },
       isLoading: false,
       hasNextPage: false,
       fetchNextPage: jest.fn(),
@@ -86,8 +84,7 @@ describe('useUserActionsPagination', () => {
 
     const { result } = renderHook(() => useUserActionsPagination(defaultParams));
 
-    expect(result.current.infiniteCaseUserActions).toHaveLength(2);
-    expect(result.current.infiniteLatestAttachments).toHaveLength(2);
+    expect(result.current.infinitePages).toBe(pages);
   });
 
   it('returns 0 for total when there is no data yet', () => {
