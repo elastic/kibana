@@ -855,7 +855,7 @@ export async function cancelAgentAction(
           !!action &&
           !!action.agents &&
           !!action.action_id &&
-          ['UPGRADE', 'UNENROLL'].includes(action.type as string)
+          ['UPGRADE', 'UNENROLL', 'UNINSTALL'].includes(action.type as string)
       );
     return cancellableActions;
   };
