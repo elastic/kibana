@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ActionPolicyResponse } from '@kbn/alerting-v2-schemas';
 import { I18nProvider } from '@kbn/i18n-react';
@@ -321,10 +321,12 @@ describe('ActionPolicyFormPage', () => {
       const user = userEvent.setup({ delay: null });
       renderPage();
 
-      await user.type(screen.getByTestId(TEST_SUBJ.nameInput), 'Policy from test');
-      await user.tab();
-      await user.type(screen.getByTestId(TEST_SUBJ.descriptionInput), 'Description from test');
-      await user.tab();
+      fireEvent.change(screen.getByTestId(TEST_SUBJ.nameInput), {
+        target: { value: 'Policy from test' },
+      });
+      fireEvent.change(screen.getByTestId(TEST_SUBJ.descriptionInput), {
+        target: { value: 'Description from test' },
+      });
 
       // Select a workflow destination (required field)
       const destinationsCombo = screen.getByTestId('destinationsInput');
@@ -358,10 +360,12 @@ describe('ActionPolicyFormPage', () => {
       mockCreateInlineWorkflows.mockResolvedValue(['wf-new']);
       renderPage();
 
-      await user.type(screen.getByTestId(TEST_SUBJ.nameInput), 'Inline policy');
-      await user.tab();
-      await user.type(screen.getByTestId(TEST_SUBJ.descriptionInput), 'desc');
-      await user.tab();
+      fireEvent.change(screen.getByTestId(TEST_SUBJ.nameInput), {
+        target: { value: 'Inline policy' },
+      });
+      fireEvent.change(screen.getByTestId(TEST_SUBJ.descriptionInput), {
+        target: { value: 'desc' },
+      });
 
       await user.click(screen.getByTestId('simpleWorkflowAdd-slack'));
       await user.click(await screen.findByTestId(/inlineFill-/));
@@ -393,10 +397,12 @@ describe('ActionPolicyFormPage', () => {
       mockCreateMutateAsync.mockRejectedValue(new Error('policy failed'));
       renderPage();
 
-      await user.type(screen.getByTestId(TEST_SUBJ.nameInput), 'Inline policy');
-      await user.tab();
-      await user.type(screen.getByTestId(TEST_SUBJ.descriptionInput), 'desc');
-      await user.tab();
+      fireEvent.change(screen.getByTestId(TEST_SUBJ.nameInput), {
+        target: { value: 'Inline policy' },
+      });
+      fireEvent.change(screen.getByTestId(TEST_SUBJ.descriptionInput), {
+        target: { value: 'desc' },
+      });
 
       await user.click(screen.getByTestId('simpleWorkflowAdd-slack'));
       await user.click(await screen.findByTestId(/inlineFill-/));
