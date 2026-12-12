@@ -133,6 +133,35 @@ export const noDirectMonacoImportCases = {
       errors: [{ messageId: 'noMonacoImport', data: { source: '@kbn/monaco' } }],
     },
     {
+      name: 'vi.mock',
+      code: `vi.mock('@kbn/monaco/src/monaco_imports');`,
+      filename: CONSUMER,
+      errors: [{ messageId: 'noMonacoImport', data: { source: '@kbn/monaco/src/monaco_imports' } }],
+    },
+    {
+      name: 'vi.doMock',
+      code: `vi.doMock('@kbn/monaco');`,
+      filename: CONSUMER,
+      errors: [{ messageId: 'noMonacoImport', data: { source: '@kbn/monaco' } }],
+    },
+    {
+      name: 'vi.importActual',
+      code: `const actual = await vi.importActual('@kbn/monaco');`,
+      filename: CONSUMER,
+      errors: [{ messageId: 'noMonacoImport', data: { source: '@kbn/monaco' } }],
+    },
+    {
+      name: 'vi.importMock',
+      code: `const mocked = await vi.importMock('@kbn/code-editor/impl/code_editor');`,
+      filename: CONSUMER,
+      errors: [
+        {
+          messageId: 'noCodeEditorSubpathImport',
+          data: { source: '@kbn/code-editor/impl/code_editor' },
+        },
+      ],
+    },
+    {
       name: 'a subpath of @kbn/code-editor, in a re-export',
       code: `export { CodeEditor } from '@kbn/code-editor/code_editor';`,
       filename: CONSUMER,

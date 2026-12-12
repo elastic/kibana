@@ -45,6 +45,7 @@ import {
   fleetCypressSteps,
   ftrBenchSteps,
   jestBenchSteps,
+  vitestBenchSteps,
   kbnHandlebars,
   localCheck,
   pageLoadBenchSteps,
@@ -757,6 +758,10 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
 
     if (GITHUB_PR_LABELS.includes('ci:bench-jest')) {
       pipeline.push(renderSteps(jestBenchSteps(), cancelOnGate));
+    }
+
+    if (GITHUB_PR_LABELS.includes('ci:bench-vitest')) {
+      pipeline.push(renderSteps(vitestBenchSteps(), cancelOnGate));
     }
 
     if (GITHUB_PR_LABELS.includes('ci:bench-ftr')) {

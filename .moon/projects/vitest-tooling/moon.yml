@@ -1,0 +1,37 @@
+$schema: https://moonrepo.dev/schemas/project.json
+id: vitest-tooling
+language: javascript
+toolchains:
+  default: node
+
+workspace:
+  inheritedTasks:
+    include: []
+
+fileGroups:
+  shared:
+    - '/scripts/vitest.js'
+    - '/scripts/vitest_all.js'
+    - '/scripts/moon_vitest.js'
+    - '/scripts/moon_test_configs.js'
+    - '/package.json'
+    - '/pnpm-lock.yaml'
+    - '/.nvmrc'
+    - '/tsconfig*.json'
+    - '/src/setup_node_env/**/*'
+    - '/src/platform/packages/shared/kbn-repo-info/**/*'
+    - '/src/platform/packages/shared/kbn-vitest/index.ts'
+    - '/src/platform/packages/shared/kbn-vitest/src/**/*'
+    - '/packages/kbn-moon/src/test_config_selection.ts'
+    - '!/src/platform/packages/shared/kbn-vitest/src/**/*.test.*'
+    - '!/src/platform/packages/shared/kbn-vitest/src/**/*.vitest.*'
+    - '!/src/platform/packages/shared/kbn-vitest/src/**/__fixtures__/**/*'
+    - '/src/platform/packages/private/kbn-scout-reporting/src/reporting/vitest/**/*'
+
+tasks:
+  hash:
+    command: 'true'
+    inputs:
+      - '@group(shared)'
+    options:
+      internal: true

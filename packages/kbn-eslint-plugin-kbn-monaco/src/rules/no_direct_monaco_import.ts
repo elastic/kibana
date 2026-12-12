@@ -10,8 +10,8 @@
 import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
 import { isMonacoPackageFile } from '../helpers/is_monaco_package_file';
 
-/** The jest methods that take a module request as their first argument. */
-const JEST_MODULE_METHODS = new Set([
+/** The jest and vitest methods that take a module request as their first argument. */
+const TEST_RUNNER_MODULE_METHODS = new Set([
   'jest.createMockFromModule',
   'jest.mock',
   'jest.unmock',
@@ -20,6 +20,12 @@ const JEST_MODULE_METHODS = new Set([
   'jest.setMock',
   'jest.requireActual',
   'jest.requireMock',
+  'vi.mock',
+  'vi.unmock',
+  'vi.doMock',
+  'vi.doUnmock',
+  'vi.importActual',
+  'vi.importMock',
 ]);
 
 /** The module a node asks for, when that is known statically: a string, or a template without holes. */
@@ -118,7 +124,7 @@ export const NoDirectMonacoImportRule: CreateOnceRule = {
         ) {
           const name = `${callee.object.name}.${callee.property.name}`;
 
-          if (name === 'require.resolve' || JEST_MODULE_METHODS.has(name)) {
+          if (name === 'require.resolve' || TEST_RUNNER_MODULE_METHODS.has(name)) {
             check(getRequest(node.arguments[0]), node);
           }
         }

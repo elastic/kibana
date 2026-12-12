@@ -51,6 +51,7 @@ jest.mock('@kbn/tooling-log', () => ({
 }));
 
 const mockRunJestViaMoon = jest.fn();
+const mockRunVitestViaMoon = jest.fn();
 
 jest.mock('@kbn/jest', () => ({
   runJestViaMoon: (...args: unknown[]) => mockRunJestViaMoon(...args),
@@ -61,6 +62,16 @@ jest.mock('@kbn/jest', () => ({
     'jest.config.mjs',
     'jest.config.ts',
     'jest.config.json',
+  ],
+}));
+
+jest.mock('@kbn/vitest', () => ({
+  runVitestViaMoon: (...args: unknown[]) => mockRunVitestViaMoon(...args),
+  VITEST_CONFIG_NAMES: [
+    'vitest.config.ts',
+    'vitest.config.mts',
+    'vitest.config.js',
+    'vitest.config.mjs',
   ],
 }));
 
@@ -177,6 +188,13 @@ describe('run_check', () => {
       taskCount: 1,
       cachedCount: 0,
       totalTests: 5,
+      failed: [],
+      exitCode: 0,
+    });
+    mockRunVitestViaMoon.mockResolvedValue({
+      taskCount: 0,
+      cachedCount: 0,
+      totalTests: 0,
       failed: [],
       exitCode: 0,
     });

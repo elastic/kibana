@@ -21,7 +21,7 @@ interface JestStepOptions {
   command: string;
   label: string;
   parallelism: number;
-  key: 'jest' | 'jest-integration';
+  key: 'jest' | 'jest-integration' | 'vitest';
   /** Agent queue for each job, and how many Jest config processes a job runs at once. */
   agent: { queue: string; maxParallel: number };
   agentDiskSize?: number;
@@ -37,6 +37,8 @@ interface JestStepOptions {
 export function buildJestStep(opts: JestStepOptions): BuildkiteStep | undefined {
   if (opts.parallelism <= 0) return undefined;
 
+  const maxParallelEnvKey = opts.key === 'vitest' ? 'VITEST_MAX_PARALLEL' : 'JEST_MAX_PARALLEL';
+
   return {
     label: opts.label,
     command: opts.command,
@@ -44,7 +46,7 @@ export function buildJestStep(opts: JestStepOptions): BuildkiteStep | undefined 
     timeout_in_minutes: TEST_STEP_TIMEOUT_MINUTES,
     key: opts.key,
     agents: expandAgentQueue(opts.agent.queue, opts.agentDiskSize),
-    env: { JEST_MAX_PARALLEL: String(opts.agent.maxParallel), ...opts.envFromLabels },
+    env: { [maxParallelEnvKey]: String(opts.agent.maxParallel), ...opts.envFromLabels },
     depends_on: opts.dependsOn,
     retry: {
       automatic: [
@@ -149,10 +151,16 @@ export function sortFunctionalGroups(groups: FunctionalGroup[]): FunctionalGroup
  */
 export function registerCancelKeys(
   bk: BuildkiteClient,
-  args: { unitCount: number; integrationCount: number; functionalGroups: FunctionalGroup[] }
+  args: {
+    unitCount: number;
+    vitestUnitCount?: number;
+    integrationCount: number;
+    functionalGroups: FunctionalGroup[];
+  }
 ): void {
   const cancelKeys: string[] = [];
   if (args.unitCount > 0) cancelKeys.push(STEP_KEYS.JEST_UNIT);
+  if ((args.vitestUnitCount ?? 0) > 0) cancelKeys.push(STEP_KEYS.VITEST_UNIT);
   if (args.integrationCount > 0) cancelKeys.push(STEP_KEYS.JEST_INTEGRATION);
   for (const fg of args.functionalGroups) cancelKeys.push(fg.key);
   bk.setMetadata('cancel_on_gate_failure_batch:test_groups', JSON.stringify(cancelKeys));

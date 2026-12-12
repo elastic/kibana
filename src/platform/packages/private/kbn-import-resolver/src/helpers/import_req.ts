@@ -11,7 +11,7 @@ import Path from 'path';
 
 import normalizePath from 'normalize-path';
 
-export type ImportType = 'esm' | 'require' | 'require-resolve' | 'jest';
+export type ImportType = 'esm' | 'require' | 'require-resolve' | 'jest' | 'vitest';
 
 interface WrapOptions {
   prefix?: string;

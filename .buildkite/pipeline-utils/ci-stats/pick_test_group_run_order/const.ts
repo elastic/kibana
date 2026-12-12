@@ -51,6 +51,7 @@
  */
 export const MAX_MINUTES = {
   JEST_UNIT_DEFAULT: 30, // env: JEST_UNIT_MAX_MINUTES
+  VITEST_UNIT_DEFAULT: 30, // env: VITEST_UNIT_MAX_MINUTES
   JEST_INTEGRATION_DEFAULT: 30, // env: JEST_INTEGRATION_MAX_MINUTES
   FUNCTIONAL_DEFAULT: 30, // env: FUNCTIONAL_MAX_MINUTES
   TOO_LONG: 27,
@@ -76,6 +77,10 @@ export const JEST_AGENTS = {
   INTEGRATION: { queue: 'n2-4-spot', maxParallel: 1 },
 } as const;
 
+export const VITEST_AGENTS = {
+  UNIT: { queue: 'n2-8-spot', maxParallel: 6 },
+} as const;
+
 /**
  * ci-stats duration estimation parameters spread into each test-type group.
  * Controls how configs are binned into parallel jobs.
@@ -86,6 +91,12 @@ export const CI_STATS_DEFAULTS = {
     overheadMin: 0.2,
     warmupMin: 4,
     concurrency: JEST_AGENTS.UNIT.maxParallel,
+  },
+  VITEST_UNIT: {
+    defaultMin: 2,
+    overheadMin: 0.1,
+    warmupMin: 2,
+    concurrency: VITEST_AGENTS.UNIT.maxParallel,
   },
   JEST_INTEGRATION: {
     defaultMin: 15,
@@ -111,9 +122,10 @@ export const TEST_STEP_TIMEOUT_MINUTES = 50;
  * set a number to override it.
  */
 export const AGENT_DISK_GIB: Readonly<
-  Record<'JEST_UNIT' | 'JEST_INTEGRATION' | 'FTR', number | undefined>
+  Record<'JEST_UNIT' | 'VITEST_UNIT' | 'JEST_INTEGRATION' | 'FTR', number | undefined>
 > = {
   JEST_UNIT: undefined,
+  VITEST_UNIT: undefined,
   JEST_INTEGRATION: undefined,
   FTR: undefined,
 };
@@ -130,6 +142,7 @@ export const PIPELINES = {
 export const STEP_KEYS = {
   PICK_TEST_GROUP_RUN_ORDER: 'pick_test_group_run_order',
   JEST_UNIT: 'jest',
+  VITEST_UNIT: 'vitest',
   JEST_INTEGRATION: 'jest-integration',
   FTR_GROUP: 'ftr-configs',
   FTR_CONFIG_PREFIX: 'ftr_configs_',

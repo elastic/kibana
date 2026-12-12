@@ -41,13 +41,17 @@ export interface MoonTestSelection {
   affectedConfigs: ReadonlySet<string>;
 }
 
-export type MoonTestTag = 'jest-unit-tests' | 'jest-integration-tests' | 'scout-tests';
+export type MoonTestTag =
+  | 'jest-unit-tests'
+  | 'vitest-unit-tests'
+  | 'jest-integration-tests'
+  | 'scout-tests';
 
 const tagPattern = (tags: readonly MoonTestTag[]): string => `^(${tags.join('|')})$`;
 
 /** Jest unit tasks pass their configs before the `--` separator; other runner tasks pass only configs. */
 const configArgs = (project: string, tag: MoonTestTag, { args = [] }: MoonTask): string[] => {
-  if (tag !== 'jest-unit-tests') return args;
+  if (tag !== 'jest-unit-tests' && tag !== 'vitest-unit-tests') return args;
   const separator = args.indexOf('--');
   if (separator < 1) throw new Error(`Moon project ${project} has no Jest config separator`);
   return args.slice(1, separator);
