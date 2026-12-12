@@ -212,6 +212,11 @@ export const MonacoEditorOutput: FunctionComponent = () => {
     const filter = (text: string) =>
       applyResponseFilter({ text, contentType: data![0].response.contentType, state: filterState });
 
+    const filteredValue = isFiltered ? filter(value) : value;
+    // The copied text must follow the display: only filter it if the filter was applied to the
+    // displayed text. E.g. a jq filter can't parse the triple-quoted display and leaves it as is.
+    const isFilterApplied = isFiltered && filteredValue !== value;
+
     // For each response, the first line it is displayed on and the JSON-safe text to copy for it
     let startLine = 1;
     const targets = responseOutputs.map(({ display, jsonText }) => {
@@ -220,14 +225,14 @@ export const MonacoEditorOutput: FunctionComponent = () => {
         text:
           jsonText === undefined
             ? undefined
-            : stripLeadingComments(isFiltered ? filter(jsonText) : jsonText),
+            : stripLeadingComments(isFilterApplied ? filter(jsonText) : jsonText),
       };
       startLine += display.split('\n').length;
       return target;
     });
 
     return {
-      displayValue: isFiltered ? filter(value) : value,
+      displayValue: filteredValue,
       copyTargets: targets,
     };
   }, [value, data, filterState, responseOutputs]);

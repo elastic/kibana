@@ -331,6 +331,26 @@ describe('WHEN rendering Console output', () => {
     );
   });
 
+  it('SHOULD copy the unfiltered JSON when the filter cannot be applied to the displayed text', async () => {
+    mockUseOutputFilterReadContext.mockReturnValue({
+      expression: '.keep',
+      invertMatch: false,
+      isExpanded: false,
+      mode: 'jq',
+    });
+    const original = '{\n  "script": "a\\nb",\n  "keep": {\n    "x": 1\n  }\n}';
+    await renderWithTripleQuotes([jsonResult(original)]);
+    // The triple quotes make the displayed text invalid JSON, so the filter is not applied to it
+    expect(mockEditorValue).toContain('"""');
+    expect(mockEditorValue).toContain('script');
+    mockSelectionEndLineNumber = mockEditorValue.split('\n').length;
+
+    await userEvent.click(screen.getByTestId('copyOutputButton'));
+
+    await waitFor(() => expect(mockCopyTextToClipboard).toHaveBeenCalled());
+    expect(mockCopyTextToClipboard).toHaveBeenCalledWith(`${original}\n`);
+  });
+
   it('SHOULD copy the right original when responses are displayed identically', async () => {
     // The second body already contains the triple quotes the first one is displayed with
     const first = '{"a":"x\\ny"}';
