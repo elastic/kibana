@@ -8,8 +8,8 @@
 import type { EngineHealth, EngineHealthStatus, StrategyHealth } from '../../../common/health';
 import type { HealthRunSummary } from '../runs/run_summary_store';
 import type { DetectionStrategyDescriptor } from '../strategies/types';
+import { MINUTE_MS } from '../../../common/time';
 
-const ONE_MINUTE_MS = 60_000;
 /**
  * A space whose last run ended longer ago than this is stalled: a tick starts within a minute of
  * the last run ending and may take the workflow's whole five-minute timeout, plus a minute of margin.
@@ -66,10 +66,7 @@ const getStrategyHealth = ({
       processedUntil === undefined
         ? null
         : // A tenth of a minute, so the degraded boundary is off by 3 seconds at most.
-          Math.max(
-            0,
-            Math.round(((now - processedUntil) / ONE_MINUTE_MS - settleMinutes) * 10) / 10
-          ),
+          Math.max(0, Math.round(((now - processedUntil) / MINUTE_MS - settleMinutes) * 10) / 10),
     consecutive_failures: countLeading(runs, ({ error }) => error !== undefined),
     last_error: runs.find(({ error }) => error !== undefined)?.error ?? null,
     signals_last_hour: runs.reduce((sum, { signals }) => sum + signals, 0),
@@ -180,7 +177,7 @@ export const computeHealth = ({
   const [latest] = ran;
   const isStalled =
     latest === undefined ||
-    now - Date.parse(latest['@timestamp']) > STALLED_AFTER_MINUTES * ONE_MINUTE_MS;
+    now - Date.parse(latest['@timestamp']) > STALLED_AFTER_MINUTES * MINUTE_MS;
   const status = getStatus({
     isPaused,
     isSetUp,

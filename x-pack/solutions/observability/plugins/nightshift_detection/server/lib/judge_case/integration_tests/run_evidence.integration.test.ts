@@ -13,10 +13,10 @@ import {
   compileEvidenceQuery,
 } from '../../strategies/known_failures/compile_known_failure_query';
 import { runEvidence } from '../run_evidence';
+import { MINUTE_MS } from '../../../../common/time';
 
 /** A plain index: a `logs-*-*` name would match the built-in data stream template. */
 const INDEX = 'evidence-test-logs';
-const MINUTE_MS = 60_000;
 const WINDOW_START = Date.UTC(2026, 11, 1, 10, 0);
 const DOCUMENT_COUNT = 7;
 /** A knowledge indicator that keeps `service.name`, which is mapped but never set. */

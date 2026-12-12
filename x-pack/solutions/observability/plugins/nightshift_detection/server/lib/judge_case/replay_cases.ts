@@ -11,8 +11,7 @@ import { getErrorMessage } from '../errors/get_error_message';
 import { buildCase } from './build_case';
 import type { EvidenceReader } from './evidence_reader';
 import type { JudgeCase } from './judge_case_types';
-
-const MINUTE_MS = 60_000;
+import { MINUTE_MS } from '../../../common/time';
 
 const countEvidenceStatus = ({ evidence }: JudgeCase): EvidenceStatusCounts => ({
   found: evidence.filter(({ result }) => result === 'found').length,

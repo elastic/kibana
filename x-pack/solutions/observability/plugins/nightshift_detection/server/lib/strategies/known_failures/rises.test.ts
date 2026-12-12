@@ -5,10 +5,10 @@
  * 2.0.
  */
 
+import { MINUTE_MS } from '../../../../common/time';
 import type { KnownFailureMeasurement } from './known_failure_row';
 import { findRise } from './rises';
 
-const MINUTE_MS = 60_000;
 const START = Date.UTC(2026, 10, 20, 10, 0);
 /** About 2 matches a minute, wobbling by one. */
 const BASELINE = { median: 2, mad: 1, mean: 2, std_dev: 0.8 };

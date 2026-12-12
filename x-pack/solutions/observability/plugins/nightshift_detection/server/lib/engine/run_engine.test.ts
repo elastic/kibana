@@ -19,10 +19,10 @@ import type { RunSummary } from '../../../common/run_summary';
 import type { ManagedRuleReader } from '../rules/managed_rule_reader';
 import { EngineRunner, RUN_BUDGET_MS } from './run_engine';
 import type { SpaceRunLock } from './space_run_lock';
+import { MINUTE_MS } from '../../../common/time';
 
 const SPACE_ID = 'default';
 const NOW = Date.UTC(2026, 10, 13, 12, 0);
-const MINUTE_MS = 60_000;
 
 function createStateClient() {
   return new DetectionStateClient(new InMemorySavedObjectsRepository().asRepository());

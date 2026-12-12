@@ -6,6 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import { MINUTE_MS } from '../../../../common/time';
 import type { RuleRow } from '../../rules/managed_rule_reader';
 import { KNOWN_FAILURES_SETTINGS } from './constants';
 
@@ -143,8 +144,6 @@ function toChange(data: z.infer<typeof knownFailureRowSchema>): KnownFailureChan
     after_median: afterMedian,
   };
 }
-
-const MINUTE_MS = 60_000;
 
 /** Where the parts of a run's window start, in epoch milliseconds. */
 export interface RunWindow {

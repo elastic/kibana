@@ -13,8 +13,8 @@ import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
 import { ManagedRuleReader } from '../managed_rule_reader';
+import { MINUTE_MS } from '../../../../common/time';
 
-const MINUTE_MS = 60_000;
 const WINDOW_START = Date.UTC(2026, 10, 13, 10, 0);
 
 function createRow({
