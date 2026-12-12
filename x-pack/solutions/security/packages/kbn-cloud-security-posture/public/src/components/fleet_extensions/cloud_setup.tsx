@@ -22,7 +22,7 @@ import {
   NAMESPACE_INPUT_TEST_SUBJ,
 } from '@kbn/cloud-security-posture-common';
 import type { CloudSetupConfig, UpdatePolicy, CloudProviders } from './types';
-import { updatePolicyWithInputs, getDefaultCloudCredentialsType } from './utils';
+import { updatePolicyWithInputs, getDefaultCloudCredentialsType, findVariableDef } from './utils';
 import { ProviderSelector } from './provider_selector';
 import { AwsAccountTypeSelect } from './aws_credentials_form/aws_account_type_selector';
 import { GcpAccountTypeSelect } from './gcp_credentials_form/gcp_account_type_selector';
@@ -30,13 +30,14 @@ import { AzureAccountTypeSelect } from './azure_credentials_form/azure_account_t
 import { IntegrationSettings } from './integration_settings';
 import { AwsCredentialsForm } from './aws_credentials_form/aws_credentials_form';
 import { AwsCredentialsFormAgentless } from './aws_credentials_form/aws_credentials_form_agentless';
+import { AwsRegionsField } from './aws_credentials_form/aws_regions_field';
 import { GcpCredentialsFormAgentless } from './gcp_credentials_form/gcp_credentials_form_agentless';
 import { GcpCredentialsForm } from './gcp_credentials_form/gcp_credential_form';
 import { AzureCredentialsFormAgentless } from './azure_credentials_form/azure_credentials_form_agentless';
 import { AzureCredentialsForm } from './azure_credentials_form/azure_credentials_form';
 import { useLoadCloudSetup } from './hooks/use_load_cloud_setup';
 import { CloudSetupProvider } from './cloud_setup_context';
-import { AWS_PROVIDER, GCP_PROVIDER, AZURE_PROVIDER } from './constants';
+import { AWS_PROVIDER, GCP_PROVIDER, AZURE_PROVIDER, AWS_REGIONS_VAR_NAME } from './constants';
 import { useCloudSetup } from './hooks/use_cloud_setup_context';
 
 const EditScreenStepTitle = () => (
@@ -135,6 +136,9 @@ const CloudIntegrationSetup = memo<CloudIntegrationSetupProps>(
     );
 
     const namespaceSupportEnabled = config.namespaceSupportEnabled;
+    const isAwsSelected = selectedProvider === AWS_PROVIDER;
+    const showAwsRegions = isAwsSelected && !!findVariableDef(packageInfo, AWS_REGIONS_VAR_NAME);
+    const showAdvancedOptions = namespaceSupportEnabled || showAwsRegions;
 
     const { euiTheme } = useEuiTheme();
 
@@ -199,8 +203,8 @@ const CloudIntegrationSetup = memo<CloudIntegrationSetupProps>(
           }
         />
 
-        {/* Namespace selector */}
-        {namespaceSupportEnabled && (
+        {/* Advanced options: namespace selector and AWS regions */}
+        {showAdvancedOptions && (
           <>
             <EuiSpacer size="m" />
             <EuiAccordion
@@ -222,19 +226,30 @@ const CloudIntegrationSetup = memo<CloudIntegrationSetupProps>(
               }
               paddingSize="m"
             >
-              <NamespaceComboBox
-                fullWidth
-                namespace={newPolicy.namespace}
-                placeholder="default"
-                isEditPage={isEditPage}
-                validationError={validationResults?.namespace}
-                onNamespaceChange={(namespace: string) => {
-                  updatePolicy({ updatedPolicy: { ...newPolicy, namespace } });
-                }}
-                data-test-subj={NAMESPACE_INPUT_TEST_SUBJ}
-                labelId="securitySolutionPackages.cloudSecurityPosture.cloudSetup.namespaceLabel"
-                helpTextId="securitySolutionPackages.cloudSecurityPosture.cloudSetup.aws.accountType.awsOrganizationDescription"
-              />
+              {namespaceSupportEnabled && (
+                <NamespaceComboBox
+                  fullWidth
+                  namespace={newPolicy.namespace}
+                  placeholder="default"
+                  isEditPage={isEditPage}
+                  validationError={validationResults?.namespace}
+                  onNamespaceChange={(namespace: string) => {
+                    updatePolicy({ updatedPolicy: { ...newPolicy, namespace } });
+                  }}
+                  data-test-subj={NAMESPACE_INPUT_TEST_SUBJ}
+                  labelId="securitySolutionPackages.cloudSecurityPosture.cloudSetup.namespaceLabel"
+                  helpTextId="securitySolutionPackages.cloudSecurityPosture.cloudSetup.aws.accountType.awsOrganizationDescription"
+                />
+              )}
+              {namespaceSupportEnabled && showAwsRegions && <EuiSpacer size="m" />}
+              {isAwsSelected && (
+                <AwsRegionsField
+                  input={input}
+                  newPolicy={newPolicy}
+                  updatePolicy={updatePolicy}
+                  packageInfo={packageInfo}
+                />
+              )}
             </EuiAccordion>
           </>
         )}
