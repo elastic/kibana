@@ -16,7 +16,7 @@ import { renderWithTestingProviders } from '../../../common/mock';
 
 describe('FileAttachmentEvent', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders clickable name', () => {

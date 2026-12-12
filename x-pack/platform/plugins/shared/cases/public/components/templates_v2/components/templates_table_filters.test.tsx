@@ -27,11 +27,11 @@ describe('TemplatesTableFilters', () => {
     isDeleted: false,
   };
 
-  const onQueryParamsChange = jest.fn();
-  const onRefresh = jest.fn();
+  const onQueryParamsChange = vi.fn();
+  const onRefresh = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', async () => {

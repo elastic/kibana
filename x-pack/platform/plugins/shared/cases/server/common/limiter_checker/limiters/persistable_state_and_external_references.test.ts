@@ -30,7 +30,7 @@ describe('PersistableStateAndExternalReferencesLimiter', () => {
   const limiter = new PersistableStateAndExternalReferencesLimiter(attachmentService);
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('public fields', () => {

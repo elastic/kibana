@@ -31,14 +31,14 @@ const input = {
 
 describe('addAttachmentsStepDefinition', () => {
   it('returns undefined when no authorable attachment type is registered', () => {
-    const getCasesClient = jest.fn();
+    const getCasesClient = vi.fn();
     expect(
       addAttachmentsStepDefinition(new UnifiedAttachmentTypeRegistry(), getCasesClient)
     ).toBeUndefined();
   });
 
   it('creates the expected step definition structure', () => {
-    const getCasesClient = jest.fn();
+    const getCasesClient = vi.fn();
     const definition = addAttachmentsStepDefinition(buildRegistry(), getCasesClient)!;
 
     expect(definition.id).toBe('cases.addAttachments');
@@ -47,9 +47,9 @@ describe('addAttachmentsStepDefinition', () => {
   });
 
   it('injects owner from the target case into every attachment on bulkCreateAndGetCase', async () => {
-    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const bulkCreateAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkCreateAndGetCase = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get },
       attachments: { bulkCreateAndGetCase },
     } as unknown as CasesClient);
@@ -71,9 +71,9 @@ describe('addAttachmentsStepDefinition', () => {
   });
 
   it('overwrites an owner that sneaks into the YAML input with the case owner', async () => {
-    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const bulkCreateAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkCreateAndGetCase = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get },
       attachments: { bulkCreateAndGetCase },
     } as unknown as CasesClient);
@@ -92,9 +92,9 @@ describe('addAttachmentsStepDefinition', () => {
   });
 
   it('returns an output the single-case output schema accepts', async () => {
-    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const bulkCreateAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkCreateAndGetCase = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get },
       attachments: { bulkCreateAndGetCase },
     } as unknown as CasesClient);
@@ -109,9 +109,9 @@ describe('addAttachmentsStepDefinition', () => {
 
   it('returns the error when bulkCreateAndGetCase throws', async () => {
     const bulkCreateAndGetCaseError = new Error('bulk create failed');
-    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const bulkCreateAndGetCase = jest.fn().mockRejectedValue(bulkCreateAndGetCaseError);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkCreateAndGetCase = vi.fn().mockRejectedValue(bulkCreateAndGetCaseError);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get },
       attachments: { bulkCreateAndGetCase },
     } as unknown as CasesClient);
@@ -123,10 +123,10 @@ describe('addAttachmentsStepDefinition', () => {
   });
 
   it('pushes the case when push-case is enabled', async () => {
-    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const bulkCreateAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const push = jest.fn().mockResolvedValue(undefined);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkCreateAndGetCase = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const push = vi.fn().mockResolvedValue(undefined);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get, push },
       attachments: { bulkCreateAndGetCase },
     } as unknown as CasesClient);

@@ -107,7 +107,7 @@ describe('workflows', () => {
     };
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
       mockResponses(makeRunsResponse(), makeConfigResponse());
     });
 

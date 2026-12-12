@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import * as api from './api';
 import { useToasts } from '../common/lib/kibana/hooks';
@@ -13,19 +14,19 @@ import { mockCase } from './mock';
 import { TestProviders } from '../common/mock';
 import { SortFieldCase } from '../../common/ui/types';
 
-jest.mock('./api');
-jest.mock('../common/lib/kibana/hooks');
+vi.mock('./api');
+vi.mock('../common/lib/kibana/hooks');
 
 describe('useGetSimilarCases', () => {
-  const addSuccess = jest.fn();
-  (useToasts as jest.Mock).mockReturnValue({ addSuccess, addError: jest.fn() });
+  const addSuccess = vi.fn();
+  (useToasts as Mock).mockReturnValue({ addSuccess, addError: vi.fn() });
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('calls getSimilarCases with correct arguments', async () => {
-    const spyOnGetCases = jest.spyOn(api, 'getSimilarCases');
+    const spyOnGetCases = vi.spyOn(api, 'getSimilarCases');
     renderHook(
       () => useGetSimilarCases({ caseId: mockCase.id, perPage: 10, page: 0, enabled: true }),
       {
@@ -48,7 +49,7 @@ describe('useGetSimilarCases', () => {
   });
 
   it('passes sort params to getSimilarCases', async () => {
-    const spyOnGetCases = jest.spyOn(api, 'getSimilarCases');
+    const spyOnGetCases = vi.spyOn(api, 'getSimilarCases');
     renderHook(
       () =>
         useGetSimilarCases({
@@ -77,7 +78,7 @@ describe('useGetSimilarCases', () => {
   });
 
   it('calls does not call getSimilarCases when enabled=false', async () => {
-    const spyOnGetCases = jest.spyOn(api, 'getSimilarCases');
+    const spyOnGetCases = vi.spyOn(api, 'getSimilarCases');
     renderHook(
       () => useGetSimilarCases({ caseId: mockCase.id, perPage: 10, page: 0, enabled: false }),
       {
@@ -89,13 +90,13 @@ describe('useGetSimilarCases', () => {
   });
 
   it('shows a toast error message when an error occurs in the response', async () => {
-    const spyOnGetCases = jest.spyOn(api, 'getSimilarCases');
+    const spyOnGetCases = vi.spyOn(api, 'getSimilarCases');
     spyOnGetCases.mockImplementation(() => {
       throw new Error('Something went wrong');
     });
 
-    const addError = jest.fn();
-    (useToasts as jest.Mock).mockReturnValue({ addSuccess, addError });
+    const addError = vi.fn();
+    (useToasts as Mock).mockReturnValue({ addSuccess, addError });
 
     renderHook(
       () => useGetSimilarCases({ caseId: mockCase.id, perPage: 10, page: 0, enabled: true }),

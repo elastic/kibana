@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useDeleteObservable } from './use_delete_observables';
 import { deleteObservable } from './api';
@@ -13,27 +14,27 @@ import { useRefreshCaseViewPage } from '../components/case_view/use_on_refresh_c
 import { useObservablesDeletedEBT } from '../analytics/observables';
 import { TestProviders } from '../common/mock';
 
-jest.mock('./api');
-jest.mock('../common/use_cases_toast');
-jest.mock('../components/case_view/use_on_refresh_case_view_page');
-jest.mock('../analytics/observables');
+vi.mock('./api');
+vi.mock('../common/use_cases_toast');
+vi.mock('../components/case_view/use_on_refresh_case_view_page');
+vi.mock('../analytics/observables');
 
 describe('useDeleteObservable', () => {
   const caseId = 'test-case-id';
   const observableId = 'test-observable-id';
-  const showErrorToast = jest.fn();
-  const showSuccessToast = jest.fn();
+  const showErrorToast = vi.fn();
+  const showSuccessToast = vi.fn();
   const refreshCaseViewPage = useRefreshCaseViewPage();
-  const reportObservablesDeleted = jest.fn();
+  const reportObservablesDeleted = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
-    (useCasesToast as jest.Mock).mockReturnValue({ showErrorToast, showSuccessToast });
-    (useObservablesDeletedEBT as jest.Mock).mockReturnValue(reportObservablesDeleted);
+    vi.clearAllMocks();
+    (useCasesToast as Mock).mockReturnValue({ showErrorToast, showSuccessToast });
+    (useObservablesDeletedEBT as Mock).mockReturnValue(reportObservablesDeleted);
   });
 
   it('should call deleteObservable and show success toast on success', async () => {
-    (deleteObservable as jest.Mock).mockResolvedValue({});
+    (deleteObservable as Mock).mockResolvedValue({});
 
     const { result } = renderHook(() => useDeleteObservable(caseId, observableId), {
       wrapper: TestProviders,
@@ -49,7 +50,7 @@ describe('useDeleteObservable', () => {
   });
 
   it('reports the deletion event with single scope on success', async () => {
-    (deleteObservable as jest.Mock).mockResolvedValue({});
+    (deleteObservable as Mock).mockResolvedValue({});
 
     const { result } = renderHook(() => useDeleteObservable(caseId, observableId), {
       wrapper: TestProviders,
@@ -67,7 +68,7 @@ describe('useDeleteObservable', () => {
 
   it('should show error toast on failure', async () => {
     const error = new Error('Failed to delete observable');
-    (deleteObservable as jest.Mock).mockRejectedValue(error);
+    (deleteObservable as Mock).mockRejectedValue(error);
 
     const { result } = renderHook(() => useDeleteObservable(caseId, observableId), {
       wrapper: TestProviders,
@@ -84,7 +85,7 @@ describe('useDeleteObservable', () => {
 
   it('does not report the deletion event on failure', async () => {
     const error = new Error('Failed to delete observable');
-    (deleteObservable as jest.Mock).mockRejectedValue(error);
+    (deleteObservable as Mock).mockRejectedValue(error);
 
     const { result } = renderHook(() => useDeleteObservable(caseId, observableId), {
       wrapper: TestProviders,

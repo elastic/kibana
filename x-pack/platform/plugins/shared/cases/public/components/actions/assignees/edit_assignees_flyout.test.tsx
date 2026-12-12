@@ -16,33 +16,36 @@ import type { ItemsSelectionState } from '../types';
 
 const mockUnSelectedAssignee = 'u_J41Oh6L9ki-Vo2tOogS8WRTENzhHurGtRc87NgEAlkc_0';
 
-jest.mock('./edit_assignees_selectable', () => ({
-  EditAssigneesSelectable: ({
-    onChangeAssignees,
-  }: {
-    onChangeAssignees: (args: ItemsSelectionState) => void;
-  }) => (
-    <button
-      type="button"
-      data-test-subj="cases-edit-assignees-selectable-mock"
-      onClick={() =>
-        onChangeAssignees({ selectedItems: [], unSelectedItems: [mockUnSelectedAssignee] })
-      }
-    >
-      {'Change assignees'}
-    </button>
-  ),
-}));
+vi.mock('./edit_assignees_selectable', () => {
+  const mockedModule = {
+    EditAssigneesSelectable: ({
+      onChangeAssignees,
+    }: {
+      onChangeAssignees: (args: ItemsSelectionState) => void;
+    }) => (
+      <button
+        type="button"
+        data-test-subj="cases-edit-assignees-selectable-mock"
+        onClick={() =>
+          onChangeAssignees({ selectedItems: [], unSelectedItems: [mockUnSelectedAssignee] })
+        }
+      >
+        {'Change assignees'}
+      </button>
+    ),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 describe('EditAssigneesFlyout', () => {
   const props = {
     selectedCases: [basicCase],
-    onClose: jest.fn(),
-    onSaveAssignees: jest.fn(),
+    onClose: vi.fn(),
+    onSaveAssignees: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', () => {

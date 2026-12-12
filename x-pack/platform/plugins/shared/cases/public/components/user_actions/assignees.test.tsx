@@ -15,8 +15,8 @@ import { TestProviders } from '../../common/mock';
 import { createAssigneesUserActionBuilder, shouldAddAnd, shouldAddComma } from './assignees';
 import { getMockBuilderArgs } from './mock';
 
-jest.mock('../../common/lib/kibana');
-jest.mock('../../common/navigation/hooks');
+vi.mock('../../common/lib/kibana');
+vi.mock('../../common/navigation/hooks');
 
 describe('createAssigneesUserActionBuilder', () => {
   describe('shouldAddComma', () => {
@@ -43,7 +43,7 @@ describe('createAssigneesUserActionBuilder', () => {
     const builderArgs = getMockBuilderArgs();
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it('renders assigned users', () => {

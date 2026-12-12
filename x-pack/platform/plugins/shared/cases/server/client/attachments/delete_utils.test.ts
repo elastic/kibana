@@ -85,7 +85,7 @@ describe('deleteCaseAttachments', () => {
   ) => deleteCaseAttachments({ caseId, attachments, operation, notInCaseMessage }, clientArgs);
 
   beforeEach(() => {
-    jest.resetAllMocks();
+    vi.resetAllMocks();
 
     clientArgs.services.attachmentService.getter.getCaseAttatchmentStats.mockResolvedValue(
       new Map()

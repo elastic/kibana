@@ -14,7 +14,7 @@ import { RIGHT_ALIGNMENT } from '@elastic/eui';
 
 describe('getEuiTableColumn ', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('returns a name and a render function', async () => {

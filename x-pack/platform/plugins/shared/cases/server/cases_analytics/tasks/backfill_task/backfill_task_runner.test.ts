@@ -34,7 +34,7 @@ describe('BackfillTaskRunner', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('reindexes as expected', async () => {

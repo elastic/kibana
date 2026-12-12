@@ -49,7 +49,7 @@ describe('CommentRenderingContext', () => {
     });
 
     it('provides context to deeply nested children', () => {
-      const handleDelete = jest.fn();
+      const handleDelete = vi.fn();
       const utils = getMockCommentRenderingContext({
         handleDeleteComment: handleDelete,
       });

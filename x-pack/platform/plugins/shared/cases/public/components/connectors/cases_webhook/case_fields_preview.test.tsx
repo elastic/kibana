@@ -15,7 +15,7 @@ import { renderWithTestingProviders } from '../../../common/mock';
 
 describe('Webhook fields: Preview', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('does not render any fields', () => {

@@ -13,10 +13,10 @@ import { CaseSeverity } from '../../../../../common/types/domain';
 import { SeverityField } from './severity_field';
 
 describe('SeverityField', () => {
-  const onSeverityChange = jest.fn();
+  const onSeverityChange = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders the currently selected severity', () => {

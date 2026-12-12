@@ -11,12 +11,15 @@ import { getCaseConfigure } from '../containers/configure/api';
 import type { Owner } from '../../common/bundled-types.gen';
 import type { CasesConfigurationUI } from '../../common/ui';
 
-jest.mock('../containers/configure/api', () => ({
-  getCaseConfigure: jest.fn(),
-}));
+vi.mock('../containers/configure/api', () => {
+  const mockedModule = {
+    getCaseConfigure: vi.fn(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 describe('createCreateCaseFromTemplateStepDefinition', () => {
-  const getCaseConfigureMock = jest.mocked(getCaseConfigure);
+  const getCaseConfigureMock = vi.mocked(getCaseConfigure);
 
   const createSelectionContext = (owner?: Owner | string) => ({
     stepType: 'cases.createCaseFromTemplate' as const,

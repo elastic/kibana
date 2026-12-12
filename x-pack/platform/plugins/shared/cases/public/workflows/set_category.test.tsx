@@ -9,12 +9,15 @@ import type { SelectionOption } from '@kbn/workflows';
 import { setCategoryStepDefinition } from './set_category';
 import { getCategories } from '../containers/api';
 
-jest.mock('../containers/api', () => ({
-  getCategories: jest.fn(),
-}));
+vi.mock('../containers/api', () => {
+  const mockedModule = {
+    getCategories: vi.fn(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 describe('setCategoryStepDefinition', () => {
-  const getCategoriesMock = jest.mocked(getCategories);
+  const getCategoriesMock = vi.mocked(getCategories);
 
   const createSelectionContext = (owner?: string) => ({
     stepType: 'cases.setCategory' as const,

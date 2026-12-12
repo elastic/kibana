@@ -96,7 +96,7 @@ describe('expand_template_defaults', () => {
     });
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     fieldDefinitionsService.getFieldDefinitions.mockResolvedValue({
       fieldDefinitions: [],
       total: 0,

@@ -20,12 +20,12 @@ describe('ObservableTypesList', () => {
   const props: ObservableTypesListProps = {
     disabled: false,
     observableTypes,
-    onDeleteObservableType: jest.fn(),
-    onEditObservableType: jest.fn(),
+    onDeleteObservableType: vi.fn(),
+    onEditObservableType: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', () => {
@@ -46,7 +46,7 @@ describe('ObservableTypesList', () => {
 
   describe('Delete', () => {
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it('shows confirmation modal when deleting a field ', () => {
@@ -92,7 +92,7 @@ describe('ObservableTypesList', () => {
 
   describe('Edit', () => {
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it('calls onEditObservableType correctly', () => {

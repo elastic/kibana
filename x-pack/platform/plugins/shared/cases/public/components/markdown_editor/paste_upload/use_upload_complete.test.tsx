@@ -25,8 +25,8 @@ describe('useUploadComplete', () => {
       placeholder,
     };
 
-    const replacePlaceholder = jest.fn();
-    const dispatch = jest.fn();
+    const replacePlaceholder = vi.fn();
+    const dispatch = vi.fn();
 
     renderHook(() => useUploadComplete(state, replacePlaceholder, dispatch));
 
@@ -36,8 +36,8 @@ describe('useUploadComplete', () => {
 
   it('does nothing when phase is not FINISHED', () => {
     const state: UploadIdleState = { phase: UploadPhase.IDLE };
-    const replacePlaceholder = jest.fn();
-    const dispatch = jest.fn();
+    const replacePlaceholder = vi.fn();
+    const dispatch = vi.fn();
 
     renderHook(() => useUploadComplete(state, replacePlaceholder, dispatch));
 

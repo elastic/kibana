@@ -73,7 +73,7 @@ describe('getFileType', () => {
     };
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it('event renders a clickable name if the file is an image', async () => {

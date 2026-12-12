@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import { httpServerMock, loggingSystemMock, coreMock } from '@kbn/core/server/mocks';
 import type { SavedObject, SavedObjectsExportTransformContext } from '@kbn/core/server';
 import { handleExport } from './export';
@@ -20,11 +21,12 @@ import {
   getTemplatesAndFieldDefinitionsForCases,
 } from './utils';
 
-jest.mock('./utils', () => {
-  return {
-    getAttachmentsAndUserActionsForCases: jest.fn().mockResolvedValue([]),
-    getTemplatesAndFieldDefinitionsForCases: jest.fn().mockResolvedValue([]),
+vi.mock('./utils', () => {
+  const mockedModule = {
+    getAttachmentsAndUserActionsForCases: vi.fn().mockResolvedValue([]),
+    getTemplatesAndFieldDefinitionsForCases: vi.fn().mockResolvedValue([]),
   };
+  return { ...mockedModule, default: mockedModule };
 });
 
 describe('case export', () => {
@@ -138,7 +140,7 @@ describe('case export', () => {
       references: [],
     };
 
-    (getTemplatesAndFieldDefinitionsForCases as jest.Mock).mockResolvedValueOnce([
+    (getTemplatesAndFieldDefinitionsForCases as Mock).mockResolvedValueOnce([
       mockTemplateSO,
       mockFieldDefSO,
     ]);

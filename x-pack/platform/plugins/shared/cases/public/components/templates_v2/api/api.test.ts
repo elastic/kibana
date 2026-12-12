@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { MockInstance, Mocked, MockedFunction } from 'vitest';
 import type { ParsedTemplate } from '../../../../common/types/domain/template/v1';
 import {
   INTERNAL_BULK_DELETE_TEMPLATES_URL,
@@ -15,19 +16,21 @@ import {
   INTERNAL_TEMPLATES_URL,
 } from '../../../../common/constants';
 
-jest.mock('../../../common/lib/kibana', () => {
-  return {
+vi.mock('../../../common/lib/kibana', () => {
+  const mockedModule = {
     KibanaServices: {
-      get: jest.fn(),
+      get: vi.fn(),
     },
   };
+  return { ...mockedModule, default: mockedModule };
 });
 
-jest.mock('../utils/templates_to_yaml', () => {
-  return {
-    templatesToYaml: jest.fn(),
-    templateToYaml: jest.fn(),
+vi.mock('../utils/templates_to_yaml', () => {
+  const mockedModule = {
+    templatesToYaml: vi.fn(),
+    templateToYaml: vi.fn(),
   };
+  return { ...mockedModule, default: mockedModule };
 });
 
 import { KibanaServices } from '../../../common/lib/kibana';
@@ -41,14 +44,14 @@ import {
   getTemplateCreators,
 } from './api';
 
-const kibanaServicesMock = KibanaServices as jest.Mocked<typeof KibanaServices>;
-const templatesToYamlMock = templatesToYaml as jest.MockedFunction<typeof templatesToYaml>;
+const kibanaServicesMock = KibanaServices as Mocked<typeof KibanaServices>;
+const templatesToYamlMock = templatesToYaml as MockedFunction<typeof templatesToYaml>;
 
 describe('templates_v2 api bulk actions', () => {
-  const fetchMock = jest.fn();
+  const fetchMock = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
 
     kibanaServicesMock.get.mockReturnValue({
       http: {
@@ -284,16 +287,14 @@ describe('templates_v2 api bulk actions', () => {
   // NOTE: single-template delete is implemented by calling bulkDeleteTemplates with a single id.
 
   describe('bulkExportTemplates', () => {
-    let dateNowSpy: jest.SpyInstance<number, []> | undefined;
-    let anchorClickSpy: jest.SpyInstance<void, []> | undefined;
+    let dateNowSpy: MockInstance<(...args: []) => number> | undefined;
+    let anchorClickSpy: MockInstance<(...args: []) => void> | undefined;
 
     beforeEach(() => {
       // stable filename
-      dateNowSpy = jest.spyOn(Date, 'now').mockReturnValue(123);
+      dateNowSpy = vi.spyOn(Date, 'now').mockReturnValue(123);
 
-      anchorClickSpy = jest
-        .spyOn(HTMLAnchorElement.prototype, 'click')
-        .mockImplementation(() => {});
+      anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     });
 
     afterEach(() => {

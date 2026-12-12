@@ -18,11 +18,11 @@ describe('addTagsStepDefinition', () => {
     const inputTags = ['triage', 'coke'];
     const mergedTags = ['coke', 'pepsi', 'triage'];
     const currentCase = { ...createCaseResponseFixture, tags: ['coke', 'pepsi'] };
-    const get = jest.fn().mockResolvedValue(currentCase);
-    const bulkUpdate = jest
+    const get = vi.fn().mockResolvedValue(currentCase);
+    const bulkUpdate = vi
       .fn()
       .mockResolvedValue([{ ...createCaseResponseFixture, tags: mergedTags }]);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get, bulkUpdate },
     } as unknown as CasesClient);
     const definition = addTagsStepDefinition(getCasesClient);

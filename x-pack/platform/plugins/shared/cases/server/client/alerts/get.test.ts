@@ -19,7 +19,7 @@ describe('getAlerts', () => {
 
   beforeEach(async () => {
     alertsService = new AlertService(esClient, logger, alertsClient);
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   const docs = [

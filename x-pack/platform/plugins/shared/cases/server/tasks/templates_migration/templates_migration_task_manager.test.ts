@@ -39,27 +39,27 @@ import {
 } from './types';
 
 const createSavedObjectsRepositoryMock = () => ({
-  find: jest.fn(),
-  create: jest.fn(),
-  update: jest.fn(),
-  get: jest.fn(),
-  delete: jest.fn(),
-  bulkCreate: jest.fn(),
-  bulkUpdate: jest.fn(),
-  openPointInTimeForType: jest.fn(),
-  closePointInTime: jest.fn(),
+  find: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+  get: vi.fn(),
+  delete: vi.fn(),
+  bulkCreate: vi.fn(),
+  bulkUpdate: vi.fn(),
+  openPointInTimeForType: vi.fn(),
+  closePointInTime: vi.fn(),
 });
 
 const createCoreMock = (repo: ReturnType<typeof createSavedObjectsRepositoryMock>) => ({
   savedObjects: {
-    createInternalRepository: jest.fn().mockReturnValue(repo),
+    createInternalRepository: vi.fn().mockReturnValue(repo),
   },
 });
 
 const createUsageCollectionMock = () => {
-  const counter = { incrementCounter: jest.fn() };
+  const counter = { incrementCounter: vi.fn() };
   const usageCollection = {
-    createUsageCounter: jest.fn().mockReturnValue(counter),
+    createUsageCounter: vi.fn().mockReturnValue(counter),
   };
   return { usageCollection, counter };
 };
@@ -2376,7 +2376,7 @@ describe('TemplatesMigrationTaskManager', () => {
       mockFindByType(configSO, [
         buildCaseSO('case-1', [{ key: 'cf_text', type: CustomFieldTypes.TEXT, value: 'hello' }]),
       ]);
-      const hook = jest.fn().mockResolvedValue(undefined);
+      const hook = vi.fn().mockResolvedValue(undefined);
 
       const result = await getTaskRunner(await buildWithHook(hook)).run();
 
@@ -2398,7 +2398,7 @@ describe('TemplatesMigrationTaskManager', () => {
       mockFindByType(configSO, [
         buildCaseSO('case-1', [{ key: 'cf_text', type: CustomFieldTypes.TEXT, value: 'hello' }]),
       ]);
-      const hook = jest.fn().mockResolvedValue(undefined);
+      const hook = vi.fn().mockResolvedValue(undefined);
 
       const result = await getTaskRunner(await buildWithHook(hook)).run();
 
@@ -2423,7 +2423,7 @@ describe('TemplatesMigrationTaskManager', () => {
           cf_text_as_keyword: 'x',
         }),
       ]);
-      const hook = jest.fn().mockResolvedValue(undefined);
+      const hook = vi.fn().mockResolvedValue(undefined);
 
       const result = await getTaskRunner(await buildWithHook(hook)).run();
 
@@ -2443,7 +2443,7 @@ describe('TemplatesMigrationTaskManager', () => {
         legacyCasesMigrated: true,
       });
       mockFindByType(configSO, []);
-      const hook = jest.fn().mockResolvedValue(undefined);
+      const hook = vi.fn().mockResolvedValue(undefined);
 
       await getTaskRunner(await buildWithHook(hook)).run();
 
@@ -2456,7 +2456,7 @@ describe('TemplatesMigrationTaskManager', () => {
         templates: [buildLegacyTemplate('T')],
       });
       mockFindByType(configSO, []);
-      const hook = jest.fn().mockResolvedValue(undefined);
+      const hook = vi.fn().mockResolvedValue(undefined);
 
       await getTaskRunner(await buildWithHook(hook)).run();
 
@@ -2489,7 +2489,7 @@ describe('TemplatesMigrationTaskManager', () => {
           ? Promise.resolve(fullPage)
           : Promise.resolve({ saved_objects: [], total: 0 })
       );
-      const hook = jest.fn().mockResolvedValue(undefined);
+      const hook = vi.fn().mockResolvedValue(undefined);
 
       const result = await getTaskRunner(await buildWithHook(hook)).run();
 
@@ -2510,7 +2510,7 @@ describe('TemplatesMigrationTaskManager', () => {
       repo.bulkUpdate.mockResolvedValue({
         saved_objects: [{ id: 'c1', type: CASE_SAVED_OBJECT, error: { message: 'boom' } }],
       });
-      const hook = jest.fn().mockResolvedValue(undefined);
+      const hook = vi.fn().mockResolvedValue(undefined);
 
       const result = await runTask(await buildWithHook(hook), {
         state: { failedRuns: MAX_CASE_BACKFILL_FAILED_RUNS - 1 },
@@ -2530,7 +2530,7 @@ describe('TemplatesMigrationTaskManager', () => {
       mockFindByType(configSO, [
         buildCaseSO('case-1', [{ key: 'cf_text', type: CustomFieldTypes.TEXT, value: 'hello' }]),
       ]);
-      const hook = jest.fn().mockRejectedValue(new Error('analytics down'));
+      const hook = vi.fn().mockRejectedValue(new Error('analytics down'));
 
       const result = await getTaskRunner(await buildWithHook(hook)).run();
 
@@ -2623,7 +2623,7 @@ describe('TemplatesMigrationTaskManager', () => {
     };
 
     const burnRunBudgetPerPage = (divisor: number) => () => {
-      jest.advanceTimersByTime(Math.ceil(CASE_BACKFILL_RUN_BUDGET_MS / divisor));
+      vi.advanceTimersByTime(Math.ceil(CASE_BACKFILL_RUN_BUDGET_MS / divisor));
     };
 
     it('stops scanning at the next page boundary once the signal is aborted', async () => {
@@ -2842,7 +2842,7 @@ describe('TemplatesMigrationTaskManager', () => {
 
     it('does not fire the analytics reconciliation hook or delete the task when cancelled', async () => {
       const controller = new AbortController();
-      const hook = jest.fn().mockResolvedValue(undefined);
+      const hook = vi.fn().mockResolvedValue(undefined);
       const configSO = buildConfigureSO({
         customFields: [buildLegacyCustomField('cf_text')],
         legacyCustomFieldsMigrated: true,
@@ -2929,11 +2929,11 @@ describe('TemplatesMigrationTaskManager', () => {
       // The production code schedules no timers; it reads the budget off `Date.now()`. Fake timers
       // are here only to make that clock controllable from the `repo` mocks.
       beforeEach(() => {
-        jest.useFakeTimers();
+        vi.useFakeTimers();
       });
 
       afterEach(() => {
-        jest.useRealTimers();
+        vi.useRealTimers();
       });
 
       const budgetConfigSO = (id: string) =>
@@ -2995,7 +2995,7 @@ describe('TemplatesMigrationTaskManager', () => {
           .mockResolvedValueOnce({ saved_objects: [], total: 0 }) // existing field-defs (none)
           .mockResolvedValueOnce({ saved_objects: [], total: 0 }); // existing templates (none)
         repo.create.mockImplementation(() => {
-          jest.advanceTimersByTime(CASE_BACKFILL_RUN_BUDGET_MS);
+          vi.advanceTimersByTime(CASE_BACKFILL_RUN_BUDGET_MS);
           return Promise.resolve({ id: 'new-id', attributes: {}, references: [], type: 'test' });
         });
 

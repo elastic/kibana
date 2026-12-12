@@ -65,7 +65,7 @@ describe('AttachmentService getter', () => {
   let attachmentGetter: AttachmentGetter;
 
   beforeEach(async () => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     attachmentGetter = createAttachmentGetter(false);
   });
 
@@ -436,7 +436,7 @@ describe('AttachmentService getter', () => {
       });
     });
 
-    it.each([42, ''])('leaves out the owner when the stored owner is %p', async (owner) => {
+    it.each([42, ''])('leaves out the owner when the stored owner is %o', async (owner) => {
       const undecodableAttachment = createUndecodableAttachment();
       mockBulkGet([
         unifiedNotFound('1'),

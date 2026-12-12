@@ -76,10 +76,10 @@ const caseWithObservables: CaseUI = {
 };
 
 describe('AttachmentTypeFilter', () => {
-  const onAttachmentTypesChange = jest.fn();
+  const onAttachmentTypesChange = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders the trigger button', () => {

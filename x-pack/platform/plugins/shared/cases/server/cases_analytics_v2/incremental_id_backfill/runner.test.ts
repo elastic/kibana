@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mocked } from 'vitest';
 import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { CASE_SAVED_OBJECT } from '../../../common/constants';
@@ -36,18 +37,18 @@ describe('runIncrementalIdBackfill', () => {
   const logger = loggerMock.create();
   let esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
   let savedObjectsClient: ReturnType<typeof savedObjectsClientMock.create>;
-  let writer: jest.Mocked<CasesAnalyticsV2WriterContract>;
+  let writer: Mocked<CasesAnalyticsV2WriterContract>;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     esClient = elasticsearchServiceMock.createElasticsearchClient();
     savedObjectsClient = savedObjectsClientMock.create();
     writer = {
-      upsertCase: jest.fn(),
-      deleteCase: jest.fn(),
-      bulkUpsertCases: jest.fn(),
-      bulkDeleteCases: jest.fn(),
-      bulkUpsertCasesAwait: jest.fn().mockResolvedValue(undefined),
+      upsertCase: vi.fn(),
+      deleteCase: vi.fn(),
+      bulkUpsertCases: vi.fn(),
+      bulkDeleteCases: vi.fn(),
+      bulkUpsertCasesAwait: vi.fn().mockResolvedValue(undefined),
     };
   });
 
@@ -201,7 +202,7 @@ describe('runIncrementalIdBackfill', () => {
   });
 
   it('stops before the next page once the deadline passes and reports where to resume', async () => {
-    const nowSpy = jest.spyOn(Date, 'now');
+    const nowSpy = vi.spyOn(Date, 'now');
     const deadline = 1_000;
     nowSpy.mockReturnValueOnce(deadline - 1).mockReturnValue(deadline);
     const fullPage = Array.from({ length: 250 }, (_, i) => hit(`case-${i}`));

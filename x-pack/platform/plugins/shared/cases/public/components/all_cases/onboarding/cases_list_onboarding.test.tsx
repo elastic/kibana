@@ -16,7 +16,7 @@ import { CasesListOnboarding } from './cases_list_onboarding';
 // state logic rather than the tour popover itself.
 describe('CasesListOnboarding', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('shows the welcome banner with start-tour and dismiss actions', () => {

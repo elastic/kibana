@@ -26,7 +26,7 @@ describe('bulkGet', () => {
     });
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it(`throws when trying to fetch more than ${MAX_BULK_GET_ATTACHMENTS} attachments`, async () => {
@@ -194,7 +194,7 @@ describe('bulkGet', () => {
     const clientArgs = createCasesClientMockArgs();
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
       clientArgs.authorization.getAndEnsureAuthorizedEntities.mockResolvedValue({
         authorized: [unifiedAttachmentSO],
         unauthorized: [],
@@ -229,7 +229,7 @@ describe('bulkGet', () => {
     const clientArgs = createCasesClientMockArgs();
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
       clientArgs.authorization.getAndEnsureAuthorizedEntities.mockResolvedValue({
         authorized: [legacyAttachmentSO],
         unauthorized: [],

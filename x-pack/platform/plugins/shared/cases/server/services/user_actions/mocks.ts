@@ -379,7 +379,7 @@ export const getBuiltUserActions = ({ isMock }: { isMock: boolean }): UserAction
       eventDetails: {
         action: 'update',
         descriptiveAction: 'case_user_action_update_case_title',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '1',
         savedObjectType: 'cases',
       },
@@ -411,7 +411,7 @@ export const getBuiltUserActions = ({ isMock }: { isMock: boolean }): UserAction
       eventDetails: {
         action: 'update',
         descriptiveAction: 'case_user_action_update_case_status',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '1',
         savedObjectType: 'cases',
       },
@@ -443,7 +443,7 @@ export const getBuiltUserActions = ({ isMock }: { isMock: boolean }): UserAction
       eventDetails: {
         action: 'update',
         descriptiveAction: 'case_user_action_update_case_connector',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '1',
         savedObjectType: 'cases',
       },
@@ -492,7 +492,7 @@ export const getBuiltUserActions = ({ isMock }: { isMock: boolean }): UserAction
       eventDetails: {
         action: 'update',
         descriptiveAction: 'case_user_action_update_case_category',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '1',
         savedObjectType: 'cases',
       },
@@ -526,7 +526,7 @@ export const getBuiltUserActions = ({ isMock }: { isMock: boolean }): UserAction
       eventDetails: {
         action: 'update',
         descriptiveAction: 'case_user_action_update_case_description',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '2',
         savedObjectType: 'cases',
       },
@@ -558,7 +558,7 @@ export const getBuiltUserActions = ({ isMock }: { isMock: boolean }): UserAction
       eventDetails: {
         action: 'add',
         descriptiveAction: 'case_user_action_add_case_tags',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '2',
         savedObjectType: 'cases',
       },
@@ -590,7 +590,7 @@ export const getBuiltUserActions = ({ isMock }: { isMock: boolean }): UserAction
       eventDetails: {
         action: 'delete',
         descriptiveAction: 'case_user_action_delete_case_tags',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '2',
         savedObjectType: 'cases',
       },
@@ -622,7 +622,7 @@ export const getBuiltUserActions = ({ isMock }: { isMock: boolean }): UserAction
       eventDetails: {
         action: 'update',
         descriptiveAction: 'case_user_action_update_case_settings',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '2',
         savedObjectType: 'cases',
       },
@@ -656,7 +656,7 @@ export const getBuiltUserActions = ({ isMock }: { isMock: boolean }): UserAction
       eventDetails: {
         action: 'update',
         descriptiveAction: 'case_user_action_update_case_severity',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '2',
         savedObjectType: 'cases',
       },
@@ -693,7 +693,7 @@ export const getAssigneesAddedUserActions = ({ isMock }: { isMock: boolean }): U
       eventDetails: {
         action: 'add',
         descriptiveAction: 'case_user_action_add_case_assignees',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '1',
         savedObjectType: 'cases',
       },
@@ -738,7 +738,7 @@ export const getAssigneesRemovedUserActions = ({
       eventDetails: {
         action: 'delete',
         descriptiveAction: 'case_user_action_delete_case_assignees',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '1',
         savedObjectType: 'cases',
       },
@@ -783,7 +783,7 @@ export const getAssigneesAddedRemovedUserActions = ({
       eventDetails: {
         action: 'add',
         descriptiveAction: 'case_user_action_add_case_assignees',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '1',
         savedObjectType: 'cases',
       },
@@ -819,7 +819,7 @@ export const getAssigneesAddedRemovedUserActions = ({
       eventDetails: {
         action: 'delete',
         descriptiveAction: 'case_user_action_delete_case_assignees',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '1',
         savedObjectType: 'cases',
       },
@@ -864,7 +864,7 @@ export const getTagsAddedRemovedUserActions = ({
       eventDetails: {
         action: 'add',
         descriptiveAction: 'case_user_action_add_case_tags',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '1',
         savedObjectType: 'cases',
       },
@@ -896,7 +896,7 @@ export const getTagsAddedRemovedUserActions = ({
       eventDetails: {
         action: 'delete',
         descriptiveAction: 'case_user_action_delete_case_tags',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '1',
         savedObjectType: 'cases',
       },
@@ -933,7 +933,7 @@ export const getSyncAlertsUserActions = ({ isMock }: { isMock: boolean }): UserA
       eventDetails: {
         action: 'update',
         descriptiveAction: 'case_user_action_update_case_settings',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '1',
         savedObjectType: 'cases',
       },
@@ -974,7 +974,7 @@ export const getExtractObservablesUserActions = ({
       eventDetails: {
         action: 'update',
         descriptiveAction: 'case_user_action_update_case_settings',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '1',
         savedObjectType: 'cases',
       },
@@ -1105,7 +1105,7 @@ export const getExtendedFieldsUserActions = ({
       eventDetails: {
         action: 'update',
         descriptiveAction: 'case_user_action_update_extended_fields',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '1',
         savedObjectType: 'cases',
       },
@@ -1174,7 +1174,7 @@ export const getTemplateUserActions = ({
       eventDetails: {
         action: 'update',
         descriptiveAction: 'case_user_action_change_applied_template',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '1',
         savedObjectType: 'cases',
       },
@@ -1211,7 +1211,7 @@ export const getBothSettingsUserActions = ({ isMock }: { isMock: boolean }): Use
       eventDetails: {
         action: 'update',
         descriptiveAction: 'case_user_action_update_case_settings',
-        getMessage: isMock ? jest.fn() : expect.any(Function),
+        getMessage: isMock ? vi.fn() : expect.any(Function),
         savedObjectId: '1',
         savedObjectType: 'cases',
       },

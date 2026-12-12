@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { MockedFunction } from 'vitest';
 import type { DocumentResponse } from '../../../common/types/api';
 import type { CasesWorkflowOperations } from '../../client/workflows/operations';
 import { resolveAttachedAlertIndices } from './resolve_attached_alert_indices';
@@ -24,11 +25,11 @@ const attachedAlert = (
 });
 
 describe('resolveAttachedAlertIndices', () => {
-  const confirmAlertIndices: jest.MockedFunction<CasesWorkflowOperations['confirmAlertIndices']> =
-    jest.fn();
+  const confirmAlertIndices: MockedFunction<CasesWorkflowOperations['confirmAlertIndices']> =
+    vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     confirmAlertIndices.mockResolvedValue([]);
   });
 

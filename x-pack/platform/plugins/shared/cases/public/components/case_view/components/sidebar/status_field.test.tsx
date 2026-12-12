@@ -13,10 +13,10 @@ import { CaseStatuses } from '../../../../../common/types/domain';
 import { StatusField } from './status_field';
 
 describe('StatusField', () => {
-  const onStatusChange = jest.fn();
+  const onStatusChange = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders the currently selected status', () => {

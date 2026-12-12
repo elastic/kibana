@@ -13,12 +13,12 @@ import { renderWithTestingProviders } from '../../common/mock';
 describe('ObservableForm', () => {
   const props: ObservableFormProps = {
     isLoading: false,
-    onSubmit: jest.fn(),
-    onCancel: jest.fn(),
+    onSubmit: vi.fn(),
+    onCancel: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', async () => {

@@ -16,7 +16,7 @@ describe('AttachmentLimitChecker', () => {
   const checker = new AttachmentLimitChecker(mockAttachmentService, mockFileService, 'id');
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
 
     mockAttachmentService.countAlertsWithinCase.mockResolvedValue(5);
 

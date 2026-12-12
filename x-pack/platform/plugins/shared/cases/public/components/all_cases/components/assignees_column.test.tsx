@@ -23,7 +23,7 @@ describe('AssigneesColumn', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders a long dash if the assignees is an empty array', async () => {

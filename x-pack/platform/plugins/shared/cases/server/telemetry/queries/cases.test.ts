@@ -321,7 +321,7 @@ describe('getCasesTelemetryData', () => {
     };
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it('it returns the correct res', async () => {

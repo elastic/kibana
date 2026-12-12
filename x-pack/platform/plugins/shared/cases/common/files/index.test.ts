@@ -20,7 +20,7 @@ describe('files index', () => {
       [SECURITY_SOLUTION_OWNER, HttpApiPrivilegeOperation.Read, 'securitySolutionFilesCasesRead'],
       [OBSERVABILITY_OWNER, HttpApiPrivilegeOperation.Create, 'observabilityFilesCasesCreate'],
       [APP_ID, HttpApiPrivilegeOperation.Delete, 'casesFilesCasesDelete'],
-    ])('builds the tag for owner: %p operation: %p tag: %p', (owner, operation, tag) => {
+    ])('builds the tag for owner: %o operation: %o tag: %o', (owner, operation, tag) => {
       expect(constructFilesHttpOperationPrivilege(owner, operation)).toEqual(tag);
     });
   });
@@ -30,7 +30,7 @@ describe('files index', () => {
       [SECURITY_SOLUTION_OWNER, 'securitySolutionFilesCases'],
       [OBSERVABILITY_OWNER, 'observabilityFilesCases'],
       [APP_ID, 'casesFilesCases'],
-    ])('builds the right file kind for owner: %p file kind: %p', (owner, fileKind) => {
+    ])('builds the right file kind for owner: %o file kind: %o', (owner, fileKind) => {
       expect(constructFileKindIdByOwner(owner)).toEqual(fileKind);
     });
   });

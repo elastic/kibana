@@ -22,9 +22,9 @@ const getMenu = ({
     isEdit: false,
     isEnabled: true,
     submitError: null,
-    onReset: jest.fn(),
-    onSave: jest.fn(),
-    onIsEnabledChange: jest.fn(),
+    onReset: vi.fn(),
+    onSave: vi.fn(),
+    onIsEnabledChange: vi.fn(),
   });
 
 describe('getTemplateFormMenu', () => {

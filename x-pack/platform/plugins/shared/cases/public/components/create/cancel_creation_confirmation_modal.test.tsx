@@ -17,12 +17,12 @@ describe('CancelCreationConfirmationModal', () => {
     title: 'My title',
     confirmButtonText: 'My confirm button text',
     cancelButtonText: 'My cancel button text',
-    onCancel: jest.fn(),
-    onConfirm: jest.fn(),
+    onCancel: vi.fn(),
+    onConfirm: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', async () => {

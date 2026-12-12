@@ -34,7 +34,7 @@ describe('client', () => {
   const casesClientInternal = createCasesClientInternalMock();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('getConnectors', () => {
@@ -91,7 +91,7 @@ describe('client', () => {
     ];
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it('remove unsupported connectors', async () => {

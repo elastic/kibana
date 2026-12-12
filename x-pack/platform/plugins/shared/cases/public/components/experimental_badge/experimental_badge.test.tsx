@@ -13,7 +13,7 @@ import { ExperimentalBadge } from './experimental_badge';
 
 describe('ExperimentalBadge', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders the experimental badge', () => {

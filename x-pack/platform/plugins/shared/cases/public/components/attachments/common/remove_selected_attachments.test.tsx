@@ -13,14 +13,14 @@ import { RemoveSelectedAttachments } from './remove_selected_attachments';
 
 describe('RemoveSelectedAttachments', () => {
   it('renders nothing with no selection', () => {
-    renderWithTestingProviders(<RemoveSelectedAttachments count={0} onRemove={jest.fn()} />);
+    renderWithTestingProviders(<RemoveSelectedAttachments count={0} onRemove={vi.fn()} />);
 
     expect(screen.queryByTestId('cases-attachments-selected-count')).not.toBeInTheDocument();
     expect(screen.queryByTestId('cases-attachments-remove-selected')).not.toBeInTheDocument();
   });
 
   it('renders the selected count and calls onRemove', async () => {
-    const onRemove = jest.fn();
+    const onRemove = vi.fn();
     renderWithTestingProviders(<RemoveSelectedAttachments count={3} onRemove={onRemove} />);
 
     expect(screen.getByTestId('cases-attachments-selected-count')).toHaveTextContent('3 selected');
@@ -31,7 +31,7 @@ describe('RemoveSelectedAttachments', () => {
 
   it('disables the button while removing', () => {
     renderWithTestingProviders(
-      <RemoveSelectedAttachments count={3} onRemove={jest.fn()} isRemoving />
+      <RemoveSelectedAttachments count={3} onRemove={vi.fn()} isRemoving />
     );
 
     expect(screen.getByTestId('cases-attachments-remove-selected')).toBeDisabled();

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { CASE_INDEX_NAME } from '../constants';
@@ -18,17 +19,17 @@ const buildDeps = () => ({
 
 describe('ensureCaseIndex', () => {
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('creates the index as a lookup index when it does not exist', async () => {
     const { esClient, logger } = buildDeps();
-    (esClient.indices.exists as unknown as jest.Mock).mockResolvedValue(false);
-    (esClient.indices.create as unknown as jest.Mock).mockResolvedValue({});
+    (esClient.indices.exists as unknown as Mock).mockResolvedValue(false);
+    (esClient.indices.create as unknown as Mock).mockResolvedValue({});
 
     await ensureCaseIndex({ esClient, logger });
 
-    const call = (esClient.indices.create as unknown as jest.Mock).mock.calls[0][0];
+    const call = (esClient.indices.create as unknown as Mock).mock.calls[0][0];
     expect(call.index).toBe(CASE_INDEX_NAME);
     expect(call.mappings).toBe(CASE_INDEX_MAPPING);
     expect(call.settings).toEqual({
@@ -40,8 +41,8 @@ describe('ensureCaseIndex', () => {
 
   it('syncs properties and dynamic templates when the index already exists', async () => {
     const { esClient, logger } = buildDeps();
-    (esClient.indices.exists as unknown as jest.Mock).mockResolvedValue(true);
-    (esClient.indices.putMapping as unknown as jest.Mock).mockResolvedValue({});
+    (esClient.indices.exists as unknown as Mock).mockResolvedValue(true);
+    (esClient.indices.putMapping as unknown as Mock).mockResolvedValue({});
 
     await ensureCaseIndex({ esClient, logger });
 

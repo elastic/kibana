@@ -15,9 +15,9 @@ const createContext = (input: unknown) =>
 
 describe('addAlertsStepDefinition', () => {
   it('adds alerts to a case', async () => {
-    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const bulkCreateAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkCreateAndGetCase = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get },
       attachments: { bulkCreateAndGetCase },
     } as unknown as CasesClient);
@@ -48,9 +48,9 @@ describe('addAlertsStepDefinition', () => {
   });
 
   it('creates a single alert attachment for multiple alerts for the same rule', async () => {
-    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const bulkCreateAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkCreateAndGetCase = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get },
       attachments: { bulkCreateAndGetCase },
     } as unknown as CasesClient);
@@ -91,9 +91,9 @@ describe('addAlertsStepDefinition', () => {
   });
 
   it('creates one alert attachment per distinct rule', async () => {
-    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const bulkCreateAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkCreateAndGetCase = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get },
       attachments: { bulkCreateAndGetCase },
     } as unknown as CasesClient);
@@ -143,9 +143,9 @@ describe('addAlertsStepDefinition', () => {
   });
 
   it('groups alerts without a rule id into a single attachment', async () => {
-    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const bulkCreateAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkCreateAndGetCase = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get },
       attachments: { bulkCreateAndGetCase },
     } as unknown as CasesClient);

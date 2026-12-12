@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { KibanaRequest, SavedObjectsClientContract } from '@kbn/core/server';
 import { coreMock, elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
@@ -23,8 +24,8 @@ import { RESET_TASK_ID, RESET_TASK_TYPE } from './reconciliation/reset_task';
 import * as reconciliation from './reconciliation';
 import { makeCase, makeUserAction } from './__test_helpers__';
 
-jest.mock('./ensure_indices/case');
-jest.mock('./ensure_indices/activity');
+vi.mock('./ensure_indices/case');
+vi.mock('./ensure_indices/activity');
 
 const buildService = () =>
   new CasesAnalyticsV2Service({
@@ -163,11 +164,11 @@ describe('CasesAnalyticsV2Service', () => {
     // Fire-and-forget writes settle on a microtask; flush before asserting.
     const flush = () => new Promise((r) => setImmediate(r));
 
-    afterEach(() => jest.clearAllMocks());
+    afterEach(() => vi.clearAllMocks());
 
     it('swaps in both real writers when both indices bootstrap', async () => {
-      (ensureCaseIndex as jest.Mock).mockResolvedValue(undefined);
-      (ensureActivityIndex as jest.Mock).mockResolvedValue(undefined);
+      (ensureCaseIndex as Mock).mockResolvedValue(undefined);
+      (ensureActivityIndex as Mock).mockResolvedValue(undefined);
       const service = buildStartedService();
       const esClient = await startService(service);
 
@@ -180,8 +181,8 @@ describe('CasesAnalyticsV2Service', () => {
     });
 
     it('keeps the case writer a no-op when .cases bootstrap fails', async () => {
-      (ensureCaseIndex as jest.Mock).mockRejectedValue(new Error('shard limit'));
-      (ensureActivityIndex as jest.Mock).mockResolvedValue(undefined);
+      (ensureCaseIndex as Mock).mockRejectedValue(new Error('shard limit'));
+      (ensureActivityIndex as Mock).mockResolvedValue(undefined);
       const service = buildStartedService();
       const esClient = await startService(service);
 
@@ -190,12 +191,12 @@ describe('CasesAnalyticsV2Service', () => {
       await flush();
 
       expect(esClient.index).toHaveBeenCalledTimes(1);
-      expect((esClient.index as unknown as jest.Mock).mock.calls[0][0].id).toBe('ua-1');
+      expect((esClient.index as unknown as Mock).mock.calls[0][0].id).toBe('ua-1');
     });
 
     it('keeps the activity writer a no-op when .cases-activity bootstrap fails', async () => {
-      (ensureCaseIndex as jest.Mock).mockResolvedValue(undefined);
-      (ensureActivityIndex as jest.Mock).mockRejectedValue(new Error('shard limit'));
+      (ensureCaseIndex as Mock).mockResolvedValue(undefined);
+      (ensureActivityIndex as Mock).mockRejectedValue(new Error('shard limit'));
       const service = buildStartedService();
       const esClient = await startService(service);
 
@@ -204,7 +205,7 @@ describe('CasesAnalyticsV2Service', () => {
       await flush();
 
       expect(esClient.index).toHaveBeenCalledTimes(1);
-      expect((esClient.index as unknown as jest.Mock).mock.calls[0][0].id).toBe('c-1');
+      expect((esClient.index as unknown as Mock).mock.calls[0][0].id).toBe('c-1');
     });
   });
 
@@ -221,8 +222,8 @@ describe('CasesAnalyticsV2Service', () => {
       });
 
     const startWithTaskManager = async (service: CasesAnalyticsV2Service) => {
-      (ensureCaseIndex as jest.Mock).mockResolvedValue(undefined);
-      (ensureActivityIndex as jest.Mock).mockResolvedValue(undefined);
+      (ensureCaseIndex as Mock).mockResolvedValue(undefined);
+      (ensureActivityIndex as Mock).mockResolvedValue(undefined);
       const taskManager = taskManagerMock.createStart();
       await service.start({
         esClient: elasticsearchServiceMock.createElasticsearchClient(),
@@ -234,7 +235,7 @@ describe('CasesAnalyticsV2Service', () => {
       return taskManager;
     };
 
-    afterEach(() => jest.clearAllMocks());
+    afterEach(() => vi.clearAllMocks());
 
     it('no-ops when v2 is disabled', async () => {
       const service = build(false);
@@ -264,7 +265,7 @@ describe('CasesAnalyticsV2Service', () => {
     it('never throws when scheduling the reset task fails', async () => {
       const service = build(true);
       const taskManager = await startWithTaskManager(service);
-      (taskManager.schedule as jest.Mock).mockRejectedValue(new Error('tm down'));
+      (taskManager.schedule as Mock).mockRejectedValue(new Error('tm down'));
 
       await expect(service.triggerBackfillReconciliation()).resolves.toBeUndefined();
     });
@@ -281,7 +282,7 @@ describe('CasesAnalyticsV2Service', () => {
           dataViewService: { clearBootstrapCache: () => void };
         }
       ).dataViewService;
-      const clearSpy = jest.spyOn(dataViewService, 'clearBootstrapCache');
+      const clearSpy = vi.spyOn(dataViewService, 'clearBootstrapCache');
 
       await service.triggerBackfillReconciliation();
 
@@ -291,7 +292,7 @@ describe('CasesAnalyticsV2Service', () => {
     it('still clears the bootstrap cache even when scheduling the reset task fails', async () => {
       const service = build(true);
       const taskManager = await startWithTaskManager(service);
-      (taskManager.schedule as jest.Mock).mockRejectedValue(new Error('tm down'));
+      (taskManager.schedule as Mock).mockRejectedValue(new Error('tm down'));
 
       // The cache clear runs before (and independently of) the scheduling try/catch, so a Task
       // Manager failure must not strand the stale data views.
@@ -300,7 +301,7 @@ describe('CasesAnalyticsV2Service', () => {
           dataViewService: { clearBootstrapCache: () => void };
         }
       ).dataViewService;
-      const clearSpy = jest.spyOn(dataViewService, 'clearBootstrapCache');
+      const clearSpy = vi.spyOn(dataViewService, 'clearBootstrapCache');
 
       await service.triggerBackfillReconciliation();
 
@@ -321,7 +322,7 @@ describe('CasesAnalyticsV2Service', () => {
       });
 
     const setup = (service: CasesAnalyticsV2Service) => {
-      const registerSpy = jest.spyOn(reconciliation, 'registerReconciliationTask');
+      const registerSpy = vi.spyOn(reconciliation, 'registerReconciliationTask');
       service.setup({
         core: coreMock.createSetup(),
         taskManager: taskManagerMock.createSetup(),
@@ -338,7 +339,7 @@ describe('CasesAnalyticsV2Service', () => {
         spacesEnabled: true,
       });
 
-    afterEach(() => jest.restoreAllMocks());
+    afterEach(() => vi.restoreAllMocks());
 
     it.each([true, false])(
       'passes incrementalIdEnabled=%s to the reconciliation task',
@@ -356,8 +357,8 @@ describe('CasesAnalyticsV2Service', () => {
     });
 
     it('reports an enabled cases writer once .cases bootstraps', async () => {
-      (ensureCaseIndex as jest.Mock).mockResolvedValue(undefined);
-      (ensureActivityIndex as jest.Mock).mockResolvedValue(undefined);
+      (ensureCaseIndex as Mock).mockResolvedValue(undefined);
+      (ensureActivityIndex as Mock).mockResolvedValue(undefined);
       const service = build(true);
       const args = setup(service);
       await start(service);
@@ -369,8 +370,8 @@ describe('CasesAnalyticsV2Service', () => {
     });
 
     it('reports a disabled cases writer when .cases failed to bootstrap', async () => {
-      (ensureCaseIndex as jest.Mock).mockRejectedValue(new Error('shard limit'));
-      (ensureActivityIndex as jest.Mock).mockResolvedValue(undefined);
+      (ensureCaseIndex as Mock).mockRejectedValue(new Error('shard limit'));
+      (ensureActivityIndex as Mock).mockResolvedValue(undefined);
       const service = build(true);
       const args = setup(service);
       await start(service);

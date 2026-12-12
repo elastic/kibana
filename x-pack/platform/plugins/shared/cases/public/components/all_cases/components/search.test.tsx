@@ -13,10 +13,10 @@ import { TableSearch } from './search';
 import { renderWithTestingProviders } from '../../../common/mock';
 
 describe('TableSearch', () => {
-  const onFilterOptionsChange = jest.fn();
+  const onFilterOptionsChange = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders with empty value correctly', async () => {

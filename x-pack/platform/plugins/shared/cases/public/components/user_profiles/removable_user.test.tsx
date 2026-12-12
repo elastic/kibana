@@ -24,7 +24,7 @@ describe('UserRepresentation', () => {
   beforeEach(() => {
     defaultProps = {
       assignee: { uid: userProfiles[0].uid, profile: userProfiles[0] },
-      onRemoveAssignee: jest.fn(),
+      onRemoveAssignee: vi.fn(),
     };
   });
 

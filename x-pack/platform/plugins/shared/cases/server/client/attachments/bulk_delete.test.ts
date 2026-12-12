@@ -51,7 +51,7 @@ describe('bulk_delete', () => {
     });
 
     beforeEach(() => {
-      jest.resetAllMocks();
+      vi.resetAllMocks();
 
       clientArgs.services.attachmentService.getter.bulkGetForDeletion.mockResolvedValue([
         userComment,
@@ -535,7 +535,7 @@ describe('bulk_delete', () => {
       const caseId = 'mock-id-1';
       const PARENT_TYPE = 'test.parent';
       const relatedArgs = createCasesClientMockArgs();
-      const getRelated = jest.fn();
+      const getRelated = vi.fn();
       relatedArgs.unifiedAttachmentTypeRegistry.register({
         id: PARENT_TYPE,
         schema: z.object({}),
@@ -555,7 +555,7 @@ describe('bulk_delete', () => {
       const child = alertAttachment('child-1', ['alert-1', 'alert-2'], 'index-1');
 
       beforeEach(() => {
-        jest.resetAllMocks();
+        vi.resetAllMocks();
         caseService.getCase.mockResolvedValue(mockCases[0]);
         caseService.getAllCaseComments.mockResolvedValue({
           saved_objects: [],
@@ -786,7 +786,7 @@ describe('bulk_delete', () => {
       bulkDeleteFileAttachments({ caseId, fileIds: [fileId] }, clientArgs, casesClient);
 
     beforeEach(() => {
-      jest.resetAllMocks();
+      vi.resetAllMocks();
 
       clientArgs.fileService.getById.mockResolvedValue(mockFile([caseId]));
       clientArgs.services.attachmentService.getter.getFileAttachmentsForDeletion.mockResolvedValue([

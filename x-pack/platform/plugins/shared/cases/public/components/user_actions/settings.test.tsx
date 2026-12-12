@@ -15,14 +15,14 @@ import { getUserAction } from '../../containers/mock';
 import { getMockBuilderArgs } from './mock';
 import { createSettingsUserActionBuilder } from './settings';
 
-jest.mock('../../common/lib/kibana');
-jest.mock('../../common/navigation/hooks');
+vi.mock('../../common/lib/kibana');
+vi.mock('../../common/navigation/hooks');
 
 describe('createSettingsUserActionBuilder ', () => {
   const builderArgs = getMockBuilderArgs();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   const tests = [

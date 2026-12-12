@@ -43,7 +43,7 @@ describe('getCommentAttachmentType', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     sessionStorage.clear();
   });
 

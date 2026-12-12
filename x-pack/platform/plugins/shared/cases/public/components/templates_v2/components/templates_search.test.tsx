@@ -13,10 +13,10 @@ import { TemplatesSearch } from './templates_search';
 import { renderWithTestingProviders } from '../../../common/mock';
 
 describe('TemplatesSearch', () => {
-  const onSearchChange = jest.fn();
+  const onSearchChange = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders with empty value correctly', async () => {

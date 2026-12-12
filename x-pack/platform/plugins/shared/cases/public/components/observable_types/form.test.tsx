@@ -16,12 +16,12 @@ import { MAX_CUSTOM_OBSERVABLE_TYPES_LABEL_LENGTH } from '../../../common/consta
 
 describe('ObservableTypesForm ', () => {
   const props: ObservableTypesFormProps = {
-    onChange: jest.fn(),
+    onChange: vi.fn(),
     initialValue: null,
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', async () => {

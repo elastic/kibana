@@ -17,7 +17,7 @@ export const makeCoreWithSolution = (
   const pluginsStart = {
     spaces: {
       spacesService: {
-        getActiveSpace: jest.fn().mockResolvedValue({ solution }),
+        getActiveSpace: vi.fn().mockResolvedValue({ solution }),
       },
     },
   };

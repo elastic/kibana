@@ -25,8 +25,8 @@ describe('CommentUserActionBuilder', () => {
   let builder: CommentUserActionBuilder;
 
   beforeAll(() => {
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date('2022-01-09T22:00:00.000Z'));
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2022-01-09T22:00:00.000Z'));
   });
 
   beforeEach(() => {
@@ -34,7 +34,7 @@ describe('CommentUserActionBuilder', () => {
   });
 
   afterAll(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   it('persists a plain user comment unchanged', () => {

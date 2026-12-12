@@ -14,6 +14,7 @@
  * per-file fixtures stay local to their `*.test.ts`.
  */
 
+import type { Mock, Mocked } from 'vitest';
 import type {
   SavedObject,
   SavedObjectReference,
@@ -303,12 +304,12 @@ export const stubFindByType = (
  * Tests that exercise the real writer's retry / failure logic
  * construct it directly — see `writer/writer.test.ts`.
  */
-export const makeWriterMock = (): jest.Mocked<CasesAnalyticsV2WriterContract> => ({
-  upsertCase: jest.fn(),
-  deleteCase: jest.fn(),
-  bulkUpsertCases: jest.fn(),
-  bulkDeleteCases: jest.fn(),
-  bulkUpsertCasesAwait: jest.fn().mockResolvedValue(undefined),
+export const makeWriterMock = (): Mocked<CasesAnalyticsV2WriterContract> => ({
+  upsertCase: vi.fn(),
+  deleteCase: vi.fn(),
+  bulkUpsertCases: vi.fn(),
+  bulkDeleteCases: vi.fn(),
+  bulkUpsertCasesAwait: vi.fn().mockResolvedValue(undefined),
 });
 
 /**
@@ -318,17 +319,17 @@ export const makeWriterMock = (): jest.Mocked<CasesAnalyticsV2WriterContract> =>
  * exercise the real writer's retry / failure logic construct it directly
  * — see `writer/activity.test.ts`.
  */
-export const makeActivityWriterMock = (): jest.Mocked<CasesActivityV2WriterContract> => ({
-  upsertAction: jest.fn(),
-  bulkUpsertActions: jest.fn(),
-  bulkDeleteActionsByCaseIds: jest.fn(),
-  bulkUpsertActionsAwait: jest.fn().mockResolvedValue(undefined),
+export const makeActivityWriterMock = (): Mocked<CasesActivityV2WriterContract> => ({
+  upsertAction: vi.fn(),
+  bulkUpsertActions: vi.fn(),
+  bulkDeleteActionsByCaseIds: vi.fn(),
+  bulkUpsertActionsAwait: vi.fn().mockResolvedValue(undefined),
 });
 
 // ----- Data-views service mocks -----
 
 export interface MockDvService {
-  get: jest.Mock;
+  get: Mock;
   /**
    * `create(spec, skipFetchFields)` — builds an (unsaved) data view from the
    * spec. The production bootstrap uses `create` + `createSavedObject`
@@ -338,30 +339,30 @@ export interface MockDvService {
    * the "data view" so tests can assert on the spec passed to `create` and
    * so the object handed to `createSavedObject` carries the same `id`.
    */
-  create: jest.Mock;
-  createSavedObject: jest.Mock;
+  create: Mock;
+  createSavedObject: Mock;
   /**
    * Present so tests can assert the bootstrap never calls it. `createAndSave`
    * would call `setDefault` internally; the production code deliberately does
    * not use it.
    */
-  createAndSave: jest.Mock;
+  createAndSave: Mock;
   /**
    * Present so tests can assert the bootstrap never sets the default data
    * view. Nothing in the analytics-v2 bootstrap should touch it.
    */
-  setDefault: jest.Mock;
-  updateSavedObject: jest.Mock;
+  setDefault: Mock;
+  updateSavedObject: Mock;
 }
 
 export const makeMockDvService = (): MockDvService => {
   const service: MockDvService = {
-    get: jest.fn(),
-    create: jest.fn(),
-    createSavedObject: jest.fn(),
-    createAndSave: jest.fn(),
-    setDefault: jest.fn(),
-    updateSavedObject: jest.fn(),
+    get: vi.fn(),
+    create: vi.fn(),
+    createSavedObject: vi.fn(),
+    createAndSave: vi.fn(),
+    setDefault: vi.fn(),
+    updateSavedObject: vi.fn(),
   };
   // Echo the spec back as the created data view so `createSavedObject`
   // receives an object with the same `id`/`runtimeFieldMap` and tests can
@@ -378,7 +379,7 @@ export const makeMockDvService = (): MockDvService => {
  */
 export const makeDataViewsPluginStart = (dvService: MockDvService): DataViewsServerPluginStart =>
   ({
-    dataViewsServiceFactory: jest.fn().mockResolvedValue(dvService),
+    dataViewsServiceFactory: vi.fn().mockResolvedValue(dvService),
   } as unknown as DataViewsServerPluginStart);
 
 /**
@@ -391,8 +392,8 @@ export const makeDataViewsPluginStart = (dvService: MockDvService): DataViewsSer
  */
 export interface MockDataView {
   id: string;
-  toSpec: jest.Mock<DataViewSpec, []>;
-  replaceAllRuntimeFields: jest.Mock<void, [Record<string, unknown>]>;
+  toSpec: Mock<(...args: []) => DataViewSpec>;
+  replaceAllRuntimeFields: Mock<(...args: [Record<string, unknown>]) => void>;
   __runtimeFieldMap: Record<string, RuntimeFieldSpec>;
 }
 
@@ -403,8 +404,8 @@ export const makeDataViewWithRuntime = (
   const dv: MockDataView = {
     id,
     __runtimeFieldMap: { ...runtimeFieldMap },
-    toSpec: jest.fn(),
-    replaceAllRuntimeFields: jest.fn(),
+    toSpec: vi.fn(),
+    replaceAllRuntimeFields: vi.fn(),
   };
   // `toSpec` returns a fresh shallow copy so the diff in the service
   // uses the recorded state, not whatever happens after a later

@@ -13,17 +13,18 @@ import { MockedCodeEditor } from '@kbn/code-editor-mock';
 import type { FieldHook } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import type { MockedMonacoEditor } from '@kbn/code-editor-mock/monaco_mock';
 
-jest.mock('@kbn/code-editor', () => {
-  const original = jest.requireActual('@kbn/code-editor');
-  return {
+vi.mock('@kbn/code-editor', async () => {
+  const original = await vi.importActual('@kbn/code-editor');
+  const mockedModule = {
     ...original,
     CodeEditor: (props: ComponentProps<typeof MockedMonacoEditor>) => (
       <MockedCodeEditor {...props} />
     ),
   };
+  return { ...mockedModule, default: mockedModule };
 });
 
-const setXJson = jest.fn();
+const setXJson = vi.fn();
 const XJson = {
   useXJsonMode: (value: unknown) => ({
     convertToJson: (toJson: unknown) => toJson,
@@ -32,16 +33,17 @@ const XJson = {
   }),
 };
 
-jest.mock('@kbn/es-ui-shared-plugin/public', () => {
-  const original = jest.requireActual('@kbn/es-ui-shared-plugin/public');
-  return {
+vi.mock('@kbn/es-ui-shared-plugin/public', async () => {
+  const original = await vi.importActual('@kbn/es-ui-shared-plugin/public');
+  const mockedModule = {
     ...original,
     XJson,
   };
+  return { ...mockedModule, default: mockedModule };
 });
 
 describe('JsonEditorField', () => {
-  const setValue = jest.fn();
+  const setValue = vi.fn();
   const props = {
     field: {
       label: 'my label',
@@ -55,7 +57,7 @@ describe('JsonEditorField', () => {
     dataTestSubj: 'foobarTestSubj',
   };
 
-  beforeEach(() => jest.resetAllMocks());
+  beforeEach(() => vi.resetAllMocks());
 
   it('renders as expected', async () => {
     render(<JsonEditorField {...props} />);

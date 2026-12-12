@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import type { FC, PropsWithChildren } from 'react';
 import React from 'react';
 import { act } from 'react-dom/test-utils';
@@ -26,7 +27,7 @@ export const waitForComponentToUpdate = async () =>
 
 export interface FormTestComponentProps {
   formDefaultValue?: Record<string, unknown>;
-  onSubmit?: jest.Mock;
+  onSubmit?: Mock;
   schema?: FormSchema<Record<string, unknown>>;
   children: React.ReactNode;
 }

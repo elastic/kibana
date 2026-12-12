@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import React from 'react';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -22,20 +23,23 @@ import { useCasesConfig } from '../../common/lib/kibana';
 import { FieldType } from '../../../common/types/domain/template/fields';
 import type { InlineField } from '../../../common/types/domain/template/fields';
 
-jest.mock('../../containers/configure/use_get_case_configuration');
-jest.mock('../../containers/user_profiles/use_bulk_get_user_profiles');
-jest.mock('../../containers/configure/use_get_supported_action_connectors');
-jest.mock('../all_cases/hooks/use_global_inline_fields');
-jest.mock('../../common/lib/kibana', () => ({
-  ...jest.requireActual('../../common/lib/kibana'),
-  useCasesConfig: jest.fn(),
-}));
+vi.mock('../../containers/configure/use_get_case_configuration');
+vi.mock('../../containers/user_profiles/use_bulk_get_user_profiles');
+vi.mock('../../containers/configure/use_get_supported_action_connectors');
+vi.mock('../all_cases/hooks/use_global_inline_fields');
+vi.mock('../../common/lib/kibana', async () => {
+  const mockedModule = {
+    ...(await vi.importActual('../../common/lib/kibana')),
+    useCasesConfig: vi.fn(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const useGetCaseConfigurationMock = useGetCaseConfiguration as jest.Mock;
-const useBulkGetUserProfilesMock = useBulkGetUserProfiles as jest.Mock;
-const useGetSupportedActionConnectorsMock = useGetSupportedActionConnectors as jest.Mock;
-const useGlobalInlineFieldsMock = useGlobalInlineFields as jest.Mock;
-const useCasesConfigMock = useCasesConfig as jest.Mock;
+const useGetCaseConfigurationMock = useGetCaseConfiguration as Mock;
+const useBulkGetUserProfilesMock = useBulkGetUserProfiles as Mock;
+const useGetSupportedActionConnectorsMock = useGetSupportedActionConnectors as Mock;
+const useGlobalInlineFieldsMock = useGlobalInlineFields as Mock;
+const useCasesConfigMock = useCasesConfig as Mock;
 
 const defaultSelectedColumns = [
   { field: 'title', name: 'Name', isChecked: true },
@@ -56,7 +60,7 @@ describe('SimilarCasesTable', () => {
       },
     ],
     isLoading: false,
-    onChange: jest.fn(),
+    onChange: vi.fn(),
     pagination: { pageIndex: 0, totalItemCount: 1 },
     selectedColumns: defaultSelectedColumns,
   };
@@ -71,7 +75,7 @@ describe('SimilarCasesTable', () => {
       isLoading: false,
       isLoaded: true,
     });
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', async () => {
@@ -295,7 +299,7 @@ describe('SimilarCasesTable', () => {
     });
 
     it('calls onChange with the sort when a sortable header is clicked', async () => {
-      const onChange = jest.fn();
+      const onChange = vi.fn();
       renderWithTestingProviders(
         <SimilarCasesTable
           {...props}

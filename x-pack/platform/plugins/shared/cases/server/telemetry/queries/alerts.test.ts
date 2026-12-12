@@ -110,7 +110,7 @@ describe('alerts', () => {
     };
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
       savedObjectsClient.find
         .mockResolvedValueOnce(legacyResponse)
         .mockResolvedValueOnce(emptyUnifiedResponse);

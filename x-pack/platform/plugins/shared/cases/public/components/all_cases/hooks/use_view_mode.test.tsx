@@ -20,7 +20,7 @@ describe('useViewMode', () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('returns list view mode by default when localStorage is empty', () => {

@@ -11,7 +11,7 @@ import { CaseStatuses } from '../../../common/types/domain';
 import { StatusPopoverButton } from './status_popover_button';
 
 describe('StatusPopoverButton', () => {
-  const onClick = jest.fn();
+  const onClick = vi.fn();
 
   it('renders', async () => {
     const wrapper = mount(<StatusPopoverButton status={CaseStatuses.open} onClick={onClick} />);

@@ -73,7 +73,7 @@ describe('configure', () => {
     });
 
     it.each([true, false])(
-      'has expected attributes in request with extractObservables %p',
+      'has expected attributes in request with extractObservables %o',
       (value) => {
         const request = { ...defaultRequest, extractObservables: value };
         const result = ConfigurationRequestSchema.safeParse(request);

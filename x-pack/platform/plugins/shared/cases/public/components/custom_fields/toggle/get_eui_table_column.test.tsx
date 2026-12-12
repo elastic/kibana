@@ -16,7 +16,7 @@ describe('getEuiTableColumn ', () => {
   const key = 'test_key_1';
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('returns a name and a render function', async () => {

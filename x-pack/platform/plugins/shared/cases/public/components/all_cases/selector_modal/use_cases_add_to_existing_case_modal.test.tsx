@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import { waitFor, renderHook, act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { FC, PropsWithChildren } from 'react';
@@ -24,24 +25,25 @@ import { UnifiedAttachmentTypeRegistry } from '../../../client/attachment_framew
 import { useAttachEventsEBT } from '../../../analytics/use_attach_events_ebt';
 import { useCasesAddToNewCaseFlyout } from '../../create/flyout/use_cases_add_to_new_case_flyout';
 
-jest.mock('../../../analytics/use_attach_events_ebt');
-jest.mock('../../../common/use_cases_toast');
-jest.mock('../../../common/lib/kibana/use_application');
-jest.mock('../../../containers/use_create_attachments');
-jest.mock('../../create/flyout/use_cases_add_to_new_case_flyout');
+vi.mock('../../../analytics/use_attach_events_ebt');
+vi.mock('../../../common/use_cases_toast');
+vi.mock('../../../common/lib/kibana/use_application');
+vi.mock('../../../containers/use_create_attachments');
+vi.mock('../../create/flyout/use_cases_add_to_new_case_flyout');
 // dummy mock, will call onRowclick when rendering
-jest.mock('./all_cases_selector_modal', () => {
-  return {
-    AllCasesSelectorModal: jest.fn(),
+vi.mock('./all_cases_selector_modal', () => {
+  const mockedModule = {
+    AllCasesSelectorModal: vi.fn(),
   };
+  return { ...mockedModule, default: mockedModule };
 });
 
-const onSuccess = jest.fn();
-const getAttachments = jest.fn().mockReturnValue([alertComment]);
-const useCasesToastMock = useCasesToast as jest.Mock;
-const useCasesAddToNewCaseFlyoutMock = useCasesAddToNewCaseFlyout as jest.Mock;
-const AllCasesSelectorModalMock = AllCasesSelectorModal as unknown as jest.Mock;
-const openCreateNewCaseFlyout = jest.fn();
+const onSuccess = vi.fn();
+const getAttachments = vi.fn().mockReturnValue([alertComment]);
+const useCasesToastMock = useCasesToast as Mock;
+const useCasesAddToNewCaseFlyoutMock = useCasesAddToNewCaseFlyout as Mock;
+const AllCasesSelectorModalMock = AllCasesSelectorModal as unknown as Mock;
+const openCreateNewCaseFlyout = vi.fn();
 
 // test component to test the hook integration
 const TestComponent: React.FC<AddToExistingCaseModalProps> = (
@@ -56,7 +58,7 @@ const TestComponent: React.FC<AddToExistingCaseModalProps> = (
   return <button type="button" data-test-subj="open-modal" onClick={onClick} />;
 };
 
-const useCreateAttachmentsMock = useCreateAttachments as jest.Mock;
+const useCreateAttachmentsMock = useCreateAttachments as Mock;
 
 const selectedCase = { id: 'test', owner: 'cases', version: 'version-1' } as CaseUI;
 const createdAttachments = [basicCommentUnified];
@@ -65,10 +67,10 @@ const unifiedAttachmentTypeRegistry = new UnifiedAttachmentTypeRegistry();
 
 describe('use cases add to existing case modal hook', () => {
   useCreateAttachmentsMock.mockReturnValue({
-    mutateAsync: jest.fn().mockResolvedValue(createdAttachments),
+    mutateAsync: vi.fn().mockResolvedValue(createdAttachments),
   });
 
-  const dispatch = jest.fn();
+  const dispatch = vi.fn();
 
   const wrapper: FC<PropsWithChildren<unknown>> = ({ children }) => {
     return (
@@ -100,7 +102,7 @@ describe('use cases add to existing case modal hook', () => {
     AllCasesSelectorModalMock.mockReset();
     openCreateNewCaseFlyout.mockReset();
     useCasesAddToNewCaseFlyoutMock.mockReturnValue({
-      close: jest.fn(),
+      close: vi.fn(),
       open: openCreateNewCaseFlyout,
     });
     onSuccess.mockReset();
@@ -153,7 +155,7 @@ describe('use cases add to existing case modal hook', () => {
   });
 
   it('should call getAttachments with the case info', async () => {
-    AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+    AllCasesSelectorModalMock.mockImplementation(function ({ onRowClick }) {
       onRowClick({ id: 'test', owner: 'cases' } as CaseUI);
       return null;
     });
@@ -174,7 +176,7 @@ describe('use cases add to existing case modal hook', () => {
       description: 'Attack discovery details',
       title: 'Attack discovery title',
     };
-    AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+    AllCasesSelectorModalMock.mockImplementation(function ({ onRowClick }) {
       onRowClick();
       return null;
     });
@@ -205,14 +207,14 @@ describe('use cases add to existing case modal hook', () => {
   });
 
   it('should show a toaster info when no attachments are defined and noAttachmentsToaster is defined', async () => {
-    AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+    AllCasesSelectorModalMock.mockImplementation(function ({ onRowClick }) {
       onRowClick({ id: 'test', owner: 'cases' } as CaseUI);
       return null;
     });
 
     getAttachments.mockReturnValueOnce([]);
 
-    const mockedToastInfo = jest.fn();
+    const mockedToastInfo = vi.fn();
     useCasesToastMock.mockReturnValue({
       showInfoToast: mockedToastInfo,
     });
@@ -228,14 +230,14 @@ describe('use cases add to existing case modal hook', () => {
   });
 
   it('should show a toaster info when no attachments are defined and noAttachmentsToaster is not defined', async () => {
-    AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+    AllCasesSelectorModalMock.mockImplementation(function ({ onRowClick }) {
       onRowClick({ id: 'test', owner: 'cases' } as CaseUI);
       return null;
     });
 
     getAttachments.mockReturnValueOnce([]);
 
-    const mockedToastInfo = jest.fn();
+    const mockedToastInfo = vi.fn();
     useCasesToastMock.mockReturnValue({
       showInfoToast: mockedToastInfo,
     });
@@ -249,17 +251,17 @@ describe('use cases add to existing case modal hook', () => {
   });
 
   it('should call createAttachments when a case is selected and show a toast message', async () => {
-    const mockBulkCreateAttachments = jest.fn().mockResolvedValue(createdAttachments);
+    const mockBulkCreateAttachments = vi.fn().mockResolvedValue(createdAttachments);
     useCreateAttachmentsMock.mockReturnValueOnce({
       mutateAsync: mockBulkCreateAttachments,
     });
 
-    const mockedToastSuccess = jest.fn();
+    const mockedToastSuccess = vi.fn();
     useCasesToastMock.mockReturnValue({
       showSuccessAttach: mockedToastSuccess,
     });
 
-    AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+    AllCasesSelectorModalMock.mockImplementation(function ({ onRowClick }) {
       onRowClick(selectedCase);
       return null;
     });
@@ -278,22 +280,22 @@ describe('use cases add to existing case modal hook', () => {
     });
     expect(mockedToastSuccess).toHaveBeenCalled();
 
-    expect(jest.mocked(useAttachEventsEBT())).toHaveBeenCalled();
+    expect(vi.mocked(useAttachEventsEBT())).toHaveBeenCalled();
   });
 
   it('should report an existing case when onSuccess is called after case selection', async () => {
-    const mockBulkCreateAttachments = jest.fn().mockResolvedValue(createdAttachments);
+    const mockBulkCreateAttachments = vi.fn().mockResolvedValue(createdAttachments);
 
     useCreateAttachmentsMock.mockReturnValueOnce({
       mutateAsync: mockBulkCreateAttachments,
     });
 
-    const mockedToastSuccess = jest.fn();
+    const mockedToastSuccess = vi.fn();
     useCasesToastMock.mockReturnValue({
       showSuccessAttach: mockedToastSuccess,
     });
 
-    AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+    AllCasesSelectorModalMock.mockImplementation(function ({ onRowClick }) {
       onRowClick(selectedCase);
       return null;
     });
@@ -308,20 +310,20 @@ describe('use cases add to existing case modal hook', () => {
 
   it('should show the no attachments toast and skip onSuccess when the server added nothing', async () => {
     // the server dropped every attachment as already attached
-    const mockBulkCreateAttachments = jest.fn().mockResolvedValue([]);
-    jest.mocked(useAttachEventsEBT()).mockClear();
+    const mockBulkCreateAttachments = vi.fn().mockResolvedValue([]);
+    vi.mocked(useAttachEventsEBT()).mockClear();
     useCreateAttachmentsMock.mockReturnValueOnce({
       mutateAsync: mockBulkCreateAttachments,
     });
 
-    const mockedToastSuccess = jest.fn();
-    const mockedToastInfo = jest.fn();
+    const mockedToastSuccess = vi.fn();
+    const mockedToastInfo = vi.fn();
     useCasesToastMock.mockReturnValue({
       showSuccessAttach: mockedToastSuccess,
       showInfoToast: mockedToastInfo,
     });
 
-    AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+    AllCasesSelectorModalMock.mockImplementation(function ({ onRowClick }) {
       onRowClick(selectedCase);
       return null;
     });
@@ -336,21 +338,21 @@ describe('use cases add to existing case modal hook', () => {
     });
     expect(mockedToastSuccess).not.toHaveBeenCalled();
     expect(onSuccess).not.toHaveBeenCalled();
-    expect(jest.mocked(useAttachEventsEBT())).not.toHaveBeenCalled();
+    expect(vi.mocked(useAttachEventsEBT())).not.toHaveBeenCalled();
   });
 
   it('should say the attachments are already attached by default when the server added nothing', async () => {
     useCreateAttachmentsMock.mockReturnValueOnce({
-      mutateAsync: jest.fn().mockResolvedValue([]),
+      mutateAsync: vi.fn().mockResolvedValue([]),
     });
 
-    const mockedToastInfo = jest.fn();
+    const mockedToastInfo = vi.fn();
     useCasesToastMock.mockReturnValue({
-      showSuccessAttach: jest.fn(),
+      showSuccessAttach: vi.fn(),
       showInfoToast: mockedToastInfo,
     });
 
-    AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+    AllCasesSelectorModalMock.mockImplementation(function ({ onRowClick }) {
       onRowClick(selectedCase);
       return null;
     });
@@ -367,22 +369,22 @@ describe('use cases add to existing case modal hook', () => {
   });
 
   it('should call onNoAttachmentsAdded when the server added nothing', async () => {
-    const mockBulkCreateAttachments = jest.fn().mockResolvedValue([]);
+    const mockBulkCreateAttachments = vi.fn().mockResolvedValue([]);
     useCreateAttachmentsMock.mockReturnValueOnce({
       mutateAsync: mockBulkCreateAttachments,
     });
 
     useCasesToastMock.mockReturnValue({
-      showSuccessAttach: jest.fn(),
-      showInfoToast: jest.fn(),
+      showSuccessAttach: vi.fn(),
+      showInfoToast: vi.fn(),
     });
 
-    AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+    AllCasesSelectorModalMock.mockImplementation(function ({ onRowClick }) {
       onRowClick(selectedCase);
       return null;
     });
 
-    const onNoAttachmentsAdded = jest.fn();
+    const onNoAttachmentsAdded = vi.fn();
     renderWithTestingProviders(<TestComponent onNoAttachmentsAdded={onNoAttachmentsAdded} />);
     await userEvent.click(screen.getByTestId('open-modal'));
 
@@ -392,7 +394,7 @@ describe('use cases add to existing case modal hook', () => {
   });
 
   it('should call onNoAttachmentsAdded when there is nothing to attach', async () => {
-    AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+    AllCasesSelectorModalMock.mockImplementation(function ({ onRowClick }) {
       onRowClick(selectedCase);
       return null;
     });
@@ -400,10 +402,10 @@ describe('use cases add to existing case modal hook', () => {
     getAttachments.mockReturnValueOnce([]);
 
     useCasesToastMock.mockReturnValue({
-      showInfoToast: jest.fn(),
+      showInfoToast: vi.fn(),
     });
 
-    const onNoAttachmentsAdded = jest.fn();
+    const onNoAttachmentsAdded = vi.fn();
     renderWithTestingProviders(<TestComponent onNoAttachmentsAdded={onNoAttachmentsAdded} />);
     await userEvent.click(screen.getByTestId('open-modal'));
 
@@ -413,21 +415,21 @@ describe('use cases add to existing case modal hook', () => {
   });
 
   it('should not call onNoAttachmentsAdded when the server added attachments', async () => {
-    const mockBulkCreateAttachments = jest.fn().mockResolvedValue(createdAttachments);
+    const mockBulkCreateAttachments = vi.fn().mockResolvedValue(createdAttachments);
     useCreateAttachmentsMock.mockReturnValueOnce({
       mutateAsync: mockBulkCreateAttachments,
     });
 
     useCasesToastMock.mockReturnValue({
-      showSuccessAttach: jest.fn(),
+      showSuccessAttach: vi.fn(),
     });
 
-    AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+    AllCasesSelectorModalMock.mockImplementation(function ({ onRowClick }) {
       onRowClick(selectedCase);
       return null;
     });
 
-    const onNoAttachmentsAdded = jest.fn();
+    const onNoAttachmentsAdded = vi.fn();
     renderWithTestingProviders(<TestComponent onNoAttachmentsAdded={onNoAttachmentsAdded} />);
     await userEvent.click(screen.getByTestId('open-modal'));
 
@@ -438,17 +440,17 @@ describe('use cases add to existing case modal hook', () => {
   });
 
   it('should not call createAttachments nor show toast success when a case is not selected', async () => {
-    const mockBulkCreateAttachments = jest.fn();
+    const mockBulkCreateAttachments = vi.fn();
     useCreateAttachmentsMock.mockReturnValueOnce({
       mutateAsync: mockBulkCreateAttachments,
     });
 
-    const mockedToastSuccess = jest.fn();
+    const mockedToastSuccess = vi.fn();
     useCasesToastMock.mockReturnValue({
       showSuccessAttach: mockedToastSuccess,
     });
 
-    AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+    AllCasesSelectorModalMock.mockImplementation(function ({ onRowClick }) {
       return null;
     });
 
@@ -464,7 +466,7 @@ describe('use cases add to existing case modal hook', () => {
   });
 
   it('should lazily resolve owner-dependent attachments when creating a new case from the modal', async () => {
-    AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+    AllCasesSelectorModalMock.mockImplementation(function ({ onRowClick }) {
       // user clicked "create new case" inside the "add to existing case" modal
       onRowClick(undefined);
       return null;
@@ -472,7 +474,7 @@ describe('use cases add to existing case modal hook', () => {
 
     // an owner-dependent getAttachments, like ML's or Osquery's, that can only build
     // the correct unified attachment once the (new) case's owner is known
-    const ownerDependentGetAttachments = jest
+    const ownerDependentGetAttachments = vi
       .fn()
       .mockImplementation(({ theCase }: { theCase?: CaseUI }) => (theCase ? [alertComment] : []));
 
@@ -505,18 +507,18 @@ describe('use cases add to existing case modal hook', () => {
   });
 
   it('should not show toast success when a case is selected with attachments and fails to update attachments', async () => {
-    const mockBulkCreateAttachments = jest.fn().mockRejectedValue(new Error('Impossible'));
+    const mockBulkCreateAttachments = vi.fn().mockRejectedValue(new Error('Impossible'));
     useCreateAttachmentsMock.mockReturnValueOnce({
       mutateAsync: mockBulkCreateAttachments,
     });
 
-    const mockedToast = jest.fn();
+    const mockedToast = vi.fn();
     useCasesToastMock.mockReturnValue({
       showSuccessAttach: mockedToast,
     });
 
     // simulate a case selected
-    AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+    AllCasesSelectorModalMock.mockImplementation(function ({ onRowClick }) {
       onRowClick({ id: 'test', owner: 'cases' } as CaseUI);
       return null;
     });

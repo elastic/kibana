@@ -130,7 +130,7 @@ describe('Utils', () => {
     const logger = loggingSystemMock.createLogger();
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it('does NOT log when the request is from the kibana client', () => {

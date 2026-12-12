@@ -14,7 +14,7 @@ import { renderWithTestingProviders } from '../../common/mock';
 
 describe('Markdown', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('markdown links', () => {

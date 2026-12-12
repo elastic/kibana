@@ -12,11 +12,10 @@ import { renderWithI18n } from '@kbn/test-jest-helpers';
 // Shared with the mock factory below; jest hoisting requires the `mock` prefix.
 const mockEditor = { fake: 'editor' };
 
-jest.mock('../../templates_v2/components/template_yaml_editor', () => {
+vi.mock('../../templates_v2/components/template_yaml_editor', async () => {
   // jest.mock factories are hoisted above imports, so React must be required locally.
-  // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
-  const ReactLocal = require('react');
-  return {
+  const ReactLocal = await import('react');
+  const mockedModule = {
     TemplateYamlEditorBase: ({
       value,
       onEditorMount,
@@ -47,25 +46,29 @@ jest.mock('../../templates_v2/components/template_yaml_editor', () => {
       return <div data-test-subj="mockYamlEditorBase" />;
     },
   };
+  return { ...mockedModule, default: mockedModule };
 });
 
-const mockActionsMenu = jest.fn();
-jest.mock('../../templates_v2/components/template_actions_menu', () => ({
-  TemplateActionsMenu: (props: Record<string, unknown>) => {
-    mockActionsMenu(props);
-    return <div data-test-subj="mockActionsMenu" />;
-  },
-}));
+const mockActionsMenu = vi.fn();
+vi.mock('../../templates_v2/components/template_actions_menu', () => {
+  const mockedModule = {
+    TemplateActionsMenu: (props: Record<string, unknown>) => {
+      mockActionsMenu(props);
+      return <div data-test-subj="mockActionsMenu" />;
+    },
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 import { FieldDefinitionYamlEditor } from './field_definition_yaml_editor';
 
 describe('FieldDefinitionYamlEditor', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('mounts the actions menu in fieldDefinition mode once the editor is available', async () => {
-    const onChange = jest.fn();
+    const onChange = vi.fn();
     renderWithI18n(
       <FieldDefinitionYamlEditor
         value="control: INPUT_TEXT"
@@ -89,7 +92,7 @@ describe('FieldDefinitionYamlEditor', () => {
     renderWithI18n(
       <FieldDefinitionYamlEditor
         value=""
-        onChange={jest.fn()}
+        onChange={vi.fn()}
         data-test-subj="fieldDefinitionYamlInput"
       />
     );
@@ -104,7 +107,7 @@ describe('FieldDefinitionYamlEditor', () => {
       renderWithI18n(
         <FieldDefinitionYamlEditor
           value={dashedFieldYaml}
-          onChange={jest.fn()}
+          onChange={vi.fn()}
           data-test-subj="fieldDefinitionYamlInput"
         />
       );
@@ -119,7 +122,7 @@ describe('FieldDefinitionYamlEditor', () => {
       renderWithI18n(
         <FieldDefinitionYamlEditor
           value={dashedFieldYaml}
-          onChange={jest.fn()}
+          onChange={vi.fn()}
           isEditing
           data-test-subj="fieldDefinitionYamlInput"
         />
@@ -135,7 +138,7 @@ describe('FieldDefinitionYamlEditor', () => {
     renderWithI18n(
       <FieldDefinitionYamlEditor
         value="name: only_a_name"
-        onChange={jest.fn()}
+        onChange={vi.fn()}
         data-test-subj="fieldDefinitionYamlInput"
       />
     );

@@ -9,15 +9,18 @@ import { waitFor, renderHook } from '@testing-library/react';
 import { TestProviders } from '../../common/mock';
 import { useGetWorkflowTags } from './use_get_workflow_tags';
 
-const mockGetAggs = jest.fn();
+const mockGetAggs = vi.fn();
 
-jest.mock('@kbn/workflows-ui', () => ({
-  useWorkflowsApi: () => ({ getAggs: mockGetAggs }),
-}));
+vi.mock('@kbn/workflows-ui', () => {
+  const mockedModule = {
+    useWorkflowsApi: () => ({ getAggs: mockGetAggs }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 describe('useGetWorkflowTags', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('returns the tag keys from the workflow tags aggregation', async () => {

@@ -58,7 +58,7 @@ describe('comments', () => {
       } as unknown as SavedObjectsSearchResponse);
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
       savedObjectsClient.find
         .mockResolvedValueOnce(legacyResponse)
         .mockResolvedValueOnce(unifiedResponse);

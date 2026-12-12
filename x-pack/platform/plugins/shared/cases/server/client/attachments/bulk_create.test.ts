@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { MockedFunction } from 'vitest';
 import { mockCases, mockCaseUnifiedAttachments } from '../../mocks';
 import { createCasesClientMockArgs } from '../mocks';
 import {
@@ -23,9 +24,9 @@ import {
 import { commentAttachmentType } from '../../attachment_framework/attachments';
 import { extractAndAddObservables } from './extract_observables';
 
-jest.mock('./extract_observables');
+vi.mock('./extract_observables');
 
-const extractAndAddObservablesMock = extractAndAddObservables as jest.MockedFunction<
+const extractAndAddObservablesMock = extractAndAddObservables as MockedFunction<
   typeof extractAndAddObservables
 >;
 
@@ -54,7 +55,7 @@ describe('bulkCreate', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('throws with excess fields', async () => {

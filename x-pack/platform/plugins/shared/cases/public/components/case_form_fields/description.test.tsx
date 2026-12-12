@@ -18,7 +18,7 @@ import type { FormSchema } from '@kbn/es-ui-shared-plugin/static/forms/hook_form
 import { renderWithTestingProviders } from '../../common/mock';
 
 describe('Description', () => {
-  const onSubmit = jest.fn();
+  const onSubmit = vi.fn();
   const draftStorageKey = `cases.caseView.createCase.description.markdownEditor`;
   const defaultProps = {
     draftStorageKey,
@@ -26,7 +26,7 @@ describe('Description', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
 
     window.sessionStorage.clear();
   });

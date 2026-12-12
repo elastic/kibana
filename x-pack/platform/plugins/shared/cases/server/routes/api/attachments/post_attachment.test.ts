@@ -15,15 +15,15 @@ type HandlerArgs = Parameters<typeof postAttachmentRoute.handler>[0];
 
 describe('postAttachmentRoute', () => {
   const casesClientMock = createCasesClientMock();
-  const response = { created: jest.fn() };
-  const context = { cases: { getCasesClient: jest.fn().mockResolvedValue(casesClientMock) } };
+  const response = { created: vi.fn() };
+  const context = { cases: { getCasesClient: vi.fn().mockResolvedValue(casesClientMock) } };
   const [attachmentSO] = mockCaseUnifiedAttachments;
   const request = {
     params: { case_id: 'case-1' },
     body: { type: 'comment', data: { content: 'hello' }, owner: 'securitySolution' },
   };
 
-  const incrementAttachmentTypeCounters = jest.fn();
+  const incrementAttachmentTypeCounters = vi.fn();
 
   const callHandler = (body: object = request.body) =>
     postAttachmentRoute.handler({
@@ -41,7 +41,7 @@ describe('postAttachmentRoute', () => {
       (caseError: CaseError) => caseError
     );
 
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => vi.clearAllMocks());
 
   it('returns the attachment from the client', async () => {
     const attachment = { id: attachmentSO.id, version: '1', ...attachmentSO.attributes };

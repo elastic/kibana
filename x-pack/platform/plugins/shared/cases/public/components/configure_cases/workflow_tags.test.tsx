@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import React from 'react';
 import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -16,12 +17,12 @@ import { renderWithTestingProviders } from '../../common/mock';
 import { useGetWorkflowTags } from '../../containers/configure/use_get_workflow_tags';
 import { WorkflowTags } from './workflow_tags';
 
-jest.mock('../../containers/configure/use_get_workflow_tags');
+vi.mock('../../containers/configure/use_get_workflow_tags');
 
-const useGetWorkflowTagsMock = useGetWorkflowTags as jest.Mock;
+const useGetWorkflowTagsMock = useGetWorkflowTags as Mock;
 
 describe('WorkflowTags', () => {
-  const onChange = jest.fn();
+  const onChange = vi.fn();
   const defaultProps = {
     isLoading: false,
     disabled: false,
@@ -33,7 +34,7 @@ describe('WorkflowTags', () => {
     within(screen.getByTestId('cases-workflow-tags')).getByRole('combobox');
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     useGetWorkflowTagsMock.mockReturnValue({
       data: ['soc-triage', 'enrichment'],
       isLoading: false,

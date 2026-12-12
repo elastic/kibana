@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import type { PropsWithChildren } from 'react';
 import React from 'react';
 import { GENERAL_CASES_OWNER } from '../../../common/constants';
@@ -15,8 +16,8 @@ import { useToasts } from '../../common/lib/kibana';
 import * as api from './api';
 import { useSuggestUserProfiles } from './use_suggest_user_profiles';
 
-jest.mock('../../common/lib/kibana');
-jest.mock('./api');
+vi.mock('../../common/lib/kibana');
+vi.mock('./api');
 
 describe('useSuggestUserProfiles', () => {
   const props = {
@@ -24,13 +25,13 @@ describe('useSuggestUserProfiles', () => {
     owners: [GENERAL_CASES_OWNER],
   };
 
-  const addSuccess = jest.fn();
-  (useToasts as jest.Mock).mockReturnValue({ addSuccess, addError: jest.fn() });
+  const addSuccess = vi.fn();
+  (useToasts as Mock).mockReturnValue({ addSuccess, addError: vi.fn() });
 
   const createWrapper = () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
-      logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
+      logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
     });
 
     return function Wrapper({ children }: PropsWithChildren<{}>) {
@@ -39,7 +40,7 @@ describe('useSuggestUserProfiles', () => {
   };
 
   it('calls suggestUserProfiles with correct arguments', async () => {
-    const spyOnSuggestUserProfiles = jest.spyOn(api, 'suggestUserProfiles');
+    const spyOnSuggestUserProfiles = vi.spyOn(api, 'suggestUserProfiles');
 
     renderHook(() => useSuggestUserProfiles(props), {
       wrapper: createWrapper(),
@@ -56,14 +57,14 @@ describe('useSuggestUserProfiles', () => {
   });
 
   it('shows a toast error message when an error occurs in the response', async () => {
-    const spyOnSuggestUserProfiles = jest.spyOn(api, 'suggestUserProfiles');
+    const spyOnSuggestUserProfiles = vi.spyOn(api, 'suggestUserProfiles');
 
     spyOnSuggestUserProfiles.mockImplementation(() => {
       throw new Error('Something went wrong');
     });
 
-    const addError = jest.fn();
-    (useToasts as jest.Mock).mockReturnValue({ addSuccess, addError });
+    const addError = vi.fn();
+    (useToasts as Mock).mockReturnValue({ addSuccess, addError });
 
     const { result } = renderHook(() => useSuggestUserProfiles(props), {
       wrapper: createWrapper(),

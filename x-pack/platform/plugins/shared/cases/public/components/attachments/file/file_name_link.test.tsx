@@ -16,11 +16,11 @@ import { FileNameLink } from './file_name_link';
 describe('FileNameLink', () => {
   const defaultProps = {
     file: basicFileMock,
-    showPreview: jest.fn(),
+    showPreview: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders clickable name if file is image', async () => {

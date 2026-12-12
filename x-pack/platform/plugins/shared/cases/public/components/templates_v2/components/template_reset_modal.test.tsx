@@ -14,12 +14,12 @@ import { renderWithTestingProviders } from '../../../common/mock';
 describe('TemplateResetModal', () => {
   const user = userEvent.setup({ pointerEventsCheck: 0 });
   const defaultProps = {
-    onCancel: jest.fn(),
-    onConfirm: jest.fn(),
+    onCancel: vi.fn(),
+    onConfirm: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders the modal with correct title', () => {

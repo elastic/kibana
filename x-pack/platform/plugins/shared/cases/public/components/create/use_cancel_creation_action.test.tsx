@@ -11,10 +11,10 @@ import { useCancelCreationAction } from './use_cancel_creation_action';
 import { TestProviders } from '../../common/mock';
 
 describe('UseConfirmationModal', () => {
-  const onConfirmationCallback = jest.fn();
+  const onConfirmationCallback = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('init', async () => {

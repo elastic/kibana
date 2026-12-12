@@ -13,7 +13,7 @@ import { SortActivity, sortOptions } from './sort_activity';
 import { renderWithTestingProviders } from '../../common/mock';
 
 describe('SortActivity ', () => {
-  const onSortActivityChange = jest.fn();
+  const onSortActivityChange = vi.fn();
 
   it('renders correctly', () => {
     renderWithTestingProviders(

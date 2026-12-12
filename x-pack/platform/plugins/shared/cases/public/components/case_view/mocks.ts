@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import { ConnectorTypes } from '../../../common/types/domain';
 import {
   alertComment,
@@ -17,7 +18,7 @@ import type { CaseUI, UserActionUI } from '../../containers/types';
 import type { CaseViewProps } from './types';
 
 export const caseViewProps: CaseViewProps = {
-  onComponentInitialized: jest.fn(),
+  onComponentInitialized: vi.fn(),
 };
 
 export const caseData: CaseUI = {
@@ -37,7 +38,7 @@ export const defaultGetCase = {
     case: caseData,
     outcome: 'exactMatch',
   },
-  refetch: jest.fn(),
+  refetch: vi.fn() as Mock,
 };
 
 export const defaultGetCaseMetrics = {
@@ -46,14 +47,14 @@ export const defaultGetCaseMetrics = {
   data: {
     metrics: basicCaseMetrics,
   },
-  refetch: jest.fn(),
+  refetch: vi.fn() as Mock,
 };
 
 export const defaultUpdateCaseState = {
   isLoading: false,
   isError: false,
   updateKey: null,
-  mutate: jest.fn(),
+  mutate: vi.fn() as Mock,
 };
 
 const generateLatestAttachments = ({
@@ -101,7 +102,7 @@ export const defaultUseFindCaseUserActions = {
       overrides: [{ commentId: 'basic-comment-id', comment: 'Solve this fast!' }],
     }),
   },
-  refetch: jest.fn(),
+  refetch: vi.fn() as Mock,
   isLoading: false,
   isFetching: false,
   isError: false,
@@ -123,5 +124,5 @@ export const defaultInfiniteUseFindCaseUserActions = {
   isFetching: false,
   isError: false,
   hasNextPage: false,
-  fetchNextPage: jest.fn(),
+  fetchNextPage: vi.fn() as Mock,
 };

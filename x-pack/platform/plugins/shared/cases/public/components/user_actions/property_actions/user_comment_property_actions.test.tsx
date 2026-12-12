@@ -20,13 +20,13 @@ import { screen } from '@testing-library/react';
 describe('UserCommentPropertyActions', () => {
   const props = {
     isLoading: false,
-    onEdit: jest.fn(),
-    onQuote: jest.fn(),
-    onDelete: jest.fn(),
+    onEdit: vi.fn(),
+    onQuote: vi.fn(),
+    onDelete: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders the correct number of actions', async () => {

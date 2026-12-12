@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import React from 'react';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -24,20 +25,26 @@ import { SortFieldCase } from '../../../../common/ui/types';
 import { useGetSimilarCases } from '../../../containers/use_get_similar_cases';
 import { useSimilarCasesColumnsSelection } from '../../similar_cases/use_similar_cases_columns_selection';
 
-jest.mock('../../../common/lib/kibana');
-jest.mock('./sidebar/sidebar_toggle_button', () => ({
-  SidebarToggleButton: () => <div data-test-subj="case-view-sidebar-toggle" />,
-}));
-jest.mock('../../../containers/configure/use_get_case_configuration');
-jest.mock('../../similar_cases/use_similar_cases_columns_selection');
-jest.mock('../../../containers/use_get_similar_cases', () => ({
-  ...jest.requireActual('../../../containers/use_get_similar_cases'),
-  useGetSimilarCases: jest.fn(),
-}));
+vi.mock('../../../common/lib/kibana');
+vi.mock('./sidebar/sidebar_toggle_button', () => {
+  const mockedModule = {
+    SidebarToggleButton: () => <div data-test-subj="case-view-sidebar-toggle" />,
+  };
+  return { ...mockedModule, default: mockedModule };
+});
+vi.mock('../../../containers/configure/use_get_case_configuration');
+vi.mock('../../similar_cases/use_similar_cases_columns_selection');
+vi.mock('../../../containers/use_get_similar_cases', async () => {
+  const mockedModule = {
+    ...(await vi.importActual('../../../containers/use_get_similar_cases')),
+    useGetSimilarCases: vi.fn(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const useGetCaseConfigurationMock = useGetCaseConfiguration as jest.Mock;
-const useGetSimilarCasesMock = useGetSimilarCases as jest.Mock;
-const useSimilarCasesColumnsSelectionMock = useSimilarCasesColumnsSelection as jest.Mock;
+const useGetCaseConfigurationMock = useGetCaseConfiguration as Mock;
+const useGetSimilarCasesMock = useGetSimilarCases as Mock;
+const useSimilarCasesColumnsSelectionMock = useSimilarCasesColumnsSelection as Mock;
 
 const caseData: CaseUI = {
   ...basicCase,
@@ -50,7 +57,7 @@ const pickerColumns = [
 ];
 const tableColumns = [{ field: 'title', name: 'Name', isChecked: true }, ...pickerColumns];
 
-const setPickerColumns = jest.fn();
+const setPickerColumns = vi.fn();
 
 // Failing: See https://github.com/elastic/kibana/issues/207056
 describe('Case View Page similar cases tab', () => {
@@ -61,7 +68,7 @@ describe('Case View Page similar cases tab', () => {
       tableColumns,
       setPickerColumns,
     });
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     useGetSimilarCasesMock.mockReturnValue({
       data: {
         cases: [{ ...basicCase, similarities: { observables: mockSimilarObservables } }],

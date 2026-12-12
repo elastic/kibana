@@ -35,7 +35,7 @@ describe('Title', () => {
   };
 
   beforeEach(() => {
-    jest.resetAllMocks();
+    vi.resetAllMocks();
   });
 
   it('it renders', async () => {

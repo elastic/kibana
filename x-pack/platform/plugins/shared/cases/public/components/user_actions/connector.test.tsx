@@ -16,14 +16,14 @@ import { createConnectorUserActionBuilder } from './connector';
 import { getMockBuilderArgs } from './mock';
 import { UserActionActions } from '../../../common/types/domain';
 
-jest.mock('../../common/lib/kibana');
-jest.mock('../../common/navigation/hooks');
+vi.mock('../../common/lib/kibana');
+vi.mock('../../common/navigation/hooks');
 
 describe('createConnectorUserActionBuilder ', () => {
   const builderArgs = getMockBuilderArgs();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', async () => {

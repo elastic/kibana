@@ -50,7 +50,7 @@ describe('useGlobalToggleFieldsFilterConfig', () => {
         isSelectorView: false,
         globalInlineFields: [toggleField, textField],
         isLoading: false,
-        onFilterOptionsChange: jest.fn(),
+        onFilterOptionsChange: vi.fn(),
       })
     );
 
@@ -67,7 +67,7 @@ describe('useGlobalToggleFieldsFilterConfig', () => {
         isSelectorView: true,
         globalInlineFields: [toggleField],
         isLoading: false,
-        onFilterOptionsChange: jest.fn(),
+        onFilterOptionsChange: vi.fn(),
       })
     );
 
@@ -80,7 +80,7 @@ describe('useGlobalToggleFieldsFilterConfig', () => {
         isSelectorView: false,
         globalInlineFields: [toggleField],
         isLoading: false,
-        onFilterOptionsChange: jest.fn(),
+        onFilterOptionsChange: vi.fn(),
       })
     );
 

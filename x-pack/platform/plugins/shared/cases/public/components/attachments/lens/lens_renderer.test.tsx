@@ -14,12 +14,12 @@ import { createStartServicesMock } from '../../../common/lib/kibana/kibana_react
 import { renderWithTestingProviders } from '../../../common/mock';
 
 describe('LensRenderer', () => {
-  const mockEmbeddableComponent = jest
+  const mockEmbeddableComponent = vi
     .fn()
     .mockReturnValue(<div data-test-subj="embeddableComponent" />);
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders the lens visualization correctly', () => {

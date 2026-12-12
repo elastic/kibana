@@ -45,11 +45,11 @@ const buildCase = (id = 'case-1'): Case =>
   } as unknown as Case);
 
 const buildAttachments = () => ({
-  add: jest.fn().mockResolvedValue({ id: 'att-1' }),
+  add: vi.fn().mockResolvedValue({ id: 'att-1' }),
 });
 
 const buildEvents = () => ({
-  sendUiEvent: jest.fn(),
+  sendUiEvent: vi.fn(),
 });
 
 // ---------------------------------------------------------------------------

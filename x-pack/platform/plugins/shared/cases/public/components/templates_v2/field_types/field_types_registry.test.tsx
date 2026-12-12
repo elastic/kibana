@@ -10,16 +10,22 @@ import { parse as parseYaml } from 'yaml';
 
 import { ParsedTemplateDefinitionSchema } from '../../../../common/types/domain/template/latest';
 
-jest.mock('../../field_library/hooks/use_resolved_fields', () => ({
-  useResolvedFields: (fields: Array<Record<string, unknown>>) => ({
-    resolvedFields: fields.filter((f) => 'control' in f),
-    isLoading: false,
-  }),
-}));
+vi.mock('../../field_library/hooks/use_resolved_fields', () => {
+  const mockedModule = {
+    useResolvedFields: (fields: Array<Record<string, unknown>>) => ({
+      resolvedFields: fields.filter((f) => 'control' in f),
+      isLoading: false,
+    }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-jest.mock('../../cases_context/use_cases_context', () => ({
-  useCasesContext: () => ({ owner: ['cases'] }),
-}));
+vi.mock('../../cases_context/use_cases_context', () => {
+  const mockedModule = {
+    useCasesContext: () => ({ owner: ['cases'] }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 import { render, screen } from '@testing-library/react';
 import { TemplateFieldRenderer } from './field_renderer';
 

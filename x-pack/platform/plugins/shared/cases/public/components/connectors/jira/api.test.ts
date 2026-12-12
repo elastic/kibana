@@ -105,7 +105,7 @@ const camelCasedIssuesResponse = {
 describe('Jira API', () => {
   const http = httpServiceMock.createStartContract();
 
-  beforeEach(() => jest.resetAllMocks());
+  beforeEach(() => vi.resetAllMocks());
 
   describe('getIssueTypes', () => {
     test('should call get issue types API', async () => {

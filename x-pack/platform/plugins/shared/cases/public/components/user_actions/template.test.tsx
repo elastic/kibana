@@ -15,14 +15,14 @@ import { createTemplateUserActionBuilder } from './template';
 import { getMockBuilderArgs } from './mock';
 import { UserActionActions } from '../../../common/types/domain';
 
-jest.mock('../../common/lib/kibana');
-jest.mock('../../common/navigation/hooks');
+vi.mock('../../common/lib/kibana');
+vi.mock('../../common/navigation/hooks');
 
 describe('createTemplateUserActionBuilder', () => {
   const builderArgs = getMockBuilderArgs();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders "applied template" when a template is set', () => {

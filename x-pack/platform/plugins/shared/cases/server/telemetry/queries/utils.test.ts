@@ -562,7 +562,7 @@ describe('utils', () => {
     });
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it('returns the correct counts and max data', async () => {

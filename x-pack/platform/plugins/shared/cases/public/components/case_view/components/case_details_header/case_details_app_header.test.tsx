@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import React from 'react';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -21,37 +22,41 @@ import { useShouldDisableStatus } from '../../../actions/status/use_should_disab
 import { useStatusAction } from '../../../actions/status/use_status_action';
 import { useAddCaseToChat } from '../../../../agent_builder/use_add_case_to_chat';
 
-jest.mock('../../../../containers/use_get_case_connectors');
-jest.mock('../../../../containers/use_delete_cases');
-jest.mock('../../../actions/status/use_should_disable_status');
-jest.mock('../../../actions/status/use_status_action');
-jest.mock('../../../../common/navigation/hooks');
-jest.mock('../../../../common/lib/kibana');
-jest.mock('../../../../agent_builder/use_add_case_to_chat');
-jest.mock('../../use_on_refresh_case_view_page');
+vi.mock('../../../../containers/use_get_case_connectors');
+vi.mock('../../../../containers/use_delete_cases');
+vi.mock('../../../actions/status/use_should_disable_status');
+vi.mock('../../../actions/status/use_status_action');
+vi.mock('../../../../common/navigation/hooks');
+vi.mock('../../../../common/lib/kibana');
+vi.mock('../../../../agent_builder/use_add_case_to_chat');
+vi.mock('../../use_on_refresh_case_view_page');
 
-jest.mock('../../../confirm_delete_case', () => ({
-  ConfirmDeleteCaseModal: () => <div data-test-subj="confirm-delete-modal" />,
-}));
-
-jest.mock('./case_settings_popover', () => {
-  const actual = jest.requireActual('./case_settings_popover');
-  return { CaseSettingsPopover: jest.fn(actual.CaseSettingsPopover) };
+vi.mock('../../../confirm_delete_case', () => {
+  const mockedModule = {
+    ConfirmDeleteCaseModal: () => <div data-test-subj="confirm-delete-modal" />,
+  };
+  return { ...mockedModule, default: mockedModule };
 });
 
-(useGetCaseConnectors as jest.Mock).mockReturnValue({ data: {} });
-(useDeleteCases as jest.Mock).mockReturnValue({ mutate: jest.fn() });
-(useShouldDisableStatus as jest.Mock).mockReturnValue(() => false);
-(useStatusAction as jest.Mock).mockReturnValue({ handleUpdateCaseStatus: jest.fn() });
-(useAddCaseToChat as jest.Mock).mockReturnValue({
-  addToChat: jest.fn(),
-  summarizeCase: jest.fn(),
+vi.mock('./case_settings_popover', async () => {
+  const actual = await vi.importActual('./case_settings_popover');
+  const mockedModule = { CaseSettingsPopover: vi.fn(actual.CaseSettingsPopover) };
+  return { ...mockedModule, default: mockedModule };
+});
+
+(useGetCaseConnectors as Mock).mockReturnValue({ data: {} });
+(useDeleteCases as Mock).mockReturnValue({ mutate: vi.fn() });
+(useShouldDisableStatus as Mock).mockReturnValue(() => false);
+(useStatusAction as Mock).mockReturnValue({ handleUpdateCaseStatus: vi.fn() });
+(useAddCaseToChat as Mock).mockReturnValue({
+  addToChat: vi.fn(),
+  summarizeCase: vi.fn(),
   isAddToChatAvailable: false,
 });
 
 describe('CaseDetailsAppHeader', () => {
-  const onUpdateField = jest.fn();
-  const onShowMetricsChange = jest.fn();
+  const onUpdateField = vi.fn();
+  const onShowMetricsChange = vi.fn();
 
   const defaultProps = {
     caseData: basicCase,
@@ -61,14 +66,14 @@ describe('CaseDetailsAppHeader', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
-    (useGetCaseConnectors as jest.Mock).mockReturnValue({ data: {} });
-    (useDeleteCases as jest.Mock).mockReturnValue({ mutate: jest.fn() });
-    (useShouldDisableStatus as jest.Mock).mockReturnValue(() => false);
-    (useStatusAction as jest.Mock).mockReturnValue({ handleUpdateCaseStatus: jest.fn() });
-    (useAddCaseToChat as jest.Mock).mockReturnValue({
-      addToChat: jest.fn(),
-      summarizeCase: jest.fn(),
+    vi.clearAllMocks();
+    (useGetCaseConnectors as Mock).mockReturnValue({ data: {} });
+    (useDeleteCases as Mock).mockReturnValue({ mutate: vi.fn() });
+    (useShouldDisableStatus as Mock).mockReturnValue(() => false);
+    (useStatusAction as Mock).mockReturnValue({ handleUpdateCaseStatus: vi.fn() });
+    (useAddCaseToChat as Mock).mockReturnValue({
+      addToChat: vi.fn(),
+      summarizeCase: vi.fn(),
       isAddToChatAvailable: false,
     });
   });
@@ -186,7 +191,7 @@ describe('CaseDetailsAppHeader', () => {
 
       // The menu item that triggered the action is gone by now; the anchor must still be mounted so the
       // popover does not jump to the top-left corner when it repositions (e.g. after toggling a setting).
-      const anchorElement = jest.mocked(CaseSettingsPopover).mock.lastCall?.[0].anchorElement;
+      const anchorElement = vi.mocked(CaseSettingsPopover).mock.lastCall?.[0].anchorElement;
       expect(anchorElement).toHaveAttribute(
         'data-test-subj',
         APP_MENU_TEST_SUBJECTS.overflowButton
@@ -217,10 +222,10 @@ describe('CaseDetailsAppHeader', () => {
   });
 
   it('adds the case to chat from the chat actions dropdown', async () => {
-    const addToChat = jest.fn();
-    (useAddCaseToChat as jest.Mock).mockReturnValue({
+    const addToChat = vi.fn();
+    (useAddCaseToChat as Mock).mockReturnValue({
       addToChat,
-      summarizeCase: jest.fn(),
+      summarizeCase: vi.fn(),
       isAddToChatAvailable: true,
     });
 
@@ -233,9 +238,9 @@ describe('CaseDetailsAppHeader', () => {
   });
 
   it('renders summarize case in the chat actions dropdown', async () => {
-    (useAddCaseToChat as jest.Mock).mockReturnValue({
-      addToChat: jest.fn(),
-      summarizeCase: jest.fn(),
+    (useAddCaseToChat as Mock).mockReturnValue({
+      addToChat: vi.fn(),
+      summarizeCase: vi.fn(),
       isAddToChatAvailable: true,
     });
 

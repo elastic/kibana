@@ -77,7 +77,7 @@ export const getMockServices = () => {
       ...coreStart,
       application: { currentAppId$: getMockCurrentAppId$(), capabilities: {} },
       uiSettings: {
-        get: jest.fn().mockReturnValue(true),
+        get: vi.fn().mockReturnValue(true),
       },
     },
     plugins: {
@@ -86,7 +86,7 @@ export const getMockServices = () => {
           filterManager: {
             // Pass-through default so tests that don't care about extraction
             // still get a valid { state, references } shape back.
-            extract: jest.fn((filters: Filter[]) => ({ state: filters, references: [] })),
+            extract: vi.fn((filters: Filter[]) => ({ state: filters, references: [] })),
           },
         },
       },

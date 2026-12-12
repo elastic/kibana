@@ -14,28 +14,40 @@ import type { ParsedTemplate } from '../../../../common/types/domain/template/v1
 import { FieldType } from '../../../../common/types/domain/template/fields';
 import { TemplateFields } from './template_fields';
 
-const mockUseGetTemplate = jest.fn();
-jest.mock('../../templates_v2/hooks/use_get_template', () => ({
-  useGetTemplate: (...args: unknown[]) => mockUseGetTemplate(...args),
-}));
+const mockUseGetTemplate = vi.fn();
+vi.mock('../../templates_v2/hooks/use_get_template', () => {
+  const mockedModule = {
+    useGetTemplate: (...args: unknown[]) => mockUseGetTemplate(...args),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 // The field renderer reads update permissions from the cases context; this suite renders without
 // the CasesProvider, so supply the context directly.
-jest.mock('../../cases_context/use_cases_context', () => ({
-  useCasesContext: () => ({ owner: ['securitySolution'], permissions: { update: true } }),
-}));
+vi.mock('../../cases_context/use_cases_context', () => {
+  const mockedModule = {
+    useCasesContext: () => ({ owner: ['securitySolution'], permissions: { update: true } }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const mockUseGetFieldDefinitions = jest.fn();
-jest.mock('../../field_library/hooks/use_get_field_definitions', () => ({
-  useGetFieldDefinitions: (...args: unknown[]) => mockUseGetFieldDefinitions(...args),
-}));
+const mockUseGetFieldDefinitions = vi.fn();
+vi.mock('../../field_library/hooks/use_get_field_definitions', () => {
+  const mockedModule = {
+    useGetFieldDefinitions: (...args: unknown[]) => mockUseGetFieldDefinitions(...args),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-jest.mock('../../field_library/hooks/use_resolved_fields', () => ({
-  useResolvedFields: (fields: unknown[]) => ({
-    resolvedFields: fields,
-    isLoading: false,
-  }),
-}));
+vi.mock('../../field_library/hooks/use_resolved_fields', () => {
+  const mockedModule = {
+    useResolvedFields: (fields: unknown[]) => ({
+      resolvedFields: fields,
+      isLoading: false,
+    }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 const mockTemplate: ParsedTemplate = {
   templateId: 'template-1',
@@ -73,7 +85,7 @@ const defaultCaseData = {
   },
 } as unknown as CaseUI;
 
-const onUpdateField = jest.fn();
+const onUpdateField = vi.fn();
 
 const defaultProps = {
   caseData: defaultCaseData,
@@ -84,7 +96,7 @@ const defaultProps = {
 
 describe('TemplateFields', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     onUpdateField.mockImplementation(({ onSuccess }) => onSuccess?.());
     mockUseGetTemplate.mockReturnValue({ data: mockTemplate, isLoading: false });
     mockUseGetFieldDefinitions.mockReturnValue({

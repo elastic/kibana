@@ -198,7 +198,7 @@ describe('templates', () => {
       // `resetAllMocks`, not `clearAllMocks`: the latter keeps implementations, so the
       // rejection queued by the failure case below would stay the default for every test
       // declared after it.
-      jest.resetAllMocks();
+      vi.resetAllMocks();
     });
 
     it('returns the correct res', async () => {

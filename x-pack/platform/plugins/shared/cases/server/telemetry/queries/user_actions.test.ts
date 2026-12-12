@@ -74,7 +74,7 @@ describe('user_actions', () => {
     };
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
       savedObjectsClient.find
         .mockResolvedValueOnce(countsResponse)
         .mockResolvedValueOnce(bySourceResponse);

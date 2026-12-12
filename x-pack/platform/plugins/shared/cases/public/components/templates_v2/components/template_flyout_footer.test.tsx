@@ -19,14 +19,14 @@ describe('TemplateFlyoutFooter', () => {
     isImportDisabled: false,
     isImportLoading: false,
     selectedCount: 0,
-    onCancel: jest.fn(),
-    onBack: jest.fn(),
-    onNext: jest.fn(),
-    onImport: jest.fn(),
+    onCancel: vi.fn(),
+    onBack: vi.fn(),
+    onNext: vi.fn(),
+    onImport: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders cancel button on first step', () => {

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { RunWorkflowExecutor } from '@kbn/workflows-ui';
@@ -12,56 +13,59 @@ import { RunCaseWorkflowModal } from './run_case_workflow_modal';
 import { useGetCaseConfiguration } from '../../containers/configure/use_get_case_configuration';
 import { useCaseConfigureResponse } from '../configure_cases/__mock__';
 
-jest.mock('../../containers/configure/use_get_case_configuration');
+vi.mock('../../containers/configure/use_get_case_configuration');
 
-const useGetCaseConfigurationMock = useGetCaseConfiguration as jest.Mock;
+const useGetCaseConfigurationMock = useGetCaseConfiguration as Mock;
 
 // Mock the RunWorkflowPanel from the workflows-ui package.
-jest.mock('@kbn/workflows-ui', () => ({
-  RunWorkflowPanel: ({
-    onClose,
-    onExecutionSettled,
-    inputs,
-    runWorkflow,
-    showSuccessToast,
-    telemetry,
-  }: {
-    onClose: () => void;
-    onExecutionSettled?: () => void;
-    inputs: unknown;
-    runWorkflow?: RunWorkflowExecutor;
-    showSuccessToast?: boolean;
-    telemetry?: unknown;
-  }) => (
-    <div data-test-subj="run-workflow-panel-mock">
-      <span data-test-subj="panel-inputs">{JSON.stringify(inputs)}</span>
-      <button data-test-subj="panel-close" type="button" onClick={onClose}>
-        {'Close'}
-      </button>
-      <button
-        data-test-subj="panel-settled"
-        type="button"
-        onClick={onExecutionSettled}
-        disabled={!onExecutionSettled}
-      >
-        {'Settled'}
-      </button>
-      <span data-test-subj="panel-has-executor">{runWorkflow ? 'yes' : 'no'}</span>
-      <span data-test-subj="panel-show-success-toast">{String(showSuccessToast)}</span>
-      <span data-test-subj="panel-telemetry">{JSON.stringify(telemetry)}</span>
-    </div>
-  ),
-}));
+vi.mock('@kbn/workflows-ui', () => {
+  const mockedModule = {
+    RunWorkflowPanel: ({
+      onClose,
+      onExecutionSettled,
+      inputs,
+      runWorkflow,
+      showSuccessToast,
+      telemetry,
+    }: {
+      onClose: () => void;
+      onExecutionSettled?: () => void;
+      inputs: unknown;
+      runWorkflow?: RunWorkflowExecutor;
+      showSuccessToast?: boolean;
+      telemetry?: unknown;
+    }) => (
+      <div data-test-subj="run-workflow-panel-mock">
+        <span data-test-subj="panel-inputs">{JSON.stringify(inputs)}</span>
+        <button data-test-subj="panel-close" type="button" onClick={onClose}>
+          {'Close'}
+        </button>
+        <button
+          data-test-subj="panel-settled"
+          type="button"
+          onClick={onExecutionSettled}
+          disabled={!onExecutionSettled}
+        >
+          {'Settled'}
+        </button>
+        <span data-test-subj="panel-has-executor">{runWorkflow ? 'yes' : 'no'}</span>
+        <span data-test-subj="panel-show-success-toast">{String(showSuccessToast)}</span>
+        <span data-test-subj="panel-telemetry">{JSON.stringify(telemetry)}</span>
+      </div>
+    ),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 describe('RunCaseWorkflowModal', () => {
-  const onClose = jest.fn();
-  const mockExecutor: RunWorkflowExecutor = jest
+  const onClose = vi.fn();
+  const mockExecutor: RunWorkflowExecutor = vi
     .fn()
     .mockResolvedValue({ workflowExecutionId: 'exec-1' });
   const inputs = { event: { caseId: 'case-1', owner: 'securitySolution' } };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     useGetCaseConfigurationMock.mockReturnValue(useCaseConfigureResponse);
   });
 
@@ -124,7 +128,7 @@ describe('RunCaseWorkflowModal', () => {
   });
 
   it('forwards the execution-settled callback to RunWorkflowPanel', () => {
-    const onExecutionSettled = jest.fn();
+    const onExecutionSettled = vi.fn();
     render(
       <RunCaseWorkflowModal
         inputs={inputs}

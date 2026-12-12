@@ -20,13 +20,13 @@ describe('Templates', () => {
     disabled: false,
     isLoading: false,
     templates: [],
-    onAddTemplate: jest.fn(),
-    onEditTemplate: jest.fn(),
-    onDeleteTemplate: jest.fn(),
+    onAddTemplate: vi.fn(),
+    onEditTemplate: vi.fn(),
+    onDeleteTemplate: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', async () => {

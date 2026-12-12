@@ -11,18 +11,21 @@ import { renderHook } from '@testing-library/react';
 import { useCaseRefreshRef } from './use_case_refresh_ref';
 import { TestProviders } from '../../../common/mock';
 
-const mockRefreshCaseViewPage = jest.fn();
+const mockRefreshCaseViewPage = vi.fn();
 
-jest.mock('../use_on_refresh_case_view_page', () => ({
-  useRefreshCaseViewPage: () => mockRefreshCaseViewPage,
-}));
+vi.mock('../use_on_refresh_case_view_page', () => {
+  const mockedModule = {
+    useRefreshCaseViewPage: () => mockRefreshCaseViewPage,
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 const wrapper = ({ children }: { children: React.ReactNode }) =>
   React.createElement(TestProviders, null, children);
 
 describe('useCaseRefreshRef', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('assigns refreshCase to ref.current', () => {

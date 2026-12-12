@@ -7,6 +7,7 @@
 
 /* eslint-disable @kbn/compat/typescript-naming-convention */
 
+import type { Mocked } from 'vitest';
 import type { SavedObjectMigrationContext, SavedObjectUnsanitizedDoc } from '@kbn/core/server';
 import { migrationMocks } from '@kbn/core/server/mocks';
 import { AttachmentType } from '../../../../common/types/domain';
@@ -48,7 +49,7 @@ const create_7_14_0_userAction = (params: {
 
 describe('user action migrations', () => {
   describe('8.1.0', () => {
-    let context: jest.Mocked<SavedObjectMigrationContext>;
+    let context: Mocked<SavedObjectMigrationContext>;
 
     beforeEach(() => {
       context = migrationMocks.createContext();

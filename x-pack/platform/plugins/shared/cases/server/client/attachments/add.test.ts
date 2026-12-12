@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { MockInstance, MockedFunction } from 'vitest';
 import Boom from '@hapi/boom';
 import { SavedObjectsUtils } from '@kbn/core/server';
 import {
@@ -28,9 +29,9 @@ import {
 import { addComment, addCommentAndGetCase } from './add';
 import { extractAndAddObservables } from './extract_observables';
 
-jest.mock('./extract_observables');
+vi.mock('./extract_observables');
 
-const extractAndAddObservablesMock = extractAndAddObservables as jest.MockedFunction<
+const extractAndAddObservablesMock = extractAndAddObservables as MockedFunction<
   typeof extractAndAddObservables
 >;
 
@@ -53,11 +54,11 @@ describe('addComment', () => {
   clientArgs.unifiedAttachmentTypeRegistry.register(commentAttachmentType);
   clientArgs.unifiedAttachmentTypeRegistry.register(stackAlertAttachmentType);
 
-  let generateIdSpy: jest.SpyInstance;
+  let generateIdSpy: MockInstance;
 
   beforeEach(() => {
-    jest.clearAllMocks();
-    generateIdSpy = jest
+    vi.clearAllMocks();
+    generateIdSpy = vi
       .spyOn(SavedObjectsUtils, 'generateId')
       .mockReturnValue('mock-saved-object-id');
   });

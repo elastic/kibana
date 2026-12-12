@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useBulkDeleteAttachments } from './use_bulk_delete_attachments';
 import { bulkDeleteAttachments } from './api';
@@ -12,23 +13,23 @@ import { useCasesToast } from '../common/use_cases_toast';
 import { useRefreshCaseViewPage } from '../components/case_view/use_on_refresh_case_view_page';
 import { TestProviders } from '../common/mock';
 
-jest.mock('./api');
-jest.mock('../common/use_cases_toast');
-jest.mock('../components/case_view/use_on_refresh_case_view_page');
+vi.mock('./api');
+vi.mock('../common/use_cases_toast');
+vi.mock('../components/case_view/use_on_refresh_case_view_page');
 
 describe('useBulkDeleteAttachments', () => {
   const caseId = 'test-case-id';
-  const showErrorToast = jest.fn();
-  const showSuccessToast = jest.fn();
+  const showErrorToast = vi.fn();
+  const showSuccessToast = vi.fn();
   const refreshCaseViewPage = useRefreshCaseViewPage();
 
   beforeEach(() => {
-    jest.clearAllMocks();
-    (useCasesToast as jest.Mock).mockReturnValue({ showErrorToast, showSuccessToast });
+    vi.clearAllMocks();
+    (useCasesToast as Mock).mockReturnValue({ showErrorToast, showSuccessToast });
   });
 
   it('deletes the attachments, names them in the toast, and refreshes', async () => {
-    (bulkDeleteAttachments as jest.Mock).mockResolvedValue(undefined);
+    (bulkDeleteAttachments as Mock).mockResolvedValue(undefined);
     const request = { ids: ['attachment-1', 'attachment-2'] };
 
     const { result } = renderHook(() => useBulkDeleteAttachments(caseId), {
@@ -46,7 +47,7 @@ describe('useBulkDeleteAttachments', () => {
 
   it('shows an error toast and refreshes on failure, since part of the ids may be removed', async () => {
     const error = new Error('Failed to delete attachments');
-    (bulkDeleteAttachments as jest.Mock).mockRejectedValue(error);
+    (bulkDeleteAttachments as Mock).mockRejectedValue(error);
 
     const { result } = renderHook(() => useBulkDeleteAttachments(caseId), {
       wrapper: TestProviders,

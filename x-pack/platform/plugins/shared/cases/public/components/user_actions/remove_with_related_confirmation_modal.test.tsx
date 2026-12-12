@@ -18,12 +18,12 @@ describe('RemoveWithRelatedConfirmationModal', () => {
       removeOnlyLabel: 'Remove attack only',
       removeWithRelatedLabel: 'Remove attack and alerts',
     },
-    onCancel: jest.fn(),
-    onConfirm: jest.fn(),
+    onCancel: vi.fn(),
+    onConfirm: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders the title, description and both removal choices', () => {

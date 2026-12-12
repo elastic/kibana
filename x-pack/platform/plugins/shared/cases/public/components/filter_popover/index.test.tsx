@@ -13,11 +13,11 @@ import { FilterPopover } from '.';
 
 // Failing: See https://github.com/elastic/kibana/issues/176679
 describe('FilterPopover ', () => {
-  const onSelectedOptionsChanged = jest.fn();
+  const onSelectedOptionsChanged = vi.fn();
   const tags: string[] = ['coke', 'pepsi'];
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders button label correctly', async () => {

@@ -21,7 +21,7 @@ describe('EmailNotificationService', () => {
   let emailNotificationService: EmailNotificationService;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     notifications.isEmailServiceAvailable.mockReturnValue(true);
     clientArgs.securityStartPlugin.userProfiles.bulkGet.mockResolvedValue(userProfiles);
 

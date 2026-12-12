@@ -20,15 +20,15 @@ describe('useTemplatesColumns', () => {
   );
 
   const defaultProps = {
-    onEdit: jest.fn(),
-    onClone: jest.fn(),
-    onExport: jest.fn(),
-    onDelete: jest.fn(),
-    onIsEnabledChange: jest.fn(),
+    onEdit: vi.fn(),
+    onClone: vi.fn(),
+    onExport: vi.fn(),
+    onDelete: vi.fn(),
+    onIsEnabledChange: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('returns columns array', () => {
@@ -153,7 +153,7 @@ describe('useTemplatesColumns', () => {
 
     const newProps = {
       ...defaultProps,
-      onEdit: jest.fn(),
+      onEdit: vi.fn(),
     };
 
     rerender(newProps);

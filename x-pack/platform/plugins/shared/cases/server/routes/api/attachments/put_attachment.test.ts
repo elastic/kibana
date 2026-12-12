@@ -15,8 +15,8 @@ type HandlerArgs = Parameters<typeof putAttachmentRoute.handler>[0];
 
 describe('putAttachmentRoute', () => {
   const casesClientMock = createCasesClientMock();
-  const response = { ok: jest.fn() };
-  const context = { cases: { getCasesClient: jest.fn().mockResolvedValue(casesClientMock) } };
+  const response = { ok: vi.fn() };
+  const context = { cases: { getCasesClient: vi.fn().mockResolvedValue(casesClientMock) } };
   const [attachmentSO] = mockCaseUnifiedAttachments;
   const request = {
     params: { case_id: 'case-1', id: attachmentSO.id },
@@ -43,7 +43,7 @@ describe('putAttachmentRoute', () => {
       (caseError: CaseError) => caseError
     );
 
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => vi.clearAllMocks());
 
   it('returns the replaced attachment', async () => {
     const attachment = { id: attachmentSO.id, version: '2', ...attachmentSO.attributes };

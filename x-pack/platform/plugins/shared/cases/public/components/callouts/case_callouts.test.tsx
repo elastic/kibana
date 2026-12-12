@@ -14,7 +14,7 @@ import { CaseCallouts } from './case_callouts';
 
 describe('CaseCallouts ', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders', () => {

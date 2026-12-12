@@ -10,21 +10,21 @@ import { postFileRoute } from './post_file';
 
 describe('getCaseRoute', () => {
   const casesClientMock = createCasesClientMock();
-  const response = { ok: jest.fn() };
-  const context = { cases: { getCasesClient: jest.fn().mockResolvedValue(casesClientMock) } };
-  const sub = { unsubscribe: jest.fn() };
-  const incrementAttachmentTypeCounters = jest.fn();
+  const response = { ok: vi.fn() };
+  const context = { cases: { getCasesClient: vi.fn().mockResolvedValue(casesClientMock) } };
+  const sub = { unsubscribe: vi.fn() };
+  const incrementAttachmentTypeCounters = vi.fn();
 
   beforeEach(() => {
     casesClientMock.attachments.addFileAndGetCase.mockResolvedValue({ comments: [] } as never);
   });
 
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => vi.clearAllMocks());
 
   it('extracts the file metadata from hapi as expected', async () => {
     const request = {
       body: { file: { hapi: { filename: 'foobar.txt' } } },
-      events: { aborted$: { subscribe: jest.fn().mockReturnValue(sub) } },
+      events: { aborted$: { subscribe: vi.fn().mockReturnValue(sub) } },
       params: { case_id: 'bar' },
     };
 
@@ -50,7 +50,7 @@ describe('getCaseRoute', () => {
   it('filename in body takes precedence over metadata', async () => {
     const request = {
       body: { file: { hapi: { filename: 'foobar.txt' } }, filename: 'foo' },
-      events: { aborted$: { subscribe: jest.fn().mockReturnValue(sub) } },
+      events: { aborted$: { subscribe: vi.fn().mockReturnValue(sub) } },
       params: { case_id: 'bar' },
     };
 
@@ -76,7 +76,7 @@ describe('getCaseRoute', () => {
   it('unrecognized mimetype will be sent as undefined', async () => {
     const request = {
       body: { file: { hapi: { filename: 'foobar.foobar' } } },
-      events: { aborted$: { subscribe: jest.fn().mockReturnValue(sub) } },
+      events: { aborted$: { subscribe: vi.fn().mockReturnValue(sub) } },
       params: { case_id: 'bar' },
     };
 
@@ -100,7 +100,7 @@ describe('getCaseRoute', () => {
   it('missing hapi will not throw an error', async () => {
     const request = {
       body: { file: {} },
-      events: { aborted$: { subscribe: jest.fn().mockReturnValue(sub) } },
+      events: { aborted$: { subscribe: vi.fn().mockReturnValue(sub) } },
       params: { case_id: 'bar' },
     };
 
@@ -121,7 +121,7 @@ describe('getCaseRoute', () => {
   describe('attachment type counters', () => {
     const request = {
       body: { file: {} },
-      events: { aborted$: { subscribe: jest.fn().mockReturnValue(sub) } },
+      events: { aborted$: { subscribe: vi.fn().mockReturnValue(sub) } },
       params: { case_id: 'bar' },
     };
 

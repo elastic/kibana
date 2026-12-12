@@ -4,15 +4,16 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import type { Mock } from 'vitest';
 import React from 'react';
 import { useTimelineContext } from '../timeline_context/use_timeline_context';
-jest.mock('../timeline_context');
+vi.mock('../timeline_context');
 
 const mockTimelineComponent = (name: string) => <span data-test-subj={name}>{name}</span>;
 
 export const timelineIntegrationMock = {
   editor_plugins: {
-    parsingPlugin: jest.fn(),
+    parsingPlugin: vi.fn() as Mock,
     processingPluginRenderer: () => mockTimelineComponent('plugin-renderer'),
     uiPlugin: {
       name: 'mock-timeline',
@@ -21,8 +22,8 @@ export const timelineIntegrationMock = {
     },
   },
   hooks: {
-    useInsertTimeline: jest.fn(),
+    useInsertTimeline: vi.fn() as Mock,
   },
 };
 
-export const useTimelineContextMock = useTimelineContext as jest.Mock;
+export const useTimelineContextMock = useTimelineContext as Mock;

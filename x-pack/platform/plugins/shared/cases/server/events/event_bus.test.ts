@@ -13,7 +13,7 @@ describe('CasesEventBus', () => {
 
   it('emits case created events', () => {
     const eventBus = new CasesEventBus();
-    const listener = jest.fn();
+    const listener = vi.fn();
 
     eventBus.onCaseCreated(listener);
     eventBus.emitCaseCreated(request, { caseId: 'case-1', owner: 'securitySolution' });
@@ -27,7 +27,7 @@ describe('CasesEventBus', () => {
 
   it('emits observables added events', () => {
     const eventBus = new CasesEventBus();
-    const listener = jest.fn();
+    const listener = vi.fn();
 
     eventBus.onObservablesAdded(listener);
     eventBus.emitObservablesAdded(request, {
@@ -51,7 +51,7 @@ describe('CasesEventBus', () => {
 
   it('emits attachments deleted events', () => {
     const eventBus = new CasesEventBus();
-    const listener = jest.fn();
+    const listener = vi.fn();
     const payload = {
       caseId: 'case-1',
       owner: 'securitySolution' as const,
@@ -71,10 +71,10 @@ describe('CasesEventBus', () => {
     it('isolates a throwing onObservablesAdded subscriber so later subscribers still fire', () => {
       const logger = loggingSystemMock.createLogger();
       const eventBus = new CasesEventBus(logger);
-      const throwingListener = jest.fn(() => {
+      const throwingListener = vi.fn(() => {
         throw new Error('subscriber error');
       });
-      const laterListener = jest.fn();
+      const laterListener = vi.fn();
 
       eventBus.onObservablesAdded(throwingListener);
       eventBus.onObservablesAdded(laterListener);
@@ -97,10 +97,10 @@ describe('CasesEventBus', () => {
 
     it('isolates a throwing onCaseCreated subscriber so later subscribers still fire', () => {
       const eventBus = new CasesEventBus();
-      const throwingListener = jest.fn(() => {
+      const throwingListener = vi.fn(() => {
         throw new Error('subscriber error');
       });
-      const laterListener = jest.fn();
+      const laterListener = vi.fn();
 
       eventBus.onCaseCreated(throwingListener);
       eventBus.onCaseCreated(laterListener);
@@ -115,10 +115,10 @@ describe('CasesEventBus', () => {
 
     it('isolates a throwing onCaseUpdated subscriber so later subscribers still fire', () => {
       const eventBus = new CasesEventBus();
-      const throwingListener = jest.fn(() => {
+      const throwingListener = vi.fn(() => {
         throw new Error('subscriber error');
       });
-      const laterListener = jest.fn();
+      const laterListener = vi.fn();
 
       eventBus.onCaseUpdated(throwingListener);
       eventBus.onCaseUpdated(laterListener);
@@ -137,10 +137,10 @@ describe('CasesEventBus', () => {
 
     it('isolates a throwing onAttachmentsAdded subscriber so later subscribers still fire', () => {
       const eventBus = new CasesEventBus();
-      const throwingListener = jest.fn(() => {
+      const throwingListener = vi.fn(() => {
         throw new Error('subscriber error');
       });
-      const laterListener = jest.fn();
+      const laterListener = vi.fn();
 
       eventBus.onAttachmentsAdded(throwingListener);
       eventBus.onAttachmentsAdded(laterListener);
@@ -160,10 +160,10 @@ describe('CasesEventBus', () => {
 
     it('isolates a throwing onAlertStatusChanged subscriber so later subscribers still fire', () => {
       const eventBus = new CasesEventBus();
-      const throwingListener = jest.fn(() => {
+      const throwingListener = vi.fn(() => {
         throw new Error('subscriber error');
       });
-      const laterListener = jest.fn();
+      const laterListener = vi.fn();
 
       eventBus.onAlertStatusChanged(throwingListener);
       eventBus.onAlertStatusChanged(laterListener);
@@ -185,8 +185,8 @@ describe('CasesEventBus', () => {
     it('suppresses async rejections from onObservablesAdded subscribers and still fires later subscribers', async () => {
       const logger = loggingSystemMock.createLogger();
       const eventBus = new CasesEventBus(logger);
-      const rejectingListener = jest.fn().mockRejectedValue(new Error('async error'));
-      const laterListener = jest.fn();
+      const rejectingListener = vi.fn().mockRejectedValue(new Error('async error'));
+      const laterListener = vi.fn();
 
       eventBus.onObservablesAdded(rejectingListener);
       eventBus.onObservablesAdded(laterListener);
@@ -214,7 +214,7 @@ describe('CasesEventBus', () => {
 
   it('emits case updated events with updated fields', () => {
     const eventBus = new CasesEventBus();
-    const listener = jest.fn();
+    const listener = vi.fn();
 
     eventBus.onCaseUpdated(listener);
     eventBus.emitCaseUpdated(

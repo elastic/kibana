@@ -107,7 +107,7 @@ describe('server files', () => {
       } as unknown as File);
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it('does not look up any file when passed no ids', async () => {
@@ -174,7 +174,7 @@ describe('server files', () => {
     const mockLogger = loggerMock.create();
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it('returns an empty array when the results is an empty array', () => {

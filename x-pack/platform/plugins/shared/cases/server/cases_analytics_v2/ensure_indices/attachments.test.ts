@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { ATTACHMENTS_INDEX_NAME } from '../constants';
@@ -18,17 +19,17 @@ const buildDeps = () => ({
 
 describe('ensureAttachmentsIndex', () => {
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('creates the index without lookup mode when it does not exist', async () => {
     const { esClient, logger } = buildDeps();
-    (esClient.indices.exists as unknown as jest.Mock).mockResolvedValue(false);
-    (esClient.indices.create as unknown as jest.Mock).mockResolvedValue({});
+    (esClient.indices.exists as unknown as Mock).mockResolvedValue(false);
+    (esClient.indices.create as unknown as Mock).mockResolvedValue({});
 
     await ensureAttachmentsIndex({ esClient, logger });
 
-    const call = (esClient.indices.create as unknown as jest.Mock).mock.calls[0][0];
+    const call = (esClient.indices.create as unknown as Mock).mock.calls[0][0];
     expect(call.index).toBe(ATTACHMENTS_INDEX_NAME);
     expect(call.mappings).toBe(ATTACHMENTS_INDEX_MAPPING);
     expect(call.settings).toEqual({
@@ -39,13 +40,13 @@ describe('ensureAttachmentsIndex', () => {
 
   it('syncs the attachments mapping when the index already exists', async () => {
     const { esClient, logger } = buildDeps();
-    (esClient.indices.exists as unknown as jest.Mock).mockResolvedValue(true);
-    (esClient.indices.putMapping as unknown as jest.Mock).mockResolvedValue({});
+    (esClient.indices.exists as unknown as Mock).mockResolvedValue(true);
+    (esClient.indices.putMapping as unknown as Mock).mockResolvedValue({});
 
     await ensureAttachmentsIndex({ esClient, logger });
 
     expect(esClient.indices.create).not.toHaveBeenCalled();
-    const call = (esClient.indices.putMapping as unknown as jest.Mock).mock.calls[0][0];
+    const call = (esClient.indices.putMapping as unknown as Mock).mock.calls[0][0];
     expect(call.index).toBe(ATTACHMENTS_INDEX_NAME);
     expect(call.properties).toEqual(ATTACHMENTS_INDEX_MAPPING.properties);
   });

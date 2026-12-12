@@ -16,19 +16,25 @@ import { basicCase, basicFileMock } from '../../../containers/mock';
 import { allCasesPermissions } from '../../../common/mock';
 import type { FileViewProps } from '.';
 
-jest.mock('@kbn/shared-ux-file-context', () => ({
-  useFilesContext: () => ({
-    client: {
-      getDownloadHref: jest.fn(() => 'http://example.com/file'),
-    },
-  }),
-}));
+vi.mock('@kbn/shared-ux-file-context', () => {
+  const mockedModule = {
+    useFilesContext: () => ({
+      client: {
+        getDownloadHref: vi.fn(() => 'http://example.com/file'),
+      },
+    }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-jest.mock('../../cases_context/use_cases_context', () => ({
-  useCasesContext: () => ({
-    owner: ['securitySolution'],
-  }),
-}));
+vi.mock('../../cases_context/use_cases_context', () => {
+  const mockedModule = {
+    useCasesContext: () => ({
+      owner: ['securitySolution'],
+    }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 const validFileEntry = {
   name: basicFileMock.name,

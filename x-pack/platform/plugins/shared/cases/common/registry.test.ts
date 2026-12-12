@@ -16,7 +16,7 @@ const getItem = (id: string = 'test') => {
 };
 
 describe('AttachmentTypeRegistry', () => {
-  beforeEach(() => jest.resetAllMocks());
+  beforeEach(() => vi.resetAllMocks());
 
   describe('has()', () => {
     it('returns false for unregistered items', () => {

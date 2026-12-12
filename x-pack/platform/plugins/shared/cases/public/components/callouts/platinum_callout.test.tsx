@@ -13,7 +13,7 @@ import { renderWithTestingProviders } from '../../common/mock';
 
 describe('PlatinumLicenseCallout ', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders', () => {

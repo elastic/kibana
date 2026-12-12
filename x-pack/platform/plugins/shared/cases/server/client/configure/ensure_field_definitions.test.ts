@@ -66,14 +66,14 @@ describe('ensureGlobalFieldDefinitions', () => {
     });
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     fieldDefinitionsService = createFieldDefinitionsServiceMock();
     fieldDefinitionsService.getFieldDefinitionSavedObjects.mockResolvedValue([]);
     // The create return value is ignored by ensureGlobalFieldDefinitions — the
     // locally-built attributes are authoritative — so the default mock suffices.
   });
 
-  it.each([undefined, null, []])('returns immediately when customFields is %p', async (value) => {
+  it.each([undefined, null, []])('returns immediately when customFields is %o', async (value) => {
     await ensure(value);
 
     expect(fieldDefinitionsService.getFieldDefinitionSavedObjects).not.toHaveBeenCalled();

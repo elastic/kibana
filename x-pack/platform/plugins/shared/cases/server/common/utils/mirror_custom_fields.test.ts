@@ -34,7 +34,7 @@ describe('throwIfMalformedFieldLinkage', () => {
 describe('logUnresolvedMirrorKeys', () => {
   const logger = loggingSystemMock.createLogger();
 
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
   it('does not log for an empty list', () => {
     logUnresolvedMirrorKeys([], { owner: 'cases', logger });

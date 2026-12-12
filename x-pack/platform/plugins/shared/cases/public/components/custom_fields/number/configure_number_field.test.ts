@@ -11,7 +11,7 @@ describe('configureTextCustomFieldFactory ', () => {
   const builder = configureNumberCustomFieldFactory();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', async () => {

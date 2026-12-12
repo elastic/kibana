@@ -7,6 +7,7 @@
 
 /* eslint-disable no-console */
 
+import type { Mock } from 'vitest';
 import type { ReactElement } from 'react';
 import React, { useMemo, useCallback } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -46,7 +47,7 @@ interface TestProviderProps {
   filesClient?: BaseFilesClient;
 }
 
-jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 
 const getMockedFilesClient = (): BaseFilesClient => {
   const mockedFilesClient = createMockFilesClient();
@@ -93,10 +94,10 @@ const TestProvidersComponent: React.FC<TestProviderProps> = ({
     const baseServices = createStartServicesMock({ license });
     const nextCoreStart = coreStart ?? (baseServices as unknown as CoreStart);
     if (
-      jest.isMockFunction(nextCoreStart.uiSettings.get) &&
+      vi.isMockFunction(nextCoreStart.uiSettings.get) &&
       nextCoreStart.uiSettings.get.getMockImplementation() == null
     ) {
-      (nextCoreStart.uiSettings.get as jest.Mock).mockImplementation(
+      (nextCoreStart.uiSettings.get as Mock).mockImplementation(
         (_key: string, defaultValue: unknown) => defaultValue
       );
     }

@@ -15,9 +15,9 @@ const createContext = (input: unknown) =>
 
 describe('addEventsStepDefinition', () => {
   it('adds events to a case', async () => {
-    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const bulkCreateAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkCreateAndGetCase = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get },
       attachments: { bulkCreateAndGetCase },
     } as unknown as CasesClient);
@@ -45,9 +45,9 @@ describe('addEventsStepDefinition', () => {
   });
 
   it('creates a single event attachment for multiple events with the same index', async () => {
-    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const bulkCreateAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkCreateAndGetCase = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get },
       attachments: { bulkCreateAndGetCase },
     } as unknown as CasesClient);
@@ -77,9 +77,9 @@ describe('addEventsStepDefinition', () => {
   });
 
   it('creates one event attachment per distinct index', async () => {
-    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const bulkCreateAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkCreateAndGetCase = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get },
       attachments: { bulkCreateAndGetCase },
     } as unknown as CasesClient);

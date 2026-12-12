@@ -15,8 +15,8 @@ import { TestProviders } from '../../common/mock';
 import { createStatusUserActionBuilder } from './status';
 import { getMockBuilderArgs } from './mock';
 
-jest.mock('../../common/lib/kibana');
-jest.mock('../../common/navigation/hooks');
+vi.mock('../../common/lib/kibana');
+vi.mock('../../common/navigation/hooks');
 
 describe('createStatusUserActionBuilder ', () => {
   const builderArgs = getMockBuilderArgs();
@@ -27,7 +27,7 @@ describe('createStatusUserActionBuilder ', () => {
   ];
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it.each(tests)('renders correctly when changed to %s status', async (status, label) => {

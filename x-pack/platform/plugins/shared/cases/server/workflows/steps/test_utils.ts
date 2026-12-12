@@ -27,16 +27,16 @@ export const createStepHandlerContext = ({
     rawInput: input,
     config,
     contextManager: {
-      getFakeRequest: jest.fn().mockReturnValue({} as KibanaRequest),
-      getContext: jest.fn(() => {
+      getFakeRequest: vi.fn().mockReturnValue({} as KibanaRequest),
+      getContext: vi.fn(() => {
         throw new Error('getContext is not available');
       }),
     },
     logger: {
-      debug: jest.fn(),
-      info: jest.fn(),
-      warn: jest.fn(),
-      error: jest.fn(),
+      debug: vi.fn(),
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
     },
     abortSignal: new AbortController().signal,
     stepId: 'test-step-id',
@@ -50,9 +50,9 @@ export const createStepHandlerContext = ({
 };
 
 export const createBulkUpdateCasesClientMock = <TCase extends object>(updatedCase: TCase) => {
-  const get = jest.fn();
-  const bulkUpdate = jest.fn().mockResolvedValue([updatedCase]);
-  const getCasesClient = jest.fn().mockResolvedValue({
+  const get = vi.fn();
+  const bulkUpdate = vi.fn().mockResolvedValue([updatedCase]);
+  const getCasesClient = vi.fn().mockResolvedValue({
     cases: { get, bulkUpdate },
   } as unknown as CasesClient);
 

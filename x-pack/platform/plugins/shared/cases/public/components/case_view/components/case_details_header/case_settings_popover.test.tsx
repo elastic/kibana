@@ -24,18 +24,18 @@ describe('CaseSettingsPopover', () => {
 
   const defaultProps = {
     syncAlerts: true,
-    onSyncAlertsChange: jest.fn(),
+    onSyncAlertsChange: vi.fn(),
     extractObservables: true,
-    onExtractObservablesChange: jest.fn(),
+    onExtractObservablesChange: vi.fn(),
     showMetrics: true,
-    onShowMetricsChange: jest.fn(),
+    onShowMetricsChange: vi.fn(),
     isOpen: true,
-    onClose: jest.fn(),
+    onClose: vi.fn(),
     anchorElement,
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders the popover with title', async () => {

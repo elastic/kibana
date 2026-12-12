@@ -27,7 +27,7 @@ describe('get', () => {
   const clientArgs = createCasesClientMockArgs();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('getCasesByAlertID', () => {
@@ -154,7 +154,7 @@ describe('get', () => {
     });
 
     it('authorizes and audits only the cases left after the status filter', async () => {
-      const ensureSavedObjectsAreAuthorized = jest.fn();
+      const ensureSavedObjectsAreAuthorized = vi.fn();
       clientArgs.authorization.getAuthorizationFilter.mockResolvedValueOnce({
         ensureSavedObjectsAreAuthorized,
       });
@@ -173,7 +173,7 @@ describe('get', () => {
     });
 
     it('authorizes and audits each case it returns once, without reading the cases', async () => {
-      const ensureSavedObjectsAreAuthorized = jest.fn();
+      const ensureSavedObjectsAreAuthorized = vi.fn();
       clientArgs.authorization.getAuthorizationFilter.mockResolvedValueOnce({
         ensureSavedObjectsAreAuthorized,
       });

@@ -35,7 +35,7 @@ describe('delete', () => {
     });
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it('only provides 50 case ids in a single call to the find api', async () => {
@@ -82,7 +82,7 @@ describe('delete', () => {
     clientArgs.services.userActionService.getUserActionIdsForCases.mockResolvedValue([]);
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     describe('alerts', () => {

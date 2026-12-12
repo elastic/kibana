@@ -520,7 +520,7 @@ describe('Utils', () => {
 
   describe('convertCustomFieldValue ', () => {
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it('returns the string when the value is a non-empty string', async () => {
@@ -569,7 +569,7 @@ describe('Utils', () => {
 
   describe('addOrReplaceField ', () => {
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it('adds new custom field correctly', async () => {

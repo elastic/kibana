@@ -14,14 +14,14 @@ import { TestProviders } from '../../common/mock';
 import React from 'react';
 import { coreMock } from '@kbn/core/public/mocks';
 
-jest.mock('../../containers/api');
+vi.mock('../../containers/api');
 
 describe('useItemsAction', () => {
-  const onAction = jest.fn();
-  const onActionSuccess = jest.fn();
-  const successToasterTitle = jest.fn().mockReturnValue('My toaster title');
-  const fieldSelector = jest.fn().mockImplementation((item) => item.tags);
-  const itemsTransformer = jest.fn().mockImplementation((items) => items);
+  const onAction = vi.fn();
+  const onActionSuccess = vi.fn();
+  const successToasterTitle = vi.fn().mockReturnValue('My toaster title');
+  const fieldSelector = vi.fn().mockImplementation((item) => item.tags);
+  const itemsTransformer = vi.fn().mockImplementation((items) => items);
 
   const props = {
     isDisabled: false,
@@ -34,7 +34,7 @@ describe('useItemsAction', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('flyout', () => {
@@ -79,7 +79,7 @@ describe('useItemsAction', () => {
 
   describe('items', () => {
     it('update the items correctly', async () => {
-      const updateSpy = jest.spyOn(api, 'updateCases');
+      const updateSpy = vi.spyOn(api, 'updateCases');
 
       const { result } = renderHook(() => useItemsAction(props), {
         wrapper: TestProviders,
@@ -170,7 +170,7 @@ describe('useItemsAction', () => {
     });
 
     it('removes duplicates', async () => {
-      const updateSpy = jest.spyOn(api, 'updateCases');
+      const updateSpy = vi.spyOn(api, 'updateCases');
 
       const { result } = renderHook(() => useItemsAction(props), {
         wrapper: TestProviders,
@@ -233,7 +233,7 @@ describe('useItemsAction', () => {
     });
 
     it('do not update cases with no changes', async () => {
-      const updateSpy = jest.spyOn(api, 'updateCases');
+      const updateSpy = vi.spyOn(api, 'updateCases');
 
       const { result } = renderHook(() => useItemsAction(props), {
         wrapper: TestProviders,
@@ -259,7 +259,7 @@ describe('useItemsAction', () => {
     });
 
     it('do not update if the selected items are the same but with different order', async () => {
-      const updateSpy = jest.spyOn(api, 'updateCases');
+      const updateSpy = vi.spyOn(api, 'updateCases');
 
       const { result } = renderHook(() => useItemsAction(props), {
         wrapper: TestProviders,
@@ -285,7 +285,7 @@ describe('useItemsAction', () => {
     });
 
     it('do not update if the selected items are the same', async () => {
-      const updateSpy = jest.spyOn(api, 'updateCases');
+      const updateSpy = vi.spyOn(api, 'updateCases');
 
       const { result } = renderHook(() => useItemsAction(props), {
         wrapper: TestProviders,
@@ -311,7 +311,7 @@ describe('useItemsAction', () => {
     });
 
     it('do not update if selecting and unselecting the same item', async () => {
-      const updateSpy = jest.spyOn(api, 'updateCases');
+      const updateSpy = vi.spyOn(api, 'updateCases');
 
       const { result } = renderHook(() => useItemsAction(props), {
         wrapper: TestProviders,
@@ -337,7 +337,7 @@ describe('useItemsAction', () => {
     });
 
     it('do not update with empty items and no selection', async () => {
-      const updateSpy = jest.spyOn(api, 'updateCases');
+      const updateSpy = vi.spyOn(api, 'updateCases');
 
       const { result } = renderHook(() => useItemsAction(props), {
         wrapper: TestProviders,

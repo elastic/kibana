@@ -16,13 +16,16 @@ import {
   useCreateCaseWithAttachmentsTransaction,
 } from './use_cases_transactions';
 
-const mockAddLabels = jest.fn();
-const mockStartTransaction = jest.fn(() => ({ addLabels: mockAddLabels }));
-jest.mock('./use_start_transaction', () => ({
-  useStartTransaction: () => ({
-    startTransaction: mockStartTransaction,
-  }),
-}));
+const mockAddLabels = vi.fn();
+const mockStartTransaction = vi.fn(() => ({ addLabels: mockAddLabels }));
+vi.mock('./use_start_transaction', () => {
+  const mockedModule = {
+    useStartTransaction: () => ({
+      startTransaction: mockStartTransaction,
+    }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 const appId = 'testAppId';
 
@@ -44,7 +47,7 @@ const renderUseAddAttachmentToExistingCaseTransaction = () =>
 
 describe('cases transactions', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('useCreateCaseWithAttachmentsTransaction', () => {

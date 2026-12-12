@@ -15,7 +15,7 @@ describe('Connectors', () => {
   const clientMock = createCasesClientMock();
   const logger = loggingSystemMock.createLogger();
   const userActionService = createUserActionServiceMock();
-  const getAuthorizationFilter = jest.fn().mockResolvedValue({});
+  const getAuthorizationFilter = vi.fn().mockResolvedValue({});
 
   const clientArgs = {
     logger,
@@ -30,7 +30,7 @@ describe('Connectors', () => {
   beforeAll(() => {});
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('returns zero as total if the are no connectors', async () => {

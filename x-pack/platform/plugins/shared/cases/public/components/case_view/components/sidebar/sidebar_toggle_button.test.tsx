@@ -12,7 +12,7 @@ import { renderWithTestingProviders } from '../../../../common/mock';
 import { SidebarToggleButton } from './sidebar_toggle_button';
 import { SidebarProvider } from './sidebar_context';
 
-jest.mock('../../../../common/lib/kibana');
+vi.mock('../../../../common/lib/kibana');
 
 const renderButton = () => {
   return renderWithTestingProviders(

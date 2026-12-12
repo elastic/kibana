@@ -45,7 +45,7 @@ describe('findTemplatesTool', () => {
     casesClient = createCasesClientMock();
   });
 
-  const buildTool = () => findTemplatesTool(jest.fn().mockResolvedValue(casesClient));
+  const buildTool = () => findTemplatesTool(vi.fn().mockResolvedValue(casesClient));
 
   it('has the correct tool id', () => {
     const tool = buildTool();

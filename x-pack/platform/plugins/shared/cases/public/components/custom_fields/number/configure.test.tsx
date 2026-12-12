@@ -13,10 +13,10 @@ import * as i18n from '../translations';
 import { Configure } from './configure';
 
 describe('Configure ', () => {
-  const onSubmit = jest.fn();
+  const onSubmit = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', async () => {

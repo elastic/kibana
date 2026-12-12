@@ -27,7 +27,7 @@ describe('StackAlertActionsCell', () => {
   });
 
   it('removes the row alert from the case and closes the menu', async () => {
-    const onRemoveFromCase = jest.fn();
+    const onRemoveFromCase = vi.fn();
     render(<StackAlertActionsCell {...getProps({ onRemoveFromCase })} />);
 
     await userEvent.click(screen.getByTestId(STACK_ALERT_ROW_ACTIONS_TEST_ID));

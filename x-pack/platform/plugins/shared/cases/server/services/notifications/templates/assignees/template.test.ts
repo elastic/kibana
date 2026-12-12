@@ -23,7 +23,7 @@ describe('Assignees template', () => {
   const mockCaseUrl = 'https://example.com/app/security/cases/mock-id-1';
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders case data correctly', async () => {

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import type { CasesClient } from '../../client';
 import { deleteAttachmentsStepDefinition } from './delete_attachments';
 import { createStepHandlerContext } from './test_utils';
@@ -17,8 +18,8 @@ const validInput = {
   ids: ['a-1', 'a-2'],
 };
 
-const setup = (bulkDelete: jest.Mock = jest.fn().mockResolvedValue(undefined)) => {
-  const getCasesClient = jest.fn().mockResolvedValue({
+const setup = (bulkDelete: Mock = vi.fn().mockResolvedValue(undefined)) => {
+  const getCasesClient = vi.fn().mockResolvedValue({
     attachments: { bulkDelete },
   } as unknown as CasesClient);
   return { definition: deleteAttachmentsStepDefinition(getCasesClient), bulkDelete };
@@ -91,7 +92,7 @@ describe('deleteAttachmentsStepDefinition', () => {
 
   it('returns error when attachments.bulkDelete throws', async () => {
     const { definition } = setup(
-      jest.fn().mockRejectedValue(new Error('Attachment a-2 does not exist on case case-1.'))
+      vi.fn().mockRejectedValue(new Error('Attachment a-2 does not exist on case case-1.'))
     );
 
     const result = await definition.handler(createContext(validInput));

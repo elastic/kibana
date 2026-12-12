@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
@@ -19,15 +20,27 @@ import type { CasesAnalyticsV2WriterContract } from '../writer';
 import type { CasesActivityV2WriterContract } from '../writer/activity';
 import type { CasesAttachmentsV2WriterContract } from '../writer/attachments';
 
-jest.mock('./runner', () => ({ runReconciliation: jest.fn() }));
-jest.mock('./activity_runner', () => ({ runActivityReconciliation: jest.fn() }));
-jest.mock('./attachments_runner', () => ({ runAttachmentsReconciliation: jest.fn() }));
-jest.mock('.', () => ({ resetReconciliationTask: jest.fn() }));
+vi.mock('./runner', () => {
+  const mockedModule = { runReconciliation: vi.fn() };
+  return { ...mockedModule, default: mockedModule };
+});
+vi.mock('./activity_runner', () => {
+  const mockedModule = { runActivityReconciliation: vi.fn() };
+  return { ...mockedModule, default: mockedModule };
+});
+vi.mock('./attachments_runner', () => {
+  const mockedModule = { runAttachmentsReconciliation: vi.fn() };
+  return { ...mockedModule, default: mockedModule };
+});
+vi.mock('.', () => {
+  const mockedModule = { resetReconciliationTask: vi.fn() };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const runReconciliationMock = runReconciliation as jest.Mock;
-const runActivityReconciliationMock = runActivityReconciliation as jest.Mock;
-const runAttachmentsReconciliationMock = runAttachmentsReconciliation as jest.Mock;
-const resetReconciliationTaskMock = resetReconciliationTask as jest.Mock;
+const runReconciliationMock = runReconciliation as Mock;
+const runActivityReconciliationMock = runActivityReconciliation as Mock;
+const runAttachmentsReconciliationMock = runAttachmentsReconciliation as Mock;
+const resetReconciliationTaskMock = resetReconciliationTask as Mock;
 
 const flushMicrotasks = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -45,7 +58,7 @@ const buildDeps = (overrides: Partial<Parameters<typeof runFullReset>[0]> = {}) 
 
 describe('runFullReset', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     runReconciliationMock.mockResolvedValue({
       newLastRunAt: '2026-05-01T00:00:00.000Z',
       processed: 5,

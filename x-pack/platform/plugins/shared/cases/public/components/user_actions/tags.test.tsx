@@ -15,14 +15,14 @@ import { TestProviders } from '../../common/mock';
 import { createTagsUserActionBuilder } from './tags';
 import { getMockBuilderArgs } from './mock';
 
-jest.mock('../../common/lib/kibana');
-jest.mock('../../common/navigation/hooks');
+vi.mock('../../common/lib/kibana');
+vi.mock('../../common/navigation/hooks');
 
 describe('createTagsUserActionBuilder ', () => {
   const builderArgs = getMockBuilderArgs();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly when adding a tag', async () => {

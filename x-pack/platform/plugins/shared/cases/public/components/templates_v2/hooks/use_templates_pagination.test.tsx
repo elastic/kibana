@@ -30,10 +30,10 @@ describe('useTemplatesPagination', () => {
     isDeleted: false,
   };
 
-  const setQueryParams = jest.fn();
+  const setQueryParams = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('returns pagination configuration', () => {

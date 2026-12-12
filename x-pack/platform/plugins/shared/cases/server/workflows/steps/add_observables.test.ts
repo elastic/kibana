@@ -16,9 +16,9 @@ const createContext = (input: unknown) =>
 
 describe('addObservablesStepDefinition', () => {
   it('adds observables to a case', async () => {
-    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const bulkAddObservables = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkAddObservables = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get, bulkAddObservables },
     } as unknown as CasesClient);
     const definition = addObservablesStepDefinition(getCasesClient);

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import { act, waitFor, renderHook } from '@testing-library/react';
 
 import { usePersistConfiguration } from './use_persist_configuration';
@@ -23,14 +24,14 @@ import type { CasesConfigurationUI } from '../types';
 import { TestProviders, createTestQueryClient } from '../../common/mock';
 import React from 'react';
 
-jest.mock('./api');
-jest.mock('../../common/lib/kibana');
+vi.mock('./api');
+vi.mock('../../common/lib/kibana');
 
-const useToastMock = useToasts as jest.Mock;
+const useToastMock = useToasts as Mock;
 
 describe('usePersistConfiguration', () => {
-  const addError = jest.fn();
-  const addSuccess = jest.fn();
+  const addError = vi.fn();
+  const addSuccess = vi.fn();
 
   useToastMock.mockReturnValue({
     addError,
@@ -53,12 +54,12 @@ describe('usePersistConfiguration', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('calls postCaseConfigure when the id is empty', async () => {
-    const spyPost = jest.spyOn(api, 'postCaseConfigure');
-    const spyPatch = jest.spyOn(api, 'patchCaseConfigure');
+    const spyPost = vi.spyOn(api, 'postCaseConfigure');
+    const spyPatch = vi.spyOn(api, 'patchCaseConfigure');
 
     const { result } = renderHook(() => usePersistConfiguration(), {
       wrapper: TestProviders,
@@ -83,8 +84,8 @@ describe('usePersistConfiguration', () => {
   });
 
   it('calls postCaseConfigure when the version is empty', async () => {
-    const spyPost = jest.spyOn(api, 'postCaseConfigure');
-    const spyPatch = jest.spyOn(api, 'patchCaseConfigure');
+    const spyPost = vi.spyOn(api, 'postCaseConfigure');
+    const spyPatch = vi.spyOn(api, 'patchCaseConfigure');
 
     const { result } = renderHook(() => usePersistConfiguration(), {
       wrapper: TestProviders,
@@ -109,7 +110,7 @@ describe('usePersistConfiguration', () => {
   });
 
   it('calls postCaseConfigure with correct data', async () => {
-    const spyPost = jest.spyOn(api, 'postCaseConfigure');
+    const spyPost = vi.spyOn(api, 'postCaseConfigure');
 
     const { result } = renderHook(() => usePersistConfiguration(), {
       wrapper: TestProviders,
@@ -138,8 +139,8 @@ describe('usePersistConfiguration', () => {
   });
 
   it('calls patchCaseConfigure when the id and the version are not empty', async () => {
-    const spyPost = jest.spyOn(api, 'postCaseConfigure');
-    const spyPatch = jest.spyOn(api, 'patchCaseConfigure');
+    const spyPost = vi.spyOn(api, 'postCaseConfigure');
+    const spyPatch = vi.spyOn(api, 'patchCaseConfigure');
 
     const { result } = renderHook(() => usePersistConfiguration(), {
       wrapper: TestProviders,
@@ -164,7 +165,7 @@ describe('usePersistConfiguration', () => {
   });
 
   it('calls patchCaseConfigure with correct data', async () => {
-    const spyPatch = jest.spyOn(api, 'patchCaseConfigure');
+    const spyPatch = vi.spyOn(api, 'patchCaseConfigure');
 
     const { result } = renderHook(() => usePersistConfiguration(), {
       wrapper: TestProviders,
@@ -193,7 +194,7 @@ describe('usePersistConfiguration', () => {
   });
 
   it('includes extractObservables in postCaseConfigure payload', async () => {
-    const spyPost = jest.spyOn(api, 'postCaseConfigure');
+    const spyPost = vi.spyOn(api, 'postCaseConfigure');
 
     const { result } = renderHook(() => usePersistConfiguration(), {
       wrapper: TestProviders,
@@ -209,7 +210,7 @@ describe('usePersistConfiguration', () => {
   });
 
   it('includes extractObservables in patchCaseConfigure payload', async () => {
-    const spyPatch = jest.spyOn(api, 'patchCaseConfigure');
+    const spyPatch = vi.spyOn(api, 'patchCaseConfigure');
 
     const { result } = renderHook(() => usePersistConfiguration(), {
       wrapper: TestProviders,
@@ -233,7 +234,7 @@ describe('usePersistConfiguration', () => {
   });
 
   it('calls patchCaseConfigure without observableTypes if it is not specified', async () => {
-    const spyPatch = jest.spyOn(api, 'patchCaseConfigure');
+    const spyPatch = vi.spyOn(api, 'patchCaseConfigure');
 
     const { result } = renderHook(() => usePersistConfiguration(), {
       wrapper: TestProviders,
@@ -263,7 +264,7 @@ describe('usePersistConfiguration', () => {
   });
 
   it('sends workflowTags to patchCaseConfigure', async () => {
-    const spyPatch = jest.spyOn(api, 'patchCaseConfigure');
+    const spyPatch = vi.spyOn(api, 'patchCaseConfigure');
 
     const { result } = renderHook(() => usePersistConfiguration(), {
       wrapper: TestProviders,
@@ -299,7 +300,7 @@ describe('usePersistConfiguration', () => {
       otherOwnerConfiguration,
       staleConfiguration,
     ]);
-    jest.spyOn(api, 'patchCaseConfigure').mockResolvedValue(savedConfiguration);
+    vi.spyOn(api, 'patchCaseConfigure').mockResolvedValue(savedConfiguration);
 
     const { result } = renderHook(() => usePersistConfiguration(), {
       wrapper: (props) => <TestProviders {...props} queryClient={queryClient} />,
@@ -318,7 +319,7 @@ describe('usePersistConfiguration', () => {
 
   it('adds the saved configuration to an empty cache', async () => {
     const queryClient = createTestQueryClient();
-    jest.spyOn(api, 'postCaseConfigure').mockResolvedValue(casesConfigurationsMock);
+    vi.spyOn(api, 'postCaseConfigure').mockResolvedValue(casesConfigurationsMock);
 
     const { result } = renderHook(() => usePersistConfiguration(), {
       wrapper: (props) => <TestProviders {...props} queryClient={queryClient} />,
@@ -337,7 +338,7 @@ describe('usePersistConfiguration', () => {
 
   it('invalidates the queries correctly', async () => {
     const queryClient = createTestQueryClient();
-    const queryClientSpy = jest.spyOn(queryClient, 'invalidateQueries');
+    const queryClientSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
     const { result } = renderHook(() => usePersistConfiguration(), {
       wrapper: (props) => <TestProviders {...props} queryClient={queryClient} />,
@@ -367,9 +368,9 @@ describe('usePersistConfiguration', () => {
   });
 
   it('shows a toast error when the api return an error', async () => {
-    jest
-      .spyOn(api, 'postCaseConfigure')
-      .mockRejectedValue(new Error('useCreateAttachments: Test error'));
+    vi.spyOn(api, 'postCaseConfigure').mockRejectedValue(
+      new Error('useCreateAttachments: Test error')
+    );
 
     const { result } = renderHook(() => usePersistConfiguration(), {
       wrapper: TestProviders,

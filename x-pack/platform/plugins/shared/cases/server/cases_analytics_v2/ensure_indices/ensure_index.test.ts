@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
@@ -24,18 +25,18 @@ const buildDeps = () => ({
 
 describe('ensureIndex', () => {
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('creates the index with default settings and the given mapping when it does not exist', async () => {
     const { esClient, logger } = buildDeps();
-    (esClient.indices.exists as unknown as jest.Mock).mockResolvedValue(false);
-    (esClient.indices.create as unknown as jest.Mock).mockResolvedValue({});
+    (esClient.indices.exists as unknown as Mock).mockResolvedValue(false);
+    (esClient.indices.create as unknown as Mock).mockResolvedValue({});
 
     await ensureIndex({ esClient, logger, index: INDEX, mappings: MAPPINGS });
 
     expect(esClient.indices.create).toHaveBeenCalledTimes(1);
-    const call = (esClient.indices.create as unknown as jest.Mock).mock.calls[0][0];
+    const call = (esClient.indices.create as unknown as Mock).mock.calls[0][0];
     expect(call.index).toBe(INDEX);
     expect(call.mappings).toBe(MAPPINGS);
     expect(call.settings).toEqual({
@@ -47,8 +48,8 @@ describe('ensureIndex', () => {
 
   it('merges extra settings over the defaults', async () => {
     const { esClient, logger } = buildDeps();
-    (esClient.indices.exists as unknown as jest.Mock).mockResolvedValue(false);
-    (esClient.indices.create as unknown as jest.Mock).mockResolvedValue({});
+    (esClient.indices.exists as unknown as Mock).mockResolvedValue(false);
+    (esClient.indices.create as unknown as Mock).mockResolvedValue({});
 
     await ensureIndex({
       esClient,
@@ -58,7 +59,7 @@ describe('ensureIndex', () => {
       settings: { 'index.mode': 'lookup' },
     });
 
-    const call = (esClient.indices.create as unknown as jest.Mock).mock.calls[0][0];
+    const call = (esClient.indices.create as unknown as Mock).mock.calls[0][0];
     expect(call.settings).toEqual({
       'index.hidden': true,
       'index.auto_expand_replicas': '0-1',
@@ -68,8 +69,8 @@ describe('ensureIndex', () => {
 
   it('applies an additive mapping sync (no create) when the index already exists', async () => {
     const { esClient, logger } = buildDeps();
-    (esClient.indices.exists as unknown as jest.Mock).mockResolvedValue(true);
-    (esClient.indices.putMapping as unknown as jest.Mock).mockResolvedValue({});
+    (esClient.indices.exists as unknown as Mock).mockResolvedValue(true);
+    (esClient.indices.putMapping as unknown as Mock).mockResolvedValue({});
 
     await ensureIndex({ esClient, logger, index: INDEX, mappings: MAPPINGS });
 
@@ -86,8 +87,8 @@ describe('ensureIndex', () => {
 
   it('throws when the additive mapping sync fails', async () => {
     const { esClient, logger } = buildDeps();
-    (esClient.indices.exists as unknown as jest.Mock).mockResolvedValue(true);
-    (esClient.indices.putMapping as unknown as jest.Mock).mockRejectedValue(
+    (esClient.indices.exists as unknown as Mock).mockResolvedValue(true);
+    (esClient.indices.putMapping as unknown as Mock).mockRejectedValue(
       new Error('illegal_argument_exception')
     );
 
@@ -99,11 +100,11 @@ describe('ensureIndex', () => {
 
   it('swallows resource_already_exists_exception from a concurrent bootstrap race', async () => {
     const { esClient, logger } = buildDeps();
-    (esClient.indices.exists as unknown as jest.Mock).mockResolvedValue(false);
+    (esClient.indices.exists as unknown as Mock).mockResolvedValue(false);
     const err = Object.assign(new Error('already exists'), {
       meta: { body: { error: { type: 'resource_already_exists_exception' } } },
     });
-    (esClient.indices.create as unknown as jest.Mock).mockRejectedValue(err);
+    (esClient.indices.create as unknown as Mock).mockRejectedValue(err);
 
     await expect(
       ensureIndex({ esClient, logger, index: INDEX, mappings: MAPPINGS })
@@ -113,7 +114,7 @@ describe('ensureIndex', () => {
 
   it('throws an actionable message when the cluster shard limit is reached', async () => {
     const { esClient, logger } = buildDeps();
-    (esClient.indices.exists as unknown as jest.Mock).mockResolvedValue(false);
+    (esClient.indices.exists as unknown as Mock).mockResolvedValue(false);
     const err = Object.assign(new Error('Validation Failed: 1: this action would add [2] shards'), {
       meta: {
         body: {
@@ -125,7 +126,7 @@ describe('ensureIndex', () => {
         },
       },
     });
-    (esClient.indices.create as unknown as jest.Mock).mockRejectedValue(err);
+    (esClient.indices.create as unknown as Mock).mockRejectedValue(err);
 
     await expect(
       ensureIndex({ esClient, logger, index: INDEX, mappings: MAPPINGS })
@@ -134,9 +135,9 @@ describe('ensureIndex', () => {
 
   it('throws on unexpected ES failure so the caller can handle it', async () => {
     const { esClient, logger } = buildDeps();
-    (esClient.indices.exists as unknown as jest.Mock).mockResolvedValue(false);
+    (esClient.indices.exists as unknown as Mock).mockResolvedValue(false);
     const err = new Error('cluster_block_exception');
-    (esClient.indices.create as unknown as jest.Mock).mockRejectedValue(err);
+    (esClient.indices.create as unknown as Mock).mockRejectedValue(err);
 
     await expect(
       ensureIndex({ esClient, logger, index: INDEX, mappings: MAPPINGS })

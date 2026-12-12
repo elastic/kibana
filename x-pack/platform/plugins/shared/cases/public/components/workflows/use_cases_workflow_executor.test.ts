@@ -13,25 +13,30 @@ import { useCasesWorkflowExecutor } from './use_cases_workflow_executor';
 import * as api from './api';
 
 // Mock dependencies injected via useKibana hooks
-jest.mock('../../common/lib/kibana');
-const mockRefreshCaseViewPage = jest.fn();
-jest.mock('../case_view/use_on_refresh_case_view_page', () => ({
-  useRefreshCaseViewPage: () => mockRefreshCaseViewPage,
-}));
+vi.mock('../../common/lib/kibana');
+const mockRefreshCaseViewPage = vi.fn();
+vi.mock('../case_view/use_on_refresh_case_view_page', () => {
+  const mockedModule = {
+    useRefreshCaseViewPage: () => mockRefreshCaseViewPage,
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const mockRunCaseWorkflow = jest.spyOn(api, 'runCaseWorkflow');
+const mockRunCaseWorkflow = vi.spyOn(api, 'runCaseWorkflow');
 
-describe('useCasesWorkflowExecutor', () => {
+describe('useCasesWorkflowExecutor', async () => {
   const mockHttp = {} as HttpStart;
   const mockToasts = notificationServiceMock.createStartContract().toasts;
-  const mockGetAppUrl = jest
+  const mockGetAppUrl = vi
     .fn()
     .mockReturnValue('/app/workflows/wf-1?tab=executions&executionId=exec-1');
 
-  const { useAppUrl, useHttp, useKibana, useToasts } = jest.requireMock('../../common/lib/kibana');
+  const { useAppUrl, useHttp, useKibana, useToasts } = await vi.importMock(
+    '../../common/lib/kibana'
+  );
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     useHttp.mockReturnValue(mockHttp);
     useToasts.mockReturnValue(mockToasts);
     useAppUrl.mockReturnValue({ getAppUrl: mockGetAppUrl });

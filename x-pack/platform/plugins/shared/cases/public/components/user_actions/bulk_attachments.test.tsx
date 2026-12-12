@@ -16,8 +16,8 @@ import { getUserAction } from '../../containers/mock';
 import { getMockBuilderArgs } from './mock';
 import { createBulkAttachmentsUserActionBuilder } from './bulk_attachments';
 
-jest.mock('../../common/lib/kibana');
-jest.mock('../../common/navigation/hooks');
+vi.mock('../../common/lib/kibana');
+vi.mock('../../common/navigation/hooks');
 
 const widgetAttachmentType: UnifiedReferenceAttachmentType = {
   id: 'test.widget',

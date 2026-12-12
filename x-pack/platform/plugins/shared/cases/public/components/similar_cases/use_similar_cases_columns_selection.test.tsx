@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import React from 'react';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 import { renderHook, act } from '@testing-library/react';
@@ -14,9 +15,9 @@ import { useSimilarCasesColumnsSelection } from './use_similar_cases_columns_sel
 import { useCasesColumnsConfiguration } from '../all_cases/hooks/use_cases_columns_configuration';
 import { LOCAL_STORAGE_KEYS } from '../../../common/constants';
 
-jest.mock('../all_cases/hooks/use_cases_columns_configuration');
+vi.mock('../all_cases/hooks/use_cases_columns_configuration');
 
-const useCasesColumnsConfigurationMock = useCasesColumnsConfiguration as jest.Mock;
+const useCasesColumnsConfigurationMock = useCasesColumnsConfiguration as Mock;
 
 const localStorageKey = `securitySolution.${LOCAL_STORAGE_KEYS.similarCasesTableColumns}`;
 
@@ -45,7 +46,7 @@ describe('useSimilarCasesColumnsSelection', () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   const renderSelectionHook = () =>

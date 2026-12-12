@@ -24,26 +24,32 @@ import { basicCase } from '../../containers/mock';
 
 // ---- module mocks ----
 
-jest.mock('../../common/lib/kibana');
-jest.mock('../cases_context/use_cases_context');
-jest.mock('./use_cases_workflow_executor', () => ({
-  useCasesWorkflowExecutor: jest.fn().mockReturnValue(jest.fn()),
-}));
-jest.mock('../../containers/configure/use_get_case_configuration');
+vi.mock('../../common/lib/kibana');
+vi.mock('../cases_context/use_cases_context');
+vi.mock('./use_cases_workflow_executor', () => {
+  const mockedModule = {
+    useCasesWorkflowExecutor: vi.fn().mockReturnValue(vi.fn()),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
+vi.mock('../../containers/configure/use_get_case_configuration');
 
-const mockUseWorkflowsCapabilities = jest.fn();
-const mockUseWorkflowsUIEnabledSetting = jest.fn();
+const mockUseWorkflowsCapabilities = vi.fn();
+const mockUseWorkflowsUIEnabledSetting = vi.fn();
 
-jest.mock('@kbn/workflows-ui', () => ({
-  useWorkflowsCapabilities: () => mockUseWorkflowsCapabilities(),
-  useWorkflowsUIEnabledSetting: () => mockUseWorkflowsUIEnabledSetting(),
-}));
+vi.mock('@kbn/workflows-ui', () => {
+  const mockedModule = {
+    useWorkflowsCapabilities: () => mockUseWorkflowsCapabilities(),
+    useWorkflowsUIEnabledSetting: () => mockUseWorkflowsUIEnabledSetting(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 // ---- helpers ----
 
-const { useCasesContext } = jest.requireMock('../cases_context/use_cases_context');
-const { useCasesConfig } = jest.requireMock('../../common/lib/kibana');
-const { useGetCaseConfiguration } = jest.requireMock(
+const { useCasesContext } = await vi.importMock('../cases_context/use_cases_context');
+const { useCasesConfig } = await vi.importMock('../../common/lib/kibana');
+const { useGetCaseConfiguration } = await vi.importMock(
   '../../containers/configure/use_get_case_configuration'
 );
 
@@ -94,7 +100,7 @@ const makeTaggedWorkflow = (id: string, tags: string[]): WorkflowListItemDto =>
 
 describe('useRunCaseWorkflow', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     setupMocks();
   });
 
@@ -161,8 +167,8 @@ describe('useRunCaseWorkflow', () => {
   });
 
   describe('origin', () => {
-    it('uses the CASE_WORKFLOW_ORIGIN_TYPE for the case-level origin', () => {
-      const { useCasesWorkflowExecutor } = jest.requireMock('./use_cases_workflow_executor');
+    it('uses the CASE_WORKFLOW_ORIGIN_TYPE for the case-level origin', async () => {
+      const { useCasesWorkflowExecutor } = await vi.importMock('./use_cases_workflow_executor');
       renderHookWithDefaults();
       expect(useCasesWorkflowExecutor).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -187,7 +193,7 @@ describe('useCaseWorkflowFilters', () => {
   const untagged = makeTaggedWorkflow('untagged-wf', []);
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('keeps only workflows with a configured tag once the configuration is fetched', () => {
@@ -228,7 +234,7 @@ describe('useCaseWorkflowFilters', () => {
 
 describe('useAreWorkflowsAvailableForCases', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('is true when workflows are enabled for Cases and readable', () => {

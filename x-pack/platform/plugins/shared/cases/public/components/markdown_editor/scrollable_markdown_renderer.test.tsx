@@ -16,7 +16,7 @@ const content = 'This is sample content';
 
 describe('ScrollableMarkdown', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', () => {

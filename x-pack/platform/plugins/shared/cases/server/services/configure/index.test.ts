@@ -203,7 +203,7 @@ describe('CaseConfigureService', () => {
   let service: CaseConfigureService;
 
   beforeEach(() => {
-    jest.resetAllMocks();
+    vi.resetAllMocks();
     service = new CaseConfigureService(mockLogger);
   });
 

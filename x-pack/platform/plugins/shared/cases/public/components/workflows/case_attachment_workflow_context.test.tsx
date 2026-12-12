@@ -11,20 +11,29 @@ import { useCaseAttachmentWorkflowContext } from './case_attachment_workflow_con
 import { CaseAttachmentWorkflowProvider } from './case_attachment_workflow_provider';
 import { useCanRunCaseWorkflow } from './use_run_case_workflow';
 
-jest.mock('../../common/lib/kibana');
-jest.mock('../case_view/use_on_refresh_case_view_page', () => ({
-  useRefreshCaseViewPage: () => jest.fn(),
-}));
-jest.mock('./use_run_case_workflow', () => ({
-  ...jest.requireActual('./use_run_case_workflow'),
-  useCanRunCaseWorkflow: jest.fn(),
-}));
+vi.mock('../../common/lib/kibana');
+vi.mock('../case_view/use_on_refresh_case_view_page', () => {
+  const mockedModule = {
+    useRefreshCaseViewPage: () => vi.fn(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
+vi.mock('./use_run_case_workflow', async () => {
+  const mockedModule = {
+    ...(await vi.importActual('./use_run_case_workflow')),
+    useCanRunCaseWorkflow: vi.fn(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-jest.mock('../cases_context/use_cases_context', () => ({
-  useCasesContext: () => ({ owner: ['securitySolution'] }),
-}));
+vi.mock('../cases_context/use_cases_context', () => {
+  const mockedModule = {
+    useCasesContext: () => ({ owner: ['securitySolution'] }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const mockUseCanRunCaseWorkflow = jest.mocked(useCanRunCaseWorkflow);
+const mockUseCanRunCaseWorkflow = vi.mocked(useCanRunCaseWorkflow);
 
 describe('useCaseAttachmentWorkflowContext', () => {
   const wrapper = ({ children }: { children: React.ReactNode }) => (

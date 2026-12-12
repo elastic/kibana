@@ -20,7 +20,7 @@ describe('addCommentStepDefinition', () => {
   };
 
   it('creates expected step definition structure', () => {
-    const getCasesClient = jest.fn();
+    const getCasesClient = vi.fn();
     const definition = addCommentStepDefinition(getCasesClient);
 
     expect(definition.id).toBe('cases.addComment');
@@ -29,9 +29,9 @@ describe('addCommentStepDefinition', () => {
   });
 
   it('adds comment to case', async () => {
-    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const addAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const addAndGetCase = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get },
       attachments: { addAndGetCase },
     } as unknown as CasesClient);
@@ -59,9 +59,9 @@ describe('addCommentStepDefinition', () => {
 
   it('returns error when add comment throws', async () => {
     const addError = new Error('add comment failed');
-    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const addAndGetCase = jest.fn().mockRejectedValue(addError);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const addAndGetCase = vi.fn().mockRejectedValue(addError);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get },
       attachments: { addAndGetCase },
     } as unknown as CasesClient);
@@ -74,9 +74,9 @@ describe('addCommentStepDefinition', () => {
 
   it('returns error when fetching case fails', async () => {
     const getError = new Error('get failed');
-    const get = jest.fn().mockRejectedValue(getError);
-    const addAndGetCase = jest.fn();
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockRejectedValue(getError);
+    const addAndGetCase = vi.fn();
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get },
       attachments: { addAndGetCase },
     } as unknown as CasesClient);
@@ -89,10 +89,10 @@ describe('addCommentStepDefinition', () => {
   });
 
   it('pushes case when push-case is enabled', async () => {
-    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const addAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
-    const push = jest.fn().mockResolvedValue(undefined);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const get = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const addAndGetCase = vi.fn().mockResolvedValue(createCaseResponseFixture);
+    const push = vi.fn().mockResolvedValue(undefined);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { get, push },
       attachments: { addAndGetCase },
     } as unknown as CasesClient);

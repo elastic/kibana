@@ -13,10 +13,10 @@ import { FormFields } from './form_fields';
 import { renderWithTestingProviders } from '../../common/mock';
 
 describe('FormFields ', () => {
-  const onSubmit = jest.fn();
+  const onSubmit = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', async () => {

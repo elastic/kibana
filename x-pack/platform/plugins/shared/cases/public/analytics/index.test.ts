@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import { coreMock } from '@kbn/core/public/mocks';
 import {
   CASES_FIELD_DEFINITION_CREATED_EVENT_TYPE,
@@ -24,9 +25,7 @@ describe('registerAnalytics', () => {
     registerAnalytics({ analyticsService });
 
     expect(
-      (analyticsService.registerEventType as jest.Mock).mock.calls.map(
-        ([options]) => options.eventType
-      )
+      (analyticsService.registerEventType as Mock).mock.calls.map(([options]) => options.eventType)
     ).toEqual(
       expect.arrayContaining([
         CASES_FIELD_DEFINITION_CREATED_EVENT_TYPE,
@@ -42,9 +41,7 @@ describe('registerAnalytics', () => {
     registerAnalytics({ analyticsService });
 
     expect(
-      (analyticsService.registerEventType as jest.Mock).mock.calls.map(
-        ([options]) => options.eventType
-      )
+      (analyticsService.registerEventType as Mock).mock.calls.map(([options]) => options.eventType)
     ).toEqual(expect.arrayContaining([CASES_OBSERVABLES_DELETED_EVENT_TYPE]));
   });
 });

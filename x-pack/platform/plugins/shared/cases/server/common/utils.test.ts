@@ -110,12 +110,12 @@ describe('common utils', () => {
 
   describe('transformNewCase', () => {
     beforeAll(() => {
-      jest.useFakeTimers();
-      jest.setSystemTime(new Date('2020-04-09T09:43:51.778Z'));
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2020-04-09T09:43:51.778Z'));
     });
 
     afterAll(() => {
-      jest.useRealTimers();
+      vi.useRealTimers();
     });
 
     it('transform correctly', () => {

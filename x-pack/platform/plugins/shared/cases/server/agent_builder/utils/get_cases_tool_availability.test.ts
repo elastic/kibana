@@ -65,7 +65,7 @@ describe('getCasesToolAvailability', () => {
     const pluginsStart = {
       spaces: {
         spacesService: {
-          getActiveSpace: jest.fn().mockRejectedValue(new Error('spaces unavailable')),
+          getActiveSpace: vi.fn().mockRejectedValue(new Error('spaces unavailable')),
         },
       },
     };

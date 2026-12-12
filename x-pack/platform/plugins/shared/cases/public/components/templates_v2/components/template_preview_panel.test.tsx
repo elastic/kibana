@@ -12,12 +12,17 @@ import { TemplatePreviewPanel } from './template_preview_panel';
 import type { ParsedTemplateEntry } from '../hooks/use_parse_yaml';
 import { TemplateFieldRenderer } from '../field_types/field_renderer';
 
-jest.mock('../field_types/field_renderer', () => ({
-  TemplateFieldRenderer: jest.fn(() => <div data-test-subj="template-field-renderer" />),
-}));
+vi.mock('../field_types/field_renderer', () => {
+  const mockedModule = {
+    TemplateFieldRenderer: vi.fn(function () {
+      return <div data-test-subj="template-field-renderer" />;
+    }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 describe('TemplatePreviewPanel', () => {
-  const mockOnClose = jest.fn();
+  const mockOnClose = vi.fn();
   let mockFlyoutRef: React.RefObject<HTMLDivElement>;
 
   const mockTemplate: ParsedTemplateEntry = {
@@ -46,9 +51,9 @@ describe('TemplatePreviewPanel', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     const mockElement = document.createElement('div');
-    mockElement.getBoundingClientRect = jest.fn(() => ({
+    mockElement.getBoundingClientRect = vi.fn(() => ({
       top: 100,
       left: 500,
       right: 800,

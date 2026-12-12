@@ -17,7 +17,7 @@ const MockComponent = () => {
 };
 
 describe('UserRepresentation', () => {
-  const onRemoveItem = jest.fn();
+  const onRemoveItem = vi.fn();
 
   const defaultProps = {
     tooltipContent: 'Remove item',

@@ -473,7 +473,7 @@ describe('buildTemplateYaml', () => {
     });
 
     it('skips unmatched custom field key and logs a warning', () => {
-      const warnSpy = jest.spyOn(logger, 'warn');
+      const warnSpy = vi.spyOn(logger, 'warn');
       const yaml = buildTemplateYaml(
         {
           key: 'k',

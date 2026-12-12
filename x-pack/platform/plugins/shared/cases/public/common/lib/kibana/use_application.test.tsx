@@ -16,7 +16,7 @@ import React from 'react';
 
 describe('useApplication', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('returns the appId and the appTitle correctly', () => {

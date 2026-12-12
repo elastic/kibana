@@ -28,7 +28,7 @@ describe('registerCasesSteps', () => {
     isCasesAttachmentsEnabled: boolean,
     { isTemplatesEnabled = true }: { isTemplatesEnabled?: boolean } = {}
   ) => {
-    const workflowsExtensions = { registerStepDefinition: jest.fn() };
+    const workflowsExtensions = { registerStepDefinition: vi.fn() };
 
     registerCasesSteps(
       workflowsExtensions as never,

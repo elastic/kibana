@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import React from 'react';
 import { waitFor, renderHook } from '@testing-library/react';
 import { createMockFilesClient } from '@kbn/shared-ux-file-mocks';
@@ -15,7 +16,7 @@ import { useToasts } from '../common/lib/kibana';
 import { useGetCaseFiles } from './use_get_case_files';
 import { constructFileKindIdByOwner } from '../../common/files';
 
-jest.mock('../common/lib/kibana');
+vi.mock('../common/lib/kibana');
 
 const hookParams = {
   caseId: basicCase.id,
@@ -34,7 +35,7 @@ const expectedCallParams = {
 
 describe('useGetCaseFiles', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('calls filesClient.list with correct arguments', async () => {
@@ -49,10 +50,10 @@ describe('useGetCaseFiles', () => {
 
   it('shows an error toast when filesClient.list throws', async () => {
     const filesClient = createMockFilesClient();
-    const addError = jest.fn();
-    (useToasts as jest.Mock).mockReturnValue({ addError });
+    const addError = vi.fn();
+    (useToasts as Mock).mockReturnValue({ addError });
 
-    filesClient.list = jest.fn().mockImplementation(() => {
+    filesClient.list = vi.fn().mockImplementation(() => {
       throw new Error('Something went wrong');
     });
 

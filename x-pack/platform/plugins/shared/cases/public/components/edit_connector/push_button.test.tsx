@@ -12,7 +12,7 @@ import userEvent from '@testing-library/user-event';
 import { PushButton } from './push_button';
 import { renderWithTestingProviders } from '../../common/mock';
 
-const pushToService = jest.fn();
+const pushToService = vi.fn();
 
 const defaultProps = {
   disabled: false,
@@ -26,7 +26,7 @@ const defaultProps = {
 
 describe('PushButton ', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders the button without tooltip', async () => {

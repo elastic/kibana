@@ -14,10 +14,10 @@ import { Configure } from './configure';
 
 // Failing: See https://github.com/elastic/kibana/issues/205987
 describe('Configure ', () => {
-  const onSubmit = jest.fn();
+  const onSubmit = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', async () => {

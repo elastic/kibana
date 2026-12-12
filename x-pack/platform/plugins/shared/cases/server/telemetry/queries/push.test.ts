@@ -26,7 +26,7 @@ describe('push', () => {
     });
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it('it returns the correct res', async () => {

@@ -11,7 +11,7 @@ describe('configureToggleCustomFieldFactory ', () => {
   const builder = configureToggleCustomFieldFactory();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', async () => {

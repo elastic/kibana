@@ -18,7 +18,7 @@ import type { FormState } from '../configure_cases/flyout';
 import { renderWithTestingProviders } from '../../common/mock';
 
 describe('CustomFieldsForm ', () => {
-  const onChange = jest.fn();
+  const onChange = vi.fn();
 
   const props = {
     onChange,
@@ -26,7 +26,7 @@ describe('CustomFieldsForm ', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', async () => {

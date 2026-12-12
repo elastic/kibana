@@ -19,7 +19,7 @@ const arrayToMap = (arr: ObservableType[]): Map<string, ObservableType> => {
 
 describe('getAvailableObservableTypesMap', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('should return a map of available observable types', async () => {
@@ -28,7 +28,7 @@ describe('getAvailableObservableTypesMap', () => {
       { key: 'type2', label: 'test 2' },
     ];
 
-    jest.mocked(mockCasesClient.configure.get).mockResolvedValue([
+    vi.mocked(mockCasesClient.configure.get).mockResolvedValue([
       {
         observableTypes: mockObservableTypes,
       },
@@ -40,7 +40,7 @@ describe('getAvailableObservableTypesMap', () => {
   });
 
   it('should return only built-in observable types if no types are configured', async () => {
-    jest.mocked(mockCasesClient.configure.get).mockResolvedValue([
+    vi.mocked(mockCasesClient.configure.get).mockResolvedValue([
       {
         observableTypes: [],
       },
@@ -52,9 +52,9 @@ describe('getAvailableObservableTypesMap', () => {
   });
 
   it('should handle errors and return an empty map', async () => {
-    jest
-      .mocked(mockCasesClient.configure.get)
-      .mockRejectedValue(new Error('Failed to fetch configuration'));
+    vi.mocked(mockCasesClient.configure.get).mockRejectedValue(
+      new Error('Failed to fetch configuration')
+    );
 
     const result = await getAvailableObservableTypesMap(mockCasesClient, 'mock-owner');
 

@@ -45,13 +45,13 @@ describe('getCaseMetrics', () => {
     client = createMockClient();
     ({ mockServices, clientArgs } = createMockClientArgs());
 
-    jest.clearAllMocks();
-    jest.useFakeTimers();
-    jest.setSystemTime(currentTime);
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    vi.setSystemTime(currentTime);
   });
 
   afterEach(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   it('returns the lifespan metrics', async () => {

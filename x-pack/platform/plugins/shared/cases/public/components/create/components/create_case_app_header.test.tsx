@@ -16,7 +16,7 @@ import { useAllCasesNavigation } from '../../../common/navigation/hooks';
 import * as casesAppHeaderModule from '../../app/cases_app_header';
 import { CreateCaseAppHeader } from './create_case_app_header';
 
-jest.mock('../../../common/navigation/hooks');
+vi.mock('../../../common/navigation/hooks');
 
 describe('CreateCaseAppHeader', () => {
   it('renders the app header with the create case title', () => {
@@ -28,7 +28,7 @@ describe('CreateCaseAppHeader', () => {
   });
 
   it('passes the create cases docLink, showAddIntegrations and an explicit menu to CasesAppHeader', () => {
-    const spy = jest.spyOn(casesAppHeaderModule, 'CasesAppHeader');
+    const spy = vi.spyOn(casesAppHeaderModule, 'CasesAppHeader');
 
     renderWithTestingProviders(<CreateCaseAppHeader />);
 

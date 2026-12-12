@@ -109,7 +109,7 @@ describe('attachments_by_type', () => {
     });
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it('normalizes legacy keys, entity-counts alerts/events and merges both saved objects', async () => {

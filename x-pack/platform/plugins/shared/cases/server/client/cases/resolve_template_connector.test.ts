@@ -15,7 +15,7 @@ describe('resolveTemplateConnector', () => {
   const logger = loggingSystemMock.createLogger();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     actionsClient.get.mockRejectedValue(new Error('not found'));
   });
 

@@ -22,7 +22,7 @@ describe('resolveAttachmentSavedObjectTypes', () => {
   const client = savedObjectsClientMock.create();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('returns [] and skips bulkGet when called with no ids', async () => {

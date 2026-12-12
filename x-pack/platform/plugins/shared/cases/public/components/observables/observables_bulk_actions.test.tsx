@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import React from 'react';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -17,56 +18,62 @@ import { useGetCaseConfiguration } from '../../containers/configure/use_get_case
 import { useCaseConfigureResponse } from '../configure_cases/__mock__';
 import { useBulkDeleteObservables } from '../../containers/use_bulk_delete_observables';
 
-jest.mock('../../containers/configure/use_get_case_configuration');
-jest.mock('../workflows/use_cases_workflow_executor', () => ({
-  useCasesWorkflowExecutor: jest.fn().mockReturnValue(jest.fn()),
-}));
+vi.mock('../../containers/configure/use_get_case_configuration');
+vi.mock('../workflows/use_cases_workflow_executor', () => {
+  const mockedModule = {
+    useCasesWorkflowExecutor: vi.fn().mockReturnValue(vi.fn()),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-jest.mock('../../containers/use_bulk_delete_observables');
+vi.mock('../../containers/use_bulk_delete_observables');
 
 // Stub RunWorkflowPanel (which RunCaseWorkflowModal renders) so it does not need
 // useKibana / react-query HTTP. The modal's own test-subj is still exercised.
-jest.mock('@kbn/workflows-ui', () => ({
-  RunWorkflowPanel: ({
-    onClose,
-    runWorkflow,
-    showSuccessToast,
-  }: {
-    onClose: () => void;
-    runWorkflow?: RunWorkflowExecutor;
-    showSuccessToast?: boolean;
-  }) => (
-    <div data-test-subj="run-workflow-panel-mock">
-      <span data-test-subj="panel-has-executor">{runWorkflow ? 'yes' : 'no'}</span>
-      <span data-test-subj="panel-show-success-toast">{String(showSuccessToast)}</span>
-      <button data-test-subj="panel-close" type="button" onClick={onClose}>
-        {'Close'}
-      </button>
-    </div>
-  ),
-}));
+vi.mock('@kbn/workflows-ui', () => {
+  const mockedModule = {
+    RunWorkflowPanel: ({
+      onClose,
+      runWorkflow,
+      showSuccessToast,
+    }: {
+      onClose: () => void;
+      runWorkflow?: RunWorkflowExecutor;
+      showSuccessToast?: boolean;
+    }) => (
+      <div data-test-subj="run-workflow-panel-mock">
+        <span data-test-subj="panel-has-executor">{runWorkflow ? 'yes' : 'no'}</span>
+        <span data-test-subj="panel-show-success-toast">{String(showSuccessToast)}</span>
+        <button data-test-subj="panel-close" type="button" onClick={onClose}>
+          {'Close'}
+        </button>
+      </div>
+    ),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 describe('ObservablesBulkActions', () => {
   let user: ReturnType<typeof userEvent.setup>;
-  const bulkDeleteObservablesMock = jest.fn();
+  const bulkDeleteObservablesMock = vi.fn();
 
   beforeAll(() => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
   });
 
   afterAll(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
-  beforeEach(() => {
-    user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime, pointerEventsCheck: 0 });
-    jest.clearAllMocks();
-    const { useCasesWorkflowExecutor } = jest.requireMock(
+  beforeEach(async () => {
+    user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime, pointerEventsCheck: 0 });
+    vi.clearAllMocks();
+    const { useCasesWorkflowExecutor } = await vi.importMock(
       '../workflows/use_cases_workflow_executor'
     );
-    (useCasesWorkflowExecutor as jest.Mock).mockReturnValue(jest.fn());
-    (useGetCaseConfiguration as jest.Mock).mockReturnValue(useCaseConfigureResponse);
-    (useBulkDeleteObservables as jest.Mock).mockReturnValue({
+    (useCasesWorkflowExecutor as Mock).mockReturnValue(vi.fn());
+    (useGetCaseConfiguration as Mock).mockReturnValue(useCaseConfigureResponse);
+    (useBulkDeleteObservables as Mock).mockReturnValue({
       mutate: bulkDeleteObservablesMock,
       isLoading: false,
     });
@@ -119,7 +126,7 @@ describe('ObservablesBulkActions', () => {
     expect(await screen.findByTestId('cases-run-workflow-modal')).toBeInTheDocument();
   });
 
-  it('passes the cases.observables origin with the selected observable ids to useCasesWorkflowExecutor', () => {
+  it('passes the cases.observables origin with the selected observable ids to useCasesWorkflowExecutor', async () => {
     renderWithTestingProviders(
       <ObservablesBulkActions
         caseData={mockCase}
@@ -127,7 +134,7 @@ describe('ObservablesBulkActions', () => {
         canRunWorkflow={true}
       />
     );
-    const { useCasesWorkflowExecutor } = jest.requireMock(
+    const { useCasesWorkflowExecutor } = await vi.importMock(
       '../workflows/use_cases_workflow_executor'
     );
     expect(useCasesWorkflowExecutor).toHaveBeenCalledWith(
@@ -208,8 +215,8 @@ describe('ObservablesBulkActions', () => {
   });
 
   it('calls onActionSuccess after a successful bulk delete', async () => {
-    const onActionSuccess = jest.fn();
-    (useBulkDeleteObservables as jest.Mock).mockImplementation((_caseId, { onSuccess } = {}) => ({
+    const onActionSuccess = vi.fn();
+    (useBulkDeleteObservables as Mock).mockImplementation((_caseId, { onSuccess } = {}) => ({
       mutate: () => onSuccess?.(),
       isLoading: false,
     }));

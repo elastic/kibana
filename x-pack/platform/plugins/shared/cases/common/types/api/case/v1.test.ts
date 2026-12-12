@@ -109,7 +109,7 @@ describe('CasePostRequestSchema', () => {
   });
 
   it.each([0, -1, 1.5])(
-    'rejects a template version that is not a positive integer (%p)',
+    'rejects a template version that is not a positive integer (%o)',
     (version) => {
       const result = CasePostRequestSchema.safeParse({
         ...validPostRequest,
@@ -250,7 +250,7 @@ describe('CasePatchRequestSchema', () => {
     ).toBe(true);
   });
 
-  it.each([0, -1, 1.5])('rejects a template with non-positive-integer version (%p)', (version) => {
+  it.each([0, -1, 1.5])('rejects a template with non-positive-integer version (%o)', (version) => {
     expect(
       parseErrors(CasePatchRequestSchema, { ...validPatch, template: { id: 'tmpl-1', version } })
     ).toContain('The template version must be a positive integer.');
@@ -521,7 +521,7 @@ describe('CaseUpdateRequestTemplateSchema', () => {
     expect(result.data).toStrictEqual({ id: 'tmpl-1', version: 42 });
   });
 
-  it.each([0, -1, 1.5])('rejects a non-positive-integer version (%p)', (version) => {
+  it.each([0, -1, 1.5])('rejects a non-positive-integer version (%o)', (version) => {
     expect(CaseUpdateRequestTemplateSchema.safeParse({ id: 'tmpl-1', version }).success).toBe(
       false
     );

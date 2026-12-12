@@ -43,35 +43,50 @@ connector:
 fields: []
 `;
 
-jest.mock('../../components/template_form', () => ({
-  TemplateYamlEditor: () => <div data-test-subj="template-yaml-editor" />,
-}));
+vi.mock('../../components/template_form', () => {
+  const mockedModule = {
+    TemplateYamlEditor: () => <div data-test-subj="template-yaml-editor" />,
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-jest.mock('../../components/template_preview', () => ({
-  TemplatePreview: () => <div data-test-subj="create-template-preview" />,
-}));
+vi.mock('../../components/template_preview', () => {
+  const mockedModule = {
+    TemplatePreview: () => <div data-test-subj="create-template-preview" />,
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const mockMutateAsync = jest.fn();
-const mockNavigateToCasesTemplates = jest.fn();
-const mockNavigateToEditTemplate = jest.fn();
+const mockMutateAsync = vi.fn();
+const mockNavigateToCasesTemplates = vi.fn();
+const mockNavigateToEditTemplate = vi.fn();
 
-jest.mock('../../hooks/use_create_template', () => ({
-  useCreateTemplate: () => ({ mutateAsync: mockMutateAsync, isLoading: false }),
-}));
+vi.mock('../../hooks/use_create_template', () => {
+  const mockedModule = {
+    useCreateTemplate: () => ({ mutateAsync: mockMutateAsync, isLoading: false }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-jest.mock('../../../../common/navigation', () => ({
-  useCasesTemplatesNavigation: () => ({
-    navigateToCasesTemplates: mockNavigateToCasesTemplates,
-    getCasesTemplatesUrl: jest.fn().mockReturnValue('/app/security/cases/configure/templates'),
-  }),
-  useCasesEditTemplateNavigation: () => ({
-    navigateToCasesEditTemplate: mockNavigateToEditTemplate,
-  }),
-}));
+vi.mock('../../../../common/navigation', () => {
+  const mockedModule = {
+    useCasesTemplatesNavigation: () => ({
+      navigateToCasesTemplates: mockNavigateToCasesTemplates,
+      getCasesTemplatesUrl: vi.fn().mockReturnValue('/app/security/cases/configure/templates'),
+    }),
+    useCasesEditTemplateNavigation: () => ({
+      navigateToCasesEditTemplate: mockNavigateToEditTemplate,
+    }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-jest.mock('../../../use_breadcrumbs', () => ({
-  useCasesTemplatesBreadcrumbs: jest.fn(),
-}));
+vi.mock('../../../use_breadcrumbs', () => {
+  const mockedModule = {
+    useCasesTemplatesBreadcrumbs: vi.fn(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 /**
  * The template name is the editable page title, so naming a template is a header interaction rather
@@ -87,7 +102,7 @@ describe('CreateTemplatePage', () => {
   let coreStart: CoreStart;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     coreStart = coreMock.createStart() as unknown as CoreStart;
     localStorage.clear();
     // Create resolves to the new template; the page then switches to edit mode for that id.

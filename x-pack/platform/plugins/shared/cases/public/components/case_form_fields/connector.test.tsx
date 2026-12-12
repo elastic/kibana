@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import React from 'react';
 import { fireEvent, screen } from '@testing-library/react';
 
@@ -23,9 +24,9 @@ import { coreMock } from '@kbn/core/public/mocks';
 import '../connectors/jira/case_fields';
 import '../connectors/resilient/case_fields';
 
-jest.mock('../connectors/servicenow/use_get_choices');
+vi.mock('../connectors/servicenow/use_get_choices');
 
-const useGetChoicesMock = useGetChoices as jest.Mock;
+const useGetChoicesMock = useGetChoices as Mock;
 
 const useGetChoicesResponse = {
   isLoading: false,
@@ -40,7 +41,7 @@ const defaultProps = {
 
 describe('Connector', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     useGetChoicesMock.mockReturnValue(useGetChoicesResponse);
   });
 

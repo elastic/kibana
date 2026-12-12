@@ -12,13 +12,13 @@ import { TestProviders, renderWithTestingProviders } from '../../common/mock';
 import { HeaderPage } from '.';
 import { useMountAppended } from '../../utils/use_mount_appended';
 
-jest.mock('../../common/navigation/hooks');
+vi.mock('../../common/navigation/hooks');
 
 describe('HeaderPage', () => {
   const mount = useMountAppended();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders', () => {

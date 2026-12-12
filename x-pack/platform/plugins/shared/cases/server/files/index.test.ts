@@ -16,7 +16,7 @@ describe('server files', () => {
     const mockFilesSetup = createFilesSetupMock();
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     describe('file sizes', () => {

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import React from 'react';
 import { waitFor, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
@@ -14,11 +15,14 @@ import { useGetTags } from './use_get_tags';
 import { useToasts } from '../common/lib/kibana';
 import { useCasesContext } from '../components/cases_context/use_cases_context';
 
-jest.mock('./api');
-jest.mock('../common/lib/kibana');
-jest.mock('../components/cases_context/use_cases_context', () => ({
-  useCasesContext: jest.fn(),
-}));
+vi.mock('./api');
+vi.mock('../common/lib/kibana');
+vi.mock('../components/cases_context/use_cases_context', () => {
+  const mockedModule = {
+    useCasesContext: vi.fn(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 describe('useGetTags', () => {
   const abortCtrl = new AbortController();
@@ -34,12 +38,12 @@ describe('useGetTags', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
-    (useCasesContext as jest.Mock).mockReturnValue({ owner: [SECURITY_SOLUTION_OWNER] });
+    vi.clearAllMocks();
+    (useCasesContext as Mock).mockReturnValue({ owner: [SECURITY_SOLUTION_OWNER] });
   });
 
   it('calls getTags api', () => {
-    const spyOnGetTags = jest.spyOn(api, 'getTags');
+    const spyOnGetTags = vi.spyOn(api, 'getTags');
     renderHook(() => useGetTags(), { wrapper: getWrapper() });
 
     expect(spyOnGetTags).toHaveBeenCalledWith({
@@ -49,9 +53,9 @@ describe('useGetTags', () => {
   });
 
   it('displays and error toast when an error occurs', async () => {
-    const addError = jest.fn();
-    (useToasts as jest.Mock).mockReturnValue({ addError });
-    const spyOnGetTags = jest.spyOn(api, 'getTags');
+    const addError = vi.fn();
+    (useToasts as Mock).mockReturnValue({ addError });
+    const spyOnGetTags = vi.spyOn(api, 'getTags');
     spyOnGetTags.mockImplementation(() => {
       throw new Error('Something went wrong');
     });

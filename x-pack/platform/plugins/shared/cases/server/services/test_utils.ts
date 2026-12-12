@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mocked } from 'vitest';
 import type {
   SavedObject,
   SavedObjectReference,
@@ -265,10 +266,10 @@ export const createSOFindResponse = <T>(savedObjects: Array<SavedObjectsFindResu
 });
 
 export const mockPointInTimeFinder =
-  (unsecuredSavedObjectsClient: jest.Mocked<SavedObjectsClientContract>) =>
+  (unsecuredSavedObjectsClient: Mocked<SavedObjectsClientContract>) =>
   (soFindRes: SavedObjectsFindResponse) => {
     unsecuredSavedObjectsClient.createPointInTimeFinder.mockReturnValue({
-      close: jest.fn(),
+      close: vi.fn(),
       // @ts-expect-error
       find: function* asyncGenerator() {
         yield {

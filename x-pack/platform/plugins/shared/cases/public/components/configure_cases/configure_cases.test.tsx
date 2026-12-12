@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock, Mocked } from 'vitest';
 import React from 'react';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -38,34 +39,37 @@ import * as templatesI18n from '../templates/translations';
 import * as observableTypesI18n from '../observable_types/translations';
 import { CASE_SETTINGS_TITLE } from './translations';
 
-jest.mock('../../common/lib/kibana');
-jest.mock('../../containers/configure/use_get_supported_action_connectors');
-jest.mock('../../containers/configure/use_get_case_configuration');
-jest.mock('../../containers/configure/use_persist_configuration');
-jest.mock('../../containers/configure/use_action_types');
-jest.mock('../../containers/configure/use_get_workflow_tags');
-jest.mock('../../common/use_license');
-jest.mock('../workflows/use_run_case_workflow', () => ({
-  ...jest.requireActual('../workflows/use_run_case_workflow'),
-  useAreWorkflowsAvailableForCases: jest.fn(),
-}));
+vi.mock('../../common/lib/kibana');
+vi.mock('../../containers/configure/use_get_supported_action_connectors');
+vi.mock('../../containers/configure/use_get_case_configuration');
+vi.mock('../../containers/configure/use_persist_configuration');
+vi.mock('../../containers/configure/use_action_types');
+vi.mock('../../containers/configure/use_get_workflow_tags');
+vi.mock('../../common/use_license');
+vi.mock('../workflows/use_run_case_workflow', async () => {
+  const mockedModule = {
+    ...(await vi.importActual('../workflows/use_run_case_workflow')),
+    useAreWorkflowsAvailableForCases: vi.fn(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const useKibanaMock = useKibana as jest.Mocked<typeof useKibana>;
-const useGetConnectorsMock = useGetSupportedActionConnectors as jest.Mock;
-const useGetCaseConfigurationMock = useGetCaseConfiguration as jest.Mock;
-const usePersistConfigurationMock = usePersistConfiguration as jest.Mock;
-const useGetActionTypesMock = useGetActionTypes as jest.Mock;
-const useLicenseMock = useLicense as jest.Mock;
-const useGetWorkflowTagsMock = useGetWorkflowTags as jest.Mock;
-const useAreWorkflowsAvailableForCasesMock = useAreWorkflowsAvailableForCases as jest.Mock;
-const getAddConnectorFlyoutMock = jest.fn();
-const getEditConnectorFlyoutMock = jest.fn();
+const useKibanaMock = useKibana as Mocked<typeof useKibana>;
+const useGetConnectorsMock = useGetSupportedActionConnectors as Mock;
+const useGetCaseConfigurationMock = useGetCaseConfiguration as Mock;
+const usePersistConfigurationMock = usePersistConfiguration as Mock;
+const useGetActionTypesMock = useGetActionTypes as Mock;
+const useLicenseMock = useLicense as Mock;
+const useGetWorkflowTagsMock = useGetWorkflowTags as Mock;
+const useAreWorkflowsAvailableForCasesMock = useAreWorkflowsAvailableForCases as Mock;
+const getAddConnectorFlyoutMock = vi.fn();
+const getEditConnectorFlyoutMock = vi.fn();
 
 describe('ConfigureCases', () => {
-  const persistCaseConfigure = jest.fn();
+  const persistCaseConfigure = vi.fn();
 
   beforeAll(() => {
-    useKibanaMock().services.triggersActionsUi.actionTypeRegistry.get = jest.fn().mockReturnValue({
+    useKibanaMock().services.triggersActionsUi.actionTypeRegistry.get = vi.fn().mockReturnValue({
       actionTypeTitle: '.servicenow',
       iconClass: 'logoSecurity',
     });
@@ -77,8 +81,8 @@ describe('ConfigureCases', () => {
       getEditConnectorFlyoutMock.mockReturnValue(<div data-test-subj="edit-connector-flyout" />);
   });
 
-  beforeEach(() => {
-    jest.clearAllMocks();
+  beforeEach(async () => {
+    vi.clearAllMocks();
     localStorage.clear();
 
     useGetActionTypesMock.mockImplementation(() => useActionTypesResponse);
@@ -105,7 +109,7 @@ describe('ConfigureCases', () => {
     useAreWorkflowsAvailableForCasesMock.mockReturnValue(false);
     useGetWorkflowTagsMock.mockReturnValue({ data: ['soc-triage'], isLoading: false });
 
-    const { useCasesConfig } = jest.requireMock('../../common/lib/kibana');
+    const { useCasesConfig } = await vi.importMock('../../common/lib/kibana');
     useCasesConfig.mockReturnValue({
       attachmentsEnabled: false,
       chatEnabled: false,
@@ -195,7 +199,7 @@ describe('ConfigureCases', () => {
   });
 
   it('renders the legacy section with switch off by default when templates v2 is enabled', async () => {
-    const { useCasesConfig } = jest.requireMock('../../common/lib/kibana');
+    const { useCasesConfig } = await vi.importMock('../../common/lib/kibana');
     useCasesConfig.mockReturnValue({
       attachmentsEnabled: false,
       chatEnabled: false,
@@ -211,7 +215,7 @@ describe('ConfigureCases', () => {
   });
 
   it('shows legacy custom fields and templates lists when the switch is turned on', async () => {
-    const { useCasesConfig } = jest.requireMock('../../common/lib/kibana');
+    const { useCasesConfig } = await vi.importMock('../../common/lib/kibana');
     useCasesConfig.mockReturnValue({
       attachmentsEnabled: false,
       chatEnabled: false,
@@ -229,7 +233,7 @@ describe('ConfigureCases', () => {
   });
 
   it('forces the show-legacy switch on when required fields lack defaults', async () => {
-    const { useCasesConfig } = jest.requireMock('../../common/lib/kibana');
+    const { useCasesConfig } = await vi.importMock('../../common/lib/kibana');
     useCasesConfig.mockReturnValue({
       attachmentsEnabled: false,
       chatEnabled: false,
@@ -259,7 +263,7 @@ describe('ConfigureCases', () => {
   });
 
   it('shows add buttons for empty legacy custom fields and templates when the switch is on', async () => {
-    const { useCasesConfig } = jest.requireMock('../../common/lib/kibana');
+    const { useCasesConfig } = await vi.importMock('../../common/lib/kibana');
     useCasesConfig.mockReturnValue({
       attachmentsEnabled: false,
       chatEnabled: false,
@@ -291,7 +295,7 @@ describe('ConfigureCases', () => {
   });
 
   it('opens add custom field flyout with add header when switch is on', async () => {
-    const { useCasesConfig } = jest.requireMock('../../common/lib/kibana');
+    const { useCasesConfig } = await vi.importMock('../../common/lib/kibana');
     useCasesConfig.mockReturnValue({
       attachmentsEnabled: false,
       chatEnabled: false,
@@ -310,7 +314,7 @@ describe('ConfigureCases', () => {
   });
 
   it('opens add flyout after edit without keeping the previous field', async () => {
-    const { useCasesConfig } = jest.requireMock('../../common/lib/kibana');
+    const { useCasesConfig } = await vi.importMock('../../common/lib/kibana');
     useCasesConfig.mockReturnValue({
       attachmentsEnabled: false,
       chatEnabled: false,
@@ -339,7 +343,7 @@ describe('ConfigureCases', () => {
   });
 
   it('persists custom field deletion when switch is on', async () => {
-    const { useCasesConfig } = jest.requireMock('../../common/lib/kibana');
+    const { useCasesConfig } = await vi.importMock('../../common/lib/kibana');
     useCasesConfig.mockReturnValue({
       attachmentsEnabled: false,
       chatEnabled: false,

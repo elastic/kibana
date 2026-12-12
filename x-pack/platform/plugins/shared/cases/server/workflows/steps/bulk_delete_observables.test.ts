@@ -20,7 +20,7 @@ const validInput = {
 
 describe('bulkDeleteObservablesStepDefinition', () => {
   it('creates expected step definition structure', () => {
-    const getCasesClient = jest.fn();
+    const getCasesClient = vi.fn();
     const definition = bulkDeleteObservablesStepDefinition(getCasesClient);
 
     expect(definition.id).toBe('cases.bulkDeleteObservables');
@@ -29,7 +29,7 @@ describe('bulkDeleteObservablesStepDefinition', () => {
   });
 
   it('rejects an empty observable_ids array', () => {
-    const definition = bulkDeleteObservablesStepDefinition(jest.fn());
+    const definition = bulkDeleteObservablesStepDefinition(vi.fn());
 
     expect(
       definition.inputSchema.safeParse({ case_id: 'case-1', observable_ids: [] }).success
@@ -37,7 +37,7 @@ describe('bulkDeleteObservablesStepDefinition', () => {
   });
 
   it('rejects blank observable_ids values', () => {
-    const definition = bulkDeleteObservablesStepDefinition(jest.fn());
+    const definition = bulkDeleteObservablesStepDefinition(vi.fn());
 
     expect(
       definition.inputSchema.safeParse({ case_id: 'case-1', observable_ids: [''] }).success
@@ -45,7 +45,7 @@ describe('bulkDeleteObservablesStepDefinition', () => {
   });
 
   it('rejects omitted or null observable_ids', () => {
-    const definition = bulkDeleteObservablesStepDefinition(jest.fn());
+    const definition = bulkDeleteObservablesStepDefinition(vi.fn());
 
     expect(definition.inputSchema.safeParse({ case_id: 'case-1' }).success).toBe(false);
     expect(
@@ -54,7 +54,7 @@ describe('bulkDeleteObservablesStepDefinition', () => {
   });
 
   it('rejects an observable_ids value longer than OBSERVABLE_ID_MAX_LENGTH', () => {
-    const definition = bulkDeleteObservablesStepDefinition(jest.fn());
+    const definition = bulkDeleteObservablesStepDefinition(vi.fn());
 
     expect(
       definition.inputSchema.safeParse({
@@ -65,7 +65,7 @@ describe('bulkDeleteObservablesStepDefinition', () => {
   });
 
   it('rejects an observable_ids array longer than MAX_OBSERVABLES_PER_CASE', () => {
-    const definition = bulkDeleteObservablesStepDefinition(jest.fn());
+    const definition = bulkDeleteObservablesStepDefinition(vi.fn());
 
     expect(
       definition.inputSchema.safeParse({
@@ -76,8 +76,8 @@ describe('bulkDeleteObservablesStepDefinition', () => {
   });
 
   it('calls cases.bulkDeleteObservables with correct params and echoes identifiers', async () => {
-    const bulkDeleteObservables = jest.fn().mockResolvedValue(undefined);
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const bulkDeleteObservables = vi.fn().mockResolvedValue(undefined);
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { bulkDeleteObservables },
     } as unknown as CasesClient);
     const definition = bulkDeleteObservablesStepDefinition(getCasesClient);
@@ -94,8 +94,8 @@ describe('bulkDeleteObservablesStepDefinition', () => {
   });
 
   it('returns error when cases.bulkDeleteObservables throws', async () => {
-    const bulkDeleteObservables = jest.fn().mockRejectedValue(new Error('observable not found'));
-    const getCasesClient = jest.fn().mockResolvedValue({
+    const bulkDeleteObservables = vi.fn().mockRejectedValue(new Error('observable not found'));
+    const getCasesClient = vi.fn().mockResolvedValue({
       cases: { bulkDeleteObservables },
     } as unknown as CasesClient);
     const definition = bulkDeleteObservablesStepDefinition(getCasesClient);

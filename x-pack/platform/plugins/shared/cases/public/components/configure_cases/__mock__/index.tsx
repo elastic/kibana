@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import { mockedTestProvidersOwner } from '../../../common/mock';
 import type { ActionTypeConnector } from '../../../../common/types/domain';
 import { ConnectorTypes } from '../../../../common/types/domain';
@@ -43,30 +44,30 @@ export const useCaseConfigureResponse = {
   isFetching: false,
   isFetched: true,
   isError: false,
-  refetch: jest.fn(),
+  refetch: vi.fn() as Mock,
 };
 
 export const useGetAllCaseConfigurationsResponse = {
   data: [mockConfigurationData],
   isLoading: false,
   isFetching: false,
-  refetch: jest.fn(),
+  refetch: vi.fn() as Mock,
 };
 
 export const usePersistConfigurationMockResponse = {
   isLoading: false,
-  mutate: jest.fn(),
-  mutateAsync: jest.fn(),
+  mutate: vi.fn() as Mock,
+  mutateAsync: vi.fn() as Mock,
 };
 
 export const useConnectorsResponse = {
   isLoading: false,
   data: connectors,
-  refetch: jest.fn(),
+  refetch: vi.fn() as Mock,
 };
 
 export const useActionTypesResponse = {
   isLoading: false,
   data: actionTypesMock,
-  refetch: jest.fn(),
+  refetch: vi.fn() as Mock,
 };

@@ -23,7 +23,7 @@ describe('useUploadStart', () => {
 
     // Stub out the field hook with an initial value and a jest mock for setValue
     const fieldValue = 'hello world';
-    const setValue = jest.fn();
+    const setValue = vi.fn();
     const field = {
       value: fieldValue,
       setValue,
@@ -37,7 +37,7 @@ describe('useUploadStart', () => {
     };
 
     // Spy dispatch function
-    const dispatch = jest.fn();
+    const dispatch = vi.fn();
 
     renderHook(() => useUploadStart(state, dispatch, textarea, field));
 
@@ -56,14 +56,14 @@ describe('useUploadStart', () => {
       selectionEnd: 0,
     } as unknown as HTMLTextAreaElement;
 
-    const setValue = jest.fn();
+    const setValue = vi.fn();
     const field = {
       value: 'text',
       setValue,
     } as unknown as FieldHook<string>;
 
     const state: UploadIdleState = { phase: UploadPhase.IDLE };
-    const dispatch = jest.fn();
+    const dispatch = vi.fn();
 
     renderHook(() => useUploadStart(state, dispatch, textarea, field));
 

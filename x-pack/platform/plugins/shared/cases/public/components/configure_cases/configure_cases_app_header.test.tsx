@@ -14,7 +14,7 @@ import { CASE_SETTINGS_TITLE } from './translations';
 import { useAllCasesNavigation } from '../../common/navigation/hooks';
 import { ConfigureCasesAppHeader } from './configure_cases_app_header';
 
-jest.mock('../../common/navigation/hooks');
+vi.mock('../../common/navigation/hooks');
 
 describe('ConfigureCasesAppHeader', () => {
   it('renders the app header with the settings title', () => {

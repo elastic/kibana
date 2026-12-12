@@ -21,7 +21,7 @@ describe('CaseConfigureService', () => {
   let service: ConnectorMappingsService;
 
   beforeEach(() => {
-    jest.resetAllMocks();
+    vi.resetAllMocks();
     service = new ConnectorMappingsService(mockLogger);
   });
 

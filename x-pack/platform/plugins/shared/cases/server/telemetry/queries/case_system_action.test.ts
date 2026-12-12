@@ -17,7 +17,7 @@ describe('casesSystemAction', () => {
     const telemetrySavedObjectsClient = new TelemetrySavedObjectsClient(savedObjectsClient);
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
       savedObjectsClient.find.mockResolvedValue({
         total: 1,
         saved_objects: [],

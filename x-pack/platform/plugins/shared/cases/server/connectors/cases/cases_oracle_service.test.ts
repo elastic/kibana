@@ -22,7 +22,7 @@ describe('CasesOracleService', () => {
   let service: CasesOracleService;
 
   beforeEach(() => {
-    jest.resetAllMocks();
+    vi.resetAllMocks();
     service = new CasesOracleService({ savedObjectsClient, logger });
   });
 

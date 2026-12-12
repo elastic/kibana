@@ -24,9 +24,12 @@ import {
   useCaseWorkflowRunTelemetry,
 } from './use_case_workflow_run_telemetry';
 
-jest.mock('../components/cases_context/use_cases_context', () => ({
-  useCasesContext: jest.fn(),
-}));
+vi.mock('../components/cases_context/use_cases_context', () => {
+  const mockedModule = {
+    useCasesContext: vi.fn(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 describe('getCaseWorkflowRunTelemetry', () => {
   it.each<
@@ -83,7 +86,7 @@ describe('getCasesListWorkflowRunTelemetry', () => {
 
 describe('useCaseWorkflowRunTelemetry', () => {
   it('adds the registered owner from the cases context', () => {
-    jest.mocked(useCasesContext).mockReturnValue({
+    vi.mocked(useCasesContext).mockReturnValue({
       owner: [OBSERVABILITY_OWNER],
     } as ReturnType<typeof useCasesContext>);
 
@@ -99,7 +102,7 @@ describe('useCaseWorkflowRunTelemetry', () => {
   });
 
   it('reports an unknown owner when the context owner is not registered', () => {
-    jest.mocked(useCasesContext).mockReturnValue({
+    vi.mocked(useCasesContext).mockReturnValue({
       owner: ['not-a-solution'],
     } as ReturnType<typeof useCasesContext>);
 

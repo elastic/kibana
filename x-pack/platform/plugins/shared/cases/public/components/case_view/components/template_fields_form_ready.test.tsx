@@ -13,9 +13,12 @@ import type { TemplateFieldsFormApi } from './template_fields_form_ready';
 import { FieldType } from '../../../../common/types/domain/template/fields';
 import type { InlineField } from '../../../../common/types/domain/template/fields';
 
-jest.mock('../../templates_v2/field_types/field_renderer', () => ({
-  FieldsRenderer: () => null,
-}));
+vi.mock('../../templates_v2/field_types/field_renderer', () => {
+  const mockedModule = {
+    FieldsRenderer: () => null,
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 // Helper: mount in batch mode and read form values after mount
 const getInitialValues = (

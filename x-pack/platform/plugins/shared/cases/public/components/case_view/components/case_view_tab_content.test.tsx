@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import React from 'react';
 import { screen } from '@testing-library/react';
 
@@ -14,40 +15,58 @@ import { basicCase } from '../../../containers/mock';
 import { CASE_VIEW_PAGE_TABS } from '../../../../common/types';
 import { useUrlParams } from '../../../common/navigation';
 
-jest.mock('../../../common/navigation/hooks');
-jest.mock('../../../common/lib/kibana');
+vi.mock('../../../common/navigation/hooks');
+vi.mock('../../../common/lib/kibana');
 
-jest.mock('./activity/case_view_activity', () => ({
-  CaseViewActivity: () => <div data-test-subj="case-view-activity" />,
-}));
-jest.mock('./case_view_attachments', () => ({
-  CaseViewAttachments: () => <div data-test-subj="case-view-attachments" />,
-}));
-jest.mock('./case_view_similar_cases', () => ({
-  CaseViewSimilarCases: () => <div data-test-subj="case-view-similar-cases" />,
-}));
-jest.mock('./sidebar/case_view_sidebar', () => ({
-  CaseViewSidebar: () => <div data-test-subj="case-view-page-sidebar" />,
-}));
-jest.mock('./sidebar/sidebar_toggle_button', () => ({
-  SidebarToggleButton: () => <div data-test-subj="case-view-sidebar-toggle" />,
-}));
-jest.mock('../case_view_tabs', () => ({
-  CaseViewTabs: () => <div data-test-subj="case-view-tabs" />,
-}));
+vi.mock('./activity/case_view_activity', () => {
+  const mockedModule = {
+    CaseViewActivity: () => <div data-test-subj="case-view-activity" />,
+  };
+  return { ...mockedModule, default: mockedModule };
+});
+vi.mock('./case_view_attachments', () => {
+  const mockedModule = {
+    CaseViewAttachments: () => <div data-test-subj="case-view-attachments" />,
+  };
+  return { ...mockedModule, default: mockedModule };
+});
+vi.mock('./case_view_similar_cases', () => {
+  const mockedModule = {
+    CaseViewSimilarCases: () => <div data-test-subj="case-view-similar-cases" />,
+  };
+  return { ...mockedModule, default: mockedModule };
+});
+vi.mock('./sidebar/case_view_sidebar', () => {
+  const mockedModule = {
+    CaseViewSidebar: () => <div data-test-subj="case-view-page-sidebar" />,
+  };
+  return { ...mockedModule, default: mockedModule };
+});
+vi.mock('./sidebar/sidebar_toggle_button', () => {
+  const mockedModule = {
+    SidebarToggleButton: () => <div data-test-subj="case-view-sidebar-toggle" />,
+  };
+  return { ...mockedModule, default: mockedModule };
+});
+vi.mock('../case_view_tabs', () => {
+  const mockedModule = {
+    CaseViewTabs: () => <div data-test-subj="case-view-tabs" />,
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const useUrlParamsMock = useUrlParams as jest.Mock;
+const useUrlParamsMock = useUrlParams as Mock;
 
 describe('CaseViewTabContent', () => {
   const defaultProps = {
     caseData: basicCase,
     searchTerm: '',
-    onSearch: jest.fn(),
-    onUpdateField: jest.fn(),
+    onSearch: vi.fn(),
+    onUpdateField: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     useUrlParamsMock.mockReturnValue({ urlParams: {} });
   });
 

@@ -12,7 +12,7 @@ import { templatesConfigurationMock } from '../../containers/mock';
 import { TemplateSelector } from './templates';
 
 describe('TemplateSelector', () => {
-  const onTemplateChange = jest.fn();
+  const onTemplateChange = vi.fn();
 
   it('renders correctly', async () => {
     render(

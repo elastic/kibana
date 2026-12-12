@@ -15,7 +15,7 @@ import { FilterActivity } from './filter_activity';
 import { renderWithTestingProviders } from '../../common/mock';
 
 describe('FilterActivity ', () => {
-  const onFilterActivityChange = jest.fn();
+  const onFilterActivityChange = vi.fn();
 
   const userActionsStats: CaseUserActionsStats = {
     total: 20,

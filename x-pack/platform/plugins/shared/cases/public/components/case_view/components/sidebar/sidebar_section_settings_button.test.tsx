@@ -26,7 +26,7 @@ describe('SidebarSectionSettingsButton', () => {
   });
 
   it('calls onClick when clicked', async () => {
-    const onClick = jest.fn();
+    const onClick = vi.fn();
 
     render(<SidebarSectionSettingsButton onClick={onClick} />);
 

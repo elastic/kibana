@@ -19,22 +19,34 @@ interface MockAlertsTableProps {
   renderActionsCell?: unknown;
 }
 
-const mockAlertsTable = jest.fn((_props: MockAlertsTableProps) => (
+const mockAlertsTable = vi.fn((_props: MockAlertsTableProps) => (
   <div data-test-subj="alerts-table" />
 ));
 
-jest.mock('@kbn/response-ops-alerts-table', () => ({
-  AlertsTable: (props: MockAlertsTableProps) => mockAlertsTable(props),
-}));
-jest.mock('../../../../common/lib/kibana', () => ({
-  useKibana: () => ({ services: {} }),
-}));
-jest.mock('../../../../containers/use_get_feature_ids', () => ({
-  useGetFeatureIds: () => ({ isLoading: false, data: { ruleTypeIds: [], featureIds: [] } }),
-}));
-jest.mock('../../../../../common/utils/attachments/manual_alert_ids', () => ({
-  getManualAlertIds: () => ['alert-1', 'alert-2'],
-}));
+vi.mock('@kbn/response-ops-alerts-table', () => {
+  const mockedModule = {
+    AlertsTable: (props: MockAlertsTableProps) => mockAlertsTable(props),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
+vi.mock('../../../../common/lib/kibana', () => {
+  const mockedModule = {
+    useKibana: () => ({ services: {} }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
+vi.mock('../../../../containers/use_get_feature_ids', () => {
+  const mockedModule = {
+    useGetFeatureIds: () => ({ isLoading: false, data: { ruleTypeIds: [], featureIds: [] } }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
+vi.mock('../../../../../common/utils/attachments/manual_alert_ids', () => {
+  const mockedModule = {
+    getManualAlertIds: () => ['alert-1', 'alert-2'],
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 const caseData = {
   id: 'case-1',
@@ -53,7 +65,7 @@ const toAlerts = (ids: string[]): TimelineItem[] =>
 
 describe('StackAlertTabContent', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('adds no bulk action without onRemove', () => {
@@ -63,8 +75,8 @@ describe('StackAlertTabContent', () => {
   });
 
   it('removes the selected alerts by their ids and clears the selection on success', () => {
-    const onRemove = jest.fn();
-    const clearSelection = jest.fn();
+    const onRemove = vi.fn();
+    const clearSelection = vi.fn();
     render(<StackAlertTabContent caseData={caseData} onRemove={onRemove} />);
 
     const [removeAction] = getBulkActions()?.[0].items ?? [];
@@ -72,7 +84,7 @@ describe('StackAlertTabContent', () => {
       expect.objectContaining({ key: REMOVE_STACK_ALERTS_FROM_CASE_TEST_ID, disableOnQuery: true })
     );
 
-    removeAction.onClick?.(toAlerts(['alert-2']), false, jest.fn(), clearSelection, jest.fn());
+    removeAction.onClick?.(toAlerts(['alert-2']), false, vi.fn(), clearSelection, vi.fn());
 
     expect(onRemove).toHaveBeenCalledWith(
       { attachmentIds: ['alert-2'] },
@@ -81,7 +93,7 @@ describe('StackAlertTabContent', () => {
   });
 
   it('keeps the same bulk actions panel across renders', () => {
-    const onRemove = jest.fn();
+    const onRemove = vi.fn();
     const { rerender } = render(<StackAlertTabContent caseData={caseData} onRemove={onRemove} />);
     const [firstPanel] = getBulkActions() ?? [];
 
@@ -98,7 +110,7 @@ describe('StackAlertTabContent', () => {
   });
 
   it('removes a single alert from the row actions', () => {
-    const onRemove = jest.fn();
+    const onRemove = vi.fn();
     render(<StackAlertTabContent caseData={caseData} onRemove={onRemove} />);
 
     expect(getTableProps()?.renderActionsCell).toBe(StackAlertActionsCell);

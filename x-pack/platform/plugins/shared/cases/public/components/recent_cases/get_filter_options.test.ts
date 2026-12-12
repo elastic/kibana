@@ -26,7 +26,7 @@ describe('filter options', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('returns reporters filters using currentUserProfile', () => {

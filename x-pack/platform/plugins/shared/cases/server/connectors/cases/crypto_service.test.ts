@@ -12,7 +12,7 @@ describe('CryptoService', () => {
   let service: CryptoService;
 
   beforeEach(() => {
-    jest.resetAllMocks();
+    vi.resetAllMocks();
     service = new CryptoService();
   });
 

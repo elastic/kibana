@@ -54,7 +54,7 @@ describe('field definitions', () => {
     beforeEach(() => {
       // `resetAllMocks`, not `clearAllMocks`: the latter would leave the rejection queued by the
       // failure case below as the default for every test declared after it.
-      jest.resetAllMocks();
+      vi.resetAllMocks();
     });
 
     it('returns the correct res', async () => {

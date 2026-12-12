@@ -17,10 +17,10 @@ import { CustomFieldTypes } from '../../../../common/types/domain';
 
 // Failing: See https://github.com/elastic/kibana/issues/185046
 describe('Case View Page files tab', () => {
-  const onSubmit = jest.fn();
+  const onSubmit = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('should render the custom fields correctly', async () => {

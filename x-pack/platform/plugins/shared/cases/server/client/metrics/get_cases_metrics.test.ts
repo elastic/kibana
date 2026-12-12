@@ -19,11 +19,11 @@ describe('getCasesMetrics', () => {
     client = createMockClient();
     ({ mockServices, clientArgs } = createMockClientArgs());
 
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   afterEach(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   describe('MTTR', () => {

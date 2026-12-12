@@ -21,7 +21,7 @@ describe('FileLimiter', () => {
   const file = new FileLimiter(mockFileService);
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('public fields', () => {

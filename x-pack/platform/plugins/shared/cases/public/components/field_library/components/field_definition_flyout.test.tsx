@@ -11,31 +11,37 @@ import userEvent from '@testing-library/user-event';
 import { FieldDefinitionFlyout } from './field_definition_flyout';
 import { renderWithTestingProviders } from '../../../common/mock';
 
-const mockYamlEditorProps = jest.fn();
-jest.mock('./field_definition_yaml_editor', () => ({
-  FieldDefinitionYamlEditor: ({
-    value,
-    onChange,
-    isEditing,
-  }: {
-    value: string;
-    onChange: (v: string) => void;
-    isEditing?: boolean;
-  }) => {
-    mockYamlEditorProps({ isEditing });
-    return (
-      <textarea
-        data-test-subj="fieldDefinitionYamlInput"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    );
-  },
-}));
+const mockYamlEditorProps = vi.fn();
+vi.mock('./field_definition_yaml_editor', () => {
+  const mockedModule = {
+    FieldDefinitionYamlEditor: ({
+      value,
+      onChange,
+      isEditing,
+    }: {
+      value: string;
+      onChange: (v: string) => void;
+      isEditing?: boolean;
+    }) => {
+      mockYamlEditorProps({ isEditing });
+      return (
+        <textarea
+          data-test-subj="fieldDefinitionYamlInput"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      );
+    },
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-jest.mock('./field_definition_preview', () => ({
-  FieldDefinitionPreview: () => <div data-test-subj="fieldDefinitionPreview" />,
-}));
+vi.mock('./field_definition_preview', () => {
+  const mockedModule = {
+    FieldDefinitionPreview: () => <div data-test-subj="fieldDefinitionPreview" />,
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 const VALID_YAML = `name: my_field
 label: "My Field"
@@ -45,13 +51,13 @@ type: keyword
 
 const defaultProps = {
   owner: 'securitySolution',
-  onSave: jest.fn(),
-  onClose: jest.fn(),
+  onSave: vi.fn(),
+  onClose: vi.fn(),
 };
 
 describe('FieldDefinitionFlyout — isGlobal checkbox', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders the isGlobal checkbox unchecked by default', () => {
@@ -139,7 +145,7 @@ describe('FieldDefinitionFlyout — isGlobal checkbox', () => {
 
 describe('FieldDefinitionFlyout — YAML editor mode', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('passes isEditing: false to the YAML editor when creating', () => {
@@ -175,7 +181,7 @@ describe('FieldDefinitionFlyout — permanent identity', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('shows the read-only identity (name and type) when editing', () => {
@@ -286,7 +292,7 @@ validation:
 `;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('shows the permanent-identity notice with the parsed name and type when creating', () => {

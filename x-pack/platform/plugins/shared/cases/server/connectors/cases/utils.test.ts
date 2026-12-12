@@ -81,7 +81,7 @@ describe('utils', () => {
 
   describe('buildCustomFieldsForRequest', () => {
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it('adds required custom fields with default values in configuration', () => {

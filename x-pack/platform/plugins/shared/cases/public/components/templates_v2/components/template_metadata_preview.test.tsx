@@ -11,16 +11,22 @@ import { ConnectorTypes } from '../../../../common/types/domain';
 import type { TemplateMetadataPreviewProps } from './template_metadata_preview';
 import { TemplateMetadataPreview } from './template_metadata_preview';
 
-jest.mock('../../severity/config', () => ({
-  SeverityHealth: ({ severity }: { severity: string }) => (
-    <span data-test-subj="severity-health">{severity}</span>
-  ),
-}));
+vi.mock('../../severity/config', () => {
+  const mockedModule = {
+    SeverityHealth: ({ severity }: { severity: string }) => (
+      <span data-test-subj="severity-health">{severity}</span>
+    ),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const mockUseCasesFeatures = jest.fn(() => ({ isSyncAlertsEnabled: true }));
-jest.mock('../../../common/use_cases_features', () => ({
-  useCasesFeatures: () => mockUseCasesFeatures(),
-}));
+const mockUseCasesFeatures = vi.fn(() => ({ isSyncAlertsEnabled: true }));
+vi.mock('../../../common/use_cases_features', () => {
+  const mockedModule = {
+    useCasesFeatures: () => mockUseCasesFeatures(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 const defaultProps: TemplateMetadataPreviewProps = {
   parsedTemplate: {

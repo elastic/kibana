@@ -12,7 +12,7 @@ import { View } from './view';
 
 describe('View ', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   const customField = {

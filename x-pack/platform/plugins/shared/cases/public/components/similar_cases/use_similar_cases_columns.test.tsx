@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import React from 'react';
 import { renderHook, screen } from '@testing-library/react';
 
@@ -24,19 +25,27 @@ import type { CasesColumnSelection } from '../all_cases/types';
 import type { UseSimilarCasesColumnsReturnValue } from './use_similar_cases_columns';
 import { useSimilarCasesColumns } from './use_similar_cases_columns';
 
-jest.mock('../all_cases/hooks/use_cases_columns_configuration');
-jest.mock('../all_cases/hooks/use_global_inline_fields');
-jest.mock('../all_cases/hooks/use_cases_columns', () => ({
-  ExternalServiceColumn: jest.fn(() => null),
-}));
-jest.mock('../../common/lib/kibana', () => ({
-  ...jest.requireActual('../../common/lib/kibana'),
-  useCasesConfig: jest.fn(),
-}));
+vi.mock('../all_cases/hooks/use_cases_columns_configuration');
+vi.mock('../all_cases/hooks/use_global_inline_fields');
+vi.mock('../all_cases/hooks/use_cases_columns', () => {
+  const mockedModule = {
+    ExternalServiceColumn: vi.fn(function () {
+      return null;
+    }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
+vi.mock('../../common/lib/kibana', async () => {
+  const mockedModule = {
+    ...(await vi.importActual('../../common/lib/kibana')),
+    useCasesConfig: vi.fn(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const useCasesColumnsConfigurationMock = useCasesColumnsConfiguration as jest.Mock;
-const useCasesConfigMock = useCasesConfig as jest.Mock;
-const useGlobalInlineFieldsMock = useGlobalInlineFields as jest.Mock;
+const useCasesColumnsConfigurationMock = useCasesColumnsConfiguration as Mock;
+const useCasesConfigMock = useCasesConfig as Mock;
+const useGlobalInlineFieldsMock = useGlobalInlineFields as Mock;
 
 const getEntry = (field: string, name: string) => ({
   field,
@@ -80,7 +89,7 @@ describe('useSimilarCasesColumns', () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('returns the title field as the row header', () => {

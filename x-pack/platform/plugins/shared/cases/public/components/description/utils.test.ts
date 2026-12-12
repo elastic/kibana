@@ -74,7 +74,7 @@ describe('utils', () => {
     });
 
     it('returns true when setComment is defined', () => {
-      const ref: EditableMarkdownRefObject = { setComment: jest.fn() };
+      const ref: EditableMarkdownRefObject = { setComment: vi.fn() };
       expect(isCommentRef(ref)).toBe(true);
     });
   });

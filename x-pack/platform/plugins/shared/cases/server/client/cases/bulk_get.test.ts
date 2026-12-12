@@ -54,7 +54,7 @@ describe('bulkGet', () => {
     );
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it(`throws when trying to fetch more than ${MAX_BULK_GET_CASES} cases`, async () => {

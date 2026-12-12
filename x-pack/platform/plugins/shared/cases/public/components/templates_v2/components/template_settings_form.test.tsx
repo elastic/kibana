@@ -13,9 +13,9 @@ import { TemplateSettingsForm } from './template_settings_form';
 // Counts mounts of the (stubbed) connector form so tests can assert the parent remounts it via
 // `key` on reset (and does NOT remount it on ordinary edits, which would drop focus).
 const mockConnectorFormMounts = { count: 0 };
-jest.mock('./template_connector_form', () => {
-  const ReactActual = jest.requireActual('react');
-  return {
+vi.mock('./template_connector_form', async () => {
+  const ReactActual = await vi.importActual('react');
+  const mockedModule = {
     TemplateConnectorForm: () => {
       ReactActual.useEffect(() => {
         mockConnectorFormMounts.count += 1;
@@ -23,25 +23,29 @@ jest.mock('./template_connector_form', () => {
       return ReactActual.createElement('div', { 'data-test-subj': 'mock-connector-form' });
     },
   };
+  return { ...mockedModule, default: mockedModule };
 });
 
-const mockUseCasesFeatures = jest.fn(() => ({
+const mockUseCasesFeatures = vi.fn(() => ({
   isSyncAlertsEnabled: true,
   observablesAuthorized: true,
   isExtractObservablesEnabled: true,
 }));
-jest.mock('../../../common/use_cases_features', () => ({
-  useCasesFeatures: () => mockUseCasesFeatures(),
-}));
+vi.mock('../../../common/use_cases_features', () => {
+  const mockedModule = {
+    useCasesFeatures: () => mockUseCasesFeatures(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 describe('TemplateSettingsForm', () => {
   const base = {
-    onSettingsChange: jest.fn(),
-    onConnectorChange: jest.fn(),
+    onSettingsChange: vi.fn(),
+    onConnectorChange: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockConnectorFormMounts.count = 0;
     mockUseCasesFeatures.mockReturnValue({
       isSyncAlertsEnabled: true,
@@ -69,7 +73,7 @@ describe('TemplateSettingsForm', () => {
 
   it('calls onSettingsChange when toggling sync alerts', async () => {
     const user = userEvent.setup();
-    const onSettingsChange = jest.fn();
+    const onSettingsChange = vi.fn();
     render(
       <TemplateSettingsForm
         {...base}
@@ -88,7 +92,7 @@ describe('TemplateSettingsForm', () => {
 
   it('preserves other settings when toggling one', async () => {
     const user = userEvent.setup();
-    const onSettingsChange = jest.fn();
+    const onSettingsChange = vi.fn();
     render(
       <TemplateSettingsForm
         {...base}

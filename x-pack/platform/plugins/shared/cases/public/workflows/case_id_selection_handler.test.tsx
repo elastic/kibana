@@ -18,14 +18,17 @@ const mockContext: SelectionContext = {
   values: { config: {}, input: {} },
 };
 
-jest.mock('../containers/api', () => ({
-  getCases: jest.fn(),
-  resolveCase: jest.fn(),
-}));
+vi.mock('../containers/api', () => {
+  const mockedModule = {
+    getCases: vi.fn(),
+    resolveCase: vi.fn(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
 describe('caseIdSelection', () => {
-  const getCasesMock = jest.mocked(getCases);
-  const resolveCaseMock = jest.mocked(resolveCase);
+  const getCasesMock = vi.mocked(getCases);
+  const resolveCaseMock = vi.mocked(resolveCase);
 
   afterEach(() => {
     getCasesMock.mockReset();

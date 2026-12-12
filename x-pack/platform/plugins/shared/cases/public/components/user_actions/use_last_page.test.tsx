@@ -29,11 +29,11 @@ const userActionsStats: CaseUserActionsStats = {
   totalOtherActionDeletions: 0,
 };
 
-jest.mock('../../common/lib/kibana');
+vi.mock('../../common/lib/kibana');
 
 describe('useLastPage', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('returns correctly', async () => {

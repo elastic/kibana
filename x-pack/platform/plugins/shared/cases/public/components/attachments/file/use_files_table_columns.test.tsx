@@ -19,7 +19,7 @@ describe('useFilesTableColumns', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('return all files table columns correctly', async () => {

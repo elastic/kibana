@@ -16,7 +16,7 @@ describe('AlertLimiter', () => {
   const alert = new AlertLimiter(attachmentService);
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     attachmentService.countAlertsWithinCase.mockResolvedValue(5);
   });
 

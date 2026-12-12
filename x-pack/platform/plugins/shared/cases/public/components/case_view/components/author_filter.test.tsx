@@ -29,10 +29,10 @@ const caseWithTwoAuthors: CaseUI = {
 };
 
 describe('AuthorFilter', () => {
-  const onAuthorsChange = jest.fn();
+  const onAuthorsChange = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders the trigger button', () => {

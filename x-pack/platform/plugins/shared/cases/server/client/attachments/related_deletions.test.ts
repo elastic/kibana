@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import { z } from '@kbn/zod/v4';
 import { mockCaseComments } from '../../mocks';
 import { createCasesClientMockArgs } from '../mocks';
@@ -31,8 +32,8 @@ describe('collectRelatedAttachmentIds', () => {
     hook,
     otherHook,
   }: {
-    hook?: jest.Mock;
-    otherHook?: jest.Mock;
+    hook?: Mock;
+    otherHook?: Mock;
   } = {}) => {
     const clientArgs = createCasesClientMockArgs();
     clientArgs.unifiedAttachmentTypeRegistry.register({
@@ -71,7 +72,7 @@ describe('collectRelatedAttachmentIds', () => {
   });
 
   it('passes the deleted attachments of the type and the remaining ones to the hook', async () => {
-    const hook = jest.fn().mockResolvedValue([]);
+    const hook = vi.fn().mockResolvedValue([]);
     const clientArgs = setup({ hook });
 
     await collectRelatedAttachmentIds({
@@ -89,7 +90,7 @@ describe('collectRelatedAttachmentIds', () => {
   });
 
   it('calls a hook shared by 2 types once per type', async () => {
-    const hook = jest.fn().mockResolvedValue([]);
+    const hook = vi.fn().mockResolvedValue([]);
     const clientArgs = setup({ hook, otherHook: hook });
 
     await collectRelatedAttachmentIds({
@@ -106,8 +107,8 @@ describe('collectRelatedAttachmentIds', () => {
   });
 
   it('reads only the attachment types the deleting hooks declare', async () => {
-    const hook = jest.fn().mockResolvedValue([]);
-    const otherHook = jest.fn().mockResolvedValue([]);
+    const hook = vi.fn().mockResolvedValue([]);
+    const otherHook = vi.fn().mockResolvedValue([]);
     const clientArgs = setup({ hook, otherHook });
 
     await collectRelatedAttachmentIds({
@@ -123,7 +124,7 @@ describe('collectRelatedAttachmentIds', () => {
   });
 
   it('skips a deleted attachment whose attributes did not decode', async () => {
-    const hook = jest.fn().mockResolvedValue([]);
+    const hook = vi.fn().mockResolvedValue([]);
     const clientArgs = setup({ hook });
 
     await collectRelatedAttachmentIds({
@@ -138,11 +139,11 @@ describe('collectRelatedAttachmentIds', () => {
   });
 
   it('merges the ids of each type across hooks, without duplicates', async () => {
-    const hook = jest.fn().mockResolvedValue([
+    const hook = vi.fn().mockResolvedValue([
       { type: 'test.child', attachmentIds: ['a', 'b'] },
       { type: 'test.empty', attachmentIds: [] },
     ]);
-    const otherHook = jest.fn().mockResolvedValue([
+    const otherHook = vi.fn().mockResolvedValue([
       { type: 'test.child', attachmentIds: ['b', 'c'] },
       { type: 'test.other-child', attachmentIds: ['d'] },
     ]);
@@ -161,7 +162,7 @@ describe('collectRelatedAttachmentIds', () => {
   });
 
   it('propagates a hook failure', async () => {
-    const hook = jest.fn().mockRejectedValue(new Error('hook failed'));
+    const hook = vi.fn().mockRejectedValue(new Error('hook failed'));
     const clientArgs = setup({ hook });
 
     await expect(

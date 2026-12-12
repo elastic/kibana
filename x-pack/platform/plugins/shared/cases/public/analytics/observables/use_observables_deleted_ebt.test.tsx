@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import {
   CASES_OBSERVABLES_DELETED_EVENT_TYPE,
@@ -15,15 +16,21 @@ import { useKibana } from '../../common/lib/kibana';
 import { useCasesContext } from '../../components/cases_context/use_cases_context';
 import { useObservablesDeletedEBT } from './use_observables_deleted_ebt';
 
-jest.mock('../../common/lib/kibana', () => ({
-  useKibana: jest.fn(),
-}));
+vi.mock('../../common/lib/kibana', () => {
+  const mockedModule = {
+    useKibana: vi.fn(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-jest.mock('../../components/cases_context/use_cases_context', () => ({
-  useCasesContext: jest.fn(),
-}));
+vi.mock('../../components/cases_context/use_cases_context', () => {
+  const mockedModule = {
+    useCasesContext: vi.fn(),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const getMockServices = (reportEvent: jest.Mock) => ({
+const getMockServices = (reportEvent: Mock) => ({
   services: {
     analytics: {
       reportEvent,
@@ -32,12 +39,12 @@ const getMockServices = (reportEvent: jest.Mock) => ({
 });
 
 describe('useObservablesDeletedEBT', () => {
-  const reportEvent = jest.fn();
+  const reportEvent = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
-    (useKibana as jest.Mock).mockReturnValue(getMockServices(reportEvent));
-    (useCasesContext as jest.Mock).mockReturnValue({ owner: [SECURITY_SOLUTION_OWNER] });
+    vi.clearAllMocks();
+    (useKibana as Mock).mockReturnValue(getMockServices(reportEvent));
+    (useCasesContext as Mock).mockReturnValue({ owner: [SECURITY_SOLUTION_OWNER] });
   });
 
   it('reports a single delete with the owner', () => {
@@ -64,7 +71,7 @@ describe('useObservablesDeletedEBT', () => {
   });
 
   it('reports a distinct owner', () => {
-    (useCasesContext as jest.Mock).mockReturnValue({ owner: [OBSERVABILITY_OWNER] });
+    (useCasesContext as Mock).mockReturnValue({ owner: [OBSERVABILITY_OWNER] });
     const { result } = renderHook(() => useObservablesDeletedEBT());
 
     result.current({ deleteScope: 'single' });
@@ -76,7 +83,7 @@ describe('useObservablesDeletedEBT', () => {
   });
 
   it('falls back to unknown owner when the owner is not recognised', () => {
-    (useCasesContext as jest.Mock).mockReturnValue({ owner: ['invalid'] });
+    (useCasesContext as Mock).mockReturnValue({ owner: ['invalid'] });
     const { result } = renderHook(() => useObservablesDeletedEBT());
 
     result.current({ deleteScope: 'single' });

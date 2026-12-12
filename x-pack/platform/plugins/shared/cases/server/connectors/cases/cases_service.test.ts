@@ -16,7 +16,7 @@ describe('CasesService', () => {
   let service: CasesService;
 
   beforeEach(() => {
-    jest.resetAllMocks();
+    vi.resetAllMocks();
     service = new CasesService();
   });
 

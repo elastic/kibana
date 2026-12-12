@@ -23,7 +23,7 @@ describe('ConnectorsDropdown', () => {
     disabled: false,
     connectors,
     isLoading: false,
-    onChange: jest.fn(),
+    onChange: vi.fn(),
     selectedConnector: 'none',
   };
 

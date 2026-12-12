@@ -12,7 +12,7 @@ import type { FilterMode } from '../types';
 import { renderWithTestingProviders } from '../../../common/mock';
 
 describe('Severity form field', () => {
-  const setFilterBy = jest.fn();
+  const setFilterBy = vi.fn();
   const filterBy: FilterMode = 'recentlyCreated';
 
   const props = {

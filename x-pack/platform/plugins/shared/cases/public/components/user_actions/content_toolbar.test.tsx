@@ -11,8 +11,8 @@ import { UserActionContentToolbar } from './content_toolbar';
 
 import { renderWithTestingProviders } from '../../common/mock';
 
-jest.mock('../../common/navigation/hooks');
-jest.mock('../../common/lib/kibana');
+vi.mock('../../common/navigation/hooks');
+vi.mock('../../common/lib/kibana');
 
 describe('UserActionContentToolbar ', () => {
   it('renders', async () => {

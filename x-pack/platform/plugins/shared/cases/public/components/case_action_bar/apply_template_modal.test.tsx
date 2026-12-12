@@ -14,38 +14,53 @@ import { renderWithTestingProviders } from '../../common/mock';
 import { basicCase } from '../../containers/mock';
 import { ApplyTemplateModal } from './apply_template_modal';
 
-const mockChangeAppliedTemplate = jest.fn();
-jest.mock('../case_view/use_change_applied_template', () => ({
-  useChangeAppliedTemplate: () => ({
-    mutate: mockChangeAppliedTemplate,
-    isLoading: false,
-  }),
-}));
+const mockChangeAppliedTemplate = vi.fn();
+vi.mock('../case_view/use_change_applied_template', () => {
+  const mockedModule = {
+    useChangeAppliedTemplate: () => ({
+      mutate: mockChangeAppliedTemplate,
+      isLoading: false,
+    }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const mockUseGetTemplates = jest.fn();
-jest.mock('../templates_v2/hooks/use_get_templates', () => ({
-  useGetTemplates: (...args: unknown[]) => mockUseGetTemplates(...args),
-}));
+const mockUseGetTemplates = vi.fn();
+vi.mock('../templates_v2/hooks/use_get_templates', () => {
+  const mockedModule = {
+    useGetTemplates: (...args: unknown[]) => mockUseGetTemplates(...args),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const mockUseGetTemplate = jest.fn();
-jest.mock('../templates_v2/hooks/use_get_template', () => ({
-  useGetTemplate: (...args: unknown[]) => mockUseGetTemplate(...args),
-}));
+const mockUseGetTemplate = vi.fn();
+vi.mock('../templates_v2/hooks/use_get_template', () => {
+  const mockedModule = {
+    useGetTemplate: (...args: unknown[]) => mockUseGetTemplate(...args),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const mockUseTemplateNonGlobalFields = jest.fn();
-jest.mock('../templates_v2/hooks/use_template_non_global_fields', () => ({
-  useTemplateNonGlobalFields: (...args: unknown[]) => mockUseTemplateNonGlobalFields(...args),
-}));
+const mockUseTemplateNonGlobalFields = vi.fn();
+vi.mock('../templates_v2/hooks/use_template_non_global_fields', () => {
+  const mockedModule = {
+    useTemplateNonGlobalFields: (...args: unknown[]) => mockUseTemplateNonGlobalFields(...args),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const mockFormApiTrigger = jest.fn();
-const mockFormApiGetValues = jest.fn();
-const mockTemplateFieldsFormReady = jest.fn();
-jest.mock('../case_view/components/template_fields_form_ready', () => ({
-  EMPTY_EXTENDED_FIELDS: {},
-  TemplateFieldsFormReady: (...args: unknown[]) => mockTemplateFieldsFormReady(...args),
-}));
+const mockFormApiTrigger = vi.fn();
+const mockFormApiGetValues = vi.fn();
+const mockTemplateFieldsFormReady = vi.fn();
+vi.mock('../case_view/components/template_fields_form_ready', () => {
+  const mockedModule = {
+    EMPTY_EXTENDED_FIELDS: {},
+    TemplateFieldsFormReady: (...args: unknown[]) => mockTemplateFieldsFormReady(...args),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const mockOnClose = jest.fn();
+const mockOnClose = vi.fn();
 
 const mockTemplatesData = {
   templates: [
@@ -85,16 +100,16 @@ describe('ApplyTemplateModal', () => {
   let user: UserEvent;
 
   beforeAll(() => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
   });
 
   afterAll(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   beforeEach(() => {
-    jest.clearAllMocks();
-    user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime, pointerEventsCheck: 0 });
+    vi.clearAllMocks();
+    user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime, pointerEventsCheck: 0 });
 
     mockUseGetTemplates.mockReturnValue({ data: mockTemplatesData, isLoading: false });
     mockUseGetTemplate.mockReturnValue({ data: undefined, isFetching: false });

@@ -20,7 +20,7 @@ const LABELS = {
 };
 
 describe('StatusFilter', () => {
-  const onChange = jest.fn();
+  const onChange = vi.fn();
   const defaultProps = {
     selectedOptionKeys: [],
     countClosedCases: 7,
@@ -30,7 +30,7 @@ describe('StatusFilter', () => {
   };
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('should render', async () => {

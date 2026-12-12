@@ -13,10 +13,10 @@ import { Create } from './create';
 import { customFieldsConfigurationMock } from '../../../containers/mock';
 
 describe('Create ', () => {
-  const onSubmit = jest.fn();
+  const onSubmit = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   // required number custom field with a default value

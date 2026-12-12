@@ -21,7 +21,7 @@ describe('similar', () => {
   beforeEach(() => {
     mockLicensingService.isAtLeastPlatinum.mockResolvedValue(true);
 
-    jest.mocked(mockClientArgs.services.caseService.getCase).mockResolvedValue({
+    vi.mocked(mockClientArgs.services.caseService.getCase).mockResolvedValue({
       ...mockCases[0],
       attributes: {
         ...mockCases[0].attributes,
@@ -52,13 +52,13 @@ describe('similar', () => {
       total: 0,
     });
 
-    jest
-      .mocked(mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats)
-      .mockResolvedValue(new Map());
+    vi.mocked(
+      mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats
+    ).mockResolvedValue(new Map());
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('should execute query with observable type key and value and proper filters', async () => {
@@ -173,14 +173,14 @@ describe('similar', () => {
     });
 
     it('should return the attachment totals of each similar case', async () => {
-      jest
-        .mocked(mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats)
-        .mockResolvedValue(
-          new Map([
-            [mockCases[0].id, { alerts: 3, userComments: 5, events: 2 }],
-            [mockCases[1].id, { alerts: 7, userComments: 1, events: 4 }],
-          ])
-        );
+      vi.mocked(
+        mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats
+      ).mockResolvedValue(
+        new Map([
+          [mockCases[0].id, { alerts: 3, userComments: 5, events: 2 }],
+          [mockCases[1].id, { alerts: 7, userComments: 1, events: 4 }],
+        ])
+      );
 
       const res = await similar(
         mockCase.id,
@@ -209,9 +209,9 @@ describe('similar', () => {
     });
 
     it('should return zero totals for a similar case that has no attachment stats', async () => {
-      jest
-        .mocked(mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats)
-        .mockResolvedValue(new Map([[mockCases[0].id, { alerts: 3, userComments: 5, events: 2 }]]));
+      vi.mocked(
+        mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats
+      ).mockResolvedValue(new Map([[mockCases[0].id, { alerts: 3, userComments: 5, events: 2 }]]));
 
       const res = await similar(
         mockCase.id,
@@ -255,7 +255,7 @@ describe('similar', () => {
   });
 
   it('should not call findCases when the case has no observables', async () => {
-    jest.mocked(mockClientArgs.services.caseService.getCase).mockResolvedValue({
+    vi.mocked(mockClientArgs.services.caseService.getCase).mockResolvedValue({
       ...mockCases[0],
       attributes: {
         ...mockCases[0].attributes,
@@ -276,7 +276,7 @@ describe('similar', () => {
   });
 
   it('should not call findCases when unknown typeKey is specified for an observable', async () => {
-    jest.mocked(mockClientArgs.services.caseService.getCase).mockResolvedValue({
+    vi.mocked(mockClientArgs.services.caseService.getCase).mockResolvedValue({
       ...mockCases[0],
       attributes: {
         ...mockCases[0].attributes,

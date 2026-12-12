@@ -22,8 +22,8 @@ export const getMockBuilderArgs = (): UserActionBuilderArgs => {
 
   const caseConnectors = getCaseConnectorsMockResponse();
 
-  const handleDeleteComment = jest.fn();
-  const handleOutlineComment = jest.fn();
+  const handleDeleteComment = vi.fn();
+  const handleOutlineComment = vi.fn();
   const unifiedAttachmentTypeRegistry = new UnifiedAttachmentTypeRegistry();
   unifiedAttachmentTypeRegistry.register(getCommentAttachmentType());
 
@@ -68,9 +68,9 @@ export const getMockCommentRenderingContext = (
     border: { thin: '1px solid #d3dae6' },
     size: { s: '8px', base: '16px', xl: '24px' },
   } as CommentRenderingContextValue['euiTheme'],
-  handleManageMarkdownEditId: jest.fn(),
-  handleSaveComment: jest.fn(),
-  handleManageQuote: jest.fn(),
-  handleDeleteComment: jest.fn(),
+  handleManageMarkdownEditId: vi.fn(),
+  handleSaveComment: vi.fn(),
+  handleManageQuote: vi.fn(),
+  handleDeleteComment: vi.fn(),
   ...overrides,
 });

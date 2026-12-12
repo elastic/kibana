@@ -16,7 +16,7 @@ import { getMockCommentRenderingContext } from '../../user_actions/mock';
 import { userProfiles, userProfilesMap } from '../../../containers/user_profiles/api.mock';
 import type { CommentTimelineAvatarProps } from './comment_timeline_avatar';
 
-jest.mock('../../../common/lib/kibana');
+vi.mock('../../../common/lib/kibana');
 
 const createdBy = {
   fullName: 'Elastic',

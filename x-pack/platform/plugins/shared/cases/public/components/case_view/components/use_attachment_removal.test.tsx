@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import React from 'react';
 import { act, render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -12,16 +13,16 @@ import { TestProviders, noDeleteCasesPermissions } from '../../../common/mock';
 import { useBulkDeleteAttachments } from '../../../containers/use_bulk_delete_attachments';
 import { useAttachmentRemoval } from './use_attachment_removal';
 
-jest.mock('../../../containers/use_bulk_delete_attachments');
+vi.mock('../../../containers/use_bulk_delete_attachments');
 
-const useBulkDeleteAttachmentsMock = useBulkDeleteAttachments as jest.Mock;
+const useBulkDeleteAttachmentsMock = useBulkDeleteAttachments as Mock;
 
 describe('useAttachmentRemoval', () => {
   const caseId = 'case-1';
-  const mutate = jest.fn();
+  const mutate = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     useBulkDeleteAttachmentsMock.mockReturnValue({ mutate });
   });
 
@@ -43,7 +44,7 @@ describe('useAttachmentRemoval', () => {
   });
 
   it('confirms with the count label of the type before removing referenced ids', async () => {
-    const onSuccess = jest.fn();
+    const onSuccess = vi.fn();
     const { result } = renderRemoval();
 
     act(() => {

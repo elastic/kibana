@@ -11,7 +11,7 @@ import { UserProfileService } from '.';
 
 describe('suggest', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('throws with invalid size field', async () => {

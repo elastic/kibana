@@ -15,12 +15,12 @@ import { DeleteConfirmationModal } from './delete_confirmation_modal';
 describe('DeleteConfirmationModal', () => {
   const props = {
     label: 'My custom field',
-    onCancel: jest.fn(),
-    onConfirm: jest.fn(),
+    onCancel: vi.fn(),
+    onConfirm: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', async () => {

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import React from 'react';
 import type { ComponentProps } from 'react';
 import { render } from '@testing-library/react';
@@ -16,11 +17,16 @@ import { getMockCommentRenderingContext } from '../../user_actions/mock';
 import { UserCommentPropertyActions } from '../../user_actions/property_actions/user_comment_property_actions';
 import type { CommentActionsProps } from './comment_actions';
 
-jest.mock('../../user_actions/property_actions/user_comment_property_actions', () => ({
-  UserCommentPropertyActions: jest.fn(() => null),
-}));
+vi.mock('../../user_actions/property_actions/user_comment_property_actions', () => {
+  const mockedModule = {
+    UserCommentPropertyActions: vi.fn(function () {
+      return null;
+    }),
+  };
+  return { ...mockedModule, default: mockedModule };
+});
 
-const propertyActionsMock = UserCommentPropertyActions as unknown as jest.Mock;
+const propertyActionsMock = UserCommentPropertyActions as unknown as Mock;
 
 const defaultProps: CommentActionsProps = {
   commentId: 'comment-1',
@@ -44,7 +50,7 @@ const getPropertyActionsProps = (): ComponentProps<typeof UserCommentPropertyAct
 
 describe('CommentActions', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders the property actions with the comment content', () => {

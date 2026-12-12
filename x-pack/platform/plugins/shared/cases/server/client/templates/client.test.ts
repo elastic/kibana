@@ -43,7 +43,7 @@ describe('templates client', () => {
   });
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('getAllTemplates', () => {

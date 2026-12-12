@@ -22,7 +22,7 @@ describe('ui files index', () => {
     const mockFilesSetup = createMockFilesSetup();
 
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     describe('allowedMimeTypes', () => {

@@ -21,7 +21,7 @@ describe('TheHive Cases Fields', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('all params fields are rendered', () => {

@@ -17,7 +17,7 @@ const choicesResponse = {
 describe('ServiceNow API', () => {
   const http = httpServiceMock.createStartContract();
 
-  beforeEach(() => jest.resetAllMocks());
+  beforeEach(() => vi.resetAllMocks());
 
   describe('getChoices', () => {
     test('should call get choices API', async () => {

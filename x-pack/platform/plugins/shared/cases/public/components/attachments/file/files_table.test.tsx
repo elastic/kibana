@@ -17,7 +17,7 @@ import userEvent from '@testing-library/user-event';
 import { createMockFilesClient } from '@kbn/shared-ux-file-mocks';
 
 describe('FilesTable', () => {
-  const onTableChange = jest.fn();
+  const onTableChange = vi.fn();
   const defaultProps = {
     caseId: 'foobar',
     items: [basicFileMock],
@@ -27,7 +27,7 @@ describe('FilesTable', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders correctly', async () => {
@@ -49,7 +49,7 @@ describe('FilesTable', () => {
   });
 
   it('removes the selected files by file id', async () => {
-    const onRemove = jest.fn();
+    const onRemove = vi.fn();
     renderWithTestingProviders(<FilesTable {...defaultProps} onRemove={onRemove} />);
 
     expect(screen.queryByTestId('cases-attachments-remove-selected')).not.toBeInTheDocument();

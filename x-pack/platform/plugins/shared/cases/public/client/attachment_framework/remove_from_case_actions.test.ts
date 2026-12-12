@@ -20,7 +20,7 @@ describe('getRemoveFromCaseActions', () => {
   });
 
   it('builds a bulk action that is disabled on "select all"', () => {
-    const { bulkAction } = getRemoveFromCaseActions({ onRemove: jest.fn(), key, label }) ?? {};
+    const { bulkAction } = getRemoveFromCaseActions({ onRemove: vi.fn(), key, label }) ?? {};
 
     expect(bulkAction).toEqual(
       expect.objectContaining({
@@ -35,16 +35,16 @@ describe('getRemoveFromCaseActions', () => {
   });
 
   it('removes the selected rows and clears the selection on success', () => {
-    const onRemove = jest.fn();
-    const clearSelection = jest.fn();
+    const onRemove = vi.fn();
+    const clearSelection = vi.fn();
     const { bulkAction } = getRemoveFromCaseActions({ onRemove, key, label }) ?? {};
 
     bulkAction?.onClick?.(
       toAlerts(['alert-1', 'alert-2']),
       false,
-      jest.fn(),
+      vi.fn(),
       clearSelection,
-      jest.fn()
+      vi.fn()
     );
 
     expect(onRemove).toHaveBeenCalledWith(
@@ -54,7 +54,7 @@ describe('getRemoveFromCaseActions', () => {
   });
 
   it('removes a single row', () => {
-    const onRemove = jest.fn();
+    const onRemove = vi.fn();
     const { onRemoveFromCase } = getRemoveFromCaseActions({ onRemove, key, label }) ?? {};
 
     onRemoveFromCase?.('alert-1');

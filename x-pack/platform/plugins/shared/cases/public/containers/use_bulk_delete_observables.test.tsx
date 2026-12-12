@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Mock } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useBulkDeleteObservables } from './use_bulk_delete_observables';
 import { bulkDeleteObservables } from './api';
@@ -14,27 +15,27 @@ import { useObservablesDeletedEBT } from '../analytics/observables';
 import { TestProviders } from '../common/mock';
 import { basicCase } from './mock';
 
-jest.mock('./api');
-jest.mock('../common/use_cases_toast');
-jest.mock('../components/case_view/use_on_refresh_case_view_page');
-jest.mock('../analytics/observables');
+vi.mock('./api');
+vi.mock('../common/use_cases_toast');
+vi.mock('../components/case_view/use_on_refresh_case_view_page');
+vi.mock('../analytics/observables');
 
 describe('useBulkDeleteObservables', () => {
   const caseId = 'test-case-id';
   const observableIds = ['observable-1', 'observable-2'];
-  const showErrorToast = jest.fn();
-  const showSuccessToast = jest.fn();
+  const showErrorToast = vi.fn();
+  const showSuccessToast = vi.fn();
   const refreshCaseViewPage = useRefreshCaseViewPage();
-  const reportObservablesDeleted = jest.fn();
+  const reportObservablesDeleted = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
-    (useCasesToast as jest.Mock).mockReturnValue({ showErrorToast, showSuccessToast });
-    (useObservablesDeletedEBT as jest.Mock).mockReturnValue(reportObservablesDeleted);
+    vi.clearAllMocks();
+    (useCasesToast as Mock).mockReturnValue({ showErrorToast, showSuccessToast });
+    (useObservablesDeletedEBT as Mock).mockReturnValue(reportObservablesDeleted);
   });
 
   it('calls bulkDeleteObservables and shows a count-aware success toast on success', async () => {
-    (bulkDeleteObservables as jest.Mock).mockResolvedValue(basicCase);
+    (bulkDeleteObservables as Mock).mockResolvedValue(basicCase);
 
     const { result } = renderHook(() => useBulkDeleteObservables(caseId), {
       wrapper: TestProviders,
@@ -50,7 +51,7 @@ describe('useBulkDeleteObservables', () => {
   });
 
   it('reports the deletion event with bulk scope on success', async () => {
-    (bulkDeleteObservables as jest.Mock).mockResolvedValue(basicCase);
+    (bulkDeleteObservables as Mock).mockResolvedValue(basicCase);
 
     const { result } = renderHook(() => useBulkDeleteObservables(caseId), {
       wrapper: TestProviders,
@@ -68,7 +69,7 @@ describe('useBulkDeleteObservables', () => {
 
   it('shows an error toast on failure', async () => {
     const error = new Error('Failed to bulk delete observables');
-    (bulkDeleteObservables as jest.Mock).mockRejectedValue(error);
+    (bulkDeleteObservables as Mock).mockRejectedValue(error);
 
     const { result } = renderHook(() => useBulkDeleteObservables(caseId), {
       wrapper: TestProviders,
@@ -85,7 +86,7 @@ describe('useBulkDeleteObservables', () => {
 
   it('does not report the deletion event on failure', async () => {
     const error = new Error('Failed to bulk delete observables');
-    (bulkDeleteObservables as jest.Mock).mockRejectedValue(error);
+    (bulkDeleteObservables as Mock).mockRejectedValue(error);
 
     const { result } = renderHook(() => useBulkDeleteObservables(caseId), {
       wrapper: TestProviders,

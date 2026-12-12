@@ -19,7 +19,7 @@ describe('TheHive Fields: Preview', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders all fields correctly', () => {

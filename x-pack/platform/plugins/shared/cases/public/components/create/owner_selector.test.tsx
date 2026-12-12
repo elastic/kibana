@@ -14,7 +14,7 @@ import { CreateCaseOwnerSelector } from './owner_selector';
 import userEvent from '@testing-library/user-event';
 
 describe('Case Owner Selection', () => {
-  const onOwnerChange = jest.fn();
+  const onOwnerChange = vi.fn();
   const selectedOwner = SECURITY_SOLUTION_OWNER;
 
   it('renders all options', async () => {
