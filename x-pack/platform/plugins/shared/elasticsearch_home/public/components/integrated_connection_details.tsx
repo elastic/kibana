@@ -7,34 +7,19 @@
 
 import React, { useState } from 'react';
 import {
-  EuiButtonIcon,
   EuiContextMenuItem,
   EuiContextMenuPanel,
-  EuiCopy,
-  EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiPanel,
   EuiSplitButton,
-  EuiToolTip,
+  useEuiTheme,
 } from '@elastic/eui';
 import { openWiredConnectionDetails } from '@kbn/cloud/connection_details';
+import { i18n } from '@kbn/i18n';
+import { EndpointUrl } from '@kbn/shared-components';
 import { useHomeServices, useTelemetryId } from '../context';
 import { useElasticsearchUrl } from '../hooks/use_elasticsearch_url';
-import {
-  apiKeyOptionsMenuAriaLabel,
-  connectionDetailsTooltip,
-  copyUrlAriaLabel,
-  copyUrlTooltip,
-  endpointUrlAriaLabel,
-  generateApiKeyLabel,
-  generateApiKeyOptionsAriaLabel,
-  manageApiKeysLabel,
-} from './connection_details_messages';
-import {
-  connectionDetailsPanel,
-  endpointUrlFieldItem,
-} from './integrated_connection_details_styles';
+import { endpointUrlFieldItem, endpointUrlPanel } from './integrated_connection_details_styles';
 
 const API_KEYS_NAV_LINK_ID = 'management:api_keys';
 
@@ -65,11 +50,16 @@ const GenerateApiKeyButton = ({
         iconType="key"
         onClick={() => openConnectionDetails('apiKeys')}
       >
-        {generateApiKeyLabel}
+        {i18n.translate('xpack.elasticsearchHome.integratedHome.connectionDetails.generateApiKey', {
+          defaultMessage: 'Generate API key',
+        })}
       </EuiSplitButton.ActionPrimary>
       <EuiSplitButton.ActionSecondary
         iconType="chevronSingleDown"
-        aria-label={generateApiKeyOptionsAriaLabel}
+        aria-label={i18n.translate(
+          'xpack.elasticsearchHome.integratedHome.connectionDetails.generateApiKeyOptionsAriaLabel',
+          { defaultMessage: 'More API key options' }
+        )}
         data-test-subj="elasticsearchHomeGenerateApiKeyOptionsButton"
         data-telemetry-id={getTelemetryId('connectionDetails-apiKeysOptions')}
         onClick={() => setIsPopoverOpen((open) => !open)}
@@ -78,7 +68,10 @@ const GenerateApiKeyButton = ({
           closePopover,
           anchorPosition: 'downRight',
           panelPaddingSize: 'none',
-          'aria-label': apiKeyOptionsMenuAriaLabel,
+          'aria-label': i18n.translate(
+            'xpack.elasticsearchHome.integratedHome.connectionDetails.apiKeyOptionsMenuAriaLabel',
+            { defaultMessage: 'API key options' }
+          ),
           children: (
             <EuiContextMenuPanel
               items={[
@@ -94,7 +87,10 @@ const GenerateApiKeyButton = ({
                           application.navigateToApp('management', { path: '/security/api_keys' });
                         }}
                       >
-                        {manageApiKeysLabel}
+                        {i18n.translate(
+                          'xpack.elasticsearchHome.integratedHome.connectionDetails.manageApiKeysButtonLabel',
+                          { defaultMessage: 'Manage API keys' }
+                        )}
                       </EuiContextMenuItem>,
                     ]
                   : []),
@@ -105,7 +101,10 @@ const GenerateApiKeyButton = ({
                   data-telemetry-id={getTelemetryId('connectionDetails-endpoints')}
                   onClick={() => openConnectionDetails('endpoints')}
                 >
-                  {connectionDetailsTooltip}
+                  {i18n.translate(
+                    'xpack.elasticsearchHome.integratedHome.connectionDetails.tooltip',
+                    { defaultMessage: 'Connection details' }
+                  )}
                 </EuiContextMenuItem>,
               ]}
             />
@@ -119,54 +118,36 @@ const GenerateApiKeyButton = ({
 export const IntegratedConnectionDetails = () => {
   const { url, isLoading } = useElasticsearchUrl();
   const getTelemetryId = useTelemetryId();
+  const theme = useEuiTheme();
 
   return (
-    <EuiPanel
-      paddingSize="xs"
-      hasBorder={false}
-      color="subdued"
-      borderRadius="m"
-      css={connectionDetailsPanel}
-    >
-      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-        {(isLoading || url) && (
-          <EuiFlexItem grow={false} css={endpointUrlFieldItem}>
-            <EuiFieldText
-              fullWidth
-              isLoading={isLoading}
-              value={url ?? ''}
-              // readOnly
-              // Display only. A no-op keeps the default field background.
-              onChange={() => undefined}
-              aria-label={endpointUrlAriaLabel}
-              data-test-subj="elasticsearchHomeEndpointUrlField"
-              append={
-                <EuiCopy textToCopy={url || ''}>
-                  {(copy) => (
-                    <EuiToolTip content={copyUrlTooltip} disableScreenReaderOutput>
-                      <EuiButtonIcon
-                        iconType="copy"
-                        color="text"
-                        onClick={copy}
-                        isDisabled={!url}
-                        aria-label={copyUrlAriaLabel}
-                        data-test-subj="elasticsearchHomeEndpointUrlCopyButton"
-                        data-telemetry-id={getTelemetryId('copyEndpointUrl')}
-                      />
-                    </EuiToolTip>
-                  )}
-                </EuiCopy>
-              }
-            />
-          </EuiFlexItem>
-        )}
-        <EuiFlexItem grow={false}>
-          <GenerateApiKeyButton
-            testSubj="elasticsearchHomeEndpointUrlGenerateApiKeyButton"
-            telemetryId={getTelemetryId('connectionDetails-apiKeys')}
+    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+      {(isLoading || url) && (
+        <EuiFlexItem grow={false} css={endpointUrlFieldItem}>
+          <EndpointUrl
+            url={url}
+            isLoading={isLoading}
+            copyAriaLabel={i18n.translate(
+              'xpack.elasticsearchHome.integratedHome.connectionDetails.copyUrlAriaLabel',
+              { defaultMessage: 'Copy Elasticsearch URL' }
+            )}
+            copyTestSubj="elasticsearchHomeEndpointUrlCopyButton"
+            copyTelemetryId={getTelemetryId('copyEndpointUrl')}
+            panelProps={{
+              hasBorder: false,
+              borderRadius: 'none',
+              paddingSize: 's',
+              css: endpointUrlPanel(theme),
+            }}
           />
         </EuiFlexItem>
-      </EuiFlexGroup>
-    </EuiPanel>
+      )}
+      <EuiFlexItem grow={false}>
+        <GenerateApiKeyButton
+          testSubj="elasticsearchHomeEndpointUrlGenerateApiKeyButton"
+          telemetryId={getTelemetryId('connectionDetails-apiKeys')}
+        />
+      </EuiFlexItem>
+    </EuiFlexGroup>
   );
 };

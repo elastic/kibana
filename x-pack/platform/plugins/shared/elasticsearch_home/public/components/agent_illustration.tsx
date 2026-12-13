@@ -55,7 +55,7 @@ export const AgentIllustration = ({
       ? colors.backgroundBaseHighlighted
       : colors.backgroundBaseFormsControlDisabled,
     faceMid: isDarkMode ? colors.backgroundBasePlain : colors.borderBaseProminent,
-    lineMuted: colors.text,
+    lineMuted: colors.textParagraph,
     dot: colors.text,
     shadowFill: isDarkMode ? colors.backgroundBaseSubdued : colors.textParagraph,
     underside: isDarkMode ? colors.backgroundBaseRecessed : colors.textHeading,
