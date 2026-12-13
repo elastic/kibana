@@ -37,7 +37,6 @@ test.describe(
 
     test.beforeEach(async ({ browserAuth, page }) => {
       await browserAuth.loginAsViewer();
-      // Wide enough for the whole row of filters, which gives way to "All filters" when narrower.
       await page.setViewportSize(WIDE_VIEWPORT);
     });
 
@@ -212,11 +211,13 @@ test.describe(
       });
 
       await test.step('lists the values of the other filters among that browser only', async () => {
-        await digitalExperience.overviewFilter('os').click();
+        await digitalExperience.overviewAllFilters.click();
+        await digitalExperience.overviewFiltersOverlay.click();
+        await digitalExperience.expandOverviewFilter('OS');
 
-        await expect(digitalExperience.overviewFilterList('os')).toContainText(/iOS\s*1/);
-        await expect(digitalExperience.overviewFilterOption('os', 'macOS')).toBeHidden();
-        await page.keyboard.press('Escape');
+        await expect(digitalExperience.overviewFlyoutValues('os')).toContainText(/iOS\s*1/);
+        await expect(digitalExperience.overviewFlyoutOption('os', 'macOS')).toBeHidden();
+        await digitalExperience.overviewFiltersCancel.click();
       });
 
       await test.step('lists the other browsers still, as a filter ignores its own selection', async () => {
@@ -317,18 +318,18 @@ test.describe(
         await page.keyboard.press('Escape');
       });
 
-      await test.step('does not carry an exclusion over to the Sessions tab, which has no exclusions', async () => {
+      await test.step('keeps the browser exclusion on Sessions and back on Overview', async () => {
         await digitalExperience.sessionsTab.click();
 
         await expect(page).toHaveURL(/\/sessions/);
-        await expect(page).not.toHaveURL(/browser=/);
+        await expect(
+          page.getByTestId('digitalExperienceSessionsPill-browser-excluded')
+        ).toContainText('NOT Browser: Safari');
 
         await digitalExperience.overviewTab.click();
-        await expect(digitalExperience.otelOverviewPageLoads).toContainText(
-          testData.OTEL_SHOP_PAGE_LOADS
-        );
-        await expect.poll(() => filtersParam(page)).toBe('');
-        await digitalExperience.excludeOverviewFilter('browser', 'Safari');
+        await expect
+          .poll(() => filtersParam(page))
+          .toMatch(filtersWith('browser', '\\(query:Safari\\)', true));
         await expect(digitalExperience.otelOverviewPageLoads).toContainText(withoutSafari);
       });
 
@@ -340,7 +341,7 @@ test.describe(
         // The excluded Safari becomes included, next to Chrome and macOS.
         await digitalExperience.overviewFlyoutOption('browser', 'Safari').click();
         await digitalExperience.overviewFlyoutOption('browser', 'Chrome').click();
-        await digitalExperience.expandOverviewFilter('os');
+        await digitalExperience.expandOverviewFilter('OS');
         await digitalExperience.overviewFlyoutOption('os', 'macOS').click();
         await expect
           .poll(() => filtersParam(page))
@@ -437,7 +438,7 @@ test.describe(
 
       await digitalExperience.overviewAllFilters.click();
       await expect(digitalExperience.overviewFiltersAutoApply).toBeChecked();
-      await digitalExperience.expandOverviewFilter('appVersion');
+      await digitalExperience.expandOverviewFilter('App version');
       // Two of the page loads have version 1.2.0, the other three 1.3.0.
       await expect(digitalExperience.overviewFlyoutOption('appVersion', '1.3.0')).toBeVisible();
       await digitalExperience.overviewFlyoutOption('appVersion', '1.2.0').click();
@@ -463,7 +464,7 @@ test.describe(
       await test.step('keeps the page loads whose URL contains the text, whatever its case', async () => {
         await digitalExperience.overviewAllFilters.click();
         await digitalExperience.overviewFiltersOverlay.click();
-        await digitalExperience.expandOverviewFilter('pageContains');
+        await digitalExperience.expandOverviewFilter('URL contains');
         await digitalExperience.addOverviewFlyoutText('PRODUCTS');
         await digitalExperience.overviewFiltersApply.click();
 
@@ -541,31 +542,41 @@ test.describe(
         );
       });
 
-      await test.step('lists the view for someone who can only read it, without a way to change it', async () => {
-        await browserAuth.loginAsViewer();
-        await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
-          ...testData.TIME_RANGE,
-          source: 'otel',
-        });
-        await views.click();
-
-        await expect(apply).toBeVisible();
-        await expect(page.getByTestId('digitalExperienceSavedViewName')).toBeHidden();
-        await expect(page.getByTestId(`digitalExperienceSavedViewDelete-${name}`)).toBeHidden();
-      });
-
       await test.step('deletes the view after asking', async () => {
-        await browserAuth.loginAsAdmin();
-        await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
-          ...testData.TIME_RANGE,
-          source: 'otel',
-        });
         await views.click();
         await page.getByTestId(`digitalExperienceSavedViewDelete-${name}`).click();
         await page.getByTestId(`digitalExperienceSavedViewConfirmDelete-${name}`).click();
 
         await expect(apply).toBeHidden();
       });
+    });
+
+    test('lists a saved view for a viewer without offering to change it', async ({
+      kbnClient,
+      page,
+      pageObjects: { digitalExperience },
+    }) => {
+      const name = `Shared view ${Date.now()}`;
+      const path = '/internal/digital_experience/views';
+      const headers = { 'x-elastic-internal-origin': 'kibana' };
+      const { data } = await kbnClient.request<{ id: string }>({
+        method: 'POST',
+        path,
+        headers,
+        body: { name },
+      });
+      try {
+        await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
+          ...testData.TIME_RANGE,
+          source: 'otel',
+        });
+        await page.getByTestId('digitalExperienceOverviewSavedViews').click();
+        await expect(page.getByTestId(`digitalExperienceSavedViewApply-${name}`)).toBeVisible();
+        await expect(page.getByTestId('digitalExperienceSavedViewName')).toBeHidden();
+        await expect(page.getByTestId(`digitalExperienceSavedViewDelete-${name}`)).toBeHidden();
+      } finally {
+        await kbnClient.request({ method: 'DELETE', path: `${path}/${data.id}`, headers });
+      }
     });
 
     test('shows the load time at the percentile picked, and keeps it in the URL', async ({
@@ -624,7 +635,11 @@ test.describe(
       });
 
       await test.step('works together with a filter', async () => {
-        await digitalExperience.excludeOverviewFilter('os', 'macOS');
+        await digitalExperience.overviewAllFilters.click();
+        await digitalExperience.overviewFiltersOverlay.click();
+        await digitalExperience.expandOverviewFilter('OS');
+        await digitalExperience.overviewFlyoutExclude('os', 'macOS').click();
+        await digitalExperience.overviewFiltersApply.click();
 
         await expect(digitalExperience.otelOverviewPageLoads).toContainText('0');
       });

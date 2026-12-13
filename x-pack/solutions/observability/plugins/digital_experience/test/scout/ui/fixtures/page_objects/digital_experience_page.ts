@@ -497,11 +497,16 @@ export class DigitalExperiencePage {
     await this.page.keyboard.press('Escape');
   }
 
-  async expandOverviewFilter(name: OverviewFilterName): Promise<void> {
+  async expandOverviewFilter(label: string): Promise<void> {
     await this.overviewFiltersFlyout
-      .getByTestId(`digitalExperienceOverviewFiltersFlyout-${name}`)
-      .getByRole('button', { expanded: false })
+      .getByRole('button', { name: label, exact: true, expanded: false })
       .click();
+  }
+
+  overviewFlyoutValues(name: OverviewFilterName): Locator {
+    return this.overviewFiltersFlyout.getByTestId(
+      `digitalExperienceOverviewFiltersFlyout-${name}Values`
+    );
   }
 
   /** The checkbox of a value in the "All filters" flyout. */
