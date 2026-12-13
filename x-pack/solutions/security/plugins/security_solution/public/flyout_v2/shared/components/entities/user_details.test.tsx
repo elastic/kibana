@@ -31,12 +31,8 @@ import { mockContextValue } from '../../mocks/mock_context';
 import { useAlertsByStatus } from '../../../../overview/components/detection_response/alerts_by_status/use_alerts_by_status';
 import { useDataView } from '../../../../data_view_manager/hooks/use_data_view';
 import { getMockDataViewWithMatchedIndices } from '../../../../data_view_manager/mocks/mock_data_view';
-import { useEntityFromStore } from '../../hooks/use_entity_from_store';
-
-jest.mock('../../hooks/use_entity_from_store', () => {
-  const actual = jest.requireActual('../../hooks/use_entity_from_store');
-  return { ...actual, useEntityFromStore: jest.fn(actual.useEntityFromStore) };
-});
+import type { EntityFromStoreResult } from '../../hooks/use_entity_from_store';
+import type { UserItem } from '../../../../../common/search_strategy';
 
 jest.mock('@kbn/cloud-security-posture/src/hooks/use_misconfiguration_preview');
 
@@ -182,11 +178,7 @@ describe('<UserDetails />', () => {
   describe('Host overview', () => {
     it('should render the HostOverview with correct dates and indices', () => {
       const { getByTestId } = renderUserDetails(mockContextValue);
-      expect(mockUseObservedUser).toHaveBeenCalledWith(
-        'test user',
-        'scopeId',
-        expect.objectContaining({ entityRecord: null })
-      );
+      expect(mockUseObservedUser).toHaveBeenCalledWith('test user', 'scopeId', undefined);
       expect(getByTestId(USER_DETAILS_INFO_TEST_ID)).toBeInTheDocument();
     });
 
@@ -207,28 +199,20 @@ describe('<UserDetails />', () => {
   });
 
   describe('entity store lookup', () => {
-    it('looks the user up by name when there is no entity store record, so the Inspect button has a query to show', () => {
-      renderUserDetails(mockContextValue);
-      expect(useEntityFromStore).toHaveBeenCalledWith(
-        expect.objectContaining({
-          entityId: undefined,
-          entityType: 'user',
-          identityFields: { 'user.name': defaultProps.userName },
-        })
-      );
-    });
-
-    it('looks the user up by entity id when the record exists', () => {
+    it('uses the lookup resolved by the parent from the alert identity, not a name-only lookup that could match another host', () => {
+      const parentLookup = {
+        entityRecord: null,
+        entity: undefined,
+        inspect: { dsl: ['scoped query'], response: [] },
+      } as unknown as EntityFromStoreResult<UserItem>;
       render(
         <TestProviders>
           <DocumentDetailsContext.Provider value={mockContextValue}>
-            <UserDetails {...defaultProps} entityId="user:test user@local" />
+            <UserDetails {...defaultProps} userEntityFromStoreResult={parentLookup} />
           </DocumentDetailsContext.Provider>
         </TestProviders>
       );
-      const lastCall = jest.mocked(useEntityFromStore).mock.calls.at(-1)?.[0];
-      expect(lastCall?.entityId).toBe('user:test user@local');
-      expect(lastCall?.identityFields).toBeUndefined();
+      expect(mockUseObservedUser).toHaveBeenCalledWith('test user', 'scopeId', parentLookup);
     });
   });
 
