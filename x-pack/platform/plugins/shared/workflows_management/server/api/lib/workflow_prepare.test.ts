@@ -116,7 +116,7 @@ describe('assertRunAsModeAvailable', () => {
     ).rejects.toThrow(getRunAsModeUnavailableMessage('owner'));
   });
 
-  it('runs before a YAML update is applied', async () => {
+  it('is left to the update write, because the read-only save impact check prepares updates too', async () => {
     await expect(
       applyYamlUpdate({
         workflowYaml: 'name: w\nsettings:\n  run_as: initiator',
@@ -124,7 +124,7 @@ describe('assertRunAsModeAvailable', () => {
         triggerDefinitions: [],
         isManaged: false,
       })
-    ).rejects.toThrow(getRunAsModeUnavailableMessage('initiator'));
+    ).resolves.toBeDefined();
   });
 });
 

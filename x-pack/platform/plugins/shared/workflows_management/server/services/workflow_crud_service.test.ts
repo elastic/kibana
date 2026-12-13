@@ -3444,6 +3444,30 @@ describe('WorkflowCrudService', () => {
       jest.restoreAllMocks();
     });
 
+    it('previews a draft with settings.run_as: owner, so the save impact check reaches the save that refuses it', async () => {
+      const service = new WorkflowCrudService(makeDeps().deps);
+
+      const definition = await service.getDefinitionToStore(
+        [
+          'name: Nightly triage',
+          'settings:',
+          '  run_as: owner',
+          'triggers:',
+          '  - type: manual',
+          'steps:',
+          '  - name: log',
+          '    type: console',
+          '    with:',
+          '      message: hi',
+        ].join('\n'),
+        { id: 'wf-1', enabled: true, managed: false },
+        'default',
+        request
+      );
+
+      expect(definition).toMatchObject({ settings: { run_as: 'owner' } });
+    });
+
     it('field-only enabled toggle syncs definition.enabled in the persisted document', async () => {
       // Validates the fix for elastic/security-team#18145:
       // when enabled is toggled without a YAML edit, definition.enabled must

@@ -74,7 +74,7 @@ export const workflowYamlDeclaresTopLevelEnabled = (yamlString: string): boolean
 };
 
 export const getRunAsModeUnavailableMessage = (mode: RunAsMode): string =>
-  `Run as ${mode} isn't available yet. Set \`settings.run_as\` to a service account id, or remove it.`;
+  `Run as ${mode} isn't available yet. Set settings.run_as to a service account id, or remove it.`;
 
 /**
  * Refuses YAML whose `settings.run_as` names a Run as mode. Other schema errors save the workflow
@@ -238,7 +238,6 @@ export const applyYamlUpdate = async (params: {
   shouldUpdateScheduler: boolean;
 }> => {
   const { workflowYaml, zodSchema, triggerDefinitions, logger, workflowId, isManaged } = params;
-  assertRunAsModeAvailable(workflowYaml);
   const validation = await validateWorkflowYaml(workflowYaml, zodSchema, {
     triggerDefinitions,
     isManaged,

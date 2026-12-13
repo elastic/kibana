@@ -8,6 +8,7 @@
 import type { Document, LineCounter } from 'yaml';
 import { isScalar } from 'yaml';
 import { i18n } from '@kbn/i18n';
+import { findRunAsMode } from '@kbn/workflows';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
 
 export interface ServiceAccountSummary {
@@ -23,7 +24,7 @@ export type ServiceAccountLookupResult<
 
 export type ServiceAccountLookup = (id: string) => Promise<ServiceAccountLookupResult>;
 
-/** Checks that `settings.run_as` names an existing, usable service account. */
+/** Checks that `settings.run_as` names an existing, usable service account, not a Run as mode. */
 export const validateServiceAccountReference = async (
   document: Document,
   lineCounter: LineCounter,
@@ -33,12 +34,6 @@ export const validateServiceAccountReference = async (
   if (!isScalar(node) || typeof node.value !== 'string' || !node.range) return [];
   const id = node.value;
   if (!id) return [];
-
-  const result = await lookup(id);
-  if (result.status === 'unknown') return [];
-  if (result.status === 'found' && result.account.enabled && result.account.assumable) {
-    return [];
-  }
 
   const start = lineCounter.linePos(node.range[0]);
   const end = lineCounter.linePos(node.range[1]);
@@ -51,6 +46,28 @@ export const validateServiceAccountReference = async (
     endColumn: end.col,
     hoverMessage: null,
   };
+
+  const mode = findRunAsMode(id);
+  if (mode) {
+    return [
+      {
+        ...location,
+        ruleId: 'runAsModeUnavailable',
+        severity: 'error',
+        message: i18n.translate('workflows.validateServiceAccount.runAsModeUnavailableMessage', {
+          defaultMessage:
+            "Run as {mode} isn't available yet. Set settings.run_as to a service account id, or remove it.",
+          values: { mode },
+        }),
+      },
+    ];
+  }
+
+  const result = await lookup(id);
+  if (result.status === 'unknown') return [];
+  if (result.status === 'found' && result.account.enabled && result.account.assumable) {
+    return [];
+  }
 
   if (result.status === 'not_found') {
     return [

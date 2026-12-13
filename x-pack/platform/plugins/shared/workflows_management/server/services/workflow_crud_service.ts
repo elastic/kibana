@@ -97,6 +97,7 @@ import {
 import {
   applyFieldUpdates,
   applyYamlUpdate,
+  assertRunAsModeAvailable,
   getTriggerTypesFromDefinition,
   keepEnabledUnlessDeclared,
   prepareWorkflowDocumentFromYaml,
@@ -1233,6 +1234,10 @@ export class WorkflowCrudService {
     let shouldUpdateScheduler = false;
 
     const workflowYaml = workflow.yaml;
+    // Here rather than in prepareYamlUpdate, which the read-only save impact check shares.
+    if (workflowYaml) {
+      assertRunAsModeAvailable(workflowYaml);
+    }
     const yamlUpdate = workflowYaml
       ? await this.prepareYamlUpdate(workflowYaml, id, spaceId, request, {
           isManaged,
