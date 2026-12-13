@@ -194,13 +194,9 @@ function SessionsSettingsForm({
     retention,
   });
   const [draft, setDraft] = useState<SessionsSettings>(() => asOption(settings));
-  const [fingerprintIngest, setFingerprintIngest] = useState(loaded.fingerprintIngest);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<Error>();
-  const fingerprintChanged =
-    loaded.fingerprintIngest !== undefined && fingerprintIngest !== loaded.fingerprintIngest;
   const isDirty =
-    fingerprintChanged ||
     !sameFrequency(draft.frequency, settings.frequency) ||
     draft.concurrency !== settings.concurrency ||
     !sameSessionsRetention(draft.retention, settings.retention);
@@ -219,12 +215,7 @@ function SessionsSettingsForm({
     try {
       onSaved(
         await apiClient.fetch('PUT /internal/digital_experience/sessions/settings', {
-          params: {
-            body: {
-              ...toSavedSettings(draft, defaults),
-              ...(fingerprintChanged ? { fingerprintIngest } : {}),
-            },
-          },
+          params: { body: toSavedSettings(draft, defaults) },
         })
       );
     } catch (error) {
@@ -244,7 +235,7 @@ function SessionsSettingsForm({
           text={
             <FormattedMessage
               id="xpack.digitalExperience.sessions.settings.scopeDescription"
-              defaultMessage="Frequency, concurrency, and retention override the defaults from the Kibana configuration ({configKey}). They apply from the next run of the tasks that build the summaries."
+              defaultMessage="Saved settings override the defaults from the Kibana configuration ({configKey}). They apply from the next run of the tasks that build the summaries."
               values={{ configKey: <EuiCode>{CONFIG_KEY}</EuiCode> }}
             />
           }
@@ -401,48 +392,6 @@ function SessionsSettingsForm({
             defaultMessage: 'Use default settings',
           })}
         </EuiButtonEmpty>
-        <EuiHorizontalRule margin="l" />
-        <EuiFormRow
-          fullWidth
-          helpText={
-            <>
-              <FormattedMessage
-                id="xpack.digitalExperience.sessions.settings.fingerprintIngestHelp"
-                defaultMessage="When enabled, the {pipeline} ingest pipeline adds fingerprints to new browser errors in all spaces. Missing fingerprints are calculated at query time."
-                values={{ pipeline: <EuiCode>logs@custom</EuiCode> }}
-              />
-              {loaded.fingerprintIngest === undefined && (
-                <div>
-                  <FormattedMessage
-                    id="xpack.digitalExperience.sessions.settings.fingerprintIngestUnavailable"
-                    defaultMessage="This setting requires the {privilege} privilege and an existing versioned {pipeline} pipeline that is not managed. Contact your Elasticsearch administrator."
-                    values={{
-                      privilege: <EuiCode>manage_pipeline</EuiCode>,
-                      pipeline: <EuiCode>logs@custom</EuiCode>,
-                    }}
-                  />
-                </div>
-              )}
-            </>
-          }
-        >
-          <EuiSwitch
-            data-test-subj="digitalExperienceSessionsSettingsFingerprintIngest"
-            {...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CHANGE_SESSIONS_SETTING,
-              element: SESSIONS_EBT_ELEMENTS.SETTINGS_FINGERPRINT_INGEST,
-            })}
-            label={i18n.translate(
-              'xpack.digitalExperience.sessions.settings.fingerprintIngestSwitch',
-              {
-                defaultMessage: 'Fingerprint JavaScript errors at ingest',
-              }
-            )}
-            checked={fingerprintIngest ?? false}
-            disabled={loaded.fingerprintIngest === undefined}
-            onChange={(event) => setFingerprintIngest(event.target.checked)}
-          />
-        </EuiFormRow>
         {turnOff && <TurnOffSessionsSection {...turnOff} />}
       </EuiFlyoutBody>
       <EuiFlyoutFooter>

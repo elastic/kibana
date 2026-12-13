@@ -495,15 +495,6 @@ describe('sessions routes', () => {
       jest.mocked(canManageSessionsInAllSpaces).mockResolvedValue(false);
     });
 
-    it('does not change fingerprint ingest when a manager enables sessions', async () => {
-      jest.mocked(canManageSessionsInAllSpaces).mockResolvedValue(true);
-      const { result, coreContext } = runHandler(SESSIONS_ENABLE_ENDPOINT);
-      const { ingest, security } = coreContext.elasticsearch.client.asCurrentUser;
-      await expect(result).resolves.toEqual(status);
-      expect(security.hasPrivileges).not.toHaveBeenCalled();
-      expect(ingest.putPipeline).not.toHaveBeenCalled();
-    });
-
     it('enables sessions for the current user, audits it and returns the status', async () => {
       const { result, coreContext, request, logger, services } =
         runHandler(SESSIONS_ENABLE_ENDPOINT);
@@ -511,9 +502,6 @@ describe('sessions routes', () => {
       coreContext.security.authc.getCurrentUser.mockReturnValue({ username: 'ana' } as never);
 
       expect(await result).toEqual(status);
-      expect(
-        coreContext.elasticsearch.client.asCurrentUser.ingest.getPipeline
-      ).not.toHaveBeenCalled();
       expect(enableSessions).toHaveBeenCalledWith({
         esClient: coreContext.elasticsearch.client,
         request,

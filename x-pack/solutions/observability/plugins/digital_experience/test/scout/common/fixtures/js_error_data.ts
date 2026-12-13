@@ -20,6 +20,7 @@ export const JS_ERROR_APP = 'otel-bugs';
 
 /** The application with an error of each of `JS_ERROR_CASES`. */
 export const JS_ERROR_CASES_APP = 'otel-bug-cases';
+export const JS_ERROR_MIXED_APP = 'otel-bug-mixed';
 
 /** Apart from `TIME_RANGE`, which the other mock data fills, and the 30 days of the time zones. */
 export const JS_ERROR_TIME_RANGE = {
@@ -105,7 +106,37 @@ export const jsErrorDocument = (serviceName: string, error: JsErrorFields, index
   },
 });
 
+// The first event only has a stored key; the others require query-time grouping.
+const mixedErrors = [
+  {
+    error: JS_ERROR_CASES.typeOnly,
+    stored: {
+      'browser.error.fingerprint': EXPECTED_JS_ERROR_FINGERPRINTS.chromeBuildA,
+      'browser.error.fingerprint_version': 1,
+    },
+  },
+  {
+    error: JS_ERROR_CASES.chromeBuildA,
+    stored: {
+      'browser.error.fingerprint': EXPECTED_JS_ERROR_FINGERPRINTS.typeOnly,
+      'browser.error.fingerprint_version': 0,
+    },
+  },
+  {
+    error: JS_ERROR_CASES.firefoxBuildA,
+    stored: { 'browser.error.fingerprint': '', 'browser.error.fingerprint_version': 1 },
+  },
+  { error: JS_ERROR_CASES.chromeBuildB, stored: {} },
+];
+
 const documents = [
+  ...mixedErrors.map(({ error, stored }, index) => {
+    const document = jsErrorDocument(JS_ERROR_MIXED_APP, error, index);
+    return {
+      id: `dx-js-error-mixed-${index}`,
+      document: { ...document, attributes: { ...document.attributes, ...stored } },
+    };
+  }),
   ...BUG_ERRORS.map((error, index) => ({
     id: `dx-js-error-bug-${index}`,
     document: jsErrorDocument(JS_ERROR_APP, error, index),

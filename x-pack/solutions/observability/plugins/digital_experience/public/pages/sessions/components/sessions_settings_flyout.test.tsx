@@ -67,8 +67,6 @@ const optionLabels = (select: HTMLSelectElement) =>
     .map((option) => option.textContent);
 const retentionSwitch = () =>
   screen.getByTestId('digitalExperienceSessionsSettingsRetentionEnabled');
-const fingerprintSwitch = () =>
-  screen.getByTestId('digitalExperienceSessionsSettingsFingerprintIngest');
 const retentionDays = () => screen.queryByTestId('digitalExperienceSessionsSettingsRetentionDays');
 const saveButton = () => screen.getByTestId('digitalExperienceSessionsSettingsSave');
 
@@ -77,7 +75,7 @@ const forbidden = (message: string) =>
   Object.assign(new Error('Forbidden'), { body: { statusCode: 403, message } });
 
 beforeEach(() => {
-  mockFetch.mockReset();
+  jest.clearAllMocks();
 });
 
 describe('frequencyLabel', () => {
@@ -119,7 +117,7 @@ describe('SessionsSettingsFlyout', () => {
     const flyout = screen.getByTestId('digitalExperienceSessionsSettingsFlyout');
     expect(flyout).toHaveTextContent('Applies to every space');
     expect(flyout).toHaveTextContent(
-      'Frequency, concurrency, and retention override the defaults from the Kibana configuration (xpack.digital_experience.sessions).'
+      'Saved settings override the defaults from the Kibana configuration (xpack.digital_experience.sessions).'
     );
     expect(mockFetch).toHaveBeenCalledWith(GET_ENDPOINT, { signal: expect.any(AbortSignal) });
   });
@@ -161,78 +159,6 @@ describe('SessionsSettingsFlyout', () => {
     expect(mockFetch).toHaveBeenCalledWith(PUT_ENDPOINT, {
       params: { body: { concurrency: 4 } },
     });
-  });
-
-  it.each([false, true])(
-    'changes ingest fingerprinting from %s without losing summary overrides',
-    async (fingerprintIngest) => {
-      const overrides = {
-        frequency: '5m',
-        concurrency: 3,
-        retention: { enabled: true, periodDays: 60 },
-      };
-      const initial = { ...loaded(overrides), fingerprintIngest };
-      const saved = { ...initial, fingerprintIngest: !fingerprintIngest };
-      mockFetch.mockResolvedValueOnce(initial).mockResolvedValueOnce(saved);
-      const { onSaved } = renderFlyout();
-
-      await frequencySelect();
-      const toggle = fingerprintSwitch();
-      expect(screen.getByText('Fingerprint JavaScript errors at ingest')).toBeInTheDocument();
-      expect(toggle).toHaveAttribute('aria-checked', String(fingerprintIngest));
-      expect(saveButton()).toBeDisabled();
-      const flyout = screen.getByTestId('digitalExperienceSessionsSettingsFlyout');
-      expect(flyout).toHaveTextContent('logs@custom');
-      expect(flyout).toHaveTextContent('new browser errors in all spaces');
-      expect(flyout).toHaveTextContent('at query time');
-
-      fireEvent.click(toggle);
-      expect(saveButton()).toBeEnabled();
-      fireEvent.click(saveButton());
-
-      await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
-      expect(mockFetch).toHaveBeenCalledWith(PUT_ENDPOINT, {
-        params: { body: { ...overrides, fingerprintIngest: !fingerprintIngest } },
-      });
-    }
-  );
-
-  it('leaves ingest fingerprinting alone when restoring summary defaults', async () => {
-    const saved = { ...loaded(), fingerprintIngest: true };
-    mockFetch
-      .mockResolvedValueOnce({ ...loaded({ frequency: '5m' }), fingerprintIngest: true })
-      .mockResolvedValueOnce(saved);
-    const { onSaved } = renderFlyout();
-
-    await frequencySelect();
-    fireEvent.click(fingerprintSwitch());
-    fireEvent.click(fingerprintSwitch());
-    expect(saveButton()).toBeDisabled();
-    fireEvent.click(screen.getByTestId('digitalExperienceSessionsSettingsUseDefaults'));
-    expect(fingerprintSwitch()).toBeChecked();
-    fireEvent.click(saveButton());
-
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
-    expect(mockFetch.mock.lastCall).toStrictEqual([PUT_ENDPOINT, { params: { body: {} } }]);
-  });
-
-  it('disables unavailable ingest fingerprinting and omits it when saving summary changes', async () => {
-    respondWith(loaded());
-    const { onSaved } = renderFlyout();
-
-    const frequency = await frequencySelect();
-    expect(fingerprintSwitch()).toBeDisabled();
-    expect(screen.getByText(/existing versioned/)).toHaveTextContent('logs@custom');
-    expect(screen.getByText(/existing versioned/)).toHaveTextContent('manage_pipeline');
-    expect(saveButton()).toBeDisabled();
-    fireEvent.change(frequency, { target: { value: '5m' } });
-    fireEvent.click(saveButton());
-
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(loaded({ frequency: '5m' })));
-    expect(mockFetch.mock.lastCall).toStrictEqual([
-      PUT_ENDPOINT,
-      { params: { body: { frequency: '5m' } } },
-    ]);
   });
 
   it('asks for a period only once deleting old sessions is turned on, and saves both', async () => {
@@ -426,12 +352,11 @@ describe('SessionsSettingsFlyout', () => {
     expect(screen.queryByTestId('digitalExperienceSessionsTurnOff')).not.toBeInTheDocument();
   });
 
-  it('closes without saving a change to ingest fingerprinting', async () => {
-    mockFetch.mockResolvedValueOnce({ ...loaded(), fingerprintIngest: false });
+  it('closes without saving', async () => {
+    respondWith(loaded());
     const { onClose, onSaved } = renderFlyout();
 
     await frequencySelect();
-    fireEvent.click(fingerprintSwitch());
     fireEvent.click(screen.getByTestId('digitalExperienceSessionsSettingsCancel'));
 
     expect(onClose).toHaveBeenCalled();
