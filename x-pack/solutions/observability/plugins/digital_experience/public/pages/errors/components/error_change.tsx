@@ -12,8 +12,8 @@ import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { formatChange, type FormattedChange } from '../../../utils/compared_value';
 
-const NEW_LABEL = i18n.translate('xpack.digitalExperience.errors.change.new', {
-  defaultMessage: 'New',
+const FROM_ZERO_LABEL = i18n.translate('xpack.digitalExperience.errors.change.fromZero', {
+  defaultMessage: 'From 0',
 });
 
 const changeColor = (change: FormattedChange | null) => {
@@ -50,7 +50,7 @@ export function ErrorChange({ current, previous }: { current: number; previous: 
       {change && change.direction !== 0 && (
         <EuiIcon type={change.direction > 0 ? 'sortUp' : 'sortDown'} size="s" aria-hidden={true} />
       )}
-      {change?.label ?? NEW_LABEL}
+      {change?.label ?? FROM_ZERO_LABEL}
     </EuiTextColor>
   );
 }

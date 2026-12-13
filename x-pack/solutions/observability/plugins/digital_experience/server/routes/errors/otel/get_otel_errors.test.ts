@@ -44,22 +44,40 @@ describe('getOtelErrors', () => {
 
   it('widens only the impact query and includes all groups in the summary before limiting the table', async () => {
     const { client, esClient } = createTracedEsClientMock();
-    const kuery = { term: { 'service.version': '1' } };
+    const kuery = { term: { 'browser.name': 'Chrome' } };
     const groups = Array.from({ length: 101 }, (_, index) => ({
       fingerprint: `group-${index}`,
       events: 2,
       previous_count: index,
       sessions: 1,
       bucket_0: 2,
+      first_seen: HISTOGRAM_RANGE.start,
       last_seen: HISTOGRAM_RANGE.end,
     }));
     client.esql.query.mockResolvedValue(
       esqlResponse([
         { is_current: false, groups: 250 },
-        { is_current: true, total: 240, sessions: 4, nav_views: 12, load_views: 7, bucket_0: 240 },
+        {
+          is_current: true,
+          total: 240,
+          sessions: 4,
+          total_sessions: 8,
+          nav_views: 12,
+          load_views: 7,
+          bucket_0: 240,
+        },
+        { is_current: true, app_version: '2.0', first_seen: HISTOGRAM_RANGE.start },
         ...groups,
+        { is_current: false, app_version: '1.0', first_seen: '1970-01-01T00:00:00.005Z' },
         { is_current: true, groups: 120 },
-        { is_current: false, total: 6000, sessions: 10, nav_views: 0, load_views: 5 },
+        {
+          is_current: false,
+          total: 6000,
+          sessions: 10,
+          total_sessions: 15,
+          nav_views: 0,
+          load_views: 5,
+        },
       ])
     );
     client.search.mockResolvedValue({} as never);
@@ -87,11 +105,13 @@ describe('getOtelErrors', () => {
       fingerprint: 'group-0',
       sessions: 1,
       previousCount: 0,
+      firstSeen: HISTOGRAM_RANGE.start,
     });
     expect(response.errors[99]).toMatchObject({ fingerprint: 'group-99', previousCount: 99 });
     expect(response.summary).toEqual({
-      current: { total: 240, groups: 120, sessions: 4, pageViews: 12 },
-      previous: { total: 6000, groups: 250, sessions: 10, pageViews: 5 },
+      current: { total: 240, groups: 120, sessions: 4, totalSessions: 8, pageViews: 12 },
+      previous: { total: 6000, groups: 250, sessions: 10, totalSessions: 15, pageViews: 5 },
+      releases: [{ version: '2.0', firstSeen: HISTOGRAM_RANGE.start }],
       histogram: [240, ...Array(23).fill(0)],
     });
   });

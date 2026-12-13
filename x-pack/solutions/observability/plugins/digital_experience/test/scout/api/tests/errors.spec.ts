@@ -7,7 +7,10 @@
 
 import { apiTest } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
-import type { ApplicationErrorsResponse } from '../../../../common/types/errors';
+import type {
+  ApplicationErrorsResponse,
+  JsErrorOccurrenceResponse,
+} from '../../../../common/types/errors';
 import { EXPECTED_JS_ERROR_FINGERPRINTS } from '../../../../common/js_error_fingerprint.test_helpers';
 import {
   EXPECTED_BUG_GROUPS,
@@ -188,11 +191,17 @@ apiTest.describe('Digital Experience errors API', { tag: DIGITAL_EXPERIENCE_TAGS
       expect(response).toHaveStatusCode(200);
       const { summary, errors } = response.body as ApplicationErrorsResponse;
       expect(summary).toStrictEqual({
-        current: { total: 8, groups: 4, sessions: 5, pageViews: 2 },
-        previous: { total: 2, groups: 2, sessions: 0, pageViews: 1 },
+        current: { total: 8, groups: 4, sessions: 5, totalSessions: 6, pageViews: 2 },
+        previous: { total: 2, groups: 2, sessions: 0, totalSessions: 1, pageViews: 1 },
+        releases: [{ version: '1.1', firstSeen: '2021-02-10T12:02:00.000Z' }],
         histogram: errorHistogram({ 0: 3, 1: 2, 2: 3 }),
       });
-      expect(errors[0]).toMatchObject({ ...EXPECTED_BUG_GROUPS[0], sessions: 3, previousCount: 1 });
+      expect(errors[0]).toMatchObject({
+        ...EXPECTED_BUG_GROUPS[0],
+        sessions: 3,
+        previousCount: 1,
+        firstSeen: JS_ERROR_TIME_RANGE.rangeFrom,
+      });
       expect(errors[1]).toMatchObject({ ...EXPECTED_BUG_GROUPS[1], sessions: 2, previousCount: 0 });
 
       const detailsPath = jsErrorsPath(
@@ -204,6 +213,17 @@ apiTest.describe('Digital Experience errors API', { tag: DIGITAL_EXPERIENCE_TAGS
       const details = await apiClient.get(detailsPath, options);
       expect(details).toHaveStatusCode(200);
       expect(details.body).toStrictEqual({
+        traffic: {
+          pageViews: 2,
+          browsers: [
+            { name: 'Chrome', pageViews: 1 },
+            { name: 'Firefox', pageViews: 1 },
+          ],
+          versions: [
+            { name: '1.0', count: 2, pageViews: 1, firstSeen: JS_ERROR_TIME_RANGE.rangeFrom },
+            { name: '1.1', count: 2, pageViews: 1, firstSeen: '2021-02-10T12:02:00.000Z' },
+          ],
+        },
         browsers: [
           { name: 'Chrome', count: 2 },
           { name: 'Firefox', count: 2 },
@@ -232,6 +252,50 @@ apiTest.describe('Digital Experience errors API', { tag: DIGITAL_EXPERIENCE_TAGS
       const otherEnvironment = await apiClient.get(`${detailsPath}&environment=staging`, options);
       expect(otherEnvironment).toHaveStatusCode(200);
       expect(otherEnvironment.body).toStrictEqual({ browsers: [], sampleSessions: [] });
+    }
+  );
+
+  apiTest(
+    'walks a group in both directions and scopes its activity to the selected session',
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+      const endpoint = `internal/digital_experience/applications/${JS_ERROR_APP}/errors/${EXPECTED_JS_ERROR_FINGERPRINTS.chromeBuildA}/occurrence`;
+      const load = async (direction: string, cursor?: string) => {
+        const query = new URLSearchParams({
+          direction,
+          start: JS_ERROR_TIME_RANGE.rangeFrom,
+          end: JS_ERROR_TIME_RANGE.rangeTo,
+        });
+        if (cursor) query.set('cursor', cursor);
+        const result = await apiClient.get(`${endpoint}?${query}`, {
+          headers: { ...COMMON_HEADERS, ...cookieHeader },
+          responseType: 'json',
+        });
+        expect(result).toHaveStatusCode(200);
+        return result.body as JsErrorOccurrenceResponse;
+      };
+      const latest = await load('latest');
+      expect(latest.occurrence).toMatchObject({
+        sessionId: 'session-3',
+        version: '1.1',
+        hasPrevious: true,
+        hasNext: false,
+      });
+      expect(latest.breadcrumbs.map(({ label }) => label)).toStrictEqual(['/checkout', '<button>']);
+      const prior = await load('previous', latest.occurrence?.cursor);
+      expect(prior.occurrence).toMatchObject({
+        sessionId: 'session-1',
+        hasPrevious: true,
+        hasNext: true,
+      });
+      expect((await load('next', prior.occurrence?.cursor)).occurrence).toStrictEqual(
+        latest.occurrence
+      );
+      expect((await load('first')).occurrence).toMatchObject({
+        version: '1.0',
+        hasPrevious: false,
+        hasNext: true,
+      });
     }
   );
 

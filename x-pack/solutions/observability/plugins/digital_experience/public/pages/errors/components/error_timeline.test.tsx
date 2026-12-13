@@ -6,9 +6,15 @@
  */
 
 import React from 'react';
-import type { BarSeriesProps, SettingsProps } from '@elastic/charts';
+import {
+  AnnotationDomainType,
+  type BarSeriesProps,
+  type LineAnnotationProps,
+  type SettingsProps,
+} from '@elastic/charts';
 import { EuiProvider } from '@elastic/eui';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { JsErrorGroup } from '../../../../common/types/errors';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { ErrorTimeline } from './error_timeline';
@@ -20,6 +26,7 @@ jest.mock('../../../hooks/use_kibana_services', () => ({
 
 const mockSeries: BarSeriesProps[] = [];
 const mockSettings: SettingsProps[] = [];
+const mockAnnotations: LineAnnotationProps[] = [];
 jest.mock('@elastic/charts', () => ({
   ...jest.requireActual('@elastic/charts'),
   Chart: ({ children }: { children: React.ReactNode }) => children,
@@ -33,12 +40,17 @@ jest.mock('@elastic/charts', () => ({
     mockSeries.push(props);
     return null;
   },
+  LineAnnotation: (props: LineAnnotationProps) => {
+    mockAnnotations.push(props);
+    return null;
+  },
 }));
 
 const range = { start: '2026-12-13T20:00:00Z', end: '2026-12-13T21:00:00Z' };
 const start = Date.parse(range.start);
 const interval = 15 * 60 * 1000;
 const histogram = [0, 8, 5, 1];
+const releases = [{ version: '1.5.0', firstSeen: '2026-12-13T20:52:30.000Z' }];
 const group: JsErrorGroup = {
   fingerprint: 'type-error',
   type: 'TypeError',
@@ -53,6 +65,7 @@ describe('ErrorTimeline', () => {
   beforeEach(() => {
     mockSeries.length = 0;
     mockSettings.length = 0;
+    mockAnnotations.length = 0;
   });
 
   it('plots every bucket and reports the peak interval in the configured time zone', () => {
@@ -64,6 +77,7 @@ describe('ErrorTimeline', () => {
       minInterval: interval,
     });
     expect(mockSeries).toHaveLength(1);
+    expect(mockAnnotations).toHaveLength(0);
     expect(mockSeries[0]).toMatchObject({
       name: 'All groups',
       timeZone: 'Europe/Berlin',
@@ -89,10 +103,45 @@ describe('ErrorTimeline', () => {
     ]);
   });
 
-  it('labels the compact chart as the history of one group', () => {
-    render(<ErrorTimeline histogram={group.histogram} range={range} compact />, {
-      wrapper: EuiProvider,
-    });
+  it('marks first observations at their actual time while highlighting a group', async () => {
+    const user = userEvent.setup();
+    render(
+      <ErrorTimeline
+        histogram={histogram}
+        range={range}
+        highlightedError={group}
+        releases={releases}
+      />,
+      { wrapper: EuiProvider }
+    );
+    expect(mockSeries).toHaveLength(2);
+    expect(mockAnnotations).toMatchObject([
+      {
+        domainType: AnnotationDomainType.XDomain,
+        dataValues: [
+          {
+            dataValue: Date.parse(releases[0].firstSeen),
+            details: 'Version 1.5.0 first observed',
+            header: 'Dec 13, 2026 @ 21:52:30.000',
+          },
+        ],
+      },
+    ]);
+    await user.tab();
+    expect(screen.getByText('Version observation times')).toHaveFocus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Version 1.5.0 first observed · Dec 13, 2026 @ 21:52:30.000'
+    );
+  });
+
+  it('labels the compact chart as the history of one group and omits release markers', () => {
+    render(
+      <ErrorTimeline histogram={group.histogram} range={range} releases={releases} compact />,
+      {
+        wrapper: EuiProvider,
+      }
+    );
+    expect(mockAnnotations).toHaveLength(0);
     expect(screen.getByRole('heading', { name: 'Occurrence history' })).toBeInTheDocument();
     expect(mockSeries[0].name).toBe('Occurrences');
   });

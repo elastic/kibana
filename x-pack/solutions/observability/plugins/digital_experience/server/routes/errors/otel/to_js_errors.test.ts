@@ -6,13 +6,30 @@
  */
 
 import type { JsErrorGroupRow } from './errors_query';
-import { toHasMoreErrors, toJsErrors } from './to_js_errors';
+import { toHasMoreErrors, toJsErrors, toJsErrorSummary } from './to_js_errors';
 
 const row = (overrides: Partial<JsErrorGroupRow> = {}): JsErrorGroupRow => ({
   fingerprint: 'fingerprint',
   events: 1,
   last_seen: '1970-01-01T00:00:05.000Z',
   ...overrides,
+});
+
+describe('toJsErrorSummary', () => {
+  it('uses the first observed versions as the baseline without previous version data', () => {
+    const baseline = { is_current: true, app_version: '1', first_seen: '2026-12-13T19:35:00.000Z' };
+    expect(toJsErrorSummary([baseline]).releases).toBeUndefined();
+    const { releases } = toJsErrorSummary([
+      { ...baseline, app_version: '4', first_seen: '2026-12-13T19:55:00.000Z' },
+      baseline,
+      { ...baseline, app_version: '2' },
+      { ...baseline, app_version: '3', first_seen: '2026-12-13T19:45:00.000Z' },
+    ]);
+    expect(releases).toEqual([
+      { version: '3', firstSeen: '2026-12-13T19:45:00.000Z' },
+      { version: '4', firstSeen: '2026-12-13T19:55:00.000Z' },
+    ]);
+  });
 });
 
 describe('toJsErrors', () => {

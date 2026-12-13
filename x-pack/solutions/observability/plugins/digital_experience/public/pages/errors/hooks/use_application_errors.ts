@@ -9,7 +9,11 @@ import { useMemo } from 'react';
 import { URL_FILTER_NAMES } from '../../../../common/overview_filters';
 import type { OverviewSearchParams } from '../../../../common/overview_filters';
 import { omitOverviewFilters } from '../../../../common/overview_filters_param';
-import type { ApplicationErrorsResponse, JsErrorDetails } from '../../../../common/types/errors';
+import type {
+  ApplicationErrorsResponse,
+  JsErrorDetails,
+  JsErrorOccurrenceResponse,
+} from '../../../../common/types/errors';
 import type {
   ApplicationData,
   ApplicationRequest,
@@ -56,28 +60,67 @@ export const useApplicationErrors = (
   return useApplicationData(serviceName, request);
 };
 
-export const useErrorDetails = (
-  serviceName: string,
+const useErrorGroupOptions = (
   fingerprint: string,
   range: ApplicationErrorsResponse['histogramRange']
-): ApplicationData<JsErrorDetails> => {
+) => {
   const searchParams = useOverviewSearchParams();
-  const request = useMemo<ApplicationRequest<JsErrorDetails>>(
-    () => (apiClient, options) => {
+  return useMemo(
+    () => (options: ApplicationRequestOptions) => {
       const {
         signal,
         params: { path, query },
       } = errorOptions(options, searchParams);
       // Relative date math must resolve to the same window as the table, even if opened later.
-      return apiClient.fetch(
-        'GET /internal/digital_experience/applications/{serviceName}/errors/{fingerprint}',
-        {
-          signal,
-          params: { path: { ...path, fingerprint }, query: { ...query, ...range } },
-        }
-      );
+      return {
+        signal,
+        params: { path: { ...path, fingerprint }, query: { ...query, ...range } },
+      };
     },
     [searchParams, fingerprint, range]
+  );
+};
+
+export const useErrorDetails = (
+  serviceName: string,
+  fingerprint: string,
+  range: ApplicationErrorsResponse['histogramRange']
+): ApplicationData<JsErrorDetails> => {
+  const groupOptions = useErrorGroupOptions(fingerprint, range);
+  const request = useMemo<ApplicationRequest<JsErrorDetails>>(
+    () => (apiClient, options) =>
+      apiClient.fetch(
+        'GET /internal/digital_experience/applications/{serviceName}/errors/{fingerprint}',
+        groupOptions(options)
+      ),
+    [groupOptions]
+  );
+  return useApplicationData(serviceName, request);
+};
+
+export type OccurrencePosition =
+  | { direction: 'first' | 'latest' }
+  | { direction: 'previous' | 'next'; cursor: string };
+
+export const useErrorOccurrence = (
+  serviceName: string,
+  fingerprint: string,
+  range: ApplicationErrorsResponse['histogramRange'],
+  position: OccurrencePosition
+): ApplicationData<JsErrorOccurrenceResponse> => {
+  const groupOptions = useErrorGroupOptions(fingerprint, range);
+  const request = useMemo<ApplicationRequest<JsErrorOccurrenceResponse>>(
+    () => (apiClient, options) => {
+      const {
+        signal,
+        params: { path, query },
+      } = groupOptions(options);
+      return apiClient.fetch(
+        'GET /internal/digital_experience/applications/{serviceName}/errors/{fingerprint}/occurrence',
+        { signal, params: { path, query: { ...query, ...position } } }
+      );
+    },
+    [groupOptions, position]
   );
   return useApplicationData(serviceName, request);
 };

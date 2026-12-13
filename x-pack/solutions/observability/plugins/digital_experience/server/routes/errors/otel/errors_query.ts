@@ -28,7 +28,10 @@ import {
   EVENT_NAVIGATION,
   EVENT_NAVIGATION_TIMING,
 } from '../../../../common/otel_data';
-import { SOURCE_SESSION_ID_FIELD } from '../../../../common/otel_source_fields';
+import {
+  SOURCE_APP_VERSION_FIELDS,
+  SOURCE_SESSION_ID_FIELD,
+} from '../../../../common/otel_source_fields';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import { JS_ERROR_HISTOGRAM_BUCKETS } from '../../../../common/types/errors';
 import { applicationDocuments, inEnvironmentFilter } from '../../../lib/otel/queries';
@@ -63,6 +66,7 @@ export interface JsErrorGroupRow extends HistogramRow {
   [COLUMNS.stacktrace]?: string | null;
   sessions?: number;
   previous_count?: number;
+  first_seen?: string;
 }
 
 export interface JsErrorSummaryRow extends HistogramRow {
@@ -71,6 +75,9 @@ export interface JsErrorSummaryRow extends HistogramRow {
   groups?: number | null;
   total?: number | null;
   sessions?: number | null;
+  total_sessions?: number | null;
+  app_version?: string | null;
+  first_seen?: string | null;
   nav_views?: number | null;
   load_views?: number | null;
 }
@@ -111,6 +118,9 @@ const errorDocuments = (
  * ones were left out.
  */
 export const ERROR_GROUPS_LIMIT = ERROR_GROUPS_ROWS + 1;
+
+// One earlier observation establishes a baseline for up to five timeline markers.
+const VERSION_ROWS = 5 + 1;
 
 const histogramIndexes = Array.from({ length: JS_ERROR_HISTOGRAM_BUCKETS }, (_, index) => index);
 const bucketCounts = histogramIndexes.map(
@@ -216,10 +226,11 @@ export const jsErrorImpactQuery = (
   const events = `${OTEL_EVENT_NAME} IN (${escapeStringValue(EVENT_EXCEPTION)}, ${navigation}, ${load})`;
   const sort = 'SORT events DESC, last_seen DESC, fingerprint';
 
-  // Only the table branch is capped. Count fingerprints exactly, including previous-only groups.
+  // Count fingerprints independently of the table limit, including previous-only groups.
   const groups = `WHERE ${isException}
     | STATS events = COUNT(*) WHERE is_current, previous_count = COUNT(*) WHERE NOT is_current,
         sessions = COUNT_DISTINCT(session_id) WHERE is_current,
+        first_seen = MIN(@timestamp) WHERE is_current,
         last_seen = MAX(@timestamp) WHERE is_current,
         type = LAST(${type}, @timestamp) WHERE is_current,
         message = LAST(${message}, @timestamp) WHERE is_current,
@@ -231,16 +242,23 @@ export const jsErrorImpactQuery = (
     | STATS groups = COUNT(*) BY is_current`;
   const totals = `STATS total = COUNT(*) WHERE ${isException},
     sessions = COUNT_DISTINCT(session_id) WHERE ${isException},
+    total_sessions = COUNT_DISTINCT(session_id),
     nav_views = COUNT(*) WHERE ${OTEL_EVENT_NAME} == ${navigation},
     load_views = COUNT(*) WHERE ${OTEL_EVENT_NAME} == ${load},
     ${bucketCounts.join(', ')} BY is_current`;
 
-  // FORK does not preserve branch order; allow two summary rows per period and restore table order.
+  const versions = `EVAL app_version = COALESCE(${SOURCE_APP_VERSION_FIELDS.map(cleanedValue).join(', ')})
+    | WHERE app_version IS NOT NULL
+    | STATS first_seen = MIN(@timestamp) BY app_version
+    | EVAL is_current = TO_DATETIME(first_seen) >= TO_DATETIME(${start})
+    | SORT first_seen DESC, app_version | LIMIT ${VERSION_ROWS}`;
+
+  // FORK does not preserve order; keep the version rows and two summary rows per period.
   return fingerprintedErrorDocuments(filters, indices.logs, events)
     .pipe`EVAL is_current = TO_DATETIME(@timestamp) >= TO_DATETIME(${start})`
     .pipe`EVAL bucket = CASE(is_current AND ${esql.col(OTEL_EVENT_NAME)} == ${EVENT_EXCEPTION}, ${histogramBucket(start, end)}, NULL)`
-    .pipe(`FORK (${groups}) (${groupCounts}) (${totals})`)
-    .pipe(sort).pipe`LIMIT ${ERROR_GROUPS_LIMIT + 4}`;
+    .pipe(`FORK (${groups}) (${groupCounts}) (${totals}) (${versions})`)
+    .pipe(sort).pipe`LIMIT ${ERROR_GROUPS_LIMIT + 4 + VERSION_ROWS}`;
 };
 
 /**

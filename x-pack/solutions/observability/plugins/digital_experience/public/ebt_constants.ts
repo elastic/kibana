@@ -67,6 +67,7 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SAVE_AS_DASHBOARD: 'saveAsDashboard',
   /** The user opens a session's details. */
   VIEW_SESSION: 'viewSession',
+  COPY_ERROR_LINK: 'copyErrorLink',
   /** The user opens a session's replay from the sessions list. */
   PLAY_REPLAY: 'playReplay',
   /** The user jumps from the session timeline to one of its page visits. */
@@ -209,6 +210,12 @@ export const ERRORS_EBT_ELEMENTS = {
   ERROR: 'errorsError',
   SAMPLE_SESSION: 'errorsSampleSession',
   RETRY_DETAILS: 'errorsRetryDetails',
+  RETRY_OCCURRENCE: 'errorsRetryOccurrence',
+  OCCURRENCE_STEP: 'errorsOccurrenceStep',
+  OCCURRENCE_TRACE: 'errorsOccurrenceTrace',
+  OCCURRENCE_SESSION: 'errorsOccurrenceSession',
+  COPY_LINK: 'errorsCopyLink',
+  CLEAR_SELECTION: 'errorsClearSelection',
   VIEW_ALL: 'errorsViewAll',
   CLEAR_KUERY: 'errorsClearKuery',
 } as const;

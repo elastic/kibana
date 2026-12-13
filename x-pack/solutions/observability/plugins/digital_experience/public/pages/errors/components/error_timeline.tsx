@@ -7,11 +7,34 @@
 
 import React from 'react';
 import moment from 'moment-timezone';
-import { Axis, BarSeries, Chart, Position, ScaleType, Settings, Tooltip } from '@elastic/charts';
-import { EuiFlexGroup, EuiHealth, EuiSpacer, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
+import {
+  AnnotationDomainType,
+  Axis,
+  BarSeries,
+  Chart,
+  LineAnnotation,
+  Position,
+  ScaleType,
+  Settings,
+  Tooltip,
+} from '@elastic/charts';
+import {
+  EuiFlexGroup,
+  EuiHealth,
+  EuiIcon,
+  EuiIconTip,
+  EuiSpacer,
+  EuiText,
+  EuiTitle,
+  useEuiTheme,
+} from '@elastic/eui';
 import { useElasticChartsTheme } from '@kbn/charts-theme';
 import { i18n } from '@kbn/i18n';
-import type { ApplicationErrorsResponse, JsErrorGroup } from '../../../../common/types/errors';
+import type {
+  ApplicationErrorsResponse,
+  JsErrorGroup,
+  JsErrorSummary,
+} from '../../../../common/types/errors';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { OCCURRENCES_LABEL, UNKNOWN_ERROR_TYPE_LABEL } from '../../../labels';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
@@ -33,11 +56,13 @@ export function ErrorTimeline({
   histogram,
   range,
   highlightedError,
+  releases = [],
   compact = false,
 }: {
   histogram: number[];
   range: ApplicationErrorsResponse['histogramRange'];
   highlightedError?: JsErrorGroup;
+  releases?: JsErrorSummary['releases'];
   compact?: boolean;
 }) {
   const baseTheme = useElasticChartsTheme();
@@ -65,6 +90,15 @@ export function ErrorTimeline({
     : `MMM D, ${clock}`;
   const title = compact ? HISTORY : TITLE;
   const label = compact ? OCCURRENCES_LABEL : ALL_GROUPS;
+  const markers = (compact ? [] : releases).map(({ version, firstSeen }) => ({
+    dataValue: Date.parse(firstSeen),
+    header: formatDate(firstSeen),
+    details: i18n.translate('xpack.digitalExperience.errors.timeline.versionObserved', {
+      defaultMessage: 'Version {version} first observed',
+      values: { version },
+    }),
+  }));
+  const markerColor = euiTheme.colors.primary;
   const series = [
     {
       id: 'count',
@@ -96,6 +130,35 @@ export function ErrorTimeline({
               </span>
             </EuiHealth>
           ))}
+          {markers.length > 0 && (
+            <EuiFlexGroup
+              alignItems="center"
+              responsive={false}
+              gutterSize="xs"
+              css={{ flexGrow: 0 }}
+            >
+              <EuiHealth color={markerColor} textSize="xs">
+                <span className="eui-textTruncate" css={{ maxInlineSize: '16rem' }}>
+                  {i18n.translate('xpack.digitalExperience.errors.timeline.observedVersions', {
+                    defaultMessage: 'First observed: {versions}',
+                    values: { versions: releases.map(({ version }) => version).join(', ') },
+                  })}
+                </span>
+              </EuiHealth>
+              <EuiIconTip
+                type="info"
+                color="subdued"
+                aria-label={i18n.translate('xpack.digitalExperience.errors.timeline.versionTimes', {
+                  defaultMessage: 'Version observation times',
+                })}
+                content={markers.map(({ details, header }) => (
+                  <div key={details}>
+                    {details} · {header}
+                  </div>
+                ))}
+              />
+            </EuiFlexGroup>
+          )}
         </EuiFlexGroup>
       </EuiFlexGroup>
       <EuiSpacer size="xs" />
@@ -124,6 +187,7 @@ export function ErrorTimeline({
       <Chart size={{ height: compact ? 110 : 150 }}>
         <Settings
           baseTheme={baseTheme}
+          theme={markers.length > 0 ? { chartMargins: { top: 20 } } : undefined}
           ariaLabel={title}
           locale={i18n.getLocale()}
           showLegend={false}
@@ -143,6 +207,16 @@ export function ErrorTimeline({
           maximumFractionDigits={0}
           tickFormat={formatNumber}
         />
+        {markers.length > 0 && (
+          <LineAnnotation
+            id="observedVersions"
+            domainType={AnnotationDomainType.XDomain}
+            dataValues={markers}
+            style={{ line: { stroke: markerColor, strokeWidth: 1, dash: [4, 4] } }}
+            marker={<EuiIcon type="tag" color={markerColor} aria-hidden={true} />}
+            markerPosition={Position.Top}
+          />
+        )}
         {series.map(({ id, name, color }) => (
           <BarSeries
             key={id}

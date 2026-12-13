@@ -166,6 +166,20 @@ test.describe(
       await expect(digitalExperience.errorFlyout).toContainText(
         'submitTransfer@https://shop.example.com/assets/index-Zq81xKpL.js'
       );
+      await expect(page).toHaveURL(/errorGroup=[a-f0-9]{64}/);
+      await page.reload();
+      await digitalExperience.errorFlyout.getByRole('tab', { name: 'Occurrences' }).click();
+      const occurrence = digitalExperience.errorFlyout.getByTestId(
+        'digitalExperienceErrorOccurrence'
+      );
+      await expect(occurrence).toContainText('/checkout');
+      await expect(occurrence).toContainText('Version 1.1');
+      await expect(occurrence.getByRole('button', { name: 'Next occurrence' })).toBeDisabled();
+      await occurrence.getByRole('button', { name: 'First occurrence' }).click();
+      await expect(occurrence).toContainText('Version 1.0');
+      await expect(occurrence.getByRole('button', { name: 'Previous occurrence' })).toBeDisabled();
+      await occurrence.getByRole('button', { name: 'Latest occurrence' }).click();
+      await expect(occurrence).toContainText('/checkout');
     });
 
     test('shows the requests and the render-blocking resources on the Network tab', async ({

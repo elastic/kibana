@@ -31,6 +31,19 @@ const toHistogram = (row?: HistogramRow): number[] =>
     (_, index) => row?.[histogramColumn(index)] ?? 0
   );
 
+const observedVersions = (rows: readonly JsErrorSummaryRow[]) => {
+  const versions = rows
+    .flatMap(({ app_version: version, first_seen: firstSeen, is_current: current }) =>
+      version && firstSeen ? [{ version, firstSeen: Date.parse(firstSeen), current }] : []
+    )
+    .sort((a, b) => a.firstSeen - b.firstSeen || a.version.localeCompare(b.version));
+
+  // With no version history, the first observation is a baseline, not a change.
+  return versions
+    .filter(({ current, firstSeen }) => current && firstSeen > versions[0].firstSeen)
+    .map(({ version, firstSeen }) => ({ version, firstSeen: new Date(firstSeen).toISOString() }));
+};
+
 export const toJsErrorSummary = (rows: readonly JsErrorSummaryRow[]): JsErrorSummary => {
   const totals = (current: boolean) =>
     rows.find((row) => row.is_current === current && row.total != null);
@@ -40,10 +53,17 @@ export const toJsErrorSummary = (rows: readonly JsErrorSummaryRow[]): JsErrorSum
       total: row?.total ?? 0,
       groups: rows.find((item) => item.is_current === current && item.groups != null)?.groups ?? 0,
       sessions: row?.sessions ?? 0,
+      ...(row?.total_sessions != null && { totalSessions: row.total_sessions }),
       pageViews: row?.nav_views || row?.load_views || 0,
     };
   };
-  return { current: metrics(true), previous: metrics(false), histogram: toHistogram(totals(true)) };
+  const releases = observedVersions(rows);
+  return {
+    current: metrics(true),
+    previous: metrics(false),
+    histogram: toHistogram(totals(true)),
+    ...(releases.length > 0 && { releases }),
+  };
 };
 
 /** Whether the query left out less frequent groups: it reads one more than the tab lists. */
@@ -58,6 +78,7 @@ export const toJsErrors = (rows: readonly JsErrorGroupRow[]): JsErrorGroup[] =>
     stacktrace: nonEmptyOrNull(row.stacktrace),
     message: nonEmptyOrNull(row.message),
     count: row.events,
+    ...(row.first_seen && { firstSeen: new Date(row.first_seen).toISOString() }),
     ...(row.previous_count !== undefined && {
       sessions: row.sessions,
       previousCount: row.previous_count,

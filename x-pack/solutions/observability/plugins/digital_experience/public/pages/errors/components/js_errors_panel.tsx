@@ -20,12 +20,14 @@ import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
+import { KbnInfoCallout } from '@kbn/ui-callout';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import type { OverviewFilters } from '../../../../common/overview_filters';
 import type { ApplicationErrorsResponse, JsErrorGroup } from '../../../../common/types/errors';
 import { DataPanel } from '../../../components/data_panel';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, ERRORS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useFormatters } from '../../../hooks/use_formatters';
+import type { QueryParamState } from '../../../hooks/use_query_param';
 import {
   CREATE_ALERT_LABEL,
   LAST_SEEN_LABEL,
@@ -106,6 +108,7 @@ export function JsErrorsPanel({
   hasMoreErrors = false,
   histogramRange,
   summary,
+  selection,
   alertContext,
 }: {
   errors: JsErrorGroup[];
@@ -119,24 +122,28 @@ export function JsErrorsPanel({
   /** The time range the groups' histograms cover; without it the table has no histogram column. */
   histogramRange?: ApplicationErrorsResponse['histogramRange'];
   summary?: ApplicationErrorsResponse['summary'];
+  selection?: QueryParamState<string | undefined>;
   alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
 }) {
   const { formatNumber, formatDate, formatKpiPercent } = useFormatters();
   const [highlighted, setHighlighted] = useState<string>();
   const { canManageRules } = useCreateAlert();
   // The fingerprint identifies a group across responses, whose latest stack trace changes.
-  const [selectedFingerprint, setSelectedFingerprint] = useState<string>();
+  const [localFingerprint, setLocalFingerprint] = useState<string>();
+  const { value: selectedFingerprint, setValue: setSelectedFingerprint } = selection ?? {
+    value: localFingerprint,
+    setValue: setLocalFingerprint,
+  };
   // Looked up in the current errors, so the flyout never shows a stale group.
   const selected =
     selectedFingerprint === undefined
       ? undefined
       : errors.find(({ fingerprint }) => fingerprint === selectedFingerprint);
-  // Cleared once a loaded response lacks the group, so the flyout never reopens.
   useEffect(() => {
-    if (selectedFingerprint !== undefined && !selected && !isLoading) {
-      setSelectedFingerprint(undefined);
+    if (localFingerprint !== undefined && !selected && !isLoading) {
+      setLocalFingerprint(undefined);
     }
-  }, [selectedFingerprint, selected, isLoading]);
+  }, [localFingerprint, selected, isLoading]);
   const isCompact = maxRows !== undefined;
   const items = isCompact ? errors.slice(0, maxRows) : errors;
 
@@ -300,6 +307,31 @@ export function JsErrorsPanel({
 
   return (
     <>
+      {selection?.value && !selected && !isLoading && (
+        <>
+          <KbnInfoCallout
+            size="s"
+            title={i18n.translate('xpack.digitalExperience.errors.table.groupNotListed', {
+              defaultMessage:
+                'The linked error group is not listed for this time range and selection.',
+            })}
+            actionProps={{
+              primary: {
+                onClick: () => selection.setValue(undefined),
+                'data-test-subj': 'digitalExperienceErrorClearSelection',
+                ...getEbtProps({
+                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_FILTERS,
+                  element: ERRORS_EBT_ELEMENTS.CLEAR_SELECTION,
+                }),
+                children: i18n.translate('xpack.digitalExperience.errors.table.clearSelection', {
+                  defaultMessage: 'Clear selection',
+                }),
+              },
+            }}
+          />
+          <EuiSpacer size="m" />
+        </>
+      )}
       {summary && histogramRange && (
         <>
           <JsErrorSummaryPanel
@@ -363,6 +395,7 @@ export function JsErrorsPanel({
         />
         {selected && (
           <JsErrorFlyout
+            key={selected.fingerprint}
             error={selected}
             serviceName={alertContext?.serviceName}
             range={histogramRange}

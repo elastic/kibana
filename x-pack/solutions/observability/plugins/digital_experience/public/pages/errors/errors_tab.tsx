@@ -18,6 +18,7 @@ import { useEnvironment } from '../../hooks/use_environment';
 import { useLastEnvironments } from '../../hooks/use_last_environments';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../hooks/use_overview_search';
+import { useQueryParam } from '../../hooks/use_query_param';
 import { OverviewFilterPills } from '../application_details/otel_overview/components/overview_filters';
 import { JsErrorsPanel } from './components/js_errors_panel';
 import { useApplicationErrors } from './hooks/use_application_errors';
@@ -47,6 +48,7 @@ export function ErrorsTab({ serviceName }: { serviceName: string }) {
     includeImpact: true,
   });
   const { environment } = useEnvironment();
+  const selection = useQueryParam('errorGroup');
   const environments = useLastEnvironments(serviceName, response);
   const { filters, setFilter, setFilters } = useOverviewFilters();
   const { kuery, setKuery } = useOverviewKuery();
@@ -114,6 +116,7 @@ export function ErrorsTab({ serviceName }: { serviceName: string }) {
         />
       ) : (
         <JsErrorsPanel
+          selection={selection}
           errors={response?.errors ?? []}
           summary={response?.summary}
           hasMoreErrors={response?.hasMoreErrors}

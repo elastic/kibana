@@ -48,18 +48,29 @@ Stored and computed keys are grouped together before counting errors and selecti
 ### Investigating browser errors
 
 The Errors tab compares the selected range with the immediately preceding range of equal length,
-using the same environment, filters and KQL. **New** means no occurrences in that previous window,
+using the same environment, filters and KQL. **From 0** means no occurrences in that previous window,
 not necessarily the first occurrence ever. The Overview keeps its lighter current-period query.
 
 - The timeline, group count and occurrence shares include all errors, even when the table lists
   only the 100 most frequent groups. Hover or focus a group to see its contribution to the timeline.
 - Affected sessions estimates distinct nonempty session IDs from exception events. A session can
   encounter multiple error groups, so adding the per-group counts can overstate the total.
+  The affected percentage uses sessions observed on matching navigation or error events, not all
+  users or saved session summaries.
 - The JS error rate is occurrences per 100 page views, not a percentage of users. The denominator
   uses navigation events, falling back to navigation timing events if needed. Without page views
   the rate is unavailable.
-- Opening a group loads its top browsers and up to three recent sessions for the same time window.
-  The stack trace and history remain available even if the detail lookup fails.
+- Version markers indicate when a version first appeared in the two windows, not a deployment.
+  The first observation provides a baseline if there is no earlier version history.
+- **Group overview** compares the top versions and browsers against page views. A highlighted
+  segment has at least twice its traffic share in errors and a gap of at least 10 percentage
+  points, with at least 20 errors in the group and 10 errors and 100 page views in the segment.
+  This is a correlation, not a diagnosis. **Copy group link** pins the time window and selection.
+- **Occurrences** loads one example at a time. First, previous, next and latest stay within the
+  selected group and range. Up to eight earlier activities in the session provide context.
+  Trace links require a trace ID and APM access. When a recording covers the error, opening the
+  replay starts up to five seconds before it. Neither grouping nor playback requires a session
+  summary; following a session link to the full journey does.
 
 ## Mobile applications
 

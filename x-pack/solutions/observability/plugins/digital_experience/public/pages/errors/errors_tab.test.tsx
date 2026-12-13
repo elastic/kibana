@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
@@ -24,6 +25,15 @@ import { ErrorsTab } from './errors_tab';
 
 jest.mock('@kbn/server-route-repository-client');
 jest.mock('../../hooks/use_application_links');
+jest.mock('../../hooks/use_trace_href', () => ({
+  useTraceHref: () => (traceId: string | null) => (traceId ? `/trace/${traceId}` : undefined),
+}));
+jest.mock('../../hooks/use_digital_experience_params', () => ({
+  useDigitalExperienceParams: () => {
+    const { useLocation: useTestLocation } = jest.requireActual('react-router-dom');
+    return { query: Object.fromEntries(new URLSearchParams(useTestLocation().search)) };
+  },
+}));
 jest.mock('./components/error_timeline', () => ({
   ErrorTimeline: () => <div>Occurrence history</div>,
 }));
@@ -86,17 +96,22 @@ const mockSearch = ({
   });
 };
 
-const Providers = ({ children }: { children: React.ReactNode }) => {
+const Providers = ({ children, search = '' }: { children: React.ReactNode; search?: string }) => {
   return (
     <I18nProvider>
-      <EuiProvider>{children}</EuiProvider>
+      <MemoryRouter initialEntries={[`/shop/errors${search}`]}>
+        <EuiProvider>{children}</EuiProvider>
+      </MemoryRouter>
     </I18nProvider>
   );
 };
 
 beforeEach(() => {
   jest.clearAllMocks();
-  fetch.mockResolvedValue(RESPONSE);
+  jest.mocked(useApplicationLinks).mockReturnValue({
+    sessionHref: (id: string) => `/sessions/${id}`,
+  } as ReturnType<typeof useApplicationLinks>);
+  fetch.mockReset().mockResolvedValue(RESPONSE);
   mockSearch();
   jest
     .mocked(createRepositoryClient)
@@ -240,9 +255,6 @@ describe('ErrorsTab', () => {
   it('only loads details on demand, using the same resolved range, KQL and environment', async () => {
     const range = { start: '2021-01-18T12:10:00.000Z', end: '2021-01-18T12:40:00.000Z' };
     mockSearch({ kuery: 'user_agent.name: Chrome' });
-    jest.mocked(useApplicationLinks).mockReturnValue({
-      sessionHref: (id: string) => `/sessions/${id}`,
-    } as ReturnType<typeof useApplicationLinks>);
     fetch.mockResolvedValueOnce({ ...RESPONSE, histogramRange: range }).mockResolvedValueOnce({
       browsers: [{ name: 'Chrome', count: 1 }],
       sampleSessions: [
@@ -290,6 +302,91 @@ describe('ErrorsTab', () => {
       `${ERRORS_ENDPOINT}/{fingerprint}`,
       `${ERRORS_ENDPOINT}/{fingerprint}`,
     ]);
+  });
+
+  it('restores a linked group and removes only the group on close', async () => {
+    const Location = () => <span data-test-subj="location">{useLocation().search}</span>;
+    fetch
+      .mockResolvedValueOnce(RESPONSE)
+      .mockResolvedValueOnce({ browsers: [], sampleSessions: [] });
+    render(
+      <Providers search="?source=otel&errorGroup=fingerprint-type-error">
+        <Location />
+        <ErrorsTab serviceName="shop" />
+      </Providers>
+    );
+    expect(await screen.findByTestId('digitalExperienceErrorFlyout')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Copy group link' })).toBeEnabled();
+    fireEvent.click(screen.getByTestId('euiFlyoutCloseButton'));
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\?source=otel$/)
+    );
+  });
+
+  it('navigates one occurrence at a time with the original search scope and opaque cursor', async () => {
+    const latest = {
+      cursor: 'abc',
+      timestamp: RESPONSE.errors[0].lastSeen,
+      type: 'TypeError',
+      message: 'x is undefined',
+      stacktrace: 'at app.js:1:1',
+      browser: 'Firefox',
+      sessionId: 's1',
+      version: '1.2.0',
+      traceId: 'abc123',
+      hasPrevious: true,
+      hasNext: false,
+    };
+    fetch
+      .mockResolvedValueOnce(RESPONSE)
+      .mockResolvedValueOnce({ browsers: [], sampleSessions: [] })
+      .mockResolvedValueOnce({
+        occurrence: latest,
+        breadcrumbs: [{ kind: 'click', timestamp: '2021-01-18T12:29:59Z', label: '#pay' }],
+      })
+      .mockResolvedValueOnce({
+        occurrence: {
+          ...latest,
+          cursor: 'def',
+          browser: 'Chrome',
+          traceId: null,
+          sessionId: null,
+          hasPrevious: false,
+          hasNext: true,
+        },
+        breadcrumbs: [],
+      });
+    mockSearch({ kuery: 'service.version: "1.2.0"' });
+    render(<ErrorsTab serviceName="shop" />, { wrapper: Providers });
+    fireEvent.click(await screen.findByTestId('digitalExperienceError'));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('tab', { name: 'Occurrences' }));
+    expect(await screen.findByText('#pay')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'View trace' })).toHaveAttribute(
+      'href',
+      '/trace/abc123'
+    );
+    expect(screen.getByRole('button', { name: 'Next occurrence' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Previous occurrence' }));
+    expect(await screen.findByText('Chrome')).toBeVisible();
+    expect(screen.queryByText('#pay')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'View trace' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Previous occurrence' })).toBeDisabled();
+    expect(fetch).toHaveBeenLastCalledWith(
+      `${ERRORS_ENDPOINT}/{fingerprint}/occurrence`,
+      expect.objectContaining({
+        params: {
+          path: { serviceName: 'shop', fingerprint: RESPONSE.errors[0].fingerprint },
+          query: {
+            ...RESPONSE.histogramRange,
+            environment: 'production',
+            kuery: 'service.version: "1.2.0"',
+            direction: 'previous',
+            cursor: 'abc',
+          },
+        },
+      })
+    );
   });
 
   it('shows the error with a retry that loads the errors again', async () => {

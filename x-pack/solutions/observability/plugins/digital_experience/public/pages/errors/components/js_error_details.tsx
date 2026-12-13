@@ -6,17 +6,7 @@
  */
 
 import React from 'react';
-import {
-  EuiBasicTable,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiLink,
-  EuiProgress,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui';
+import { EuiBasicTable, EuiLink, EuiSkeletonText, EuiSpacer, EuiTitle } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
@@ -28,6 +18,7 @@ import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { LAST_SEEN_LABEL, OCCURRENCES_LABEL } from '../../../labels';
 import { useErrorDetails } from '../hooks/use_application_errors';
+import { ErrorBreakdowns } from './error_breakdowns';
 
 const SESSIONS_TITLE = i18n.translate('xpack.digitalExperience.errors.flyout.sampleSessions', {
   defaultMessage: 'Sample sessions',
@@ -102,7 +93,6 @@ export function JsErrorGroupDetails({
   count: number;
 }) {
   const { response, isLoading, error, refresh } = useErrorDetails(serviceName, fingerprint, range);
-  const { formatKpiPercent, formatNumber } = useFormatters();
   if (error) {
     return (
       <LoadErrorPrompt
@@ -120,44 +110,10 @@ export function JsErrorGroupDetails({
   if (isLoading || !response) {
     return <EuiSkeletonText lines={3} contentAriaLabel={BROWSERS_TITLE} />;
   }
-  const { browsers, sampleSessions } = response;
+  const { sampleSessions } = response;
   return (
     <>
-      {browsers.length > 0 && (
-        <div data-test-subj="digitalExperienceErrorBrowsers">
-          <EuiTitle size="xs">
-            <h3>{BROWSERS_TITLE}</h3>
-          </EuiTitle>
-          <EuiSpacer size="s" />
-          {browsers.map(({ name, count: occurrences }) => (
-            <div key={name}>
-              <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-                <EuiFlexItem grow={false} css={{ width: '25%' }}>
-                  <EuiText size="s" className="eui-textTruncate" title={name}>
-                    {name}
-                  </EuiText>
-                </EuiFlexItem>
-                <EuiFlexItem>
-                  <EuiProgress
-                    size="s"
-                    color="primary"
-                    value={occurrences}
-                    max={count}
-                    aria-label={name}
-                  />
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <EuiText size="xs">
-                    {formatNumber(occurrences)} · {formatKpiPercent(occurrences / count)}
-                  </EuiText>
-                </EuiFlexItem>
-              </EuiFlexGroup>
-              <EuiSpacer size="s" />
-            </div>
-          ))}
-          <EuiSpacer size="m" />
-        </div>
-      )}
+      <ErrorBreakdowns details={response} count={count} />
       {sampleSessions.length > 0 && (
         <SampleSessions serviceName={serviceName} sessions={sampleSessions} />
       )}

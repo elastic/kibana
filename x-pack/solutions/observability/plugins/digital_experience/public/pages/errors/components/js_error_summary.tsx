@@ -9,6 +9,7 @@ import React from 'react';
 import {
   EuiFlexGroup,
   EuiHorizontalRule,
+  EuiIconTip,
   EuiPanel,
   EuiText,
   EuiTitle,
@@ -50,13 +51,41 @@ const COUNTS = [
 const errorsPerHundredViews = ({ total, pageViews }: JsErrorMetrics) =>
   pageViews > 0 ? (100 * total) / pageViews : null;
 
+function AffectedSessionRate({ sessions, totalSessions, total }: JsErrorMetrics) {
+  const { formatNumber, formatPrecisePercent } = useFormatters();
+  if (!totalSessions || (total > 0 && sessions === 0)) {
+    return null;
+  }
+
+  return (
+    <span css={{ whiteSpace: 'nowrap' }}>
+      {' · '}
+      {formatPrecisePercent(sessions / totalSessions)}{' '}
+      <EuiIconTip
+        type="info"
+        color="subdued"
+        aria-label={i18n.translate('xpack.digitalExperience.errors.summary.sessionRateLabel', {
+          defaultMessage: 'How affected session rate is calculated',
+        })}
+        content={i18n.translate('xpack.digitalExperience.errors.summary.sessionRateTooltip', {
+          defaultMessage:
+            '{affected} of {observed} observed sessions had a JS error. Observed sessions are distinct session IDs on navigation or JS error events matching the current filters and time range.',
+          values: { affected: formatNumber(sessions), observed: formatNumber(totalSessions) },
+        })}
+      />
+    </span>
+  );
+}
+
 function Metric({
   label,
+  extraLabel,
   value,
   change,
   caption,
 }: {
   label: string;
+  extraLabel?: React.ReactNode;
   value: React.ReactNode;
   change: React.ReactNode;
   caption: string;
@@ -78,6 +107,7 @@ function Metric({
     >
       <EuiText size="xs" color="subdued">
         {label}
+        {extraLabel}
       </EuiText>
       <EuiFlexGroup alignItems="center" responsive={false} gutterSize="s" wrap>
         <EuiTitle size="m">
@@ -93,7 +123,7 @@ function Metric({
 }
 
 export function JsErrorSummaryPanel({
-  summary: { current, previous, histogram },
+  summary: { current, previous, histogram, releases },
   range,
   highlightedError,
 }: {
@@ -126,6 +156,7 @@ export function JsErrorSummaryPanel({
           <Metric
             key={key}
             label={label}
+            extraLabel={key === 'sessions' && <AffectedSessionRate {...current} />}
             value={formatNumber(current[key])}
             change={<ErrorChange current={current[key]} previous={previous[key]} />}
             caption={i18n.translate('xpack.digitalExperience.errors.summary.previous', {
@@ -151,7 +182,12 @@ export function JsErrorSummaryPanel({
       </div>
       <EuiHorizontalRule margin="none" />
       <div css={{ padding: euiTheme.size.base }}>
-        <ErrorTimeline histogram={histogram} range={range} highlightedError={highlightedError} />
+        <ErrorTimeline
+          histogram={histogram}
+          range={range}
+          highlightedError={highlightedError}
+          releases={releases}
+        />
       </div>
     </EuiPanel>
   );

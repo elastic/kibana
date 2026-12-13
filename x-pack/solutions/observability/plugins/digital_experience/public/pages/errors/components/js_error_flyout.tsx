@@ -8,19 +8,25 @@
 import React from 'react';
 import {
   EuiBadge,
+  EuiButtonEmpty,
+  EuiCopy,
   EuiDescriptionList,
+  EuiFlexGroup,
   EuiFlyout,
   EuiFlyoutBody,
   EuiFlyoutHeader,
   EuiSpacer,
+  EuiTabbedContent,
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { getEbtProps } from '@kbn/ebt-click';
 import { PlaintextStacktrace } from '@kbn/event-stacktrace';
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import type { ApplicationErrorsResponse, JsErrorGroup } from '../../../../common/types/errors';
 import { useFormatters } from '../../../hooks/use_formatters';
+import { DIGITAL_EXPERIENCE_EBT_ACTIONS, ERRORS_EBT_ELEMENTS } from '../../../ebt_constants';
 import {
   LAST_SEEN_LABEL,
   OCCURRENCES_LABEL,
@@ -28,6 +34,7 @@ import {
   UNKNOWN_ERROR_TYPE_LABEL,
 } from '../../../labels';
 import { ErrorChange } from './error_change';
+import { ErrorOccurrences } from './error_occurrences';
 import { ErrorTimeline } from './error_timeline';
 import { JsErrorGroupDetails } from './js_error_details';
 
@@ -39,6 +46,40 @@ const LATEST_STACKTRACE_TITLE = i18n.translate(
   'xpack.digitalExperience.errors.flyout.latestStacktrace',
   { defaultMessage: 'Latest stack trace' }
 );
+
+function CopyGroupLink({
+  fingerprint,
+  range,
+}: {
+  fingerprint: string;
+  range: ApplicationErrorsResponse['histogramRange'];
+}) {
+  const url = new URL(window.location.href);
+  // Pin relative ranges so a teammate sees the same comparison and group.
+  url.searchParams.set('rangeFrom', range.start);
+  url.searchParams.set('rangeTo', range.end);
+  url.searchParams.set('errorGroup', fingerprint);
+  return (
+    <EuiCopy textToCopy={url.toString()}>
+      {(copy) => (
+        <EuiButtonEmpty
+          iconType="link"
+          size="xs"
+          onClick={copy}
+          data-test-subj="digitalExperienceErrorCopyLink"
+          {...getEbtProps({
+            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.COPY_ERROR_LINK,
+            element: ERRORS_EBT_ELEMENTS.COPY_LINK,
+          })}
+        >
+          {i18n.translate('xpack.digitalExperience.errors.copyGroupLink', {
+            defaultMessage: 'Copy group link',
+          })}
+        </EuiButtonEmpty>
+      )}
+    </EuiCopy>
+  );
+}
 
 /**
  * The latest stack trace of an error group, as the example of the group, or its latest message under
@@ -86,7 +127,7 @@ export function JsErrorFlyout({
 }) {
   const { formatNumber, formatDate, formatKpiPercent } = useFormatters();
   const titleId = useGeneratedHtmlId({ prefix: 'digitalExperienceJsErrorFlyoutTitle' });
-  const { type, count, lastSeen, sessions, previousCount } = error;
+  const { type, count, firstSeen, lastSeen, sessions, previousCount } = error;
   const message = range ? error.message?.trim() || undefined : undefined;
   const details = [
     {
@@ -111,20 +152,59 @@ export function JsErrorFlyout({
     ...(sessions !== undefined
       ? [{ title: SESSIONS_LABEL, description: formatNumber(sessions) }]
       : []),
+    ...(firstSeen
+      ? [
+          {
+            title: i18n.translate('xpack.digitalExperience.errors.flyout.firstSeen', {
+              defaultMessage: 'First in range',
+            }),
+            description: formatDate(firstSeen),
+          },
+        ]
+      : []),
     ...(lastSeen ? [{ title: LAST_SEEN_LABEL, description: formatDate(lastSeen) }] : []),
   ];
 
+  const overview = (
+    <>
+      <EuiDescriptionList type="column" compressed listItems={details} />
+      <EuiSpacer size="m" />
+      {range && (
+        <>
+          <ErrorTimeline compact histogram={error.histogram} range={range} />
+          <EuiSpacer size="m" />
+        </>
+      )}
+      <ErrorStacktrace {...error} message={message ? null : error.message} />
+      {serviceName && range && (
+        <>
+          <EuiSpacer size="l" />
+          <JsErrorGroupDetails
+            serviceName={serviceName}
+            range={range}
+            count={count}
+            fingerprint={error.fingerprint}
+          />
+        </>
+      )}
+    </>
+  );
   return (
     <EuiFlyout
       onClose={onClose}
-      size="m"
+      size={serviceName && range ? 'clamp(560px, 46vw, 900px)' : 'm'}
       aria-labelledby={titleId}
       data-test-subj="digitalExperienceErrorFlyout"
     >
       <EuiFlyoutHeader hasBorder>
-        {message && (
+        {(message || (serviceName && range)) && (
           <>
-            <EuiBadge color="hollow">{type ?? UNKNOWN_ERROR_TYPE_LABEL}</EuiBadge>
+            <EuiFlexGroup alignItems="center" responsive={false} gutterSize="m" wrap>
+              {message && <EuiBadge color="hollow">{type ?? UNKNOWN_ERROR_TYPE_LABEL}</EuiBadge>}
+              {serviceName && range && (
+                <CopyGroupLink fingerprint={error.fingerprint} range={range} />
+              )}
+            </EuiFlexGroup>
             <EuiSpacer size="s" />
           </>
         )}
@@ -135,25 +215,40 @@ export function JsErrorFlyout({
         </EuiTitle>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        <EuiDescriptionList type="column" compressed listItems={details} />
-        <EuiSpacer size="m" />
-        {range && (
-          <>
-            <ErrorTimeline compact histogram={error.histogram} range={range} />
-            <EuiSpacer size="m" />
-          </>
-        )}
-        <ErrorStacktrace {...error} message={message ? null : error.message} />
-        {serviceName && range && (
-          <>
-            <EuiSpacer size="l" />
-            <JsErrorGroupDetails
-              serviceName={serviceName}
-              range={range}
-              count={count}
-              fingerprint={error.fingerprint}
-            />
-          </>
+        {serviceName && range ? (
+          <EuiTabbedContent
+            size="s"
+            tabs={[
+              {
+                id: 'impact',
+                name: i18n.translate('xpack.digitalExperience.errors.flyout.impact', {
+                  defaultMessage: 'Group overview',
+                }),
+                content: (
+                  <>
+                    <EuiSpacer size="m" />
+                    {overview}
+                  </>
+                ),
+              },
+              {
+                id: 'occurrences',
+                name: OCCURRENCES_LABEL,
+                content: (
+                  <>
+                    <EuiSpacer size="m" />
+                    <ErrorOccurrences
+                      serviceName={serviceName}
+                      fingerprint={error.fingerprint}
+                      range={range}
+                    />
+                  </>
+                ),
+              },
+            ]}
+          />
+        ) : (
+          overview
         )}
       </EuiFlyoutBody>
     </EuiFlyout>

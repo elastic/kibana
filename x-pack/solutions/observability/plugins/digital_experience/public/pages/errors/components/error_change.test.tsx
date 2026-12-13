@@ -22,7 +22,7 @@ describe('ErrorChange', () => {
     [2, 3, '-33.3%'],
     [0, 10, '-100%'],
     [10, 10, '0%'],
-    [1, 0, 'New'],
+    [1, 0, 'From 0'],
     [0, 0, '—'],
   ])('compares %i occurrences with %i in the previous period', (current, previous, label) => {
     render(<ErrorChange current={current} previous={previous} />, { wrapper: EuiProvider });

@@ -51,7 +51,7 @@ describe('getErrorDetails', () => {
     expect(query).toContain('WHERE fingerprint == ?fingerprint');
   });
 
-  it('limits browsers by count and nonempty sessions by latest occurrence independently', async () => {
+  it('limits browsers, versions and latest nonempty sessions independently', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query.mockResolvedValue(esqlResponse([]));
     await getErrorDetails({ esClient, ...search }, fingerprint);
@@ -63,9 +63,13 @@ describe('getErrorDetails', () => {
     );
     expect(query).toContain('FORK (WHERE browser_name IS NOT NULL');
     expect(query).toContain('BY browser_name | SORT events DESC, browser_name | LIMIT 10');
+    expect(query).toContain('WHERE app_version IS NOT NULL');
+    expect(query).toContain('first_seen = MIN(@timestamp) BY app_version');
+    expect(query).toContain('SORT events DESC, app_version | LIMIT 10');
     expect(query).toContain('WHERE session_id IS NOT NULL');
     expect(query).toContain('last_seen = MAX(@timestamp)');
     expect(query).toContain('BY session_id | SORT last_seen DESC, session_id | LIMIT 3');
+    expect(query).toMatch(/LIMIT 23$/);
     expect(query).not.toContain('VALUES(');
   });
 
@@ -73,14 +77,16 @@ describe('getErrorDetails', () => {
     const { client, esClient } = createTracedEsClientMock();
     const latest = '2026-12-13T20:30:00.000Z';
     const earlier = '2026-12-13T20:10:00.000Z';
-    client.esql.query.mockResolvedValue(
-      esqlResponse([
-        { session_id: 'new', browser_name: 'Chrome', last_seen: latest, events: 2 },
-        { session_id: 'old', last_seen: earlier, events: 7 },
-        { browser_name: 'Chrome', events: 11 },
-        { browser_name: 'Firefox', events: 3 },
-      ])
-    );
+    client.esql.query
+      .mockResolvedValueOnce(
+        esqlResponse([
+          { session_id: 'new', browser_name: 'Chrome', last_seen: latest, events: 2 },
+          { session_id: 'old', last_seen: earlier, events: 7 },
+          { browser_name: 'Chrome', events: 11 },
+          { browser_name: 'Firefox', events: 3 },
+        ])
+      )
+      .mockResolvedValueOnce(esqlResponse([]));
 
     await expect(getErrorDetails({ esClient, ...search }, fingerprint)).resolves.toEqual({
       browsers: [
@@ -91,6 +97,100 @@ describe('getErrorDetails', () => {
         { sessionId: 'new', browser: 'Chrome', lastSeen: latest, count: 2 },
         { sessionId: 'old', browser: null, lastSeen: earlier, count: 7 },
       ],
+    });
+  });
+
+  it('counts only the top error buckets against all matching views, preferring navigations globally', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    const firstSeen = '2026-12-13T20:04:00.000Z';
+    const version = 'release "1"';
+    const params = {
+      ...search,
+      environment: 'production',
+      kuery: { term: { 'os.name': 'Linux' } },
+      filters: {
+        browser: [{ value: 'Firefox', exclude: false }],
+        pageUrl: [{ value: '/checkout', exclude: false }],
+      },
+    };
+    client.esql.query
+      .mockResolvedValueOnce(
+        esqlResponse([
+          { app_version: version, first_seen: firstSeen, events: 12 },
+          { browser_name: 'Firefox', events: 11 },
+          { app_version: '2', first_seen: firstSeen, events: 3 },
+        ])
+      )
+      .mockResolvedValueOnce(
+        esqlResponse([
+          {
+            event_name: 'browser.navigation_timing',
+            page_views: 80,
+            browser_0: 80,
+            version_0: 60,
+            version_1: 20,
+          },
+          {
+            event_name: 'browser.navigation',
+            page_views: 200,
+            browser_0: 200,
+            version_0: 100,
+            version_1: 0,
+          },
+        ])
+      );
+
+    const details = await getErrorDetails({ esClient, ...params }, fingerprint);
+    expect(details.traffic).toEqual({
+      pageViews: 200,
+      browsers: [{ name: 'Firefox', pageViews: 200 }],
+      versions: [
+        { name: version, count: 12, firstSeen, pageViews: 100 },
+        { name: '2', count: 3, firstSeen, pageViews: 0 },
+      ],
+    });
+    const [, [request]] = client.esql.query.mock.calls;
+    expect(request).toMatchObject({
+      filter: errorsGroupsFilter(params),
+      params: [{ browser_0: 'Firefox' }, { version_0: version }, { version_1: '2' }],
+      allow_partial_results: false,
+    });
+    const query = request?.query;
+    expect(query).toContain('filter_browser IN ("Firefox")');
+    expect(query).toContain('filter_page_url IN ("/checkout")');
+    expect(query).toContain('event_name IN ("browser.navigation", "browser.navigation_timing")');
+    expect(query).toContain('resource.attributes.service.version');
+    expect(query).toContain('COUNT(*) WHERE app_version == ?version_0');
+    expect(query).toContain('COUNT(*) WHERE browser_name == ?browser_0');
+    expect(query).toContain('BY event_name | LIMIT 2');
+    expect(query).not.toContain('fingerprint');
+  });
+
+  it.each([0, 350])('keeps affected versions with %i fallback page loads', async (pageViews) => {
+    const { client, esClient } = createTracedEsClientMock();
+    const firstSeen = '2026-12-13T20:04:00.000Z';
+    client.esql.query
+      .mockResolvedValueOnce(
+        esqlResponse([{ app_version: '1.1', first_seen: firstSeen, events: 7 }])
+      )
+      .mockResolvedValueOnce(
+        esqlResponse(
+          pageViews
+            ? [
+                {
+                  event_name: 'browser.navigation_timing',
+                  page_views: pageViews,
+                  version_0: pageViews,
+                },
+              ]
+            : []
+        )
+      );
+    const details = await getErrorDetails({ esClient, ...search }, fingerprint);
+    expect(details.traffic).toEqual({
+      pageViews,
+      browsers: [],
+      versions: [{ name: '1.1', count: 7, firstSeen, pageViews }],
     });
   });
 });
