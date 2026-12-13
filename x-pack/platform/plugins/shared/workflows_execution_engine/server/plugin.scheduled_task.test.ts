@@ -423,6 +423,44 @@ describe('workflow:scheduled task runner', () => {
     });
   });
 
+  describe('a private workflow', () => {
+    const runPrivate = async (profileId: string | null) => {
+      setupPlugin();
+      mockGetWorkflow.mockResolvedValue({
+        id: workflowId,
+        enabled: true,
+        yaml: boundYaml,
+        owner_id: 'u_alice',
+        access_control: { access_mode: 'private', entries: [] },
+        definition: { name: 'test', enabled: true, triggers: [{ type: 'scheduled' }], steps: [] },
+      });
+      coreStart.userProfile.getCurrentProfileId.mockResolvedValue(profileId);
+      const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: createTaskInstance(),
+          fakeRequest: {} as KibanaRequest,
+        })
+      );
+      return runner.run();
+    };
+
+    it('stores the profile that passed the access check', async () => {
+      await runPrivate('u_alice');
+
+      expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
+        expect.objectContaining({ admittedProfileUid: 'u_alice' }),
+        expect.anything()
+      );
+    });
+
+    it('skips the run when the saved key resolves no profile with access', async () => {
+      const result = await runPrivate('u_bob');
+
+      expect(result).toEqual({ state: taskState });
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+    });
+  });
+
   describe('task hash and the saved definition', () => {
     const runWith = async (
       taskParams: Record<string, unknown>,

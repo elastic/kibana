@@ -8,7 +8,7 @@
 /**
  * Bump when Elasticsearch index mappings for the workflows executions data stream change.
  */
-export const WORKFLOWS_EXECUTIONS_MANAGED_INDEX_MAPPINGS_VERSION = 1;
+export const WORKFLOWS_EXECUTIONS_MANAGED_INDEX_MAPPINGS_VERSION = 2;
 export const WORKFLOWS_EXECUTIONS_DATA_STREAM = '.workflows-executions-data-stream';
 
 /**
