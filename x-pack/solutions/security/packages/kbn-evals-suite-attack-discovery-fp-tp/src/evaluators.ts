@@ -10,7 +10,6 @@ import { createTrajectoryEvaluator } from '@kbn/evals';
 import { ExecutionStatus } from '@kbn/workflows';
 import {
   FP_TP_VERDICTS,
-  HARNESS_TOOL_IDS,
   RATIONALE_MARKDOWN_MAX_LENGTH,
   SUMMARY_MARKDOWN_MAX_LENGTH,
   type FpTpOutcome,
@@ -249,14 +248,11 @@ export const payloadConformance: Evaluator = {
 
 /**
  * Zero-tool guardrail: the workflow gathers the evidence and the agent is tool-less, so
- * any domain tool call fails. The generic `attachments.*` tools and `write_todos` (see
- * HARNESS_TOOL_IDS) are ignored, so models that use them stay comparable to models that do not.
- * N/A when the traces are unavailable.
+ * any tool call fails. N/A when the traces are unavailable.
  */
 export const createFpTpTrajectoryEvaluator = (): Evaluator => {
   const inner = createTrajectoryEvaluator({
-    extractToolCalls: (output) =>
-      (asOutput(output).toolCallIds ?? []).filter((toolId) => !HARNESS_TOOL_IDS.includes(toolId)),
+    extractToolCalls: (output) => asOutput(output).toolCallIds ?? [],
     goldenPathExtractor: () => [],
     orderWeight: 1,
     coverageWeight: 0,

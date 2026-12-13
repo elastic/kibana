@@ -7,6 +7,7 @@
 
 import type { Client as EsClient } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
+import { isAttachmentTool } from '@kbn/agent-builder-common/tools';
 import { toHashedId } from '@kbn/agent-builder-server';
 import pRetry from 'p-retry';
 
@@ -143,16 +144,27 @@ FROM ${indexPattern}
 `.trim();
 };
 
-const parseToolIds = (response: EsqlResponse): string[] => {
+const isToolId = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
+
+/**
+ * Agent Builder gives every agent its attachment tools, even one with an empty tool list. They
+ * fetch no evidence, so they are dropped; Agent Builder's own list also covers future ones.
+ */
+const isAgentToolCall = (value: unknown): value is string =>
+  isToolId(value) && !isAttachmentTool(value);
+
+/** Every tool id in the response, attachment tools included. */
+const parseAllToolIds = (response: EsqlResponse): string[] => {
   const toolCol = response.columns.findIndex((column) => column.name === 'tool_id');
   if (toolCol === -1) {
     return [];
   }
 
-  return response.values
-    .map((row) => row[toolCol])
-    .filter((value): value is string => typeof value === 'string' && value.length > 0);
+  return response.values.map((row) => row[toolCol]).filter(isToolId);
 };
+
+const parseToolIds = (response: EsqlResponse): string[] =>
+  parseAllToolIds(response).filter(isAgentToolCall);
 
 const parseFailedToolIds = (response: EsqlResponse): string[] => {
   const toolCol = response.columns.findIndex((column) => column.name === 'tool_id');
@@ -164,7 +176,7 @@ const parseFailedToolIds = (response: EsqlResponse): string[] => {
   return response.values
     .filter((row) => row[failedCol] === true)
     .map((row) => row[toolCol])
-    .filter((value): value is string => typeof value === 'string' && value.length > 0);
+    .filter(isAgentToolCall);
 };
 
 const normalizeConversationIds = (conversationIds: string | string[] | undefined): string[] => {
@@ -196,7 +208,7 @@ export interface ReadAgentToolCallsFromTracesParams {
   log: ToolingLog;
   /** Defaults to `traces-*` (golden cluster / Scout EDOT export). */
   indexPattern?: string;
-  /** Tool names to drop from the ordered sequence (default: filestore.read). */
+  /** Tool names to drop (default: filestore.read); attachment tools are always dropped. */
   excludeToolIds?: string[];
   /** When true, also return tools whose `gen_ai.tool.call.failed` flag is set. */
   includeFailures?: boolean;
@@ -231,8 +243,8 @@ export const readAgentToolCallsFromTraces = async ({
   }
 
   try {
-    // Built once, outside pRetry: query construction is deterministic, so a
-    // rejected (unsafe) id is a permanent failure and must not burn retries.
+    // Validated once, outside pRetry: a rejected (unsafe) id is a permanent
+    // failure and must not burn retries.
     const queryParams = { conversationIds: ids, indexPattern, excludeToolIds, includeFailures };
     buildOrderedToolQuery({ ...queryParams, unmappedColumns: new Set() }); // validates ids; throws before any request
     const spanProbeQuery = buildSpanProbeQuery({ conversationIds: ids, indexPattern });
@@ -267,8 +279,8 @@ export const readAgentToolCallsFromTraces = async ({
         // report no failed tools for a span that does carry the flag.
         const result = await runOrderedToolQuery(new Set<string>());
 
-        const toolCallIds = parseToolIds(result);
-        if (toolCallIds.length > 0) {
+        // Attachment-tool spans count here: they prove the conversation's spans are indexed.
+        if (parseAllToolIds(result).length > 0) {
           return result;
         }
 

@@ -20,6 +20,7 @@ dependsOn:
   - '@kbn/tooling-log'
   - '@kbn/workflows'
   - '@kbn/agent-builder-server'
+  - '@kbn/agent-builder-common'
 tags:
   - shared-common
   - package
