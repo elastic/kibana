@@ -1,5 +1,5 @@
 {
-  "sha1": "9afd1809d0f30e379fd2bed07bcf8703aad624ab",
+  "sha1": "5f15b6d0cf59a3dfc6d310093e5664acdaa8b125",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -282,13 +282,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
-        "line": 109,
-        "column": 21
+        "line": 135,
+        "column": 12
       }
     },
     {
-      "id": "ec1e2e4853fab11-755ac4d99a1fe33",
-      "title": "Digital Experience feature privileges resolves show, save, managing sessions and short URLs for the all privilege",
+      "id": "ec1e2e4853fab11-44156182571ff31",
+      "title": "Digital Experience feature privileges resolves show, save, managing sessions and remote clusters, and short URLs for the all privilege",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -296,7 +296,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
-        "line": 227,
+        "line": 275,
         "column": 32
       }
     },
@@ -310,7 +310,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
-        "line": 227,
+        "line": 275,
         "column": 32
       }
     },
@@ -324,7 +324,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
-        "line": 227,
+        "line": 275,
         "column": 32
       }
     },
@@ -338,7 +338,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
-        "line": 227,
+        "line": 275,
         "column": 32
       }
     },
@@ -352,7 +352,21 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
-        "line": 227,
+        "line": 275,
+        "column": 32
+      }
+    },
+    {
+      "id": "ec1e2e4853fab11-89105187bbe0574",
+      "title": "Digital Experience feature privileges resolves choosing the remote clusters with the manage_remote_clusters sub-feature privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
+        "line": 275,
         "column": 32
       }
     },
@@ -366,7 +380,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/feature_privileges.spec.ts",
-        "line": 227,
+        "line": 275,
         "column": 32
       }
     },
@@ -1385,6 +1399,118 @@
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_task.spec.ts",
         "line": 373,
         "column": 7
+      }
+    },
+    {
+      "id": "44fb3b85f486d9f-69ebcd473573be7",
+      "title": "Digital Experience remote clusters settings searches no remote cluster until someone selects some, and lists those to choose from",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/settings.spec.ts",
+        "line": 41,
+        "column": 7
+      }
+    },
+    {
+      "id": "44fb3b85f486d9f-0607b6fbee52e05",
+      "title": "Digital Experience remote clusters settings rejects a cluster name that is a wildcard",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/settings.spec.ts",
+        "line": 55,
+        "column": 64
+      }
+    },
+    {
+      "id": "44fb3b85f486d9f-b22dade3fe5a778",
+      "title": "Digital Experience remote clusters settings saves the selection, each cluster once, and reads it back",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/settings.spec.ts",
+        "line": 72,
+        "column": 78
+      }
+    },
+    {
+      "id": "44fb3b85f486d9f-7f118aa13795da0",
+      "title": "Digital Experience remote clusters settings lets the read privilege read the settings, and refuses it changing them",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/settings.spec.ts",
+        "line": 103,
+        "column": 11
+      }
+    },
+    {
+      "id": "44fb3b85f486d9f-db3c9568c8764bb",
+      "title": "Digital Experience remote clusters settings lets the all privilege change the settings",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/settings.spec.ts",
+        "line": 119,
+        "column": 82
+      }
+    },
+    {
+      "id": "44fb3b85f486d9f-c7be2bc88545fb1",
+      "title": "Digital Experience remote clusters settings refuses a selection that is too long or has an empty name",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/settings.spec.ts",
+        "line": 131,
+        "column": 97
+      }
+    },
+    {
+      "id": "44fb3b85f486d9f-84ae4d3a51c2f86",
+      "title": "Digital Experience remote clusters settings probes no cluster while none is selected, and names a selected one that does not exist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/settings.spec.ts",
+        "line": 154,
+        "column": 48
+      }
+    },
+    {
+      "id": "44fb3b85f486d9f-13c9ceed5bf3204",
+      "title": "Digital Experience remote clusters settings keeps the views answering with a selected cluster that does not exist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/settings.spec.ts",
+        "line": 183,
+        "column": 48
       }
     },
     {
