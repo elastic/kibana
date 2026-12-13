@@ -13,12 +13,20 @@ import { FormattedRelative } from '@kbn/i18n-react';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
+import type { OverviewFilters } from '../../../../common/overview_filters';
 import type { JsErrorGroup } from '../../../../common/types/errors';
 import { DataPanel } from '../../../components/data_panel';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, ERRORS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useFormatters } from '../../../hooks/use_formatters';
-import { LAST_SEEN_LABEL, OCCURRENCES_LABEL, UNKNOWN_ERROR_TYPE_LABEL } from '../../../labels';
+import {
+  CREATE_ALERT_LABEL,
+  LAST_SEEN_LABEL,
+  OCCURRENCES_LABEL,
+  UNKNOWN_ERROR_TYPE_LABEL,
+} from '../../../labels';
 import { metricColumnPreset, timeColumnPreset } from '../../../utils/column_presets';
+import { useCreateAlert } from '../../alerts/create_alert_context';
+import { CreateAlertIconButton } from '../../alerts/create_alert_icon_button';
 import { JsErrorFlyout } from './js_error_flyout';
 
 const TITLE = i18n.translate('xpack.digitalExperience.errors.table.title', {
@@ -69,6 +77,7 @@ export function JsErrorsPanel({
   maxRows,
   viewAllHref,
   hasMoreErrors = false,
+  alertContext,
 }: {
   errors: JsErrorGroup[];
   isLoading: boolean;
@@ -78,8 +87,10 @@ export function JsErrorsPanel({
   viewAllHref?: string;
   /** Whether less frequent groups were left out; the full list then says so. */
   hasMoreErrors?: boolean;
+  alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
 }) {
   const { formatNumber, formatDate } = useFormatters();
+  const { canManageRules } = useCreateAlert();
   const [selectedKey, setSelectedKey] = useState<ErrorGroupKey>();
   // Looked up in the current errors, so the flyout never shows a stale group.
   const selected =
@@ -148,6 +159,34 @@ export function JsErrorsPanel({
         );
       },
     },
+    ...(canManageRules && alertContext
+      ? [
+          {
+            name: '',
+            width: '40px',
+            align: 'right' as const,
+            render: (error: JsErrorGroup) => (
+              <CreateAlertIconButton
+                tooltip={i18n.translate(
+                  'xpack.digitalExperience.errors.table.createAlertForError',
+                  {
+                    defaultMessage: 'Create alert for {errorType}',
+                    values: { errorType: error.type ?? UNKNOWN_ERROR_TYPE_LABEL },
+                  }
+                )}
+                ariaLabel={`${CREATE_ALERT_LABEL}: ${error.type ?? UNKNOWN_ERROR_TYPE_LABEL}`}
+                data-test-subj="digitalExperienceErrorCreateAlert"
+                prefill={{
+                  ...alertContext,
+                  templateId: 'error_group_spike',
+                  errorType: error.type ?? '',
+                  errorStacktrace: error.stacktrace ?? '',
+                }}
+              />
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (

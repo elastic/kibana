@@ -89,6 +89,15 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconAbuseipdb" */ './specs/abuseipdb/icon')),
   ],
   [
+    '.active_directory',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconActiveDirectory" */ './specs/active_directory/icon'
+        )
+    ),
+  ],
+  [
     '.greynoise',
     lazy(() => import(/* webpackChunkName: "connectorIconGreynoise" */ './specs/greynoise/icon')),
   ],
@@ -152,6 +161,15 @@ export const ConnectorIconsMap: Map<
     '.firecrawl',
     lazy(() => import(/* webpackChunkName: "connectorIconFirecrawl" */ './specs/firecrawl/icon')),
   ],
+  [
+    '.forescout_eyesight',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconforescouteyesight" */ './specs/forescout_eyesight/icon'
+        )
+    ),
+  ],
   ['.zoom', lazy(() => import(/* webpackChunkName: "connectorIconZoom" */ './specs/zoom/icon'))],
   [
     '.zendesk',
@@ -200,6 +218,13 @@ export const ConnectorIconsMap: Map<
   [
     '.amazon_s3',
     lazy(() => import(/* webpackChunkName: "connectorIconAmazons3" */ './specs/amazon_s3/icon')),
+  ],
+  [
+    '.amazon_dynamodb',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconAmazonDynamoDB" */ './specs/amazon_dynamodb/icon')
+    ),
   ],
   [
     '.sharepoint-server',
@@ -504,6 +529,16 @@ export const ConnectorIconsMap: Map<
   ],
 
   [
+    '.google_workspace_admin',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconGoogleWorkspaceAdmin" */ './specs/google_workspace_admin/icon'
+        )
+    ),
+  ],
+
+  [
     '.oracle',
     lazy(() => import(/* webpackChunkName: "connectorIconOracle" */ './specs/oracle/icon')),
   ],
@@ -516,6 +551,11 @@ export const ConnectorIconsMap: Map<
   ],
 
   ['.redis', lazy(() => import(/* webpackChunkName: "connectorIconredis" */ './specs/redis/icon'))],
+
+  [
+    '.postgresql',
+    lazy(() => import(/* webpackChunkName: "connectorIconPostgresql" */ './specs/postgresql/icon')),
+  ],
 
   [
     '.trend_vision_one',
@@ -547,12 +587,35 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconpingone" */ './specs/pingone/icon')),
   ],
   [
+    '.forescout_dex',
+    lazy(
+      () => import(/* webpackChunkName: "connectorIconforescoutdex" */ './specs/forescout_dex/icon')
+    ),
+  ],
+  [
+    '.zscaler',
+    lazy(() => import(/* webpackChunkName: "connectorIconzscaler" */ './specs/zscaler/icon')),
+  ],
+  [
     '.fortigate',
     lazy(() => import(/* webpackChunkName: "connectorIconFortigate" */ './specs/fortigate/icon')),
   ],
   [
     '.onelogin',
     lazy(() => import(/* webpackChunkName: "connectorIconOnelogin" */ './specs/onelogin/icon')),
+  ],
+  [
+    '.abnormal_security',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconAbnormalSecurity" */ './specs/abnormal_security/icon'
+        )
+    ),
+  ],
+  [
+    '.cisco_fmc',
+    lazy(() => import(/* webpackChunkName: "connectorIconCiscoFmc" */ './specs/cisco_fmc/icon')),
   ],
   [
     '.microsoft_entra_id',
@@ -563,4 +626,5 @@ export const ConnectorIconsMap: Map<
         )
     ),
   ],
+  ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
 ]);

@@ -13,9 +13,9 @@ import { i18n } from '@kbn/i18n';
 import { useCallback, useMemo, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import { AiReviewAction, type ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
+import type { ReviewHost } from './use_review_host';
 import type { VisorNlResultHandler } from '../types';
 import { insertPendingPreview } from './preview_pending';
-import type { PreviewPendingRef } from './preview_pending';
 import { useReplaceReview } from './use_replace_review';
 import type { ReviewState } from './use_replace_review';
 import { getVisorNlInsertPlan } from './visor_nl_insert';
@@ -26,9 +26,7 @@ interface UseVisorNlToEsqlParams {
   onSubmit: (query: string) => void;
   onAfterInsert?: () => void;
   telemetryService?: ESQLEditorTelemetryService;
-  previewPendingRef: PreviewPendingRef;
-  publishQuery: (query: string) => void;
-  dismissAllReviews: () => void;
+  host: ReviewHost;
 }
 
 export const useVisorNlToEsql = ({
@@ -37,10 +35,9 @@ export const useVisorNlToEsql = ({
   onSubmit,
   onAfterInsert,
   telemetryService,
-  previewPendingRef,
-  publishQuery,
-  dismissAllReviews,
+  host,
 }: UseVisorNlToEsqlParams) => {
+  const { previewPendingRef, dismissAllReviews } = host;
   const { euiTheme } = useEuiTheme();
   const reviewRef = useRef<Parameters<VisorNlResultHandler>[1] | undefined>(undefined);
 
@@ -88,8 +85,7 @@ export const useVisorNlToEsql = ({
     contextKeyId: 'esqlVisorReviewActive',
     rejectAction,
     editSourceId: 'nl-to-esql-visor',
-    previewPendingRef,
-    publishQuery,
+    host,
     onAfterAccept,
     onAfterReject,
   });

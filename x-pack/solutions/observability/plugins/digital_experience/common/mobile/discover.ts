@@ -48,7 +48,8 @@ export const mobileCrashesDiscoverEsql = (
 
 /**
  * The ES|QL that Discover opens for a crash's session: its events, oldest first, matched as the
- * crash's "Before the crash" matches them, with the values written into the text.
+ * crash's "Before the crash" matches them, with the values written into the text. They are read
+ * from this cluster's indices, so a crash of a remote cluster's session is not found there.
  */
 export const mobileSessionDiscoverEsql = ({
   serviceName,

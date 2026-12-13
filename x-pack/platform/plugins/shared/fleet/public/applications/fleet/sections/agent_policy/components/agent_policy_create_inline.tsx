@@ -178,6 +178,7 @@ export const AgentPolicyCreateInlineForm: React.FunctionComponent<Props> = ({
         isDisabled={isDisabled}
         withSysMonitoring={withSysMonitoring}
         updateSysMonitoring={(value) => setWithSysMonitoring(value)}
+        dataOutputId={newAgentPolicy.data_output_id}
       />
 
       <>

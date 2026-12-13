@@ -169,6 +169,19 @@ Whole indices are deleted, never single documents. The base SLI indices, the sum
 > [!WARNING]
 > The next daily run after SLI retention is enabled, or after the retention period is decreased, deletes the data older than the retention period. This includes removing a `kibana.yml` override that hid a stored setting. Deleted SLI data cannot be recovered.
 
+## Empty SLI index cleanup
+
+The `slo:sli-empty-index-cleanup-task` task deletes the SLI indices that hold no document and can no longer receive any. It runs once a day as the `kibana_system` user, is **enabled by default**, and requires a platinum license, checked on each run. It is independent of SLI retention.
+
+Set `xpack.slo.sliEmptyIndexCleanupTaskEnabled: false` in `kibana.yml` to disable it: the task is then unscheduled.
+
+On each run, it reads the documents count of every open SLI index and deletes the empty dated SLI indices (`.slo-observability.sli-v3.x.YYYY-MM-DD`) of every `v3.x` resources version whose period ends more than 91 days ago (the longest SLO time window and transform backfill, 90 days, plus one day). The period end is the same conservative one as for SLI retention.
+
+It never deletes an index that holds documents, a closed index, an index whose health is not green or yellow, a base SLI index (`.slo-observability.sli-v3.x`, of any resources version), nor the summary, temporary summary and composite summary indices or the health data stream.
+
+> [!NOTE]
+> The documents count leaves out the documents not refreshed yet, and a search-idle shard can go a long time without a refresh. A transform backfill that writes into an empty index before its next refresh, or between the stats read and the deletion, loses those documents. This is unlikely for indices more than 91 days old, and a reset of the SLO recomputes them.
+
 ## Example
 
 ### Availability

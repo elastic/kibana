@@ -8,7 +8,7 @@
 import React from 'react';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
-import { CHAT_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
+import { AGENT_BUILDER_EVENT_TYPES, CHAT_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
 import { ConversationInput } from './conversation_input';
 import { useConversationStream } from '../../../hooks/use_conversation_stream';
 import { useAgentBuilderAgents } from '../../../hooks/agents/use_agents';
@@ -139,6 +139,17 @@ jest.mock('./use_image_upload', () => {
     }),
   };
 });
+let mockFileDropParams: { onDropFiles: (files: File[]) => void; disabled?: boolean } | undefined;
+jest.mock('./file_drop/use_file_drop', () => {
+  const actual = jest.requireActual('./file_drop/use_file_drop');
+  return {
+    ...actual,
+    useFileDrop: (params: NonNullable<typeof mockFileDropParams>) => {
+      mockFileDropParams = params;
+      return actual.useFileDrop(params);
+    },
+  };
+});
 jest.mock('./input_actions/connector_selector', () => ({
   ConnectorSelector: () => <div data-test-subj="mockConnectorSelector" />,
 }));
@@ -149,13 +160,25 @@ jest.mock('./input_actions', () => ({
     triggerMode,
     onTriggerModeChange,
     onMentionClick,
+    onAttachFiles,
+    isAttachDisabled,
   }: {
     showTriggerModeSelector: boolean;
     triggerMode: string;
     onTriggerModeChange: (mode: string) => void;
     onMentionClick?: () => void;
+    onAttachFiles?: (files: File[]) => void;
+    isAttachDisabled?: boolean;
   }) => (
     <>
+      {onAttachFiles && (
+        <input
+          type="file"
+          data-test-subj="mock-attach-input"
+          disabled={isAttachDisabled}
+          onChange={(event) => onAttachFiles(Array.from(event.target.files ?? []))}
+        />
+      )}
       {onMentionClick && (
         <button type="button" data-test-subj="mock-mention-button" onClick={onMentionClick} />
       )}
@@ -189,6 +212,10 @@ jest.mock('./attachment_pill', () => ({
 }));
 jest.mock('./attachment_group_pill', () => ({
   AttachmentGroupPill: () => null,
+}));
+const mockReportEvent = jest.fn();
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({ services: { analytics: { reportEvent: mockReportEvent } } }),
 }));
 jest.mock('../../../hooks/use_agent_builder_service', () => ({
   useAgentBuilderServices: jest.fn(),
@@ -264,6 +291,7 @@ const editorController = {
   getPlaceholderNames: jest.fn((): string[] => []),
   removePlaceholderByName: jest.fn(),
   insertText: jest.fn(),
+  insertImagePlaceholder: jest.fn(),
 };
 
 const renderInput = (ui: React.ReactElement) => render(ui, { wrapper: EuiProvider });
@@ -722,6 +750,24 @@ describe('ConversationInput', () => {
         expect(mockHandlePasteFile).not.toHaveBeenCalled();
       });
 
+      it('refuses an image paste before the run can be steered', () => {
+        mockedUseConversationStream.mockReturnValue({
+          pendingMessage: undefined,
+          isResuming: false,
+          isResponseLoading: true,
+          canCancel: false,
+        } as never);
+        renderInput(<ConversationInput />);
+
+        const pasted = mockEditorProps.onPasteFile?.(
+          new File([''], 'shot.png', { type: 'image/png' })
+        );
+
+        expect(pasted).toBeUndefined();
+        expect(addErrorToast).toHaveBeenCalledTimes(1);
+        expect(mockHandlePasteFile).not.toHaveBeenCalled();
+      });
+
       it('keeps the draft and refuses the steer when it holds a pasted image', () => {
         editorController.getPlaceholderNames.mockReturnValueOnce(['shot.png']);
         renderInput(<ConversationInput />);
@@ -1129,6 +1175,127 @@ describe('ConversationInput', () => {
     });
   });
 
+  describe('dropping images', () => {
+    const image = (name: string) => new File([''], name, { type: 'image/png' });
+
+    afterEach(() => {
+      mockHandlePasteFile.mockReset();
+    });
+
+    it('uploads each dropped image and puts a placeholder for it in the editor', () => {
+      mockHandlePasteFile.mockImplementation((file: File) => file.name);
+      renderInput(<ConversationInput />);
+
+      act(() => {
+        mockFileDropParams?.onDropFiles([image('a.png'), image('b.png')]);
+      });
+
+      expect(editorController.insertImagePlaceholder.mock.calls).toEqual([['a.png'], ['b.png']]);
+    });
+
+    it('tells the user when a dropped file is not an image', () => {
+      renderInput(<ConversationInput />);
+
+      act(() => {
+        mockFileDropParams?.onDropFiles([
+          new File([''], 'report.pdf', { type: 'application/pdf' }),
+        ]);
+      });
+
+      expect(mockHandlePasteFile).not.toHaveBeenCalled();
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+      expect(mockReportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
+        reason: 'invalid_type',
+        mime_type: 'application/pdf',
+      });
+    });
+
+    it('refuses dropped images while the agent responds', () => {
+      mockedUseConversationStream.mockReturnValue({
+        pendingMessage: undefined,
+        isResuming: false,
+        isResponseLoading: true,
+        canCancel: false,
+      } as never);
+      renderInput(<ConversationInput />);
+
+      act(() => {
+        mockFileDropParams?.onDropFiles([image('a.png')]);
+      });
+
+      expect(mockHandlePasteFile).not.toHaveBeenCalled();
+      expect(editorController.insertImagePlaceholder).not.toHaveBeenCalled();
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not take drops while the input is disabled', () => {
+      mockedUseIsAwaitingPrompt.mockReturnValue(true);
+      renderInput(<ConversationInput />);
+
+      expect(mockFileDropParams?.disabled).toBe(true);
+    });
+  });
+
+  describe('attach button', () => {
+    beforeEach(() => {
+      mockedUseConversationContext.mockReturnValue({
+        attachments: [],
+        upsertAttachments: jest.fn(),
+        removeAttachment: jest.fn(),
+        resetAttachments: jest.fn(),
+        isEmbeddedContext: false,
+        conversationActions: {} as never,
+      } as never);
+    });
+
+    afterEach(() => {
+      mockHandlePasteFile.mockReset();
+    });
+
+    it('uploads the picked images and puts a placeholder for each in the editor', () => {
+      mockHandlePasteFile.mockImplementation((file: File) => file.name);
+      renderInput(<ConversationInput />);
+
+      fireEvent.change(screen.getByTestId('mock-attach-input'), {
+        target: { files: [new File([''], 'a.png', { type: 'image/png' })] },
+      });
+
+      expect(mockHandlePasteFile).toHaveBeenCalledTimes(1);
+      expect(editorController.insertImagePlaceholder).toHaveBeenCalledWith('a.png');
+    });
+
+    it('refuses picked images while the agent responds', () => {
+      mockedUseConversationStream.mockReturnValue({
+        pendingMessage: undefined,
+        isResuming: false,
+        isResponseLoading: true,
+        canCancel: false,
+      } as never);
+      renderInput(<ConversationInput />);
+
+      fireEvent.change(screen.getByTestId('mock-attach-input'), {
+        target: { files: [new File([''], 'a.png', { type: 'image/png' })] },
+      });
+
+      expect(mockHandlePasteFile).not.toHaveBeenCalled();
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not offered when attachments cannot be added', () => {
+      mockedUseConversationContext.mockReturnValue({
+        attachments: [],
+        upsertAttachments: undefined,
+        removeAttachment: jest.fn(),
+        resetAttachments: jest.fn(),
+        isEmbeddedContext: false,
+        conversationActions: {} as never,
+      } as never);
+      renderInput(<ConversationInput />);
+
+      expect(screen.queryByTestId('mock-attach-input')).not.toBeInTheDocument();
+    });
+  });
+
   describe('attachment removal', () => {
     const attachment = { id: 'a1', type: 'text', data: {} };
 
@@ -1402,6 +1569,37 @@ describe('InputActions', () => {
     );
 
     expect(screen.queryByTestId('mockConnectorSelector')).not.toBeInTheDocument();
+  });
+
+  describe('attach button', () => {
+    it('is shown when files can be attached', () => {
+      renderActions({ onAttachFiles: jest.fn(), attachAccept: 'image/png' });
+
+      expect(screen.getByTestId('agentBuilderConversationInputAttachButton')).toBeInTheDocument();
+    });
+
+    it('is not shown without a handler', () => {
+      renderActions();
+
+      expect(
+        screen.queryByTestId('agentBuilderConversationInputAttachButton')
+      ).not.toBeInTheDocument();
+    });
+
+    it('is disabled when asked to be', () => {
+      renderActions({ onAttachFiles: jest.fn(), isAttachDisabled: true });
+
+      expect(screen.getByTestId('agentBuilderConversationInputAttachButton')).toBeDisabled();
+    });
+
+    it('sits before the mention button', () => {
+      renderActions({ onAttachFiles: jest.fn(), onMentionClick: jest.fn() });
+
+      const attach = screen.getByTestId('agentBuilderConversationInputAttachButton');
+      const mention = screen.getByTestId('agentBuilderConversationInputMentionButton');
+
+      expect(attach.compareDocumentPosition(mention)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
   });
 
   describe('mention button', () => {
