@@ -17,7 +17,7 @@ export const filterReadableIndexPatterns = async (
   indexPatterns: string[]
 ): Promise<string[]> => {
   const concreteNames = indexPatterns.filter(
-    (pattern) => !pattern.includes('*') && !pattern.includes(':')
+    (pattern) => !pattern.includes('*') && !pattern.includes(':') && !pattern.startsWith('-')
   );
   if (concreteNames.length === 0) {
     return indexPatterns;

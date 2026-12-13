@@ -93,4 +93,15 @@ describe('handleTree', () => {
       expect.objectContaining({ indexPatterns: [EVENTS_PATTERN] })
     );
   });
+
+  it('keeps index exclusions in the search list and does not check them as concrete names', async () => {
+    const { client } = await run([EVENTS_PATTERN, '-logs-endpoint.events.process-noisy'], []);
+
+    expect(client.asCurrentUser.security.hasPrivileges).not.toHaveBeenCalled();
+    expect(treeMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        indexPatterns: [EVENTS_PATTERN, '-logs-endpoint.events.process-noisy'],
+      })
+    );
+  });
 });
