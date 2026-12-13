@@ -147,6 +147,7 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
 
   // Nightshift – Investigation
   'nightshift_time_converter_tool',
+  'nightshift_trace_grep',
   `${internalNamespaces.platformNightshift}.slack_read`,
 
   // Nightshift – Decision trees
@@ -184,6 +185,7 @@ export const AGENT_BUILDER_BUILTIN_AGENTS = [
   `${internalNamespaces.security}.agent`,
   'deductive.ai',
   `${internalNamespaces.platformContextEngine}.setup`,
+  'nightshift.trace_search',
 ] as const;
 
 export type AgentBuilderBuiltinAgent = (typeof AGENT_BUILDER_BUILTIN_AGENTS)[number];

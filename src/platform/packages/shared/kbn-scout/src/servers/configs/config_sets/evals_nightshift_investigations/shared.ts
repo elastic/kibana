@@ -112,6 +112,25 @@ const createInvestigationConfig = (
  */
 export const withNightshiftInvestigations = (tracing: ScoutServerConfig): ScoutServerConfig => {
   const safeTracing = withSafeTracing(tracing);
+  // The trace recall eval only needs the plugin's grep tool and agent, not the sandbox.
+  const traceGrepIndex = process.env.NIGHTSHIFT_TRACE_GREP_INDEX;
+  if (process.env.NIGHTSHIFT_TRACE_RECALL === 'true' && traceGrepIndex) {
+    return {
+      ...safeTracing,
+      kbnTestServer: {
+        ...safeTracing.kbnTestServer,
+        env: {
+          ...safeTracing.kbnTestServer.env,
+          NIGHTSHIFT_TRACE_GREP_INDEX: traceGrepIndex,
+        },
+        serverArgs: [
+          ...safeTracing.kbnTestServer.serverArgs,
+          '--xpack.nightshift_investigations.enabled=true',
+          '--feature_flags.overrides.nightshift.enabled=true',
+        ],
+      },
+    };
+  }
   const sandboxKibanaConfig = process.env.SANDBOX_KIBANA_CONFIG;
   return sandboxKibanaConfig
     ? createInvestigationConfig(safeTracing, sandboxKibanaConfig)
