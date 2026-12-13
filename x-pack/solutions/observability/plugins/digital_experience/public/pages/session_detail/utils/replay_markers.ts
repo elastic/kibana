@@ -7,7 +7,7 @@
 
 import type { ReplayMarker, ReplayMarkerStyles } from '@kbn/session-replay-player';
 import type { SessionPageVisit, SessionTimelineEvent } from '../../../../common/sessions';
-import { UNKNOWN_PAGE } from '../../../labels';
+import { CLICK_LABEL, UNKNOWN_PAGE } from '../../../labels';
 
 /**
  * How the markers of a session look on the replay's seekbar: each page visit starts a segment of
@@ -59,7 +59,8 @@ export const toReplayMarkers = (
         id: `${event.kind}-${index}`,
         kind: event.kind,
         timestamp,
-        label: event.detail ?? event.name,
+        // A click with no selector or XPath would otherwise read as the raw event name.
+        label: event.detail ?? (event.kind === 'click' ? CLICK_LABEL : event.name),
       },
     ];
   });

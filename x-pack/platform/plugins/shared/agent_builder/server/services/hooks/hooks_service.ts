@@ -7,7 +7,6 @@
 
 import type { Logger } from '@kbn/logging';
 import type { SecurityServiceStart } from '@kbn/core-security-server';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { HooksServiceSetup, HooksServiceStart } from '@kbn/agent-builder-server';
 import { createHooksRunner } from './hooks_runner';
 import { AGENT_WORKLOAD_TYPE } from '../agents/service_account_binding';
@@ -37,13 +36,7 @@ export class HooksService {
     };
   }
 
-  start({
-    security,
-    spaces,
-  }: {
-    security?: SecurityServiceStart;
-    spaces?: SpacesPluginStart;
-  } = {}): HooksServiceStart {
+  start({ security }: { security?: SecurityServiceStart } = {}): HooksServiceStart {
     if (!this.setupDeps) {
       throw new Error('#start called before #setup');
     }
@@ -58,7 +51,7 @@ export class HooksService {
               {
                 workloadType: AGENT_WORKLOAD_TYPE,
                 workloadId: agentId,
-                spaceId: getCurrentSpaceId({ request, spaces }),
+                spaceId: getCurrentSpaceId({ request }),
                 expectedServiceAccountId: runAs,
               },
               fn

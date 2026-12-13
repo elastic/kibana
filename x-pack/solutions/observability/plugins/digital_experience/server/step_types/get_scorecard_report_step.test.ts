@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES, resolveIndices } from '../../common/indices';
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { AuthorizationServiceSetup } from '@kbn/security-plugin-types-server';
@@ -21,6 +22,7 @@ import { getScorecardReportStepDefinition } from './get_scorecard_report_step';
 jest.mock('../lib/create_digital_experience_traced_es_client');
 jest.mock('../lib/report/get_scorecard_report');
 
+const getSearchContextMock = jest.fn();
 const createTracedEsClientMock = jest.mocked(createDigitalExperienceTracedEsClient);
 const getScorecardReportMock = jest.mocked(getScorecardReport);
 
@@ -75,7 +77,8 @@ const run = async (
   const coreLogger = loggingSystemMock.createLogger();
   const definition = getScorecardReportStepDefinition(
     coreLogger,
-    async () => authz as unknown as AuthorizationServiceSetup
+    async () => authz as unknown as AuthorizationServiceSetup,
+    getSearchContextMock
   );
   const result = await definition.handler({
     input,
@@ -105,6 +108,7 @@ describe('digital-experience.getScorecardReport', () => {
       tracedEsClient as unknown as ReturnType<typeof createDigitalExperienceTracedEsClient>
     );
     getScorecardReportMock.mockResolvedValue(REPORT);
+    getSearchContextMock.mockResolvedValue({ indices: LOCAL_INDICES });
     authz.mode.useRbacForRequest.mockReturnValue(true);
     checkPrivileges.mockResolvedValue({ hasAllRequested: true });
   });
@@ -127,6 +131,7 @@ describe('digital-experience.getScorecardReport', () => {
     });
     expect(getScorecardReportMock).toHaveBeenCalledWith({
       esClient: tracedEsClient,
+      indices: LOCAL_INDICES,
       serviceName: 'shop',
       environment: 'production',
       start: Date.UTC(2026, 10, 17, 0, 0),
@@ -138,10 +143,39 @@ describe('digital-experience.getScorecardReport', () => {
         summary: expect.stringContaining('scorecard: shop'),
         slack_summary: expect.stringContaining('*Digital Experience scorecard: shop*'),
         teams_summary: expect.stringContaining('**Digital Experience scorecard: shop**'),
+        // Without a Kibana URL there is nothing to link to.
+        links: { pages: {} },
         has_regression: false,
         should_send: true,
       },
     });
+  });
+
+  it("reads the indices of the workflow's space, remote clusters included", async () => {
+    const indices = resolveIndices(['eu-west']);
+    getSearchContextMock.mockResolvedValue({ indices });
+
+    await run({ service_name: 'shop', lookback_days: 3 }, { spaceId: 'eu' });
+
+    expect(getSearchContextMock).toHaveBeenCalledWith({ spaceId: 'eu' });
+    expect(getScorecardReportMock).toHaveBeenCalledWith(expect.objectContaining({ indices }));
+    expect(createTracedEsClientMock).toHaveBeenCalledWith(
+      expect.objectContaining({ client: scopedEsClient })
+    );
+  });
+
+  it("searches with the client routed to the space's projects under cross-project search", async () => {
+    const routedClient = { id: 'routed' };
+    getSearchContextMock.mockResolvedValue({ indices: LOCAL_INDICES, esClient: routedClient });
+
+    await run({ service_name: 'shop', lookback_days: 3 }, { spaceId: 'eu' });
+
+    expect(createTracedEsClientMock).toHaveBeenCalledWith(
+      expect.objectContaining({ client: routedClient })
+    );
+    expect(createTracedEsClientMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ client: scopedEsClient })
+    );
   });
 
   it('snaps day boundaries in the requested time zone', async () => {
@@ -257,6 +291,22 @@ describe('digital-experience.getScorecardReport', () => {
     expect(result.output?.teams_summary).toContain(`[View full scorecard in Kibana](${url})`);
   });
 
+  it('keeps a link too long for the PDF in the summaries, and leaves it out of the PDF links', async () => {
+    const { result } = await run(
+      {
+        service_name: 'shop',
+        kuery: `user_agent.name : "${'%'.repeat(1900)}"`,
+        lookback_days: 3,
+      },
+      { kibanaUrl: 'https://kibana.example.com', spaceId: 'ops' }
+    );
+
+    expect(result.output?.summary).toContain('[View full scorecard in Kibana](https://');
+    expect(result.output?.slack_summary).toContain('View full scorecard in Kibana>');
+    expect(result.output?.teams_summary).toContain('[View full scorecard in Kibana](https://');
+    expect(result.output?.links).toEqual({ pages: {} });
+  });
+
   it('omits the space prefix in the Kibana link for the default space', async () => {
     const { result } = await run(
       { service_name: 'shop', lookback_days: 3 },
@@ -339,6 +389,12 @@ describe('digital-experience.getScorecardReport', () => {
         pageUrl: [{ value: '/products/{slug}', exclude: false }],
       },
     });
+    // The PDF step takes the same links as the email, so a PDF links where the email does.
+    expect(result.output?.links.pages).toEqual({ '/products/{slug}': link });
+    expect(result.output?.links.report).toContain(
+      '/s/ops/app/digital_experience/shop/reports/scorecard'
+    );
+    expect(result.output?.links.report).not.toContain(encodeURIComponent('/products/{slug}'));
   });
 
   it('rejects invalid filters or KQL with ValidationError', async () => {

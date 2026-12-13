@@ -218,6 +218,7 @@ export const SettingsView = memo<{ agentPolicy: AgentPolicy }>(
           updateSysMonitoring={(newValue) => setWithSysMonitoring(newValue)}
           validation={validation}
           isEditing={true}
+          isSavedPolicyProtected={originalAgentPolicy.is_protected ?? false}
           updateAdvancedSettingsHasErrors={setHasAdvancedSettingsErrors}
           setInvalidSpaceError={setInvalidSpaceError}
         />

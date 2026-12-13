@@ -11,10 +11,8 @@ import {
   EuiFlexItem,
   EuiFormRow,
   EuiIcon,
-  EuiSpacer,
   EuiSuperSelect,
   EuiText,
-  EuiTitle,
 } from '@elastic/eui';
 import type { IconType } from '@elastic/eui';
 import { AgentAccessControlMode, ACCESS_CONTROL_MODE_ICON } from '@kbn/agent-builder-common';
@@ -24,6 +22,7 @@ import {
   ACCESS_CONTROL_MODE_LABELS,
   ACCESS_CONTROL_MODE_TOOLTIPS,
 } from '../../../../utils/access_control_mode_i18n';
+import { FlyoutSection } from './flyout_section';
 import type { EditDetailsFormData } from './types';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
@@ -114,15 +113,11 @@ export const AccessSection: React.FC<AccessSectionProps> = ({ canChangeAccessCon
   const { control, formState } = useFormContext<EditDetailsFormData>();
 
   return (
-    <>
-      <EuiTitle size="xs">
-        <h3>{flyoutLabels.accessTitle}</h3>
-      </EuiTitle>
-      <EuiSpacer size="s" />
-      <EuiText size="s" color="subdued" component="p">
-        {flyoutLabels.accessDescription}
-      </EuiText>
-      <EuiSpacer size="l" />
+    <FlyoutSection
+      title={flyoutLabels.accessTitle}
+      description={flyoutLabels.accessDescription}
+      data-test-subj="editDetailsAccessSection"
+    >
       <EuiFormRow
         label={flyoutLabels.accessControlModeLabel}
         helpText={
@@ -148,6 +143,6 @@ export const AccessSection: React.FC<AccessSectionProps> = ({ canChangeAccessCon
           )}
         />
       </EuiFormRow>
-    </>
+    </FlyoutSection>
   );
 };

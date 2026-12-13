@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Liquid } from 'liquidjs';
 import { toValue } from 'liquidjs';
 import forge from 'node-forge/lib/forge';
+import type { SafeLiquidEngine } from '@kbn/liquid-engine';
 // The hash modules register themselves on `forge`; importing them alone keeps the rest of forge out of browser bundles.
 import 'node-forge/lib/hmac';
 import 'node-forge/lib/sha256';
@@ -122,7 +122,7 @@ const requireSecret = (secret: unknown): string => {
 };
 
 /** Registers HS256 jwt_sign and jwt_verify. Failures name the problem and never include the secret. */
-export const registerJwtFilters = (engine: Liquid): void => {
+export const registerJwtFilters = (engine: SafeLiquidEngine): void => {
   engine.registerFilter('jwt_sign', function (value: unknown, secret: unknown): string {
     const payload: unknown = toValue(value);
     if (!isClaimsObject(payload)) {
