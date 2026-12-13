@@ -6,7 +6,8 @@
  */
 
 import React, { memo } from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiFlyoutHeader, EuiPagination } from '@elastic/eui';
+import { EuiButtonIcon, EuiFlexGroup, EuiText, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FlyoutLoading } from '../../../shared/components/flyout_loading';
 import { useFlyoutPagination } from '../../pagination/use_flyout_pagination';
@@ -16,6 +17,20 @@ const PAGINATION_ARIA_LABEL = i18n.translate(
   'xpack.securitySolution.flyoutV2.document.header.paginationAriaLabel',
   {
     defaultMessage: 'Navigate between documents',
+  }
+);
+
+const PREVIOUS_DOCUMENT_ARIA_LABEL = i18n.translate(
+  'xpack.securitySolution.flyoutV2.document.header.previousDocumentAriaLabel',
+  {
+    defaultMessage: 'Previous document',
+  }
+);
+
+const NEXT_DOCUMENT_ARIA_LABEL = i18n.translate(
+  'xpack.securitySolution.flyoutV2.document.header.nextDocumentAriaLabel',
+  {
+    defaultMessage: 'Next document',
   }
 );
 
@@ -29,10 +44,17 @@ export const useShowDocumentPagination = (): boolean => {
 };
 
 /**
- * Compressed pager for the document flyout. Reads the current index from the
- * pagination store, so it stays correct while the document body is still loading.
+ * Pager for the document flyout, rendered in the flyout's top menu bar: up/down chevrons around a
+ * "{current} of {total}" counter. Reads the current index from the pagination store, so it stays
+ * correct while the document body is still loading.
+ *
+ * Absolutely positioned relative to the flyout (the nearest positioned ancestor), at the start of
+ * the menu bar and with the same block offset EUI applies to its close button, so it lines up with
+ * it. Same approach as `FlyoutHeaderActions` on the opposite side. The paginated flyout starts its
+ * own session, so the menu bar's start slot (back/history) is empty there.
  */
 export const DocumentPagination = memo(() => {
+  const { euiTheme } = useEuiTheme();
   const { flyoutDocumentIndex, totalDocumentCount, openDocumentFlyout } = useFlyoutPagination();
   const showPagination = useShowDocumentPagination();
 
@@ -40,46 +62,68 @@ export const DocumentPagination = memo(() => {
     return null;
   }
 
+  const pagerStyles = css`
+    position: absolute;
+    inset-inline-start: ${euiTheme.size.s};
+    inset-block-start: calc(${euiTheme.size.m} + ${euiTheme.border.width.thin});
+    z-index: ${euiTheme.levels.content};
+  `;
+
   return (
-    <EuiPagination
+    <EuiFlexGroup
+      css={pagerStyles}
+      role="group"
       aria-label={PAGINATION_ARIA_LABEL}
-      pageCount={totalDocumentCount}
-      activePage={flyoutDocumentIndex}
-      onPageClick={openDocumentFlyout}
-      compressed
+      gutterSize="xs"
+      alignItems="center"
+      responsive={false}
       data-test-subj={FLYOUT_V2_DOCUMENT_PAGINATION_TEST_ID}
-    />
+    >
+      <EuiToolTip content={PREVIOUS_DOCUMENT_ARIA_LABEL} disableScreenReaderOutput>
+        <EuiButtonIcon
+          iconType="chevronSingleUp"
+          color="text"
+          size="xs"
+          aria-label={PREVIOUS_DOCUMENT_ARIA_LABEL}
+          isDisabled={flyoutDocumentIndex <= 0}
+          onClick={() => openDocumentFlyout(flyoutDocumentIndex - 1)}
+          data-test-subj="pagination-button-previous"
+        />
+      </EuiToolTip>
+      <EuiText size="s" component="span">
+        {i18n.translate('xpack.securitySolution.flyoutV2.document.header.paginationPosition', {
+          defaultMessage: '{current} of {total}',
+          values: { current: flyoutDocumentIndex + 1, total: totalDocumentCount },
+        })}
+      </EuiText>
+      <EuiToolTip content={NEXT_DOCUMENT_ARIA_LABEL} disableScreenReaderOutput>
+        <EuiButtonIcon
+          iconType="chevronSingleDown"
+          color="text"
+          size="xs"
+          aria-label={NEXT_DOCUMENT_ARIA_LABEL}
+          isDisabled={flyoutDocumentIndex >= totalDocumentCount - 1}
+          onClick={() => openDocumentFlyout(flyoutDocumentIndex + 1)}
+          data-test-subj="pagination-button-next"
+        />
+      </EuiToolTip>
+    </EuiFlexGroup>
   );
 });
 
 DocumentPagination.displayName = 'DocumentPagination';
 
 /**
- * Flyout header holding only the pager, for states where there is no document to render a full
- * header for (loading the next document, or it could not be resolved).
+ * Pager only, for states where there is no document to render a full header for (loading the next
+ * document, or it could not be resolved). It sits in the flyout's menu bar, so nothing else is
+ * needed here.
  */
-export const DocumentPaginationHeader = memo(() => {
-  const showPagination = useShowDocumentPagination();
-
-  if (!showPagination) {
-    return null;
-  }
-
-  return (
-    <EuiFlyoutHeader>
-      <EuiFlexGroup justifyContent="flexEnd" gutterSize="none" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <DocumentPagination />
-        </EuiFlexItem>
-      </EuiFlexGroup>
-    </EuiFlyoutHeader>
-  );
-});
+export const DocumentPaginationHeader = memo(() => <DocumentPagination />);
 
 DocumentPaginationHeader.displayName = 'DocumentPaginationHeader';
 
 /**
- * Centered spinner under the pager, shown while the next document is being resolved.
+ * Centered spinner under the menu bar, shown while the next document is being resolved.
  */
 export const DocumentPaginationLoading = memo(
   ({ 'data-test-subj': dataTestSubj }: { 'data-test-subj'?: string }) => (

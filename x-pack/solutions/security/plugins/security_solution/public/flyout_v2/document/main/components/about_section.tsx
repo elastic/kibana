@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiFlexItem } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiPanel } from '@elastic/eui';
 import { type DataTableRecord, getFieldValue } from '@kbn/discover-utils';
 import React, { memo, useCallback, useMemo } from 'react';
 import { ALERT_RULE_NAME, ALERT_RULE_UUID, EVENT_KIND } from '@kbn/rule-data-utils';
@@ -88,6 +88,9 @@ export const AboutSection = memo(({ hit }: AboutSectionProps) => {
       sectionId={LOCAL_STORAGE_SECTION_KEY}
       title={ABOUT_SECTION_TITLE}
     >
+      <EuiFlexItem grow={false}>
+        <EuiPanel hasBorder hasShadow={false} paddingSize="m" data-test-subj="aboutSectionPanel">
+          <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
       {isAlert ? (
         <>
           <EuiFlexItem grow={false}>
@@ -123,6 +126,9 @@ export const AboutSection = memo(({ hit }: AboutSectionProps) => {
           </EuiFlexItem>
         </>
       )}
+          </EuiFlexGroup>
+        </EuiPanel>
+      </EuiFlexItem>
     </ExpandableSection>
   );
 });

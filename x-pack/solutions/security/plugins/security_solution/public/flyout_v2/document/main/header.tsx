@@ -5,14 +5,15 @@
  * 2.0.
  */
 
-import type { FC } from 'react';
+import type { FC, ReactNode } from 'react';
 import React, { memo, useMemo } from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
+import { EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldValue } from '@kbn/discover-utils';
 import { EVENT_KIND } from '@kbn/rule-data-utils';
-import { flyoutHeaderBlockStyles } from '../../shared/components/flyout_header_block';
+import { InfoBlocks } from '@kbn/flyout-info-blocks';
+import { FlyoutHeaderBlockValueOnlyContext } from '../../shared/components/flyout_header_block';
 import { EventKind } from './constants/event_kinds';
 import { Assignees } from './components/assignees';
 import { Title } from './components/title';
@@ -33,7 +34,7 @@ import { ShareUrlIconButton } from '../../shared/components/share_url_icon_butto
 import { FlyoutHeaderActions } from '../../shared/components/flyout_header_actions';
 import { useGetFlyoutLink } from './hooks/use_get_flyout_link';
 import { isRulePreviewDocument } from '../../shared/utils/is_rule_preview_document';
-import { DocumentPagination, useShowDocumentPagination } from './components/document_pagination';
+import { DocumentPagination } from './components/document_pagination';
 
 const SHARE_ALERT_LABEL = i18n.translate(
   'xpack.securitySolution.flyoutV2.document.header.shareAlertLabel',
@@ -84,8 +85,6 @@ export const Header: FC<HeaderProps> = memo(
       timestamp: String(hit.flattened?.['@timestamp'] ?? ''),
     });
 
-    const showPagination = useShowDocumentPagination();
-
     return (
       <>
         <FlyoutHeaderActions>
@@ -96,69 +95,79 @@ export const Header: FC<HeaderProps> = memo(
             dataTestSubj={DOCUMENT_FLYOUT_HEADER_SHARE_BUTTON_TEST_ID}
           />
         </FlyoutHeaderActions>
-        <EuiFlexGroup
-          gutterSize="s"
-          justifyContent="spaceBetween"
-          alignItems="center"
-          responsive={false}
-        >
-          <EuiFlexItem grow={false}>
-            <DocumentSeverity hit={hit} />
-          </EuiFlexItem>
-          {showPagination && (
-            <EuiFlexItem grow={false}>
-              <DocumentPagination />
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-        <EuiSpacer size="s" />
-        <Timestamp hit={hit}>
-          <EuiSpacer size="xs" />
-        </Timestamp>
         <Title hit={hit} hideLink={!canReadRules || isRulePreview} />
+        <EuiSpacer size="xs" />
+        <Timestamp hit={hit} />
+        <EuiSpacer size="s" />
+        <DocumentSeverity hit={hit} />
+        <DocumentPagination />
         {isAlert && (
           <>
             <EuiSpacer size="m" />
-            <EuiFlexGroup
-              direction="row"
-              gutterSize="s"
-              responsive={false}
-              wrap
-              data-test-subj={ALERT_SUMMARY_PANEL_TEST_ID}
-            >
-              <EuiFlexItem css={flyoutHeaderBlockStyles}>
-                <EuiFlexGroup direction="row" gutterSize="s" responsive={false}>
-                  <EuiFlexItem>
-                    <Status
-                      hit={hit}
-                      renderCellActions={renderCellActions}
-                      onAlertUpdated={onAlertUpdated}
-                    />
-                  </EuiFlexItem>
-                  <EuiFlexItem>
-                    <RiskScore hit={hit} />
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              </EuiFlexItem>
-              <EuiFlexItem css={flyoutHeaderBlockStyles}>
-                <EuiFlexGroup direction="row" gutterSize="s" responsive={false} alignItems="center">
-                  <EuiFlexItem>
-                    <Assignees
-                      hit={hit}
-                      onAlertUpdated={onAlertUpdated}
-                      showAssignees={!isRulePreview}
-                    />
-                  </EuiFlexItem>
-                  <EuiFlexItem>
-                    <Notes
-                      documentId={hit.raw._id ?? ''}
-                      onShowNotes={onShowNotes}
-                      disabled={isRulePreview}
-                    />
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              </EuiFlexItem>
-            </EuiFlexGroup>
+            <FlyoutHeaderBlockValueOnlyContext.Provider value>
+              <div
+                // The column dividers start 16px from the top by default, below the 12px padding where
+                // the titles start. Start them at the titles instead, so no text sits above a line.
+                css={({ euiTheme }) => ({
+                  'dl > *::before': { insetBlock: euiTheme.size.m },
+                })}
+              >
+              <InfoBlocks
+                maxColumns={4}
+                data-test-subj={ALERT_SUMMARY_PANEL_TEST_ID}
+                items={[
+                  {
+                    id: 'status',
+                    title: STATUS_TITLE,
+                    value: (
+                      <InfoValue>
+                        <Status
+                          hit={hit}
+                          renderCellActions={renderCellActions}
+                          onAlertUpdated={onAlertUpdated}
+                        />
+                      </InfoValue>
+                    ),
+                  },
+                  {
+                    id: 'riskScore',
+                    title: RISK_SCORE_TITLE,
+                    value: (
+                      <InfoValue>
+                        <RiskScore hit={hit} />
+                      </InfoValue>
+                    ),
+                  },
+                  {
+                    id: 'assignees',
+                    title: ASSIGNEES_TITLE,
+                    value: (
+                      <InfoValue>
+                        <Assignees
+                          hit={hit}
+                          onAlertUpdated={onAlertUpdated}
+                          showAssignees={!isRulePreview}
+                        />
+                      </InfoValue>
+                    ),
+                  },
+                  {
+                    id: 'notes',
+                    title: NOTES_TITLE,
+                    value: (
+                      <InfoValue>
+                        <Notes
+                          documentId={hit.raw._id ?? ''}
+                          onShowNotes={onShowNotes}
+                          disabled={isRulePreview}
+                        />
+                      </InfoValue>
+                    ),
+                  },
+                ]}
+              />
+              </div>
+            </FlyoutHeaderBlockValueOnlyContext.Provider>
           </>
         )}
       </>
@@ -166,4 +175,27 @@ export const Header: FC<HeaderProps> = memo(
   }
 );
 
-Header.displayName = 'Header';
+Header.displayName = 'Header';/**
+ * Gives every value of the info blocks the same height and centers it, so the card has the same
+ * padding above the titles and below the values whichever control a value holds.
+ */
+const InfoValue: FC<{ children: ReactNode }> = ({ children }) => (
+  <div css={{ minHeight: 32, display: 'flex', alignItems: 'center' }}>{children}</div>
+);
+
+const STATUS_TITLE = i18n.translate('xpack.securitySolution.flyout.document.header.infoBlocks.status', {
+  defaultMessage: 'Status',
+});
+const RISK_SCORE_TITLE = i18n.translate(
+  'xpack.securitySolution.flyout.document.header.infoBlocks.riskScore',
+  { defaultMessage: 'Risk score' }
+);
+const ASSIGNEES_TITLE = i18n.translate(
+  'xpack.securitySolution.flyout.document.header.infoBlocks.assignees',
+  { defaultMessage: 'Assignees' }
+);
+const NOTES_TITLE = i18n.translate('xpack.securitySolution.flyout.document.header.infoBlocks.notes', {
+  defaultMessage: 'Notes',
+});
+
+

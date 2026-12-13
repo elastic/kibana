@@ -6,7 +6,7 @@
  */
 
 import type { ReactElement, ReactNode } from 'react';
-import React, { memo } from 'react';
+import React, { createContext, memo, useContext } from 'react';
 import type { EuiFlexGroupProps } from '@elastic/eui';
 import { EuiFlexGroup, EuiFlexItem, EuiPanel, EuiTitle } from '@elastic/eui';
 
@@ -17,6 +17,12 @@ import { EuiFlexGroup, EuiFlexItem, EuiPanel, EuiTitle } from '@elastic/eui';
 export const flyoutHeaderBlockStyles = {
   minWidth: 280,
 };
+
+/**
+ * When true, `FlyoutHeaderBlock` renders only its value, with no panel or title. The InfoBlocks grid
+ * of the document flyout header sets it: the grid draws the title and the card itself.
+ */
+export const FlyoutHeaderBlockValueOnlyContext = createContext(false);
 
 export interface FlyoutHeaderBlockProps {
   /**
@@ -53,23 +59,29 @@ export const FlyoutHeaderBlock = memo(
     hasBorder = false,
     title,
     'data-test-subj': dataTestSubj,
-  }: FlyoutHeaderBlockProps) => (
-    <EuiPanel hasShadow={false} hasBorder={hasBorder} paddingSize="s">
-      <EuiFlexGroup
-        direction="column"
-        gutterSize={gutterSize}
-        responsive={false}
-        alignItems="flexStart"
-      >
-        <EuiFlexItem grow={false}>
-          <EuiTitle size="xxs" data-test-subj={dataTestSubj}>
-            <h3>{title}</h3>
-          </EuiTitle>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>{children}</EuiFlexItem>
-      </EuiFlexGroup>
-    </EuiPanel>
-  )
+  }: FlyoutHeaderBlockProps) => {
+    const valueOnly = useContext(FlyoutHeaderBlockValueOnlyContext);
+    if (valueOnly) {
+      return <>{children}</>;
+    }
+    return (
+      <EuiPanel hasShadow={false} hasBorder={hasBorder} paddingSize="s">
+        <EuiFlexGroup
+          direction="column"
+          gutterSize={gutterSize}
+          responsive={false}
+          alignItems="flexStart"
+        >
+          <EuiFlexItem grow={false}>
+            <EuiTitle size="xxs" data-test-subj={dataTestSubj}>
+              <h3>{title}</h3>
+            </EuiTitle>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>{children}</EuiFlexItem>
+        </EuiFlexGroup>
+      </EuiPanel>
+    );
+  }
 );
 
 FlyoutHeaderBlock.displayName = 'FlyoutHeaderBlock';
