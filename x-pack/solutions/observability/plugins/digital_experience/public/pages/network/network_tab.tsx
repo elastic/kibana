@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import { EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { ApplicationNetworkResponse } from '../../../common/types/network';
@@ -16,6 +16,7 @@ import type { ApplicationRequest } from '../../hooks/use_application_data';
 import { useApplicationData } from '../../hooks/use_application_data';
 import { useLastEnvironments } from '../../hooks/use_last_environments';
 import { HttpRequestsPanel } from './components/http_requests_panel';
+import { NetworkTrendsPanel } from './components/network_trends_panel';
 import { SlowestResourcesPanel } from './components/slowest_resources_panel';
 
 const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.network.fetchErrorTitle', {
@@ -29,11 +30,17 @@ const networkRequest: ApplicationRequest<ApplicationNetworkResponse> = (apiClien
   );
 };
 
-/** The HTTP requests and slowest resources of one EDOT Browser application. */
+/** The HTTP request trends, HTTP requests and slowest resources of one EDOT Browser application. */
 export function NetworkTab({ serviceName }: { serviceName: string }) {
   const { response, isLoading, error, refresh } = useApplicationData(serviceName, networkRequest);
   const environments = useLastEnvironments(serviceName, response);
   const resources = response?.slowestResources ?? [];
+  // A relative time range keeps the same strings on Refresh, so the chart is told to reload.
+  const [lastReloadRequestTime, setLastReloadRequestTime] = useState<number>();
+  const onRefresh = useCallback(() => {
+    setLastReloadRequestTime(Date.now());
+    refresh();
+  }, [refresh]);
 
   return (
     <>
@@ -41,7 +48,7 @@ export function NetworkTab({ serviceName }: { serviceName: string }) {
       <ApplicationTabToolbar
         environments={environments}
         isLoading={isLoading}
-        onRefresh={refresh}
+        onRefresh={onRefresh}
       />
       <EuiSpacer size="m" />
       {error ? (
@@ -51,10 +58,15 @@ export function NetworkTab({ serviceName }: { serviceName: string }) {
           retryEbtElement={NETWORK_EBT_ELEMENTS.RETRY}
           title={FETCH_ERROR_TITLE}
           error={error}
-          onRetry={refresh}
+          onRetry={onRefresh}
         />
       ) : (
         <>
+          <NetworkTrendsPanel
+            serviceName={serviceName}
+            lastReloadRequestTime={lastReloadRequestTime}
+          />
+          <EuiSpacer size="m" />
           <HttpRequestsPanel requests={response?.httpRequests ?? []} isLoading={isLoading} />
           <EuiSpacer size="m" />
           <SlowestResourcesPanel resources={resources} isLoading={isLoading} />

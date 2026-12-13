@@ -39,9 +39,10 @@ const getSummariesBreakdowns = ({
   environment,
   filters = {},
   kuery,
+  indices,
 }: GetOtelUsageParams) =>
   withSegments && canReadSummaries(filters, kuery) && summariesCoverPeriod(start, end, summaries)
-    ? getSessionsBreakdowns(esClient, { serviceName, start, end, environment, filters })
+    ? getSessionsBreakdowns(esClient, { serviceName, start, end, environment, filters, indices })
     : undefined;
 
 /**

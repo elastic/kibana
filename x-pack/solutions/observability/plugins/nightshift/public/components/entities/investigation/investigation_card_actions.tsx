@@ -22,8 +22,18 @@ import {
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import { useOpenInChat } from '@kbn/agentic-investigations-plugin/public';
-import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
+import {
+  EscalationModalBoundary,
+  LazyConnectedCloseInvestigationModal,
+  useCanManageInvestigations,
+  useOpenInChat,
+  useSetInvestigationStatus,
+} from '@kbn/agentic-investigations-plugin/public';
+import {
+  INVESTIGATION_TEMPLATE_ID,
+  type InvestigationSummary,
+} from '@kbn/agentic-investigations-plugin/common';
+import type { Investigation } from '@kbn/agentic-investigations-common';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { useQueryClient } from '@kbn/react-query';
@@ -50,12 +60,40 @@ const deleteLabel = i18n.translate('xpack.nightshift.investigations.cardDeleteLa
   defaultMessage: 'Delete',
 });
 
+const closeLabel = i18n.translate('xpack.nightshift.investigations.cardCloseLabel', {
+  defaultMessage: 'Close',
+});
+
+const openLabel = i18n.translate('xpack.nightshift.investigations.cardOpenLabel', {
+  defaultMessage: 'Open',
+});
+
 const openInChatLabel = i18n.translate('xpack.nightshift.investigations.cardOpenInChatLabel', {
   defaultMessage: 'Open in chat',
 });
 
 const openMenuLabel = i18n.translate('xpack.nightshift.investigations.cardOpenMenuLabel', {
   defaultMessage: 'Open actions menu',
+});
+
+/**
+ * The flyout's close modal reads only the investigation's id, so the card hands it the few fields
+ * it has instead of loading the full investigation.
+ */
+const toCloseModalInvestigation = ({
+  id,
+  title,
+  created_at: createdAt,
+}: InvestigationSummary): Investigation => ({
+  id,
+  conversationId: id,
+  template_id: INVESTIGATION_TEMPLATE_ID,
+  title,
+  createdAt,
+  worker_execution_ids: [],
+  assignees: [],
+  pendingProposalCount: 0,
+  events: [],
 });
 
 export interface InvestigationCardActionsProps {
@@ -69,7 +107,8 @@ export interface InvestigationCardActionsProps {
 /**
  * Trailing controls for a Nightshift investigation list card: the assignees, open in chat (same
  * Agent Builder route as the flyout footer) and an overflow menu with Copy link (same share URL /
- * link icon as the investigation flyout menu action) and, for Agent Builder admins, Delete.
+ * link icon as the investigation flyout menu action), Delete for Agent Builder admins, and Close /
+ * Open for users who can manage investigations. Close opens the same confirmation as the flyout.
  */
 export const InvestigationCardActions = ({
   investigation,
@@ -83,8 +122,12 @@ export const InvestigationCardActions = ({
   // Investigations are public conversations owned by the Nightshift service account, which Agent
   // Builder lets only its admins delete.
   const canDelete = Boolean(application.capabilities.agentBuilder?.isAdmin);
+  const canManage = useCanManageInvestigations();
+  const { mutateAsync: setInvestigationStatus } = useSetInvestigationStatus();
   const { getChatHref, openChat } = useOpenInChat();
+  const isClosed = investigation.metadata.status === 'closed';
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isCloseModalOpen, setIsCloseModalOpen] = useState(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const deleteConfirmTitleId = useGeneratedHtmlId({ prefix: 'nightshiftDeleteInvestigation' });
 
@@ -114,6 +157,35 @@ export const InvestigationCardActions = ({
       });
     }
   }, [investigation.id, notifications.toasts]);
+
+  const refreshInvestigations = useCallback(() => {
+    // Covers the home page sections, their severity counts, and the onboarding trial investigation.
+    void queryClient.invalidateQueries({ queryKey: NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY });
+  }, [queryClient]);
+
+  const handleCloseModalDismiss = useCallback(() => {
+    setIsCloseModalOpen(false);
+    refreshInvestigations();
+  }, [refreshInvestigations]);
+
+  const handleReopen = useCallback(async () => {
+    try {
+      await setInvestigationStatus({ investigationId: investigation.id, body: { status: 'open' } });
+      notifications.toasts.addSuccess({
+        title: i18n.translate('xpack.nightshift.investigations.cardOpenSuccess', {
+          defaultMessage: 'Investigation reopened',
+        }),
+      });
+    } catch (error) {
+      notifications.toasts.addError(error as Error, {
+        title: i18n.translate('xpack.nightshift.investigations.cardOpenError', {
+          defaultMessage: 'Could not reopen the investigation',
+        }),
+      });
+    } finally {
+      refreshInvestigations();
+    }
+  }, [investigation.id, notifications.toasts, refreshInvestigations, setInvestigationStatus]);
 
   const handleDelete = useCallback(async () => {
     setIsDeleteConfirmOpen(false);
@@ -149,10 +221,9 @@ export const InvestigationCardActions = ({
         }),
       });
     } finally {
-      // Covers the home page sections, their severity counts, and the onboarding trial investigation.
-      void queryClient.invalidateQueries({ queryKey: NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY });
+      refreshInvestigations();
     }
-  }, [history, http, investigation.id, notifications.toasts, queryClient]);
+  }, [history, http, investigation.id, notifications.toasts, refreshInvestigations]);
 
   const menuItems = useMemo(
     () => [
@@ -169,6 +240,43 @@ export const InvestigationCardActions = ({
       >
         {copyLinkLabel}
       </EuiContextMenuItem>,
+      ...(canManage
+        ? [
+            isClosed ? (
+              <EuiContextMenuItem
+                key="open"
+                icon="refresh"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  void handleReopen();
+                }}
+                data-test-subj="nightshiftInvestigationCardOpen"
+                {...getEbtProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.OPEN_INVESTIGATION,
+                  element: ebtElement,
+                })}
+              >
+                {openLabel}
+              </EuiContextMenuItem>
+            ) : (
+              <EuiContextMenuItem
+                key="close"
+                icon="check"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  setIsCloseModalOpen(true);
+                }}
+                data-test-subj="nightshiftInvestigationCardClose"
+                {...getEbtProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.CLOSE_INVESTIGATION,
+                  element: ebtElement,
+                })}
+              >
+                {closeLabel}
+              </EuiContextMenuItem>
+            ),
+          ]
+        : []),
       ...(canDelete
         ? [
             <EuiContextMenuItem
@@ -191,7 +299,7 @@ export const InvestigationCardActions = ({
           ]
         : []),
     ],
-    [canDelete, ebtElement, handleCopyLink]
+    [canDelete, canManage, ebtElement, handleCopyLink, handleReopen, isClosed]
   );
 
   return (
@@ -262,6 +370,14 @@ export const InvestigationCardActions = ({
         >
           <EuiContextMenuPanel items={menuItems} />
         </EuiPopover>
+        {isCloseModalOpen && (
+          <EscalationModalBoundary inline>
+            <LazyConnectedCloseInvestigationModal
+              investigation={toCloseModalInvestigation(investigation)}
+              onClose={handleCloseModalDismiss}
+            />
+          </EscalationModalBoundary>
+        )}
         {isDeleteConfirmOpen && (
           // React events bubble through the modal's portal to the clickable card behind it.
           <div onClick={(event) => event.stopPropagation()} role="presentation">

@@ -1,0 +1,161 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import http from 'http';
+import type { AddressInfo } from 'net';
+import axios from 'axios';
+import { loggerMock } from '@kbn/logging-mocks';
+import { actionsConfigMock } from '../actions_config.mock';
+import { AuthTypeRegistry, registerAuthTypes } from '../auth_types';
+import type { ConnectorToken, ConnectorTokenClientContract } from '../types';
+import { getAxiosInstanceWithAuth } from './get_axios_instance';
+
+const LOGIN_PATH = '/api/fmc_platform/v1/auth/generatetoken';
+const TOKEN_HEADER = 'X-auth-access-token';
+const SECRETS = {
+  authType: 'basic_login_header_token',
+  username: 'api-user',
+  password: 'secret',
+  loginPath: LOGIN_PATH,
+  tokenHeader: TOKEN_HEADER,
+};
+
+/** The connector token store, in memory: one shared token per connector. */
+const createTokenStore = () => {
+  let stored: ConnectorToken | null = null;
+  const client = {
+    get: jest.fn(async () => ({ hasErrors: false, connectorToken: stored })),
+    updateOrReplace: jest.fn(
+      async ({
+        connectorId,
+        newToken,
+        tokenRequestDate,
+        expiresInSec,
+      }: {
+        connectorId: string;
+        newToken: string;
+        tokenRequestDate: number;
+        expiresInSec?: number;
+      }) => {
+        stored = {
+          id: 'token-1',
+          connectorId,
+          tokenType: 'access_token',
+          token: newToken,
+          createdAt: new Date(tokenRequestDate).toISOString(),
+          expiresAt: new Date(tokenRequestDate + (expiresInSec ?? 0) * 1000).toISOString(),
+        };
+      }
+    ),
+    deleteConnectorTokens: jest.fn(async () => {
+      stored = null;
+      return [];
+    }),
+  };
+  return client as unknown as jest.Mocked<ConnectorTokenClientContract>;
+};
+
+describe('getAxiosInstanceWithAuth with basic_login_header_token', () => {
+  let server: http.Server;
+  let baseUrl: string;
+  // Like Cisco FMC: a sign-in of the same user ends the earlier session.
+  let currentToken: string | undefined;
+  let logins: number;
+  const logger = loggerMock.create();
+  const authTypeRegistry = new AuthTypeRegistry();
+  registerAuthTypes(authTypeRegistry);
+  const getAxiosInstance = getAxiosInstanceWithAuth({
+    authTypeRegistry,
+    configurationUtilities: actionsConfigMock.create(),
+    logger,
+  });
+  const defaultAdapter = axios.defaults.adapter;
+
+  /** One execution of the connector: the framework creates a new axios instance for each. */
+  const execute = async (
+    connectorTokenClient: ConnectorTokenClientContract,
+    path = '/api/fmc_config/v1/domain/d/policy/accesspolicies'
+  ) => {
+    const instance = await getAxiosInstance({
+      connectorId: 'fmc-1',
+      secrets: SECRETS,
+      connectorTokenClient,
+    });
+    return instance.get(`${baseUrl}${path}`).then(
+      ({ status }) => status,
+      (error) => error.response?.status ?? error.message
+    );
+  };
+
+  /** A sign-in from elsewhere with the same user, such as the FMC web interface. */
+  const signInElsewhere = () => {
+    currentToken = `token-elsewhere-${++logins}`;
+  };
+
+  beforeAll(async () => {
+    // The Node HTTP adapter, as in Kibana (the jsdom test environment would pick XHR).
+    axios.defaults.adapter = 'http';
+    server = http.createServer((req, res) => {
+      if (req.url === LOGIN_PATH && req.method === 'POST') {
+        currentToken = `token-${++logins}`;
+        res.writeHead(204, { [TOKEN_HEADER]: currentToken });
+      } else if (req.url?.startsWith('/missing')) {
+        res.writeHead(404);
+      } else {
+        res.writeHead(req.headers[TOKEN_HEADER.toLowerCase()] === currentToken ? 200 : 401);
+      }
+      res.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    axios.defaults.adapter = defaultAdapter;
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  beforeEach(() => {
+    currentToken = undefined;
+    logins = 0;
+  });
+
+  it('shares one sign-in across parallel executions of the connector', async () => {
+    const store = createTokenStore();
+
+    expect(await execute(store)).toBe(200);
+    const statuses = await Promise.all(Array.from({ length: 6 }, () => execute(store)));
+
+    expect(statuses).toEqual(Array(6).fill(200));
+    expect(logins).toBe(1);
+  });
+
+  it('throws the 401 of a session ended elsewhere, and the next execution signs in again', async () => {
+    const store = createTokenStore();
+    expect(await execute(store)).toBe(200);
+
+    signInElsewhere();
+
+    expect(await execute(store)).toBe(401);
+    expect(store.deleteConnectorTokens).toHaveBeenCalledWith({ connectorId: 'fmc-1' });
+    expect(await execute(store)).toBe(200);
+    expect(await execute(store)).toBe(200);
+    expect(logins).toBe(3);
+  });
+
+  it('keeps the shared session after a 404', async () => {
+    const store = createTokenStore();
+    expect(await execute(store)).toBe(200);
+
+    expect(await execute(store, '/missing/object')).toBe(404);
+    expect(await execute(store)).toBe(200);
+
+    expect(store.deleteConnectorTokens).not.toHaveBeenCalled();
+    expect(logins).toBe(1);
+  });
+});

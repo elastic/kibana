@@ -332,11 +332,15 @@ export function SessionsTable({
         name: COLUMN_LABELS.duration,
         sortable: true,
         ...numberColumn('10em'),
-        render: (durationMs: number, { sessionId, serviceName, hasReplay }: SessionSummary) =>
+        render: (
+          durationMs: number,
+          { sessionId, serviceName, cluster, hasReplay }: SessionSummary
+        ) =>
           hasReplay === true ? (
             <ReplayDurationButton
               serviceName={serviceName}
               sessionId={sessionId}
+              cluster={cluster}
               duration={formatSessionDuration(durationMs)}
               href={sessionHref(sessionId, 'replay')}
             />

@@ -772,6 +772,42 @@ describe('AgentBuilderSpanProcessor', () => {
       expect(exported.attributes[ElasticGenAIAttributes.ConversationTitle]).toBe('My Chat');
     });
 
+    it('strips user email and full name when includeUserData is false', () => {
+      const exported = exportWith(
+        { includeUserData: false },
+        {
+          [UserAttributes.UserEmail]: 'jane.doe@example.com',
+          [UserAttributes.UserFullName]: 'Jane Doe',
+        }
+      );
+      expect(exported.attributes[UserAttributes.UserEmail]).toBeUndefined();
+      expect(exported.attributes[UserAttributes.UserFullName]).toBeUndefined();
+    });
+
+    it('preserves user email and full name when includeUserData is true', () => {
+      const exported = exportWith(
+        { includeUserData: true },
+        {
+          [UserAttributes.UserEmail]: 'jane.doe@example.com',
+          [UserAttributes.UserFullName]: 'Jane Doe',
+        }
+      );
+      expect(exported.attributes[UserAttributes.UserEmail]).toBe('jane.doe@example.com');
+      expect(exported.attributes[UserAttributes.UserFullName]).toBe('Jane Doe');
+    });
+
+    it('strips user email and full name even when includeRealNames is true if includeUserData is false', () => {
+      const exported = exportWith(
+        { includeRealNames: true, includeUserData: false },
+        {
+          [UserAttributes.UserEmail]: 'jane.doe@example.com',
+          [UserAttributes.UserFullName]: 'Jane Doe',
+        }
+      );
+      expect(exported.attributes[UserAttributes.UserEmail]).toBeUndefined();
+      expect(exported.attributes[UserAttributes.UserFullName]).toBeUndefined();
+    });
+
     it('preserves conversation titles when includeRealNames is true', () => {
       const exported = exportWith(
         { includeRealNames: true },

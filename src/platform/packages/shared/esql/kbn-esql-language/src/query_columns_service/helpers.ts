@@ -9,7 +9,8 @@
 import type { ESQLCallbacks, ESQLFieldWithMetadata, IndexAutocompleteItem } from '@kbn/esql-types';
 import type { ESQLAstJoinCommand, ESQLAstPromqlCommand, ESQLAstCommand } from '@elastic/esql/types';
 import { BasicPrettyPrinter, isSource, isSubQuery, synth, Walker } from '@elastic/esql';
-import { esqlCommandRegistry, TRANSFORMATIONAL_COMMANDS } from '../..';
+import { esqlCommandRegistry } from '../commands/registry';
+import { TRANSFORMATIONAL_COMMANDS } from '../constants';
 import {
   UnmappedFieldsStrategy,
   type ESQLColumnData,
@@ -130,7 +131,7 @@ export function areNewUnmappedFieldsAllowed(previousCommands: ESQLAstCommand[]):
   );
 }
 
-export function getUnmappedFields(
+function getUnmappedFields(
   command: ESQLAstCommand,
   previousCommands: ESQLAstCommand[],
   previousPipeFields: ESQLColumnData[],

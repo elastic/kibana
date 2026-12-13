@@ -6,12 +6,7 @@
  */
 
 import { Builder, esql } from '@elastic/esql';
-import type {
-  ESQLAstExpression,
-  ESQLBinaryExpression,
-  ESQLColumn,
-  ESQLSingleAstItem,
-} from '@elastic/esql/types';
+import type { ESQLAstExpression, ESQLBinaryExpression, ESQLColumn } from '@elastic/esql/types';
 import {
   EXCEPTION_MESSAGE,
   EXCEPTION_TYPE,
@@ -130,18 +125,15 @@ export const RESULT_COLUMNS = {
   numericRelease: 'numeric_release',
   newestRelease: 'newest_release',
   firstSeen: 'first_seen',
+  appFirstSeen: 'app_first_seen',
   lastFirstSeen: 'last_first_seen',
   releaseGroup: 'release_group',
   bucket: 'bucket',
   osName: 'os_name',
   environments: 'environments',
-  environmentNames: 'environment_names',
   crashTime: 'crash_time',
   releaseEnd: 'release_end',
-  releaseSeenAt: 'release_seen_at',
   crashRelease: 'crash_release',
-  releaseSighting: 'release_sighting',
-  isCrash: 'is_crash',
   crashOsVersion: 'crash_os_version',
   reportedAt: 'reported_at',
   fingerprint: 'fingerprint',
@@ -154,7 +146,6 @@ export const RESULT_COLUMNS = {
   releases: 'releases',
   unversioned: 'unversioned',
   iosReports: 'ios_reports',
-  storedFingerprints: 'stored_fingerprints',
   storedFingerprint: 'stored_fingerprint',
   computedFingerprint: 'computed_fingerprint',
   computedFrames: 'computed_frames',
@@ -171,8 +162,6 @@ export const RESULT_COLUMNS = {
   page: 'page',
   documentKey: 'document_key',
   keptKey: 'kept_key',
-  coldStartMs: 'cold_start_ms',
-  warmStartMs: 'warm_start_ms',
   coldStart: 'cold_start',
   coldStarts: 'cold_starts',
   warmStart: 'warm_start',
@@ -190,8 +179,8 @@ export const RESULT_COLUMNS = {
   anrSessions: 'anr_sessions',
   androidSessions: 'android_sessions',
   iosSessions: 'ios_sessions',
-  durationBin: 'duration_bin',
   threshold: 'threshold',
+  thresholds: 'thresholds',
   fatal: 'fatal',
   hangs: 'hangs',
 } as const;
@@ -209,19 +198,11 @@ export const resultColumn = (column: keyof typeof RESULT_COLUMNS): ESQLColumn =>
 export const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
   esql.exp`CASE(${column} != "", ${column}, NULL)`;
 
-/** Lowercased `session.id`, as EDOT iOS writes uppercase UUIDs in crash reports; `NULL` when empty. */
-export const normalizedSessionId = (): ESQLAstExpression =>
-  esql.exp`TO_LOWER(${nonEmpty(mobileColumn('sessionId'))})`;
-
 /** The device's model: its name, or its identifier where the name is missing or empty. */
 export const deviceModelOf = (): ESQLAstExpression =>
   esql.exp`COALESCE(${nonEmpty(mobileColumn('deviceModelName'))}, ${nonEmpty(
     mobileColumn('deviceModelIdentifier')
   )})`;
-
-/** Distinct sessions (`session.id`, case-insensitive), as a `STATS` field. */
-export const sessionsStat = (): ESQLSingleAstItem =>
-  esql.exp`${resultColumn('sessions')} = COUNT_DISTINCT(${normalizedSessionId()})`;
 
 /** `field IN (values)`, the values as escaped string literals. */
 export const inValues = (

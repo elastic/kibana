@@ -8,7 +8,9 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import pLimit from 'p-limit';
 import moment from 'moment';
+import { ALL_ENTITY_TYPES } from '../../../common/domain/definitions/entity_schema';
 import { chunkByUrlLength } from '../../infra/elasticsearch';
+import { getV1HistorySnapshotIndexPattern } from '../../infra/remove_v1';
 import { parseHistorySnapshotIndexDate } from '../asset_manager/history_snapshot_index';
 import { resolveHistorySnapshotIndexPatterns } from '../asset_manager/resolve_entity_store_indices';
 
@@ -77,12 +79,10 @@ export async function deleteExpiredHistorySnapshots({
 
   log.info(`Deleting entity store history snapshots older than ${retentionDays} days`);
 
-  const patterns = await resolveHistorySnapshotIndexPatterns(
-    esClient,
-    namespace,
-    abortSignal,
-    true
-  );
+  const patterns = [
+    ...(await resolveHistorySnapshotIndexPatterns(esClient, namespace, abortSignal, true)),
+    ...ALL_ENTITY_TYPES.map((type) => getV1HistorySnapshotIndexPattern(type, namespace)),
+  ];
 
   log.debug(`Matching history snapshot patterns ${JSON.stringify(patterns)}`);
 
