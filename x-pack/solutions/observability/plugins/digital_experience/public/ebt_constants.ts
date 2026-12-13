@@ -271,6 +271,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   SETTINGS_DEFAULTS: 'sessionsSettingsDefaults',
   SETTINGS_FREQUENCY: 'sessionsSettingsFrequency',
   SETTINGS_CONCURRENCY: 'sessionsSettingsConcurrency',
+  SETTINGS_FINGERPRINT_INGEST: 'sessionsSettingsFingerprintIngest',
   SETTINGS_RETRY: 'sessionsSettingsRetry',
 } as const;
 

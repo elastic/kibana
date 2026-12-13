@@ -25,10 +25,10 @@ import { CORE_WEB_VITAL_THRESHOLDS } from './core_web_vitals';
 import { cleanedValue, esqlEnvironmentCondition } from './esql_values';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from './feature';
 import {
+  JS_ERROR_STACK_COLUMNS,
   jsErrorFingerprint,
-  jsErrorMessageFrames,
+  jsErrorGroupingInputs,
   jsErrorOutlineFrames,
-  jsErrorStackBody,
   jsErrorStackOutline,
 } from './js_error_fingerprint';
 import { buildDigitalExperienceAppPath } from './locator';
@@ -233,14 +233,6 @@ const mobileGroupExpr = (field: AlertGroupByField): string => {
 const esqlStringList = (values: readonly string[]): string =>
   values.map(escapeStringValue).join(', ');
 
-/** The columns of the stages the rule reads a stack trace in, as the Errors tab does. */
-const ERROR_STACK_COLUMNS = {
-  body: 'stack_body',
-  outline: 'stack_outline',
-  frames: 'stack_frames',
-  noFramesMessage: 'no_frames_message',
-} as const;
-
 const asString = (field: string) => esql.exp`TO_STRING(${esql.col(field)})`;
 
 const printed = (expression: ESQLAstExpression): string =>
@@ -264,18 +256,29 @@ const errorGroupLines = ({
   counts: string;
   sums: string;
 }): string[] => {
-  const { body, outline, frames, noFramesMessage } = ERROR_STACK_COLUMNS;
-  const message = printed(jsErrorMessageFrames(asString(SOURCE_EXCEPTION_MESSAGE_FIELD)));
+  const { storedFingerprint, stackBody, stackOutline, stackFrames, noFramesMessage } =
+    JS_ERROR_STACK_COLUMNS;
+  const inputs = jsErrorGroupingInputs(
+    asString(EXCEPTION_STACKTRACE_FIELD),
+    asString(SOURCE_EXCEPTION_MESSAGE_FIELD)
+  );
   return [
-    `| EVAL ${body} = ${printed(jsErrorStackBody(asString(EXCEPTION_STACKTRACE_FIELD)))}`,
-    `| EVAL ${noFramesMessage} = CASE(${body} IS NULL OR ${body} == "", ${message}, NULL)`,
-    `| STATS ${counts} BY ${[countsBy, body, noFramesMessage].join(', ')}`,
-    `| EVAL ${outline} = ${printed(jsErrorStackOutline(esql.col(body)))}`,
-    `| STATS ${sums} BY ${[...group, outline, noFramesMessage].join(', ')}`,
-    `| EVAL ${frames} = ${printed(jsErrorOutlineFrames(esql.col(outline)))}`,
+    `| EVAL ${storedFingerprint} = ${printed(inputs.storedFingerprint)}`,
+    `| EVAL ${stackBody} = ${printed(inputs.stackBody)}`,
+    `| EVAL ${noFramesMessage} = ${printed(inputs.noFramesMessage)}`,
+    `| STATS ${counts} BY ${[countsBy, storedFingerprint, stackBody, noFramesMessage].join(', ')}`,
+    `| EVAL ${stackOutline} = ${printed(jsErrorStackOutline(esql.col(stackBody)))}`,
+    `| STATS ${sums} BY ${[...group, storedFingerprint, stackOutline, noFramesMessage].join(', ')}`,
+    `| EVAL ${stackFrames} = ${printed(jsErrorOutlineFrames(esql.col(stackOutline)))}`,
+    // The rule editor recognizes this template by `error_group = SHA256(...)`.
     `| EVAL error_group = ${printed(
-      jsErrorFingerprint(esql.col(frames), esql.col(noFramesMessage), esql.col('exception_type'))
+      jsErrorFingerprint(
+        esql.col(stackFrames),
+        esql.col(noFramesMessage),
+        esql.col('exception_type')
+      )
     )}`,
+    `| EVAL error_group = COALESCE(${storedFingerprint}, error_group)`,
   ];
 };
 

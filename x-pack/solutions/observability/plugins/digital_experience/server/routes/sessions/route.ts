@@ -31,6 +31,7 @@ import {
   type SessionVisitMatchesResponse,
   type SessionVisitsResponse,
 } from '../../../common/sessions';
+import { configureFingerprintIngest } from '../../services/js_error_ingest';
 import {
   NO_ENCRYPTION_KEY_MESSAGE,
   SessionsEnableError,
@@ -378,6 +379,16 @@ const enableRoute = createDigitalExperienceServerRoute({
     sessionsSetUpBackoff.succeeded();
     audit.log('success');
     logger.info(`Sessions enabled by [${audit.username}]`);
+    if (canManage && !current.installed) {
+      try {
+        if (await configureFingerprintIngest(elasticsearch.client.asCurrentUser, 'setup')) {
+          logger.info(`Browser error fingerprinting at ingest enabled by [${audit.username}]`);
+        }
+      } catch (error) {
+        // Grouping still works at query time without an ingest pipeline.
+        logger.warn(`Could not set up browser error fingerprinting: ${describeError(error)}`);
+      }
+    }
     // The app replaces its status with this one, so it keeps the Mobile tab while it builds.
     return withMobileEventsOf(elasticsearch.client.asCurrentUser, logger, await getStatus());
   },

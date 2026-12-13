@@ -495,6 +495,23 @@ describe('sessions routes', () => {
       jest.mocked(canManageSessionsInAllSpaces).mockResolvedValue(false);
     });
 
+    it('tries fingerprint ingest only for managers and keeps sessions working if setup fails', async () => {
+      jest.mocked(canManageSessionsInAllSpaces).mockResolvedValue(true);
+      const { result, coreContext } = runHandler(SESSIONS_ENABLE_ENDPOINT);
+      const { security, ingest } = coreContext.elasticsearch.client.asCurrentUser;
+      security.hasPrivileges.mockResolvedValue({
+        username: 'ana',
+        has_all_requested: true,
+        cluster: {},
+        index: {},
+        application: {},
+      });
+      ingest.getPipeline.mockResolvedValue({});
+      ingest.putPipeline.mockRejectedValue(new Error('pipeline unavailable'));
+      await expect(result).resolves.toEqual(status);
+      expect(ingest.putPipeline).toHaveBeenCalledTimes(1);
+    });
+
     it('enables sessions for the current user, audits it and returns the status', async () => {
       const { result, coreContext, request, logger, services } =
         runHandler(SESSIONS_ENABLE_ENDPOINT);
@@ -502,6 +519,9 @@ describe('sessions routes', () => {
       coreContext.security.authc.getCurrentUser.mockReturnValue({ username: 'ana' } as never);
 
       expect(await result).toEqual(status);
+      expect(
+        coreContext.elasticsearch.client.asCurrentUser.ingest.getPipeline
+      ).not.toHaveBeenCalled();
       expect(enableSessions).toHaveBeenCalledWith({
         esClient: coreContext.elasticsearch.client,
         request,

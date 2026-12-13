@@ -30,6 +30,25 @@ Serverless Logs Essentials hides the feature (`xpack.features.overrides`), as th
 
 `xpack.digital_experience.enabled` is deprecated and ignored; Kibana logs a warning when it is set.
 
+## Browser error fingerprinting
+
+The Errors tab and new error grouping rules use `attributes.browser.error.fingerprint` when
+`attributes.browser.error.fingerprint_version` matches the current rules. For older records, or if
+the pipeline is off or bypassed, ES|QL computes the same key from the stack or message. The
+pipeline leaves the original exception and `error.grouping_key` intact. It doesn't apply source maps.
+
+**Session summaries settings → Fingerprint JavaScript errors at ingest** changes processing of new
+browser exceptions across all spaces on the local cluster. It requires Manage session summaries in
+all spaces and the Elasticsearch `manage_pipeline` privilege. The first session setup by a user
+with both privileges installs the pipeline if neither it nor `logs@custom` exists. Existing deployments
+can enable it from the flyout. Turning off session summaries does not change this setting.
+
+The default logs pipeline calls `logs@custom`. Enabling fingerprinting adds a conditional call to
+`digital-experience-browser-error-fingerprint` for OTel logs; disabling removes only that call.
+An existing `logs@custom` must be versioned and not managed, so Kibana can preserve its processors
+and use `if_version` to avoid overwriting concurrent edits. Streams that bypass this hook (including
+clients specifying their own pipeline) continue to use query-time grouping.
+
 ## Mobile applications
 
 EDOT Android and EDOT iOS applications (and React Native apps, which run on both) are listed with

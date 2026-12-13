@@ -310,6 +310,8 @@ export interface SessionsSettingsResponse {
   settings: SessionsSettings;
   /** The `xpack.digital_experience.sessions` settings of kibana.yml. */
   defaults: SessionsSettings;
+  /** Cluster-wide JavaScript error fingerprinting, omitted when the ingest pipeline can't be managed. */
+  fingerprintIngest?: boolean;
 }
 
 export interface SessionsRunError {

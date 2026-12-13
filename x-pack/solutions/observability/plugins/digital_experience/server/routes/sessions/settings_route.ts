@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { forbidden, internal } from '@hapi/boom';
+import { forbidden, internal, isBoom } from '@hapi/boom';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
@@ -24,6 +24,7 @@ import {
 } from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
 import { SESSIONS_SETTINGS_SO_TYPE, type SessionsSettingsAttributes } from '../../saved_objects';
+import { configureFingerprintIngest } from '../../services/js_error_ingest';
 import { canManageSessionsInAllSpaces } from '../../services/sessions/manage_sessions_privilege';
 import { SESSIONS_PLATFORMS } from '../../services/sessions/sessions_platforms';
 import { ensureSessionsRetentionTask } from '../../services/sessions/sessions_retention_task';
@@ -112,6 +113,7 @@ const getSettingsRoute = createDigitalExperienceServerRoute({
   handler: async ({
     context,
     request,
+    logger,
     sessionsSettingsDefaults,
     getSessionsServices,
   }): Promise<SessionsSettingsResponse> => {
@@ -120,11 +122,18 @@ const getSettingsRoute = createDigitalExperienceServerRoute({
     if (!(await canManageSessionsInAllSpaces(authz, request))) {
       throw forbidden(SETTINGS_IN_ALL_SPACES_MESSAGE);
     }
-    const { savedObjects } = await context.core;
+    const { savedObjects, elasticsearch } = await context.core;
     // As the user, so the saved object privileges of the route's privilege apply, and are audited.
     const client = savedObjects.getClient({ includedHiddenTypes: [SESSIONS_SETTINGS_SO_TYPE] });
-    const saved = await getSavedSessionsSettings(client);
+    const [saved, fingerprintIngest] = await Promise.all([
+      getSavedSessionsSettings(client),
+      configureFingerprintIngest(elasticsearch.client.asCurrentUser, 'status').catch((error) => {
+        logger.warn(`Could not read browser error fingerprinting status: ${describeError(error)}`);
+        return undefined;
+      }),
+    ]);
     return {
+      fingerprintIngest,
       settings: toEffectiveSessionsSettings(sessionsSettingsDefaults, saved),
       defaults: sessionsSettingsDefaults,
     };
@@ -140,6 +149,7 @@ const updateSettingsRoute = createDigitalExperienceServerRoute({
       // Each setting left out follows kibana.yml.
       body: z
         .object({
+          fingerprintIngest: z.boolean().optional(),
           frequency: z
             .string()
             .max(SESSIONS_FREQUENCY_MAX_LENGTH)
@@ -172,7 +182,7 @@ const updateSettingsRoute = createDigitalExperienceServerRoute({
     getSessionsServices,
     logger,
   }): Promise<SessionsSettingsResponse> => {
-    const { savedObjects, security: coreSecurity } = await context.core;
+    const { savedObjects, elasticsearch, security: coreSecurity } = await context.core;
     const username = coreSecurity.authc.getCurrentUser()?.username ?? null;
     const audit = (outcome: 'success' | 'failure', message: string, error?: Error) =>
       coreSecurity.audit.logger.log({
@@ -197,7 +207,7 @@ const updateSettingsRoute = createDigitalExperienceServerRoute({
 
     const client = savedObjects.getClient({ includedHiddenTypes: [SESSIONS_SETTINGS_SO_TYPE] });
     // With every param optional, the route repository types them as optional too.
-    const body = params?.body ?? {};
+    const { fingerprintIngest, ...body } = params?.body ?? {};
     // Before the settings are saved, so a change that leaves sessions being deleted either has a
     // task to do it or fails saying so, rather than saving a period that nothing acts on. Any
     // change but turning it off counts: `kibana.yml` may have it on, which a period on its own
@@ -209,6 +219,21 @@ const updateSettingsRoute = createDigitalExperienceServerRoute({
         throw internal(RETENTION_TASK_FAILED_MESSAGE);
       });
     }
+    if (fingerprintIngest !== undefined) {
+      try {
+        await configureFingerprintIngest(elasticsearch.client.asCurrentUser, fingerprintIngest);
+      } catch (error) {
+        audit('failure', failedMessage, error);
+        if (isBoom(error)) throw error;
+        logger.error(`Could not change browser error fingerprinting: ${describeError(error)}`);
+        throw internal(
+          i18n.translate('xpack.digitalExperience.sessions.api.pipelineFailed', {
+            defaultMessage:
+              'Could not update browser error fingerprinting. Check the Kibana server logs and try again.',
+          })
+        );
+      }
+    }
     const { before, after: settings } = await changeSettings(client, defaults, body).catch(
       (error: Error) => {
         audit('failure', failedMessage, error);
@@ -218,7 +243,10 @@ const updateSettingsRoute = createDigitalExperienceServerRoute({
     const { frequency, concurrency } = settings;
     audit(
       'success',
-      `User [${username}] changed the Digital Experience session summaries settings to frequency [${frequency}] and concurrency [${concurrency}]`
+      `User [${username}] changed the Digital Experience session summaries settings to frequency [${frequency}] and concurrency [${concurrency}]` +
+        (fingerprintIngest === undefined
+          ? ''
+          : ` and browser error fingerprinting at ingest [${fingerprintIngest}]`)
     );
     logger.info(
       `Session summaries settings changed by [${username}]: frequency [${frequency}], concurrency [${concurrency}]`
@@ -229,7 +257,7 @@ const updateSettingsRoute = createDigitalExperienceServerRoute({
     if (!sameSessionsRetention(settings.retention, before.retention)) {
       await runRetentionSoon(taskManager, logger);
     }
-    return { settings, defaults };
+    return { settings, defaults, fingerprintIngest };
   },
 });
 

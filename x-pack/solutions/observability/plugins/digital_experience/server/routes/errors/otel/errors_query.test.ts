@@ -30,22 +30,40 @@ describe('jsErrorGroupsQuery', () => {
     expect(query).toContain('LIMIT 101');
   });
 
-  it('drops the message lines of every stack trace, and reads the frames once per distinct outline', () => {
+  it('uses only nonempty v1 fingerprints and skips stack and message normalization for them', () => {
     const query = queryOf();
 
-    // The first rule runs on every error, the second once per body, the others once per outline.
-    expect(query.match(/REPLACE\(`exception\.stacktrace`/g)).toHaveLength(1);
-    expect(query).toContain('EVAL stack_body = REPLACE(`exception.stacktrace`');
-    expect(query).toContain('BY `exception.type`, stack_body, no_frames_message');
+    expect(query).toContain(
+      'stored_fingerprint = CASE(TO_STRING(`attributes.browser.error.fingerprint_version`) == "1" AND TO_STRING(`attributes.browser.error.fingerprint`) != "", TO_STRING(`attributes.browser.error.fingerprint`), NULL)'
+    );
+    expect(query).toContain(
+      'stack_body = REPLACE(CASE(stored_fingerprint IS NULL, `exception.stacktrace`, NULL),'
+    );
+    expect(query).toContain(
+      'REPLACE(CASE(stored_fingerprint IS NULL AND COALESCE(stack_body, "") == "", `exception.message`, NULL),'
+    );
+  });
+
+  it('keeps stored groups distinct while reading fallback frames once per outline', () => {
+    const query = queryOf();
+
+    expect(
+      query.match(/REPLACE\(CASE\(stored_fingerprint IS NULL, `exception\.stacktrace`/g)
+    ).toHaveLength(1);
+    expect(query).toContain(
+      'BY `exception.type`, stored_fingerprint, stack_body, no_frames_message'
+    );
     expect(query).toContain('EVAL stack_outline = REPLACE(stack_body,');
-    expect(query).toContain('BY `exception.type`, stack_outline, no_frames_message');
+    expect(query).toContain(
+      'BY `exception.type`, stored_fingerprint, stack_outline, no_frames_message'
+    );
     expect(query).toContain('EVAL stack_frames = CASE(REPLACE(REPLACE(');
     expect(query).not.toMatch(/REPLACE\(stack_body, "\(\?m\)/);
   });
 
-  it('fingerprints the type and the frames, or the normalized message without frames', () => {
+  it('merges stored groups with matching type and frame or message fingerprints', () => {
     expect(queryOf()).toContain(
-      'EVAL fingerprint = SHA256(CONCAT(COALESCE(`exception.type`, ""), "|", CASE(stack_frames != "", stack_frames, COALESCE(no_frames_message, ""))))'
+      'EVAL fingerprint = COALESCE(stored_fingerprint, SHA256(CONCAT(COALESCE(`exception.type`, ""), "|", CASE(stack_frames != "", stack_frames, COALESCE(no_frames_message, "")))))'
     );
   });
 

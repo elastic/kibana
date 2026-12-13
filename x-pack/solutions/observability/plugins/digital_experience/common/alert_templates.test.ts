@@ -255,6 +255,30 @@ describe('template-specific ES|QL queries', () => {
     expect(createRuleDataSchema.safeParse(scoped).success).toBe(true);
   });
 
+  it('prefers nonempty v1 fingerprints before scoping a spike alert to a group', () => {
+    const { base } = buildAlertRuleData({
+      templateId: 'error_group_spike',
+      serviceName: 'otel-shop',
+      errorGroupId: 'a'.repeat(64),
+    }).query;
+
+    expect(base).toMatch(/^SET unmapped_fields = "NULLIFY";/);
+    expect(base).toContain(
+      'stored_fingerprint = CASE(TO_STRING(`attributes.browser.error.fingerprint_version`) == "1" AND TO_STRING(`attributes.browser.error.fingerprint`) != "", TO_STRING(`attributes.browser.error.fingerprint`), NULL)'
+    );
+    expect(base).toContain(
+      'REPLACE(CASE(stored_fingerprint IS NULL, TO_STRING(`attributes.exception.stacktrace`), NULL),'
+    );
+    expect(base).toContain(
+      'REPLACE(CASE(stored_fingerprint IS NULL AND COALESCE(stack_body, "") == "", TO_STRING(`attributes.exception.message`), NULL),'
+    );
+    expect(base).toContain('exception_type, stored_fingerprint, stack_body, no_frames_message');
+    expect(base).toContain('exception_type, stored_fingerprint, stack_outline, no_frames_message');
+    expect(base).toContain(
+      '| EVAL error_group = COALESCE(stored_fingerprint, error_group)\n| WHERE error_group =='
+    );
+  });
+
   it('keeps scoped error alerts with long page filters valid and editable', () => {
     const pageUrl = Array.from({ length: 10 }, (_, index) => {
       const path = `/products/${index}/`.padEnd(320, 'x');

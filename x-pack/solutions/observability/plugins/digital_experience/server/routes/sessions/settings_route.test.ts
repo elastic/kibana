@@ -98,6 +98,20 @@ describe('sessions settings routes', () => {
   );
 
   describe('get', () => {
+    it('reports whether the ingest pipeline is attached for a pipeline manager', async () => {
+      const { result, coreContext } = runHandler(SESSIONS_SETTINGS_ENDPOINT);
+      const { security, ingest } = coreContext.elasticsearch.client.asCurrentUser;
+      security.hasPrivileges.mockResolvedValue({
+        username: 'ana',
+        has_all_requested: true,
+        cluster: {},
+        index: {},
+        application: {},
+      });
+      ingest.getPipeline.mockResolvedValue({});
+      await expect(result).resolves.toMatchObject({ fingerprintIngest: false });
+    });
+
     it('refuses a user who cannot manage sessions in every space, as the settings serve all', async () => {
       jest.mocked(canManageSessionsInAllSpaces).mockResolvedValue(false);
       const { result, client, services, request } = runHandler(SESSIONS_SETTINGS_ENDPOINT);
@@ -141,6 +155,48 @@ describe('sessions settings routes', () => {
   });
 
   describe('update', () => {
+    it('does not let session settings grant pipeline management', async () => {
+      const { result, coreContext, client } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        params: { body: { fingerprintIngest: true } },
+      });
+      const { security, ingest } = coreContext.elasticsearch.client.asCurrentUser;
+      security.hasPrivileges.mockResolvedValue({
+        username: 'ana',
+        has_all_requested: false,
+        cluster: {},
+        index: {},
+        application: {},
+      });
+      await expect(result).rejects.toMatchObject({ output: { statusCode: 403 } });
+      expect(ingest.putPipeline).not.toHaveBeenCalled();
+      expect(client.create).not.toHaveBeenCalled();
+    });
+
+    it('installs the pipeline as the caller without persisting an independent setting', async () => {
+      const { result, coreContext, client } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        params: { body: { fingerprintIngest: true, concurrency: 3 } },
+      });
+      const { security, ingest } = coreContext.elasticsearch.client.asCurrentUser;
+      security.hasPrivileges.mockResolvedValue({
+        username: 'ana',
+        has_all_requested: true,
+        cluster: {},
+        index: {},
+        application: {},
+      });
+      ingest.getPipeline.mockResolvedValue({});
+      await expect(result).resolves.toMatchObject({ fingerprintIngest: true });
+      expect(ingest.putPipeline).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'logs@custom' })
+      );
+      expect(client.create).toHaveBeenCalledWith(
+        TYPE,
+        { concurrency: 3 },
+        { id: ID, overwrite: true }
+      );
+      expect(bodySchemaOf().safeParse({ fingerprintIngest: 'false' }).success).toBe(false);
+    });
+
     // The flyout sends it, so the body has to take it: a route that drops it answers 400.
     it('saves the retention setting', async () => {
       const { result, client } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {

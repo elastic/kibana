@@ -15,13 +15,25 @@ import {
   withRules,
   type CrashFrameRule,
 } from './mobile/crash_fingerprint';
-import { EXCEPTION_STACKTRACE } from './otel_data';
+import { EXCEPTION_STACKTRACE, attributeField } from './otel_data';
+
+export const JS_ERROR_FINGERPRINT_VERSION = 1;
 
 /** The fields of an EDOT Browser exception event the fingerprint reads. */
 export const JS_ERROR_FIELDS = {
   type: EXCEPTION_TYPE,
   message: EXCEPTION_MESSAGE,
   stacktrace: EXCEPTION_STACKTRACE,
+  fingerprint: attributeField('browser.error.fingerprint'),
+  fingerprintVersion: attributeField('browser.error.fingerprint_version'),
+} as const;
+
+export const JS_ERROR_STACK_COLUMNS = {
+  storedFingerprint: 'stored_fingerprint',
+  stackBody: 'stack_body',
+  stackOutline: 'stack_outline',
+  stackFrames: 'stack_frames',
+  noFramesMessage: 'no_frames_message',
 } as const;
 
 const jsErrorColumn = (field: keyof typeof JS_ERROR_FIELDS): ESQLAstExpression =>
@@ -80,6 +92,28 @@ export const jsErrorStackFrames = (
 export const jsErrorMessageFrames = (
   message: ESQLAstExpression = jsErrorColumn('message')
 ): ESQLAstExpression => withRules(message, 'browserMessage');
+
+/** Pass null into the regexes for already fingerprinted errors, keeping the raw fields for examples. */
+export const jsErrorGroupingInputs = (
+  stacktrace: ESQLAstExpression = jsErrorColumn('stacktrace'),
+  message: ESQLAstExpression = jsErrorColumn('message')
+): {
+  storedFingerprint: ESQLAstExpression;
+  stackBody: ESQLAstExpression;
+  noFramesMessage: ESQLAstExpression;
+} => {
+  const fingerprint = esql.exp`TO_STRING(${jsErrorColumn('fingerprint')})`;
+  const version = esql.exp`TO_STRING(${jsErrorColumn('fingerprintVersion')})`;
+  const stored = esql.col(JS_ERROR_STACK_COLUMNS.storedFingerprint);
+  const body = esql.col(JS_ERROR_STACK_COLUMNS.stackBody);
+  return {
+    storedFingerprint: esql.exp`CASE(${version} == ${String(JS_ERROR_FINGERPRINT_VERSION)} AND ${fingerprint} != "", ${fingerprint}, NULL)`,
+    stackBody: jsErrorStackBody(esql.exp`CASE(${stored} IS NULL, ${stacktrace}, NULL)`),
+    noFramesMessage: jsErrorMessageFrames(
+      esql.exp`CASE(${stored} IS NULL AND COALESCE(${body}, "") == "", ${message}, NULL)`
+    ),
+  };
+};
 
 /**
  * What a JS error is grouped on, besides its type, as an ES|QL expression: the frames of its stack

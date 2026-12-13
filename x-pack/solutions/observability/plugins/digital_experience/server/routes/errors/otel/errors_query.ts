@@ -10,11 +10,11 @@ import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import {
   JS_ERROR_FIELDS,
+  JS_ERROR_STACK_COLUMNS,
   jsErrorFingerprint,
-  jsErrorMessageFrames,
+  jsErrorGroupingInputs,
   jsErrorOutlineFrames,
   jsErrorStackOutline,
-  jsErrorStackBody,
 } from '../../../../common/js_error_fingerprint';
 import {
   esqlDocumentConditions,
@@ -30,16 +30,12 @@ import type { ApplicationSearchParams } from '../../application_tab_route';
 
 /** The columns of a row of `jsErrorGroupsQuery`. */
 const COLUMNS = {
-  stackBody: 'stack_body',
-  stackOutline: 'stack_outline',
-  stackFrames: 'stack_frames',
   fingerprint: 'fingerprint',
   events: 'events',
   lastSeen: 'last_seen',
   type: 'type',
   message: 'message',
   stacktrace: 'stacktrace',
-  noFramesMessage: 'no_frames_message',
   bucket: 'bucket',
 } as const;
 
@@ -101,7 +97,8 @@ export const ERROR_GROUPS_LIMIT = ERROR_GROUPS_ROWS + 1;
  * its example. The message is never a group of its own: it often holds ids or values that would
  * split one error into many.
  *
- * Every error loses the lines of its stack trace before the first frame (its `Name: message`) and is
+ * Errors with a current ingest fingerprint are counted by it. Each other error loses the lines
+ * of its stack trace before the first frame (its `Name: message`) and is
  * counted by the rest, so that the rules of the fingerprint read each distinct stack trace once, not
  * every error: the errors of one bug share their frames per build and browser, and the range holds
  * far fewer of those than it has errors. Each distinct stack is then read to its outline (without
@@ -118,9 +115,14 @@ export const jsErrorGroupsQuery = (
   filters: OverviewFilters,
   { indices, start, end }: Pick<ApplicationSearchParams, 'indices' | 'start' | 'end'>
 ): ComposerQuery => {
-  const { stackBody, stackOutline, stackFrames, fingerprint, noFramesMessage, bucket } = COLUMNS;
+  const { fingerprint, bucket } = COLUMNS;
+  const { storedFingerprint, stackBody, stackOutline, stackFrames, noFramesMessage } =
+    JS_ERROR_STACK_COLUMNS;
+  const inputs = jsErrorGroupingInputs();
+  const stored = esql.col(storedFingerprint);
   const body = esql.col(stackBody);
   const outline = esql.col(stackOutline);
+  const fallback = jsErrorFingerprint(esql.col(stackFrames), esql.col(noFramesMessage));
   const histogramIndexes = Array.from({ length: JS_ERROR_HISTOGRAM_BUCKETS }, (_, index) => index);
   const bucketCounts = histogramIndexes.map(
     (index) => `${histogramColumn(index)} = COUNT(*) WHERE ${bucket} == ${index}`
@@ -139,20 +141,20 @@ export const jsErrorGroupsQuery = (
     esql(errorDocuments(filters, indices.logs).join('\n')).addSetCommand(
       'unmapped_fields',
       'nullify'
-    ).pipe`EVAL ${body} = ${jsErrorStackBody()}`
-      .pipe`EVAL ${esql.col(noFramesMessage)} = CASE(${body} IS NULL OR ${body} == "", ${jsErrorMessageFrames()}, NULL),
+    ).pipe`EVAL ${stored} = ${inputs.storedFingerprint}`.pipe`EVAL ${body} = ${inputs.stackBody}`
+      .pipe`EVAL ${esql.col(noFramesMessage)} = ${inputs.noFramesMessage},
         ${esql.col(bucket)} = ${histogramBucket(start, end)}`.pipe(
       `STATS events = COUNT(*), last_seen = MAX(@timestamp),
           ${message} = LAST(${message}, @timestamp), ${stacktrace} = LAST(${stacktrace}, @timestamp),
           ${bucketCounts.join(', ')}
-          BY ${type}, ${stackBody}, ${noFramesMessage}`
+          BY ${type}, ${storedFingerprint}, ${stackBody}, ${noFramesMessage}`
     ).pipe`EVAL ${outline} = ${jsErrorStackOutline(body)}`.pipe(
       `STATS events = SUM(events), last_seen = MAX(last_seen),
           ${message} = LAST(${message}, last_seen), ${stacktrace} = LAST(${stacktrace}, last_seen),
           ${bucketSums.join(', ')}
-          BY ${type}, ${stackOutline}, ${noFramesMessage}`
+          BY ${type}, ${storedFingerprint}, ${stackOutline}, ${noFramesMessage}`
     ).pipe`EVAL ${esql.col(stackFrames)} = ${jsErrorOutlineFrames(outline)}`
-      .pipe`EVAL ${esql.col(fingerprint)} = ${jsErrorFingerprint(esql.col(stackFrames), esql.col(noFramesMessage))}`.pipe(
+      .pipe`EVAL ${esql.col(fingerprint)} = COALESCE(${stored}, ${fallback})`.pipe(
       `STATS events = SUM(events), last_seen = MAX(last_seen),
           type = LAST(${type}, last_seen), message = LAST(${message}, last_seen),
           stacktrace = LAST(${stacktrace}, last_seen), ${bucketSums.join(', ')}

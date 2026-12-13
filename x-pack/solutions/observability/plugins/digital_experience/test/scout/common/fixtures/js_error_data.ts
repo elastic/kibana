@@ -88,7 +88,7 @@ export const EXPECTED_BUG_GROUPS = [
   },
 ] as const;
 
-const toDocument = (serviceName: string, error: JsErrorFields, index: number) => ({
+export const jsErrorDocument = (serviceName: string, error: JsErrorFields, index: number) => ({
   '@timestamp': minute(index),
   event_name: 'exception',
   resource: {
@@ -108,11 +108,11 @@ const toDocument = (serviceName: string, error: JsErrorFields, index: number) =>
 const documents = [
   ...BUG_ERRORS.map((error, index) => ({
     id: `dx-js-error-bug-${index}`,
-    document: toDocument(JS_ERROR_APP, error, index),
+    document: jsErrorDocument(JS_ERROR_APP, error, index),
   })),
   ...Object.values(JS_ERROR_CASES).map((error, index) => ({
     id: `dx-js-error-case-${index}`,
-    document: toDocument(JS_ERROR_CASES_APP, error, index),
+    document: jsErrorDocument(JS_ERROR_CASES_APP, error, index),
   })),
 ];
 
