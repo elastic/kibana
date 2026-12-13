@@ -139,6 +139,27 @@ describe('WorkflowEventLogger', () => {
     );
   });
 
+  it('logs indexing errors at debug and still re-queues events while Kibana is stopping', async () => {
+    const logsRepository = createLogsRepositoryMock();
+    const logger = loggerMock.create();
+    logsRepository.createLogs
+      .mockRejectedValueOnce(createCircuitBreakerError())
+      .mockResolvedValueOnce(undefined);
+    const eventQueue = new WorkflowEventQueue(logsRepository, logger, () => true);
+    const workflowLogger = new WorkflowEventLogger(logger, eventQueue);
+
+    workflowLogger.logInfo('during shutdown');
+    await eventQueue.flush();
+    await eventQueue.flush();
+
+    expect(logsRepository.createLogs).toHaveBeenCalledTimes(2);
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.debug).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to index workflow events while Kibana is stopping'),
+      expect.objectContaining({ eventsCount: 1 })
+    );
+  });
+
   it('writes to console logger when enabled', () => {
     const logsRepository = createLogsRepositoryMock();
     const logger = loggerMock.create();
