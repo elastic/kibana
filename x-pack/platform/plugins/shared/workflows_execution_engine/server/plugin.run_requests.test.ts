@@ -1,0 +1,160 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { KibanaRequest } from '@kbn/core/server';
+import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
+import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
+import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
+import type { WorkflowExecutionEngineModel } from '@kbn/workflows';
+import type { RunRequests } from './lib/resolve_run_request';
+import { WorkflowsExecutionEnginePlugin } from './plugin';
+
+jest.mock('./repositories/data_access_layer', () => {
+  const actual = jest.requireActual('./repositories/data_access_layer');
+  const { createDataClientJestMock } = jest.requireActual('./test_utils/data_client_jest_mock');
+  return {
+    ...actual,
+    createDataClientBundle: jest.fn(() => createDataClientJestMock()),
+  };
+});
+jest.mock('./lib/check_license', () => ({
+  checkLicense: jest.fn().mockResolvedValue(undefined),
+}));
+jest.mock('./lib/get_user', () => ({
+  getAuthenticatedUser: jest.fn().mockResolvedValue({
+    executedBy: 'starter',
+    user: { name: 'Starter', username: 'starter' },
+  }),
+}));
+
+// A credential other than the starter's, as Owner mode will resolve.
+const runRequest = httpServerMock.createKibanaRequest();
+Object.defineProperty(runRequest, 'isFakeRequest', { value: true });
+const mockResolveRunRequest = jest.fn(
+  async ({ starterRequest }: { starterRequest: KibanaRequest }): Promise<RunRequests> => ({
+    starterRequest,
+    runRequest,
+  })
+);
+jest.mock('./lib/resolve_run_request', () => ({
+  resolveRunRequest: (args: { starterRequest: KibanaRequest }) => mockResolveRunRequest(args),
+}));
+
+const mockRunWorkflow = jest.fn().mockResolvedValue(undefined);
+jest.mock('./execution_functions', () => {
+  const actual = jest.requireActual('./execution_functions');
+  return { ...actual, runWorkflow: (...args: unknown[]) => mockRunWorkflow(...args) };
+});
+
+const mockCreateWorkflowExecution = jest.fn().mockResolvedValue(undefined);
+jest.mock('./repositories/workflow_execution_repository', () => ({
+  WorkflowExecutionRepository: jest.fn().mockImplementation(() => ({
+    createWorkflowExecution: mockCreateWorkflowExecution,
+    updateWorkflowExecution: jest.fn().mockResolvedValue(undefined),
+  })),
+}));
+
+jest.mock('@kbn/workflows', () => {
+  const actual = jest.requireActual('@kbn/workflows');
+  return {
+    ...actual,
+    WorkflowRepository: jest.fn().mockImplementation(() => ({
+      getWorkflow: jest.fn().mockResolvedValue(undefined),
+      isWorkflowEnabled: jest.fn().mockResolvedValue(true),
+    })),
+  };
+});
+
+jest.mock('./concurrency/concurrency_manager', () => ({
+  ConcurrencyManager: jest.fn().mockImplementation(() => ({
+    checkConcurrency: jest.fn().mockResolvedValue(true),
+    evaluateConcurrencyKey: jest.fn().mockReturnValue(null),
+  })),
+}));
+
+const workflow: WorkflowExecutionEngineModel = {
+  id: 'wf-1',
+  name: 'Workflow',
+  enabled: true,
+  definition: {
+    name: 'Workflow',
+    enabled: true,
+    version: '1',
+    triggers: [{ type: 'manual' }],
+    steps: [],
+  },
+  yaml: 'name: Workflow',
+  isTestRun: false,
+};
+
+describe('starter and run requests', () => {
+  let pluginStart: Awaited<ReturnType<WorkflowsExecutionEnginePlugin['start']>>;
+  let taskManager: ReturnType<typeof taskManagerMock.createStart>;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    const plugin = new WorkflowsExecutionEnginePlugin(
+      coreMock.createPluginInitializerContext({
+        logging: { console: false },
+        storage: { source: 'plain_index', dataRetention: '90d' },
+        eventDriven: { enabled: true, logEvents: true, maxChainDepth: 10 },
+      })
+    );
+    const coreSetup = coreMock.createSetup();
+    plugin.setup(coreSetup as never, {
+      taskManager: taskManagerMock.createSetup(),
+      cloud: {} as never,
+      workflowsExtensions: { registerConnectorAdapter: jest.fn() } as never,
+    });
+    taskManager = taskManagerMock.createStart();
+    taskManager.schedule.mockImplementation(async (task) => task as never);
+    pluginStart = plugin.start(coreMock.createStart(), {
+      taskManager,
+      actions: {} as never,
+      cloud: {} as never,
+      workflowsExtensions: {} as never,
+      licensing: licensingMock.createStart(),
+    });
+    coreSetup.getStartServices.mockResolvedValue([{}, {}, pluginStart] as never);
+  });
+
+  it('schedules a manual run as a task with the run request, though that request is a fake one', async () => {
+    const starterRequest = httpServerMock.createKibanaRequest();
+
+    await pluginStart.executeWorkflow(workflow, { spaceId: 'default' }, starterRequest);
+
+    expect(mockResolveRunRequest).toHaveBeenCalledWith(expect.objectContaining({ starterRequest }));
+    expect(mockRunWorkflow).not.toHaveBeenCalled();
+    expect(taskManager.schedule).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ request: runRequest })
+    );
+  });
+
+  it('runs inline with the run request when the starter is already in a task', async () => {
+    const starterRequest = httpServerMock.createKibanaRequest();
+    Object.defineProperty(starterRequest, 'isFakeRequest', { value: true });
+
+    await pluginStart.executeWorkflow(workflow, { spaceId: 'default' }, starterRequest);
+
+    expect(taskManager.schedule).not.toHaveBeenCalled();
+    expect(mockRunWorkflow).toHaveBeenCalledWith(
+      expect.objectContaining({ fakeRequest: runRequest })
+    );
+  });
+
+  it('schedules an alert run with the run request', async () => {
+    const starterRequest = httpServerMock.createKibanaRequest();
+
+    await pluginStart.scheduleWorkflow(workflow, { spaceId: 'default' }, starterRequest);
+
+    expect(taskManager.schedule).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ request: runRequest })
+    );
+  });
+});

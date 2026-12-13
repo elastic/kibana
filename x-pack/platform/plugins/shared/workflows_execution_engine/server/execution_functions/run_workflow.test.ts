@@ -294,6 +294,52 @@ describe('runWorkflow', () => {
         expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
       });
 
+      describe('with the profile admitted at start', () => {
+        const runAdmitted = async (entries: Array<{ id: string; role: 'executor' }>) => {
+          mockGetCurrentWorkflow.mockResolvedValueOnce({
+            owner_id: 'owner',
+            access_control: {
+              access_mode: 'private',
+              entries: entries.map((entry) => ({
+                type: 'user',
+                added_at: '2026-09-17T00:00:00.000Z',
+                ...entry,
+              })),
+            },
+          });
+          // The run's own request resolves no profile, like an API key or a service account.
+          dependencies.coreStart.userProfile.getCurrentProfileId.mockResolvedValue(null);
+          mockGetWorkflowExecutionFromState.mockReturnValue({
+            ...defaultRunningExecution(),
+            admittedProfileUid: 'u_alice',
+          });
+          await runWorkflowWithDefaults();
+        };
+
+        it('runs while that profile can still execute the workflow', async () => {
+          await runAdmitted([{ id: 'u_alice', role: 'executor' }]);
+
+          expect(dependencies.coreStart.userProfile.getCurrentProfileId).not.toHaveBeenCalled();
+          expect(workflowExecutionRepository.updateWorkflowExecution).not.toHaveBeenCalledWith(
+            expect.objectContaining({
+              error: expect.objectContaining({ type: 'WorkflowAccessDeniedError' }),
+            })
+          );
+        });
+
+        it('fails a queued run after that profile loses execute permission', async () => {
+          await runAdmitted([]);
+
+          expect(workflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith(
+            expect.objectContaining({
+              status: ExecutionStatus.FAILED,
+              error: expect.objectContaining({ type: 'WorkflowAccessDeniedError' }),
+            })
+          );
+          expect(workflowRuntime.start).not.toHaveBeenCalled();
+        });
+      });
+
       it('resumes the waiting parent after child execution access is removed', async () => {
         mockGetCurrentWorkflow.mockResolvedValueOnce({
           owner_id: 'owner',

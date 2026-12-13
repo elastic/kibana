@@ -461,9 +461,9 @@ describe('TriggerEventHandler', () => {
         ...buildChildEventChainContext({ workflowId: 'loop-parent', eventChainDepth: 1 }),
       },
       defaultTriggeredBy: 'workflow-step',
-      authenticatedUser: {
-        executedBy: 'user-1',
-        user: { name: 'user-1', username: 'user-1' },
+      starter: {
+        type: 'user',
+        identity: { executedBy: 'user-1', user: { name: 'user-1', username: 'user-1' } },
       },
       now: new Date(),
       maxEventChainDepth: 10,
