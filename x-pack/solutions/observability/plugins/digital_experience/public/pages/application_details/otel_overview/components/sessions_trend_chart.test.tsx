@@ -15,7 +15,10 @@ import { useOverviewFilters } from '../../../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../../../hooks/use_overview_search';
 import { useTimeRange } from '../../../../hooks/use_time_range';
 import { SessionsTrend } from './sessions_trend_chart';
+import { useIndices } from '../../../../hooks/use_indices';
+import { LOCAL_INDICES } from '../../../../../common/indices';
 
+jest.mock('../../../../hooks/use_indices');
 jest.mock('../../../../hooks/use_environment');
 jest.mock('../../../../hooks/use_kibana_services');
 jest.mock('../../../../hooks/use_overview_filters');
@@ -51,6 +54,9 @@ const renderPanel = (lastReloadRequestTime?: number) =>
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest
+    .mocked(useIndices)
+    .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
   jest.mocked(useKibanaServices).mockReturnValue({
     lens: { EmbeddableComponent },
   } as unknown as ReturnType<typeof useKibanaServices>);

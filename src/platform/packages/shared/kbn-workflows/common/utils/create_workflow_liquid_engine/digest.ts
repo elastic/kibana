@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Liquid } from 'liquidjs';
 import { toValue } from 'liquidjs';
 import forge from 'node-forge/lib/forge';
+import type { SafeLiquidEngine } from '@kbn/liquid-engine';
 // The hash modules register themselves on `forge`; importing them alone keeps the rest of forge out of browser bundles.
 import 'node-forge/lib/hmac';
 import 'node-forge/lib/md5';
@@ -51,7 +51,7 @@ const encodeDigest = (digest: forge.util.ByteStringBuffer, encoding: unknown): s
 };
 
 /** Registers sync hash and HMAC filters shared by the editor and the server. Omitting the encoding keeps the hex digest. */
-export const registerDigestFilters = (engine: Liquid): void => {
+export const registerDigestFilters = (engine: SafeLiquidEngine): void => {
   for (const algorithm of ALGORITHMS) {
     engine.registerFilter(algorithm, function (value: unknown, encoding?: unknown): string {
       const text = asText(value);

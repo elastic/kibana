@@ -7,11 +7,7 @@
 
 import { EXCEPTION_MESSAGE, EXCEPTION_TYPE } from '@kbn/apm-types';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
-import {
-  EVENT_EXCEPTION,
-  EXCEPTION_STACKTRACE,
-  OTEL_LOGS_INDEX,
-} from '../../../../common/otel_data';
+import { EVENT_EXCEPTION, EXCEPTION_STACKTRACE } from '../../../../common/otel_data';
 import { LAST_SEEN_AGGREGATION } from '../../../lib/helpers/aggregations';
 import { documentFilters, filterRuntimeMappings } from '../../../lib/otel/overview_filters';
 import {
@@ -51,10 +47,11 @@ const ERROR_GROUP_AGGS = {
 export const errorsSearch = ({
   environment,
   filters = {},
+  indices,
   ...application
 }: ApplicationSearchParams) => {
   return {
-    ...otelSearchDefaults(OTEL_LOGS_INDEX),
+    ...otelSearchDefaults(indices.logs),
     runtime_mappings: filterRuntimeMappings(),
     query: {
       bool: {

@@ -213,15 +213,29 @@ export const LiquidSettingsSchema = z.object({
 });
 export type LiquidSettings = z.infer<typeof LiquidSettingsSchema>;
 
-export const WorkflowSettingsSchema = z.object({
-  run_as: z.string().min(1).max(1024).optional(),
-  'on-failure': WorkflowOnFailureSchema.optional(),
-  timezone: z.string().optional(), // Should follow IANA TZ format
-  timeout: DurationSchema.optional(), // e.g., '5s', '1m', '2h'
-  concurrency: ConcurrencySettingsSchema.optional(),
-  'max-step-size': ByteSizeSchema.optional(), // e.g., '10mb', '15MB', '1gb'
-  liquid: LiquidSettingsSchema.optional(),
-});
+export const DEPRECATED_SETTINGS_TIMEZONE_MESSAGE =
+  'The "settings.timezone" setting is deprecated and has no effect. Please remove this setting. To schedule in a timezone, set `tzid` on the scheduled trigger\'s `rrule` (for example `tzid: Europe/Rome`). To format a date in a timezone, pass it to the `date` filter: `{{ "now" | date: "%Y-%m-%d %H:%M", "Europe/Rome" }}`.';
+
+/** Keys of the workflow `settings` that still validate but have no effect. */
+export const DEPRECATED_WORKFLOW_SETTINGS_KEYS: ReadonlySet<string> = new Set(['timezone']);
+
+const SETTINGS_TIMEZONE_SCHEMA_DESCRIPTION =
+  'Deprecated and has no effect. Set `tzid` on the scheduled trigger `rrule`, or pass a timezone to the Liquid `date` filter (`{{ "now" | date: "%H:%M", "Europe/Rome" }}`).';
+
+export const WorkflowSettingsSchema = lazySchema(() =>
+  z.object({
+    run_as: z.string().min(1).max(1024).optional(),
+    'on-failure': WorkflowOnFailureSchema.optional(),
+    timezone: z
+      .string()
+      .meta({ deprecated: true, description: SETTINGS_TIMEZONE_SCHEMA_DESCRIPTION })
+      .optional(),
+    timeout: DurationSchema.optional(), // e.g., '5s', '1m', '2h'
+    concurrency: ConcurrencySettingsSchema.optional(),
+    'max-step-size': ByteSizeSchema.optional(), // e.g., '10mb', '15MB', '1gb'
+    liquid: LiquidSettingsSchema.optional(),
+  })
+);
 export type WorkflowSettings = z.infer<typeof WorkflowSettingsSchema>;
 
 export function getWorkflowSettingsSchema(stepSchema: z.ZodType, loose: boolean = false) {
