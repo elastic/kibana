@@ -14,6 +14,7 @@ import type { TraceRecallExample, TraceRecallTaskOutput } from './types';
 
 interface ConverseResponse {
   conversation_id: string;
+  trace_id?: string;
   steps: ConversationRound['steps'];
   response: { message: string };
 }
@@ -41,6 +42,7 @@ export const runTraceSearch = async (
     try {
       const {
         conversation_id: conversationId,
+        trace_id: traceId,
         steps,
         response,
       } = await fetch<ConverseResponse>('/api/agent_builder/converse', {
@@ -58,6 +60,7 @@ export const runTraceSearch = async (
         trace_ids: parseTraceIds(response.message),
         response: response.message,
         conversation_id: conversationId,
+        traceId,
         duration_ms: Date.now() - started,
         tool_calls: steps.filter(({ type }) => type === 'tool_call').length,
       };

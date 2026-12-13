@@ -15,6 +15,9 @@ import { selectStoredDatasets } from './src/datasets/stored_datasets';
 // The trace recall eval needs no sandbox or Nightshift selection: when it is requested it is the
 // only spec that runs.
 const runTraceRecall = process.env.NIGHTSHIFT_TRACE_RECALL === 'true';
+// The assistant recall eval runs the assistant in the real sandbox, so it needs SANDBOX_API_KEY,
+// but it selects no investigation or probe dataset: when it is requested it is the only spec.
+const runAssistantRecall = process.env.NIGHTSHIFT_ASSISTANT_RECALL === 'true';
 const {
   runInvestigations,
   runOrca,
@@ -22,16 +25,17 @@ const {
   runWikiOptimize,
   runReinforcement,
   storedDatasetIds,
-} = runTraceRecall
-  ? {
-      runInvestigations: false,
-      runOrca: false,
-      runConnectorProbes: false,
-      runWikiOptimize: false,
-      runReinforcement: false,
-      storedDatasetIds: [],
-    }
-  : resolveEvalSelection();
+} =
+  runTraceRecall || runAssistantRecall
+    ? {
+        runInvestigations: false,
+        runOrca: false,
+        runConnectorProbes: false,
+        runWikiOptimize: false,
+        runReinforcement: false,
+        storedDatasetIds: [],
+      }
+    : resolveEvalSelection();
 const runStoredInvestigations = selectStoredDatasets('investigation', storedDatasetIds).length > 0;
 const runStoredRecovery = selectStoredDatasets('recovery', storedDatasetIds).length > 0;
 const runRecoveryProduction =
@@ -43,9 +47,11 @@ export default createPlaywrightEvalsConfig({
   testDir: Path.resolve(__dirname, './evals'),
   timeout: runReinforcement
     ? 70 * 60_000
-    : runInvestigations || runStoredInvestigations || runStoredRecovery
-      ? 45 * 60_000
-      : 10 * 60_000,
+    : runAssistantRecall
+      ? 6 * 60 * 60_000
+      : runInvestigations || runStoredInvestigations || runStoredRecovery
+        ? 45 * 60_000
+        : 10 * 60_000,
   concurrency: 16,
   testIgnore: [
     ...(runInvestigations ? [] : ['**/investigation/investigation.spec.ts']),
@@ -59,6 +65,16 @@ export default createPlaywrightEvalsConfig({
     // The writeup eval has its own suite and config: writeup.playwright.config.ts.
     '**/writeup/**',
     ...(runTraceRecall ? [] : ['**/trace_recall/**']),
+    ...(runAssistantRecall ? [] : ['**/assistant_recall/**']),
+    // The recall-only variant has its own spec: the assistant is replaced by an agent that has
+    // only the recall tool, and the sessions are searched on the local file system.
+    ...(runAssistantRecall
+      ? [
+          process.env.NIGHTSHIFT_ASSISTANT_RECALL_MODE === 'recall_only'
+            ? '**/assistant_recall/assistant_recall.spec.ts'
+            : '**/assistant_recall/recall_only.spec.ts',
+        ]
+      : []),
     ...(runReinforcement ? [] : ['**/reinforcement/**']),
   ],
 });

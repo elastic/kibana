@@ -57,6 +57,24 @@ describe('installStaticWorkflows', () => {
     }
   );
 
+  it('installs only the materialize workflow, not optimize, for agent sessions when knowledge is off', async () => {
+    const { client, installMany } = createClient();
+
+    await installStaticWorkflows({
+      client,
+      wikiOrMemoryEnabled: false,
+      decisionTreesEnabled: false,
+      agentSessionsEnabled: true,
+    });
+
+    expect(installMany).toHaveBeenCalledWith(
+      [...ALWAYS, NIGHTSHIFT_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW_ID].map((id) => ({
+        id,
+        spaceId: GLOBAL_WORKFLOW_SPACE_ID,
+      }))
+    );
+  });
+
   it('throws with the failed workflows and does not signal ready', async () => {
     const { client, installMany, ready } = createClient();
     installMany.mockResolvedValue({

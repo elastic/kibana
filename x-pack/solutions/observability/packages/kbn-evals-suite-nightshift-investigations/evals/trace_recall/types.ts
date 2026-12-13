@@ -20,6 +20,11 @@ export interface TraceRecallTaskOutput {
   trace_ids: string[];
   response?: string;
   conversation_id?: string;
+  /**
+   * Trace of the agent run, with its LLM and tool spans. The Evals app links a run to this trace
+   * when the task output has a `traceId`; without it the link opens the eval's own HTTP-only trace.
+   */
+  traceId?: string;
   /** Wall-clock time of the `converse` call, which is the whole agent run. */
   duration_ms: number;
   tool_calls: number;

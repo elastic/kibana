@@ -8,6 +8,8 @@
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { AgentTypeDefinition } from '@kbn/agent-builder-server/agents';
 import { SLACK_READ_TOOL_ID } from '../../tools/slack_read/tool';
+import { READ_PAST_SESSION_TOOL_ID } from '../../tools/read_past_session/tool';
+import { RECALL_PAST_SESSIONS_TOOL_ID } from '../../tools/recall_sessions/tool';
 import { SANDBOX_BASH_TOOL_ID } from '../../tools/sandbox_bash/tool';
 import { SANDBOX_VIEW_FILE_TOOL_ID } from '../../tools/sandbox_bash/view_file_tool';
 import { NIGHTSHIFT_ASSISTANT_AGENT_ID } from '../../../common';
@@ -50,6 +52,16 @@ the same turn:
 - The Semantic Memory paths in <system_update>, or \`/workspace/memories/.index.json\`: past
   observations that may be stale. Use them to decide where to look, check them against live data
   before repeating them, and call an unchecked claim a past observation.
+- Past agent sessions: \`${RECALL_PAST_SESSIONS_TOOL_ID}\` finds the recorded investigations and
+  conversations that mention names, identifiers or error strings. Use it when the question may have
+  come up before, such as a repeated alert, a service you were asked about earlier, or "what
+  happened with X". It returns files and line numbers, not content: read the lines around the hits
+  with \`${READ_PAST_SESSION_TOOL_ID}\` (a hit line is often the question, and the finding is in the
+  messages after it), and search again with different keywords if nothing relevant comes back.
+  What you read is a lead, not a fact: note its \`started_at\` and check anything that could have
+  changed since (current state, counts, status, configuration) against live data before you use it.
+  Say when you reused a past finding, how old it is, and whether you confirmed it still holds or
+  could not.
 
 **Work**
 - Run the fewest commands that answer the question and respect any budget the user gives. Issue

@@ -31,6 +31,8 @@ import decisionTreesSection from './instructions/decision_trees.text';
 import responseStyleSection from './instructions/response_style.md.text';
 import { TIME_CONVERTER_TOOL_ID } from '../../tools/time_converter/tool';
 import { SLACK_READ_TOOL_ID } from '../../tools/slack_read/tool';
+import { READ_PAST_SESSION_TOOL_ID } from '../../tools/read_past_session/tool';
+import { RECALL_PAST_SESSIONS_TOOL_ID } from '../../tools/recall_sessions/tool';
 import knowledgeWikiSection from './instructions/knowledge_wiki.text';
 import semanticMemorySection from './instructions/semantic_memory.text';
 import { SANDBOX_BASH_TOOL_ID } from '../../tools/sandbox_bash/tool';
@@ -97,6 +99,11 @@ export interface InvestigationAgentTypeOptions {
   wikiEnabled: boolean;
   memoryEnabled?: boolean;
   decisionTreesEnabled?: boolean;
+  /**
+   * The agent searches past agent sessions, so the materialize hook runs to write them into its
+   * workspace even when Wiki, Memory and trees are all off. It does not turn on the optimize hook.
+   */
+  agentSessionsEnabled?: boolean;
   /** Runs the post-execution optimize hook, so a round can change what later rounds read. */
   learningEnabled?: boolean;
   /** The agentic investigations plugin is enabled, so its tools are registered. */
@@ -193,6 +200,7 @@ export const buildNightshiftAgentConfiguration = ({
   wikiEnabled,
   memoryEnabled = false,
   decisionTreesEnabled = false,
+  agentSessionsEnabled = false,
   learningEnabled = true,
   investigationToolsEnabled,
   proposalsEnabled,
@@ -227,7 +235,9 @@ export const buildNightshiftAgentConfiguration = ({
               : [
                   ...(investigationToolsEnabled ? [...INVESTIGATION_TOOL_IDS] : []),
                   ...(proposalsEnabled ? [PROPOSALS_CREATE_TOOL_ID] : []),
-                  ...(sandboxEnabled ? [...SANDBOX_TOOL_IDS] : []),
+                  ...(sandboxEnabled
+                    ? [...SANDBOX_TOOL_IDS, RECALL_PAST_SESSIONS_TOOL_ID, READ_PAST_SESSION_TOOL_ID]
+                    : []),
                 ]),
             // No Slack auth type hands credentials to the sandbox, and the Elastic Slack app's
             // token never leaves the Relay, so the agent reads Slack through a tool.
@@ -244,7 +254,9 @@ export const buildNightshiftAgentConfiguration = ({
         // sandbox_id they need. The reinforcement agent keeps its own hydrate workflow because
         // it runs in a different conversation.
         const beforeAgentWorkflowIds =
-          sandboxEnabled && contextWorkflows ? [materializeWorkflowId] : [];
+          sandboxEnabled && (contextWorkflows || agentSessionsEnabled)
+            ? [materializeWorkflowId]
+            : [];
         return beforeAgentWorkflowIds.length ? { workflow_ids: beforeAgentWorkflowIds } : {};
       })(),
       // One post-hook. Decision-tree reinforcement is the tail phase of the combined optimize

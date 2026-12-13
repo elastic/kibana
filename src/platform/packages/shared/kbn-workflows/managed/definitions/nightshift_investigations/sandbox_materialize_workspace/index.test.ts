@@ -74,7 +74,7 @@ describe('nightshift sandbox materialize workspace workflow', () => {
     expect(NIGHTSHIFT_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW.id).toBe(
       NIGHTSHIFT_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW_ID
     );
-    expect(NIGHTSHIFT_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW.version).toBe(6);
+    expect(NIGHTSHIFT_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW.version).toBe(7);
     expect(workflow.triggers[0].inputs.properties.round_execution_index).toMatchObject({
       type: 'integer',
       default: 0,
@@ -136,6 +136,19 @@ describe('nightshift sandbox materialize workspace workflow', () => {
               }),
             ],
           }),
+          expect.objectContaining({
+            name: 'agent_sessions',
+            steps: [
+              expect.objectContaining({
+                name: 'hydrate_agent_sessions',
+                type: 'nightshift.agentSessionsMaterialize',
+                with: {
+                  sandbox_id: '{{ steps.obtain_sandbox.output.sandbox_id }}',
+                  agent_id: '{{ inputs.agent_id }}',
+                },
+              }),
+            ],
+          }),
         ],
       }),
       expect.objectContaining({
@@ -158,6 +171,11 @@ describe('nightshift sandbox materialize workspace workflow', () => {
               directory: '/workspace/decision-trees',
               notification: '{{ steps.hydrate_decision_trees.output.notification }}',
               completed: '${{ steps.hydrate_decision_trees.output != null }}',
+            },
+            {
+              directory: '/workspace/agent_sessions',
+              notification: '{{ steps.hydrate_agent_sessions.output.notification }}',
+              completed: '${{ steps.hydrate_agent_sessions.output != null }}',
             },
           ],
           recalled_ids: '${{ steps.memory_materialize_to_sandbox.output.recalled_ids }}',
@@ -194,6 +212,7 @@ describe('nightshift sandbox materialize workspace workflow', () => {
       '/workspace/wiki',
       '/workspace/memories',
       '/workspace/decision-trees',
+      '/workspace/agent_sessions',
     ]);
   });
 
@@ -229,6 +248,7 @@ describe('nightshift sandbox materialize workspace workflow', () => {
 
     expect(atomicStepIds).toEqual([
       'compose_prompt',
+      'hydrate_agent_sessions',
       'hydrate_decision_trees',
       'hydrate_wiki',
       'memory_materialize_to_sandbox',
@@ -241,6 +261,7 @@ describe('nightshift sandbox materialize workspace workflow', () => {
     const writerStepIds = new Set([
       'hydrate_wiki',
       'hydrate_decision_trees',
+      'hydrate_agent_sessions',
       'memory_materialize_to_sandbox',
     ]);
     const wrappedWriters = nodes

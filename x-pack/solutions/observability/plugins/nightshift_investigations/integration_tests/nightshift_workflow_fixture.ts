@@ -64,6 +64,7 @@ import { decisionTreeHydrateStepDefinition } from '../server/step_definitions/de
 import { decisionTreePrepareStepDefinition } from '../server/step_definitions/decision_tree_prepare';
 import { decisionTreeReinforceStepDefinition } from '../server/step_definitions/decision_tree_reinforce';
 import { ensureInvestigationAgentStepDefinition } from '../server/step_definitions/ensure_investigation_agent';
+import { agentSessionsMaterializeStepDefinition } from '../server/step_definitions/agent_sessions_materialize';
 import { memoryMaterializeToSandboxStepDefinition } from '../server/step_definitions/memory_materialize_to_sandbox';
 import { memoryOptimizeStepDefinition } from '../server/step_definitions/memory_optimize';
 import { obtainSandboxStepDefinition } from '../server/step_definitions/obtain_sandbox';
@@ -314,6 +315,11 @@ export const createNightshiftWorkflowFixture = ({
       analytics,
       logger,
       isEnabled: () => decisionTreesEnabled,
+    }),
+    agentSessionsMaterializeStepDefinition({
+      getSandboxStart: () => sandboxStart,
+      getInternalEsClient: () => undefined,
+      logger,
     }),
     composeHydrateNotificationsStepDefinition(),
     wikiOptimizeStepDefinition({

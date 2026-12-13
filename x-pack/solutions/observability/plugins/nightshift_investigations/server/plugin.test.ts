@@ -165,6 +165,7 @@ describe('NightshiftInvestigationsPlugin setup', () => {
         'nightshift.obtainSandbox',
         'nightshift.wikiHydrate',
         'nightshift.memoryMaterializeToSandbox',
+        'nightshift.agentSessionsMaterialize',
         'nightshift.composeHydrateNotifications',
         'nightshift.wikiOptimize',
         'nightshift.memoryOptimize',

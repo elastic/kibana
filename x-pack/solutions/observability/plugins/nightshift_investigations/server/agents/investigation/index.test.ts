@@ -128,6 +128,21 @@ describe('Nightshift investigation agent type', () => {
     );
   });
 
+  it('runs the materialize hook for agent sessions without turning on the optimize hook', async () => {
+    const base = await baseFor(
+      getInvestigationAgentType({
+        sandboxEnabled: true,
+        wikiEnabled: false,
+        agentSessionsEnabled: true,
+      })
+    );
+
+    expect(base.workflow_ids).toEqual([
+      'system-nightshift-sandbox-materialize-workspace-bound-default',
+    ]);
+    expect(base.post_execution_workflow_ids).toBeUndefined();
+  });
+
   it('hydrates and reinforces decision trees through the combined workflows', async () => {
     const base = await baseFor(
       getInvestigationAgentType({

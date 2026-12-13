@@ -77,6 +77,7 @@ import { composeHydrateNotificationsStepDefinition } from './step_definitions/co
 import { resolveModelStepDefinition } from './step_definitions/resolve_model';
 import { wikiHydrateStepDefinition } from './step_definitions/wiki_hydrate';
 import { memoryMaterializeToSandboxStepDefinition } from './step_definitions/memory_materialize_to_sandbox';
+import { agentSessionsMaterializeStepDefinition } from './step_definitions/agent_sessions_materialize';
 import { wikiOptimizeStepDefinition } from './step_definitions/wiki_optimize';
 import { decisionTreeHydrateStepDefinition } from './step_definitions/decision_tree_hydrate';
 import { decisionTreePrepareStepDefinition } from './step_definitions/decision_tree_prepare';
@@ -114,6 +115,8 @@ import { getInvestigatorConnectorIds } from './agents/assistant/inherited_connec
 import { createDecisionTreeTools } from './tools/decision_tree';
 import { createTimeConverterTool } from './tools/time_converter/tool';
 import { createTraceGrepTool } from './tools/trace_grep/tool';
+import { createReadPastSessionTool } from './tools/read_past_session/tool';
+import { createRecallPastSessionsTool } from './tools/recall_sessions/tool';
 import { registerTraceSearchAgent } from './agents/trace_search';
 import { createSlackReadTool } from './tools/slack_read/tool';
 import { createSandboxBashTool } from './tools/sandbox_bash/tool';
@@ -477,7 +480,9 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         });
       }
       plugins.agentBuilder.tools.register(createTimeConverterTool());
-      plugins.agentBuilder.tools.register(createTraceGrepTool());
+      plugins.agentBuilder.tools.register(
+        createTraceGrepTool({ getSandboxStart: getGatedSandboxStart })
+      );
       registerTraceSearchAgent(plugins.agentBuilder);
       const sandboxToolAvailability = createSandboxToolAvailability({
         getDeps: () => ({ featureFlags: this.featureFlags, security: this.securityStart }),
@@ -492,6 +497,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       if (plugins.sandbox?.isAvailable) {
         registerAssistantAgentType(plugins.agentBuilder, {
           ...nightshiftAgentOptions,
+          agentSessionsEnabled: true,
           // Types register in setup but resolve after start, so read the start contract lazily.
           getInheritedConnectorIds: ({ request }) =>
             getInvestigatorConnectorIds({ agentBuilder: this.agentBuilder, request }),
@@ -538,6 +544,8 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             logger: sandboxLogger,
           })
         );
+        registerSandboxTool(createRecallPastSessionsTool({ getSandboxStart }));
+        registerSandboxTool(createReadPastSessionTool({ getSandboxStart }));
         registerSandboxTool(
           createSandboxViewFileTool({
             getSandboxStart,
@@ -705,6 +713,13 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             logger: this.logger.get('memory'),
             isEnabled: () => this.memoryEnabled,
             telemetry,
+          })
+        );
+        plugins.workflowsExtensions.registerStepDefinition(
+          agentSessionsMaterializeStepDefinition({
+            getSandboxStart: getGatedSandboxStart,
+            getInternalEsClient: () => this.elasticsearch?.client.asInternalUser,
+            logger: this.logger.get('agent_sessions'),
           })
         );
         plugins.workflowsExtensions.registerStepDefinition(
@@ -1221,6 +1236,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       client: await managedWorkflowsClient,
       wikiOrMemoryEnabled: this.wikiEnabled || this.memoryEnabled,
       decisionTreesEnabled: this.decisionTreesEnabled,
+      agentSessionsEnabled: this.assistantEnabled,
     });
   }
 

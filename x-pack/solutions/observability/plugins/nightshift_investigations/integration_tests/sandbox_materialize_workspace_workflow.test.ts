@@ -20,6 +20,7 @@ import { NIGHTSHIFT_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW_ID } from '@kbn/workf
 import { parse } from 'yaml';
 import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../server/agents/investigation';
 import { WIKI_WORKSPACE_ROOT } from '../server/wiki/materialize';
+import { AGENT_SESSIONS_DIR } from '../common/agent_sessions';
 import { DECISION_TREE_WORKSPACE_ROOT } from '../server/decision_trees/materialize';
 import { MEMORY_WORKSPACE_ROOT } from '../server/memory/materialize';
 import {
@@ -203,6 +204,7 @@ describe('sandbox materialize workspace workflow, feature matrix', () => {
       WIKI_WORKSPACE_ROOT,
       MEMORY_WORKSPACE_ROOT,
       DECISION_TREE_WORKSPACE_ROOT,
+      AGENT_SESSIONS_DIR,
     ]);
   });
 

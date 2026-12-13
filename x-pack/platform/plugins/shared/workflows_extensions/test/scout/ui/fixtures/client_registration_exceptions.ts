@@ -15,6 +15,7 @@
  */
 export const CLIENT_REGISTRATION_EXCEPTIONS: readonly string[] = [
   // @elastic/nightshift — nightshift_investigations
+  'nightshift.agentSessionsMaterialize',
   'nightshift.composeHydrateNotifications',
   'nightshift.decisionTreeHydrate',
   'nightshift.decisionTreePrepare',

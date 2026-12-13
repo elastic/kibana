@@ -24,3 +24,7 @@ export const usesKnowledge = (agentId: string | undefined): boolean =>
 /** Whether a round from this agent reads and reinforces the decision trees: the investigator only. */
 export const usesDecisionTrees = (agentId: string | undefined): boolean =>
   agentId?.trim() === NIGHTSHIFT_INVESTIGATION_AGENT_ID;
+
+/** Whether a round from this agent reads past agent sessions from its workspace: the assistant only. */
+export const usesAgentSessions = (agentId: string | undefined): boolean =>
+  agentId?.trim() === NIGHTSHIFT_ASSISTANT_AGENT_ID;

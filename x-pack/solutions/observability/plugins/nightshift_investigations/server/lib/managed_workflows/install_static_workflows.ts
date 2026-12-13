@@ -26,6 +26,9 @@ const KNOWLEDGE_WORKFLOW_IDS = [
   NIGHTSHIFT_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW_ID,
   NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID,
 ] as const;
+// The assistant's before-agent hook writes past agent sessions with the materialize workflow, so
+// that one is installed for it even when Wiki, Memory and trees are all off. Optimize is not.
+const AGENT_SESSIONS_WORKFLOW_IDS = [NIGHTSHIFT_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW_ID] as const;
 const DECISION_TREE_WORKFLOW_IDS = [NIGHTSHIFT_DECISION_TREE_HYDRATE_WORKFLOW_ID] as const;
 
 /**
@@ -38,14 +41,21 @@ export const installStaticWorkflows = async ({
   client,
   wikiOrMemoryEnabled,
   decisionTreesEnabled,
+  agentSessionsEnabled = false,
 }: {
   client: PluginScopedManagedWorkflowsApi;
   wikiOrMemoryEnabled: boolean;
   decisionTreesEnabled: boolean;
+  agentSessionsEnabled?: boolean;
 }): Promise<void> => {
+  const knowledgeEnabled = wikiOrMemoryEnabled || decisionTreesEnabled;
   const ids = [
     ...ALWAYS_INSTALLED_WORKFLOW_IDS,
-    ...(wikiOrMemoryEnabled || decisionTreesEnabled ? KNOWLEDGE_WORKFLOW_IDS : []),
+    ...(knowledgeEnabled
+      ? KNOWLEDGE_WORKFLOW_IDS
+      : agentSessionsEnabled
+        ? AGENT_SESSIONS_WORKFLOW_IDS
+        : []),
     ...(decisionTreesEnabled ? DECISION_TREE_WORKFLOW_IDS : []),
   ];
 

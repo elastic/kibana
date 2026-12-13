@@ -5,24 +5,20 @@
  * 2.0.
  */
 
-import { createReadStream, readFileSync } from 'fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { join } from 'path';
 import { createInterface } from 'readline';
 import { expect } from '@playwright/test';
 import { selectEvaluators, tags } from '@kbn/evals';
 import type { EvaluationDataset } from '@kbn/evals';
+import { formatAgentSessionFile } from '@kbn/nightshift-investigations-plugin/common';
+import type { AgentSessionSpan } from '@kbn/nightshift-investigations-plugin/common';
 import { evaluate } from '../../src/evaluate';
 import { LATENCY_BUDGET_MS, createTraceRecallEvaluators } from './evaluators';
 import { runTraceSearch } from './task';
 import type { TraceRecallExample, TraceRecallTaskOutput } from './types';
 
 const suiteTags = [...tags.stateful.classic];
-const BULK_BATCH_BYTES = 8_000_000;
-const PREVIEW_CHARS = 300;
-
-const flattenAttributes = (attributes: Record<string, unknown>): string =>
-  Object.entries(attributes)
-    .map(([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`)
-    .join('\n');
 
 const requireEnv = (name: string): string => {
   const value = process.env[name];
@@ -51,81 +47,50 @@ const loadDatasets = (path: string): Array<EvaluationDataset<TraceRecallExample>
 
 /**
  * Asks the grep-only trace search agent which traces each learning came from and scores recall,
- * precision and the 20 second budget. The corpus is a frozen NDJSON snapshot of raw spans, indexed
- * into `NIGHTSHIFT_TRACE_GREP_INDEX`, which the Kibana server's grep tool reads.
+ * precision and the 20 second budget. The corpus is a frozen NDJSON snapshot of raw spans, written
+ * as session files into `NIGHTSHIFT_TRACE_GREP_DIR`, which the Kibana server's grep tool searches.
  */
 evaluate.describe('Nightshift trace recall', { tag: suiteTags }, () => {
   evaluate.describe.configure({ retries: 0 });
   evaluate(
     'finds the traces a learning came from with a grep-only agent',
-    async ({ esClient, executorClient, connector, fetch, concurrency, repetitions, log }) => {
+    async ({ executorClient, connector, fetch, concurrency, repetitions, log }) => {
       const corpusFile = requireEnv('NIGHTSHIFT_TRACE_RECALL_CORPUS');
-      const index = requireEnv('NIGHTSHIFT_TRACE_GREP_INDEX');
       const datasets = loadDatasets(requireEnv('NIGHTSHIFT_TRACE_RECALL_EXAMPLES_FILE'));
       const exampleCount = datasets.reduce((sum, { examples }) => sum + examples.length, 0);
       evaluate.setTimeout(
         60 * 60_000 + Math.ceil((exampleCount * repetitions) / concurrency) * 120_000
       );
 
-      // One document per span: `text` is the span's attributes flattened to `key: value` lines in a
-      // `wildcard` field, which the grep tool queries with `*term*`. `seq` orders the spans of a
-      // trace so the tool can show the spans around a match.
-      const exists = await esClient.indices.exists({ index });
-      if (!exists) {
-        await esClient.indices.create({
-          index,
-          settings: { number_of_shards: 2, number_of_replicas: 0, refresh_interval: '-1' },
-          mappings: {
-            dynamic: false,
-            properties: {
-              trace_id: { type: 'keyword' },
-              seq: { type: 'integer' },
-              name: { type: 'keyword', index: false },
-              preview: { type: 'keyword', index: false },
-              text: { type: 'wildcard' },
-            },
-          },
-        });
-        let batch: unknown[] = [];
-        let batchBytes = 0;
-        let indexed = 0;
-        const flush = async () => {
-          if (batch.length === 0) return;
-          const response = await esClient.bulk(
-            { operations: batch, refresh: false },
-            { requestTimeout: 5 * 60_000 }
+      // The recall agent greps session files on the local file system here, not in a sandbox: one
+      // text file per trace, one line per message, written exactly as the assistant's workspace
+      // writes them. The Kibana server reads them from `NIGHTSHIFT_TRACE_GREP_DIR`.
+      const sessionsDir = requireEnv('NIGHTSHIFT_TRACE_GREP_DIR');
+      const marker = join(sessionsDir, '.complete');
+      if (!existsSync(marker)) {
+        mkdirSync(sessionsDir, { recursive: true });
+        let current: { traceId: string; spans: AgentSessionSpan[] } | undefined;
+        let written = 0;
+        const flush = () => {
+          if (!current) return;
+          writeFileSync(
+            join(sessionsDir, `${current.traceId}.txt`),
+            formatAgentSessionFile(current)
           );
-          if (response.errors) throw new Error('Indexing the trace corpus failed');
-          indexed += batch.length / 2;
-          batch = [];
-          batchBytes = 0;
+          written++;
         };
         for await (const line of createInterface({ input: createReadStream(corpusFile) })) {
           if (!line) continue;
-          const span = JSON.parse(line) as {
-            trace_id: string;
-            seq?: number;
-            name?: string;
-            attributes?: Record<string, unknown>;
-          };
-          const text = flattenAttributes(span.attributes ?? {});
-          batch.push(
-            { index: { _index: index } },
-            {
-              trace_id: span.trace_id,
-              seq: span.seq,
-              name: span.name,
-              preview: text.slice(0, PREVIEW_CHARS),
-              text,
-            }
-          );
-          batchBytes += text.length;
-          if (batchBytes >= BULK_BATCH_BYTES) await flush();
+          const span = JSON.parse(line) as AgentSessionSpan & { trace_id: string };
+          if (current?.traceId !== span.trace_id) {
+            flush();
+            current = { traceId: span.trace_id, spans: [] };
+          }
+          current.spans.push(span);
         }
-        await flush();
-        await esClient.indices.putSettings({ index, settings: { refresh_interval: '1s' } });
-        await esClient.indices.refresh({ index });
-        log.info(`Indexed ${indexed} spans into ${index}`);
+        flush();
+        writeFileSync(marker, String(written));
+        log.info(`Wrote ${written} session files into ${sessionsDir}`);
       }
 
       const experiments = await executorClient.runExperiment(
@@ -146,6 +111,7 @@ evaluate.describe('Nightshift trace recall', { tag: suiteTags }, () => {
             log.info(
               JSON.stringify({
                 case_id: output.case_id,
+                trace_id: output.traceId,
                 duration_s: Math.round(output.duration_ms / 100) / 10,
                 tool_calls: output.tool_calls,
                 returned: output.trace_ids.length,

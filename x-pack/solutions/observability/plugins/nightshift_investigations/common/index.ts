@@ -22,6 +22,11 @@ export {
   MAX_AUTOMATION_INSTRUCTIONS_LENGTH,
 } from './automation_limits';
 export { isSlackChannelId, parseSlackChannelInput } from './slack_channel';
+export {
+  AGENT_SESSIONS_DIR,
+  formatAgentSessionFile,
+  type AgentSessionSpan,
+} from './agent_sessions';
 export { isScheduleOnlyAutomation } from './automation_run';
 export { parsePresetSchedule, presetScheduleSchema } from './automation_schedule';
 export type { PresetSchedule } from './automation_schedule';
