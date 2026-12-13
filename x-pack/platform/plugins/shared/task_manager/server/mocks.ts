@@ -35,6 +35,7 @@ const createStartMock = () => {
     runSoon: jest.fn(),
     ensureScheduled: jest.fn().mockResolvedValue(Promise.resolve()), // it's a promise and there are some places where it's followed by `.catch()`
     removeIfExists: jest.fn().mockResolvedValue(Promise.resolve()), // it's a promise and there are some places where it's followed by `.catch()`
+    getFakeRequestForTask: jest.fn(),
     bulkUpdateSchedules: jest.fn(),
     bulkSchedule: jest.fn(),
     bulkDisable: jest.fn(),

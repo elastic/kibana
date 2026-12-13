@@ -20,6 +20,7 @@ import type {
   CoreSetup,
   Logger,
   CoreStart,
+  KibanaRequest,
 } from '@kbn/core/server';
 import type { FakeRequestEnricher } from '@kbn/core-security-server';
 import type { CloudSetup, CloudStart } from '@kbn/cloud-plugin/server';
@@ -38,6 +39,8 @@ import type { TaskManagerConfig } from './config';
 import type { Middleware } from './lib/middleware';
 import { createInitialMiddleware, addMiddlewareToChain } from './lib/middleware';
 import { removeIfExists } from './lib/remove_if_exists';
+import type { FakeRequestForTaskExpectation } from './lib/get_fake_request_for_task';
+import { getFakeRequestForTask } from './lib/get_fake_request_for_task';
 import {
   setupSavedObjects,
   BACKGROUND_TASK_NODE_SO_NAME,
@@ -124,6 +127,16 @@ export type TaskManagerStartContract = Pick<
 > &
   Pick<TaskStore, 'fetch' | 'aggregate' | 'get' | 'bulkGet' | 'remove' | 'bulkRemove'> & {
     removeIfExists: TaskStore['remove'];
+  } & {
+    /**
+     * Returns the request Task Manager would build to run the task, after checking its type and
+     * params match `expected`. The request carries a usable API key, so treat it as a secret.
+     * Throws `TaskFakeRequestError` on a mismatch or when the task holds no API key.
+     */
+    getFakeRequestForTask: (
+      taskId: string,
+      expected: FakeRequestForTaskExpectation
+    ) => Promise<KibanaRequest>;
   } & {
     getRegisteredTypes: () => string[];
     registerEncryptedSavedObjectsClient: (
@@ -571,6 +584,8 @@ export class TaskManagerPlugin implements Plugin<
       remove: (id: string) => taskStore.remove(id),
       bulkRemove: (ids: string[]) => taskStore.bulkRemove(ids),
       removeIfExists: (id: string) => removeIfExists(taskStore, id),
+      getFakeRequestForTask: (taskId, expected) =>
+        getFakeRequestForTask({ taskId, expected, taskStore, apiKeyStrategy, enrichFakeRequest }),
       schedule: (...args) => taskScheduling.schedule(...args),
       bulkSchedule: (...args) => taskScheduling.bulkSchedule(...args),
       ensureScheduled: (...args) => taskScheduling.ensureScheduled(...args),

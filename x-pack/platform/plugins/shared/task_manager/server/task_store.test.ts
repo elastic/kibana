@@ -2061,6 +2061,102 @@ describe('TaskStore', () => {
       expect(savedObjectsClient.bulkUpdate).not.toHaveBeenCalled();
     });
 
+    test('replaces the whole credential set when the regenerated keys are a subset of the stored ones', async () => {
+      const mockScopedClient = {
+        bulkUpdate: jest.fn().mockResolvedValue({
+          saved_objects: [
+            {
+              id: bulkUpdateTask.id,
+              type: 'task',
+              attributes: {
+                ...bulkUpdateTask,
+                state: '{"foo":"bar"}',
+                params: '{"hello":"world"}',
+              },
+              references: [],
+              version: '124',
+            },
+          ],
+        }),
+      };
+      mockGetScopedClient.mockReturnValue(mockScopedClient);
+
+      const storedUserScope = {
+        ...mockUserScope,
+        uiamApiKeyId: 'uiamApiKeyId',
+        userProfileId: 'u_previous',
+        userName: 'previous',
+      };
+      const regeneratedUserScope = {
+        apiKeyId: 'uiamApiKeyIdUpdated',
+        uiamApiKeyId: 'uiamApiKeyIdUpdated',
+        apiKeyCreatedByUser: false,
+        spaceId: brandSpaceId('testSpace'),
+      };
+      (getApiKeyAndUserScope as jest.Mock).mockResolvedValueOnce(
+        new Map([
+          [
+            bulkUpdateTask.id,
+            { uiamApiKey: 'essu_uiam-key-updated', userScope: regeneratedUserScope },
+          ],
+        ])
+      );
+
+      await store.bulkUpdate(
+        [
+          {
+            ...bulkUpdateTask,
+            apiKey: mockApiKey,
+            uiamApiKey: 'essu_uiam-key',
+            userScope: storedUserScope,
+          },
+        ],
+        { validate: false, options: { request: mockRequest, regenerateApiKey: true } }
+      );
+
+      // A merged update would keep the old Elasticsearch key and the old userScope fields, so the
+      // task is replaced with exactly the regenerated credentials.
+      expect(mockScopedClient.bulkUpdate).toHaveBeenCalledWith(
+        [
+          {
+            id: bulkUpdateTask.id,
+            mergeAttributes: false,
+            type: 'task',
+            version: bulkUpdateTask.version,
+            attributes: {
+              ...taskInstanceToAttributes(bulkUpdateTask, bulkUpdateTask.id),
+              uiamApiKey: 'essu_uiam-key-updated',
+              userScope: regeneratedUserScope,
+            },
+          },
+        ],
+        { refresh: false }
+      );
+    });
+
+    test('keeps merging the attributes of an update that regenerates no key', async () => {
+      const mockScopedClient = {
+        bulkUpdate: jest.fn().mockResolvedValue({ saved_objects: [] }),
+      };
+      mockGetScopedClient.mockReturnValue(mockScopedClient);
+
+      await store.bulkUpdate(
+        [{ ...bulkUpdateTask, apiKey: mockApiKey, userScope: mockUserScope }],
+        { validate: false, options: { request: mockRequest } }
+      );
+
+      expect(getApiKeyAndUserScope).not.toHaveBeenCalled();
+      expect(mockScopedClient.bulkUpdate).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            mergeAttributes: true,
+            attributes: expect.objectContaining({ apiKey: mockApiKey, userScope: mockUserScope }),
+          }),
+        ],
+        { refresh: false }
+      );
+    });
+
     test('ties the replaced API key to the current run when regenerating the key of a running task', async () => {
       const startedAt = mockedDate;
       const runningTask = {
@@ -4508,6 +4604,112 @@ describe('TaskStore', () => {
 
       await expect(store.getCredential('id')).rejects.toThrow('Failure');
       expect(await firstErrorPromise).toMatchInlineSnapshot(`[Error: Failure]`);
+    });
+  });
+
+  describe('getWithDecryptedApiKeys', () => {
+    const createStore = (canEncryptSavedObjects: boolean) =>
+      new TaskStore({
+        logger: mockLogger(),
+        index: 'tasky',
+        taskManagerId: '',
+        serializer,
+        esClient: elasticsearchServiceMock.createClusterClient().asInternalUser,
+        definitions: taskDefinitions,
+        savedObjectsRepository: savedObjectsClient,
+        adHocTaskCounter,
+        allowReadingInvalidState: false,
+        savedObjectsService: coreStart.savedObjects,
+        security: coreStart.security,
+        canEncryptSavedObjects,
+        getIsSecurityEnabled: () => true,
+        executionContext: mockExecutionContextStart,
+        apiKeyStrategy: new EsApiKeyStrategy(),
+      });
+
+    let store: TaskStore;
+
+    beforeEach(() => {
+      store = createStore(true);
+      store.registerEncryptedSavedObjectsClient(esoClient);
+    });
+
+    test('returns the task and its keys from a single decrypted read', async () => {
+      esoClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
+        id: 'id',
+        type: 'task',
+        attributes: {
+          taskType: 'report',
+          params: '{"workflowUid":"uid-1"}',
+          state: '{}',
+          scheduledAt: mockedDate.toISOString(),
+          runAt: mockedDate.toISOString(),
+          startedAt: null,
+          retryAt: null,
+          attempts: 0,
+          status: 'idle',
+          ownerId: null,
+          enabled: false,
+          apiKey: 'es-key',
+          uiamApiKey: 'essu_uiam-key',
+          userScope: { apiKeyId: 'es-key-id', apiKeyCreatedByUser: false, spaceId: 'team-a' },
+        },
+        references: [],
+        version: '123',
+      });
+
+      await expect(store.getWithDecryptedApiKeys('id')).resolves.toMatchObject({
+        id: 'id',
+        version: '123',
+        taskType: 'report',
+        params: { workflowUid: 'uid-1' },
+        apiKey: 'es-key',
+        uiamApiKey: 'essu_uiam-key',
+        userScope: { spaceId: 'team-a' },
+      });
+      expect(esoClient.getDecryptedAsInternalUser).toHaveBeenCalledTimes(1);
+      expect(esoClient.getDecryptedAsInternalUser).toHaveBeenCalledWith('task', 'id');
+      expect(savedObjectsClient.get).not.toHaveBeenCalled();
+    });
+
+    test('throws a not found error without pushing it to errors$', async () => {
+      const errors = jest.fn();
+      const subscription = store.errors$.subscribe(errors);
+      esoClient.getDecryptedAsInternalUser.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'id')
+      );
+
+      await expect(store.getWithDecryptedApiKeys('id')).rejects.toMatchObject({
+        output: { statusCode: 404 },
+      });
+
+      subscription.unsubscribe();
+      expect(errors).not.toHaveBeenCalled();
+    });
+
+    test('pushes any other error to errors$', async () => {
+      const firstErrorPromise = store.errors$.pipe(first()).toPromise();
+      esoClient.getDecryptedAsInternalUser.mockRejectedValueOnce(new Error('Failure'));
+
+      await expect(store.getWithDecryptedApiKeys('id')).rejects.toThrow('Failure');
+      expect(await firstErrorPromise).toMatchInlineSnapshot(`[Error: Failure]`);
+    });
+
+    test.each([
+      [
+        'saved objects cannot be encrypted',
+        () => {
+          const unableToEncryptStore = createStore(false);
+          unableToEncryptStore.registerEncryptedSavedObjectsClient(esoClient);
+          return unableToEncryptStore;
+        },
+      ],
+      ['the client was not registered', () => createStore(true)],
+    ])('throws without reading the task when %s', async (_description, getStore) => {
+      await expect(getStore().getWithDecryptedApiKeys('id')).rejects.toThrow(
+        'Unable to read the task API keys because the Encrypted Saved Objects plugin has not been registered or is missing encryption key.'
+      );
+      expect(esoClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
     });
   });
 
