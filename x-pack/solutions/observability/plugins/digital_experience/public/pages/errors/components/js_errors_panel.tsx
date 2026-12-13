@@ -6,7 +6,15 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { EuiInMemoryTable, EuiLink, EuiText } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiInMemoryTable,
+  EuiLink,
+  EuiSpacer,
+  EuiText,
+} from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
@@ -22,16 +30,20 @@ import {
   CREATE_ALERT_LABEL,
   LAST_SEEN_LABEL,
   OCCURRENCES_LABEL,
+  SESSIONS_LABEL,
   UNKNOWN_ERROR_TYPE_LABEL,
 } from '../../../labels';
 import { metricColumnPreset, timeColumnPreset } from '../../../utils/column_presets';
 import { useCreateAlert } from '../../alerts/create_alert_context';
 import { CreateAlertIconButton } from '../../alerts/create_alert_icon_button';
 import { ErrorHistogram } from './error_histogram';
+import { ErrorChange } from './error_change';
+import { errorLocation } from './error_location';
 import { JsErrorFlyout } from './js_error_flyout';
+import { JsErrorSummaryPanel } from './js_error_summary';
 
 const TITLE = i18n.translate('xpack.digitalExperience.errors.table.title', {
-  defaultMessage: 'JS errors',
+  defaultMessage: 'Error groups',
 });
 
 const TOP_TITLE = i18n.translate('xpack.digitalExperience.errors.table.topTitle', {
@@ -62,6 +74,18 @@ const ERROR_LABEL = i18n.translate('xpack.digitalExperience.errors.table.error',
   defaultMessage: 'Error',
 });
 
+const CHANGE_LABEL = i18n.translate('xpack.digitalExperience.errors.table.change', {
+  defaultMessage: 'Change',
+});
+
+const MESSAGE_ONLY = i18n.translate('xpack.digitalExperience.errors.table.messageOnly', {
+  defaultMessage: 'Grouped by message',
+});
+
+const COMPARISON = i18n.translate('xpack.digitalExperience.errors.table.comparison', {
+  defaultMessage: 'Change in occurrences compared with the previous period',
+});
+
 const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.errors.table.empty', {
   defaultMessage: 'No JS errors in this time range.',
 });
@@ -81,6 +105,7 @@ export function JsErrorsPanel({
   viewAllHref,
   hasMoreErrors = false,
   histogramRange,
+  summary,
   alertContext,
 }: {
   errors: JsErrorGroup[];
@@ -93,9 +118,11 @@ export function JsErrorsPanel({
   hasMoreErrors?: boolean;
   /** The time range the groups' histograms cover; without it the table has no histogram column. */
   histogramRange?: ApplicationErrorsResponse['histogramRange'];
+  summary?: ApplicationErrorsResponse['summary'];
   alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
 }) {
-  const { formatNumber, formatDate } = useFormatters();
+  const { formatNumber, formatDate, formatKpiPercent } = useFormatters();
+  const [highlighted, setHighlighted] = useState<string>();
   const { canManageRules } = useCreateAlert();
   // The fingerprint identifies a group across responses, whose latest stack trace changes.
   const [selectedFingerprint, setSelectedFingerprint] = useState<string>();
@@ -118,9 +145,15 @@ export function JsErrorsPanel({
       field: 'type',
       name: ERROR_LABEL,
       render: (type: string | null, error) => {
+        const location = isCompact ? undefined : errorLocation(error.stacktrace);
+        const label = type ?? UNKNOWN_ERROR_TYPE_LABEL;
+        const title = isCompact ? label : error.message?.trim() || location || label;
+        const context = !error.stacktrace ? MESSAGE_ONLY : location;
         return (
-          <div className="eui-textTruncate">
+          <div className="eui-textTruncate" css={{ inlineSize: '100%' }}>
             <EuiLink
+              title={title}
+              className="eui-textTruncate"
               onClick={() => {
                 return setSelectedFingerprint(error.fingerprint);
               }}
@@ -130,12 +163,34 @@ export function JsErrorsPanel({
                 element: ERRORS_EBT_ELEMENTS.ERROR,
               })}
             >
-              {type ?? UNKNOWN_ERROR_TYPE_LABEL}
+              {title}
             </EuiLink>
-            {error.message && (
+            {isCompact && error.message && (
               <EuiText size="xs" color="subdued" className="eui-textTruncate" title={error.message}>
                 {error.message}
               </EuiText>
+            )}
+            {!isCompact && title !== label && (
+              <>
+                <EuiSpacer size="xs" />
+                <EuiFlexGroup alignItems="center" responsive={false} gutterSize="s">
+                  <EuiFlexItem grow={false} css={{ maxInlineSize: '100%' }}>
+                    <EuiBadge color="hollow">{label}</EuiBadge>
+                  </EuiFlexItem>
+                  {context && title !== context && (
+                    <EuiFlexItem css={{ minInlineSize: 0 }}>
+                      <EuiText
+                        size="xs"
+                        color="subdued"
+                        className="eui-textTruncate"
+                        title={context}
+                      >
+                        {context}
+                      </EuiText>
+                    </EuiFlexItem>
+                  )}
+                </EuiFlexGroup>
+              </>
             )}
           </div>
         );
@@ -161,10 +216,43 @@ export function JsErrorsPanel({
       name: OCCURRENCES_LABEL,
       sortable: !isCompact,
       ...metricColumnPreset<JsErrorGroup>(),
+      ...(!isCompact && { width: '10em' }),
       render: (count: number) => {
-        return formatNumber(count);
+        return (
+          <div>
+            <span>{formatNumber(count)}</span>
+            {summary && summary.current.total > 0 && (
+              <EuiText color="subdued" size="xs">
+                {formatKpiPercent(count / summary.current.total)}
+              </EuiText>
+            )}
+          </div>
+        );
       },
     },
+    ...(summary
+      ? [
+          {
+            field: 'sessions',
+            name: SESSIONS_LABEL,
+            sortable: true,
+            ...metricColumnPreset<JsErrorGroup>(),
+            render: (sessions: number | undefined) =>
+              sessions === undefined ? <EmptyCellValue /> : formatNumber(sessions),
+          },
+          {
+            name: CHANGE_LABEL,
+            align: 'right' as const,
+            width: '7em',
+            render: ({ count, previousCount }: JsErrorGroup) =>
+              previousCount === undefined ? (
+                <EmptyCellValue />
+              ) : (
+                <ErrorChange current={count} previous={previousCount} />
+              ),
+          },
+        ]
+      : []),
     {
       field: 'lastSeen',
       name: LAST_SEEN_LABEL,
@@ -211,43 +299,80 @@ export function JsErrorsPanel({
   ];
 
   return (
-    <DataPanel
-      title={isCompact ? TOP_TITLE : TITLE}
-      subtitle={!isCompact && hasMoreErrors ? TRUNCATED_SUBTITLE : SUBTITLE}
-      actions={
-        viewAllHref && (
-          <EuiLink
-            href={viewAllHref}
-            data-test-subj="digitalExperienceErrorsViewAll"
-            {...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_ALL,
-              element: ERRORS_EBT_ELEMENTS.VIEW_ALL,
-            })}
-          >
-            {VIEW_ALL_LABEL}
-          </EuiLink>
-        )
-      }
-      isLoading={isLoading}
-      isEmpty={errors.length === 0}
-      emptyMessage={EMPTY_MESSAGE}
-      data-test-subj="digitalExperienceErrorsPanel"
-    >
-      <EuiInMemoryTable<JsErrorGroup>
-        tableCaption={isCompact ? TOP_TITLE : TITLE}
-        items={items}
-        columns={columns}
-        sorting={isCompact ? false : { sort: { field: 'count', direction: 'desc' } }}
-        pagination={isCompact ? false : { pageSize: PAGE_SIZE, showPerPageOptions: false }}
-      />
-      {selected && (
-        <JsErrorFlyout
-          error={selected}
-          onClose={() => {
-            return setSelectedFingerprint(undefined);
-          }}
-        />
+    <>
+      {summary && histogramRange && (
+        <>
+          <JsErrorSummaryPanel
+            summary={summary}
+            range={histogramRange}
+            highlightedError={
+              highlighted
+                ? errors.find(({ fingerprint }) => fingerprint === highlighted)
+                : undefined
+            }
+          />
+          <EuiSpacer size="m" />
+        </>
       )}
-    </DataPanel>
+      <DataPanel
+        title={isCompact ? TOP_TITLE : TITLE}
+        subtitle={
+          !isCompact && hasMoreErrors ? TRUNCATED_SUBTITLE : isCompact ? SUBTITLE : undefined
+        }
+        actions={
+          summary ? (
+            <EuiText size="xs" color="subdued">
+              {COMPARISON}
+            </EuiText>
+          ) : (
+            viewAllHref && (
+              <EuiLink
+                href={viewAllHref}
+                data-test-subj="digitalExperienceErrorsViewAll"
+                {...getEbtProps({
+                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_ALL,
+                  element: ERRORS_EBT_ELEMENTS.VIEW_ALL,
+                })}
+              >
+                {VIEW_ALL_LABEL}
+              </EuiLink>
+            )
+          )
+        }
+        isLoading={isLoading}
+        isEmpty={errors.length === 0}
+        emptyMessage={EMPTY_MESSAGE}
+        data-test-subj="digitalExperienceErrorsPanel"
+      >
+        <EuiInMemoryTable<JsErrorGroup>
+          tableCaption={isCompact ? TOP_TITLE : TITLE}
+          items={items}
+          columns={columns}
+          rowProps={
+            summary
+              ? ({ fingerprint }) => ({
+                  onMouseEnter: () => setHighlighted(fingerprint),
+                  onMouseLeave: () => setHighlighted(undefined),
+                  onFocus: () => setHighlighted(fingerprint),
+                  onBlur: () => setHighlighted(undefined),
+                })
+              : undefined
+          }
+          sorting={isCompact ? false : { sort: { field: 'count', direction: 'desc' } }}
+          pagination={isCompact ? false : { pageSize: PAGE_SIZE, showPerPageOptions: false }}
+        />
+        {selected && (
+          <JsErrorFlyout
+            error={selected}
+            serviceName={alertContext?.serviceName}
+            range={histogramRange}
+            total={summary?.current.total}
+            onClose={() => {
+              return setSelectedFingerprint(undefined);
+            }}
+          />
+        )}
+      </DataPanel>
+    </>
   );
 }

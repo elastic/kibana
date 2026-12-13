@@ -43,7 +43,9 @@ const CLEAR_KUERY_LABEL = i18n.translate('xpack.digitalExperience.errors.clearKu
  * Overview's filters and KQL query in the URL, which show above the errors and can be removed.
  */
 export function ErrorsTab({ serviceName }: { serviceName: string }) {
-  const { response, isLoading, error, refresh } = useApplicationErrors(serviceName);
+  const { response, isLoading, error, refresh } = useApplicationErrors(serviceName, {
+    includeImpact: true,
+  });
   const { environment } = useEnvironment();
   const environments = useLastEnvironments(serviceName, response);
   const { filters, setFilter, setFilters } = useOverviewFilters();
@@ -113,6 +115,7 @@ export function ErrorsTab({ serviceName }: { serviceName: string }) {
       ) : (
         <JsErrorsPanel
           errors={response?.errors ?? []}
+          summary={response?.summary}
           hasMoreErrors={response?.hasMoreErrors}
           histogramRange={response?.histogramRange}
           isLoading={isLoading}

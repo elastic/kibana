@@ -13,6 +13,7 @@ import { createRepositoryClient } from '@kbn/server-route-repository-client';
 import type { OverviewFilters } from '../../../common/overview_filters';
 import { encodeOverviewFilters } from '../../../common/overview_filters_param';
 import type { ApplicationErrorsResponse } from '../../../common/types/errors';
+import { useApplicationLinks } from '../../hooks/use_application_links';
 import { useEnvironment } from '../../hooks/use_environment';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
@@ -22,6 +23,10 @@ import { createUiSettingsMock } from '../../test_utils/ui_settings_mock';
 import { ErrorsTab } from './errors_tab';
 
 jest.mock('@kbn/server-route-repository-client');
+jest.mock('../../hooks/use_application_links');
+jest.mock('./components/error_timeline', () => ({
+  ErrorTimeline: () => <div>Occurrence history</div>,
+}));
 jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_environment');
 jest.mock('../../hooks/use_overview_filters');
@@ -126,6 +131,7 @@ describe('ErrorsTab', () => {
           params: {
             path: { serviceName: 'shop' },
             query: {
+              includeImpact: true,
               start: timeRange.rangeFrom,
               end: timeRange.rangeTo,
               environment: 'production',
@@ -157,6 +163,7 @@ describe('ErrorsTab', () => {
           params: {
             path: { serviceName: 'shop' },
             query: {
+              includeImpact: true,
               start: timeRange.rangeFrom,
               end: timeRange.rangeTo,
               environment: 'production',
@@ -228,6 +235,61 @@ describe('ErrorsTab', () => {
 
     expect(await screen.findByText('TypeError')).toBeInTheDocument();
     expect(screen.getByText('x is undefined')).toBeInTheDocument();
+  });
+
+  it('only loads details on demand, using the same resolved range, KQL and environment', async () => {
+    const range = { start: '2021-01-18T12:10:00.000Z', end: '2021-01-18T12:40:00.000Z' };
+    mockSearch({ kuery: 'user_agent.name: Chrome' });
+    jest.mocked(useApplicationLinks).mockReturnValue({
+      sessionHref: (id: string) => `/sessions/${id}`,
+    } as ReturnType<typeof useApplicationLinks>);
+    fetch.mockResolvedValueOnce({ ...RESPONSE, histogramRange: range }).mockResolvedValueOnce({
+      browsers: [{ name: 'Chrome', count: 1 }],
+      sampleSessions: [
+        { sessionId: 'session-a', browser: 'Chrome', lastSeen: range.start, count: 1 },
+      ],
+    });
+    render(<ErrorsTab serviceName="shop" />, { wrapper: Providers });
+    const group = await screen.findByRole('button', { name: 'x is undefined' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(group);
+    expect(await screen.findByRole('link', { name: 'session-a' })).toHaveAttribute(
+      'href',
+      '/sessions/session-a'
+    );
+    expect(screen.getByTestId('digitalExperienceErrorBrowsers')).toHaveTextContent('50%');
+    expect(fetch).toHaveBeenLastCalledWith(
+      `${ERRORS_ENDPOINT}/{fingerprint}`,
+      expect.objectContaining({
+        params: {
+          path: { serviceName: 'shop', fingerprint: RESPONSE.errors[0].fingerprint },
+          query: { ...range, environment: 'production', kuery: 'user_agent.name: Chrome' },
+        },
+      })
+    );
+  });
+
+  it('keeps the stack trace available when the breakdown fails and retries only the details', async () => {
+    fetch
+      .mockResolvedValueOnce(RESPONSE)
+      .mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValueOnce({
+        browsers: [{ name: 'Firefox', count: 2 }],
+        sampleSessions: [],
+      });
+    render(<ErrorsTab serviceName="shop" />, { wrapper: Providers });
+    fireEvent.click(await screen.findByTestId('digitalExperienceError'));
+    const retry = await screen.findByTestId('digitalExperienceErrorDetailsRetry');
+    expect(screen.getByTestId('digitalExperienceErrorStacktrace')).toHaveTextContent('app.js:1:1');
+    fireEvent.click(retry);
+    expect(await screen.findByTestId('digitalExperienceErrorBrowsers')).toHaveTextContent(
+      'Firefox'
+    );
+    expect(fetch.mock.calls.map(([endpoint]) => endpoint)).toEqual([
+      ERRORS_ENDPOINT,
+      `${ERRORS_ENDPOINT}/{fingerprint}`,
+      `${ERRORS_ENDPOINT}/{fingerprint}`,
+    ]);
   });
 
   it('shows the error with a retry that loads the errors again', async () => {

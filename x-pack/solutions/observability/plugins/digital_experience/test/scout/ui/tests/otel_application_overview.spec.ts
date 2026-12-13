@@ -122,7 +122,7 @@ test.describe(
 
       await expect(digitalExperience.errorsPanel).toContainText('x is undefined');
       await digitalExperience.errorsPanel
-        .getByRole('button', { name: 'TypeError', exact: true })
+        .getByRole('button', { name: 'x is undefined', exact: true })
         .click();
       await expect(digitalExperience.errorFlyout).toContainText('at checkout (app.js:10:5)');
     });
@@ -142,13 +142,25 @@ test.describe(
       await expect(digitalExperience.errorsPanel.getByTestId('digitalExperienceError')).toHaveCount(
         4
       );
+      const summary = page.getByTestId('digitalExperienceErrorSummary');
+      await expect(summary).toContainText('Affected sessions');
+      await expect(summary.getByText('8', { exact: true })).toBeVisible();
 
       // The most frequent group has four errors
-      await digitalExperience.errorsPanel
+      const group = digitalExperience.errorsPanel
         .getByRole('row')
         .filter({ has: page.getByText('4', { exact: true }) })
-        .getByTestId('digitalExperienceError')
-        .click();
+        .getByTestId('digitalExperienceError');
+      await group.hover();
+      await expect(summary).toContainText('Other groups');
+      await group.click();
+      await expect(digitalExperience.errorFlyout).toContainText('Occurrence history');
+      await expect(
+        digitalExperience.errorFlyout.getByTestId('digitalExperienceErrorBrowsers')
+      ).toContainText('Firefox');
+      await expect(
+        digitalExperience.errorFlyout.getByRole('link', { name: 'session-3', exact: true })
+      ).toHaveAttribute('href', /sessions\/session-3/);
       await expect(digitalExperience.errorFlyout).toContainText('Latest stack trace');
       // The latest error is Firefox's, whose frames are `fn@url`.
       await expect(digitalExperience.errorFlyout).toContainText(

@@ -45,6 +45,22 @@ and `attributes.browser.error.fingerprint_version` is `1`. Producers must use th
 `common/js_error_fingerprint.ts`. Missing, empty or differently versioned keys fall back to ES|QL.
 Stored and computed keys are grouped together before counting errors and selecting examples.
 
+### Investigating browser errors
+
+The Errors tab compares the selected range with the immediately preceding range of equal length,
+using the same environment, filters and KQL. **New** means no occurrences in that previous window,
+not necessarily the first occurrence ever. The Overview keeps its lighter current-period query.
+
+- The timeline, group count and occurrence shares include all errors, even when the table lists
+  only the 100 most frequent groups. Hover or focus a group to see its contribution to the timeline.
+- Affected sessions estimates distinct nonempty session IDs from exception events. A session can
+  encounter multiple error groups, so adding the per-group counts can overstate the total.
+- The JS error rate is occurrences per 100 page views, not a percentage of users. The denominator
+  uses navigation events, falling back to navigation timing events if needed. Without page views
+  the rate is unavailable.
+- Opening a group loads its top browsers and up to three recent sessions for the same time window.
+  The stack trace and history remain available even if the detail lookup fails.
+
 ## Mobile applications
 
 EDOT Android and EDOT iOS applications (and React Native apps, which run on both) are listed with

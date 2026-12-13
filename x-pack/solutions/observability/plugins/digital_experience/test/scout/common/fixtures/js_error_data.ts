@@ -137,9 +137,32 @@ const documents = [
       document: { ...document, attributes: { ...document.attributes, ...stored } },
     };
   }),
-  ...BUG_ERRORS.map((error, index) => ({
-    id: `dx-js-error-bug-${index}`,
-    document: jsErrorDocument(JS_ERROR_APP, error, index),
+  ...BUG_ERRORS.map((error, index) => {
+    const document = jsErrorDocument(JS_ERROR_APP, error, index);
+    // Session 1 spans builds and two different groups; the last error has no session.
+    const session = ['1', '2', '1', '1', '3', '4', '5', ''][index];
+    return {
+      id: `dx-js-error-bug-${index}`,
+      document: {
+        ...document,
+        attributes: {
+          ...document.attributes,
+          'session.id': session && `session-${session}`,
+          'browser.name': [1, 4].includes(index) ? 'Firefox' : 'Chrome',
+        },
+      },
+    };
+  }),
+  ...[JS_ERROR_CASES.firefoxBuildB, JS_ERROR_CASES.emptyStacktrace].map((error, index) => ({
+    id: `dx-js-error-previous-${index}`,
+    document: jsErrorDocument(JS_ERROR_APP, error, index - 2),
+  })),
+  ...[-5, 1, 2].map((index) => ({
+    id: `dx-js-error-navigation-${index}`,
+    document: {
+      ...jsErrorDocument(JS_ERROR_APP, {}, index),
+      event_name: 'browser.navigation',
+    },
   })),
   ...Object.values(JS_ERROR_CASES).map((error, index) => ({
     id: `dx-js-error-case-${index}`,

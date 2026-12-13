@@ -207,6 +207,8 @@ export const FRUSTRATION_EBT_ELEMENTS = {
 export const ERRORS_EBT_ELEMENTS = {
   RETRY: 'errorsRetry',
   ERROR: 'errorsError',
+  SAMPLE_SESSION: 'errorsSampleSession',
+  RETRY_DETAILS: 'errorsRetryDetails',
   VIEW_ALL: 'errorsViewAll',
   CLEAR_KUERY: 'errorsClearKuery',
 } as const;

@@ -6,7 +6,7 @@
  */
 
 import { LOCAL_INDICES } from '../../../../common/indices';
-import { errorsGroupsFilter, jsErrorGroupsQuery } from './errors_query';
+import { errorsGroupsFilter, jsErrorGroupsQuery, jsErrorImpactQuery } from './errors_query';
 
 const PARAMS = { serviceName: 'shop', start: 1000, end: 2000 };
 
@@ -114,6 +114,41 @@ describe('jsErrorGroupsQuery', () => {
 
   it('is unchanged without a selection', () => {
     expect(queryOf()).not.toContain('filter_');
+  });
+});
+
+describe('jsErrorImpactQuery', () => {
+  const { query } = jsErrorImpactQuery(
+    { pageUrl: [{ value: '/checkout', exclude: false }] },
+    RANGE
+  ).toRequest();
+
+  it('uses the same filters and fingerprints for errors in both periods before limiting groups', () => {
+    expect(query).toContain('filter_page_url IN ("/checkout")');
+    expect(query).toContain('fingerprint = COALESCE(stored_fingerprint, SHA256(');
+    expect(query).toContain(`is_current = TO_DATETIME(@timestamp) >= TO_DATETIME(${RANGE.start})`);
+    expect(query).toContain('previous_count = COUNT(*) WHERE NOT is_current');
+    expect(query).toContain('message = LAST(`exception.message`, @timestamp) WHERE is_current');
+    expect(query).toContain(
+      'BY fingerprint | WHERE events > 0 | SORT events DESC, last_seen DESC, fingerprint | LIMIT 101'
+    );
+    expect(query).toContain(
+      'STATS BY fingerprint, is_current | STATS groups = COUNT(*) BY is_current'
+    );
+  });
+
+  it('counts only affected sessions and buckets only current exceptions', () => {
+    expect(query).toContain('TRIM(TO_STRING(attributes.session.id)) IN ("", "null")');
+    expect(query).toContain('sessions = COUNT_DISTINCT(session_id) WHERE is_current');
+    expect(query).toContain(
+      'sessions = COUNT_DISTINCT(session_id) WHERE event_name == "exception"'
+    );
+    expect(query).not.toContain('VALUES(');
+    expect(query).toContain('bucket = CASE(is_current AND event_name == "exception"');
+    expect(query).toContain('nav_views = COUNT(*) WHERE event_name == "browser.navigation"');
+    expect(query).toContain(
+      'load_views = COUNT(*) WHERE event_name == "browser.navigation_timing"'
+    );
   });
 });
 
