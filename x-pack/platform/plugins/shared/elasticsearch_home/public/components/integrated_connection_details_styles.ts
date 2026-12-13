@@ -8,15 +8,15 @@
 import { css } from '@emotion/react';
 import type { UseEuiTheme } from '@elastic/eui';
 
-// EuiPanel is a block, so it stretches to the parent. fit-content hugs the rows inside it.
-export const connectionDetailsPanel = css`
+// Hug the url and copy button. min-width 0 lets the url truncate when the row is narrower.
+export const endpointUrlFieldItem = css`
+  min-width: 0;
   width: fit-content;
   max-width: 100%;
 `;
 
-// EUI's form max width is the standard control size. Width on the flex item holds the field there;
-// min-width 0 lets it shrink when the row is narrower.
-export const endpointUrlFieldItem = ({ euiTheme }: UseEuiTheme) => css`
-  min-width: 0;
-  width: ${euiTheme.components.forms.maxWidth};
+// Replaces the panel border so the corner radius can match the split button beside it.
+export const endpointUrlPanel = ({ euiTheme }: UseEuiTheme) => css`
+  border: ${euiTheme.border.thin};
+  border-radius: ${euiTheme.border.radius.control};
 `;

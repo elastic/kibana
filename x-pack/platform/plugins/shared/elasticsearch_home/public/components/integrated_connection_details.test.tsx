@@ -47,10 +47,10 @@ describe('IntegratedConnectionDetails', () => {
     mockUseElasticsearchUrl.mockReturnValue({ url: ES_URL, isLoading: false });
   });
 
-  it('shows the endpoint url in a field with a copy action and a generate API key button', () => {
+  it('shows the endpoint url with a copy action and a generate API key button', () => {
     renderDetails();
 
-    expect(screen.getByTestId('elasticsearchHomeEndpointUrlField')).toHaveValue(ES_URL);
+    expect(screen.getByText(ES_URL)).toBeInTheDocument();
     expect(screen.getByTestId('elasticsearchHomeEndpointUrlCopyButton')).toBeEnabled();
     expect(
       screen.getByTestId('elasticsearchHomeEndpointUrlGenerateApiKeyButton')
@@ -58,12 +58,13 @@ describe('IntegratedConnectionDetails', () => {
     expect(screen.getByTestId('elasticsearchHomeGenerateApiKeyOptionsButton')).toBeInTheDocument();
   });
 
-  it('disables copy until the endpoint url is available', () => {
+  it('shows a loading indicator until the endpoint url is available', () => {
     mockUseElasticsearchUrl.mockReturnValue({ url: null, isLoading: true });
 
     renderDetails();
 
-    expect(screen.getByTestId('elasticsearchHomeEndpointUrlCopyButton')).toBeDisabled();
+    expect(screen.getByTestId('endpointUrlLoading')).toBeInTheDocument();
+    expect(screen.queryByTestId('elasticsearchHomeEndpointUrlCopyButton')).not.toBeInTheDocument();
   });
 
   it('keeps the API key button when cloud reports no endpoint', () => {
@@ -71,7 +72,7 @@ describe('IntegratedConnectionDetails', () => {
 
     renderDetails();
 
-    expect(screen.queryByTestId('elasticsearchHomeEndpointUrlField')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('elasticsearchHomeEndpointUrlCopyButton')).not.toBeInTheDocument();
     expect(
       screen.getByTestId('elasticsearchHomeEndpointUrlGenerateApiKeyButton')
     ).toBeInTheDocument();

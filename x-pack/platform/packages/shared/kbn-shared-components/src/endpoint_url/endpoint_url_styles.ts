@@ -6,15 +6,13 @@
  */
 
 import { css } from '@emotion/react';
-import type { UseEuiTheme } from '@elastic/eui';
+import { euiTextTruncate, type UseEuiTheme } from '@elastic/eui';
 
 export const urlStyle = ({ euiTheme }: UseEuiTheme) => css`
+  ${euiTextTruncate()}
   color: ${euiTheme.colors.textParagraph};
   font-weight: ${euiTheme.font.weight.regular};
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 `;
 
 export const flexItemStyle = ({ euiTheme }: UseEuiTheme) => css`
