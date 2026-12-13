@@ -152,6 +152,8 @@ export interface EnsureEdotOptions {
   repoRoot: string;
   log: ToolingLog;
   elasticsearchHost: string | undefined;
+  /** API key for `elasticsearchHost`, when the cluster needs one instead of the dev credentials. */
+  elasticsearchApiKey?: string;
 }
 
 /**
@@ -162,6 +164,7 @@ export const ensureEdot = async ({
   repoRoot,
   log,
   elasticsearchHost,
+  elasticsearchApiKey,
 }: EnsureEdotOptions): Promise<void> => {
   const staleCheck = isEdotStale(repoRoot, elasticsearchHost);
 
@@ -180,7 +183,12 @@ export const ensureEdot = async ({
   }
   startService(repoRoot, 'edot', 'node', ['scripts/edot_collector.js'], log, {
     envHash: edotEnvHash(elasticsearchHost),
-    env: elasticsearchHost ? { ELASTICSEARCH_HOST: elasticsearchHost } : undefined,
+    env: elasticsearchHost
+      ? {
+          ELASTICSEARCH_HOST: elasticsearchHost,
+          ...(elasticsearchApiKey ? { ELASTICSEARCH_API_KEY: elasticsearchApiKey } : {}),
+        }
+      : undefined,
   });
 
   const stopTail = tailLog(repoRoot, 'edot', log, { fromStart: true });
@@ -368,7 +376,12 @@ export const ensureEvalStack = async ({
   scoutTarget,
   requiresEisCcm,
 }: EnsureEvalStackOptions): Promise<void> => {
-  await ensureEdot({ repoRoot, log, elasticsearchHost: profileEnvOverrides.TRACING_ES_URL });
+  await ensureEdot({
+    repoRoot,
+    log,
+    elasticsearchHost: profileEnvOverrides.TRACING_ES_URL,
+    elasticsearchApiKey: profileEnvOverrides.TRACING_ES_API_KEY,
+  });
 
   await ensureScout({
     repoRoot,

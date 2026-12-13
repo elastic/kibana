@@ -13,6 +13,8 @@ export interface EdotCollectorParams {
   elasticsearchEndpoint: string;
   username: string;
   password: string;
+  /** Base64 API key. Replaces username and password when set, for clusters that need a key. */
+  apiKey?: string;
 }
 
 /**
@@ -22,11 +24,13 @@ export interface EdotCollectorParams {
  * @param elasticsearchEndpoint - The Elasticsearch endpoint URL
  * @param username - Elasticsearch username
  * @param password - Elasticsearch password
+ * @param apiKey - Elasticsearch API key, used instead of the username and password when set
  */
 export function getEdotCollectorConfig({
   elasticsearchEndpoint,
   username,
   password,
+  apiKey,
 }: EdotCollectorParams): Record<string, unknown> {
   return {
     extensions: {
@@ -55,12 +59,9 @@ export function getEdotCollectorConfig({
     exporters: {
       elasticsearch: {
         endpoint: elasticsearchEndpoint,
-        user: username,
-        password,
+        ...(apiKey ? { api_key: apiKey } : { user: username, password }),
         tls: elasticsearchEndpoint.startsWith('https://') ? { insecure_skip_verify: true } : {},
-        mapping: {
-          mode: 'otel',
-        },
+        // No `mapping.mode`: the 9.6 collector rejects the key, and OTel mapping is its default.
       },
     },
     service: {

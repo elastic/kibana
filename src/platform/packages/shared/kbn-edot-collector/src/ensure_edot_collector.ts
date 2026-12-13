@@ -94,6 +94,7 @@ export async function ensureEdotCollector({
     elasticsearchEndpoint: elasticsearchHost,
     username: elasticsearchUsername,
     password: elasticsearchPassword,
+    apiKey: process.env.ELASTICSEARCH_API_KEY || undefined,
   });
 
   log.debug(`Writing collector config to ${COLLECTOR_CONFIG_FILE_PATH}`);
