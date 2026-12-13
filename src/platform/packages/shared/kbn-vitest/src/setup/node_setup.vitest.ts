@@ -50,7 +50,7 @@ describe('@kbn/vitest Node setup files', () => {
     expect(generate).toThrow(DISALLOW_ERROR);
   });
 
-  // @vitest/snapshot reads .snap files with new Function() unless patches/@vitest__snapshot@4.1.12.patch
+  // Vitest reads .snap files with new Function() unless patches/vitest@5.1.2.patch
   // is applied, so this test fails immediately if the patch goes missing.
   it('reads existing snapshot files with node:vm while --disallow-code-generation-from-strings is active', () => {
     expect({ snapshot: 'read with node:vm' }).toMatchSnapshot();

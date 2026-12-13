@@ -11,6 +11,10 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    snapshotFormat: {
+      escapeString: true,
+      printBasicPrototype: true,
+    },
     projects: [
       'src/**/vitest.config.ts',
       'x-pack/**/vitest.config.ts',

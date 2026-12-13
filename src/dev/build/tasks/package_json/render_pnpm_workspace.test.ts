@@ -25,7 +25,7 @@ describe('renderPnpmWorkspace', () => {
     '# Local patches.',
     'patchedDependencies:',
     '  # Why this one is patched.',
-    "  '@vitest/snapshot@4.1.12': patches/@vitest__snapshot@4.1.12.patch",
+    '  vitest@5.1.2: patches/vitest@5.1.2.patch',
     '',
     '# Keep a last field entry.',
     'lockfile: true',

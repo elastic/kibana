@@ -115,7 +115,6 @@ export const createVitestNodeConfig = (
   const overrideServer = viteOverrides.server ?? {};
   const overrideFs = overrideServer.fs ?? {};
   const overrideCoverage = overrideTest.coverage;
-  const overrideExperimental = overrideTest.experimental ?? {};
   const overrideTestServer = overrideTest.server ?? {};
   const overrideTestServerDeps = overrideTestServer.deps ?? {};
 
@@ -172,11 +171,8 @@ export const createVitestNodeConfig = (
           ...overrideTestServerDeps,
         },
       },
-      experimental: {
-        fsModuleCache: !process.env.KBN_VITEST_IMPORT_REPORT_DIR,
-        fsModuleCachePath: VITEST_FS_MODULE_CACHE_PATH,
-        ...overrideExperimental,
-      },
+      fsModuleCache: overrideTest.fsModuleCache ?? !process.env.KBN_VITEST_IMPORT_REPORT_DIR,
+      fsModuleCachePath: overrideTest.fsModuleCachePath ?? VITEST_FS_MODULE_CACHE_PATH,
       coverage: {
         provider: 'v8',
         reportsDirectory: VITEST_COVERAGE_DIR,
