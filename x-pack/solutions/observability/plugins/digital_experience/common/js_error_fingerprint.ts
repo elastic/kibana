@@ -86,11 +86,11 @@ export const jsErrorStackFrames = (
 ): ESQLAstExpression => browserStackFrames(stack, 0);
 
 /**
- * The message of an error as it is grouped on when it has no frames: its first line, without what
+ * The message of an error as it is grouped on when it has no stack body: its first line, without what
  * varies from one failure to the next (URLs, ids, numbers, quoted names). `NULL` without one.
  */
 export const jsErrorMessageFrames = (
-  message: ESQLAstExpression = jsErrorColumn('message')
+  message: ESQLAstExpression = esql.exp`CASE(COALESCE(${jsErrorStackBody()}, "") == "", ${jsErrorColumn('message')}, NULL)`
 ): ESQLAstExpression => withRules(message, 'browserMessage');
 
 /** Pass null into the regexes for already fingerprinted errors, keeping the raw fields for examples. */
@@ -118,7 +118,7 @@ export const jsErrorGroupingInputs = (
 /**
  * What a JS error is grouped on, besides its type, as an ES|QL expression: the frames of its stack
  * trace (`stackFrames`, so that a query can compute them once), so that one bug thrown from another
- * build or browser reads the same. An error without frames (no stack trace, or one that is only its
+ * build or browser reads the same. An error without a stack body (no stack trace, or one that is only its
  * message) is grouped on its message (`messageFrames`). An empty string without either.
  */
 export const jsErrorFrames = (

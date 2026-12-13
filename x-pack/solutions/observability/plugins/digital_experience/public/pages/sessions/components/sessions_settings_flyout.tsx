@@ -413,13 +413,14 @@ function SessionsSettingsForm({
               />
               {loaded.fingerprintIngest === undefined && (
                 <div>
-                  {i18n.translate(
-                    'xpack.digitalExperience.sessions.settings.fingerprintIngestUnavailable',
-                    {
-                      defaultMessage:
-                        'Kibana cannot manage the ingest pipeline. Contact your Elasticsearch administrator.',
-                    }
-                  )}
+                  <FormattedMessage
+                    id="xpack.digitalExperience.sessions.settings.fingerprintIngestUnavailable"
+                    defaultMessage="This setting requires the {privilege} privilege and an existing versioned {pipeline} pipeline that is not managed. Contact your Elasticsearch administrator."
+                    values={{
+                      privilege: <EuiCode>manage_pipeline</EuiCode>,
+                      pipeline: <EuiCode>logs@custom</EuiCode>,
+                    }}
+                  />
                 </div>
               )}
             </>

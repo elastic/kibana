@@ -222,7 +222,8 @@ describe('SessionsSettingsFlyout', () => {
 
     const frequency = await frequencySelect();
     expect(fingerprintSwitch()).toBeDisabled();
-    expect(screen.getByText(/cannot manage the ingest pipeline/)).toBeInTheDocument();
+    expect(screen.getByText(/existing versioned/)).toHaveTextContent('logs@custom');
+    expect(screen.getByText(/existing versioned/)).toHaveTextContent('manage_pipeline');
     expect(saveButton()).toBeDisabled();
     fireEvent.change(frequency, { target: { value: '5m' } });
     fireEvent.click(saveButton());

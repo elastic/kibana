@@ -32,18 +32,18 @@ const pipelineConflict = () =>
   conflict(
     i18n.translate('xpack.digitalExperience.sessions.api.pipelineConflict', {
       defaultMessage:
-        'Cannot safely update the existing ingest pipelines. Check logs@custom and its version.',
+        'Cannot safely update the ingest pipelines. Check that logs@custom exists, has a version and is not managed.',
     })
   );
 
 /** The hook itself is the setting, so turning it off survives session setup and Kibana restarts. */
 export const configureFingerprintIngest = async (
   client: ElasticsearchClient,
-  action: 'status' | 'setup' | boolean
+  action: 'status' | boolean
 ): Promise<boolean | undefined> => {
   const privileges = await client.security.hasPrivileges({ cluster: ['manage_pipeline'] });
   if (!privileges.has_all_requested) {
-    if (typeof action !== 'boolean') return;
+    if (action === 'status') return;
     throw forbidden(
       i18n.translate('xpack.digitalExperience.sessions.api.pipelinePrivilege', {
         defaultMessage:
@@ -58,44 +58,34 @@ export const configureFingerprintIngest = async (
   );
   const hook = pipelines[LOGS_HOOK];
   const child = pipelines[PIPELINE];
-  // Session setup never edits an existing shared hook or reverses an explicit opt-out.
-  if (action === 'setup' && (hook || child)) return;
-
+  // Elasticsearch supports conditional updates but not create-only writes to a shared hook.
   const processors = hook?.processors ?? [];
-  const attached = processors.some(isFingerprintProcessor);
   if (
+    hook?.version === undefined ||
+    hook._meta?.managed === true ||
     (child && child._meta?.managed_by !== 'digital_experience') ||
-    (hook && (hook.version === undefined || hook._meta?.managed === true)) ||
     processors.some((entry) => entry?.pipeline?.name === PIPELINE && !isFingerprintProcessor(entry))
   ) {
     if (action === 'status') return;
     throw pipelineConflict();
   }
+  const attached = processors.some(isFingerprintProcessor);
   if (action === 'status') return attached && Boolean(child);
 
-  const enabled = action !== false;
+  const enabled = action;
   if (enabled && !child) {
     await client.ingest.putPipeline({ id: PIPELINE, ...jsErrorPipeline });
-    // if_version only protects updates. Recheck an absent hook after installing the child.
-    if (!hook) {
-      const current = await client.ingest.getPipeline({ id: LOGS_HOOK }, { ignore: [404] });
-      if (current[LOGS_HOOK]) throw pipelineConflict();
-    }
   }
   if (enabled !== attached) {
     // Keep the customer's processors and settings. Elasticsearch increments the version on update.
     await client.ingest.putPipeline({
       id: LOGS_HOOK,
-      ...(hook
-        ? {
-            if_version: hook.version,
-            description: hook.description,
-            _meta: hook._meta,
-            on_failure: hook.on_failure,
-            deprecated: hook.deprecated,
-            field_access_pattern: hook.field_access_pattern,
-          }
-        : { version: 1 }),
+      if_version: hook.version,
+      description: hook.description,
+      _meta: hook._meta,
+      on_failure: hook.on_failure,
+      deprecated: hook.deprecated,
+      field_access_pattern: hook.field_access_pattern,
       processors: enabled
         ? [...processors, processor]
         : processors.filter((entry) => !isFingerprintProcessor(entry)),

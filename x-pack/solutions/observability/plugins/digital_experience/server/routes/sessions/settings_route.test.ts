@@ -108,7 +108,7 @@ describe('sessions settings routes', () => {
         index: {},
         application: {},
       });
-      ingest.getPipeline.mockResolvedValue({});
+      ingest.getPipeline.mockResolvedValue({ 'logs@custom': { version: 1, processors: [] } });
       await expect(result).resolves.toMatchObject({ fingerprintIngest: false });
     });
 
@@ -172,7 +172,7 @@ describe('sessions settings routes', () => {
       expect(client.create).not.toHaveBeenCalled();
     });
 
-    it('installs the pipeline as the caller without persisting an independent setting', async () => {
+    it('rejects a missing shared hook before saving any settings', async () => {
       const { result, coreContext, client } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
         params: { body: { fingerprintIngest: true, concurrency: 3 } },
       });
@@ -185,9 +185,27 @@ describe('sessions settings routes', () => {
         application: {},
       });
       ingest.getPipeline.mockResolvedValue({});
+      await expect(result).rejects.toMatchObject({ output: { statusCode: 409 } });
+      expect(ingest.putPipeline).not.toHaveBeenCalled();
+      expect(client.create).not.toHaveBeenCalled();
+    });
+
+    it('installs the pipeline as the caller without persisting an independent setting', async () => {
+      const { result, coreContext, client } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        params: { body: { fingerprintIngest: true, concurrency: 3 } },
+      });
+      const { security, ingest } = coreContext.elasticsearch.client.asCurrentUser;
+      security.hasPrivileges.mockResolvedValue({
+        username: 'ana',
+        has_all_requested: true,
+        cluster: {},
+        index: {},
+        application: {},
+      });
+      ingest.getPipeline.mockResolvedValue({ 'logs@custom': { version: 3, processors: [] } });
       await expect(result).resolves.toMatchObject({ fingerprintIngest: true });
       expect(ingest.putPipeline).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'logs@custom' })
+        expect.objectContaining({ id: 'logs@custom', if_version: 3 })
       );
       expect(client.create).toHaveBeenCalledWith(
         TYPE,

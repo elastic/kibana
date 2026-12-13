@@ -32,22 +32,118 @@ Serverless Logs Essentials hides the feature (`xpack.features.overrides`), as th
 
 ## Browser error fingerprinting
 
-The Errors tab and new error grouping rules use `attributes.browser.error.fingerprint` when
-`attributes.browser.error.fingerprint_version` matches the current rules. For older records, or if
-the pipeline is off or bypassed, ES|QL computes the same key from the stack or message. The
-pipeline leaves the original exception and `error.grouping_key` intact. It doesn't apply source maps.
+The Errors tab and new error group spike rules use a stored fingerprint when available. Otherwise
+they compute it in ES|QL. An error that happened before setup and one that happened after can
+therefore appear in the same group, with the same count, histogram and latest example as when
+both were grouped at query time. No backfill is required.
 
-**Session summaries settings → Fingerprint JavaScript errors at ingest** changes processing of new
-browser exceptions across all spaces on the local cluster. It requires Manage session summaries in
-all spaces and the Elasticsearch `manage_pipeline` privilege. The first session setup by a user
-with both privileges installs the pipeline if neither it nor `logs@custom` exists. Existing deployments
-can enable it from the flyout. Turning off session summaries does not change this setting.
+### What gets indexed
+
+The pipeline only processes `event_name: exception` from `logs-*.otel-*` with
+`resource.attributes["telemetry.sdk.language"]: webjs`. It reads the dotted keys inside `attributes`:
+
+- `exception.type` and `exception.stacktrace`: normalize browser frame syntax, bundle hashes,
+  positions and other build-specific details using the same rules as the Errors tab.
+- `exception.message`: use the normalized message only when the stack is missing or empty after
+  removing the header. If the remaining body contains only positions, the type alone determines
+  the group, just as in ES|QL.
+
+Before running any regex, the pipeline skips enrichment if the stack exceeds 4,096 UTF-16 code
+units or the message exceeds 1,024. The raw event is still indexed. ES|QL groups it using the
+full input. Hashing only a prefix at ingest could split one bug into two groups.
+
+The pipeline adds `attributes.browser.error.fingerprint` (64 lowercase hex characters) and
+`attributes.browser.error.fingerprint_version` (currently `1`). The fingerprint is the SHA-256
+of the exception type, a `|` separator and the normalized frames or fallback message.
+The stock OTel logs template dynamically maps the two fields as `keyword` and `long`, respectively.
+It leaves the exception and `error.grouping_key` intact. Source maps aren't applied: renaming
+minified functions between builds can still split a bug across groups.
+
+### Turning fingerprinting on or off
+
+Fingerprinting at ingest is opt-in. Enabling or disabling session summaries does not change it.
+Use **Session summaries settings → Fingerprint JavaScript errors at ingest** to change processing
+of new browser exceptions across all spaces on the local cluster. The switch requires Manage
+session summaries in all spaces and the Elasticsearch `manage_pipeline` privilege.
+
+First, have an administrator check `GET _ingest/pipeline/logs@custom`. The hook must exist, have
+a numeric `version` and not be managed. If absent, the administrator must coordinate creation
+with other pipeline owners (an empty `processors` array and `version: 1` are enough). Kibana
+never creates this shared pipeline because Elasticsearch cannot guarantee a create-only write.
 
 The default logs pipeline calls `logs@custom`. Enabling fingerprinting adds a conditional call to
 `digital-experience-browser-error-fingerprint` for OTel logs; disabling removes only that call.
-An existing `logs@custom` must be versioned and not managed, so Kibana can preserve its processors
-and use `if_version` to avoid overwriting concurrent edits. Streams that bypass this hook (including
-clients specifying their own pipeline) continue to use query-time grouping.
+Kibana preserves existing processors and uses `if_version` to avoid overwriting concurrent edits.
+Streams that bypass this hook (including clients specifying their own pipeline) continue to use
+query-time grouping. The switch reflects the hook, not a saved object. The child pipeline can
+still exist when the switch is off.
+
+### Checking a rollout
+
+Run the following against a time range with new browser errors. A mismatched version, empty key
+or missing key triggers the fallback. Disabling the pipeline doesn't invalidate stored keys.
+
+```esql
+SET unmapped_fields = "nullify";
+FROM logs-*.otel-*
+| WHERE @timestamp >= NOW() - 24 hours AND event_name == "exception"
+    AND resource.attributes.telemetry.sdk.language == "webjs"
+| EVAL stored = TO_STRING(attributes.browser.error.fingerprint_version) == "1"
+    AND TO_STRING(attributes.browser.error.fingerprint) != ""
+| STATS errors = COUNT(*), fingerprinted = COUNT(*) WHERE stored BY resource.attributes.service.name
+```
+
+To verify the switch on a test cluster, send the same exception before, during and after enabling
+it. Only the middle event should get a stored key. In the Errors tab, check for one group with
+three occurrences and the last event's stack trace. A navigation event or Java exception should
+not get a key. If coverage stays at zero, check the stream's `index.default_pipeline`, whether
+the producer sets its own pipeline, and the call in `GET _ingest/pipeline/logs@custom`.
+
+### Local benchmark
+
+At 1% exceptions, storing fingerprints cut the 30-day Errors query from **135 ms to 10 ms**.
+Bulk indexing took **0.8–6.6% longer** across three paired runs. Both the write cost and the
+benefit depend on the workload. Half coverage still requires normalizing the remaining stacks;
+it did not halve query time.
+
+Each row uses 300,000 synthetic events per index. Coverage is the share of **exceptions** with a
+stored v1 key, not the share of all events. Times are median Elasticsearch `took` in milliseconds.
+
+| Exceptions | Window | Query | 0% coverage | 50% | 100% |
+| --- | --- | --- | ---: | ---: | ---: |
+| 1% | 24 hours | Errors | 23 | 16 | 9 |
+| 1% | 7 days | Errors | 65 | 42 | 10 |
+| 1% | 30 days | Errors | 135 | 99 | 10 |
+| 1% | 30 days | Error group spike | 130 | 91 | 9 |
+| 10% | 30 days | Errors | 424 | 347 | 28 |
+| 10% | 30 days | Error group spike | 392 | 317 | 34 |
+| 100% | 30 days | Errors | 1,010 | 1,001 | 94 |
+| 100% | 30 days | Error group spike | 1,348 | 1,061 | 160 |
+
+The higher exception rates are stress tests. With 10% exceptions, bulk wall time rose from
+2.00 s to 3.03 s; with exceptions only, from 10.01 s to 17.11 s. Neither is an estimate of a
+typical deployment. The child pipeline took about 100–118 µs per exception across these workloads
+(cumulative ingest time divided by calls, not request latency).
+
+**Method.** Kibana `fa499a71f373`, Elasticsearch 9.7.0-SNAPSHOT (`0b84b8b597c5`), one local
+node with a 1.5 GiB heap. Three isolated LogsDB indices used the OTel logs mappings, one shard,
+no replicas and refresh after loading. All received the same seeded 30 days of Chrome and Firefox
+events across 40 builds and 400 simulated bugs, including errors without stacks. Other events were
+navigations. Four concurrent bulks of 2,500 documents rotated the write order. The baseline used
+`logs@default-pipeline`; the other arms used a copy with a private hook matching the scratch index
+prefix and the production child pipeline for every other bulk or every bulk.
+
+After one warm-up, run each query five times in rotating order. The 1% figures are medians of
+three such trials; the stress cases each use one trial. The Errors query includes the 101-row
+limit, latest examples and all 24 histogram buckets. The spike query uses the rule's base ES|QL
+with fixed time bounds, sorted by key for comparison, without scheduling or notifications.
+Results matched across coverage levels, excluding the unordered sample session IDs. All 30-day
+group counts also matched the JavaScript reference (343 groups at 1%, 394 at 10% and 100%).
+
+**Regression checks.** The stateful Scout `errors.spec.ts` suite checks ingest simulation against
+the same fixtures as query-time grouping and covers both length limits. `sessions_enable.spec.ts`
+and `sessions_settings.spec.ts` cover session setup, authorization and settings. The flyout tests
+cover saving, canceling, preserving other settings and unavailable access.
 
 ## Mobile applications
 

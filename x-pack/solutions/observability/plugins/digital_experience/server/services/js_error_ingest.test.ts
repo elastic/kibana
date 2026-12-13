@@ -32,9 +32,9 @@ const setup = (pipelines: estypes.IngestGetPipelineResponse = {}) => {
 };
 
 describe('JS error fingerprint ingest', () => {
-  it('installs the child before attaching it to a new versioned hook', async () => {
-    const client = setup();
-    await configureFingerprintIngest(client, 'setup');
+  it('installs the child before conditionally updating an empty versioned hook', async () => {
+    const client = setup({ [hook]: { version: 1, processors: [] } });
+    await configureFingerprintIngest(client, true);
     const [[pipeline], [custom]] = client.ingest.putPipeline.mock.calls;
     expect(pipeline).toMatchObject({
       id: child,
@@ -43,27 +43,28 @@ describe('JS error fingerprint ingest', () => {
     });
     expect(custom).toMatchObject({
       id: hook,
-      version: 1,
+      if_version: 1,
       processors: [
         { pipeline: { name: child, ignore_missing_pipeline: true, ignore_failure: true } },
       ],
     });
   });
 
-  it('does not replace a shared hook created while the child was installing', async () => {
-    const client = setup();
-    client.ingest.getPipeline.mockResolvedValueOnce({}).mockResolvedValueOnce({ [hook]: existing });
-    await expect(configureFingerprintIngest(client, true)).rejects.toMatchObject({
-      output: { statusCode: 409 },
-    });
-    expect(client.ingest.putPipeline).toHaveBeenCalledTimes(1);
-    expect(client.ingest.putPipeline).toHaveBeenCalledWith(expect.objectContaining({ id: child }));
+  it('does not retry a version conflict after installing the child', async () => {
+    const client = setup({ [hook]: existing });
+    const conflict = new Error('version conflict');
+    client.ingest.putPipeline
+      .mockResolvedValueOnce({ acknowledged: true })
+      .mockRejectedValueOnce(conflict);
+    await expect(configureFingerprintIngest(client, true)).rejects.toBe(conflict);
+    expect(client.ingest.putPipeline).toHaveBeenCalledTimes(2);
+    expect(client.ingest.putPipeline).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: hook, if_version: existing.version })
+    );
   });
 
-  it('preserves other processors and stays off across subsequent session setups', async () => {
+  it('preserves other processors when enabling and disabling the hook', async () => {
     const client = setup({ [hook]: existing });
-    await configureFingerprintIngest(client, 'setup');
-    expect(client.ingest.putPipeline).not.toHaveBeenCalled();
     await configureFingerprintIngest(client, true);
     const [[pipeline], [custom]] = client.ingest.putPipeline.mock.calls;
     expect(custom).toMatchObject({
@@ -95,21 +96,20 @@ describe('JS error fingerprint ingest', () => {
       })
     );
     client.ingest.getPipeline.mockResolvedValue({
-      [hook]: { version: 9, processors: [] },
+      [hook]: { ...existing, version: 9 },
       [child]: pipeline,
     });
-    await configureFingerprintIngest(client, 'setup');
     await expect(configureFingerprintIngest(client, 'status')).resolves.toBe(false);
     expect(client.ingest.putPipeline).toHaveBeenCalledTimes(1);
   });
 
   it.each<estypes.IngestGetPipelineResponse>([
-    { [child]: existing },
+    {},
+    { [hook]: existing, [child]: existing },
     { [hook]: { processors: existing.processors } },
     { [hook]: { ...existing, _meta: { managed: true } } },
-  ])('does not take over conflicting or unversioned pipelines', async (pipelines) => {
+  ])('does not write to missing, conflicting or unversioned hooks', async (pipelines) => {
     const client = setup(pipelines);
-    await configureFingerprintIngest(client, 'setup');
     await expect(configureFingerprintIngest(client, 'status')).resolves.toBeUndefined();
     await expect(configureFingerprintIngest(client, true)).rejects.toMatchObject({
       output: { statusCode: 409 },

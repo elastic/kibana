@@ -204,6 +204,8 @@ apiTest.describe('Digital Experience errors API', { tag: DIGITAL_EXPERIENCE_TAGS
     async ({ esClient }) => {
       const examples = [
         ...Object.values(JS_ERROR_CASES),
+        { type: 'Error', message: 'message '.repeat(128) },
+        { type: 'Error', stacktrace: '    at fn (a.js:1:1)\n'.padEnd(4096) },
         ...Object.values(BROWSER_STACKS).flatMap((builds) =>
           Object.values(builds).map((stacktrace) => ({ type: 'TypeError', stacktrace }))
         ),
@@ -216,6 +218,11 @@ apiTest.describe('Digital Experience errors API', { tag: DIGITAL_EXPERIENCE_TAGS
         { ...sample, event_name: 'browser.navigation' },
         { ...sample, resource: { attributes: { 'telemetry.sdk.language': 'java' } } },
         { ...sample, attributes: { 'exception.stacktrace': ['invalid'] } },
+        {
+          ...sample,
+          attributes: { 'exception.stacktrace': '    at fn (a.js:1:1)\n'.padEnd(4097) },
+        },
+        { ...sample, attributes: { 'exception.message': 'message '.repeat(128) + 'x' } },
         { ...sample, dx_work: 'existing' },
       ];
       const { docs } = await esClient.ingest.simulate({

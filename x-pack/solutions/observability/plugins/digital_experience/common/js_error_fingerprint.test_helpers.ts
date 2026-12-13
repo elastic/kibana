@@ -10,6 +10,7 @@ import {
   BROWSER_NOISE_FRAMES_RULE,
   CRASH_FRAME_RULES,
   crashFrameRuleFlags,
+  type CrashFrameRule,
 } from './mobile/crash_fingerprint';
 import { applyRules } from './mobile/crash_fingerprint.test_helpers';
 
@@ -19,28 +20,20 @@ export interface JsErrorFields {
   stacktrace?: string;
 }
 
-/** The app's frames of a stack, or every frame of one with nothing else, as `jsErrorStackFrames`. */
-const browserStackFramesOf = (stacktrace: string): string => {
-  const appFrames = applyRules(stacktrace, 'browserStack');
-  if (appFrames !== '') {
-    return appFrames;
-  }
-  return CRASH_FRAME_RULES.browserStack
-    .filter((rule) => rule !== BROWSER_NOISE_FRAMES_RULE)
-    .reduce(
-      (text: string, rule) =>
-        text.replace(new RegExp(rule.pattern, `g${crashFrameRuleFlags(rule)}`), rule.replacement),
-      stacktrace
-    );
-};
+const applyRule = (text: string, rule: CrashFrameRule) =>
+  text.replace(new RegExp(rule.pattern, `g${crashFrameRuleFlags(rule)}`), rule.replacement);
 
 /** The frames `jsErrorFrames` computes in ES|QL, computed in JavaScript from the same rules. */
 export const jsErrorFramesOf = ({ message, stacktrace }: JsErrorFields): string => {
-  const stackFrames = stacktrace === undefined ? '' : browserStackFramesOf(stacktrace);
-  if (stackFrames !== '') {
-    return stackFrames;
+  const [stripHeader, ...rules] = CRASH_FRAME_RULES.browserStack;
+  const body = applyRule(stacktrace ?? '', stripHeader);
+  if (body === '') {
+    return applyRules(message ?? '', 'browserMessage');
   }
-  return message === undefined ? '' : applyRules(message, 'browserMessage');
+  return (
+    rules.reduce(applyRule, body) ||
+    rules.filter((rule) => rule !== BROWSER_NOISE_FRAMES_RULE).reduce(applyRule, body)
+  );
 };
 
 /** The fingerprint `jsErrorFingerprint` computes in ES|QL, computed in JavaScript. */
@@ -349,6 +342,7 @@ export const JS_ERROR_CASES = {
   noStacktrace7: { type: TYPE_ERROR, message: 'Request 7 timed out' },
   noStacktraceOtherMessage: { type: TYPE_ERROR, message: 'Payee not found' },
   emptyStacktrace: { type: TYPE_ERROR, message: 'Payee not found', stacktrace: '' },
+  positionOnlyStack: error('TypeError: x\n:1:1', TYPE_ERROR, 'x'),
   typeOnly: { type: TYPE_ERROR },
 } satisfies Record<string, JsErrorFields>;
 
@@ -402,5 +396,6 @@ export const EXPECTED_JS_ERROR_FINGERPRINTS: Record<keyof typeof JS_ERROR_CASES,
   noStacktrace7: '1341ded804c49e060031f6844b7aaffcbd8317464320bd4cfce7c0636f30df5b',
   noStacktraceOtherMessage: 'a3bff03f8897c7650c1fcb29133410a3a73dbafc28f7e4d1b25d28353c6e86e2',
   emptyStacktrace: 'a3bff03f8897c7650c1fcb29133410a3a73dbafc28f7e4d1b25d28353c6e86e2',
+  positionOnlyStack: '3f502e923ffbe2dc25e1e666dae5b96c82ac38170cfb6019cda682cdcc339906',
   typeOnly: '3f502e923ffbe2dc25e1e666dae5b96c82ac38170cfb6019cda682cdcc339906',
 };
