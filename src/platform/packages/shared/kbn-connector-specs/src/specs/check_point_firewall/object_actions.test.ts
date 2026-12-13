@@ -45,10 +45,9 @@ describe('blockIp', () => {
       groups: [{ uid: 'g-0', name: 'other' }, blockGroup],
     };
     replies(host);
-    await expect(run('blockIp', { ip: '192.0.2.7', groupName: 'soar-block' })).resolves.toEqual({
-      object: host,
-      group: blockGroup,
-    });
+    await expect(run('blockIp', { ip: '192.0.2.7', groupName: 'soar-block' })).resolves.toEqual(
+      host
+    );
     expect(mockClient.post).toHaveBeenCalledTimes(2);
     expect(commandCalls()).toEqual([
       [
@@ -68,9 +67,11 @@ describe('blockIp', () => {
     ['2001:db8::/32', '2001:db8::', 32],
   ])('adds a network object for the CIDR subnet %s', async (ip, subnet, maskLength) => {
     replies({ uid: 'n-1', type: 'network', groups: [blockGroup] });
-    await expect(
-      run('blockIp', { ip, groupName: 'g-1', hostName: 'soar-net' })
-    ).resolves.toMatchObject({ group: blockGroup });
+    await expect(run('blockIp', { ip, groupName: 'g-1', hostName: 'soar-net' })).resolves.toEqual({
+      uid: 'n-1',
+      type: 'network',
+      groups: [blockGroup],
+    });
     expect(commandCalls()).toEqual([
       [
         `${API}/add-network`,
@@ -86,10 +87,9 @@ describe('blockIp', () => {
 
   it('builds the default name of an IPv6 address', async () => {
     replies({});
-    await expect(run('blockIp', { ip: '2001:db8::1', groupName: 'soar-block' })).resolves.toEqual({
-      object: {},
-      group: null,
-    });
+    await expect(run('blockIp', { ip: '2001:db8::1', groupName: 'soar-block' })).resolves.toEqual(
+      {}
+    );
     expect(commandCalls()[0][1]).toMatchObject({ name: 'block_2001_db8__1' });
   });
 

@@ -98,22 +98,9 @@ describe('Check Point Firewall', () => {
       expect(parseConfig({ url: url(2049) })?.success).toBe(false);
     });
 
-    it.each([
-      ['1.9.1', '1.9.1'],
-      [' 2 ', '2'],
-      ['', ''],
-    ])('accepts the API version %p', (apiVersion, expected) => {
-      expect(parseConfig({ url: 'https://mgmt.example.com', apiVersion })?.data).toEqual({
-        url: 'https://mgmt.example.com',
-        apiVersion: expected,
-      });
-    });
-
-    it.each(['v1.9.1', '1.9.1.2', 'latest', '1..2'])('rejects the API version %p', (apiVersion) => {
-      const result = parseConfig({ url: 'https://mgmt.example.com', apiVersion });
-      expect(result?.success).toBe(false);
-      expect(result?.error?.issues[0].message).toBe(
-        'Give the API version as numbers, for example 1.9.1'
+    it('does not accept the removed apiVersion field', () => {
+      expect(parseConfig({ url: 'https://mgmt.example.com', apiVersion: '1.9.1' })?.success).toBe(
+        false
       );
     });
   });
@@ -156,37 +143,6 @@ describe('Check Point Firewall', () => {
         `${API}/login`,
         { 'api-key': API_KEY, 'continue-last-session': true, domain: 'SOC' },
       ]);
-    });
-
-    it('sends the login and the command to the pinned API version', async () => {
-      const pinnedCtx = {
-        ...ctx,
-        config: parseConfig({ url: 'https://mgmt.example.com:4434', apiVersion: ' 1.9.1 ' })?.data,
-      } as unknown as ActionContext;
-      mockClient.post
-        .mockResolvedValueOnce({ data: { sid: SID } })
-        .mockResolvedValueOnce({ data: { uid: 'h-1' } });
-      const action = CheckPointFirewall.actions.showHost;
-      await action.handler(pinnedCtx, action.input.parse({ name: 'h' }));
-      expect(mockClient.post.mock.calls.map(([url]) => url)).toEqual([
-        `${API}/v1.9.1/login`,
-        `${API}/v1.9.1/show-host`,
-      ]);
-    });
-
-    it('names the API version setting when the server does not support the pinned version', async () => {
-      const pinnedCtx = {
-        ...ctx,
-        config: { url: 'https://mgmt.example.com:4434', apiVersion: '2.2.1' },
-      } as unknown as ActionContext;
-      mockClient.post.mockRejectedValueOnce(
-        httpError(400, { code: 'err_unknown_api_version', message: 'Unknown API version: 2.2.1' })
-      );
-      const error = await testConnection(pinnedCtx).catch((e) => e);
-      expect(error.message).toBe(
-        "Check Point test login failed: Request failed with status code 400 (err_unknown_api_version: Unknown API version: 2.2.1). The server does not support API version 2.2.1; clear 'API version' or pick a version listed by the server."
-      );
-      expect(error.response.status).toBe(400);
     });
 
     it('fails when the login reply has no session id, for example an HTML page', async () => {
@@ -298,5 +254,103 @@ describe('Check Point Firewall', () => {
         expect(mockClient.post.mock.calls.slice(2)).toEqual(first);
       }
     );
+  });
+
+  describe('session reuse', () => {
+    const WRONG_SESSION = {
+      code: 'generic_err_wrong_session_id',
+      message: 'Wrong session id [sid]. Session may be expired.',
+    };
+    const sessionCache = { get: jest.fn(), set: jest.fn(), delete: jest.fn() };
+    const cacheCtx = { ...ctx, sessionCache } as unknown as ActionContext;
+    const showHost = () =>
+      CheckPointFirewall.actions.showHost.handler(
+        cacheCtx,
+        CheckPointFirewall.actions.showHost.input.parse({ name: 'h' })
+      );
+    const urls = () => mockClient.post.mock.calls.map(([url]) => String(url).split('/').pop());
+    const sids = () =>
+      mockClient.post.mock.calls.map(([, , config]) => config?.headers?.['X-chkp-sid']);
+
+    beforeEach(() => {
+      sessionCache.get.mockResolvedValue(null);
+      sessionCache.set.mockResolvedValue(undefined);
+      sessionCache.delete.mockResolvedValue(undefined);
+    });
+
+    it('logs in, keeps the session id 60 seconds short of the server timeout and sends the command', async () => {
+      mockClient.post
+        .mockResolvedValueOnce({ data: { sid: SID, 'session-timeout': 600 } })
+        .mockResolvedValueOnce({ data: { uid: 'h-1' } });
+      await expect(showHost()).resolves.toEqual({ uid: 'h-1' });
+      expect(sessionCache.set).toHaveBeenCalledWith(SID, { expiresInSec: 540 });
+      expect(urls()).toEqual(['login', 'show-host']);
+    });
+
+    it('sends the command in the kept session without logging in', async () => {
+      sessionCache.get.mockResolvedValue('kept-sid');
+      mockClient.post.mockResolvedValueOnce({ data: { uid: 'h-1' } });
+      await expect(showHost()).resolves.toEqual({ uid: 'h-1' });
+      expect(urls()).toEqual(['show-host']);
+      expect(sids()).toEqual(['kept-sid']);
+      expect(sessionCache.set).not.toHaveBeenCalled();
+    });
+
+    it.each([[undefined], [60], [30]])(
+      'does not keep the session id when the server timeout is %p',
+      async (timeout) => {
+        mockClient.post
+          .mockResolvedValueOnce({ data: { sid: SID, 'session-timeout': timeout } })
+          .mockResolvedValueOnce({ data: {} });
+        await showHost();
+        expect(sessionCache.set).not.toHaveBeenCalled();
+      }
+    );
+
+    it('drops a kept session id the server no longer knows, logs in again and sends the command once more', async () => {
+      sessionCache.get.mockResolvedValueOnce('stale-sid');
+      mockClient.post
+        .mockRejectedValueOnce(httpError(401, WRONG_SESSION))
+        .mockResolvedValueOnce({ data: { sid: SID, 'session-timeout': 600 } })
+        .mockResolvedValueOnce({ data: { uid: 'h-1' } });
+      await expect(showHost()).resolves.toEqual({ uid: 'h-1' });
+      expect(sessionCache.delete).toHaveBeenCalledWith('stale-sid');
+      expect(sessionCache.set).toHaveBeenCalledWith(SID, { expiresInSec: 540 });
+      expect(urls()).toEqual(['show-host', 'login', 'show-host']);
+      expect(sids()).toEqual(['stale-sid', undefined, SID]);
+    });
+
+    it('sends the command only twice when the new session is refused too', async () => {
+      sessionCache.get.mockResolvedValueOnce('stale-sid');
+      mockClient.post
+        .mockRejectedValueOnce(httpError(401, WRONG_SESSION))
+        .mockResolvedValueOnce({ data: { sid: SID, 'session-timeout': 600 } })
+        .mockRejectedValueOnce(httpError(401, WRONG_SESSION));
+      await expect(showHost()).rejects.toThrow(
+        'Check Point showHost failed: Request failed with status code 401 (generic_err_wrong_session_id'
+      );
+      expect(mockClient.post).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not retry a session id from a login made for this call', async () => {
+      mockClient.post
+        .mockResolvedValueOnce({ data: { sid: SID, 'session-timeout': 600 } })
+        .mockRejectedValueOnce(httpError(401, WRONG_SESSION));
+      await expect(showHost()).rejects.toThrow('Check Point showHost failed');
+      expect(mockClient.post).toHaveBeenCalledTimes(2);
+      expect(sessionCache.delete).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [500, { code: 'generic_err_server', message: 'x' }],
+      [401, { code: 'err_login_failed', message: 'x' }],
+      [404, { code: 'generic_err_object_not_found', message: 'x' }],
+    ])('keeps the session id and does not retry on a %p error', async (status, body) => {
+      sessionCache.get.mockResolvedValueOnce('kept-sid');
+      mockClient.post.mockRejectedValueOnce(httpError(status, body));
+      await expect(showHost()).rejects.toThrow('Check Point showHost failed');
+      expect(mockClient.post).toHaveBeenCalledTimes(1);
+      expect(sessionCache.delete).not.toHaveBeenCalled();
+    });
   });
 });

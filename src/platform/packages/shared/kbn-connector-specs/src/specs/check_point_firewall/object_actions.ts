@@ -8,7 +8,6 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import type { JsonObject } from './client';
 import { compact, runCommand } from './client';
 import { ACTION_DESCRIPTIONS } from './descriptions';
 import type {
@@ -50,27 +49,21 @@ export const objectActions: ConnectorSpec['actions'] = {
       const objectName = input.hostName ?? defaultObjectName(input.ip);
       // One request creates the object as a member of the block group. No set-if-exists: with
       // groups it would replace the group list of an existing object of the same name.
-      let object: JsonObject;
       if (input.ip.includes('/')) {
         // The schema accepts only a valid CIDR here; the server checks the subnet itself.
         const [subnet, prefix] = input.ip.split('/');
-        object = await runCommand(ctx, 'blockIp', 'add-network', {
+        return runCommand(ctx, 'blockIp', 'add-network', {
           name: objectName,
           subnet,
           'mask-length': Number(prefix),
           groups: [input.groupName],
         });
-      } else {
-        object = await runCommand(ctx, 'blockIp', 'add-host', {
-          name: objectName,
-          'ip-address': input.ip,
-          groups: [input.groupName],
-        });
       }
-      const groups = Array.isArray(object?.groups) ? (object.groups as JsonObject[]) : [];
-      const group =
-        groups.find((g) => g?.name === input.groupName || g?.uid === input.groupName) ?? null;
-      return { object, group };
+      return runCommand(ctx, 'blockIp', 'add-host', {
+        name: objectName,
+        'ip-address': input.ip,
+        groups: [input.groupName],
+      });
     },
   },
 

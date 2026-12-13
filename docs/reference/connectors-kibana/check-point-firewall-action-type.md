@@ -9,7 +9,7 @@ applies_to:
 
 # Check Point Firewall connector [check-point-firewall-action-type]
 
-The Check Point Firewall connector calls the Management API of a Security Management Server or Multi-Domain Server that you host yourself (on-premises). It blocks and unblocks IP addresses and subnets through a block group, changes group membership, creates network objects, and deletes hosts. It adds, changes, and deletes access rules, and adds and deletes threat indicators. It publishes or discards the session and installs policy on gateways. It also reads network groups, hosts, networks, access rules, threat indicators, gateways, and the status of tasks, and verifies a policy package, so you can confirm a change. It authenticates with the API key of a Check Point administrator.
+The Check Point Firewall connector calls the Management API of a Security Management Server or Multi-Domain Server that you host yourself. You can use it to block and unblock IP addresses and subnets, manage network groups, access rules, and threat indicators, and publish and install policy on gateways. It also reads objects, rules, indicators, gateways, and task status, so you can confirm a change. It authenticates with the API key of a Check Point administrator.
 
 You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data. The actions that change data on the management server aren't offered to agents: run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
@@ -34,6 +34,19 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 4. Publish the change in SmartConsole.
 5. In the Management API settings, set **Accept API calls from** to an option that includes the address of {{kib}}: **All IP addresses that can be used for GUI clients** or **All IP addresses**. With **Management server only**, the server refuses the connector.
 
+### Required permissions [check-point-firewall-permissions]
+
+The administrator's permission profile needs the following permissions in the domain the connector logs in to.
+
+| Action | Permissions |
+| --- | --- |
+| Connection test, `showGroup`, `showHost`, `showNetwork`, `showAccessRulebase`, `listThreatIndicators`, `listGateways`, `showTask`, `verifyPolicy` | Read-only access |
+| `blockIp`, `unblockIp`, `updateGroupMembers`, `addNetwork`, `deleteHost` | Edit network objects |
+| `addAccessRule`, `setAccessRule`, `deleteAccessRule`, `addThreatIndicator`, `deleteThreatIndicator` | Edit the access policy and threat prevention policy |
+| `publishSession` | Publish |
+| `discardSession` | Access to the domain |
+| `installPolicy` | Install policy |
+
 ### Connector configuration [check-point-firewall-connector-configuration]
 
 Check Point Firewall connectors have the following configuration properties:
@@ -43,9 +56,6 @@ Management server URL
 
 Domain
 :   Multi-Domain Server only: the name or UID of the domain to log in to. Leave it empty for a Security Management Server.
-
-API version
-:   Optional. The Management API version to call, for example `1.9.1`. Leave it empty to use the newest version the server supports. A server that doesn't support the version you set refuses every call with `err_unknown_api_version`. In that case, clear **API version** or set a version the server supports.
 
 API key
 :   The API key of the administrator.
@@ -66,14 +76,14 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 
 ## Connector actions [check-point-firewall-connector-actions]
 
-The connector has the following actions. Agents can use `showGroup`, `showHost`, `showNetwork`, `showAccessRulebase`, `listThreatIndicators`, `verifyPolicy`, `showTask`, and `listGateways`. The other actions change data and run only in a workflow or with the Run a connector API.
+The connector has the following actions. Actions marked _(Not exposed to agents)_ run only in a workflow or with the Run a connector API.
 
 ::::{note}
 This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change data, if the API administrator's permission profile allows them. A workflow can also run them, including a workflow that an agent starts. To keep these actions from running, enable only the read actions on the connector, and for a connector that only agents should use, give the administrator a read-only permission profile.
 ::::
 
 `blockIp` _(Not exposed to agents)_
-:   Blocks an IPv4 or IPv6 address, or a CIDR subnet such as `192.0.2.0/24`, by adding it to a block group that a drop rule already uses. For an address, the connector creates a new host object. For a subnet, it creates a new network object with the subnet and mask length as given. The object is created as a member of `groupName` in the same request. Returns `object` and `group`, the block group as listed in the object's groups (`null` when the reply doesn't list it).
+:   Blocks an IPv4 or IPv6 address, or a CIDR subnet such as `192.0.2.0/24`, by adding it to a block group that a drop rule already uses. For an address, the connector creates a new host object. For a subnet, it creates a new network object with the subnet and mask length as given. The object is created as a member of `groupName` in the same request. Returns the new object, with its `groups`.
 
     The object name is `hostName`, or `block_` plus the address with every character other than letters, digits, `.`, `-`, and `_` replaced by `_` (for example `block_192.0.2.0_24`).
 
@@ -115,7 +125,7 @@ This limit applies to agents only. A {{kib}} user with the **Actions and Connect
 `addThreatIndicator` _(Not exposed to agents)_
 :   Creates a threat indicator with one observable so Anti-Bot and Anti-Virus act on it. `observableType` is the observable key: `ip-address`, `domain`, `url`, `md5`, `sha1`, `sha256`, or `mail-to`. `ip` is not a valid key. `observableValue` is the IOC value.
 
-    Optional: `action`, `confidence`, `severity`, `product`, and `comments`. `action` is `Inactive`, `Ask`, `Prevent` (default), or `Detect`. `confidence` and `severity` are `low`, `medium`, `high` (default), or `critical`. `product` is `AV` (default) or `AB`. The connector sends these values as given. It always sends `confidence`, `severity`, and `product`, because without them the server accepts the request but the task fails and creates no indicator.
+    Optional: `action`, `confidence`, `severity`, `product`, and `comments`. `action` is `Inactive`, `Ask`, `Prevent` (default), or `Detect`. `confidence` and `severity` are `low`, `medium`, `high` (default), or `critical`. `product` is `AV` (default) or `AB`.
 
     The server creates the indicator in the background. The action returns `task-id`, and the task can still end `failed` even though the action succeeded. A workflow must poll `showTask` until the task `succeeded`, then check with `listThreatIndicators`.
 
@@ -147,19 +157,5 @@ This limit applies to agents only. A {{kib}} user with the **Actions and Connect
 
 * **Sessions.** Changes stay staged in the administrator's session until `publishSession` makes them visible, and `installPolicy` puts them on the gateways. `discardSession` drops staged changes. All runs that use one connector share the administrator's session, so a `publishSession` or `discardSession` from one run also acts on changes staged by another. Run the workflows that publish or discard one at a time, or give each workflow its own connector with its own API administrator. The server allows 100 sessions at the same time.
 * **Pagination.** `showAccessRulebase`, `listThreatIndicators`, and `listGateways` return one page per call, with `from`, `to`, and `total`. `limit` accepts 1 to 500 (default 50), and `offset` starts at 0. To read the next page, call the action again with `offset` increased by `limit`.
-* **Login rate limit.** Check Point allows 3 logins per minute for each administrator and domain. Every action logs in, so a fourth action within a minute fails with `err_too_many_requests`. Space the calls.
-* **Errors.** A failed request fails the action with the HTTP status and the error code and message that Check Point returned. The connector sends each request once and doesn't retry it.
-* **Connection.** The connector accepts only `https` addresses. Set **Verification mode** to choose how it verifies the server certificate.
-
-## Required permissions [check-point-firewall-permissions]
-
-The administrator's permission profile needs the following permissions in the domain the connector logs in to.
-
-| Action | Permissions |
-| --- | --- |
-| Connection test, `showGroup`, `showHost`, `showNetwork`, `showAccessRulebase`, `listThreatIndicators`, `listGateways`, `showTask`, `verifyPolicy` | Read-only access |
-| `blockIp`, `unblockIp`, `updateGroupMembers`, `addNetwork`, `deleteHost` | Edit network objects |
-| `addAccessRule`, `setAccessRule`, `deleteAccessRule`, `addThreatIndicator`, `deleteThreatIndicator` | Edit the access policy and threat prevention policy |
-| `publishSession` | Publish |
-| `discardSession` | Access to the domain |
-| `installPolicy` | Install policy |
+* **Login rate limit.** Check Point allows 3 logins per minute for each administrator and domain. The connector keeps one session ID for all its actions and logs in again about once every 9 minutes (the server's session timeout of 10 minutes by default, minus one minute). A login beyond the limit, for example the **Test** button used repeatedly, fails with `err_too_many_requests`.
+* **Errors.** A failed request fails the action with the HTTP status and the error code and message that Check Point returned. The connector doesn't retry a failed request. The one exception is a request that the server refuses because it no longer knows the kept session ID: the connector logs in again and sends the request once more.

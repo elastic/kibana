@@ -10,11 +10,9 @@
 export const CHECK_POINT_FIREWALL_CONNECTOR_TYPE_ID = '.check_point_firewall';
 
 /**
- * Every command is POST {origin}/web_api/{command}, which the server answers with its newest API version,
- * or POST {origin}/web_api/v{apiVersion}/{command} when the connector config pins a version.
+ * Every command is POST {origin}/web_api/{command}, which the server answers with its newest API version.
  */
 export const API_PREFIX = '/web_api';
-export const API_VERSION_MAX = 16;
 
 // Connector bounds for inputs the Management API documents no limit for (the server validates them).
 export const NAME_MAX = 1024;

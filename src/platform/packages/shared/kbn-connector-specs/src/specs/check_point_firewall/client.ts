@@ -16,16 +16,9 @@ export type JsonObject = Record<string, unknown>;
 // Authorization header, so every request removes that header.
 const NO_AUTH_HEADER = { Authorization: null };
 
-// The config schema already trims domain and apiVersion.
-const apiVersion = (ctx: ActionContext): string => (ctx.config?.apiVersion as string) ?? '';
-
-/** Without an API version the server answers with its newest version. */
-export const commandUrl = (ctx: ActionContext, command: string): string => {
-  const version = apiVersion(ctx);
-  return `${new URL(String(ctx.config?.url)).origin}${API_PREFIX}${
-    version ? `/v${version}` : ''
-  }/${command}`;
-};
+/** The server answers every command at its newest API version. */
+export const commandUrl = (ctx: ActionContext, command: string): string =>
+  `${new URL(String(ctx.config?.url)).origin}${API_PREFIX}/${command}`;
 
 /** Drops undefined values so only the inputs the caller gave are sent. */
 export const compact = (body: JsonObject): JsonObject =>
@@ -35,23 +28,13 @@ export const compact = (body: JsonObject): JsonObject =>
  * Keeps the platform error (status and headers stay on error.response) and adds the action
  * name and the code and message of the Check Point error body to its message.
  */
-const withActionContext = (
-  ctx: ActionContext,
-  action: string,
-  error: unknown,
-  step = ''
-): unknown => {
+const withActionContext = (action: string, error: unknown, step = ''): unknown => {
   if (error instanceof Error) {
     const data = (error as { response?: { data?: { code?: unknown; message?: unknown } } }).response
       ?.data;
     const vendor =
       data && typeof data.code === 'string' ? ` (${data.code}: ${String(data.message ?? '')})` : '';
-    const version = apiVersion(ctx);
-    const hint =
-      data?.code === 'err_unknown_api_version' && version
-        ? `. The server does not support API version ${version}; clear 'API version' or pick a version listed by the server.`
-        : '';
-    error.message = `Check Point ${action}${step} failed: ${error.message}${vendor}${hint}`;
+    error.message = `Check Point ${action}${step} failed: ${error.message}${vendor}`;
   }
   return error;
 };
@@ -76,7 +59,7 @@ export const login = async (ctx: ActionContext, action: string): Promise<JsonObj
       { headers: NO_AUTH_HEADER, maxRedirects: 0 }
     ));
   } catch (error) {
-    throw withActionContext(ctx, action, error, ' login');
+    throw withActionContext(action, error, ' login');
   }
   const reply = (data ?? {}) as JsonObject;
   if (typeof reply.sid !== 'string' || reply.sid === '') {
@@ -101,17 +84,59 @@ export const send = async <T = JsonObject>(
     });
     return data;
   } catch (error) {
-    throw withActionContext(ctx, action, error);
+    throw withActionContext(action, error);
   }
 };
 
-/** Logs in and sends one command. */
+// The cached session id is dropped this long before the server's idle timeout.
+const SESSION_MARGIN_SEC = 60;
+const WRONG_SESSION_CODE = 'generic_err_wrong_session_id';
+
+const isWrongSession = (error: unknown): boolean =>
+  (error as { response?: { data?: { code?: unknown } } })?.response?.data?.code ===
+  WRONG_SESSION_CODE;
+
+/**
+ * Returns the session id of this connector: the cached one, or a new login whose id is cached
+ * until shortly before the server's idle timeout. Without a session cache (per-user connectors,
+ * the test of an unsaved connector) every call logs in.
+ */
+const getSession = async (
+  ctx: ActionContext,
+  action: string
+): Promise<{ sid: string; cached: boolean }> => {
+  const cached = await ctx.sessionCache?.get();
+  if (cached) {
+    return { sid: cached, cached: true };
+  }
+  const reply = await login(ctx, action);
+  const sid = String(reply.sid);
+  const timeout = Number(reply['session-timeout']);
+  if (Number.isFinite(timeout) && timeout > SESSION_MARGIN_SEC) {
+    await ctx.sessionCache?.set(sid, { expiresInSec: timeout - SESSION_MARGIN_SEC });
+  }
+  return { sid, cached: false };
+};
+
+/**
+ * Sends one command in the connector's session. A cached session id the server no longer knows
+ * is dropped and the command is sent once more in a new session.
+ */
 export const runCommand = async <T = JsonObject>(
   ctx: ActionContext,
   action: string,
   command: string,
   body: JsonObject
 ): Promise<T> => {
-  const { sid } = await login(ctx, action);
-  return send<T>(ctx, action, String(sid), command, body);
+  const { sid, cached } = await getSession(ctx, action);
+  try {
+    return await send<T>(ctx, action, sid, command, body);
+  } catch (error) {
+    if (!cached || !isWrongSession(error)) {
+      throw error;
+    }
+    await ctx.sessionCache?.delete(sid);
+    const fresh = await getSession(ctx, action);
+    return send<T>(ctx, action, fresh.sid, command, body);
+  }
 };
