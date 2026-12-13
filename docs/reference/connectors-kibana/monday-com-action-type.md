@@ -13,10 +13,6 @@ The Monday.com connector connects to Monday.com through the official remote Mode
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
-AI agents and workflows can both call the write actions `createItem`, `changeItemColumnValues`, `createSubitem`, and `moveItemToGroup`, unless the connector's **Actions** setting limits them. The setting also applies to the Run a connector API. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
-
-The `callTool` action lets agents send any tool call to the Monday.com MCP server. To restrict what agents can change, leave `callTool` out of the allowed actions.
-
 ## Create connectors in {{kib}} [define-monday-com-ui]
 
 You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
@@ -62,16 +58,16 @@ The Monday.com connector exposes the following actions:
 :   Find items on a Monday.com board where a specific column matches a given value. Use `getBoardInfo` to discover column IDs and the expected value format for each column type. Returns matching items with their names, column values, and group membership.
 
 `createItem`
-:   Create a new item (row) on a Monday.com board. Optionally assign it to a specific group and set initial column values. Use `getBoardInfo` to discover group IDs and column IDs before calling this action.
+:   Create a new item (row) on a Monday.com board. Optionally assign it to a specific group and set initial column values. Use `getBoardInfo` to discover group IDs and column IDs before calling this action. AI agents and workflows can both call this action, unless the connector's **Actions** setting limits it. The setting also applies to the Run a connector API. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
 
 `changeItemColumnValues`
-:   Update one or more column values on an existing Monday.com item. Provide a map of column IDs to new values. Use `getBoardInfo` to discover column IDs and their expected value formats.
+:   Update one or more column values on an existing Monday.com item. Provide a map of column IDs to new values. Use `getBoardInfo` to discover column IDs and their expected value formats. AI agents and workflows can both call this action, unless the connector's **Actions** setting limits it.
 
 `createSubitem`
-:   Create a subitem under an existing Monday.com item. Subitems share the column structure of the parent board's subitems board. Returns the created subitem with its ID.
+:   Create a subitem under an existing Monday.com item. Subitems share the column structure of the parent board's subitems board. Returns the created subitem with its ID. AI agents and workflows can both call this action, unless the connector's **Actions** setting limits it.
 
 `moveItemToGroup`
-:   Move a Monday.com item to a different group within the same board. Use `getBoardInfo` to discover available group IDs.
+:   Move a Monday.com item to a different group within the same board. Use `getBoardInfo` to discover available group IDs. AI agents and workflows can both call this action, unless the connector's **Actions** setting limits it.
 
 `archiveItem`
 :   Archive a Monday.com item. Archived items are hidden from the board view but remain accessible through filters and are not permanently deleted. AI agents can't call this action directly. Workflows and the Run a connector API can call it.
@@ -101,7 +97,7 @@ The Monday.com connector exposes the following actions:
 :   List all tools available on the Monday.com MCP server. The server exposes over 60 tools covering boards, items, workspaces, docs, dashboards, automations, AI agents, and more. Use this to discover capabilities not exposed as named actions.
 
 `callTool`
-:   Call any tool on the Monday.com MCP server directly by name. Use this as a fallback for operations not yet exposed as named actions, such as creating workspaces, managing automations, creating dashboards, or running GraphQL queries. Use `listTools` first to discover available tool names and their required arguments.
+:   Call any tool on the Monday.com MCP server directly by name. Use this as a fallback for operations not yet exposed as named actions, such as creating workspaces, managing automations, creating dashboards, or running GraphQL queries. Use `listTools` first to discover available tool names and their required arguments. This action lets agents send any tool call to the Monday.com MCP server. To restrict what agents can change, leave `callTool` out of the allowed actions in the connector's **Actions** setting.
 
 ## Connector networking configuration [monday-com-connector-networking-configuration]
 
