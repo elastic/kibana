@@ -94,6 +94,18 @@ columns: [
 
 ---
 
+### Histogram comparison — `getHistogramComparison`
+
+**Changes:** Lets a table selection add one count series to the default document-count histogram.
+
+**Use when:** A row should be compared with the histogram total. Profiles that replace the chart do not implement this.
+
+**Returns:** A controller for the profile that owns the current query. `selection$` is the current selection. `select` stores a row, and `clear` removes it. Both only change that profile's state.
+
+**Table-to-main-view pattern:** The owning profile writes registered `Ui` state through the controller, and the table and chart subscribe to the same `selection$`. The state is observable, scoped to one tab, and never persisted to the URL or saved session. Query or variable changes invalidate a selection. Time and filter changes keep the selection, and the histogram recounts it with the request that produced the loaded chart. Discover owns requests, cancellation, and Inspector integration; Unified Histogram applies render-only attributes and shows a dismissible badge that clears the selection. New effects should add a specifically named controller rather than a generic event bus.
+
+---
+
 ### Chart section configuration — `getChartSectionConfiguration`
 
 **Changes:** Chart area UI and behavior (custom component/actions).

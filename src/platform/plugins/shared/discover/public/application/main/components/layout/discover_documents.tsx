@@ -94,7 +94,6 @@ import { isCascadedDocumentsVisible } from './cascaded_documents';
 import { SaveDiscoverTableButton } from './save_discover_table_button';
 import { DiscoverSearchErrorCallout } from './discover_search_error_callout';
 import type { RenderViewModeToggle } from '../../../../components/view_mode_toggle';
-
 // export needs for testing
 export const onResize = (
   colSettings: { columnId: string; width: number | undefined },
@@ -109,11 +108,13 @@ function DiscoverDocumentsComponent({
   dataView,
   onAddFilter,
   onFieldEdited,
+  isHistogramComparisonAvailable,
 }: {
   renderViewModeToggle: RenderViewModeToggle;
   dataView: DataView;
   onAddFilter?: DocViewFilterFn;
   onFieldEdited?: (options: { editedDataView: DataView }) => void;
+  isHistogramComparisonAvailable?: boolean;
 }) {
   const [isDataGridFullScreen, setIsDataGridFullScreen] = useState(false);
   const styles = useMemoCss(componentStyles);
@@ -157,6 +158,7 @@ function DiscoverDocumentsComponent({
   const expandedDoc = useCurrentTabSelector((state) => state.expandedDoc);
   const expandedDocOwner = useCurrentTabSelector((state) => state.expandedDocOwner);
   const isEsqlMode = useIsEsqlMode();
+  const histogramComparisonEnabled = Boolean(isHistogramComparisonAvailable);
   const dataStateContainer = useCurrentTabDataStateContainer();
   const documentState = useDataState(dataStateContainer.data$.documents$);
   const currentDataSource = useCurrentDataSource();
@@ -439,22 +441,7 @@ function DiscoverDocumentsComponent({
     requestParams.searchSessionId,
     requestParams.timeRangeAbsolute,
   ]);
-  const cellRendererParams: CellRenderersExtensionParams = useMemo(
-    () => ({
-      dataView,
-      density: cellRendererDensity,
-      rowHeight: cellRendererRowHeight,
-      searchContext,
-      // Spinner while the grid is fetching; warning icon if it finished without context.
-      isDataLoading,
-    }),
-    [cellRendererDensity, cellRendererRowHeight, dataView, isDataLoading, searchContext]
-  );
-
   const getCellRenderersAccessor = useProfileAccessor('getCellRenderers');
-  const cellRenderers = useMemo(() => {
-    return getCellRenderersAccessor(() => ({}))(cellRendererParams);
-  }, [cellRendererParams, getCellRenderersAccessor]);
 
   const callouts = useMemo(
     () => (
@@ -550,6 +537,7 @@ function DiscoverDocumentsComponent({
       cascadedLeafDataSource,
       esqlQuery: query,
       esqlVariables,
+      histogramComparisonEnabled,
       timeRange: requestParams.timeRangeAbsolute,
       esqlApproximation,
       renderViewModeToggle,
@@ -580,6 +568,7 @@ function DiscoverDocumentsComponent({
     getExpandedDocSetter,
     getRenderDocumentViewMetaSetter,
     esqlApproximation,
+    histogramComparisonEnabled,
     latestCascadedDocumentsDataGridsUiState,
     latestDataCascadeUiState,
     onUpdateESQLQuery,
@@ -591,6 +580,32 @@ function DiscoverDocumentsComponent({
     setSelectedCascadeGroups,
     renderViewModeToggle,
   ]);
+
+  const gridHistogramComparisonEnabled =
+    histogramComparisonEnabled &&
+    !(cascadedDocumentsContext && cascadedDocumentsContext.selectedCascadeGroups.length > 0);
+  const cellRendererParams: CellRenderersExtensionParams = useMemo(
+    () => ({
+      dataView,
+      density: cellRendererDensity,
+      rowHeight: cellRendererRowHeight,
+      searchContext,
+      // Spinner while the grid is fetching; warning icon if it finished without context.
+      isDataLoading,
+      histogramComparisonEnabled: gridHistogramComparisonEnabled,
+    }),
+    [
+      cellRendererDensity,
+      cellRendererRowHeight,
+      dataView,
+      gridHistogramComparisonEnabled,
+      isDataLoading,
+      searchContext,
+    ]
+  );
+  const cellRenderers = useMemo(() => {
+    return getCellRenderersAccessor(() => ({}))(cellRendererParams);
+  }, [cellRendererParams, getCellRenderersAccessor]);
 
   if (documentState.fetchStatus === FetchStatus.ERROR && documentState.error) {
     // displayed in place of the documents if they failed to load while the chart is already displayed
@@ -675,6 +690,7 @@ function DiscoverDocumentsComponent({
                 />
               ) : undefined
             }
+            histogramComparisonEnabled={gridHistogramComparisonEnabled}
             renderDocumentView="external"
             setRenderDocumentViewMeta={setRenderDocumentViewMetaForDefaultOwner}
             renderCustomToolbar={renderCustomToolbarWithElements}
@@ -686,6 +702,7 @@ function DiscoverDocumentsComponent({
             onUpdateDataGridDensity={onUpdateDensity}
             query={query}
             filters={filters}
+            esqlVariables={esqlVariables}
             cellActionsTriggerId={DISCOVER_CELL_ACTIONS_TRIGGER_ID}
             cellActionsMetadata={cellActionsMetadata}
             cellActionsHandling="append"

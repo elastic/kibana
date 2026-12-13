@@ -13,20 +13,25 @@ import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { DataGridCellValueElementProps } from '@kbn/unified-data-table';
 import { DataGridDensity, getDataGridDensityPadding } from '@kbn/unified-data-table';
 import { mathWithUnits, useEuiTheme } from '@elastic/eui';
-import { SparklineChart } from './sparkline_chart';
+import { SparklineChart, type SparklineComparison } from './sparkline_chart';
 import type { ProfileProviderServices } from '../../profile_provider_services';
 
 interface SparklineRendererProps {
   charts: ChartsPluginStart;
   values: unknown;
+  comparison?: SparklineComparison;
 }
 
 const isNumberArray = (values: unknown): values is number[] =>
   Array.isArray(values) && values.every((item) => typeof item === 'number');
 
-export const SparklineRenderer: FC<SparklineRendererProps> = ({ charts, values }) => {
+export const SparklineRenderer: FC<SparklineRendererProps> = ({ charts, values, comparison }) => {
   const typedValues = useMemo(() => (isNumberArray(values) ? values : undefined), [values]);
-  return typedValues === undefined ? '-' : <SparklineChart charts={charts} values={typedValues} />;
+  return typedValues === undefined ? (
+    '-'
+  ) : (
+    <SparklineChart charts={charts} values={typedValues} comparison={comparison} />
+  );
 };
 
 export const SparklineCellRenderer: FC<
@@ -34,8 +39,9 @@ export const SparklineCellRenderer: FC<
     services: ProfileProviderServices;
     density: DataGridDensity | undefined;
     isDetails: boolean;
+    comparison?: SparklineComparison;
   }
-> = ({ services, row, columnId, density, setCellProps, isDetails }) => {
+> = ({ services, row, columnId, density, setCellProps, isDetails, comparison }) => {
   const { euiTheme } = useEuiTheme();
   const cellPadding = getDataGridDensityPadding(euiTheme, density ?? DataGridDensity.COMPACT);
 
@@ -66,7 +72,11 @@ export const SparklineCellRenderer: FC<
           ...(isDetails && { height: detailsHeight, bottom: 'auto' }),
         }}
       >
-        <SparklineRenderer charts={services.charts} values={row.flattened[columnId]} />
+        <SparklineRenderer
+          charts={services.charts}
+          values={row.flattened[columnId]}
+          comparison={comparison}
+        />
       </div>
     </>
   );

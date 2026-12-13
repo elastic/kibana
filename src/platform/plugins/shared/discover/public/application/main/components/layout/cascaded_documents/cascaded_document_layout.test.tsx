@@ -19,6 +19,7 @@ import type { DataTableRecord } from '@kbn/discover-utils';
 import type { ESQLStatsQueryMeta } from '@kbn/esql-utils';
 import type { DataCascade, DataCascadeImplRef } from '@kbn/shared-ux-document-data-cascade';
 import type { ESQLDataGroupNode } from './blocks/types';
+import type { useEsqlDataCascadeRowHeaderComponents } from './blocks';
 import { DiscoverToolkitTestProvider } from '../../../../../__mocks__/test_provider';
 import { createDiscoverServicesMock } from '../../../../../__mocks__/services';
 import { getDiscoverInternalStateMock } from '../../../../../__mocks__/discover_state.mock';
@@ -65,6 +66,14 @@ jest.mock('@kbn/esql-utils', () => ({
   getESQLStatsQueryMeta: jest.fn(),
 }));
 
+jest.mock('../../../hooks/use_histogram_comparison_state', () => ({
+  useHistogramComparisonState: jest.fn(() => ({
+    controller: { select: jest.fn(), clear: jest.fn() },
+    selection: undefined,
+    isQuerySupported: false,
+  })),
+}));
+
 jest.mock('@kbn/esql-utils/src/utils/cascaded_documents_helpers/utils', () => ({
   getStatsCommandToOperateOn: jest.fn().mockReturnValue(null),
 }));
@@ -84,6 +93,12 @@ jest.mock('@kbn/esql-language', () => {
 });
 
 const mockGetESQLStatsQueryMeta = jest.requireMock('@kbn/esql-utils').getESQLStatsQueryMeta;
+const mockUseHistogramComparisonState = jest.requireMock(
+  '../../../hooks/use_histogram_comparison_state'
+).useHistogramComparisonState as jest.Mock;
+const mockUseEsqlDataCascadeRowHeaderComponents: jest.MockedFunction<
+  typeof useEsqlDataCascadeRowHeaderComponents
+> = jest.requireMock('./blocks').useEsqlDataCascadeRowHeaderComponents;
 
 const defaultQueryMeta: ESQLStatsQueryMeta = {
   groupByFields: [{ field: 'category', type: 'column' }],
@@ -131,6 +146,7 @@ const createWrapper = async (overrides?: Partial<CascadedDocumentsContext>) => {
     cascadedLeafDataSource: undefined,
     esqlQuery,
     esqlVariables: undefined,
+    histogramComparisonEnabled: false,
     timeRange: undefined,
     esqlApproximation: false,
     renderViewModeToggle: undefined,
@@ -265,6 +281,74 @@ describe('CascadedDocumentsLayout', () => {
           rowSelection: {},
         })
       );
+    });
+  });
+
+  describe('histogram comparison', () => {
+    const lastHistogramComparison = () =>
+      mockUseEsqlDataCascadeRowHeaderComponents.mock.lastCall?.[4];
+
+    beforeEach(() => {
+      mockUseHistogramComparisonState.mockReturnValue({
+        controller: { select: jest.fn(), clear: jest.fn() },
+        selection: undefined,
+        isQuerySupported: false,
+      });
+    });
+
+    it('offers a comparison when the histogram and the query both support it', async () => {
+      mockUseHistogramComparisonState.mockReturnValue({
+        controller: { select: jest.fn(), clear: jest.fn() },
+        selection: undefined,
+        isQuerySupported: true,
+      });
+      const { Wrapper } = await createWrapper({ histogramComparisonEnabled: true });
+
+      render(
+        <Wrapper>
+          <CascadedDocumentsLayout {...defaultLayoutProps} />
+        </Wrapper>
+      );
+
+      const histogramComparison = lastHistogramComparison();
+      expect(histogramComparison).toBeDefined();
+      expect(
+        histogramComparison?.isSelected({
+          id: 'row-1',
+          groupColumn: 'Pattern',
+          groupValue: 'user .* logged in',
+          aggregatedValues: {},
+        })
+      ).toBe(false);
+    });
+
+    it('does not offer a comparison when the histogram cannot show one', async () => {
+      mockUseHistogramComparisonState.mockReturnValue({
+        controller: { select: jest.fn(), clear: jest.fn() },
+        selection: undefined,
+        isQuerySupported: true,
+      });
+      const { Wrapper } = await createWrapper({ histogramComparisonEnabled: false });
+
+      render(
+        <Wrapper>
+          <CascadedDocumentsLayout {...defaultLayoutProps} />
+        </Wrapper>
+      );
+
+      expect(lastHistogramComparison()).toBeUndefined();
+    });
+
+    it('does not offer a comparison when the query is not supported', async () => {
+      const { Wrapper } = await createWrapper({ histogramComparisonEnabled: true });
+
+      render(
+        <Wrapper>
+          <CascadedDocumentsLayout {...defaultLayoutProps} />
+        </Wrapper>
+      );
+
+      expect(lastHistogramComparison()).toBeUndefined();
     });
   });
 });
