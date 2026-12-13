@@ -42,7 +42,7 @@ import useMountedState from 'react-use/lib/useMountedState';
 import { reportEsqlError } from '@kbn/esql-editor';
 import { ESQLLangEditor } from '../../../create_editor';
 import type { ServiceDeps } from '../../../kibana_services';
-import { ControlLabel, ControlSelectionType } from './shared_form_components';
+import { ControlLabel, ControlSelectionType } from './form_fields';
 
 interface ValueControlFormProps {
   search: Pick<ISearchMethods, 'esql'>;

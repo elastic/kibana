@@ -20,7 +20,7 @@ import {
 } from '../../../../../hooks';
 
 import { mapToCard } from '..';
-import type { PackageList, PackageListItem } from '../../../../../types';
+import type { PackageList, PackageListItem, RegistryPolicyTemplate } from '../../../../../types';
 
 import { doesPackageHaveIntegrations } from '../../../../../services';
 
@@ -38,7 +38,9 @@ import {
   isOnlyAgentlessPolicyTemplate,
   isOnlyAgentlessIntegration,
   isAgentlessIntegration,
+  policyTemplateSupportsDeploymentMode,
 } from '../../../../../../../../common/services/agentless_policy_helper';
+import type { IntegrationDeploymentMode } from '../../../../../../../../common/services/agentless_policy_helper';
 
 import type { IntegrationCardItem } from '..';
 
@@ -134,6 +136,7 @@ const packageListToIntegrationsList = (packages: PackageList): PackageList => {
 
 // Return filtered packages based on deployment mode,
 // Currently filters out agentless only packages and policy templates if agentless is not available
+// Returns new package objects: the list comes from the shared query cache, which must not change.
 const filterPackageListDeploymentModes = (packages: PackageList, isAgentlessEnabled: boolean) => {
   return isAgentlessEnabled
     ? packages
@@ -141,12 +144,45 @@ const filterPackageListDeploymentModes = (packages: PackageList, isAgentlessEnab
         .filter((pkg) => {
           return !isOnlyAgentlessIntegration(pkg);
         })
-        .map((pkg) => {
-          pkg.policy_templates = (pkg.policy_templates || []).filter((policyTemplate) => {
+        .map((pkg) => ({
+          ...pkg,
+          policy_templates: (pkg.policy_templates || []).filter((policyTemplate) => {
             return !isOnlyAgentlessPolicyTemplate(policyTemplate);
-          });
-          return pkg;
-        });
+          }),
+        }));
+};
+
+/**
+ * Keeps the tiles that can be deployed in at least one of the given modes. It filters tiles, not
+ * the packages' policy templates, so each package keeps the tiles it has on the browse page:
+ * dropping templates first would change how many tiles a package gets, and could drop all of them.
+ * An integration's tile checks that integration's policy template; a package's tile checks all of
+ * its templates. A package without policy templates has nothing to deploy agentless, so it is kept
+ * only when `default` is allowed.
+ */
+export const filterIntegrationsByDeploymentModes = (
+  integrations: PackageList,
+  packages: PackageList,
+  allowedDeploymentModes: readonly IntegrationDeploymentMode[]
+): PackageList => {
+  const policyTemplatesByPackage = new Map(
+    packages.map(({ name, policy_templates: policyTemplates = [] }) => [name, policyTemplates])
+  );
+  const supportsAllowedMode = (policyTemplate: RegistryPolicyTemplate) =>
+    allowedDeploymentModes.some((mode) =>
+      policyTemplateSupportsDeploymentMode(policyTemplate, mode)
+    );
+
+  return integrations.filter(({ name, integration }) => {
+    const policyTemplates = policyTemplatesByPackage.get(name) ?? [];
+    if (integration) {
+      const policyTemplate = policyTemplates.find((template) => template.name === integration);
+      return policyTemplate !== undefined && supportsAllowedMode(policyTemplate);
+    }
+    return policyTemplates.length === 0
+      ? allowedDeploymentModes.includes('default')
+      : policyTemplates.some(supportsAllowedMode);
+  });
 };
 
 export type AvailablePackagesHookType = typeof useAvailablePackages;
@@ -154,6 +190,10 @@ export type AvailablePackagesHookType = typeof useAvailablePackages;
 export const useAvailablePackages = ({
   prereleaseIntegrationsEnabled,
   enableCollectionGrouping = false,
+  includeCustomIntegrations = true,
+  enableOnboardingOverride = true,
+  includeCategories = true,
+  allowedDeploymentModes,
 }: {
   prereleaseIntegrationsEnabled: boolean;
   /**
@@ -166,6 +206,27 @@ export const useAvailablePackages = ({
    * click on a collection tile has nowhere to go.
    */
   enableCollectionGrouping?: boolean;
+  /**
+   * When false, only Fleet packages are returned: custom integrations (language clients, sample
+   * data and other UI links) are neither fetched nor shown. Defaults to true.
+   */
+  includeCustomIntegrations?: boolean;
+  /**
+   * When false, AWS packages are shown as ordinary cards instead of behind the onboarding tile,
+   * which navigates to another app. Defaults to true.
+   */
+  enableOnboardingOverride?: boolean;
+  /**
+   * Keeps only the tiles that can be deployed in at least one of these modes. `agentless` is
+   * ignored when agentless isn't available on this deployment, so `['agentless']` then keeps
+   * nothing. Pass a stable array. Omit to keep every tile.
+   */
+  allowedDeploymentModes?: readonly IntegrationDeploymentMode[];
+  /**
+   * When false, categories are not fetched and only the "All" category is returned, for callers
+   * that don't show category facets. Defaults to true.
+   */
+  includeCategories?: boolean;
 }) => {
   const { isAgentlessEnabled } = useAgentless();
   const { applyOnboardingOverride } = useOnboardingOverride();
@@ -195,24 +256,29 @@ export const useAvailablePackages = ({
     error: eprPackageLoadingError,
   } = useGetPackagesQuery({ prerelease: prereleaseIntegrationsEnabled });
 
-  // Remove Kubernetes package granularity
-  if (eprPackages?.items) {
-    eprPackages.items.forEach(function (element) {
-      if (element.id === 'kubernetes') {
-        element.policy_templates = [];
-      }
-    });
-  }
-
   const eprIntegrationList = useMemo(() => {
-    const filteredPackageList =
-      filterPackageListDeploymentModes(eprPackages?.items || [], isAgentlessEnabled) || [];
+    // Remove Kubernetes package granularity, without changing the cached package.
+    const packages = (eprPackages?.items || []).map((pkg) =>
+      pkg.id === 'kubernetes' ? { ...pkg, policy_templates: [] } : pkg
+    );
+    const filteredPackageList = filterPackageListDeploymentModes(packages, isAgentlessEnabled);
     const integrations = packageListToIntegrationsList(filteredPackageList);
-    return integrations;
-  }, [eprPackages?.items, isAgentlessEnabled]);
+    if (!allowedDeploymentModes) {
+      return integrations;
+    }
+    // A template may declare agentless, but agentless can't be used where it isn't available.
+    const availableDeploymentModes = isAgentlessEnabled
+      ? allowedDeploymentModes
+      : allowedDeploymentModes.filter((mode) => mode !== 'agentless');
+    return filterIntegrationsByDeploymentModes(
+      integrations,
+      filteredPackageList,
+      availableDeploymentModes
+    );
+  }, [eprPackages?.items, isAgentlessEnabled, allowedDeploymentModes]);
 
   const { isInitialLoading: isLoadingAppendCustomIntegrations, data: appendCustomIntegrations } =
-    useGetAppendCustomIntegrationsQuery();
+    useGetAppendCustomIntegrationsQuery({ enabled: includeCustomIntegrations });
 
   // The APM EPR package is never shown in the catalog, APM has special handling.
   const eprPackagesWithoutApm = useMemo(
@@ -228,7 +294,10 @@ export const useAvailablePackages = ({
   // All cards before the category filter.
   // Used by useBrowseIntegrationHook which applies its own filters from the live URL.
   const allCards: IntegrationCardItem[] = useMemo(() => {
-    const eprAndCustomPackages = [...eprPackagesWithoutApm, ...(appendCustomIntegrations || [])];
+    const eprAndCustomPackages = [
+      ...eprPackagesWithoutApm,
+      ...(includeCustomIntegrations ? appendCustomIntegrations || [] : []),
+    ];
 
     let itemsToMap: Array<PackageListItem | CustomIntegration>;
     let extraCards: IntegrationCardItem[] = [];
@@ -262,10 +331,12 @@ export const useAvailablePackages = ({
       ),
     ].sort((a, b) => a.title.localeCompare(b.title));
 
-    return applyOnboardingOverride(mapped);
+    return enableOnboardingOverride ? applyOnboardingOverride(mapped) : mapped;
   }, [
     addBasePath,
     appendCustomIntegrations,
+    enableOnboardingOverride,
+    includeCustomIntegrations,
     canAddIntegration,
     applyOnboardingOverride,
     enableCollectionGrouping,
@@ -315,9 +386,13 @@ export const useAvailablePackages = ({
 
   const {
     data: eprCategoriesRes,
-    isLoading: isLoadingCategories,
+    // `isInitialLoading`, not `isLoading`: a disabled query stays in the loading state.
+    isInitialLoading: isLoadingCategories,
     error: eprCategoryLoadingError,
-  } = useGetCategoriesQuery({ prerelease: prereleaseIntegrationsEnabled });
+  } = useGetCategoriesQuery(
+    { prerelease: prereleaseIntegrationsEnabled },
+    { enabled: includeCategories }
+  );
 
   const eprCategories = useMemo(() => eprCategoriesRes?.items || [], [eprCategoriesRes]);
 

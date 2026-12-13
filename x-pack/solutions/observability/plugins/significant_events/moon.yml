@@ -94,6 +94,8 @@ tags:
   - prod
   - group-observability
   - private
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - scout-tests
 fileGroups:
