@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { serverUnavailable } from '@hapi/boom';
 import { getInvestigationRoundJudges } from '@kbn/nightshift-investigation-evaluators';
 import type {
   CoreSetup,
@@ -871,7 +872,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           getSandboxStart: getGatedSandboxStart,
           assertCanAccessConversation: async (request: KibanaRequest, conversationId: string) => {
             if (!this.agentBuilder) {
-              throw new Error('agentBuilder is not available');
+              throw serverUnavailable('agentBuilder is not available');
             }
             const conversations = await this.agentBuilder.conversations.getScopedClient({
               request,

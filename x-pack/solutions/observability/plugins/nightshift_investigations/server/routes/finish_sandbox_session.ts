@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { notFound } from '@hapi/boom';
+import { isConversationNotFoundError } from '@kbn/agent-builder-common';
 import { lazySchema, z } from '@kbn/zod/v4';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import { SandboxRpcError } from '@kbn/sandbox-plugin/server';
@@ -52,7 +54,16 @@ export const finishSandboxSessionRoute = createNightshiftInvestigationsServerRou
   }): Promise<FinishSandboxSessionResponse> => {
     // Enforce per-conversation authorization (space + converse ACL) before touching any sandbox
     // session so a caller with agentBuilder:write cannot finish another user's private sandbox.
-    await assertCanAccessConversation(request, params.path.sessionId);
+    // AgentBuilder masks both missing and unauthorized conversations as ConversationNotFoundError
+    // (a non-Boom error); map it to Boom 404 so Hapi returns 404 instead of 500.
+    try {
+      await assertCanAccessConversation(request, params.path.sessionId);
+    } catch (error) {
+      if (isConversationNotFoundError(error)) {
+        throw notFound(error.message);
+      }
+      throw error;
+    }
 
     const sandboxStart = getSandboxStart();
     if (!sandboxStart) {

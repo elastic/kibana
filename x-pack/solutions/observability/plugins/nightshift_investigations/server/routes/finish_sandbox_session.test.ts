@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { notFound } from '@hapi/boom';
+import { createConversationNotFoundError } from '@kbn/agent-builder-common';
 import { loggerMock } from '@kbn/logging-mocks';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import { SandboxRpcError } from '@kbn/sandbox-plugin/server';
@@ -34,13 +36,36 @@ describe('finishSandboxSessionRoute', () => {
   });
 
   it('accepts null, undefined, and empty object bodies in route params schema', () => {
-    const schema = typeof route.params === 'function' ? route.params() : route.params;
-    expect(schema.safeParse({ path: { sessionId: 'conv-1' } }).success).toBe(true);
-    expect(schema.safeParse({ path: { sessionId: 'conv-1' }, body: null }).success).toBe(true);
-    expect(schema.safeParse({ path: { sessionId: 'conv-1' }, body: {} }).success).toBe(true);
+    expect(route.params.safeParse({ path: { sessionId: 'conv-1' } }).success).toBe(true);
+    expect(route.params.safeParse({ path: { sessionId: 'conv-1' }, body: null }).success).toBe(
+      true
+    );
+    expect(route.params.safeParse({ path: { sessionId: 'conv-1' }, body: {} }).success).toBe(true);
     expect(
-      schema.safeParse({ path: { sessionId: 'conv-1' }, body: { reason: 'eval' } }).success
+      route.params.safeParse({ path: { sessionId: 'conv-1' }, body: { reason: 'eval' } }).success
     ).toBe(true);
+  });
+
+  it('maps ConversationNotFoundError from authorization check to Boom 404 without calling FinishSession', async () => {
+    const finish = jest.fn();
+    const getSession = jest.fn().mockReturnValue({ finish });
+    const assertCanAccessConversation = jest
+      .fn()
+      .mockRejectedValue(createConversationNotFoundError({ conversationId: 'does-not-exist' }));
+    const logger = loggerMock.create();
+
+    await expect(
+      route.handler({
+        request: { spaceId: 'default' },
+        params: { path: { sessionId: 'does-not-exist' } },
+        logger,
+        getSandboxStart: () => ({ getSession, getSessionForSpace: jest.fn() }),
+        assertCanAccessConversation,
+      } as never)
+    ).rejects.toEqual(notFound('Conversation does-not-exist not found'));
+
+    expect(getSession).not.toHaveBeenCalled();
+    expect(finish).not.toHaveBeenCalled();
   });
 
   it('propagates conversation authorization errors without calling FinishSession', async () => {
