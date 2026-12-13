@@ -53,6 +53,11 @@ export function handleTree(
       client,
       stripRemoteIndexPatterns(req.body.indexPatterns, cpsRead)
     );
+    if (indexPatterns.length === 0) {
+      return res.ok({
+        body: req.body.includeHits ? { alertIds: undefined, statsNodes: [] } : [],
+      });
+    }
     const body = await fetcher.tree({
       ...req.body,
       indexPatterns,

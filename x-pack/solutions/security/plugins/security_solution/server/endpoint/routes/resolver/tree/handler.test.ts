@@ -104,4 +104,11 @@ describe('handleTree', () => {
       })
     );
   });
+
+  it('returns an empty tree without searching when no readable index remains, since an empty list would search every index', async () => {
+    const { response } = await run([ALERTS_INDEX], [ALERTS_INDEX]);
+
+    expect(treeMock).not.toHaveBeenCalled();
+    expect(response.ok).toHaveBeenCalledWith({ body: [] });
+  });
 });
