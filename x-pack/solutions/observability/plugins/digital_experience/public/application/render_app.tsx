@@ -15,6 +15,7 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { RedirectAppLinks } from '@kbn/shared-ux-link-redirect-app';
 import { RouteRenderer, RouterProvider } from '@kbn/typed-react-router-config';
 import { RouteBreadcrumbsContextProvider } from '../breadcrumbs/route_breadcrumbs_context';
+import { RemountOnRemoteClustersChange } from '../components/remote_clusters/remount_on_remote_clusters_change';
 import { digitalExperienceRouter } from '../routes';
 import type { DigitalExperienceStartDeps } from '../types';
 
@@ -49,7 +50,9 @@ export const renderApp = ({
               <RouteBreadcrumbsContextProvider>
                 {/* Unpadded, so each page's AppHeader spans the page; pages pad their own content. */}
                 <PageTemplate pageSectionProps={{ paddingSize: 'none' }}>
-                  <RouteRenderer />
+                  <RemountOnRemoteClustersChange>
+                    <RouteRenderer />
+                  </RemountOnRemoteClustersChange>
                 </PageTemplate>
               </RouteBreadcrumbsContextProvider>
             </RedirectAppLinks>

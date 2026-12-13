@@ -19,7 +19,10 @@ import { isAgentNotFoundError } from '@kbn/agent-builder-common';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import { isLockAcquisitionError, type LockManagerService } from '@kbn/lock-manager';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
-import { NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID } from '@kbn/workflows/managed';
+import {
+  NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID,
+  NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import {
@@ -608,6 +611,25 @@ export const createInvestigatorServiceAccountService = ({
     logger.info('No space has nightshift set up; removed the telemetry tasks');
   };
 
+  /** Removes the per-space sweep of an earlier setup, so it and the bound sweep don't both report. */
+  const uninstallLegacyFailureSweep = async (
+    request: KibanaRequest,
+    spaceId: string
+  ): Promise<void> => {
+    try {
+      const client = await workflowsExtensions.getClient(request);
+      await client.managedWorkflows.uninstall(
+        NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER,
+        NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+        { spaceId, workflowIdSuffix: spaceId }
+      );
+    } catch (error) {
+      logger.warn(
+        `Nightshift setup in space [${spaceId}] could not remove the legacy failure sweep: ${error}`
+      );
+    }
+  };
+
   const runEnable = async (
     request: KibanaRequest,
     spaceId: string,
@@ -652,6 +674,7 @@ export const createInvestigatorServiceAccountService = ({
       status = await getStatus(request, spaceId);
     }
     assertAllBound(status, spaceId, serviceAccountIds.agent);
+    await uninstallLegacyFailureSweep(request, spaceId);
     await withTaskLifecycleLock(() => scheduleTelemetryTasks(request)).catch((error) => {
       logger.error(`Failed to schedule the telemetry tasks: ${error.message}`);
     });

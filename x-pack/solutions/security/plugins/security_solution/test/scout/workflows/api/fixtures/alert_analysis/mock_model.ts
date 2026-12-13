@@ -125,9 +125,13 @@ const readBody = (request: http.IncomingMessage): Promise<ChatRequestBody> =>
     request.on('error', reject);
   });
 
-const listen = (server: http.Server): Promise<number> =>
+const listen = (server: http.Server): Promise<string> =>
   new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port));
+    server.listen(0, 'localhost', () => {
+      const { address, family, port } = server.address() as AddressInfo;
+      const host = family === 'IPv6' ? `[${address}]` : address;
+      resolve(`http://${host}:${port}`);
+    });
   });
 
 /**
@@ -177,14 +181,14 @@ export const startMockModel = async ({
     response.writeHead(200, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify(createOpenAIResponse(message)));
   });
-  const port = await listen(server);
+  const apiUrl = await listen(server);
 
   const connector = await apiServices.alerting.connectors.create({
     name,
     connectorTypeId: '.gen-ai',
     config: {
       apiProvider: 'OpenAI',
-      apiUrl: `http://localhost:${port}`,
+      apiUrl,
       defaultModel: 'gpt-4',
     },
     secrets: { apiKey: 'test-api-key' },

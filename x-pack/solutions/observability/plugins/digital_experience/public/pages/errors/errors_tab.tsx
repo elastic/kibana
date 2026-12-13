@@ -14,6 +14,7 @@ import { URL_FILTER_NAMES } from '../../../common/overview_filters';
 import { ApplicationTabToolbar } from '../../components/application_tab_toolbar';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, ERRORS_EBT_ELEMENTS } from '../../ebt_constants';
+import { useEnvironment } from '../../hooks/use_environment';
 import { useLastEnvironments } from '../../hooks/use_last_environments';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../hooks/use_overview_search';
@@ -43,6 +44,7 @@ const CLEAR_KUERY_LABEL = i18n.translate('xpack.digitalExperience.errors.clearKu
  */
 export function ErrorsTab({ serviceName }: { serviceName: string }) {
   const { response, isLoading, error, refresh } = useApplicationErrors(serviceName);
+  const { environment } = useEnvironment();
   const environments = useLastEnvironments(serviceName, response);
   const { filters, setFilter, setFilters } = useOverviewFilters();
   const { kuery, setKuery } = useOverviewKuery();
@@ -113,6 +115,7 @@ export function ErrorsTab({ serviceName }: { serviceName: string }) {
           errors={response?.errors ?? []}
           hasMoreErrors={response?.hasMoreErrors}
           isLoading={isLoading}
+          alertContext={{ serviceName, environment, filters: errorFilters }}
         />
       )}
     </>

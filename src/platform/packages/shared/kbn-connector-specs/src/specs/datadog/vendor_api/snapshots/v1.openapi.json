@@ -52,6 +52,15 @@
         ],
         "type": "object"
       },
+      "AuthenticationValidationResponse": {
+        "properties": {
+          "valid": {
+            "readOnly": true,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "Creator": {
         "properties": {
           "email": {
@@ -2320,6 +2329,39 @@
             "AuthZ": [
               "timeseries_query"
             ]
+          }
+        ]
+      }
+    },
+    "/api/v1/validate": {
+      "get": {
+        "operationId": "Validate",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationValidationResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsResponse"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
           }
         ]
       }

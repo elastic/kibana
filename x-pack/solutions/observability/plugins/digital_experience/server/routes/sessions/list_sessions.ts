@@ -12,8 +12,9 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { CORE_WEB_VITALS, type CoreWebVital } from '../../../common/core_web_vitals';
+import { clusterOfIndex, type DigitalExperienceIndices } from '../../../common/indices';
 import {
-  SESSIONS_INDEX_PATTERN,
+  ANONYMOUS_SEARCH_TERM,
   emptyWebVitals,
   type SessionListFacets,
   type SessionListResponse,
@@ -30,6 +31,7 @@ import {
 } from '../../lib/helpers/aggregations';
 import { environmentFilter } from '../../lib/helpers/environment';
 import { numberOr, stringOrNull, totalHitsOf } from '../../lib/helpers/values';
+import { sessionOverlapFilters } from '../../lib/helpers/session_overlap';
 import type { SessionDocument } from '../../services/sessions/sessions_index';
 
 /** Elasticsearch `index.max_result_window` default. */
@@ -53,6 +55,8 @@ export interface SessionListFilters {
   withFrustration?: boolean;
   /** Sessions with a recording. */
   withReplay?: boolean;
+  /** Sessions with no user, which the list labels "Anonymous". */
+  withoutUser?: boolean;
   /** CSS selector of an element with a frustration signal. */
   frustrationTarget?: string;
   /** Path of a page with a frustration signal. */
@@ -76,21 +80,14 @@ export interface ListSessionsParams {
   sortDirection: 'asc' | 'desc';
   page: number;
   perPage: number;
+  /** The index expressions the summaries are read from: this cluster's and the remote clusters'. */
+  indices: DigitalExperienceIndices;
 }
 
 /** A summary as read back; written by the summaries task, so missing fields are defensive. */
 export type StoredSessionDocument = Partial<SessionDocument>;
 
 const escapeWildcard = (value: string): string => value.replace(/[\\*?]/g, '\\$&');
-
-/** Sessions that overlap the [start, end] range. */
-export const sessionOverlapFilters = ({
-  start,
-  end,
-}: Pick<ListSessionsParams, 'start' | 'end'>): QueryDslQueryContainer[] => [
-  { range: { start_time: { lte: end } } },
-  { range: { end_time: { gte: start } } },
-];
 
 /** Sessions of `serviceName` and the environment that overlap the [start, end] range. */
 export const sessionScopeFilters = ({
@@ -107,10 +104,31 @@ export const sessionScopeFilters = ({
   environmentFilter([ENVIRONMENT_FIELD], environment),
 ];
 
-/** Sessions with the search term anywhere in their id, user, user agent, geo or pages. */
+/** Sessions without a user: an empty one is not stored. */
+const WITHOUT_USER: QueryDslQueryContainer = {
+  bool: { must_not: { exists: { field: 'user.key' } } },
+};
+
+/**
+ * Sessions with the search term anywhere in their id, user, user agent, geo or pages. The term
+ * `anonymous` also lists the sessions without a user, as the table labels them, since an empty
+ * value is not part of the searched values.
+ */
 const searchFilter = (query: string | undefined): QueryDslQueryContainer[] => {
   const term = query?.trim().toLowerCase();
-  return term ? [{ wildcard: { search: { value: `*${escapeWildcard(term)}*` } } }] : [];
+  if (!term) return [];
+  const matchesValues: QueryDslQueryContainer = {
+    wildcard: { search: { value: `*${escapeWildcard(term)}*` } },
+  };
+  if (term !== ANONYMOUS_SEARCH_TERM) return [matchesValues];
+  return [
+    {
+      bool: {
+        should: [matchesValues, WITHOUT_USER],
+        minimum_should_match: 1,
+      },
+    },
+  ];
 };
 
 const facetFilters = (
@@ -132,6 +150,7 @@ const sessionFilters = ({
   withFailedRequests,
   withFrustration,
   withReplay,
+  withoutUser,
   frustrationTarget,
   frustrationPage,
   minDurationMs,
@@ -141,6 +160,7 @@ const sessionFilters = ({
   ...(withFailedRequests ? [WITH_FAILED_REQUESTS] : []),
   ...(withFrustration ? [WITH_FRUSTRATION] : []),
   ...(withReplay ? [WITH_REPLAY] : []),
+  ...(withoutUser ? [WITHOUT_USER] : []),
   ...(frustrationTarget ? [{ term: { frustration_targets: frustrationTarget } }] : []),
   ...(frustrationPage ? [{ term: { frustration_pages: frustrationPage } }] : []),
   ...(minDurationMs !== undefined || maxDurationMs !== undefined
@@ -197,7 +217,7 @@ export const buildListSessionsRequest = (params: ListSessionsParams): SearchRequ
   );
 
   return {
-    index: SESSIONS_INDEX_PATTERN,
+    index: params.indices.browserSessions,
     ignore_unavailable: true,
     allow_no_indices: true,
     track_total_hits: true,
@@ -220,6 +240,7 @@ export const buildListSessionsRequest = (params: ListSessionsParams): SearchRequ
           with_failed_requests: { filter: WITH_FAILED_REQUESTS },
           with_frustration: { filter: WITH_FRUSTRATION },
           with_replay: { filter: WITH_REPLAY },
+          without_user: { filter: WITHOUT_USER },
           ...Object.fromEntries(
             CORE_WEB_VITALS.map((vital) => [
               vitalAggregationName(vital),
@@ -232,7 +253,8 @@ export const buildListSessionsRequest = (params: ListSessionsParams): SearchRequ
   };
 };
 
-export const toSessionSummary = (doc: StoredSessionDocument): SessionSummary => {
+/** The summary a stored document holds, found in `index`, whose cluster prefix names where it lives. */
+export const toSessionSummary = (doc: StoredSessionDocument, index?: string): SessionSummary => {
   const webVitals = emptyWebVitals();
   for (const vital of CORE_WEB_VITALS) {
     webVitals[vital] = numberOr(doc.web_vitals?.[vital], null);
@@ -263,6 +285,8 @@ export const toSessionSummary = (doc: StoredSessionDocument): SessionSummary => 
     exitPage: stringOrNull(doc.exit_page),
     journey: Array.isArray(doc.journey) ? doc.journey : [],
     environment: stringOrNull(doc.environment),
+    cluster: (index && clusterOfIndex(index)) || null,
+    kibanaUrl: stringOrNull(doc.kibana_url),
     user: stringOrNull(doc.user?.key),
     userAgent: {
       browser: stringOrNull(doc.user_agent?.browser),
@@ -297,6 +321,7 @@ export type ListSessionsAggs = Record<FacetName, FacetAggregation> & {
     with_failed_requests: DocCount;
     with_frustration: DocCount;
     with_replay: DocCount;
+    without_user: DocCount;
   } & Record<ReturnType<typeof vitalAggregationName>, PercentilesAggregation>;
 };
 
@@ -315,8 +340,8 @@ export const parseListSessionsResponse = (
 
   return {
     // A summary without ids can't be opened; the task skips empty ids, so this is defensive.
-    sessions: response.hits.hits.flatMap(({ _source: doc }) =>
-      doc?.session?.id && doc.service?.name ? [toSessionSummary(doc)] : []
+    sessions: response.hits.hits.flatMap(({ _source: doc, _index: index }) =>
+      doc?.session?.id && doc.service?.name ? [toSessionSummary(doc, index)] : []
     ),
     total: totalHitsOf(response.hits.total),
     page,
@@ -337,6 +362,7 @@ export const parseListSessionsResponse = (
       sessionsWithFailedRequests: kpis?.with_failed_requests.doc_count ?? 0,
       sessionsWithFrustration: kpis?.with_frustration.doc_count ?? 0,
       sessionsWithReplay: kpis?.with_replay.doc_count ?? 0,
+      sessionsWithoutUser: kpis?.without_user.doc_count ?? 0,
       webVitals,
     },
   };

@@ -39,15 +39,14 @@ import { useAgentBuilderServices } from '../../../../hooks/use_agent_builder_ser
 import { useToasts } from '../../../../hooks/use_toasts';
 import { queryKeys } from '../../../../query_keys';
 import { labels } from '../../../../utils/i18n';
-import { FLYOUT_WIDTH } from '../../common/constants';
 import { AccessSection } from './access_section';
-import { AutoApprovedApisSection } from './auto_approved_apis_section';
+import { AiIndicesSection } from './ai_indices_section';
+import { CapabilitiesSection } from './capabilities_section';
 import { CustomInstructionsSection } from './custom_instructions_section';
-import { CustomizationSection } from './customization_section';
+import { DelegationSection } from './delegation_section';
 import { IdentificationSection } from './identification_section';
-import { SubagentsSection } from './subagents_section';
-import { TagsSection } from './tags_section';
 import type { EditDetailsFormData } from './types';
+import { WorkflowsSection } from './workflows_section';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
 
@@ -144,7 +143,7 @@ export const EditDetailsFlyout: React.FC<EditDetailsFlyoutProps> = ({
     <FormProvider {...methods}>
       <EuiFlyout
         onClose={onClose}
-        size={FLYOUT_WIDTH}
+        size="l"
         aria-labelledby={flyoutTitleId}
         data-test-subj="editDetailsFlyout"
       >
@@ -184,18 +183,23 @@ export const EditDetailsFlyout: React.FC<EditDetailsFlyoutProps> = ({
             <EuiHorizontalRule margin="xl" />
             <AccessSection canChangeAccessControlMode={canChangeAccessControlMode} />
 
+            <AiIndicesSection agentId={agent.id} />
+
             <EuiHorizontalRule margin="xl" />
-            <CustomizationSection showWorkflowSection={showWorkflowSection} agentId={agent.id} />
-
-            <SubagentsSection agentId={agent.id} />
-
-            <AutoApprovedApisSection agentId={agent.id} canEdit={canUpdateAgentApprovals} />
+            <CapabilitiesSection agent={agent} />
 
             <EuiHorizontalRule margin="xl" />
             <CustomInstructionsSection />
 
+            {showWorkflowSection && (
+              <>
+                <EuiHorizontalRule margin="xl" />
+                <WorkflowsSection />
+              </>
+            )}
+
             <EuiHorizontalRule margin="xl" />
-            <TagsSection />
+            <DelegationSection agentId={agent.id} canEditApprovals={canUpdateAgentApprovals} />
           </div>
         </EuiFlyoutBody>
 

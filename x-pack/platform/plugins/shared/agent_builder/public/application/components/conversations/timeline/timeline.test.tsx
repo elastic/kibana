@@ -11,12 +11,34 @@ import { EventActorType, TimelineEventType } from '@kbn/agent-builder-common';
 import type { TimelineItem } from './types';
 import { createUserMessageEvent } from './items/user_message_event.factory';
 import { createAttachmentAddedEvent } from './items/attachment_added_event.factory';
+import {
+  createThreadCreatedEvent,
+  createThreadSummary,
+} from './items/thread_created_event.factory';
 import { createAttachmentItem, createCustomEventItem } from './items/timeline_item.factory';
 import { Timeline } from './timeline';
 
 jest.mock('./items/user_message_event', () => ({ UserMessageEvent: () => null }));
 jest.mock('./thread_started_divider', () => ({
   ThreadStartedDivider: () => <div data-test-subj="threadStartedDivider" />,
+}));
+jest.mock('./items/thread_created_event', () => ({
+  ThreadCreatedEvent: ({
+    event,
+    summary,
+    isSummaryLoading,
+  }: {
+    event: { data: { conversation_id: string } };
+    summary?: { title: string };
+    isSummaryLoading?: boolean;
+  }) => (
+    <div
+      data-test-subj="threadCreatedEvent"
+      data-thread-id={event.data.conversation_id}
+      data-summary-title={summary?.title ?? ''}
+      data-summary-loading={String(Boolean(isSummaryLoading))}
+    />
+  ),
 }));
 jest.mock('./items/attachment_event', () => ({
   AttachmentEvent: () => <div data-test-subj="attachmentEvent" />,
@@ -163,6 +185,61 @@ describe('Timeline', () => {
       );
 
       expect(screen.getAllByRole('separator')).toHaveLength(1);
+    });
+  });
+
+  describe('thread created card', () => {
+    it('renders the card for its thread, dated by its event', () => {
+      const { container } = render(
+        <Timeline
+          items={[
+            {
+              kind: 'userMessage',
+              key: 'u1',
+              event: createUserMessageEvent({ id: 'u1', created_at: '2025-01-01T09:00:00.000Z' }),
+            },
+            {
+              kind: 'threadCreated',
+              key: 'thread-created-1',
+              event: createThreadCreatedEvent({ created_at: '2025-01-02T09:00:00.000Z' }),
+            },
+          ]}
+        />
+      );
+
+      const children = Array.from(container.querySelector('.euiFlexGroup')!.children);
+      expect(
+        children.map((el) =>
+          el.getAttribute('role') === 'separator'
+            ? 'divider'
+            : el.getAttribute('data-timeline-item-key')
+        )
+      ).toEqual(['divider', 'u1', 'divider', 'thread-created-1']);
+      expect(screen.getByTestId('threadCreatedEvent')).toHaveAttribute(
+        'data-thread-id',
+        'thread-1'
+      );
+    });
+
+    it('passes the matching thread summary and loading flag to the card', () => {
+      const summary = createThreadSummary({ id: 'thread-1', title: 'Log spike' });
+      render(
+        <Timeline
+          items={[
+            {
+              kind: 'threadCreated',
+              key: 'thread-created-1',
+              event: createThreadCreatedEvent(),
+            },
+          ]}
+          threadSummaries={new Map([[summary.id, summary]])}
+          isThreadSummariesLoading={false}
+        />
+      );
+
+      const card = screen.getByTestId('threadCreatedEvent');
+      expect(card).toHaveAttribute('data-summary-title', 'Log spike');
+      expect(card).toHaveAttribute('data-summary-loading', 'false');
     });
   });
 
