@@ -10,8 +10,9 @@
 import type { Capabilities } from '@kbn/core/public';
 import type { Suggestion } from '@kbn/lens-plugin/public';
 import { createDefaultInspectorAdapters, type Datatable } from '@kbn/expressions-plugin/common';
+import { RequestAdapter, RequestStatus } from '@kbn/inspector-plugin/public';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
-import type { UnifiedHistogramFetchStatus } from '../../types';
+import { UnifiedHistogramFetchStatus } from '../../types';
 import React from 'react';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { allSuggestionsMock } from '../../__mocks__/suggestions';
@@ -27,11 +28,17 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
 import { searchSourceInstanceMock } from '@kbn/data-plugin/common/search/search_source/mocks';
 import { UnifiedHistogramChart, type UnifiedHistogramChartProps } from './chart';
+import { splitHistogramTable } from './split_histogram_table';
 import { lensSaveModalComponentMock, unifiedHistogramServicesMock } from '../../__mocks__/services';
 import userEvent from '@testing-library/user-event';
 
+type LoadCounts = NonNullable<UnifiedHistogramChartProps['comparison']>['loadCounts'];
+
 jest.mock('./hooks/use_edit_visualization', () => ({
   useEditVisualization: () => mockUseEditVisualization,
+}));
+jest.mock('./chart_config_panel', () => ({
+  ChartConfigPanel: () => <div data-test-subj="chartConfigPanel" />,
 }));
 
 let mockUseEditVisualization: jest.Mock | undefined = jest.fn();
@@ -54,6 +61,8 @@ interface MountComponentProps {
 }
 
 const toggleActionsTestId = 'default-chart-toggle-actions';
+const embeddable = jest.mocked(unifiedHistogramServicesMock.lens.EmbeddableComponent);
+const lastLensProps = () => embeddable.mock.calls[embeddable.mock.calls.length - 1][0];
 
 const mountComponent = async (mountProps: MountComponentProps = {}) => {
   const {
@@ -175,7 +184,15 @@ const mountComponent = async (mountProps: MountComponentProps = {}) => {
     });
   });
 
-  return { mockOnEditVisualization: mockUseEditVisualization, props, rerender };
+  // Keep the provider so this updates the mounted chart instead of remounting it.
+  const renderChart = (overrides: Partial<UnifiedHistogramChartProps> = {}) =>
+    rerender(
+      <I18nProvider>
+        <UnifiedHistogramChart {...props} {...overrides} />
+      </I18nProvider>
+    );
+
+  return { mockOnEditVisualization: mockUseEditVisualization, props, renderChart };
 };
 
 describe('Chart', () => {
@@ -437,9 +454,64 @@ describe('Chart', () => {
     expect(firstCall![0].initialInput.attributes.title).toBe('');
   });
 
+  describe('Inspector requests', () => {
+    const mountWithChartLoad = async () => {
+      const onChartLoad = jest.fn();
+      const { renderChart } = await mountComponent({
+        isEsql: true,
+        isTransformationalESQL: true,
+        dataSource: new DataViewSource(dataViewMock),
+      });
+      renderChart({ onChartLoad });
+      return onChartLoad;
+    };
+    const loadRequests = async (requests: RequestAdapter) => {
+      const adapters = createDefaultInspectorAdapters();
+      adapters.requests = requests;
+      await act(async () => {
+        lastLensProps().onLoad?.(false, adapters);
+      });
+    };
+
+    beforeEach(() => embeddable.mockClear());
+
+    it('updates one Inspector adapter when the base histogram reloads', async () => {
+      const onChartLoad = await mountWithChartLoad();
+      const lensRequests = new RequestAdapter();
+      lensRequests.start('Visualization', { id: 'histogram' }).ok({});
+      await loadRequests(lensRequests);
+      const stableRequests = onChartLoad.mock.calls.at(-1)?.[0].adapters.requests as RequestAdapter;
+      const onChange = jest.fn();
+      stableRequests.on('change', onChange);
+
+      lensRequests.reset();
+      lensRequests.start('Visualization', { id: 'refreshed' }).ok({});
+      await loadRequests(lensRequests);
+
+      expect(onChartLoad.mock.calls.at(-1)?.[0].adapters.requests).toBe(stableRequests);
+      expect(onChange).toHaveBeenCalled();
+      expect(stableRequests.getRequests().map((request) => request.id)).toEqual(['refreshed']);
+    });
+
+    it('keeps a failed histogram request inspectable', async () => {
+      const onChartLoad = await mountWithChartLoad();
+      const lensRequests = new RequestAdapter();
+      lensRequests.start('Visualization', { id: 'failed' }).error({ json: { error: true } });
+
+      await loadRequests(lensRequests);
+
+      const stableRequests = onChartLoad.mock.calls.at(-1)?.[0].adapters.requests as RequestAdapter;
+      expect(stableRequests.getRequests()).toEqual([
+        expect.objectContaining({
+          id: 'failed',
+          name: 'Visualization',
+          status: RequestStatus.ERROR,
+        }),
+      ]);
+    });
+  });
+
   describe('comparison', () => {
-    const embeddable = jest.mocked(unifiedHistogramServicesMock.lens.EmbeddableComponent);
-    const lastLensProps = () => embeddable.mock.calls[embeddable.mock.calls.length - 1][0];
     const histogramTable = {
       type: 'datatable',
       columns: [
@@ -459,6 +531,30 @@ describe('Chart', () => {
     const histogramAdapters = () => {
       const adapters = createDefaultInspectorAdapters();
       adapters.tables.tables[layerId] = histogramTable;
+      return adapters;
+    };
+    const comparisonAdapters = () => {
+      const adapters = createDefaultInspectorAdapters();
+      const split = splitHistogramTable({
+        table: histogramTable,
+        timeColumn: 'timestamp',
+        counts: [{ timestamp: 1, count: 3 }],
+        label: 'Selected pattern',
+        remainderLabel: 'Other',
+      });
+      adapters.tables.tables[layerId] = split!.table;
+      return adapters;
+    };
+    const userColumnsNamedLikeComparison = () => {
+      const adapters = histogramAdapters();
+      adapters.tables.tables[layerId] = {
+        ...histogramTable,
+        columns: [
+          ...histogramTable.columns,
+          { id: 'overlay', name: 'overlay', meta: { type: 'number' } },
+          { id: 'remainder', name: 'remainder', meta: { type: 'number' } },
+        ],
+      };
       return adapters;
     };
     const histogramAttributes = {
@@ -492,6 +588,29 @@ describe('Chart', () => {
       loadCounts: jest.fn().mockResolvedValue([{ timestamp: 1, count: 3 }]),
       onClear: jest.fn(),
     });
+    const editButton = () => screen.getByTestId('unifiedHistogramEditFlyoutVisualization');
+    const lensLayer = () => {
+      const { attributes } = lastLensProps();
+      const visualization = attributes.state.visualization as {
+        layers: Array<{ accessors: string[] }>;
+      };
+      return {
+        accessors: visualization.layers[0].accessors,
+        table: attributes.state.datasourceStates.textBased?.layers[layerId]?.table,
+      };
+    };
+    const loadHistogram = async (adapters = histogramAdapters()) => {
+      await act(async () => {
+        lastLensProps().onLoad?.(false, adapters);
+      });
+    };
+    const completeComparisonRender = async () => {
+      const { onLoad } = lastLensProps();
+      await act(async () => {
+        onLoad?.(true, undefined);
+        onLoad?.(false, comparisonAdapters());
+      });
+    };
     const expectComparisonStatus = (
       status: 'loading' | 'applied' | 'approximate' | 'unavailable'
     ) => {
@@ -519,20 +638,32 @@ describe('Chart', () => {
       fireEvent.mouseOver(screen.getByTestId('unifiedHistogramComparisonInfo'));
       expect(await screen.findByRole('tooltip')).toHaveTextContent(text);
     };
-    const mountHistogramComparison = async (
-      comparison: UnifiedHistogramChartProps['comparison']
+    const emitHistogramFetch = (
+      { fetch$, lensVisServiceState }: UnifiedHistogramChartProps,
+      fetchParams: UnifiedHistogramChartProps['fetchParams'],
+      attributes: LensAttributes = histogramAttributes
     ) => {
-      const mounted = await mountComponent({ isEsql: true, comparison });
-      const { fetch$, fetchParams, lensVisServiceState } = mounted.props;
       act(() => {
         fetch$.next({
           fetchParams,
           lensVisServiceState: {
             ...lensVisServiceState,
-            visContext: { ...lensVisServiceState.visContext!, attributes: histogramAttributes },
+            visContext: { ...lensVisServiceState.visContext!, attributes },
           },
         });
       });
+    };
+    const mountHistogramComparison = async (
+      comparison: UnifiedHistogramChartProps['comparison']
+    ) => {
+      const mounted = await mountComponent({ isEsql: true, comparison });
+      emitHistogramFetch(mounted.props, mounted.props.fetchParams);
+      return mounted;
+    };
+    const mountRenderedComparison = async (comparison = createComparison()) => {
+      const mounted = await mountHistogramComparison(comparison);
+      await loadHistogram();
+      await completeComparisonRender();
       return mounted;
     };
 
@@ -542,9 +673,7 @@ describe('Chart', () => {
       const comparison = createComparison();
       await mountComponent({ isEsql: true, comparison });
 
-      await act(async () => {
-        lastLensProps().onLoad?.(false, histogramAdapters());
-      });
+      await loadHistogram();
 
       expect(comparison.loadCounts).not.toHaveBeenCalled();
       expectComparisonStatus('unavailable');
@@ -556,9 +685,7 @@ describe('Chart', () => {
 
       expectComparisonStatus('loading');
 
-      await act(async () => {
-        lastLensProps().onLoad?.(false, histogramAdapters());
-      });
+      await loadHistogram();
 
       expect(comparison.loadCounts).toHaveBeenCalledWith({
         fetchParams: props.fetchParams,
@@ -568,75 +695,52 @@ describe('Chart', () => {
         signal: expect.any(AbortSignal),
       });
       expectComparisonStatus('applied');
-      const visualization = lastLensProps().attributes.state.visualization as {
-        layers: Array<{ accessors: string[] }>;
-      };
-      expect(visualization.layers[0].accessors).toEqual(['overlay', 'remainder']);
-      expect(
-        lastLensProps().attributes.state.datasourceStates.textBased?.layers[layerId]?.table?.rows[0]
-      ).toEqual({ timestamp: 1, results: 10, overlay: 3, remainder: 7 });
+      const { accessors, table } = lensLayer();
+      expect(accessors).toEqual(['overlay', 'remainder']);
+      expect(table?.rows[0]).toEqual({ timestamp: 1, results: 10, overlay: 3, remainder: 7 });
     });
 
-    it('does not treat the comparison render as a new histogram load', async () => {
+    it('does not treat the comparison render as a histogram load', async () => {
       const comparison = createComparison();
-      await mountHistogramComparison(comparison);
+      const onTotalHitsChange = jest.fn();
+      const onChartLoad = jest.fn();
+      const { renderChart } = await mountHistogramComparison(comparison);
+      renderChart({ onTotalHitsChange, onChartLoad });
+      // Lens keeps calling the `onLoad` it was mounted with, including for the comparison render.
       const { onLoad } = lastLensProps();
+      const lensRequests = new RequestAdapter();
+      lensRequests.start('Visualization', { id: 'histogram' }).ok({ json: { took: 1 } });
+      const adapters = histogramAdapters();
+      adapters.requests = lensRequests;
 
       await act(async () => {
-        onLoad?.(false, histogramAdapters());
+        onLoad?.(false, adapters);
       });
       expectComparisonStatus('applied');
+      expect(onChartLoad).toHaveBeenCalledTimes(1);
+      const stableRequests = onChartLoad.mock.calls[0][0].adapters.requests as RequestAdapter;
+      onTotalHitsChange.mockClear();
+      onChartLoad.mockClear();
 
-      // Lens keeps calling the `onLoad` it was mounted with, including for the comparison render.
+      lensRequests.reset();
+      const comparisonRender = comparisonAdapters();
+      comparisonRender.requests = lensRequests;
       await act(async () => {
         onLoad?.(true, undefined);
-        onLoad?.(false, histogramAdapters());
+        onLoad?.(false, comparisonRender);
       });
 
       expect(comparison.loadCounts).toHaveBeenCalledTimes(1);
       expectComparisonStatus('applied');
-      const visualization = lastLensProps().attributes.state.visualization as {
-        layers: Array<{ accessors: string[] }>;
-      };
-      expect(visualization.layers[0].accessors).toEqual(['overlay', 'remainder']);
-    });
-
-    it('does not report total hits or Inspector adapters for the comparison render', async () => {
-      const comparison = createComparison();
-      const { props, rerender } = await mountHistogramComparison(comparison);
-      const onTotalHitsChange = jest.fn();
-      const onChartLoad = jest.fn();
-      rerender(
-        <I18nProvider>
-          <UnifiedHistogramChart
-            {...props}
-            onTotalHitsChange={onTotalHitsChange}
-            onChartLoad={onChartLoad}
-          />
-        </I18nProvider>
-      );
-      const { onLoad } = lastLensProps();
-
-      await act(async () => {
-        onLoad?.(false, histogramAdapters());
-      });
-      expectComparisonStatus('applied');
-      expect(onChartLoad).toHaveBeenCalledTimes(1);
-      onTotalHitsChange.mockClear();
-      onChartLoad.mockClear();
-
-      await act(async () => {
-        onLoad?.(true, undefined);
-        onLoad?.(false, histogramAdapters());
-      });
-
+      expect(lensLayer().accessors).toEqual(['overlay', 'remainder']);
       expect(onTotalHitsChange).not.toHaveBeenCalled();
       expect(onChartLoad).not.toHaveBeenCalled();
+      expect(stableRequests.getRequests().map((request) => request.id)).toEqual(['histogram']);
     });
 
     it('does not adopt a comparison table delivered after the comparison is cleared', async () => {
       const comparison = createComparison();
-      const { props, rerender } = await mountHistogramComparison(comparison);
+      const { renderChart } = await mountHistogramComparison(comparison);
       const { onLoad } = lastLensProps();
 
       await act(async () => {
@@ -644,44 +748,26 @@ describe('Chart', () => {
       });
       expectComparisonStatus('applied');
 
-      // Keep the provider so this updates the mounted chart instead of remounting it.
-      rerender(
-        <I18nProvider>
-          <UnifiedHistogramChart {...props} comparison={undefined} />
-        </I18nProvider>
-      );
-      const comparisonAdapters = () => {
-        const adapters = createDefaultInspectorAdapters();
-        adapters.tables.tables[layerId] = {
-          ...histogramTable,
-          columns: [
-            ...histogramTable.columns,
-            { id: 'overlay', name: 'Selected pattern', meta: { type: 'number' } },
-            { id: 'remainder', name: 'Other', meta: { type: 'number' } },
-          ],
-          rows: histogramTable.rows.map((row) => ({
-            ...row,
-            overlay: row.timestamp === 1 ? 3 : 0,
-            remainder: row.timestamp === 1 ? 7 : row.results,
-          })),
-        };
-        return adapters;
-      };
+      await completeComparisonRender();
+
+      const onTotalHitsChange = jest.fn();
+      const onChartLoad = jest.fn();
+      renderChart({ comparison: undefined, onTotalHitsChange, onChartLoad });
+      expect(editButton()).toBeDisabled();
       await act(async () => {
         onLoad?.(false, comparisonAdapters());
       });
 
-      rerender(
-        <I18nProvider>
-          <UnifiedHistogramChart {...props} comparison={comparison} />
-        </I18nProvider>
-      );
+      expect(onTotalHitsChange).not.toHaveBeenCalled();
+      expect(onChartLoad).not.toHaveBeenCalled();
+      expect(editButton()).toBeDisabled();
+
+      renderChart({ comparison });
       await act(async () => {
         await comparison.loadCounts.mock.results.at(-1)?.value;
       });
 
-      const table =
-        lastLensProps().attributes.state.datasourceStates.textBased?.layers[layerId]?.table;
+      const { table } = lensLayer();
       expect(table?.columns.map((column) => column.id)).toEqual([
         'timestamp',
         'results',
@@ -695,9 +781,7 @@ describe('Chart', () => {
       const comparison = { ...createComparison(), approximateReason: 'Counts similar messages.' };
       await mountHistogramComparison(comparison);
 
-      await act(async () => {
-        lastLensProps().onLoad?.(false, histogramAdapters());
-      });
+      await loadHistogram();
 
       expectComparisonStatus('approximate');
       await expectComparisonExplanation('Counts similar messages.');
@@ -708,9 +792,7 @@ describe('Chart', () => {
       comparison.loadCounts.mockResolvedValue([{ timestamp: 1, count: 15 }]);
       await mountHistogramComparison(comparison);
 
-      await act(async () => {
-        lastLensProps().onLoad?.(false, histogramAdapters());
-      });
+      await loadHistogram();
 
       expectComparisonStatus('approximate');
       await expectComparisonExplanation('Some counts were higher than the bar totals');
@@ -718,10 +800,10 @@ describe('Chart', () => {
 
     it('does not count against a table loaded for previous fetch params', async () => {
       const comparison = createComparison();
-      const { props, rerender } = await mountHistogramComparison(comparison);
+      const { props, renderChart } = await mountHistogramComparison(comparison);
       const staleOnLoad = lastLensProps().onLoad;
 
-      rerender(<UnifiedHistogramChart {...props} fetchParams={{ ...props.fetchParams }} />);
+      renderChart({ fetchParams: { ...props.fetchParams } });
       await act(async () => {
         staleOnLoad?.(false, histogramAdapters());
       });
@@ -730,37 +812,132 @@ describe('Chart', () => {
       expectComparisonStatus('loading');
     });
 
+    describe('switching comparisons', () => {
+      const createPendingComparison = () => ({
+        ...createComparison(),
+        key: 'other-pattern',
+        description: 'Disk full',
+        loadCounts: jest.fn<ReturnType<LoadCounts>, Parameters<LoadCounts>>(
+          () => new Promise(() => {})
+        ),
+      });
+      const switchFromApplied = async () => {
+        const onChartLoad = jest.fn();
+        const mounted = await mountHistogramComparison(createComparison());
+        const renderChart = (overrides: Partial<UnifiedHistogramChartProps>) =>
+          mounted.renderChart({ onChartLoad, ...overrides });
+        renderChart({});
+        await loadHistogram();
+        expectComparisonStatus('applied');
+        await completeComparisonRender();
+
+        const next = createPendingComparison();
+        onChartLoad.mockClear();
+        await act(async () => {
+          renderChart({ comparison: next });
+        });
+        return { props: mounted.props, next, onChartLoad, renderChart };
+      };
+
+      it('keeps the live chart while the first comparison loads', async () => {
+        const { renderChart } = await mountHistogramComparison(undefined);
+        await loadHistogram();
+        const comparison = createPendingComparison();
+
+        renderChart({ comparison });
+
+        expect(comparison.loadCounts).toHaveBeenCalledTimes(1);
+        expect(lastLensProps().attributes).toBe(histogramAttributes);
+      });
+
+      it('draws the loaded table while the next comparison loads and counts it once', async () => {
+        const { next, onChartLoad } = await switchFromApplied();
+
+        expect(next.loadCounts).toHaveBeenCalledTimes(1);
+        expectComparisonStatus('loading');
+        expect(lensLayer()).toEqual({ accessors: ['results'], table: histogramTable });
+
+        await act(async () => {
+          lastLensProps().onLoad?.(true, undefined);
+          lastLensProps().onLoad?.(false, histogramAdapters());
+        });
+
+        expect(next.loadCounts).toHaveBeenCalledTimes(1);
+        expect(next.loadCounts.mock.calls[0][0].signal.aborted).toBe(false);
+        expect(onChartLoad).not.toHaveBeenCalled();
+        expect(lensLayer()).toEqual({ accessors: ['results'], table: histogramTable });
+      });
+
+      it('loads the live chart for a new fetch and counts against its table', async () => {
+        const { props, next, renderChart } = await switchFromApplied();
+        const fetchParams = { ...props.fetchParams };
+
+        renderChart({ comparison: next, fetchParams });
+        emitHistogramFetch(props, fetchParams);
+
+        expect(lastLensProps().attributes).toBe(histogramAttributes);
+        expect(next.loadCounts.mock.calls[0][0].signal.aborted).toBe(true);
+        expect(next.loadCounts).toHaveBeenCalledTimes(1);
+
+        await loadHistogram();
+
+        expect(next.loadCounts).toHaveBeenCalledTimes(2);
+        expect(next.loadCounts).toHaveBeenLastCalledWith(expect.objectContaining({ fetchParams }));
+      });
+
+      it('loads new attributes live without counting against the previous table', async () => {
+        const { props, next } = await switchFromApplied();
+        const attributes = { ...histogramAttributes };
+
+        emitHistogramFetch(props, props.fetchParams, attributes);
+
+        expect(lastLensProps().attributes).toBe(attributes);
+        expect(next.loadCounts).toHaveBeenCalledTimes(1);
+        expect(next.loadCounts.mock.calls[0][0].signal.aborted).toBe(true);
+        expectComparisonStatus('loading');
+      });
+    });
+
     it('shows the selection in a toolbar badge before the chart actions, without a loading indicator', async () => {
-      const comparison = createComparison();
-      await mountHistogramComparison(comparison);
+      await mountHistogramComparison(createComparison());
 
       const badge = screen.getByTestId('unifiedHistogramComparisonBadge');
       expect(badge).toHaveTextContent('Failed login');
       expect(badge.closest('[data-toolbar-section="right"]')).toBeTruthy();
       expect(badge.closest('[data-toolbar-section="left"]')).toBeNull();
       expect(screen.queryByTestId('unifiedHistogramComparisonNote')).not.toBeInTheDocument();
-      const editButton = screen.getByTestId('unifiedHistogramEditFlyoutVisualization');
       const saveButton = screen.getByTestId('unifiedHistogramSaveVisualization');
-      expect(badge.compareDocumentPosition(editButton)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(badge.compareDocumentPosition(editButton())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(badge.compareDocumentPosition(saveButton)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-
-      await act(async () => {
-        lastLensProps().onLoad?.(false, histogramAdapters());
-      });
-
-      expect(screen.queryByTestId('unifiedHistogramComparisonNote')).not.toBeInTheDocument();
     });
 
-    it('notes when the comparison is unavailable', async () => {
-      await mountComponent({ isEsql: true, comparison: createComparison() });
+    it('reports unavailable when the histogram request fails, then applies a successful retry', async () => {
+      const comparison = createComparison();
+      await mountHistogramComparison(comparison);
+      const lensRequests = new RequestAdapter();
+      lensRequests.start('Visualization', { id: 'failed' }).error({ json: { error: true } });
+      const adapters = createDefaultInspectorAdapters();
+      adapters.requests = lensRequests;
 
-      await act(async () => {
-        lastLensProps().onLoad?.(false, histogramAdapters());
-      });
+      await loadHistogram(adapters);
 
-      expect(screen.getByTestId('unifiedHistogramComparisonNote')).toHaveTextContent(
-        'Comparison is unavailable.'
-      );
+      expect(comparison.loadCounts).not.toHaveBeenCalled();
+      expectComparisonStatus('unavailable');
+
+      await loadHistogram();
+
+      expect(comparison.loadCounts).toHaveBeenCalledTimes(1);
+      expectComparisonStatus('applied');
+    });
+
+    it('reports unavailable when the histogram completes without a table', async () => {
+      const comparison = createComparison();
+      await mountHistogramComparison(comparison);
+
+      await loadHistogram(createDefaultInspectorAdapters());
+
+      expect(comparison.loadCounts).not.toHaveBeenCalled();
+      expectComparisonStatus('unavailable');
     });
 
     it('clears the comparison from the badge', async () => {
@@ -776,6 +953,192 @@ describe('Chart', () => {
       await mountComponent({ isEsql: true });
 
       expect(screen.queryByTestId('unifiedHistogramComparison')).not.toBeInTheDocument();
+    });
+
+    it('disables editing while a comparison is selected and explains why', async () => {
+      await mountHistogramComparison(createComparison());
+
+      expect(editButton()).toBeDisabled();
+      fireEvent.mouseOver(editButton());
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        'Clear the comparison to edit the visualization.'
+      );
+    });
+
+    it('returns to the live chart when cleared and keeps editing disabled until it loads', async () => {
+      const { renderChart } = await mountRenderedComparison();
+      expect(editButton()).toBeDisabled();
+
+      renderChart({ comparison: undefined });
+      expect(lastLensProps().attributes).toBe(histogramAttributes);
+      expect(editButton()).toBeDisabled();
+
+      await loadHistogram();
+      expect(editButton()).toBeEnabled();
+    });
+
+    it('enables editing immediately when a comparison never renders', async () => {
+      const { renderChart } = await mountHistogramComparison(createComparison());
+      expect(editButton()).toBeDisabled();
+
+      renderChart({ comparison: undefined });
+
+      expect(editButton()).toBeEnabled();
+    });
+
+    describe('after a refresh', () => {
+      const refreshHistogram = (
+        { props, renderChart }: Awaited<ReturnType<typeof mountComponent>>,
+        comparison: UnifiedHistogramChartProps['comparison']
+      ) => {
+        const fetchParams = { ...props.fetchParams };
+        renderChart({ comparison, fetchParams });
+        emitHistogramFetch(props, fetchParams);
+        return fetchParams;
+      };
+
+      it('enables editing after clear when the refreshed histogram already loaded', async () => {
+        const comparison = createComparison();
+        comparison.loadCounts
+          .mockResolvedValueOnce([{ timestamp: 1, count: 3 }])
+          .mockImplementationOnce(() => new Promise(() => {}));
+        const mounted = await mountRenderedComparison(comparison);
+
+        const fetchParams = refreshHistogram(mounted, comparison);
+        await loadHistogram();
+        expect(editButton()).toBeDisabled();
+
+        mounted.renderChart({ comparison: undefined, fetchParams });
+
+        expect(comparison.loadCounts).toHaveBeenCalledTimes(2);
+        expect(editButton()).toBeEnabled();
+      });
+
+      it('enables editing after clear when the refreshed histogram is unavailable', async () => {
+        const comparison = createComparison();
+        const mounted = await mountRenderedComparison(comparison);
+
+        const fetchParams = refreshHistogram(mounted, comparison);
+        await loadHistogram(createDefaultInspectorAdapters());
+        expect(editButton()).toBeDisabled();
+
+        mounted.renderChart({ comparison: undefined, fetchParams });
+
+        expect(editButton()).toBeEnabled();
+      });
+    });
+
+    it('ignores a stale comparison completion after the plain histogram has loaded', async () => {
+      const onChartLoad = jest.fn();
+      const { renderChart } = await mountHistogramComparison(createComparison());
+      renderChart({ onChartLoad });
+      const { onLoad } = lastLensProps();
+      await act(async () => {
+        onLoad?.(false, histogramAdapters());
+      });
+      await completeComparisonRender();
+
+      renderChart({ comparison: undefined, onChartLoad });
+      await act(async () => {
+        onLoad?.(false, histogramAdapters());
+      });
+      expect(editButton()).toBeEnabled();
+      onChartLoad.mockClear();
+
+      await act(async () => {
+        onLoad?.(false, comparisonAdapters());
+      });
+
+      expect(onChartLoad).not.toHaveBeenCalled();
+      expect(editButton()).toBeEnabled();
+    });
+
+    it('publishes a failed live load without its stale comparison table', async () => {
+      const onChartLoad = jest.fn();
+      const onTotalHitsChange = jest.fn();
+      const { renderChart } = await mountRenderedComparison();
+
+      renderChart({ comparison: undefined, onChartLoad, onTotalHitsChange });
+      const lensRequests = new RequestAdapter();
+      lensRequests.start('Visualization', { id: 'failed' }).error({ json: { error: true } });
+      const adapters = comparisonAdapters();
+      adapters.requests = lensRequests;
+      const originalTables = adapters.tables;
+
+      await loadHistogram(adapters);
+
+      const published = onChartLoad.mock.calls.at(-1)?.[0].adapters;
+      expect(onTotalHitsChange).toHaveBeenCalledWith(UnifiedHistogramFetchStatus.error, undefined);
+      expect(published.requests.getRequests().map((request: { id: string }) => request.id)).toEqual(
+        ['failed']
+      );
+      expect(published.tables).not.toBe(originalTables);
+      expect(published.tables.tables).toEqual({});
+      expect(originalTables.tables[layerId]).toBeDefined();
+      expect(editButton()).toBeEnabled();
+    });
+
+    it('treats a histogram without a comparison as a normal load, even with columns named overlay and remainder', async () => {
+      const onChartLoad = jest.fn();
+      const onTotalHitsChange = jest.fn();
+      const { renderChart } = await mountHistogramComparison(undefined);
+      renderChart({ onChartLoad, onTotalHitsChange });
+
+      await loadHistogram(userColumnsNamedLikeComparison());
+
+      expect(editButton()).toBeEnabled();
+      expect(onChartLoad).toHaveBeenCalled();
+      expect(onTotalHitsChange).toHaveBeenCalled();
+      expect(
+        onChartLoad.mock.calls
+          .at(-1)?.[0]
+          .adapters.tables.tables[layerId].columns.map((column: { id: string }) => column.id)
+      ).toEqual(['timestamp', 'results', 'overlay', 'remainder']);
+    });
+
+    it('closes the editor when a comparison starts and keeps the current chart', async () => {
+      const user = userEvent.setup();
+      const { props, renderChart } = await mountComponent({
+        isEsql: true,
+        isTransformationalESQL: true,
+        dataSource: new DataViewSource(dataViewMock),
+      });
+      const onSuggestionEdited = jest.spyOn(props.lensVisService, 'onSuggestionEdited');
+      const liveAttributes = lastLensProps().attributes;
+      await user.click(editButton());
+      expect(screen.getByTestId('chartConfigPanel')).toBeInTheDocument();
+      expect(editButton()).toBeDisabled();
+
+      await act(async () => {
+        renderChart({ comparison: createComparison() });
+      });
+
+      expect(screen.queryByTestId('chartConfigPanel')).not.toBeInTheDocument();
+      expect(lastLensProps().attributes).toBe(liveAttributes);
+
+      renderChart({ comparison: undefined });
+
+      expect(editButton()).toBeEnabled();
+      expect(onSuggestionEdited).not.toHaveBeenCalled();
+    });
+
+    it('saves and shares the original chart while a comparison is showing', async () => {
+      const user = userEvent.setup();
+      const getAdditionalActions = jest.fn(() => []);
+      const { renderChart } = await mountHistogramComparison(createComparison());
+      await loadHistogram();
+      renderChart({ getAdditionalActions });
+
+      expect(getAdditionalActions).toHaveBeenCalled();
+      expect(JSON.stringify(getAdditionalActions.mock.calls)).not.toContain('overlay');
+      expect(JSON.stringify(lastLensProps().attributes)).toContain('overlay');
+      lensSaveModalComponentMock.mockClear();
+      await user.click(screen.getByRole('button', { name: 'Save visualization to dashboard' }));
+      const saveCall = lensSaveModalComponentMock.mock.calls[0] as unknown as
+        | [{ initialInput: { attributes: unknown } }]
+        | undefined;
+      expect(saveCall).toBeDefined();
+      expect(JSON.stringify(saveCall![0].initialInput.attributes)).not.toContain('overlay');
     });
   });
 });

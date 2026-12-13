@@ -14,11 +14,12 @@ export const HISTOGRAM_OVERLAY_COLUMN = 'overlay';
 export const HISTOGRAM_REMAINDER_COLUMN = 'remainder';
 export { HISTOGRAM_TOTAL_COLUMN };
 
+/** Marks a table created by {@link splitHistogramTable}. Column names are not provenance. */
+const HISTOGRAM_COMPARISON_TABLE_META = 'kbnUnifiedHistogramComparison';
+
 /** True for a table produced by {@link splitHistogramTable}, as opposed to a loaded histogram. */
-export const isHistogramComparisonTable = (table: Datatable | undefined): boolean => {
-  const columnIds = new Set(table?.columns.map((column) => column.id));
-  return columnIds.has(HISTOGRAM_OVERLAY_COLUMN) && columnIds.has(HISTOGRAM_REMAINDER_COLUMN);
-};
+export const isHistogramComparisonTable = (table: Datatable | undefined): boolean =>
+  table?.meta?.[HISTOGRAM_COMPARISON_TABLE_META] === true;
 
 export interface HistogramComparisonCount {
   timestamp: string | number;
@@ -93,6 +94,7 @@ export const splitHistogramTable = ({
   return {
     table: {
       ...table,
+      meta: { ...table.meta, [HISTOGRAM_COMPARISON_TABLE_META]: true },
       columns: [
         ...table.columns,
         { id: HISTOGRAM_OVERLAY_COLUMN, name: label, meta: { type: 'number' } },

@@ -16,7 +16,7 @@ import {
 import type { RowControlColumn } from '@kbn/discover-utils';
 import React from 'react';
 import type { ComponentProps } from 'react';
-import { distinctUntilChanged, map } from 'rxjs';
+import { distinctUntilChanged, map, shareReplay } from 'rxjs';
 import useObservable from 'react-use/lib/useObservable';
 import {
   PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS,
@@ -147,6 +147,7 @@ export const createPatternsHistogramComparison = (
   return {
     selection$: adapter.getState$().pipe(
       map((state) => selectionFromState(state, params)),
+      shareReplay({ bufferSize: 1, refCount: true }),
       distinctUntilChanged((previous, current) => previous?.key === current?.key)
     ),
     select,

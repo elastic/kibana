@@ -284,6 +284,19 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
       expect(
         screen.queryByTestId('row-pattern-dscCascadeRowCompareWithTotalButton')
       ).not.toBeInTheDocument();
+      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-comparison', 'none');
+    });
+
+    it('keeps the selected sparkline highlighted on mobile', () => {
+      mockUseIsWithinMaxBreakpoint.mockReturnValueOnce(true);
+      render(
+        <ComparisonTestComponent
+          histogramComparison={{ isSelected: () => true, toggle: jest.fn() }}
+        />,
+        { wrapper: TestProvider }
+      );
+
+      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-comparison', 'selected');
     });
 
     it('does not offer a comparison for a row without a pattern', () => {
@@ -298,6 +311,7 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
       expect(
         screen.queryByTestId('row-pattern-dscCascadeRowCompareWithTotalButton')
       ).not.toBeInTheDocument();
+      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-comparison', 'none');
     });
   });
 });

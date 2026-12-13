@@ -464,21 +464,6 @@ describe('Discover documents layout', () => {
       expect(discoverGridMock.mock.lastCall?.[0]?.histogramComparisonEnabled).toBe(false);
     });
 
-    it('does not pass the compare action when the chart is unavailable', async () => {
-      const { toolkit } = await setup();
-      usePatternQuery(toolkit);
-
-      await mountComponent({
-        fetchStatus: FetchStatus.COMPLETE,
-        hits: esHitsMock,
-        toolkit,
-        dataView: dataViewMockWithTimeField,
-        isHistogramComparisonAvailable: false,
-      });
-
-      expect(discoverGridMock.mock.lastCall?.[0]?.histogramComparisonEnabled).toBe(false);
-    });
-
     it('does not pass the compare action when the chart cannot show a comparison', async () => {
       const { toolkit } = await setup();
       usePatternQuery(toolkit);

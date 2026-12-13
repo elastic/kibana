@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { BehaviorSubject, firstValueFrom } from 'rxjs';
+import { BehaviorSubject, defer, finalize, firstValueFrom } from 'rxjs';
 import { createStubDataView } from '@kbn/data-views-plugin/common/stubs';
 import * as esqlUtils from '@kbn/esql-utils';
 import {
@@ -107,6 +107,73 @@ describe('patterns histogram comparison', () => {
     controller.select({ column: 'CATEGORIZE(message)', value: '.*?other pattern.*?', dataView });
 
     expect(state$.getValue()).toEqual(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS);
+  });
+
+  it('derives one selection for every subscriber and releases it when the last one leaves', () => {
+    const storedSelection = (value: string): PatternsHistogramComparisonState => ({
+      column: 'CATEGORIZE(message)',
+      value,
+      documentQuery: `FROM logs | WHERE MATCH(message, "${value}")`,
+      sourceQuery: query.esql,
+      sourceVariables: '[]',
+    });
+    const state$ = new BehaviorSubject(storedSelection('.*?first.*?'));
+    let subscriptions = 0;
+    const toolkit = {
+      getStateAdapter: () => ({
+        getState: () => state$.getValue(),
+        getState$: () =>
+          defer(() => {
+            subscriptions += 1;
+            return state$;
+          }).pipe(
+            finalize(() => {
+              subscriptions -= 1;
+            })
+          ),
+        setState: (state: PatternsHistogramComparisonState) => state$.next(state),
+        updateState: (update: Partial<PatternsHistogramComparisonState>) =>
+          state$.next({ ...state$.getValue(), ...update }),
+      }),
+    } as unknown as ContextAwarenessToolkit;
+    const meta = jest.spyOn(esqlUtils, 'getESQLStatsQueryMeta');
+    const controller = createPatternsHistogramComparison(toolkit, {
+      query,
+      isHistogramComparisonAvailable: true,
+    });
+    const received: Array<Array<string | undefined>> = [[], []];
+
+    try {
+      const subscriptionsToSelection = received.map((values) =>
+        controller.selection$.subscribe((selection) => values.push(selection?.value))
+      );
+
+      expect(subscriptions).toBe(1);
+      expect(meta).toHaveBeenCalledTimes(1);
+      expect(received[0]).toEqual(['.*?first.*?']);
+      expect(received[1]).toEqual(received[0]);
+
+      subscriptionsToSelection[1].unsubscribe();
+      expect(subscriptions).toBe(1);
+
+      subscriptionsToSelection[0].unsubscribe();
+      expect(subscriptions).toBe(0);
+
+      state$.next(storedSelection('.*?second.*?'));
+      meta.mockClear();
+      const reconnected: Array<string | undefined> = [];
+      const reconnectedSubscription = controller.selection$.subscribe((selection) =>
+        reconnected.push(selection?.value)
+      );
+
+      expect(subscriptions).toBe(1);
+      expect(meta).toHaveBeenCalledTimes(1);
+      expect(reconnected).toEqual(['.*?second.*?']);
+      reconnectedSubscription.unsubscribe();
+      expect(subscriptions).toBe(0);
+    } finally {
+      meta.mockRestore();
+    }
   });
 
   it('clears the selection', () => {

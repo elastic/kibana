@@ -12,6 +12,7 @@ import {
   applyHistogramComparisonAttributes,
   canApplyHistogramComparison,
   chartSupportsHistogramComparison,
+  embedHistogramTable,
 } from './histogram_comparison';
 import type { Datatable } from '@kbn/expressions-plugin/common';
 
@@ -81,6 +82,25 @@ describe('histogram comparison attributes', () => {
       'overlay',
       'remainder',
     ]);
+  });
+
+  it('embeds a loaded histogram table on the single total series', () => {
+    const embedded = embedHistogramTable({ attributes, table });
+    const layer = embedded?.state.datasourceStates.textBased?.layers[layerId];
+    const baseLayer = attributes.state.datasourceStates.textBased?.layers[layerId];
+
+    expect(layer?.table).toBe(table);
+    expect(layer?.columns).toBe(baseLayer?.columns);
+    expect(embedded?.state.visualization).toBe(attributes.state.visualization);
+    expect(baseLayer?.table).toBeUndefined();
+  });
+
+  it('does not embed a table into an unsupported chart', () => {
+    const line = structuredClone(attributes);
+    const visualization = line.state.visualization as { layers: Array<{ seriesType: string }> };
+    visualization.layers[0].seriesType = 'line';
+
+    expect(embedHistogramTable({ attributes: line, table })).toBeUndefined();
   });
 
   it('rejects unsupported chart shapes before a count is requested', () => {

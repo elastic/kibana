@@ -103,6 +103,20 @@ describe('splitHistogramTable', () => {
     expect(split?.table.rows[1]).toEqual({ timestamp: 2, results: 4, overlay: 4, remainder: 0 });
     expect(split?.approximate).toBe(true);
   });
+
+  it('marks the generated table and preserves its existing metadata', () => {
+    const split = splitHistogramTable({
+      ...splitParams,
+      table: { ...table, meta: { type: 'esql', source: 'from logs' } },
+      counts: [],
+    });
+
+    expect(split?.table.meta).toEqual({
+      type: 'esql',
+      source: 'from logs',
+      kbnUnifiedHistogramComparison: true,
+    });
+  });
 });
 
 describe('isHistogramComparisonTable', () => {
@@ -112,5 +126,18 @@ describe('isHistogramComparisonTable', () => {
     expect(isHistogramComparisonTable(split?.table)).toBe(true);
     expect(isHistogramComparisonTable(table)).toBe(false);
     expect(isHistogramComparisonTable(undefined)).toBe(false);
+  });
+
+  it('does not treat user columns named overlay and remainder as a comparison table', () => {
+    expect(
+      isHistogramComparisonTable({
+        ...table,
+        columns: [
+          ...table.columns,
+          { id: 'overlay', name: 'overlay', meta: { type: 'number' } },
+          { id: 'remainder', name: 'remainder', meta: { type: 'number' } },
+        ],
+      })
+    ).toBe(false);
   });
 });

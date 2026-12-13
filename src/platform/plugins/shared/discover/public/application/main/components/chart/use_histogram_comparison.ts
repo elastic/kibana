@@ -7,8 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { i18n } from '@kbn/i18n';
+import type { RequestAdapter } from '@kbn/inspector-plugin/public';
 import type { UnifiedHistogramChartProps } from '@kbn/unified-histogram';
 import { ESQL_HISTOGRAM_RESULT_LIMIT } from '@kbn/unified-histogram';
 import { appendToESQLQuery, sanitazeESQLInput } from '@kbn/esql-utils';
@@ -42,6 +43,23 @@ export const useHistogramComparison = (
   const { scopedProfilesManager } = useScopedServices();
   const controller = useHistogramComparisonController(context);
   const selection = useOptionalObservable(controller?.selection$);
+  const requestAdapterRef = useRef<RequestAdapter | undefined>(undefined);
+  const removeComparisonRequests = useCallback(() => {
+    const requestAdapter = requestAdapterRef.current;
+    if (!requestAdapter) {
+      return;
+    }
+    for (const request of [...requestAdapter.getRequests()]) {
+      if (request.name === inspectorTitle) {
+        requestAdapter.resetRequest(request.id);
+      }
+    }
+  }, []);
+  useEffect(() => {
+    return () => {
+      removeComparisonRequests();
+    };
+  }, [removeComparisonRequests, selection?.key]);
 
   return useMemo(() => {
     if (!controller || !selection) {
@@ -52,10 +70,15 @@ export const useHistogramComparison = (
       label: selectedPatternLabel,
       description: selection.label,
       approximateReason,
-      onClear: () => controller.clear(),
+      onClear: () => {
+        removeComparisonRequests();
+        controller.clear();
+      },
       loadCounts: async ({ fetchParams, timeField, timeColumn, interval, signal }) => {
         const { dataSource, filters, timeRange, esqlVariables, isApproximate, requestAdapter } =
           fetchParams;
+        requestAdapterRef.current = requestAdapter;
+        removeComparisonRequests();
         const response = await fetchEsql({
           query: {
             esql: appendToESQLQuery(
@@ -83,5 +106,5 @@ export const useHistogramComparison = (
         }));
       },
     };
-  }, [controller, data, scopedProfilesManager, selection, uiSettings]);
+  }, [controller, data, removeComparisonRequests, scopedProfilesManager, selection, uiSettings]);
 };

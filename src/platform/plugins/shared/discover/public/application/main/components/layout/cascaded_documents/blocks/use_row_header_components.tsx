@@ -407,14 +407,22 @@ export interface GroupHistogramComparison {
 const isComparableGroup = (rowData: ESQLDataGroupNode) =>
   Boolean(rowData.groupValue) && rowData.groupValue !== GROUP_NOT_SET_VALUE;
 
+const canCompareGroup = (
+  histogramComparison: GroupHistogramComparison | undefined,
+  rowData: ESQLDataGroupNode,
+  isMobile: boolean
+): histogramComparison is GroupHistogramComparison =>
+  Boolean(histogramComparison) && !isMobile && isComparableGroup(rowData);
+
 const getSparklineComparison = (
   histogramComparison: GroupHistogramComparison | undefined,
-  rowData: ESQLDataGroupNode
+  rowData: ESQLDataGroupNode,
+  isMobile: boolean
 ): SparklineComparison | undefined => {
-  if (!histogramComparison) {
-    return undefined;
+  if (histogramComparison?.isSelected(rowData)) {
+    return 'selected';
   }
-  return histogramComparison.isSelected(rowData) ? 'selected' : 'unselected';
+  return canCompareGroup(histogramComparison, rowData, isMobile) ? 'unselected' : undefined;
 };
 
 export function useEsqlDataCascadeRowHeaderComponents(
@@ -491,7 +499,7 @@ export function useEsqlDataCascadeRowHeaderComponents(
                 <EuiFlexItem grow={false} css={{ width: '100px', minHeight: euiTheme.size.l }}>
                   <SparklineRenderer
                     charts={services.charts}
-                    comparison={getSparklineComparison(histogramComparison, rowData)}
+                    comparison={getSparklineComparison(histogramComparison, rowData, isMobile)}
                     values={aggregatedValue}
                   />
                 </EuiFlexItem>
@@ -542,6 +550,7 @@ export function useEsqlDataCascadeRowHeaderComponents(
       editorQueryMeta,
       euiTheme.size.l,
       histogramComparison,
+      isMobile,
       selectedColumns,
       services.charts,
     ]
@@ -561,7 +570,7 @@ export function useEsqlDataCascadeRowHeaderComponents(
       };
 
       // The cascade moves every action into an overflow menu on mobile, where the unlabeled row menu can't open.
-      if (!histogramComparison || isMobile || !isComparableGroup(rowData)) {
+      if (!canCompareGroup(histogramComparison, rowData, isMobile)) {
         return [contextAction];
       }
 

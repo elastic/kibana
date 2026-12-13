@@ -90,11 +90,25 @@ describe('patterns profile cell renderers', () => {
     expect(view.getByTestId('patternSparkline')).toHaveAttribute('data-comparison', 'unselected');
   });
 
-  it('marks sparklines as unselected while comparison is offered without search context', () => {
+  it('keeps the default sparkline color when comparison is offered without search context', () => {
     const sparkline = getSparklineRenderer(createToolkit(), { histogramComparisonEnabled: true });
 
     const view = render(sparkline(cellProps('failed login')));
-    expect(view.getByTestId('patternSparkline')).toHaveAttribute('data-comparison', 'unselected');
+    expect(view.getByTestId('patternSparkline')).toHaveAttribute('data-comparison', 'none');
+  });
+
+  it('keeps the default sparkline color when the query has more than one grouping', () => {
+    const sparkline = getSparklineRenderer(createToolkit(), {
+      histogramComparisonEnabled: true,
+      searchContext: {
+        query: {
+          esql: 'FROM logs | STATS count = COUNT(*) BY Pattern = CATEGORIZE(message), host',
+        },
+      },
+    });
+
+    const view = render(sparkline(cellProps('failed login')));
+    expect(view.getByTestId('patternSparkline')).toHaveAttribute('data-comparison', 'none');
   });
 
   it('keeps the default sparkline color when comparison is not offered', () => {

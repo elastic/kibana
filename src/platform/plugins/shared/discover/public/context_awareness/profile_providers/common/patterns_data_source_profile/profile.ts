@@ -95,9 +95,14 @@ export const createPatternsDataSourceProfileProvider = (
           {}
         );
 
-        const comparisonController = histogramComparisonEnabled
+        const query = searchContext?.query;
+        const comparableColumn =
+          histogramComparisonEnabled && isOfAggregateQueryType(query)
+            ? getComparableCategorizeColumn(query.esql)
+            : undefined;
+        const comparisonController = comparableColumn
           ? createPatternsHistogramComparison(toolkit, {
-              query: searchContext?.query,
+              query,
               esqlVariables: searchContext?.esqlVariables,
               isHistogramComparisonAvailable: true,
             })

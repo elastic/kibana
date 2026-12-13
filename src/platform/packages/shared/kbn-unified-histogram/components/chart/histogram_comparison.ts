@@ -70,6 +70,35 @@ export const chartSupportsHistogramComparison = ({
   !hasBreakdown &&
   Boolean(attributes && canApplyHistogramComparison(attributes));
 
+/** Draws a loaded histogram table on the single total series without running its query again. */
+export const embedHistogramTable = ({
+  attributes,
+  table,
+}: {
+  attributes: LensAttributes;
+  table: Datatable;
+}): LensAttributes | undefined => {
+  const layers = getHistogramComparisonLayers(attributes);
+  if (!layers) {
+    return undefined;
+  }
+  const { textBased, layerId, layer } = layers;
+
+  return {
+    ...attributes,
+    state: {
+      ...attributes.state,
+      datasourceStates: {
+        ...attributes.state.datasourceStates,
+        textBased: {
+          ...textBased,
+          layers: { [layerId]: { ...layer, table } },
+        },
+      },
+    },
+  };
+};
+
 /** Draws the split table as two stacked series in place of the single total series. */
 export const applyHistogramComparisonAttributes = ({
   attributes,

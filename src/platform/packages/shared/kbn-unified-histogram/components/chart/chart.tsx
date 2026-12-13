@@ -36,11 +36,15 @@ import type {
   TypedLensByValueInput,
 } from '@kbn/lens-plugin/public';
 import type { TimeRange } from '@kbn/es-query';
-import type { Datatable, DefaultInspectorAdapters } from '@kbn/expressions-plugin/common';
+import {
+  TablesAdapter,
+  type Datatable,
+  type DefaultInspectorAdapters,
+} from '@kbn/expressions-plugin/common';
 import type { DataViewField } from '@kbn/data-views-plugin/public';
 import { apiPublishesEsql } from '@kbn/presentation-publishing';
 import type { PublishingSubject } from '@kbn/presentation-publishing';
-import type { RequestStatus } from '@kbn/inspector-plugin/public';
+import { RequestAdapter, type RequestStatus } from '@kbn/inspector-plugin/public';
 import type { IKibanaSearchResponse } from '@kbn/search-types';
 import type { estypes } from '@elastic/elasticsearch';
 import { useStableCallback } from '@kbn/react-hooks';
@@ -74,6 +78,7 @@ import { ChartSectionTemplate } from './chart_section_template';
 import {
   applyHistogramComparisonAttributes,
   canApplyHistogramComparison,
+  embedHistogramTable,
 } from './histogram_comparison';
 import {
   getHistogramBucket,
@@ -85,6 +90,7 @@ import {
   HistogramComparisonBadge,
   type HistogramComparisonStatus,
 } from './histogram_comparison_badge';
+import { syncInspectorRequests } from './sync_inspector_requests';
 
 /** What the chart shows, for consumers adding their own toolbar actions. */
 export interface UnifiedHistogramChartActionContext {
@@ -160,15 +166,33 @@ export interface UnifiedHistogramChartProps {
   };
 }
 
-interface LoadedHistogram {
-  table: Datatable;
+interface HistogramSource {
   fetchParams: UnifiedHistogramFetchParams;
+  attributes: LensAttributes;
 }
+
+interface LoadedHistogram extends HistogramSource {
+  table: Datatable;
+}
+
+/** The current fetch has either a usable table or a finished load that cannot be compared. */
+type HistogramLoad =
+  | (LoadedHistogram & { outcome: 'loaded' })
+  | (HistogramSource & { outcome: 'unavailable' });
+
+/** Comparison and static renders draw embedded tables, so only a live render reports its load. */
+type RenderedLensMode = 'live' | 'comparison' | 'static';
 
 const RequestStatusError: typeof RequestStatus.ERROR = 2;
 const otherDocumentsLabel = i18n.translate('unifiedHistogram.comparison.otherDocuments', {
   defaultMessage: 'Other documents',
 });
+const clearComparisonToEditLabel = i18n.translate(
+  'unifiedHistogram.editVisualizationClearComparison',
+  {
+    defaultMessage: 'Clear the comparison to edit the visualization.',
+  }
+);
 const HistogramMemoized = memo(Histogram);
 
 export function UnifiedHistogramChart({
@@ -265,12 +289,14 @@ export function UnifiedHistogramChart({
   });
 
   const [bucketInterval, setBucketInterval] = useState<UnifiedHistogramBucketInterval>();
-  const [loadedHistogram, setLoadedHistogram] = useState<LoadedHistogram>();
+  const [histogramLoad, setHistogramLoad] = useState<HistogramLoad>();
   const [comparisonAttributes, setComparisonAttributes] = useState<{
     key: string;
     histogram: LoadedHistogram;
     attributes: LensAttributes;
   }>();
+  // The histogram the last overlay was built from. It survives switching comparisons, not a new load.
+  const [comparedHistogram, setComparedHistogram] = useState<LoadedHistogram>();
   const [comparisonStatus, setComparisonStatus] = useState<{
     key: string;
     status: HistogramComparisonStatus;
@@ -278,29 +304,87 @@ export function UnifiedHistogramChart({
   // Lens keeps the `onLoad` it was mounted with, so each load is attributed to what was last rendered.
   const renderedLensRef = useRef<{
     fetchParams: UnifiedHistogramFetchParams | undefined;
-    isComparison: boolean;
-  }>({ fetchParams: undefined, isComparison: false });
+    attributes: LensAttributes | undefined;
+    mode: RenderedLensMode;
+  }>({ fetchParams: undefined, attributes: undefined, mode: 'live' });
+  const baseRequestsRef = useRef<RequestAdapter | undefined>(undefined);
+  const [plainHistogramRequired, setPlainHistogramRequired] = useState(false);
   const onLoad = useStableCallback(
     (
       isLoading: boolean,
       adapters: Partial<DefaultInspectorAdapters> | undefined,
       dataLoadingSubject$?: PublishingSubject<boolean | undefined>
     ) => {
-      const { fetchParams: loadFetchParams, isComparison } = renderedLensRef.current;
-      if (isComparison) {
+      const {
+        fetchParams: loadFetchParams,
+        attributes: loadAttributes,
+        mode,
+      } = renderedLensRef.current;
+      if (mode !== 'live') {
+        // A comparison execution has started. A later plain load is what makes Edit safe again.
+        if (mode === 'comparison') {
+          setPlainHistogramRequired(true);
+        }
         return;
       }
 
       const lensRequest = adapters?.requests?.getRequests()[0];
       const requestFailed = lensRequest?.status === RequestStatusError;
+      const reportedTable = Object.values(adapters?.tables?.tables ?? {})[0];
       const json = lensRequest?.response?.json as
         | IKibanaSearchResponse<estypes.SearchResponse>
         | undefined;
       const response = json?.rawResponse;
 
+      // A comparison completion can arrive after the chart has returned to live mode.
+      // A failed live request can still carry that table because Lens did not replace it.
+      if (!isLoading && !requestFailed && isHistogramComparisonTable(reportedTable)) {
+        return;
+      }
+
+      const publishBaseInspector = (
+        histogramDataLoading$: PublishingSubject<boolean | undefined> | undefined,
+        includeDataLoading: boolean
+      ) => {
+        const baseRequests = (baseRequestsRef.current ??= new RequestAdapter());
+        syncInspectorRequests(adapters?.requests, baseRequests);
+        if (!isLoading || requestFailed) {
+          setPlainHistogramRequired(false);
+        }
+        onChartLoad?.({
+          adapters: {
+            ...(adapters ?? {}),
+            requests: baseRequests,
+            // Keep the editor's tables adapter, without publishing comparison rows from a failed load.
+            ...(requestFailed && isHistogramComparisonTable(reportedTable)
+              ? { tables: new TablesAdapter() }
+              : {}),
+          },
+          ...(includeDataLoading ? { dataLoading$: histogramDataLoading$ } : {}),
+        });
+      };
+
+      // A missing result for this fetch means it is still loading. Record only a finished, current load.
+      const recordHistogramLoad = (table: Datatable | undefined) => {
+        // A comparison completion can arrive after Compare is cleared. Saving it would split it again.
+        if (
+          isLoading ||
+          !loadAttributes ||
+          loadFetchParams !== fetchParams ||
+          isHistogramComparisonTable(table)
+        ) {
+          return;
+        }
+        const source = { fetchParams: loadFetchParams, attributes: loadAttributes };
+        setHistogramLoad(
+          table ? { outcome: 'loaded', table, ...source } : { outcome: 'unavailable', ...source }
+        );
+      };
+
       if (requestFailed) {
         onTotalHitsChange?.(UnifiedHistogramFetchStatus.error, undefined);
-        onChartLoad?.({ adapters: adapters ?? {} });
+        publishBaseInspector(undefined, false);
+        recordHistogramLoad(undefined);
         return;
       }
 
@@ -328,15 +412,9 @@ export function UnifiedHistogramChart({
         setBucketInterval(newBucketInterval);
       }
 
-      onChartLoad?.({ adapters: adapters ?? {}, dataLoading$: dataLoadingSubject$ });
+      publishBaseInspector(dataLoadingSubject$, true);
 
-      if (!isLoading && loadFetchParams === fetchParams) {
-        const table = Object.values(adapterTables ?? {})[0];
-        // A comparison completion can arrive after Compare is cleared. Saving it would split it again.
-        if (!isHistogramComparisonTable(table)) {
-          setLoadedHistogram(table ? { table, fetchParams: loadFetchParams } : undefined);
-        }
-      }
+      recordHistogramLoad(reportedTable);
     }
   );
 
@@ -344,9 +422,14 @@ export function UnifiedHistogramChart({
     fetch$,
     onLoad,
   });
-  // `fetchParams` is replaced on every fetch, so identity ties the table to the current request.
-  const currentHistogram =
-    loadedHistogram?.fetchParams === fetchParams ? loadedHistogram : undefined;
+  const baseAttributes = lensPropsContext?.lensProps.attributes;
+  // `fetchParams` is replaced on every fetch, so identity ties the outcome to the current request.
+  // The attributes must match too, so an old table is never drawn with a different visualization.
+  const currentLoad =
+    histogramLoad?.fetchParams === fetchParams && histogramLoad.attributes === baseAttributes
+      ? histogramLoad
+      : undefined;
+  const currentHistogram = currentLoad?.outcome === 'loaded' ? currentLoad : undefined;
   const comparisonLensProps = useMemo(() => {
     if (
       !lensPropsContext ||
@@ -358,17 +441,39 @@ export function UnifiedHistogramChart({
     }
     return { ...lensPropsContext.lensProps, attributes: comparisonAttributes.attributes };
   }, [comparison, comparisonAttributes, currentHistogram, lensPropsContext]);
-  // Layout effects run before Lens applies new attributes in its passive effect, so loads see this render.
+  // Switching comparisons keeps drawing the loaded table. Going live would rerun Lens, save a new
+  // histogram, and restart the next comparison's count.
+  const staticBaseLensProps = useMemo(() => {
+    if (
+      !lensPropsContext ||
+      !comparison ||
+      comparisonLensProps ||
+      !currentHistogram ||
+      comparedHistogram !== currentHistogram
+    ) {
+      return;
+    }
+    const attributes = embedHistogramTable({
+      attributes: currentHistogram.attributes,
+      table: currentHistogram.table,
+    });
+    return attributes && { ...lensPropsContext.lensProps, attributes };
+  }, [comparedHistogram, comparison, comparisonLensProps, currentHistogram, lensPropsContext]);
+  // Layout effects run before paint and before Lens applies new attributes, so loads see this render.
   const renderedFetchParams = lensPropsContext?.fetchParams;
-  const isComparisonRendered = Boolean(comparisonLensProps);
+  const renderedMode: RenderedLensMode = comparisonLensProps
+    ? 'comparison'
+    : staticBaseLensProps
+      ? 'static'
+      : 'live';
   useLayoutEffect(() => {
     renderedLensRef.current = {
       fetchParams: renderedFetchParams,
-      isComparison: isComparisonRendered,
+      attributes: baseAttributes,
+      mode: renderedMode,
     };
-  }, [renderedFetchParams, isComparisonRendered]);
+  }, [baseAttributes, renderedFetchParams, renderedMode]);
 
-  const baseAttributes = lensPropsContext?.lensProps.attributes;
   const overlayColor = euiTheme.colors.vis.euiColorVis8;
   const remainderColor = euiTheme.colors.vis.euiColorVis0;
   useEffect(() => {
@@ -379,6 +484,10 @@ export function UnifiedHistogramChart({
     const { key, label, loadCounts } = comparison;
     const reportStatus = (status: HistogramComparisonStatus) =>
       setComparisonStatus({ key, status });
+    if (currentLoad?.outcome === 'unavailable') {
+      reportStatus('unavailable');
+      return;
+    }
     if (!currentHistogram || !baseAttributes) {
       reportStatus('loading');
       return;
@@ -427,6 +536,7 @@ export function UnifiedHistogramChart({
           return;
         }
         setComparisonAttributes({ key, histogram: currentHistogram, attributes });
+        setComparedHistogram(currentHistogram);
         reportStatus(comparison.approximateReason || split.approximate ? 'approximate' : 'applied');
       })
       .catch((error: { name?: string }) => {
@@ -439,7 +549,7 @@ export function UnifiedHistogramChart({
       controller.abort();
       setComparisonAttributes(undefined);
     };
-  }, [baseAttributes, comparison, currentHistogram, overlayColor, remainderColor]);
+  }, [baseAttributes, comparison, currentHistogram, currentLoad, overlayColor, remainderColor]);
 
   const { chartToolbarCss, histogramCss } = useChartStyles(chartVisible);
 
@@ -453,12 +563,11 @@ export function UnifiedHistogramChart({
   );
 
   useEffect(() => {
-    // close the flyout for dataview mode
-    // or if no chart is visible
-    if (!chartVisible && isFlyoutVisible) {
+    // Closing drops the panel without reverting edits. Cancel is what restores the previous chart.
+    if ((!chartVisible || comparison) && isFlyoutVisible) {
       setIsFlyoutVisible(false);
     }
-  }, [chartVisible, isFlyoutVisible]);
+  }, [chartVisible, comparison, isFlyoutVisible]);
 
   const onEditVisualization = useEditVisualization({
     services,
@@ -520,15 +629,16 @@ export function UnifiedHistogramChart({
 
   const actions: IconButtonGroupProps['buttons'] = [];
 
+  const editBlockedByComparison = Boolean(comparison) || plainHistogramRequired;
   if (withLensActions && canEditVisualizationOnTheFly) {
     const editLabel = i18n.translate('unifiedHistogram.editVisualizationButton', {
       defaultMessage: 'Edit visualization',
     });
     actions.push({
       label: editLabel,
-      toolTipContent: editLabel,
+      toolTipContent: editBlockedByComparison ? clearComparisonToEditLabel : editLabel,
       iconType: 'pencil',
-      isDisabled: isFlyoutVisible,
+      isDisabled: isFlyoutVisible || editBlockedByComparison,
       'data-test-subj': 'unifiedHistogramEditFlyoutVisualization',
       onClick: () => setIsFlyoutVisible(true),
     });
@@ -640,7 +750,9 @@ export function UnifiedHistogramChart({
                   abortController={abortController}
                   {...histogramProps}
                   requestData={lensPropsContext.requestData}
-                  lensProps={comparisonLensProps ?? lensPropsContext.lensProps}
+                  lensProps={
+                    comparisonLensProps ?? staticBaseLensProps ?? lensPropsContext.lensProps
+                  }
                   onApiAvailable={onApiAvailable}
                 />
               )}
