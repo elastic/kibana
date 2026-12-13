@@ -3,3 +3,7 @@
 This package owns Kibana's Vitest unit test configuration helpers, Vite plugins, Node setup files, reporters, and CLI runners.
 
 Use `node scripts/vitest <test-file>` to run unit tests for a Vitest-configured package, or `node scripts/vitest_all` to run all Vitest configs in batched projects mode.
+
+## Disallowing code generation from strings
+
+Vitest workers run in the `forks` pool with Node's `--disallow-code-generation-from-strings` V8 flag (matching packaged Kibana production runs). Because `@vitest/snapshot` reads `.snap` files with `new Function()`, `patches/@vitest__snapshot@4.1.12.patch` (registered in `pnpm-workspace.yaml` `patchedDependencies`) switches snapshot evaluation to `node:vm`'s `runInThisContext`.

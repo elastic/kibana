@@ -1,0 +1,7 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`@kbn/vitest Node setup files > reads existing snapshot files with node:vm while --disallow-code-generation-from-strings is active 1`] = `
+Object {
+  "snapshot": "read with node:vm",
+}
+`;

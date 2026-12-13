@@ -322,6 +322,9 @@ overrides:
 
 pnpmfileChecksum: sha256-JL9Z/8IecLxwanP1rhrhbsvFTvupuyak+iLixXT5Rmk=
 
+patchedDependencies:
+  '@vitest/snapshot@4.1.12': de184c3e6db8415e97edbbd559a4ab6f7625e61981cdb8b2086d18c39ab3c5af
+
 importers:
 
   .:
@@ -32321,7 +32324,7 @@ snapshots:
       '@vitest/utils': 4.1.12
       pathe: 2.0.3
 
-  '@vitest/snapshot@4.1.12':
+  '@vitest/snapshot@4.1.12(patch_hash=de184c3e6db8415e97edbbd559a4ab6f7625e61981cdb8b2086d18c39ab3c5af)':
     dependencies:
       '@vitest/pretty-format': 4.1.12
       '@vitest/utils': 4.1.12
@@ -43584,7 +43587,7 @@ snapshots:
       '@vitest/mocker': 4.1.12(msw@3.0.8(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)(vite@7.3.8(@types/node@24.10.13)(jiti@2.7.0)(lightningcss@1.33.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)))(vite@7.3.8(@types/node@24.10.13)(jiti@2.7.0)(lightningcss@1.33.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
       '@vitest/pretty-format': 4.1.12
       '@vitest/runner': 4.1.12
-      '@vitest/snapshot': 4.1.12
+      '@vitest/snapshot': 4.1.12(patch_hash=de184c3e6db8415e97edbbd559a4ab6f7625e61981cdb8b2086d18c39ab3c5af)
       '@vitest/spy': 4.1.12
       '@vitest/utils': 4.1.12
       es-module-lexer: 2.3.2

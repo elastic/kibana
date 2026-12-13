@@ -12,23 +12,48 @@ import { describe, expect, it, vi } from 'vitest';
 
 const DISALLOW_ERROR = 'Code generation from strings disallowed for this context';
 
+const getConstructor = (fn: (...args: never[]) => unknown): FunctionConstructor =>
+  Object.getPrototypeOf(fn).constructor;
+
 describe('@kbn/vitest Node setup files', () => {
-  it('blocks eval() via disallow_code_generation', () => {
-    const evalFn = Reflect.get(globalThis, 'eval') as (code: string) => unknown;
-    expect(() => evalFn('1 + 1')).toThrow(EvalError);
-    expect(() => evalFn('1 + 1')).toThrow(DISALLOW_ERROR);
+  it('runs the forked worker with --disallow-code-generation-from-strings', () => {
+    expect(process.execArgv).toContain('--disallow-code-generation-from-strings');
   });
 
-  it('blocks new Function() and Function() calls', () => {
-    const DynamicFunction = globalThis.Function;
-    expect(() => new DynamicFunction('return 1 + 1')).toThrow(EvalError);
-    expect(() => DynamicFunction('return 1 + 1')).toThrow(DISALLOW_ERROR);
-    expect(() => new DynamicFunction('kbnUnsafeEvalTest', 'return true;')).toThrow(EvalError);
+  it.each([
+    [
+      'eval()',
+      () => {
+        const evalFn = Reflect.get(globalThis, 'eval') as (code: string) => unknown;
+        return evalFn('1 + 1');
+      },
+    ],
+    [
+      'new Function()',
+      () => {
+        const DynamicFunction = globalThis.Function;
+        return new DynamicFunction('return 1 + 1');
+      },
+    ],
+    [
+      'Function()',
+      () => {
+        const DynamicFunction = globalThis.Function;
+        return DynamicFunction('return 1 + 1');
+      },
+    ],
+    ['a function constructor', () => (() => {}).constructor('return 1')],
+    ['the AsyncFunction constructor', () => getConstructor(async () => {})('return 1')],
+    ['the GeneratorFunction constructor', () => getConstructor(function* () {})('return 1')],
+  ])('blocks %s at the V8 level', (_label, generate) => {
+    expect(generate).toThrow(EvalError);
+    expect(generate).toThrow(DISALLOW_ERROR);
   });
 
-  it('preserves Function.prototype for instanceof checks', () => {
-    const sample = () => {};
-    expect(sample instanceof Function).toBe(true);
+  // @vitest/snapshot reads .snap files with new Function() unless patches/@vitest__snapshot@4.1.12.patch
+  // is applied, so this test fails immediately if the patch goes missing.
+  it('reads existing snapshot files with node:vm while --disallow-code-generation-from-strings is active', () => {
+    expect({ snapshot: 'read with node:vm' }).toMatchSnapshot();
   });
 
   it('sets globalThis.__zod_globalConfig.jitless = true', () => {

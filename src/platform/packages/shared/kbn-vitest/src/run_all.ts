@@ -166,6 +166,8 @@ const createBatchConfigFile = (
     'export default {',
     '  test: {',
     `    projects: ${JSON.stringify(configAbsPaths, null, 2)},`,
+    '    pool: "forks",',
+    '    execArgv: ["--disallow-code-generation-from-strings"],',
     '    reporters: createDefaultVitestReporters(),',
     '    teardownTimeout: Number(process.env.VITEST_TEARDOWN_TIMEOUT_MS ?? 10000),',
     '    experimental: {',

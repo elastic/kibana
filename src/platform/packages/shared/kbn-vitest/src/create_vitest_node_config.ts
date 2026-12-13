@@ -151,6 +151,7 @@ export const createVitestNodeConfig = (
       name: projectName,
       environment: 'node',
       pool: 'forks',
+      execArgv: ['--disallow-code-generation-from-strings'],
       globals: false,
       retry: process.env.CI ? 3 : 0,
       teardownTimeout: Number(process.env.VITEST_TEARDOWN_TIMEOUT_MS ?? 10_000),
