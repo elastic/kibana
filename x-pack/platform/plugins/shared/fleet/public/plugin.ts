@@ -101,7 +101,8 @@ import { setCustomIntegrations, setCustomIntegrationsStart } from './services/cu
 import { getFleetDeepLinks } from './deep_links';
 import { createIngestHubStart, registerIngestHubApps } from './ingest_hub/register';
 import type { IngestFlow, IngestHubStart } from './ingest_hub/types';
-import { setFleetAppServices } from './services/fleet_app_services';
+import { createAddIntegrationModalStart } from './lazy_add_integration_modal';
+import type { AddIntegrationModalStart } from './applications/integrations/add_integration_modal/types';
 
 export type { FleetConfigType } from '../common/types';
 
@@ -128,6 +129,8 @@ export interface FleetStart {
   };
   /** Ingest Hub: lets other plugins register ingest flows and read its navigation availability. */
   ingestHub: IngestHubStart;
+  /** A modal that lets the user pick an integration to add, without leaving the host app. */
+  addIntegrationModal: AddIntegrationModalStart;
 }
 
 export interface FleetSetupDeps {
@@ -260,7 +263,8 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
           config,
           kibanaVersion,
           extensions,
-          Tracker
+          Tracker,
+          fleetStart.addIntegrationModal
         );
 
         return () => {
@@ -423,9 +427,9 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
     // Set the custom integrations language clients
     setCustomIntegrationsStart(deps.customIntegrations);
 
-    // Fleet UI embedded in another app (the Add integration modal) reads these through
-    // `EmbeddedIntegrationsProvider`, so the host doesn't have to assemble them.
-    setFleetAppServices({
+    // Fleet UI embedded in another app (the Add integration modal) gets Fleet's own services, so
+    // the host doesn't have to assemble them.
+    const addIntegrationModal = createAddIntegrationModalStart({
       startServices: buildFleetStartServices({
         coreStart: core,
         startDeps: deps,
@@ -476,6 +480,8 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
           getBulkAssets: sendGetBulkAssets,
         },
       },
+
+      addIntegrationModal,
     };
   }
 

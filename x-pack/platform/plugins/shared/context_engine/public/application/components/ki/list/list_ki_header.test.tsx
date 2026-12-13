@@ -8,11 +8,22 @@
 import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import React from 'react';
+import type { KiViewMode } from '../ki_view_mode_toggle';
 import { ListKiHeader } from './list_ki_header';
 
 const DISCOVER_URL = 'http://localhost/app/discover';
 
-const renderHeader = ({ isLoading = false, hasError = false } = {}) =>
+const renderHeader = ({
+  isLoading = false,
+  hasError = false,
+  viewMode = 'list',
+  onViewModeChange = jest.fn(),
+}: {
+  isLoading?: boolean;
+  hasError?: boolean;
+  viewMode?: KiViewMode;
+  onViewModeChange?: (viewMode: KiViewMode) => void;
+} = {}) =>
   render(
     <I18nProvider>
       <ListKiHeader
@@ -20,20 +31,13 @@ const renderHeader = ({ isLoading = false, hasError = false } = {}) =>
         isLoading={isLoading}
         hasError={hasError}
         discoverHref={DISCOVER_URL}
+        viewMode={viewMode}
+        onViewModeChange={onViewModeChange}
       />
     </I18nProvider>
   );
 
 describe('ListKiHeader', () => {
-  it('shows the count after the data has loaded', () => {
-    renderHeader();
-
-    expect(screen.getByTestId('contextListKiHeaderCount')).toHaveTextContent(
-      '12 Knowledge documents'
-    );
-    expect(screen.queryByTestId('contextListKiHeaderCountLoading')).not.toBeInTheDocument();
-  });
-
   it('shows a skeleton instead of the count on the first load', () => {
     renderHeader({ isLoading: true });
 

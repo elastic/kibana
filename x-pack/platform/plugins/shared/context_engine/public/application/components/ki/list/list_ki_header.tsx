@@ -11,6 +11,8 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useMemo } from 'react';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../../common/telemetry';
+import type { KiViewMode } from '../ki_view_mode_toggle';
+import { KiViewModeToggle } from '../ki_view_mode_toggle';
 
 interface ListKiHeaderProps {
   /** Documents that match the status and search filters. */
@@ -19,10 +21,19 @@ interface ListKiHeaderProps {
   isLoading: boolean;
   hasError: boolean;
   discoverHref?: string;
+  viewMode: KiViewMode;
+  onViewModeChange: (viewMode: KiViewMode) => void;
 }
 
-/** The row above the tiles: count and Discover link. */
-export const ListKiHeader = ({ total, isLoading, hasError, discoverHref }: ListKiHeaderProps) => {
+/** The row above the tiles: count, Discover link and the List/Graph toggle. */
+export const ListKiHeader = ({
+  total,
+  isLoading,
+  hasError,
+  discoverHref,
+  viewMode,
+  onViewModeChange,
+}: ListKiHeaderProps) => {
   const { euiTheme } = useEuiTheme();
   const styles = useMemo(
     () => ({
@@ -35,6 +46,9 @@ export const ListKiHeader = ({ total, isLoading, hasError, discoverHref }: ListK
       }),
       countSkeleton: css({
         width: euiTheme.base * 15,
+      }),
+      viewMode: css({
+        marginInlineStart: 'auto',
       }),
     }),
     [euiTheme]
@@ -79,6 +93,9 @@ export const ListKiHeader = ({ total, isLoading, hasError, discoverHref }: ListK
           />
         </EuiLink>
       ) : null}
+      <div css={styles.viewMode}>
+        <KiViewModeToggle viewMode={viewMode} onViewModeChange={onViewModeChange} />
+      </div>
     </div>
   );
 };

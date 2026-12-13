@@ -30,6 +30,8 @@ export interface DataStreamEntityLifecycleDeps<TDoc extends { id: string }> {
   definition: DataStreamEntityDefinition;
   dateField: keyof TDoc & string;
   additionalIndexesToQuery: string[];
+  /** Step documents derive inputId and outputId from their id. Workflow documents do not. */
+  stampExecutionIoIds?: boolean;
 }
 
 /** Lifecycle for one data-stream execution entity. Setup registers the stream; start initializes it. */
@@ -100,6 +102,7 @@ export class DataStreamEntityLifecycle<TDoc extends { id: string }> implements E
       additionalIndexesToQuery: this.deps.additionalIndexesToQuery,
       logger: this.deps.logger,
       dateField: this.deps.dateField,
+      stampExecutionIoIds: this.deps.stampExecutionIoIds,
     });
   }
 }

@@ -107,7 +107,15 @@ export function useSingleAgentMenuItems({
     };
 
     if (agent.type === 'OPAMP') {
-      items.push(viewAgentJsonMenuItem);
+      items.push({
+        ...viewAgentJsonMenuItem,
+        name: (
+          <FormattedMessage
+            id="xpack.fleet.agentList.viewCollectorDetailsJsonText"
+            defaultMessage="View collector JSON"
+          />
+        ),
+      });
       if (hasFleetAllPrivileges && callbacks.onRemoveCollectorClick) {
         items.push({
           id: 'remove-collector',

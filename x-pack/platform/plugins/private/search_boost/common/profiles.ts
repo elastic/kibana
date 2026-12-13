@@ -46,3 +46,8 @@ export const isLabeledProfileName = (name: string): name is LabeledProfileName =
 
 /** Whether Elastic manages the profile, so it can't be edited. */
 export const isManagedProfile = ({ is_builtin: isBuiltin }: BoostProfileBase): boolean => isBuiltin;
+
+const CONVERTED_PROFILE_NAME_PREFIX = '_converted';
+
+export const isConvertedProfileName = (name: string): boolean =>
+  name.startsWith(CONVERTED_PROFILE_NAME_PREFIX);

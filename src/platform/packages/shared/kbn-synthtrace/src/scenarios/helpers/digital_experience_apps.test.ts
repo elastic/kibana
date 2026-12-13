@@ -41,7 +41,11 @@ const at = (offsetSeconds: number) => new Date(range.from.getTime() + offsetSeco
 const collect = (
   withSessionId: boolean,
   includeRawAttribution: boolean = false,
-  { scale = 1, timeRange = range }: { scale?: number; timeRange?: Timerange } = {}
+  {
+    scale = 1,
+    timeRange = range,
+    backendSpans = false,
+  }: { scale?: number; timeRange?: Timerange; backendSpans?: boolean } = {}
 ) =>
   generateEdotBrowserSessions(timeRange, {
     environment: 'test',
@@ -52,6 +56,7 @@ const collect = (
     environments: false,
     geo: false,
     edgeCases: false,
+    backendSpans,
     replayRate: 0,
     errorReplayRate: 0,
     replaySize: 'typical',
@@ -67,6 +72,26 @@ const collect = (
   );
 
 describe('digital experience apps', () => {
+  describe('backend spans', () => {
+    const isBackend = (doc: EdotBrowserDocument) => 'kind' in doc && doc.kind === 'Server';
+
+    it('continues requests of each app in the server spans of its API, and changes nothing else', () => {
+      const without = collect(true);
+      const withBackend = collect(true, false, { backendSpans: true });
+      const backend = withBackend.filter(isBackend);
+
+      expect(without.filter(isBackend)).toEqual([]);
+      expect(backend.length).toBeGreaterThan(0);
+      for (const doc of backend) {
+        const { attributes } = (doc as { resource: { attributes: Record<string, unknown> } })
+          .resource;
+        expect(String(attributes['service.name'])).toMatch(/-web-api$/);
+      }
+      // The data of the browser is the same: the backend spans come on top of it
+      expect(withBackend.filter((doc) => !isBackend(doc))).toEqual(without);
+    });
+  });
+
   describe('parseDigitalExperienceScenarioOpts', () => {
     it('defaults to session.id, no raw attribution, one environment, no edge cases and scale 1', () => {
       expect(parseDigitalExperienceScenarioOpts(undefined, FROM)).toEqual({
@@ -76,6 +101,7 @@ describe('digital experience apps', () => {
         environments: false,
         geo: true,
         edgeCases: false,
+        backendSpans: false,
         replayRate: 0,
         errorReplayRate: 0,
         replaySize: 'typical',
@@ -125,6 +151,7 @@ describe('digital experience apps', () => {
         environments: true,
         geo: false,
         edgeCases: true,
+        backendSpans: false,
         replayRate: 0,
         errorReplayRate: 0,
         replaySize: 'typical',
@@ -160,6 +187,7 @@ describe('digital experience apps', () => {
         environments: true,
         geo: false,
         edgeCases: true,
+        backendSpans: false,
         replayRate: 0,
         errorReplayRate: 0,
         replaySize: 'typical',
@@ -170,6 +198,19 @@ describe('digital experience apps', () => {
         frustration: false,
         idleRequests: false,
       });
+    });
+
+    it('gives the apps a backend only when asked to', () => {
+      expect(parseDigitalExperienceScenarioOpts(undefined, FROM).backendSpans).toBe(false);
+      expect(parseDigitalExperienceScenarioOpts({ backendSpans: true }, FROM).backendSpans).toBe(
+        true
+      );
+      expect(parseDigitalExperienceScenarioOpts({ backendSpans: 'true' }, FROM).backendSpans).toBe(
+        true
+      );
+      expect(() => parseDigitalExperienceScenarioOpts({ backendSpans: 'some' }, FROM)).toThrow(
+        'backendSpans must be true or false'
+      );
     });
 
     it('accepts a seed as a string or a number', () => {
@@ -643,6 +684,7 @@ describe('digital experience apps', () => {
           environments: false,
           geo: false,
           edgeCases: false,
+          backendSpans: false,
           replayRate: 0,
           errorReplayRate: 0,
           replaySize: 'typical',
@@ -983,6 +1025,7 @@ describe('digital experience apps', () => {
         environments,
         geo: false,
         edgeCases,
+        backendSpans: false,
         replayRate: 0,
         errorReplayRate: 0,
         replaySize: 'typical',
@@ -1297,6 +1340,7 @@ describe('digital experience apps', () => {
           environments: false,
           geo: false,
           edgeCases: true,
+          backendSpans: false,
           replayRate: 0,
           errorReplayRate: 0,
           replaySize: 'typical',

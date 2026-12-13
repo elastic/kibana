@@ -193,7 +193,7 @@ stack: preview 9.6+
 Send an email from the authenticated user's Gmail account. Irreversible once accepted by the receiving mail server. Supports plain-text and HTML bodies, bare addr-spec recipients only, and no attachments in v1. Requires **OAuth 2.0 Authorization Code**. AI agents and workflows can both call this action, unless the connector's **Actions** setting limits it. The setting also applies to the Run a connector API. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
 
 `to`
-:   (Required) Recipient email addresses (bare addr-spec, for example `["user@example.com"]`).
+:   (Required) Recipient email addresses (bare addr-spec, for example `["user@example.com"]`). `to`, `cc`, and `bcc` together can hold up to 500 addresses, the Gmail API limit per message.
 
 `subject`
 :   (Required) Email subject line.

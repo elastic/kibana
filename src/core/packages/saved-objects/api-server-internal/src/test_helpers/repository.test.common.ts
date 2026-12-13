@@ -57,7 +57,6 @@ import {
   isSavedObjectErrorResult,
 } from '@kbn/core-saved-objects-server';
 import type { ISavedObjectTypeRegistryInternal } from '@kbn/core-saved-objects-base-server-internal';
-import { mockGetSearchDsl } from '../lib/repository.test.mock';
 import type { SavedObjectsRepository } from '../lib/repository';
 
 export const DEFAULT_SPACE = 'default';
@@ -840,7 +839,12 @@ export const findSuccess = async (
   const generatedResults = generateSearchResultsFunc(namespace);
   client.search.mockResponseOnce(generatedResults);
   const result = await repository.find(options);
-  expect(mockGetSearchDsl).toHaveBeenCalledTimes(1);
+  // Read the mock that `lib/repository.test.mock` registers; importing that file here would
+  // register its mocks in every test that uses this helper.
+  const { getSearchDsl } = jest.requireMock<{ getSearchDsl: jest.Mock }>(
+    '../lib/search/search_dsl'
+  );
+  expect(getSearchDsl).toHaveBeenCalledTimes(1);
   expect(client.search).toHaveBeenCalledTimes(1);
   return { result, generatedResults };
 };

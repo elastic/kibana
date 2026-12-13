@@ -201,19 +201,19 @@ The GitHub connector exposes the following actions:
 :   List issues in a repository. Uses cursor-based pagination.
 
 `listPullRequests`
-:   List pull requests in a repository. Uses cursor-based pagination.
+:   List pull requests in a repository. Uses page-based pagination: pass `page` (1-based) and `perPage` (up to 100).
 
 `listCommits`
-:   List commits in a repository. Uses cursor-based pagination.
+:   List commits in a repository. Uses page-based pagination: pass `page` (1-based) and `perPage` (up to 100).
 
 `listBranches`
-:   List branches in a repository. Uses cursor-based pagination.
+:   List branches in a repository. Uses page-based pagination: pass `page` (1-based) and `perPage` (up to 100).
 
 `listTags`
-:   List tags in a repository. Uses cursor-based pagination.
+:   List tags in a repository. Uses page-based pagination: pass `page` (1-based) and `perPage` (up to 100).
 
 `listReleases`
-:   List releases in a repository. Uses cursor-based pagination.
+:   List releases in a repository. Uses page-based pagination: pass `page` (1-based) and `perPage` (up to 100).
 
 `getCommit`
 :   Get details of a specific commit.
@@ -277,6 +277,19 @@ The GitHub connector exposes the following actions:
 
 `callTool`
 :   Call any tool on the GitHub MCP server directly by name. Use this as an escape hatch when a specific tool is not yet exposed as a named action.
+
+## Built-in Agent Builder skill for GitHub [github-agent-builder-skill]
+
+```{applies_to}
+serverless: preview
+stack: preview 9.7+
+```
+
+When you assign a GitHub connector to an Agent Builder agent, the agent also gets the built-in `connector-github` skill. With it, the agent can find issues or pull requests by label, author, assignee, text, or date, and list the issues or pull requests of one repository. The skill returns compact results, such as an issue's number, title, state, and labels, instead of the full API response.
+
+For anything else, such as reading an issue's comments or creating a pull request, the agent uses the [connector actions](#github-action-configuration).
+
+The skill runs as a workflow. It needs Elastic Workflows and the **Execute** privilege for **Workflows**. If either is missing, the agent uses the connector actions instead. For details, refer to [Connector skills](docs-content://explore-analyze/ai-features/agent-builder/builtin-skills-reference.md#agent-builder-connector-skills).
 
 ## Connector networking configuration [github-connector-networking-configuration]
 

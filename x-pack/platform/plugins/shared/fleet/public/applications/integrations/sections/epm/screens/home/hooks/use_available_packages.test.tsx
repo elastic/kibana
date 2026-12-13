@@ -16,6 +16,18 @@ const mockUseGetPackagesQuery = jest.fn();
 const mockUseGetCategoriesQuery = jest.fn();
 const mockUseGetAppendCustomIntegrationsQuery = jest.fn();
 const mockUseBuildIntegrationsUrl = jest.fn();
+const mockApplyOnboardingOverride = jest.fn();
+const mockDoesPackageHaveIntegrations = jest.fn();
+const mockFilterPolicyTemplatesTiles = jest.fn();
+
+// Simplified tile helpers used by most tests; the deployment mode tests switch to the real ones.
+const simplifiedDoesPackageHaveIntegrations = (pkg: any) =>
+  pkg.policy_templates && pkg.policy_templates.length > 0;
+const simplifiedFilterPolicyTemplatesTiles = (
+  _behavior: any,
+  topPackage: any,
+  integrations: any[]
+) => (integrations.length > 0 ? integrations : [topPackage]);
 
 jest.mock(
   '../../../../../../fleet/sections/agent_policy/create_package_policy_page/single_page_layout/hooks/setup_technology',
@@ -27,8 +39,9 @@ jest.mock(
 jest.mock('../../../../../hooks', () => ({
   useAuthz: () => mockUseAuthz(),
   useGetPackagesQuery: (params: any) => mockUseGetPackagesQuery(params),
-  useGetCategoriesQuery: (params: any) => mockUseGetCategoriesQuery(params),
-  useGetAppendCustomIntegrationsQuery: () => mockUseGetAppendCustomIntegrationsQuery(),
+  useGetCategoriesQuery: (params: any, options: any) => mockUseGetCategoriesQuery(params, options),
+  useGetAppendCustomIntegrationsQuery: (options: any) =>
+    mockUseGetAppendCustomIntegrationsQuery(options),
   useGetPackageVerificationKeyId: () => mockUseGetPackageVerificationKeyId(),
   useStartServices: () => ({
     featureFlags: { useBooleanValue: jest.fn().mockReturnValue(false) },
@@ -43,6 +56,10 @@ jest.mock('./use_build_integrations_url', () => ({
   useBuildIntegrationsUrl: () => mockUseBuildIntegrationsUrl(),
 }));
 
+jest.mock('./use_onboarding_override', () => ({
+  useOnboardingOverride: () => ({ applyOnboardingOverride: mockApplyOnboardingOverride }),
+}));
+
 jest.mock('./apply_grouping', () => ({
   applyGrouping: (params: any) => mockApplyGrouping(params),
 }));
@@ -51,9 +68,7 @@ const mockExperimentalFeaturesServiceGet = jest.fn();
 const mockApplyGrouping = jest.fn();
 
 jest.mock('../../../../../services', () => ({
-  doesPackageHaveIntegrations: (pkg: any) => {
-    return pkg.policy_templates && pkg.policy_templates.length > 0;
-  },
+  doesPackageHaveIntegrations: (pkg: any) => mockDoesPackageHaveIntegrations(pkg),
   ExperimentalFeaturesService: {
     get: () => mockExperimentalFeaturesServiceGet(),
   },
@@ -65,12 +80,8 @@ jest.mock('../../../../../../../../common/services', () => ({
   shouldAddIntegrationFromCatalog: jest.requireActual(
     '../../../../../../../../common/services/package_helpers'
   ).shouldAddIntegrationFromCatalog,
-  filterPolicyTemplatesTiles: (_behavior: any, topPackage: any, integrations: any[]) => {
-    if (integrations.length > 0) {
-      return integrations;
-    }
-    return [topPackage];
-  },
+  filterPolicyTemplatesTiles: (behavior: any, topPackage: any, integrations: any[]) =>
+    mockFilterPolicyTemplatesTiles(behavior, topPackage, integrations),
 }));
 
 jest.mock('../../../../../../../../common/services/agentless_policy_helper', () => ({
@@ -93,6 +104,9 @@ jest.mock('../../../../../../../../common/services/agentless_policy_helper', () 
     const template = pkg.policy_templates?.find((t: any) => t.name === integration);
     return template?.deployment_modes?.agentless?.enabled === true;
   },
+  policyTemplateSupportsDeploymentMode: jest.requireActual(
+    '../../../../../../../../common/services/agentless_policy_helper'
+  ).policyTemplateSupportsDeploymentMode,
 }));
 
 jest.mock('../category_facets', () => ({
@@ -175,6 +189,9 @@ describe('useAvailablePackages', () => {
     jest.clearAllMocks();
 
     mockUseAuthz.mockReturnValue({ integrations: { all: true } });
+    mockApplyOnboardingOverride.mockImplementation((cards: unknown[]) => cards);
+    mockDoesPackageHaveIntegrations.mockImplementation(simplifiedDoesPackageHaveIntegrations);
+    mockFilterPolicyTemplatesTiles.mockImplementation(simplifiedFilterPolicyTemplatesTiles);
 
     mockExperimentalFeaturesServiceGet.mockReturnValue({
       enableIntegrationCollectionTiles: false,
@@ -199,7 +216,7 @@ describe('useAvailablePackages', () => {
 
     mockUseGetCategoriesQuery.mockReturnValue({
       data: { items: mockCategories },
-      isLoading: false,
+      isInitialLoading: false,
       error: null,
     });
 
@@ -260,14 +277,20 @@ describe('useAvailablePackages', () => {
       renderHook(() => useAvailablePackages({ prereleaseIntegrationsEnabled: true }));
 
       expect(mockUseGetPackagesQuery).toHaveBeenCalledWith({ prerelease: true });
-      expect(mockUseGetCategoriesQuery).toHaveBeenCalledWith({ prerelease: true });
+      expect(mockUseGetCategoriesQuery).toHaveBeenCalledWith(
+        { prerelease: true },
+        { enabled: true }
+      );
     });
 
     it('should query packages without prerelease when prereleaseIntegrationsEnabled is false', () => {
       renderHook(() => useAvailablePackages({ prereleaseIntegrationsEnabled: false }));
 
       expect(mockUseGetPackagesQuery).toHaveBeenCalledWith({ prerelease: false });
-      expect(mockUseGetCategoriesQuery).toHaveBeenCalledWith({ prerelease: false });
+      expect(mockUseGetCategoriesQuery).toHaveBeenCalledWith(
+        { prerelease: false },
+        { enabled: true }
+      );
     });
   });
 
@@ -405,7 +428,7 @@ describe('useAvailablePackages', () => {
       );
     });
 
-    it('should remove Kubernetes package granularity', () => {
+    it('should remove Kubernetes package granularity without changing the cached package', () => {
       const kubernetesPackage: PackageListItem = {
         ...mockBasicPackage,
         id: 'kubernetes',
@@ -434,6 +457,8 @@ describe('useAvailablePackages', () => {
       // Should show kubernetes as a single package, not split into integrations
       expect(result.current.filteredCards).toHaveLength(1);
       expect(result.current.filteredCards[0].title).toBe('Kubernetes');
+      // The cached package keeps its policy templates
+      expect(kubernetesPackage.policy_templates).toHaveLength(1);
     });
   });
 
@@ -470,6 +495,259 @@ describe('useAvailablePackages', () => {
       );
 
       expect(result.current.filteredCards).toHaveLength(2);
+    });
+
+    it('should not change the cached packages when removing agentless-only templates', () => {
+      const mixedPackage: PackageListItem = {
+        ...mockBasicPackage,
+        id: 'mixed',
+        name: 'mixed',
+        policy_templates: [
+          { name: 'agent', title: 'Agent', description: '', type: 'integration' },
+          {
+            name: 'cloud',
+            title: 'Cloud',
+            description: '',
+            type: 'integration',
+            deployment_modes: { agentless: { enabled: true }, default: { enabled: false } },
+          },
+        ],
+      };
+      mockUseAgentless.mockReturnValue({ isAgentlessEnabled: false });
+      mockUseGetPackagesQuery.mockReturnValue({
+        data: { items: [mixedPackage] },
+        isLoading: false,
+        error: null,
+      });
+
+      const { result } = renderHook(() =>
+        useAvailablePackages({ prereleaseIntegrationsEnabled: false })
+      );
+
+      expect(result.current.filteredCards.map(({ id }) => id)).toEqual(['mixed-agent']);
+      expect(mixedPackage.policy_templates).toHaveLength(2);
+    });
+  });
+
+  describe('allowedDeploymentModes', () => {
+    beforeEach(() => {
+      // Real tile helpers: how many tiles a package gets depends on its policy templates.
+      mockDoesPackageHaveIntegrations.mockImplementation(
+        jest.requireActual('../../../../../../../../common/services/packages_with_integrations')
+          .doesPackageHaveIntegrations
+      );
+      mockFilterPolicyTemplatesTiles.mockImplementation(
+        jest.requireActual('../../../../../../../../common/services/policy_template')
+          .filterPolicyTemplatesTiles
+      );
+    });
+
+    const template = (name: string, deploymentModes?: object) => ({
+      name,
+      title: name,
+      description: '',
+      type: 'integration',
+      ...(deploymentModes ? { deployment_modes: deploymentModes } : {}),
+    });
+
+    // Tiles: mixed, mixed-agent, mixed-both, mixed-cloud.
+    const mixedPackage = {
+      ...mockBasicPackage,
+      id: 'mixed',
+      name: 'mixed',
+      policy_templates: [
+        template('agent'),
+        template('both', { agentless: { enabled: true }, default: { enabled: true } }),
+        // Agentless without `default`: agentless-only, as in the add integration form.
+        template('cloud', { agentless: { enabled: true } }),
+      ],
+    } as PackageListItem;
+
+    // Tiles: individual-agent, individual-cloud (no package tile).
+    const individualPoliciesPackage = {
+      ...mockBasicPackage,
+      id: 'individual',
+      name: 'individual',
+      policy_templates_behavior: 'individual_policies',
+      policy_templates: [template('agent'), template('cloud', { agentless: { enabled: true } })],
+    } as PackageListItem;
+
+    // One policy template: a single package tile.
+    const agentOnlyPackage = {
+      ...mockBasicPackage,
+      id: 'agent-only',
+      name: 'agent-only',
+      policy_templates: [template('logs')],
+    } as PackageListItem;
+
+    // `mockBasicPackage` (nginx-1.0.0) has no policy templates.
+    const renderWithModes = (
+      allowedDeploymentModes?: Array<'default' | 'agentless'>,
+      isAgentlessEnabled = true
+    ) => {
+      mockUseAgentless.mockReturnValue({ isAgentlessEnabled });
+      mockUseGetPackagesQuery.mockReturnValue({
+        data: {
+          items: [mockBasicPackage, mixedPackage, individualPoliciesPackage, agentOnlyPackage],
+        },
+        isLoading: false,
+        error: null,
+      });
+      const { result } = renderHook(() =>
+        useAvailablePackages({ prereleaseIntegrationsEnabled: false, allowedDeploymentModes })
+      );
+      return result.current.filteredCards.map(({ id }) => id).sort();
+    };
+
+    it('keeps every tile when omitted', () => {
+      expect(renderWithModes()).toEqual([
+        'agent-only',
+        'individual-agent',
+        'individual-cloud',
+        'mixed',
+        'mixed-agent',
+        'mixed-both',
+        'mixed-cloud',
+        'nginx-1.0.0',
+      ]);
+    });
+
+    it('keeps only agentless-capable tiles for agentless, without changing how packages split into tiles', () => {
+      expect(renderWithModes(['agentless'])).toEqual([
+        'individual-cloud',
+        'mixed',
+        'mixed-both',
+        'mixed-cloud',
+      ]);
+    });
+
+    it('keeps tiles that can be deployed with an agent for default', () => {
+      expect(renderWithModes(['default'])).toEqual([
+        'agent-only',
+        'individual-agent',
+        'mixed',
+        'mixed-agent',
+        'mixed-both',
+        'nginx-1.0.0',
+      ]);
+    });
+
+    it('keeps tiles that support either mode when both are allowed', () => {
+      expect(renderWithModes(['default', 'agentless'])).toEqual(renderWithModes());
+    });
+
+    it('ignores agentless when it is not available on this deployment', () => {
+      expect(renderWithModes(['agentless'], false)).toEqual([]);
+      expect(renderWithModes(['default', 'agentless'], false)).toEqual(
+        renderWithModes(['default'], false)
+      );
+      // `mixed-both` declares both modes, so only `default` keeps it.
+      expect(renderWithModes(['default'], false)).toContain('mixed-both');
+    });
+
+    it('does not change the cached packages', () => {
+      renderWithModes(['agentless']);
+
+      expect(mixedPackage.policy_templates).toHaveLength(3);
+      expect(individualPoliciesPackage.policy_templates).toHaveLength(2);
+    });
+  });
+
+  describe('includeCategories', () => {
+    it('fetches categories by default', () => {
+      renderHook(() => useAvailablePackages({ prereleaseIntegrationsEnabled: false }));
+
+      expect(mockUseGetCategoriesQuery).toHaveBeenCalledWith(
+        { prerelease: false },
+        { enabled: true }
+      );
+    });
+
+    it('does not fetch categories when false, and is not left loading', () => {
+      mockUseGetCategoriesQuery.mockReturnValue({
+        data: undefined,
+        isInitialLoading: false,
+        error: null,
+      });
+
+      const { result } = renderHook(() =>
+        useAvailablePackages({ prereleaseIntegrationsEnabled: false, includeCategories: false })
+      );
+
+      expect(mockUseGetCategoriesQuery).toHaveBeenCalledWith(
+        { prerelease: false },
+        { enabled: false }
+      );
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.allCategories.map(({ id }) => id)).toEqual(['']);
+    });
+  });
+
+  describe('includeCustomIntegrations', () => {
+    const customIntegration = {
+      id: 'language_client.python',
+      title: 'Python client',
+      description: '',
+      type: 'ui_link',
+      uiInternalPath: '/app/python',
+      isBeta: false,
+      icons: [],
+      categories: ['language_client'],
+      shipper: 'language_clients',
+    };
+
+    beforeEach(() => {
+      mockUseGetAppendCustomIntegrationsQuery.mockReturnValue({
+        data: [customIntegration],
+        isInitialLoading: false,
+      });
+    });
+
+    it('includes custom integrations by default', () => {
+      const { result } = renderHook(() =>
+        useAvailablePackages({ prereleaseIntegrationsEnabled: false })
+      );
+
+      expect(mockUseGetAppendCustomIntegrationsQuery).toHaveBeenCalledWith({ enabled: true });
+      expect(result.current.allCards.map(({ id }) => id)).toContain('language_client.python');
+    });
+
+    it('neither fetches nor shows custom integrations when false', () => {
+      const { result } = renderHook(() =>
+        useAvailablePackages({
+          prereleaseIntegrationsEnabled: false,
+          includeCustomIntegrations: false,
+        })
+      );
+
+      expect(mockUseGetAppendCustomIntegrationsQuery).toHaveBeenCalledWith({ enabled: false });
+      expect(result.current.allCards.map(({ id }) => id)).toEqual(['nginx-1.0.0']);
+    });
+  });
+
+  describe('enableOnboardingOverride', () => {
+    beforeEach(() => {
+      mockApplyOnboardingOverride.mockImplementation(() => []);
+    });
+
+    it('applies the onboarding override by default', () => {
+      const { result } = renderHook(() =>
+        useAvailablePackages({ prereleaseIntegrationsEnabled: false })
+      );
+
+      expect(result.current.allCards).toEqual([]);
+    });
+
+    it('does not apply the onboarding override when false', () => {
+      const { result } = renderHook(() =>
+        useAvailablePackages({
+          prereleaseIntegrationsEnabled: false,
+          enableOnboardingOverride: false,
+        })
+      );
+
+      expect(mockApplyOnboardingOverride).not.toHaveBeenCalled();
+      expect(result.current.allCards.map(({ id }) => id)).toEqual(['nginx-1.0.0']);
     });
   });
 
@@ -560,7 +838,7 @@ describe('useAvailablePackages', () => {
             { id: 'nginx', title: 'Nginx', count: 0, parent_id: 'web' },
           ],
         },
-        isLoading: false,
+        isInitialLoading: false,
         error: null,
       });
 
@@ -587,7 +865,7 @@ describe('useAvailablePackages', () => {
             { id: 'other', title: 'Other', count: 0, parent_id: 'observability' },
           ],
         },
-        isLoading: false,
+        isInitialLoading: false,
         error: null,
       });
 
@@ -631,7 +909,7 @@ describe('useAvailablePackages', () => {
     it('should expose individual loading states', () => {
       mockUseGetCategoriesQuery.mockReturnValue({
         data: null,
-        isLoading: true,
+        isInitialLoading: true,
         error: null,
       });
 
@@ -682,7 +960,7 @@ describe('useAvailablePackages', () => {
       const error = new Error('Failed to load categories');
       mockUseGetCategoriesQuery.mockReturnValue({
         data: null,
-        isLoading: false,
+        isInitialLoading: false,
         error,
       });
 

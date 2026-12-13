@@ -1,0 +1,35 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import type { BoostProfile, BoostRule } from '../../../common/types';
+import { SaveProfileFlyout } from './save_profile_flyout';
+import { SaveRuleFlyout } from './save_rule_flyout';
+
+/** A rule or profile to create or edit. Without one, the flyout creates it. */
+export type SaveTarget =
+  | { kind: 'profile'; profile?: BoostProfile }
+  | { kind: 'rule'; rule?: BoostRule; profileName?: string };
+
+interface SaveFlyoutProps {
+  target: SaveTarget;
+  /** Opens another flyout in place of this one, as "Save and create rule" does. */
+  onOpen: (target: SaveTarget) => void;
+  onClose: () => void;
+}
+
+/** Creates or edits a rule or profile in a flyout. */
+export const SaveFlyout = ({ target, onOpen, onClose }: SaveFlyoutProps) =>
+  target.kind === 'profile' ? (
+    <SaveProfileFlyout
+      profile={target.profile}
+      onCreateRule={(profileName) => onOpen({ kind: 'rule', profileName })}
+      onClose={onClose}
+    />
+  ) : (
+    <SaveRuleFlyout rule={target.rule} initialProfileName={target.profileName} onClose={onClose} />
+  );

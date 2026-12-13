@@ -19,22 +19,10 @@ import { createBasemapLayerDescriptor } from '../../classes/layers/create_basema
 import type { MapApi } from '../types';
 import { MAP_SAVED_OBJECT_TYPE } from '../../../common/constants';
 import type { MapEmbeddableState } from '../../../common';
-import { hasCamelCasedSource } from '../../../common/content_management/has_camel_cased_source';
 import { transformLayersOut } from '../../../common/content_management/transform_layers_out';
 import type { StoredLayer } from '../../../server';
 import type { RenderToolTipContent } from '../../classes/tooltips/tooltip_property';
 import { MAP_RENDERER_TYPE } from './types';
-
-function normalizeLayerList(layerList: LayerDescriptor[]) {
-  return hasCamelCasedSource(layerList)
-    ? (transformLayersOut(layerList as unknown as StoredLayer[]) as unknown as LayerDescriptor[])
-    : layerList;
-}
-
-function getLayers(layerList: LayerDescriptor[]) {
-  const basemapLayer = createBasemapLayerDescriptor();
-  return basemapLayer ? [basemapLayer, ...layerList] : layerList;
-}
 
 export interface Props {
   title?: string;
@@ -56,7 +44,13 @@ export function MapRenderer(props: Props) {
   const beforeApiReadyLayerListRef = useRef<LayerDescriptor[] | undefined>(undefined);
   const viewMode$ = new BehaviorSubject(props.interactive === false ? 'non-interactive' : 'view');
 
-  const layers = useMemo(() => getLayers(normalizeLayerList(props.layerList)), [props.layerList]);
+  const layers = useMemo(() => {
+    const normalizedLayerList = transformLayersOut(
+      props.layerList as unknown as StoredLayer[]
+    ) as unknown as LayerDescriptor[];
+    const basemapLayer = createBasemapLayerDescriptor();
+    return basemapLayer ? [basemapLayer, ...normalizedLayerList] : normalizedLayerList;
+  }, [props.layerList]);
 
   useEffect(() => {
     if (mapApiRef.current) {

@@ -9,7 +9,7 @@ import React from 'react';
 import { Router } from '@kbn/shared-ux-router';
 import { createMemoryHistory } from 'history';
 import { copyToClipboard } from '@elastic/eui';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
@@ -22,10 +22,30 @@ const getChatHref = jest.fn(
 const addSuccess = jest.fn();
 const addError = jest.fn();
 const httpDelete = jest.fn();
+const setInvestigationStatus = jest.fn();
 let isAgentBuilderAdmin = true;
+let canManageInvestigations = true;
 
 jest.mock('@kbn/agentic-investigations-plugin/public', () => ({
   useOpenInChat: () => ({ getChatHref, openChat }),
+  useCanManageInvestigations: () => canManageInvestigations,
+  useSetInvestigationStatus: () => ({ mutateAsync: setInvestigationStatus }),
+  EscalationModalBoundary: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  // Stands in for the flyout's connected modal, which has its own tests.
+  LazyConnectedCloseInvestigationModal: ({
+    investigation: closing,
+    onClose,
+  }: {
+    investigation: { id: string; conversationId?: string };
+    onClose: () => void;
+  }) => (
+    <div data-test-subj="mockCloseInvestigationModal">
+      <span data-test-subj="mockCloseInvestigationModalId">
+        {closing.conversationId ?? closing.id}
+      </span>
+      <button type="button" data-test-subj="mockCloseInvestigationModalDismiss" onClick={onClose} />
+    </div>
+  ),
 }));
 
 jest.mock('../../../hooks/use_kibana', () => ({
@@ -58,15 +78,24 @@ const investigation: InvestigationSummary = {
   subjects: [],
 };
 
+const closedInvestigation: InvestigationSummary = {
+  ...investigation,
+  metadata: { ...investigation.metadata, status: 'closed' },
+};
+
 let queryClient: QueryClient;
 
-const renderActions = (assignees?: React.ReactNode, initialPath = '/') => {
+const renderActions = (
+  assignees?: React.ReactNode,
+  initialPath = '/',
+  summary: InvestigationSummary = investigation
+) => {
   const history = createMemoryHistory({ initialEntries: [initialPath] });
   render(
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
         <Router history={history}>
-          <InvestigationCardActions investigation={investigation} assignees={assignees} />
+          <InvestigationCardActions investigation={summary} assignees={assignees} />
         </Router>
       </I18nProvider>
     </QueryClientProvider>
@@ -88,7 +117,9 @@ describe('InvestigationCardActions', () => {
     addSuccess.mockReset();
     addError.mockReset();
     httpDelete.mockReset().mockResolvedValue({ success: true });
+    setInvestigationStatus.mockReset().mockResolvedValue({});
     isAgentBuilderAdmin = true;
+    canManageInvestigations = true;
     (copyToClipboard as jest.Mock).mockReturnValue(true);
   });
 
@@ -241,5 +272,86 @@ describe('InvestigationCardActions', () => {
 
     expect(screen.getByTestId('nightshiftInvestigationCardCopyLink')).toBeInTheDocument();
     expect(screen.queryByTestId('nightshiftInvestigationCardDelete')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['an open investigation', investigation, 'Close', 'Open'],
+    ['a closed investigation', closedInvestigation, 'Open', 'Close'],
+  ])('on %s, offers only %s', (_name, summary, offered, hidden) => {
+    renderActions(undefined, undefined, summary);
+
+    fireEvent.click(screen.getByTestId('nightshiftInvestigationCardActions'));
+
+    expect(screen.getByTestId(`nightshiftInvestigationCard${offered}`)).toBeInTheDocument();
+    expect(screen.queryByTestId(`nightshiftInvestigationCard${hidden}`)).not.toBeInTheDocument();
+  });
+
+  it('opens the flyout close confirmation for the investigation, then refreshes the lists', () => {
+    const invalidateQueries = jest.spyOn(queryClient, 'invalidateQueries');
+    renderActions();
+
+    fireEvent.click(screen.getByTestId('nightshiftInvestigationCardActions'));
+    fireEvent.click(screen.getByTestId('nightshiftInvestigationCardClose'));
+
+    expect(screen.getByTestId('mockCloseInvestigationModalId')).toHaveTextContent(
+      'investigation-1'
+    );
+    expect(setInvestigationStatus).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('mockCloseInvestigationModalDismiss'));
+
+    expect(screen.queryByTestId('mockCloseInvestigationModal')).not.toBeInTheDocument();
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['nightshift.investigations'] });
+  });
+
+  it('reopens a closed investigation without a confirmation and refreshes the lists', async () => {
+    const invalidateQueries = jest.spyOn(queryClient, 'invalidateQueries');
+    renderActions(undefined, undefined, closedInvestigation);
+
+    fireEvent.click(screen.getByTestId('nightshiftInvestigationCardActions'));
+    fireEvent.click(screen.getByTestId('nightshiftInvestigationCardOpen'));
+
+    await waitFor(() =>
+      expect(addSuccess).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Investigation reopened' })
+      )
+    );
+    expect(setInvestigationStatus).toHaveBeenCalledWith({
+      investigationId: 'investigation-1',
+      body: { status: 'open' },
+    });
+    expect(screen.queryByTestId('mockCloseInvestigationModal')).not.toBeInTheDocument();
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['nightshift.investigations'] });
+  });
+
+  it('shows an error toast when reopening fails', async () => {
+    const error = new Error('Forbidden');
+    setInvestigationStatus.mockRejectedValue(error);
+    renderActions(undefined, undefined, closedInvestigation);
+
+    fireEvent.click(screen.getByTestId('nightshiftInvestigationCardActions'));
+    fireEvent.click(screen.getByTestId('nightshiftInvestigationCardOpen'));
+
+    await waitFor(() =>
+      expect(addError).toHaveBeenCalledWith(
+        error,
+        expect.objectContaining({ title: 'Could not reopen the investigation' })
+      )
+    );
+    expect(addSuccess).not.toHaveBeenCalled();
+  });
+
+  it('hides Close and Open from users who cannot manage investigations', () => {
+    canManageInvestigations = false;
+    renderActions();
+
+    fireEvent.click(screen.getByTestId('nightshiftInvestigationCardActions'));
+    expect(screen.queryByTestId('nightshiftInvestigationCardClose')).not.toBeInTheDocument();
+    cleanup();
+
+    renderActions(undefined, undefined, closedInvestigation);
+    fireEvent.click(screen.getByTestId('nightshiftInvestigationCardActions'));
+    expect(screen.queryByTestId('nightshiftInvestigationCardOpen')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftInvestigationCardCopyLink')).toBeInTheDocument();
   });
 });

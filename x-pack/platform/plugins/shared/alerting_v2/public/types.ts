@@ -6,6 +6,7 @@
  */
 
 import type { ComponentType } from 'react';
+import type { RuleBuilderDefinition } from '@kbn/alerting-v2-rule-form';
 import type { AlertingV2AlertsProviderProps } from './application/alerts_provider';
 import type { CreateRuleOptionsFlyoutProps } from './create_rule_options_flyout';
 import type { AlertingV2PageProps } from './application/composable_pages';
@@ -20,6 +21,10 @@ export type {
   AlertDiscoverLinkResolvers,
   AlertDiscoverTarget,
 } from '@kbn/alerting-v2-episodes-ui/utils/discover_href_for_alert';
+
+export interface AlertingV2PublicSetup {
+  registerRuleBuilder<TState>(definition: RuleBuilderDefinition<TState>): void;
+}
 
 export interface AlertingV2PublicStart {
   CreateRuleOptionsFlyout: ComponentType<CreateRuleOptionsFlyoutProps>;
