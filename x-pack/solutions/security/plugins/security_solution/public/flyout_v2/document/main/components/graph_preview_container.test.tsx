@@ -97,15 +97,15 @@ describe('<GraphPreviewContainer />', () => {
   it('renders the graph and a clickable header link when navigation is enabled', () => {
     mockUseGraphPreview.mockReturnValue(previewAvailable);
 
-    const { getByTestId } = renderContainer();
+    const { getByTestId, queryByTestId } = renderContainer();
 
     expect(getByTestId(GRAPH_PREVIEW_TEST_ID)).toBeInTheDocument();
     expect(
       getByTestId(EXPANDABLE_PANEL_HEADER_TITLE_LINK_TEST_ID(GRAPH_PREVIEW_TEST_ID))
     ).toBeInTheDocument();
     expect(
-      getByTestId(EXPANDABLE_PANEL_HEADER_TITLE_ICON_TEST_ID(GRAPH_PREVIEW_TEST_ID))
-    ).toBeInTheDocument();
+      queryByTestId(EXPANDABLE_PANEL_HEADER_TITLE_ICON_TEST_ID(GRAPH_PREVIEW_TEST_ID))
+    ).not.toBeInTheDocument();
     expect(
       getByTestId(EXPANDABLE_PANEL_CONTENT_TEST_ID(GRAPH_PREVIEW_TEST_ID))
     ).toBeInTheDocument();

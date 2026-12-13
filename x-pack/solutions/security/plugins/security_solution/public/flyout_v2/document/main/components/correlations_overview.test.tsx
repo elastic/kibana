@@ -130,8 +130,8 @@ describe('<CorrelationsOverview />', () => {
     const { getByTestId, queryByTestId } = render(renderCorrelationsOverview());
     expect(queryByTestId(TOGGLE_ICON_TEST_ID)).not.toBeInTheDocument();
     expect(getByTestId(TITLE_LINK_TEST_ID)).toBeInTheDocument();
-    expect(getByTestId(TITLE_ICON_TEST_ID)).toBeInTheDocument();
-    expect(queryByTestId(TITLE_TEXT_TEST_ID)).not.toBeInTheDocument();
+    expect(queryByTestId(TITLE_ICON_TEST_ID)).not.toBeInTheDocument();
+    expect(getByTestId(TITLE_TEXT_TEST_ID)).toBeInTheDocument();
   });
 
   it('should render link without icon if showIcon is false', () => {

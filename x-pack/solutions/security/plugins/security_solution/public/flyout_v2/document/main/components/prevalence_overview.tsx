@@ -37,8 +37,8 @@ const TIME_RANGE_TOOLTIP = (timeSavedInLocalStorage: boolean) => (
     defaultMessage="Prevalence measures how frequently data from this alert is observed across hosts or users in your environment over the {state}"
     values={{
       state: timeSavedInLocalStorage
-        ? 'time range that you chose. To choose a different custom time range, click the section title, then use the date time picker in the left panel.'
-        : 'last 30 days. To choose a custom time range, click the section title, then use the date time picker in the left panel.',
+        ? 'time range that you chose. To choose a different custom time range, click Show prevalence, then use the date time picker in the left panel.'
+        : 'last 30 days. To choose a custom time range, click Show prevalence, then use the date time picker in the left panel.',
     }}
   />
 );
@@ -135,7 +135,13 @@ export const PrevalenceOverview: FC<PrevalenceOverviewProps> = ({
       tooltip: (
         <FormattedMessage
           id="xpack.securitySolution.flyout.document.insights.prevalence.prevalenceTooltip"
-          defaultMessage="Show all prevalence"
+          defaultMessage="Show prevalence"
+        />
+      ),
+      text: (
+        <FormattedMessage
+          id="xpack.securitySolution.flyout.document.insights.prevalence.showPrevalenceLink"
+          defaultMessage="Show prevalence"
         />
       ),
     }),

@@ -47,10 +47,16 @@ const HEADER_TITLE = (
     defaultMessage="Entities"
   />
 );
+const HEADER_LINK_TEXT = (
+  <FormattedMessage
+    id="xpack.securitySolution.flyout.document.insights.entities.showEntitiesLink"
+    defaultMessage="Show entities"
+  />
+);
 const HEADER_TOOLTIP = (
   <FormattedMessage
     id="xpack.securitySolution.flyout.document.insights.entities.entitiesTooltip"
-    defaultMessage="Show all entities"
+    defaultMessage="Show entities"
   />
 );
 const NO_DATA = (
@@ -79,6 +85,7 @@ export const EntitiesOverview: FC<EntitiesOverviewProps> = memo(
           ? {
               callback: onShowEntitiesDetails,
               tooltip: HEADER_TOOLTIP,
+              text: HEADER_LINK_TEXT,
             }
           : undefined,
       [onShowEntitiesDetails]

@@ -148,10 +148,10 @@ describe('<GenericEntityFlyoutContent />', () => {
     );
   });
 
-  it('opens the fields table tool when clicking the highlighted fields title', () => {
+  it('opens the fields table tool when clicking the show fields link', () => {
     renderContent();
 
-    fireEvent.click(screen.getByText('Highlighted Fields'));
+    fireEvent.click(screen.getByText('Show fields'));
 
     expect(openDetailsPanel).toHaveBeenCalledWith({
       tab: EntityDetailsLeftPanelTab.FIELDS_TABLE,

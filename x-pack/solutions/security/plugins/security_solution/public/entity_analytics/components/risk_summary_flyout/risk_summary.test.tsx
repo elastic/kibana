@@ -59,7 +59,7 @@ describe('FlyoutRiskSummary', () => {
   });
 
   it('renders risk summary table with context and totals', () => {
-    const { getByTestId } = render(
+    const { getByTestId, queryByTestId } = render(
       <TestProviders>
         <FlyoutRiskSummary
           riskScoreData={mockHostRiskScoreState}
@@ -89,7 +89,7 @@ describe('FlyoutRiskSummary', () => {
     );
 
     expect(getByTestId('entityRiskInputsTitleLink')).toBeInTheDocument();
-    expect(getByTestId('entityRiskInputsTitleIcon')).toBeInTheDocument();
+    expect(queryByTestId('entityRiskInputsTitleIcon')).not.toBeInTheDocument();
   });
 
   it('renders link without icon when in preview mode', () => {
@@ -363,7 +363,8 @@ describe('FlyoutRiskSummary', () => {
     );
 
     const link = getByTestId('resolutionRiskInputsTitleLink');
-    expect(link).toHaveTextContent('Risk contributions');
+    expect(getByTestId('resolutionRiskInputsTitleText')).toHaveTextContent('Risk contributions');
+    expect(link).toHaveTextContent('Show entity risk inputs');
     fireEvent.click(link);
 
     expect(openDetailsPanel).toHaveBeenCalledWith({
@@ -538,7 +539,7 @@ describe('FlyoutRiskSummary', () => {
       />
     );
 
-    expect(getByTestId('resolutionRiskInputsTitleLink')).toHaveTextContent('Risk contributions');
+    expect(getByTestId('resolutionRiskInputsTitleText')).toHaveTextContent('Risk contributions');
     expect(mockVisualizationEmbeddable).toHaveBeenCalledWith(
       expect.objectContaining({
         lensAttributes: expect.objectContaining({
@@ -572,10 +573,10 @@ describe('FlyoutRiskSummary', () => {
 
     expect(getByTestId('risk-summary-table')).toBeInTheDocument();
     expect(getByTestId('resolution-risk-summary-table')).toBeInTheDocument();
-    expect(getByTestId('resolutionRiskInputsTitleLink')).toHaveTextContent(
+    expect(getByTestId('resolutionRiskInputsTitleText')).toHaveTextContent(
       'Resolution group risk contributions'
     );
-    expect(getByTestId('entityRiskInputsTitleLink')).toHaveTextContent('Risk contributions');
+    expect(getByTestId('entityRiskInputsTitleText')).toHaveTextContent('Risk contributions');
   });
 
   it('shows only the entity score outside the group view when the flag is on, even with a resolution score', () => {
@@ -595,7 +596,7 @@ describe('FlyoutRiskSummary', () => {
 
     expect(getByTestId('risk-summary-table')).toBeInTheDocument();
     expect(queryByTestId('resolution-risk-summary-table')).not.toBeInTheDocument();
-    expect(getByTestId('entityRiskInputsTitleLink')).toHaveTextContent('Risk contributions');
+    expect(getByTestId('entityRiskInputsTitleText')).toHaveTextContent('Risk contributions');
   });
 
   it('holds the entity score back while the resolution score for a group is loading', () => {
@@ -688,6 +689,6 @@ describe('FlyoutRiskSummary', () => {
 
     expect(queryByTestId('risk-summary-table')).not.toBeInTheDocument();
     expect(getByTestId('resolution-risk-summary-table')).toBeInTheDocument();
-    expect(getByTestId('resolutionRiskInputsTitleLink')).toHaveTextContent('Risk contributions');
+    expect(getByTestId('resolutionRiskInputsTitleText')).toHaveTextContent('Risk contributions');
   });
 });

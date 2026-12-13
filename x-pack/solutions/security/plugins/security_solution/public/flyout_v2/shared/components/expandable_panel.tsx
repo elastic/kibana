@@ -25,7 +25,17 @@ import {
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
 
+const NAVIGATION_INDICATOR_ICON: IconType = 'chevronLimitLeft';
+
+/**
+ * - `panel`: bordered card with the title in its header.
+ * - `plain`: no card and no title, for content that already sits under a title of its own (e.g. a
+ *   selected tab). Only the header content and the link are kept, in a row above the content.
+ */
+export type ExpandablePanelVariant = 'panel' | 'plain';
+
 export interface ExpandablePanelPanelProps {
+  variant?: ExpandablePanelVariant;
   header: {
     /**
      * String value of the title to be displayed in the header of panel
@@ -33,20 +43,24 @@ export interface ExpandablePanelPanelProps {
     title: string | React.ReactNode;
     link?: {
       /**
-       * Callback function to be called when the title is clicked
+       * Callback function to be called when the link on the right of the header is clicked
        */
       callback?: () => void;
       /**
-       * Tooltip text to be displayed around the title link
+       * Describes the link target. Used as the link's label when `text` is not provided.
        */
       tooltip: React.ReactNode;
+      /**
+       * Label of the link on the right of the header. Defaults to `tooltip`.
+       */
+      text?: React.ReactNode;
     };
     /**
      * Icon string for displaying the specified icon in the header
      */
     iconType?: IconType;
     /**
-     * Optional content and actions to be displayed next to header or on the right side of header
+     * Optional content (e.g. badges) displayed right after the title
      */
     headerContent?: React.ReactNode;
   };
@@ -82,7 +96,7 @@ export interface ExpandablePanelPanelProps {
 
 /**
  * Wrapper component that is composed of a header section and a content section.
- * The header can display an icon, a title (that can be a link), and an optional content section on the right.
+ * The header can display an icon, a title with optional content (e.g. badges) right after it, and an optional link on the right.
  * The content section can display a loading spinner, an error message, or any other content.
  * The component can be expanded or collapsed by clicking on the chevron icon on the left of the title.
  */
@@ -98,6 +112,7 @@ export const ExpandablePanel: FC<PropsWithChildren<ExpandablePanelPanelProps>> =
     expandedOnFirstRender: false,
   },
   'data-test-subj': dataTestSubj,
+  variant = 'panel',
   children,
 }) => {
   const [toggleStatus, setToggleStatus] = useState(expandedOnFirstRender);
@@ -137,6 +152,10 @@ export const ExpandablePanel: FC<PropsWithChildren<ExpandablePanelPanelProps>> =
 
   const { euiTheme } = useEuiTheme();
 
+  // `chevronLimitLeft` only signals that the header navigates somewhere. The link on the right
+  // says that now, so the icon is not rendered.
+  const isNavigationIndicator = iconType === NAVIGATION_INDICATOR_ICON && Boolean(link?.callback);
+
   const headerLeftSection = useMemo(
     () => (
       <EuiFlexItem
@@ -152,10 +171,10 @@ export const ExpandablePanel: FC<PropsWithChildren<ExpandablePanelPanelProps>> =
           data-test-subj={`${dataTestSubj}LeftSection`}
         >
           <EuiFlexItem grow={false}>{expandable && children && toggleIcon}</EuiFlexItem>
-          {iconType && (
+          {iconType && !isNavigationIndicator && (
             <EuiFlexItem grow={false}>
               <EuiIcon
-                color={link?.callback ? 'primary' : 'text'}
+                color="text"
                 type={iconType}
                 css={css`
                   margin: ${euiTheme.size.s} 0;
@@ -166,59 +185,48 @@ export const ExpandablePanel: FC<PropsWithChildren<ExpandablePanelPanelProps>> =
             </EuiFlexItem>
           )}
           <EuiFlexItem grow={false}>
-            {link?.callback ? (
-              <EuiToolTip content={link?.tooltip}>
-                <EuiButtonEmpty
-                  color="primary"
-                  flush="both"
-                  size="xs"
-                  css={css`
-                    font-weight: ${euiTheme.font.weight.bold};
-                  `}
-                  data-test-subj={`${dataTestSubj}TitleLink`}
-                  onClick={link?.callback}
-                >
-                  {title}
-                </EuiButtonEmpty>
-              </EuiToolTip>
-            ) : (
-              <EuiTitle size="xxxs">
-                <EuiText data-test-subj={`${dataTestSubj}TitleText`}>{title}</EuiText>
-              </EuiTitle>
-            )}
+            <EuiTitle size="xxs">
+              <EuiText data-test-subj={`${dataTestSubj}TitleText`}>{title}</EuiText>
+            </EuiTitle>
           </EuiFlexItem>
+          {headerContent && (
+            <EuiFlexItem grow={false} data-test-subj={`${dataTestSubj}RightSection`}>
+              {headerContent}
+            </EuiFlexItem>
+          )}
         </EuiFlexGroup>
       </EuiFlexItem>
     ),
     [
       euiTheme.size.xl,
       euiTheme.size.s,
-      euiTheme.font.weight.bold,
       dataTestSubj,
       expandable,
       children,
       toggleIcon,
       iconType,
-      link?.callback,
-      link?.tooltip,
+      isNavigationIndicator,
       title,
+      headerContent,
     ]
   );
 
   const headerRightSection = useMemo(
     () =>
-      headerContent && (
-        <EuiFlexItem
-          grow={false}
-          css={css`
-            margin-right: ${euiTheme.size.m};
-          `}
-          data-test-subj={`${dataTestSubj}RightSection`}
-        >
-          {headerContent}
+      link?.callback && (
+        <EuiFlexItem grow={false}>
+          <EuiButtonEmpty
+            color="primary"
+            flush="right"
+            size="xs"
+            data-test-subj={`${dataTestSubj}TitleLink`}
+            onClick={link.callback}
+          >
+            {link.text ?? link.tooltip}
+          </EuiButtonEmpty>
         </EuiFlexItem>
       ),
-    [dataTestSubj, euiTheme.size.m, headerContent]
+    [dataTestSubj, link?.callback, link?.text, link?.tooltip]
   );
 
   const showContent = useMemo(() => {
@@ -240,9 +248,43 @@ export const ExpandablePanel: FC<PropsWithChildren<ExpandablePanelPanelProps>> =
     children
   );
 
+  if (variant === 'plain') {
+    const hasHeader = Boolean(headerContent) || Boolean(link?.callback);
+    return (
+      <div data-test-subj={`${dataTestSubj}Panel`}>
+        {hasHeader && (
+          <EuiFlexGroup
+            justifyContent="spaceBetween"
+            alignItems="center"
+            gutterSize="s"
+            responsive={false}
+            css={css`
+              padding: ${euiTheme.size.s} ${euiTheme.size.m} 0;
+            `}
+          >
+            <EuiFlexItem grow={false} data-test-subj={`${dataTestSubj}RightSection`}>
+              {headerContent}
+            </EuiFlexItem>
+            {headerRightSection}
+          </EuiFlexGroup>
+        )}
+        {children && (
+          <EuiPanel
+            hasBorder={false}
+            borderRadius="none"
+            paddingSize={contentPaddingSize}
+            data-test-subj={`${dataTestSubj}Content`}
+          >
+            {content}
+          </EuiPanel>
+        )}
+      </div>
+    );
+  }
+
   return (
     <EuiSplitPanel.Outer grow hasBorder data-test-subj={`${dataTestSubj}Panel`}>
-      <EuiSplitPanel.Inner grow={false} color="subdued" paddingSize={'xs'}>
+      <EuiSplitPanel.Inner grow={false} paddingSize="s">
         <EuiFlexGroup justifyContent="spaceBetween" alignItems="center">
           {headerLeftSection}
           {headerRightSection}

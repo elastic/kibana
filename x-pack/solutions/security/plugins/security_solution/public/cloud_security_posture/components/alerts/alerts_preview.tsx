@@ -116,7 +116,7 @@ export const AlertsPreview = ({
       tooltip: (
         <FormattedMessage
           id="xpack.securitySolution.flyout.right.insights.alerts.alertsTooltip"
-          defaultMessage="Show all alerts"
+          defaultMessage="Show alerts"
         />
       ),
     }),
