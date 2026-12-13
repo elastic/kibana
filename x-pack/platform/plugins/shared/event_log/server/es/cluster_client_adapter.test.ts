@@ -1345,8 +1345,8 @@ describe('getQueryBody', () => {
                   minimum_should_match: 1,
                   should: [
                     {
-                      match: {
-                        'event.provider': 'alerting',
+                      term: {
+                        'event.provider': { value: 'alerting' },
                       },
                     },
                   ],
@@ -1357,8 +1357,8 @@ describe('getQueryBody', () => {
                   minimum_should_match: 1,
                   should: [
                     {
-                      match: {
-                        'event.action': 'execute',
+                      term: {
+                        'event.action': { value: 'execute' },
                       },
                     },
                   ],
@@ -1438,6 +1438,19 @@ describe('getQueryBody', () => {
             },
           },
         ],
+      },
+    });
+  });
+
+  test('should build a wildcard query when a keyword value in the filter contains a space', () => {
+    expect(
+      getQueryBody(logger, options as FindEventsOptionsBySavedObjectFilter, {
+        filter: 'rule.name: foo bar*',
+      }).bool.filter
+    ).toEqual({
+      bool: {
+        minimum_should_match: 1,
+        should: [{ wildcard: { 'rule.name': { value: 'foo bar*' } } }],
       },
     });
   });
@@ -1999,8 +2012,8 @@ describe('getQueryBodyWithAuthFilter', () => {
                         minimum_should_match: 1,
                         should: [
                           {
-                            match: {
-                              'event.provider': 'alerting',
+                            term: {
+                              'event.provider': { value: 'alerting' },
                             },
                           },
                         ],
@@ -2011,8 +2024,8 @@ describe('getQueryBodyWithAuthFilter', () => {
                         minimum_should_match: 1,
                         should: [
                           {
-                            match: {
-                              'event.action': 'execute',
+                            term: {
+                              'event.action': { value: 'execute' },
                             },
                           },
                         ],
@@ -2075,6 +2088,31 @@ describe('getQueryBodyWithAuthFilter', () => {
                   ],
                 },
               },
+            },
+          },
+        ],
+      },
+    });
+  });
+
+  test('should build a wildcard query when a keyword value in the filter contains a space', () => {
+    expect(
+      getQueryBodyWithAuthFilter(logger, options as AggregateEventsWithAuthFilter, {
+        filter: 'rule.name: foo bar*',
+      }).bool.filter
+    ).toEqual({
+      bool: {
+        filter: [
+          {
+            bool: {
+              minimum_should_match: 1,
+              should: [{ wildcard: { 'rule.name': { value: 'foo bar*' } } }],
+            },
+          },
+          {
+            bool: {
+              minimum_should_match: 1,
+              should: [{ match: { test: 'test' } }],
             },
           },
         ],

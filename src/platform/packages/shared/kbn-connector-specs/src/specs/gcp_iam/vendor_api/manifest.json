@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/v1/roles/{rolesId}",
+        "source": "iam_v1"
+      }
+    ],
     "addIamPolicyBinding": [
       {
         "method": "post",
