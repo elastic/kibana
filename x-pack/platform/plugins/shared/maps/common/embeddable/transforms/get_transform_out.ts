@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Reference } from '@kbn/content-management-utils/src/types';
+import type { SavedObjectReference } from '@kbn/core/server';
 import { transformTimeRangeOut, transformTitlesOut } from '@kbn/presentation-publishing';
 import { flow } from 'lodash';
 import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
@@ -17,8 +17,8 @@ import type { StoredMapEmbeddableState } from './types';
 export function getTransformOut(transformDrilldownsOut: DrilldownTransforms['transformOut']) {
   function transformOut(
     storedState: StoredMapEmbeddableState,
-    panelReferences?: Reference[],
-    containerReferences?: Reference[]
+    panelReferences?: SavedObjectReference[],
+    containerReferences?: SavedObjectReference[]
   ) {
     const transformsFlow = flow(
       transformTitlesOut<StoredMapEmbeddableState>,

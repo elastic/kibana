@@ -18,7 +18,8 @@
     "@kbn/discover-utils",
     "@kbn/data-views-plugin",
     "@kbn/apm-sources-access-plugin",
-    "@kbn/logs-data-access-plugin"
+    "@kbn/logs-data-access-plugin",
+    "@kbn/metrics-exemplars-common"
   ],
   "exclude": ["target/**/*"]
 }

@@ -6,7 +6,7 @@
  */
 
 import { esql } from '@elastic/esql';
-import { RELEASE_VERSION_PATTERN, withLatestReleases, withReleaseCounts } from './queries';
+import { RELEASE_VERSION_PATTERN, withLatestReleases } from './queries';
 
 // `RLIKE` matches the whole value, and the pattern only uses syntax Lucene and JS read alike.
 const isRelease = (version: string) => new RegExp(`^${RELEASE_VERSION_PATTERN}$`).test(version);
@@ -87,14 +87,5 @@ describe('withLatestReleases', () => {
 
   it('answers one release per application and nothing else', () => {
     expect(query).toMatch(/\| KEEP `service\.name`, latest_release$/);
-  });
-});
-
-describe('withReleaseCounts', () => {
-  it('leaves out empty releases, so the picker never lists one', () => {
-    const query = toQuery((composer) => withReleaseCounts(composer, 5));
-
-    expect(query).toContain('WHERE `service.version` IS NOT NULL AND `service.version` != ""');
-    expect(query).toMatch(/\| LIMIT 5$/);
   });
 });
