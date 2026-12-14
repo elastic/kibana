@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
@@ -245,14 +245,16 @@ describe('NightshiftOnboarding', () => {
       renderOnboarding();
       const addDataProceed = screen.getByTestId('nightshiftOnboardingAddDataProceedButton');
       expect(addDataProceed).toHaveAttribute('data-ebt-detail', 'addData');
+      act(() => addDataProceed.focus());
       fireEvent.click(addDataProceed);
 
       expect(currentStep()).toBe('connectSources');
       expect(addDataProceed).toHaveAttribute('data-ebt-detail', 'addData');
-      expect(screen.getByTestId('nightshiftOnboardingConnectSourcesProceedButton')).toHaveAttribute(
-        'data-ebt-detail',
-        'connectSources'
+      const connectSourcesProceed = screen.getByTestId(
+        'nightshiftOnboardingConnectSourcesProceedButton'
       );
+      expect(connectSourcesProceed).toHaveAttribute('data-ebt-detail', 'connectSources');
+      expect(connectSourcesProceed).toHaveFocus();
       expect(screen.getByTestId('nightshiftOnboardingStepTitle')).toHaveTextContent(
         'Connect other sources'
       );

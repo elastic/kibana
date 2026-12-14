@@ -6,7 +6,7 @@
  */
 
 import { css } from '@emotion/react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import {
   EuiButton,
@@ -177,6 +177,19 @@ export function NightshiftOnboarding({
           ? 'automate'
           : 'investigate';
 
+  const stepActionRef = useRef<HTMLButtonElement | null>(null);
+  const previousStep = useRef(step);
+  useEffect(() => {
+    if (previousStep.current === step) {
+      return;
+    }
+    previousStep.current = step;
+    if (document.activeElement && document.activeElement !== document.body) {
+      return;
+    }
+    stepActionRef.current?.focus();
+  }, [step]);
+
   const isEnableCard = step === 'enable' && !isInitialLoading;
 
   const selectedInvestigationId = useMemo(
@@ -307,6 +320,7 @@ export function NightshiftOnboarding({
       hasTelemetrySource && (
         <EuiButton
           key={step}
+          buttonRef={stepActionRef}
           fill
           fullWidth
           size="s"
@@ -326,6 +340,7 @@ export function NightshiftOnboarding({
     ) : step === 'connectSources' ? (
       <EuiButton
         key={step}
+        buttonRef={stepActionRef}
         fill={hasAdditionalSource}
         fullWidth
         size="s"
@@ -367,6 +382,7 @@ export function NightshiftOnboarding({
       ) : (
         <EuiButton
           key={step}
+          buttonRef={stepActionRef}
           fullWidth
           size="s"
           iconType="sortRight"
@@ -385,6 +401,7 @@ export function NightshiftOnboarding({
     ) : step === 'automate' ? (
       <EuiButton
         key={step}
+        buttonRef={stepActionRef}
         fullWidth
         size="s"
         fill={hasAutomation}
