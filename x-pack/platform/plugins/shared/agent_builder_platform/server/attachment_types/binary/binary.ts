@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { isAttachmentInvalidError } from '@kbn/agent-builder-common';
+import {
+  isAgentBuilderError,
+  isAttachmentInvalidError,
+  type DocumentReadOutcome,
+  type ReportDocumentReadParams,
+} from '@kbn/agent-builder-common';
 import type { BinaryAttachmentData } from '@kbn/agent-builder-common/attachments';
 import {
   AttachmentType,
@@ -57,6 +62,19 @@ const downloadBinary = async (file: BinaryFile, maxBytes: number): Promise<Buffe
   }
 };
 
+const READ_ERROR_OUTCOMES: readonly DocumentReadOutcome[] = [
+  'no_text',
+  'extraction_failed',
+  'timeout',
+];
+
+/** The read event outcome of a converter error. Undefined for errors the event does not count, like an abort. */
+const getReadErrorOutcome = (error: unknown): DocumentReadOutcome | undefined => {
+  if (!isAgentBuilderError(error)) return undefined;
+  const { binaryErrorCode } = error.meta;
+  return READ_ERROR_OUTCOMES.find((outcome) => outcome === binaryErrorCode);
+};
+
 const getRequestAbortedSignal = (request: KibanaRequest) => {
   const controller = new AbortController();
   const subscription = request.events.aborted$.subscribe(() => controller.abort());
@@ -66,9 +84,12 @@ const getRequestAbortedSignal = (request: KibanaRequest) => {
 export const createBinaryAttachmentType = ({
   getFilesPlugin,
   binaryConverters,
+  reportDocumentRead,
 }: {
   getFilesPlugin: () => Promise<FilesStart>;
   binaryConverters: BinaryConverters;
+  /** Called once per conversion that reached the reader, for success and for read errors. */
+  reportDocumentRead: (params: ReportDocumentReadParams) => void;
 }): AttachmentTypeDefinition<AttachmentType.binary, BinaryAttachmentData> => {
   return {
     id: AttachmentType.binary,
@@ -106,14 +127,32 @@ export const createBinaryAttachmentType = ({
           throw binaryErrors.notAvailable();
         }
         const bytes = await downloadBinary(file, MAX_BINARY_BYTES[mimeType]);
-        const text = await converter.toText({
-          bytes,
-          fileId: origin,
-          signal,
-        });
+        const readStartedAt = performance.now();
+        const reportRead = (outcome: DocumentReadOutcome, textLength: number) =>
+          reportDocumentRead({
+            outcome,
+            mime_type: mimeType,
+            file_size: bytes.length,
+            duration_ms: Math.round(performance.now() - readStartedAt),
+            text_length: textLength,
+          });
+        let text: string;
+        try {
+          text = await converter.toText({
+            bytes,
+            fileId: origin,
+            signal,
+          });
+        } catch (error) {
+          const outcome = getReadErrorOutcome(error);
+          if (outcome) reportRead(outcome, 0);
+          throw error;
+        }
         if (text.length > MAX_BINARY_TEXT_LENGTH) {
+          reportRead('text_too_long', text.length);
           throw binaryErrors.textTooLong();
         }
+        reportRead('success', text.length);
         return { file_id: origin, name: file.data.name, mime_type: mimeType, text };
       } finally {
         stopListening();

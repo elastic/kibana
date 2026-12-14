@@ -17,6 +17,7 @@ import {
 } from '@kbn/agent-builder-common/attachments';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import type { ScopedFilesClient } from '@kbn/files-plugin/public';
+import { reportFileRejected, reportFileUploadFinished } from './file_events';
 
 const FORMATTED_MAX_SIZE = numeral(MAX_IMAGE_BYTES).format('0.[0] b');
 
@@ -53,10 +54,12 @@ export const getUniqueName = (originalName: string, existingNames: Set<string>):
  * Shows a toast and reports telemetry. Returns whether the image was rejected.
  */
 export const rejectIfTooManyImages = ({
+  file,
   currentImageCount,
   addErrorToast,
   reportEvent,
 }: {
+  file: File;
   currentImageCount: number;
   addErrorToast: (input: ToastInput) => void;
   reportEvent: AnalyticsServiceStart['reportEvent'];
@@ -64,6 +67,7 @@ export const rejectIfTooManyImages = ({
   if (currentImageCount < MAX_IMAGES_PER_ROUND) return false;
   addErrorToast({ title: labels.tooMany });
   reportEvent(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, { reason: 'too_many' });
+  reportFileRejected(reportEvent, { file, reason: 'too_many' });
   return true;
 };
 
@@ -83,6 +87,7 @@ export const rejectInvalidImage = ({
       reason: 'invalid_type',
       mime_type: file.type,
     });
+    reportFileRejected(reportEvent, { file, reason: 'invalid_type' });
     return true;
   }
 
@@ -93,6 +98,7 @@ export const rejectInvalidImage = ({
       mime_type: file.type,
       file_size: file.size,
     });
+    reportFileRejected(reportEvent, { file, reason: 'too_large' });
     return true;
   }
 
@@ -101,7 +107,7 @@ export const rejectInvalidImage = ({
 
 /**
  * Checks that the file decodes as an image, uploads it to the Files service, and calls
- * upsertAttachments. Returns whether the attachment was created - `false` tells the caller to
+ * upsertAttachments. Reports how the upload ended. Returns whether the attachment was created - `false` tells the caller to
  * remove the inline editor placeholder. Check the file with `rejectInvalidImage` first.
  */
 export const processImageFile = async ({
@@ -134,6 +140,7 @@ export const processImageFile = async ({
       reason: 'invalid_type',
       mime_type: file.type,
     });
+    reportFileUploadFinished(reportEvent, { file, outcome: 'failed', reason: 'invalid_content' });
     return false;
   }
 
@@ -147,7 +154,10 @@ export const processImageFile = async ({
       selfDestructOnAbort: true,
     });
 
-    if (abortSignal?.aborted) return true;
+    if (abortSignal?.aborted) {
+      reportFileUploadFinished(reportEvent, { file, outcome: 'cancelled' });
+      return true;
+    }
 
     upsertAttachments([
       {
@@ -159,10 +169,15 @@ export const processImageFile = async ({
       mime_type: file.type,
       file_size: file.size,
     });
+    reportFileUploadFinished(reportEvent, { file, outcome: 'success' });
     return true;
   } catch (err: unknown) {
-    if (abortSignal?.aborted) return true;
+    if (abortSignal?.aborted) {
+      reportFileUploadFinished(reportEvent, { file, outcome: 'cancelled' });
+      return true;
+    }
     addErrorToast({ title: labels.uploadError });
+    reportFileUploadFinished(reportEvent, { file, outcome: 'failed', reason: 'upload_error' });
     return false;
   }
 };

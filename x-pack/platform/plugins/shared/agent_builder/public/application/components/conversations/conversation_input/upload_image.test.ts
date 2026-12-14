@@ -48,6 +48,7 @@ describe('rejectIfTooManyImages', () => {
     const reportEvent = jest.fn();
 
     const rejected = rejectIfTooManyImages({
+      file: new File([new Uint8Array(100)], 'a.png', { type: 'image/png' }),
       currentImageCount: MAX_IMAGES_PER_ROUND - 1,
       addErrorToast,
       reportEvent,
@@ -63,6 +64,7 @@ describe('rejectIfTooManyImages', () => {
     const reportEvent = jest.fn();
 
     const rejected = rejectIfTooManyImages({
+      file: new File([new Uint8Array(100)], 'a.png', { type: 'image/png' }),
       currentImageCount: MAX_IMAGES_PER_ROUND,
       addErrorToast,
       reportEvent,
@@ -72,6 +74,11 @@ describe('rejectIfTooManyImages', () => {
     expect(addErrorToast).toHaveBeenCalledTimes(1);
     expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
       reason: 'too_many',
+    });
+    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.FileRejected, {
+      reason: 'too_many',
+      mime_type: 'image/png',
+      file_size: 100,
     });
   });
 });
@@ -116,6 +123,11 @@ describe('rejectInvalidImage', () => {
       reason: 'invalid_type',
       mime_type: type,
     });
+    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.FileRejected, {
+      reason: 'invalid_type',
+      mime_type: type,
+      file_size: 100,
+    });
   });
 
   it('refuses an image over the size limit with a toast', () => {
@@ -131,6 +143,11 @@ describe('rejectInvalidImage', () => {
     ).toBe(true);
     expect(addErrorToast).toHaveBeenCalledTimes(1);
     expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
+      reason: 'too_large',
+      mime_type: 'image/png',
+      file_size: MAX_IMAGE_BYTES + 1,
+    });
+    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.FileRejected, {
       reason: 'too_large',
       mime_type: 'image/png',
       file_size: MAX_IMAGE_BYTES + 1,
@@ -176,6 +193,11 @@ describe('processImageFile', () => {
       mime_type: 'image/png',
       file_size: 100,
     });
+    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.FileUploadFinished, {
+      outcome: 'success',
+      mime_type: 'image/png',
+      file_size: 100,
+    });
     expect(result).toBe(true);
   });
 
@@ -204,10 +226,16 @@ describe('processImageFile', () => {
       reason: 'invalid_type',
       mime_type: 'image/jpeg',
     });
+    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.FileUploadFinished, {
+      outcome: 'failed',
+      reason: 'invalid_content',
+      mime_type: 'image/jpeg',
+      file_size: 100,
+    });
     expect(result).toBe(false);
   });
 
-  it('skips upsertAttachments and does not toast when aborted', async () => {
+  it('skips upsertAttachments, does not toast and reports a cancelled upload when aborted', async () => {
     const controller = new AbortController();
     controller.abort();
 
@@ -234,7 +262,12 @@ describe('processImageFile', () => {
 
     expect(upsertAttachments).not.toHaveBeenCalled();
     expect(addErrorToast).not.toHaveBeenCalled();
-    expect(reportEvent).not.toHaveBeenCalled();
+    expect(reportEvent.mock.calls).toEqual([
+      [
+        AGENT_BUILDER_EVENT_TYPES.FileUploadFinished,
+        { outcome: 'cancelled', mime_type: 'image/png', file_size: 100 },
+      ],
+    ]);
     expect(result).toBe(true);
   });
 
@@ -258,7 +291,12 @@ describe('processImageFile', () => {
 
     expect(upsertAttachments).not.toHaveBeenCalled();
     expect(addErrorToast).toHaveBeenCalledTimes(1);
-    expect(reportEvent).not.toHaveBeenCalled();
+    expect(reportEvent.mock.calls).toEqual([
+      [
+        AGENT_BUILDER_EVENT_TYPES.FileUploadFinished,
+        { outcome: 'failed', reason: 'upload_error', mime_type: 'image/png', file_size: 100 },
+      ],
+    ]);
     expect(result).toBe(false);
   });
 });

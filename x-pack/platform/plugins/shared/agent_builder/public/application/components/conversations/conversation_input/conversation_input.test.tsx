@@ -1572,7 +1572,7 @@ describe('ConversationInput', () => {
 
       expect(mockMessageEditorProps.onPasteFile?.(markdownFile)).toBe('notes.md');
 
-      expect(handlePasteTextFile).toHaveBeenCalledWith(markdownFile, 'notes.md');
+      expect(handlePasteTextFile).toHaveBeenCalledWith(markdownFile, 'notes.md', 'text/markdown');
       expect(handlePasteBinary).not.toHaveBeenCalled();
       expect(mockHandlePasteImage).not.toHaveBeenCalled();
     });
@@ -1601,7 +1601,7 @@ describe('ConversationInput', () => {
 
       mockMessageEditorProps.onPasteFile?.(markdownFile);
 
-      expect(handlePasteTextFile).toHaveBeenCalledWith(markdownFile, 'notes.md');
+      expect(handlePasteTextFile).toHaveBeenCalledWith(markdownFile, 'notes.md', 'text/markdown');
     });
 
     it('leaves a file type that is not a PDF or text file to the image upload', () => {
@@ -1712,7 +1712,7 @@ describe('ConversationInput', () => {
 
       expect(mockMessageEditorProps.onPasteFile?.(markdownFile)).toBe('notes 2.md');
 
-      expect(handlePasteTextFile).toHaveBeenCalledWith(markdownFile, 'notes 2.md');
+      expect(handlePasteTextFile).toHaveBeenCalledWith(markdownFile, 'notes 2.md', 'text/markdown');
     });
 
     it('does not reuse the name of a file that is still loading', () => {
@@ -1941,7 +1941,7 @@ describe('ConversationInput', () => {
         target: { files: [markdown] },
       });
 
-      expect(handlePasteTextFile).toHaveBeenCalledWith(markdown, 'notes.md');
+      expect(handlePasteTextFile).toHaveBeenCalledWith(markdown, 'notes.md', 'text/markdown');
       expect(editorController.insertAttachmentPlaceholder).toHaveBeenCalledWith('notes.md', 'text');
     });
 

@@ -10,7 +10,7 @@ import { MAX_TEXT_FILE_LENGTH } from './file_type';
 
 export type ReadTextFileResult =
   | { status: 'done'; content: string }
-  | { status: 'failed'; message: string };
+  | { status: 'failed'; message: string; reason: 'invalid_content' | 'text_too_long' };
 
 /** Shown for a text file that is too big, whether by its size or by its text length. */
 export const textTooLongMessage = i18n.translate('xpack.agentBuilder.readTextFile.textTooLong', {
@@ -31,11 +31,13 @@ export const readTextFile = async (file: File): Promise<ReadTextFileResult> => {
   try {
     content = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
   } catch {
-    return { status: 'failed', message: labels.notUtf8 };
+    return { status: 'failed', message: labels.notUtf8, reason: 'invalid_content' };
   }
-  if (content.includes(NUL_CHARACTER)) return { status: 'failed', message: labels.notUtf8 };
+  if (content.includes(NUL_CHARACTER)) {
+    return { status: 'failed', message: labels.notUtf8, reason: 'invalid_content' };
+  }
   if (content.length > MAX_TEXT_FILE_LENGTH) {
-    return { status: 'failed', message: textTooLongMessage };
+    return { status: 'failed', message: textTooLongMessage, reason: 'text_too_long' };
   }
   return { status: 'done', content };
 };

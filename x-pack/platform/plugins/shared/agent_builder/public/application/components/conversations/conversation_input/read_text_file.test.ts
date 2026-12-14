@@ -62,6 +62,7 @@ describe('readTextFile', () => {
     await expect(readTextFile(createFile(bytes))).resolves.toEqual({
       status: 'failed',
       message: 'The file must be UTF-8 text.',
+      reason: 'invalid_content',
     });
   });
 
@@ -69,6 +70,7 @@ describe('readTextFile', () => {
     await expect(readTextFile(textFile('a'.repeat(MAX_TEXT_FILE_LENGTH + 1)))).resolves.toEqual({
       status: 'failed',
       message: 'The text of the file is too long. Try a smaller file.',
+      reason: 'text_too_long',
     });
   });
 });

@@ -9,6 +9,7 @@ import React, { type PropsWithChildren } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { hashContent } from '@kbn/agent-builder-common/attachments';
+import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import { queryKeys } from '../../../query_keys';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { readTextFile } from './read_text_file';
@@ -22,6 +23,11 @@ jest.mock('../../../hooks/use_agent_builder_service', () => ({
   useAgentBuilderServices: () => {
     throw new Error('A text file must not use the Agent Builder services');
   },
+}));
+
+const mockReportEvent = jest.fn();
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({ services: { analytics: { reportEvent: mockReportEvent } } }),
 }));
 
 const mockReadTextFile = jest.mocked(readTextFile);
@@ -83,7 +89,7 @@ describe('useTextFileUpload', () => {
       mockReadTextFile.mockReturnValueOnce(new Promise((resolve) => (finishRead = resolve)));
       const { result } = renderTextFileUpload();
 
-      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md'));
+      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md', 'text/markdown'));
 
       expect(result.current.loadingTextFileNames).toEqual(new Set(['notes.md']));
       expect(upsertAttachments).not.toHaveBeenCalled();
@@ -100,7 +106,9 @@ describe('useTextFileUpload', () => {
       mockReadTextFile.mockResolvedValue({ status: 'done', content: '' });
       const { result } = renderTextFileUpload();
 
-      act(() => result.current.handlePasteTextFile?.(createFile('empty.txt'), 'empty.txt'));
+      act(() =>
+        result.current.handlePasteTextFile?.(createFile('empty.txt'), 'empty.txt', 'text/plain')
+      );
       await waitFor(() => expect(upsertAttachments).toHaveBeenCalled());
 
       expect(upsertAttachments).toHaveBeenCalledWith([
@@ -122,7 +130,7 @@ describe('useTextFileUpload', () => {
       });
       const { result } = renderTextFileUpload();
 
-      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md'));
+      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md', 'text/markdown'));
       await waitFor(() => expect(upsertAttachments).toHaveBeenCalled());
 
       expect(messageEditorController.setPlaceholderAttachmentId).toHaveBeenCalledWith(
@@ -135,7 +143,7 @@ describe('useTextFileUpload', () => {
     it('does not link the chip of a new file', async () => {
       const { result } = renderTextFileUpload();
 
-      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md'));
+      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md', 'text/markdown'));
       await waitFor(() => expect(upsertAttachments).toHaveBeenCalled());
 
       expect(messageEditorController.setPlaceholderAttachmentId).not.toHaveBeenCalled();
@@ -145,10 +153,11 @@ describe('useTextFileUpload', () => {
       mockReadTextFile.mockResolvedValue({
         status: 'failed',
         message: 'The file must be UTF-8 text.',
+        reason: 'invalid_content',
       });
       const { result } = renderTextFileUpload();
 
-      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md'));
+      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md', 'text/markdown'));
 
       await waitFor(() =>
         expect(addErrorToast).toHaveBeenCalledWith({
@@ -176,7 +185,7 @@ describe('useTextFileUpload', () => {
   describe('removing a text file', () => {
     it('removes the chip and the attachment', async () => {
       const { result, rerender } = renderTextFileUpload();
-      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md'));
+      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md', 'text/markdown'));
       await waitFor(() => expect(upsertAttachments).toHaveBeenCalled());
       setContext({
         attachments: [notesAttachment],
@@ -196,7 +205,7 @@ describe('useTextFileUpload', () => {
       let finishRead: (result: { status: 'done'; content: string }) => void = () => {};
       mockReadTextFile.mockReturnValueOnce(new Promise((resolve) => (finishRead = resolve)));
       const { result } = renderTextFileUpload();
-      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md'));
+      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md', 'text/markdown'));
 
       act(() => result.current.handleRemoveTextFile('notes.md'));
       await act(async () => finishRead({ status: 'done', content: '# Hi' }));
@@ -209,7 +218,7 @@ describe('useTextFileUpload', () => {
   describe('handleAfterInput', () => {
     it('removes the attachment of a chip that was deleted from the text', async () => {
       const { result, rerender } = renderTextFileUpload();
-      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md'));
+      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md', 'text/markdown'));
       await waitFor(() => expect(upsertAttachments).toHaveBeenCalled());
       setContext({
         attachments: [notesAttachment],
@@ -225,7 +234,7 @@ describe('useTextFileUpload', () => {
 
     it('keeps the attachment of a chip that is still in the text', async () => {
       const { result, rerender } = renderTextFileUpload();
-      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md'));
+      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md', 'text/markdown'));
       await waitFor(() => expect(upsertAttachments).toHaveBeenCalled());
       setContext({
         attachments: [notesAttachment],
@@ -252,7 +261,7 @@ describe('useTextFileUpload', () => {
     it('cancels a read when its chip was deleted', () => {
       mockReadTextFile.mockReturnValueOnce(new Promise(() => {}));
       const { result } = renderTextFileUpload();
-      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md'));
+      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md', 'text/markdown'));
 
       act(() => result.current.handleAfterInput());
 
@@ -317,12 +326,62 @@ describe('useTextFileUpload', () => {
     });
   });
 
+  describe('telemetry', () => {
+    // The browser gives a .md file no type, so the events carry the type from the extension.
+    const fileInfo = { mime_type: 'text/markdown', file_size: 4 };
+
+    it('reports the added file and the successful read, without the name or the content', async () => {
+      const { result } = renderTextFileUpload();
+      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md', 'text/markdown'));
+      await waitFor(() => expect(upsertAttachments).toHaveBeenCalled());
+
+      expect(mockReportEvent.mock.calls).toEqual([
+        [AGENT_BUILDER_EVENT_TYPES.FileAdded, fileInfo],
+        [AGENT_BUILDER_EVENT_TYPES.FileUploadFinished, { ...fileInfo, outcome: 'success' }],
+      ]);
+      const sent = JSON.stringify(mockReportEvent.mock.calls);
+      expect(sent).not.toContain('notes');
+      expect(sent).not.toContain('# Hi');
+    });
+
+    it.each(['invalid_content', 'text_too_long'] as const)(
+      'reports a failed read with the reason %s',
+      async (reason) => {
+        mockReadTextFile.mockResolvedValue({ status: 'failed', message: 'Error', reason });
+        const { result } = renderTextFileUpload();
+        act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md', 'text/markdown'));
+        await waitFor(() => expect(addErrorToast).toHaveBeenCalled());
+
+        expect(mockReportEvent).toHaveBeenLastCalledWith(
+          AGENT_BUILDER_EVENT_TYPES.FileUploadFinished,
+          { ...fileInfo, outcome: 'failed', reason }
+        );
+      }
+    );
+
+    it('reports a file removed while it is read as cancelled', async () => {
+      let finishRead: (result: { status: 'done'; content: string }) => void = () => {};
+      mockReadTextFile.mockReturnValueOnce(new Promise((resolve) => (finishRead = resolve)));
+      const { result } = renderTextFileUpload();
+      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md', 'text/markdown'));
+
+      act(() => result.current.handleRemoveTextFile('notes.md'));
+      await act(async () => finishRead({ status: 'done', content: '# Hi' }));
+
+      expect(mockReportEvent).toHaveBeenCalledTimes(2);
+      expect(mockReportEvent).toHaveBeenLastCalledWith(
+        AGENT_BUILDER_EVENT_TYPES.FileUploadFinished,
+        { ...fileInfo, outcome: 'cancelled' }
+      );
+    });
+  });
+
   describe('leaving', () => {
     it('forgets the reads in flight when the conversation changes', async () => {
       let finishRead: (result: { status: 'done'; content: string }) => void = () => {};
       mockReadTextFile.mockReturnValueOnce(new Promise((resolve) => (finishRead = resolve)));
       const { result, rerender } = renderTextFileUpload();
-      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md'));
+      act(() => result.current.handlePasteTextFile?.(createFile(), 'notes.md', 'text/markdown'));
 
       setContext({ conversationId: 'conv-2' });
       rerender();
@@ -330,6 +389,10 @@ describe('useTextFileUpload', () => {
 
       expect(result.current.loadingTextFileNames.size).toBe(0);
       expect(upsertAttachments).not.toHaveBeenCalled();
+      expect(mockReportEvent).toHaveBeenLastCalledWith(
+        AGENT_BUILDER_EVENT_TYPES.FileUploadFinished,
+        { mime_type: 'text/markdown', file_size: 4, outcome: 'cancelled' }
+      );
     });
   });
 });
