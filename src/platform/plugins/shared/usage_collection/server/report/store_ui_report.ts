@@ -16,7 +16,24 @@ import { type UsageCountersServiceSetup } from '../usage_counters';
 /**
  * The counter name becomes part of the usage counter's saved object ID, which Elasticsearch caps at 512 bytes.
  */
-export const MAX_USER_AGENT_COUNTER_NAME_LENGTH = 256;
+export const MAX_USER_AGENT_COUNTER_NAME_BYTES = 256;
+
+/** Truncates the string to at most `maxBytes` UTF-8 bytes without splitting a character. */
+export const truncateToUtf8Bytes = (value: string, maxBytes: number): string => {
+  if (Buffer.byteLength(value) <= maxBytes) {
+    return value;
+  }
+  let truncated = '';
+  let bytes = 0;
+  for (const character of value) {
+    bytes += Buffer.byteLength(character);
+    if (bytes > maxBytes) {
+      break;
+    }
+    truncated += character;
+  }
+  return truncated;
+};
 
 export async function storeUiReport(
   internalRepository: ISavedObjectsRepository,
@@ -37,7 +54,7 @@ export async function storeUiReport(
     // User Agent
     ...userAgents.map(async ({ appName, type, userAgent }) => {
       getUsageCounter(appName).incrementCounter({
-        counterName: userAgent.slice(0, MAX_USER_AGENT_COUNTER_NAME_LENGTH),
+        counterName: truncateToUtf8Bytes(userAgent, MAX_USER_AGENT_COUNTER_NAME_BYTES),
         counterType: type,
         source: 'ui',
       });

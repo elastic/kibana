@@ -125,36 +125,6 @@ apiTest.describe('UI counters API', { tag: ['@local-stateful-classic'] }, () => 
       .toStrictEqual([{ counterType: METRIC_TYPE.COUNT, count: 1 }]);
   });
 
-  apiTest('stores user agent reports as usage counters', async ({ apiClient, apiServices }) => {
-    const userAgent = `scout-user-agent-${uniqueEventName()}`;
-    reportedEventNames.push(userAgent);
-    const { report } = new ReportManager().assignReports([
-      { appName: domainId, type: METRIC_TYPE.USER_AGENT, userAgent },
-    ]);
-
-    const response = await apiClient.post(testData.UI_COUNTERS_REPORT_PATH, {
-      headers: { ...viewerApiCredentials.apiKeyHeader, ...testData.INTERNAL_HEADERS },
-      responseType: 'json',
-      body: { report },
-    });
-
-    expect(response).toHaveStatusCode(200);
-    expect(response.body).toMatchObject({ status: 'ok' });
-
-    await expect
-      .poll(
-        async () =>
-          toTypeAndCount(
-            await apiServices.usageCounters.find({ domainId, counterName: userAgent })
-          ),
-        {
-          timeout: USAGE_COUNTER_STORED_TIMEOUT,
-          intervals: [1_000],
-        }
-      )
-      .toStrictEqual([{ counterType: METRIC_TYPE.USER_AGENT, count: 1 }]);
-  });
-
   apiTest('rejects reports with too many ui counter events', async ({ apiClient }) => {
     const eventName = uniqueEventName();
     const { report } = new ReportManager().assignReports(

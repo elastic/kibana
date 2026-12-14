@@ -12,7 +12,11 @@ import { storeApplicationUsageMock } from './store_ui_report.test.mocks';
 import { savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import { METRIC_TYPE } from '@kbn/analytics';
 import type { ReportSchemaType } from './schema';
-import { MAX_USER_AGENT_COUNTER_NAME_LENGTH, storeUiReport } from './store_ui_report';
+import {
+  MAX_USER_AGENT_COUNTER_NAME_BYTES,
+  storeUiReport,
+  truncateToUtf8Bytes,
+} from './store_ui_report';
 import { usageCountersServiceMock } from '../usage_counters/usage_counters_service.mock';
 
 describe('store_ui_report', () => {
@@ -126,8 +130,9 @@ describe('store_ui_report', () => {
     );
   });
 
-  test('truncates long User-Agent values so they fit in the usage counter ID', async () => {
-    const userAgent = 'a'.repeat(MAX_USER_AGENT_COUNTER_NAME_LENGTH + 10);
+  test('truncates long User-Agent values to a UTF-8 byte budget so they fit in the usage counter ID', async () => {
+    // 235 characters, but 470 bytes
+    const userAgent = 'é'.repeat(235);
     await storeUiReport(repository, usageCountersServiceSetup, {
       reportVersion: 3,
       userAgent: {
@@ -141,9 +146,26 @@ describe('store_ui_report', () => {
     });
 
     expect(usageCounterMock.incrementCounter).toHaveBeenCalledWith({
-      counterName: userAgent.slice(0, MAX_USER_AGENT_COUNTER_NAME_LENGTH),
+      counterName: 'é'.repeat(MAX_USER_AGENT_COUNTER_NAME_BYTES / 2),
       counterType: METRIC_TYPE.USER_AGENT,
       source: 'ui',
+    });
+  });
+
+  describe('truncateToUtf8Bytes', () => {
+    test('returns values within the budget unchanged', () => {
+      expect(truncateToUtf8Bytes('Mozilla/5.0 é', 14)).toBe('Mozilla/5.0 é');
+    });
+
+    test('truncates ASCII values to the budget', () => {
+      expect(truncateToUtf8Bytes('a'.repeat(300), 256)).toBe('a'.repeat(256));
+    });
+
+    test('does not split multi-byte characters', () => {
+      // '😀' is 4 bytes (2 UTF-16 code units)
+      const truncated = truncateToUtf8Bytes(`${'a'.repeat(254)}😀`, 256);
+      expect(truncated).toBe('a'.repeat(254));
+      expect(Buffer.byteLength(truncated)).toBeLessThanOrEqual(256);
     });
   });
 
