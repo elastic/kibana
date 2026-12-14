@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { MAX_KI_TYPE_FILTER_LENGTH } from '../../../../../common/constants';
 import {
   buildKiTypeGroups,
   getKiTypeGroupId,
@@ -61,6 +62,23 @@ describe('getKiTypePath', () => {
     const untyped = { groupLabel: 'Other types', typeLabel: 'No type' };
     expect(getKiTypePath(undefined)).toEqual(untyped);
     expect(getKiTypePath('')).toEqual(untyped);
+  });
+
+  it('reads a stored type the way the list does', () => {
+    const untyped = { groupLabel: 'Other types', typeLabel: 'No type' };
+    // A document opened on its own comes back as stored: its type can be a list.
+    expect(getKiTypePath(['fact.glossary', 'entity.service'])).toEqual({
+      groupLabel: 'Entities',
+      typeLabel: 'Service',
+    });
+    expect(getKiTypePath(['fact.glossary', 42])).toEqual({
+      groupLabel: 'Facts',
+      typeLabel: 'Glossary',
+    });
+    expect(getKiTypePath(null)).toEqual(untyped);
+    expect(getKiTypePath([])).toEqual(untyped);
+    expect(getKiTypePath(42)).toEqual(untyped);
+    expect(getKiTypePath('x'.repeat(MAX_KI_TYPE_FILTER_LENGTH + 1))).toEqual(untyped);
   });
 });
 
