@@ -11,6 +11,7 @@ import {
   extractSchemaPropertyPaths,
   getBuiltInStepDefinition,
   getTriggerName,
+  isPageTrigger,
   WorkflowDataContextSchema,
   WorkflowExecutionContextSchema,
 } from '@kbn/workflows';
@@ -414,6 +415,24 @@ const buildEventSchemaForTrigger = (
     manualInputsSchema as z.ZodType<Record<string, unknown>>
   );
 
+/**
+ * What a trigger exposes: its `event`, and for a page trigger the submitted fields under `page.inputs`.
+ * Validation types page submissions there, apart from `inputs` and `event`, because page visitors are
+ * not trusted.
+ */
+const buildTriggerItems = (
+  registry: WorkflowContextRegistry,
+  trigger: { type?: string },
+  manualInputsSchema: z.ZodType,
+  originLabel: string
+): DataReferenceItem[] => {
+  const eventSchema = buildEventSchemaForTrigger(registry, trigger, manualInputsSchema);
+  const eventItems = schemaToItems(unwrapSchema(eventSchema) as z.ZodType, 'event', originLabel);
+  if (!isPageTrigger(trigger)) return eventItems;
+  const pageSchema = z.object({ inputs: buildFieldsZodValidator(trigger.inputs) });
+  return [...eventItems, ...schemaToItems(pageSchema, 'page', originLabel)];
+};
+
 const buildTriggerGroup = (
   registry: WorkflowContextRegistry,
   definition: WorkflowYaml
@@ -450,12 +469,11 @@ const buildTriggerGroup = (
       defaultMessage: 'Trigger · {name}',
       values: { name: getTriggerName(type) },
     });
-    const schema = buildEventSchemaForTrigger(registry, trigger, manualInputsSchema);
     return {
       id: 'triggers',
       title,
       description,
-      items: schemaToItems(unwrapSchema(schema) as z.ZodType, 'event', originLabel),
+      items: buildTriggerItems(registry, trigger, manualInputsSchema, originLabel),
     };
   }
 
@@ -466,8 +484,7 @@ const buildTriggerGroup = (
       defaultMessage: 'Trigger · {name}',
       values: { name },
     });
-    const schema = buildEventSchemaForTrigger(registry, trigger, manualInputsSchema);
-    const children = schemaToItems(unwrapSchema(schema) as z.ZodType, 'event', originLabel);
+    const children = buildTriggerItems(registry, trigger, manualInputsSchema, originLabel);
     // Distinct path key when two triggers share a type (not a Liquid path).
     const entityPath = `__trigger_${index}_${type}`;
     return {
