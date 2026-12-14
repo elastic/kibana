@@ -98,7 +98,7 @@ const rememberBodySchema = schema.object({
       validate: validateStoredDate,
       meta: {
         description:
-          'When the memory happened, as an ISO 8601 date and time with an offset or `Z`, such as `2026-11-16T09:58:00.000Z`. A date and time without one is read in the time zone of the Kibana server. Omitted: the memory counts as having happened when it was saved, and a revision keeps the date of the memory it revises. Set it when you import a memory from the past, so relative dates in it, such as "yesterday", are worked out from it. Once a memory has a date, a revision can replace it but not clear it.',
+          'When the memory happened, as an ISO 8601 date and time with an offset or `Z`, such as `2026-11-16T09:58:00.000Z`. A date and time without one is read in the time zone of the Kibana server. Set it when you import a memory from the past, so dreaming works out relative dates in it, such as "yesterday", from this date and not from the save time. If you omit it, the memory counts as having happened when it was saved, and a revision keeps the date of the memory it revises. A revision can set or replace the date but cannot clear it.',
       },
     })
   ),
