@@ -167,7 +167,7 @@ export const initRoutes = (
     hasEncryptionKey,
   });
   registerInferenceConnectorRoutes({ router, getStartServices, logger });
-  registerSiemMigrationsRoutes(router, config, logger, getStartServices);
+  registerSiemMigrationsRoutes(router, config, logger);
 
   // Security Integrations
   getFleetManagedIndexTemplatesRoute(router);

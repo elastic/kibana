@@ -5,11 +5,8 @@
  * 2.0.
  */
 
-import type {
-  KibanaRequest,
-  SavedObjectsClientContract,
-  StartServicesAccessor,
-} from '@kbn/core/server';
+import type { KibanaRequest, SavedObjectsClientContract } from '@kbn/core/server';
+import type { DashboardPluginStart } from '@kbn/dashboard-plugin/server';
 import type {
   DashboardMigrationDashboard,
   UpdateMigrationDashboard,
@@ -17,13 +14,14 @@ import type {
 import { getErrorMessage } from '../../../../../utils/error_helpers';
 import { initPromisePool } from '../../../../../utils/promise_pool';
 import type { SecuritySolutionApiRequestHandlerContext } from '../../../../..';
-import type { StartPlugins } from '../../../../../plugin';
 import { getVendorTag } from '../../../common/api/util/tags';
 import { findOrCreateTagReferences } from './tag_utils';
 
 const MAX_DASHBOARDS_TO_CREATE_IN_PARALLEL = 10;
 
-type DashboardCreateState = Parameters<StartPlugins['dashboard']['client']['create']>[1];
+type DashboardClient = DashboardPluginStart['client'];
+
+type DashboardCreateState = Parameters<DashboardClient['create']>[1];
 
 interface StoredDashboardState {
   title?: string;
@@ -60,9 +58,9 @@ interface InstallTranslatedProps {
   request: KibanaRequest;
 
   /**
-   * Start services, used to reach the Dashboard plugin client
+   * Dashboard plugin client used to create the installed dashboard
    */
-  getStartServices: StartServicesAccessor<StartPlugins>;
+  dashboardClient: DashboardClient;
 }
 
 export const installTranslated = async ({
@@ -71,7 +69,7 @@ export const installTranslated = async ({
   savedObjectsClient,
   securitySolutionContext,
   request,
-  getStartServices,
+  dashboardClient,
 }: InstallTranslatedProps): Promise<number> => {
   const dashboardMigrationsClient = securitySolutionContext.siemMigrations.getDashboardsClient();
 
@@ -89,7 +87,7 @@ export const installTranslated = async ({
       dashboardsToInstall,
       savedObjectsClient,
       request,
-      getStartServices
+      dashboardClient
     );
     installedCount += dashboardsToUpdate.length;
     installationErrors.push(...errors);
@@ -138,14 +136,13 @@ const installDashboards = async (
   dashboardsToInstall: DashboardMigrationDashboard[],
   savedObjectsClient: SavedObjectsClientContract,
   request: KibanaRequest,
-  getStartServices: StartServicesAccessor<StartPlugins>
+  dashboardClient: DashboardClient
 ): Promise<{
   dashboardsToUpdate: Array<UpdateMigrationDashboard>;
   errors: Error[];
 }> => {
   const errors: Error[] = [];
   const dashboardsToUpdate: Array<UpdateMigrationDashboard> = [];
-  const [, { dashboard }] = await getStartServices();
 
   const createDashboardsOutcome = await initPromisePool({
     concurrency: MAX_DASHBOARDS_TO_CREATE_IN_PARALLEL,
@@ -183,7 +180,7 @@ const installDashboards = async (
           tags: [...new Set([...(parsedDashboard.tags ?? []), ...tagIds])],
         };
 
-        const created = await dashboard.client.create(request, createBody);
+        const created = await dashboardClient.create(request, createBody);
 
         dashboardsToUpdate.push({
           id: dashboardToInstall.id,

@@ -25,6 +25,7 @@ import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import type { Readable } from 'stream';
 import type { AuditLogger } from '@kbn/security-plugin-types-server';
 import type { InferenceClient } from '@kbn/inference-common';
+import type { DashboardPluginStart } from '@kbn/dashboard-plugin/server';
 import type { DataViewsService } from '@kbn/data-views-plugin/common';
 import type { EndpointAppContextService } from './endpoint/endpoint_app_context_services';
 import type { Immutable } from '../common/endpoint/types';
@@ -81,6 +82,7 @@ export interface SecuritySolutionApiRequestHandlerContext {
   getPrivilegedUserMonitoringApiKeyManager: () => PrivilegedUsersApiKeyManager;
   siemMigrations: SiemMigrationClients;
   getInferenceClient: () => InferenceClient;
+  getDashboardClient: () => DashboardPluginStart['client'];
   getProductFeatureService: () => ProductFeaturesService;
   getMlAuthz: () => MlAuthz;
   getRulesAuthz: () => DetectionRulesAuthz;
