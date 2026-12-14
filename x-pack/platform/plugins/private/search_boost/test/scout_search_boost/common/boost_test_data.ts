@@ -61,8 +61,9 @@ export const getBoostTestData = (namespace: string) => {
     },
     [dataStreamsProfile]: {
       type: 'data_streams',
-      recent: { min_boost: 1, max_boost: 2, max_age: '1d' },
-      standard: { min_boost: 1, max_boost: 1.5, max_age: '7d' },
+      // A VectorDB project limits data stream boosts to exactly 1.
+      recent: { min_boost: 1, max_boost: 1, max_age: '1d' },
+      standard: { min_boost: 1, max_boost: 1, max_age: '7d' },
       background: { min_boost: 1, max_boost: 1 },
     },
   };

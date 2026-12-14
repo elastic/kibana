@@ -109,6 +109,9 @@ export const contextEngineQueryKeys = {
   indices: {
     list: (search: string) => ['context_engine', 'indices', 'list', search] as const,
   },
+  agentBuilder: {
+    agents: () => ['context_engine', 'agent_builder_agents'] as const,
+  },
   signals: {
     groups: () => ['context_engine', 'signals', 'groups'] as const,
     byTag: (tag: string, from: number, size: number) =>

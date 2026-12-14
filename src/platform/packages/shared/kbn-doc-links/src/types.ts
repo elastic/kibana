@@ -339,6 +339,7 @@ export interface DocLinks {
   };
   readonly server: {
     readonly protocol: string;
+    readonly permissionsPolicy: string;
     readonly publicBaseUrl: string;
     readonly troubleshootServerNotReady: string;
   };
@@ -618,6 +619,7 @@ export interface DocLinks {
     settingsFleetServerHostSettings: string;
     settingsFleetServerProxySettings: string;
     troubleshooting: string;
+    edotCollectorTroubleshooting: string;
     elasticAgent: string;
     datastreams: string;
     datastreamsILM: string;
