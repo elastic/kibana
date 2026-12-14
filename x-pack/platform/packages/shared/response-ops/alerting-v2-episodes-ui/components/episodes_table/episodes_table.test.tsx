@@ -14,7 +14,7 @@ import { createEpisodeActions } from '../../actions';
 import { useFetchAlertingEpisodesQuery } from '../../hooks/use_fetch_alerting_episodes_query';
 import { useAlertingRulesCache } from '../../hooks/use_alerting_rules_cache';
 import { AlertHostProvider, type AlertHostContextValue } from '../../context/alert_host_context';
-import { EpisodeRuleCell } from '../episodes_table_cell_renderers';
+import { EpisodeGroupingCell, EpisodeRuleCell } from '../episodes_table_cell_renderers';
 import { ClassicAlertDetailsFlyoutContent } from '../classic_alert_details_flyout';
 import { AlertEpisodeDetailsFlyoutContent } from '../details/details_flyout';
 import { AlertDetailsFrame } from '../details/alert_details_frame';
@@ -120,7 +120,11 @@ jest.mock('../../actions', () => ({
 
 jest.mock('../episodes_table_cell_renderers', () => {
   const actual = jest.requireActual('../episodes_table_cell_renderers');
-  return { ...actual, EpisodeRuleCell: jest.fn(() => null) };
+  return {
+    ...actual,
+    EpisodeRuleCell: jest.fn(() => null),
+    EpisodeGroupingCell: jest.fn(() => null),
+  };
 });
 
 jest.mock('../classic_alert_details_flyout', () => ({
@@ -274,6 +278,33 @@ describe('EpisodesTable', () => {
     render(<I18nProvider>{renderRuleCell({ row: { flattened: {} } })}</I18nProvider>);
 
     expect(ruleCellProps().getRuleDetailsHref).toBe(fromProp);
+  });
+
+  it('wires the grouping column as a non-sortable column with EpisodeGroupingCell', () => {
+    const cachedRule = { id: 'rule-1', metadata: { name: 'Cached rule' } };
+    setRulesCache({ 'rule-1': cachedRule });
+    renderTable();
+
+    const column = lastGridProps().customGridColumnsConfiguration.grouping({
+      column: { id: 'grouping', isSortable: true },
+    });
+    expect(column).toEqual({
+      id: 'grouping',
+      displayAsText: 'Grouping',
+      isSortable: false,
+    });
+
+    const renderGroupingCell = lastGridProps().externalCustomRenderers.grouping;
+    render(<I18nProvider>{renderGroupingCell({ row: { flattened: {} } })}</I18nProvider>);
+
+    const { calls } = (EpisodeGroupingCell as unknown as jest.Mock).mock;
+    expect(calls[calls.length - 1][0]).toEqual(
+      expect.objectContaining({
+        rulesCache: { 'rule-1': cachedRule },
+        isLoadingRules: false,
+        sourceDataViewsByRule: expect.any(Map),
+      })
+    );
   });
 
   it('uses the supplied row height when controlled', () => {

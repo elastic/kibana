@@ -338,6 +338,7 @@ describe('AlertsListPage', () => {
       'alerting_source',
       'severity',
       'rule.id',
+      'grouping',
       'reason',
       'duration',
       'tags',
@@ -347,6 +348,7 @@ describe('AlertsListPage', () => {
     ]);
     expect(lastCall?.externalCustomRenderers).toHaveProperty('severity');
     expect(typeof lastCall?.externalCustomRenderers?.severity).toBe('function');
+    expect(typeof lastCall?.externalCustomRenderers?.grouping).toBe('function');
   });
 
   it.each([
@@ -354,6 +356,7 @@ describe('AlertsListPage', () => {
     ['rule_tags', 'Rule tags'],
     ['suppressed', 'Suppressed'],
     ['reason', 'Reason'],
+    ['grouping', 'Grouping'],
   ])('labels the %s column %p and takes its sort control away', (columnId, label) => {
     const lastCall = mockUnifiedDataTable.mock.calls.at(-1)?.[0];
     const customize = lastCall?.customGridColumnsConfiguration?.[columnId];

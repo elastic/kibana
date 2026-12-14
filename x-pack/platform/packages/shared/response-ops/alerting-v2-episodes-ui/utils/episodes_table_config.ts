@@ -48,6 +48,7 @@ export const EPISODES_TABLE_COLUMN_IDS = [
   'alerting_source',
   'severity',
   'rule.id',
+  'grouping',
   'reason',
   'duration',
   'tags',

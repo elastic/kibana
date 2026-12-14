@@ -64,3 +64,10 @@ export const SUPPRESSED_FIELD_LABEL = i18n.translate(
 export const REASON_FIELD_LABEL = i18n.translate('xpack.alertingV2EpisodesUi.reasonFieldLabel', {
   defaultMessage: 'Reason',
 });
+
+export const GROUPING_FIELD_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.groupingFieldLabel',
+  {
+    defaultMessage: 'Grouping',
+  }
+);

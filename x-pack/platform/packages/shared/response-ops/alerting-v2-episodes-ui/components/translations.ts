@@ -84,6 +84,13 @@ export const RULE_CELL_RULE_ID_COPIED = i18n.translate(
   }
 );
 
+export const RULE_CELL_DETAILS_QUERY_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.ruleCell.detailsQueryLabel',
+  {
+    defaultMessage: 'Query',
+  }
+);
+
 export const SUPPRESSED_BY_MAINTENANCE_WINDOW = i18n.translate(
   'xpack.alertingV2EpisodesUi.suppressedCell.suppressedByMWBadge',
   {
@@ -315,6 +322,13 @@ export const EPISODES_LIST_COLUMN_REASON = i18n.translate(
   'xpack.alertingV2EpisodesUi.episodes.columns.reason',
   {
     defaultMessage: 'Reason',
+  }
+);
+
+export const EPISODES_LIST_COLUMN_GROUPING = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.columns.grouping',
+  {
+    defaultMessage: 'Grouping',
   }
 );
 
