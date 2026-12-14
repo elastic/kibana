@@ -11,6 +11,7 @@ import type { ResponseActionStepExecutionErrorCode } from '../../../../../../com
 import { RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES } from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 import { HOST_NOT_ENROLLED } from '../../../../../endpoint/services/actions/clients/lib/base_response_actions_client';
 import { buildActionNotFoundMessage } from '../../../../../endpoint/services/actions/utils/fetch_action_request_by_id';
+import type { EndpointRouteErrorCode } from '../../../../../endpoint/errors';
 import { ENDPOINT_ROUTE_ERROR_CODES } from '../../../../../endpoint/errors';
 
 export const toResponseActionExecutionError = (
@@ -52,13 +53,37 @@ const readRouteErrorCode = (body: unknown): unknown => {
     : undefined;
 };
 
+/** A step-specific mapping of one route error. */
+export interface DispatchErrorRule {
+  status: number;
+  routeCode: EndpointRouteErrorCode;
+  code: ResponseActionStepExecutionErrorCode;
+  message: (routeMessage: string) => string;
+}
+
+export const UNSUPPORTED_AGENT_CAPABILITY_RULE: DispatchErrorRule = {
+  status: 400,
+  routeCode: ENDPOINT_ROUTE_ERROR_CODES.UNSUPPORTED_AGENT_CAPABILITY,
+  code: 'UNSUPPORTED_AGENT_CAPABILITY',
+  message: (routeMessage) =>
+    `At least one host does not support the requested options (${routeMessage}). No action was created.`,
+};
+
 export type DispatchFailure =
   | { kind: 'rejected'; error: ExecutionError }
   | { kind: 'unconfirmed'; reason: string };
 
 export const mapDispatchError = (
   error: unknown,
-  { stepId, privilege }: { stepId: string; privilege: string }
+  {
+    stepId,
+    privilege,
+    errorRules = [],
+  }: {
+    stepId: string;
+    privilege: string;
+    errorRules?: readonly DispatchErrorRule[];
+  }
 ): DispatchFailure => {
   if (error instanceof KibanaApiCallError) {
     const { status, body } = error;
@@ -89,6 +114,16 @@ export const mapDispatchError = (
           'AGENTS_NOT_IN_SPACE',
           `At least one of the endpoint_ids is not an Elastic Defend host in this space (${routeMessage}). No action was created.`
         ),
+      };
+    }
+    const rule = errorRules.find(
+      ({ status: ruleStatus, routeCode }) =>
+        status === ruleStatus && readRouteErrorCode(body) === routeCode
+    );
+    if (rule) {
+      return {
+        kind: 'rejected',
+        error: toResponseActionExecutionError(rule.code, rule.message(routeMessage), { status }),
       };
     }
     // Before dispatch, the route reports a host outside the space with the code above, so a 404 without a

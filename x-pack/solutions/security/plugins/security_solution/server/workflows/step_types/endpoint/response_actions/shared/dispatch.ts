@@ -22,6 +22,7 @@ import type { ResponseActionStepOutput } from '../../../../../../common/workflow
 import { BASE_ENDPOINT_ACTION_ROUTE } from '../../../../../../common/endpoint/constants';
 import type { ActionDetails } from '../../../../../../common/endpoint/types/actions';
 import type { ValidatedResponseActionInput } from './validate_input';
+import type { DispatchErrorRule } from './errors';
 import { mapDispatchError, toResponseActionExecutionError } from './errors';
 import { buildUnconfirmedOutput } from './outputs';
 
@@ -96,7 +97,14 @@ export const dispatchResponseAction = async (
     stepId,
     privilege,
     input,
-  }: { path: string; stepId: string; privilege: string; input: ValidatedResponseActionInput }
+    errorRules,
+  }: {
+    path: string;
+    stepId: string;
+    privilege: string;
+    input: ValidatedResponseActionInput;
+    errorRules?: readonly DispatchErrorRule[];
+  }
 ): Promise<DispatchOutcome> => {
   const historyError = await probeHistoryReadAccess({ contextManager }, stepId);
   if (historyError) return { kind: 'rejected', error: historyError };
@@ -133,7 +141,7 @@ export const dispatchResponseAction = async (
     }
     logger.warn(`${stepId}: dispatch unconfirmed: the response had no usable action id`);
   } catch (error) {
-    const failure = mapDispatchError(error, { stepId, privilege });
+    const failure = mapDispatchError(error, { stepId, privilege, errorRules });
     if (failure.kind === 'rejected') return failure;
     logger.warn(`${stepId}: dispatch unconfirmed: ${failure.reason}`);
   }
