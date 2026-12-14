@@ -346,8 +346,8 @@ export class ExternalSourceClient {
   }
 
   /**
-   * Deletes an external source's connector without failing the request: the write it belongs to has
-   * already failed or succeeded, so a leftover connector is logged instead.
+   * Deletes the connector of an external source that failed to save, without failing the request: a
+   * leftover connector is logged instead of replacing the save error.
    */
   private async deleteConnectorQuietly(
     connectorId: string,

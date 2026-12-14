@@ -15,15 +15,12 @@ import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { inject, injectable } from 'inversify';
 import type { AlertingServerStartDependencies } from '../../../types';
 
-/** The connector type created for each import type. */
 const CONNECTOR_TYPE_IDS: Readonly<Record<ExternalSourceType, string>> = {
   datadog: connectorsSpecs.Datadog.metadata.id,
 };
 
 export interface ExternalSourceConnectorServiceContract {
-  /** Creates a receive-only connector for an import and returns its id. */
   create(params: { type: ExternalSourceType; name: string }): Promise<string>;
-  /** Deletes an import's connector. A connector that no longer exists is ignored. */
   delete(id: string): Promise<void>;
 }
 
