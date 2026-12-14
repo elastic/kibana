@@ -39,8 +39,13 @@ export interface RunInvalidateResult {
 
 // A run that outlasts the timeout of its task, 5 minutes for each of the tasks that run this,
 // does not get its state saved, which loses the retry counts of the missing API keys. No page is
-// started after this long, which leaves the last one a minute to finish.
+// started and no UIAM API key is invalidated after this long, which leaves a minute for what is
+// in progress to finish.
 const RUN_TIME_BUDGET_MS = 4 * 60 * 1000;
+
+// Reading a very long queue can use up the time of the run on its own. The run gets this long
+// for invalidating after the queue is read, so that such a queue still gets shorter.
+const MIN_INVALIDATION_TIME_MS = 30 * 1000;
 
 // What fails a page is a request to Elasticsearch, which is likely to fail the pages after it as
 // well. A long queue is not gone through one failing request at a time.
@@ -148,6 +153,8 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
     savedObjectType,
   });
 
+  const deadline = Math.max(startedAt + RUN_TIME_BUDGET_MS, Date.now() + MIN_INVALIDATION_TIME_MS);
+
   const countPendingInvalidationsFrom = (pageIndex: number) =>
     pagesOfPendingInvalidationIds
       .slice(pageIndex)
@@ -155,10 +162,8 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
 
   let consecutivePageFailures = 0;
   for (const [pageIndex, pendingInvalidationIds] of pagesOfPendingInvalidationIds.entries()) {
-    // The pages are ordered newest first, so the ones left for the next run are the oldest. The
-    // first page is always handled: the time counts from before the queue was read, and a queue
-    // that takes this long to read would otherwise never get shorter.
-    if (pageIndex > 0 && Date.now() - startedAt >= RUN_TIME_BUDGET_MS) {
+    // The pages are ordered newest first, so the ones left for the next run are the oldest.
+    if (Date.now() >= deadline) {
       logger.warn(
         `Stopped invalidating API keys after ${Math.round(
           (Date.now() - startedAt) / 1000
@@ -190,6 +195,7 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
         const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
           apiKeyIdsToInvalidate,
           uiamApiKeysToInvalidate,
+          deadline,
           invalidateApiKeyFn,
           invalidateUiamApiKeyFn,
           logger,

@@ -8,6 +8,7 @@
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { isExpiredApiKey, isMissingApiKey, isRevokedApiKey } from '@kbn/core-security-server';
+import { withTimeout } from '@kbn/std';
 import type { ApiKeyIdAndSOId, UiamApiKeyAndSOId } from './get_api_key_ids_to_invalidate';
 import type { InvalidateAPIKeyResult } from './invalidate_api_keys';
 import { invalidateAPIKeys, invalidateUiamAPIKeys } from './invalidate_api_keys';
@@ -16,10 +17,14 @@ import { UIAM_LOGS_INVALIDATE_TAGS } from '../../constants';
 import { isUsableUiamApiKey } from '../../lib/api_key_utils';
 
 const MAX_MISSING_KEY_RETRIES = 5;
-// A UIAM outage is reported as a failed invalidation as well, and its keys are still valid, so a
-// key that fails is given more runs than one that is missing: about an hour at the default
-// interval.
+// A key that UIAM rejects with an error that is not handled here is given more runs than one that
+// is missing: about an hour at the default interval.
 const MAX_FAILED_INVALIDATION_RETRIES = 12;
+
+// The request to UIAM has no timeout of its own, and one that hangs would keep the run past the
+// timeout of its task. It is no longer waited for after this long. If it still revokes the key,
+// the next run finds the key revoked and removes its pending invalidation.
+const UIAM_INVALIDATION_TIMEOUT_MS = 30 * 1000;
 
 // The runs on which a key failed are counted apart from the ones on which it was missing, so
 // that neither uses up the retries of the other. Both are kept in `missingApiKeyRetries`, under
@@ -29,6 +34,8 @@ const failedRetriesKey = (id: string) => `failed:${id}`;
 interface InvalidateApiKeysAndDeleteSO {
   apiKeyIdsToInvalidate: ApiKeyIdAndSOId[];
   uiamApiKeysToInvalidate?: UiamApiKeyAndSOId[];
+  // The time, in milliseconds since the epoch, after which no UIAM key is invalidated.
+  deadline?: number;
   invalidateApiKeyFn?: ApiKeyInvalidationFn;
   invalidateUiamApiKeyFn?: UiamApiKeyInvalidationFn;
   logger: Logger;
@@ -45,6 +52,7 @@ export interface InvalidateApiKeysResult {
 export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
   apiKeyIdsToInvalidate,
   uiamApiKeysToInvalidate,
+  deadline,
   invalidateApiKeyFn,
   invalidateUiamApiKeyFn,
   logger,
@@ -99,6 +107,20 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
       }
     };
 
+    // Leaves a key for the next run when UIAM gave no answer about it. Its keys are still valid
+    // during an outage, so these runs are not counted and an outage of any length drops none.
+    const retryUnansweredInvalidation = ({
+      apiKeyId,
+      reason,
+    }: {
+      apiKeyId: string;
+      reason?: string;
+    }) => {
+      logger.error(`Failed to invalidate UIAM APIKey "${apiKeyId}", will retry: ${reason}`, {
+        tags: UIAM_LOGS_INVALIDATE_TAGS,
+      });
+    };
+
     // Leaves a key that could not be invalidated for the next run, until it has failed on
     // MAX_FAILED_INVALIDATION_RETRIES runs. It is then removed from the queue while it may still
     // be valid, instead of being attempted and logged on every run for good.
@@ -127,7 +149,17 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
       await deletePendingInvalidation(id);
     };
 
-    for (const { uiamApiKey, apiKeyId, id } of uiamApiKeysToInvalidate) {
+    for (const [index, { uiamApiKey, apiKeyId, id }] of uiamApiKeysToInvalidate.entries()) {
+      if (deadline !== undefined && Date.now() >= deadline) {
+        logger.warn(
+          `Stopped invalidating UIAM API keys because the run is out of time: ${
+            uiamApiKeysToInvalidate.length - index
+          } of ${uiamApiKeysToInvalidate.length} wait for the next run`,
+          { tags: UIAM_LOGS_INVALIDATE_TAGS }
+        );
+        break;
+      }
+
       // UIAM revokes a key only for a request authenticated with that key, so a stored value that
       // is not a UIAM credential can never be revoked. Retrying it would fail on every run.
       if (!isUsableUiamApiKey(uiamApiKey)) {
@@ -141,9 +173,22 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
 
       let response: InvalidateAPIKeyResult;
       try {
-        response = await invalidateUiamAPIKeys({ uiamApiKey, apiKeyId }, invalidateUiamApiKeyFn);
+        const outcome = await withTimeout({
+          promise: invalidateUiamAPIKeys({ uiamApiKey, apiKeyId }, invalidateUiamApiKeyFn),
+          timeoutMs: UIAM_INVALIDATION_TIMEOUT_MS,
+        });
+        if (outcome.timedout) {
+          retryUnansweredInvalidation({
+            apiKeyId,
+            reason: `no response from UIAM in ${UIAM_INVALIDATION_TIMEOUT_MS / 1000} seconds`,
+          });
+          continue;
+        }
+        response = outcome.value;
       } catch (err) {
-        // One key that cannot be invalidated must not stop the keys after it.
+        // One key that cannot be invalidated must not stop the keys after it. A failed request to
+        // UIAM is returned as an error and not thrown, so what is thrown here is about this key
+        // and is counted.
         await retryOrRemoveFailedInvalidation({ apiKeyId, id, reason: err.message });
         continue;
       }
@@ -179,11 +224,14 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
             { tags: UIAM_LOGS_INVALIDATE_TAGS }
           );
         } else {
-          await retryOrRemoveFailedInvalidation({
-            apiKeyId,
-            id,
-            reason: response.result.error_details?.map((d) => d.reason).join('; '),
-          });
+          const reason = response.result.error_details?.map((d) => d.reason).join('; ');
+          // UIAM gives a code with every error it answers with. An error without one comes from a
+          // request that did not reach UIAM or that it did not answer, as during an outage.
+          if (response.result.error_details?.some((d) => d.code)) {
+            await retryOrRemoveFailedInvalidation({ apiKeyId, id, reason });
+          } else {
+            retryUnansweredInvalidation({ apiKeyId, reason });
+          }
           continue;
         }
       }

@@ -984,17 +984,21 @@ describe('runInvalidate', () => {
         expect(logger.error).not.toHaveBeenCalled();
       });
 
-      test(`${label} - should handle the first page when reading the queue takes more than four minutes`, async () => {
-        mockPendingPages([pendingApiKeys(1, 100), pendingApiKeys(101, 1)]);
+      test(`${label} - should invalidate for thirty seconds when reading the queue takes more than four minutes`, async () => {
+        mockPendingPages([
+          pendingApiKeys(1, 100),
+          pendingApiKeys(101, 100),
+          pendingApiKeys(201, 1),
+        ]);
         // The point in time is closed once the queue is read, before the first page is handled.
         internalSavedObjectsRepository.closePointInTime.mockImplementation(async () => {
           clock.tick(5 * 60 * 1000);
           return { succeeded: true, num_freed: 1 };
         });
-        invalidateApiKeyFn.mockResolvedValue({
-          invalidated_api_keys: [],
-          previously_invalidated_api_keys: [],
-          error_count: 0,
+        // Each page takes twenty seconds to invalidate.
+        invalidateApiKeyFn.mockImplementation(async () => {
+          clock.tick(20 * 1000);
+          return { invalidated_api_keys: [], previously_invalidated_api_keys: [], error_count: 0 };
         });
 
         const result = await runInvalidate({
@@ -1007,12 +1011,13 @@ describe('runInvalidate', () => {
           savedObjectTypesToQuery: savedObjectTypes,
         });
 
-        expect(result.totalInvalidated).toEqual(100);
-        expect(invalidateApiKeyFn).toHaveBeenCalledTimes(1);
-        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(100);
-        expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalledWith(type, '101');
+        // The second page starts within the thirty seconds and is finished. The third one waits.
+        expect(result.totalInvalidated).toEqual(200);
+        expect(invalidateApiKeyFn).toHaveBeenCalledTimes(2);
+        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(200);
+        expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalledWith(type, '201');
         expect(logger.warn).toHaveBeenCalledWith(
-          'Stopped invalidating API keys after 300 seconds: 1 pending API key invalidations wait for the next run'
+          'Stopped invalidating API keys after 340 seconds: 1 pending API key invalidations wait for the next run'
         );
       });
 
@@ -1300,6 +1305,43 @@ describe('runInvalidate', () => {
       expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalledWith(type, 'valid-100');
       expect(logger.error).toHaveBeenCalledWith(
         'Failed to invalidate a page of 1 pending API key invalidations: Elasticsearch is unavailable'
+      );
+    });
+
+    test('should stop invalidating the UIAM API keys of a page after four minutes', async () => {
+      mockPendingPages([
+        [
+          pendingUiamApiKey('valid-1', 'uiam-key-1', 'essu_secret_1'),
+          pendingUiamApiKey('valid-2', 'uiam-key-2', 'essu_secret_2'),
+          pendingUiamApiKey('valid-3', 'uiam-key-3', 'essu_secret_3'),
+        ],
+      ]);
+      // Each API key takes two and a half minutes to invalidate.
+      invalidateUiamApiKeyFn.mockImplementation(async (request: KibanaRequest, { id }) => {
+        clock.tick(150 * 1000);
+        return { invalidated_api_keys: [id], previously_invalidated_api_keys: [], error_count: 0 };
+      });
+
+      const result = await runInvalidate({
+        encryptedSavedObjectsClient,
+        removalDelay: '1h',
+        invalidateUiamApiKeyFn,
+        logger,
+        missingApiKeyRetries: { other: 1 },
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: type,
+        savedObjectTypesToQuery,
+      });
+
+      // The second API key starts within the four minutes and is finished. The run then ends in
+      // time for its state to be saved.
+      expect(result).toEqual({ totalInvalidated: 2, missingApiKeyRetries: { other: 1 } });
+      expect(invalidateUiamApiKeyFn).toHaveBeenCalledTimes(2);
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(2);
+      expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalledWith(type, 'valid-3');
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Stopped invalidating UIAM API keys because the run is out of time: 1 of 3 wait for the next run',
+        expect.objectContaining({ tags: expect.arrayContaining(['uiam-api-key-invalidate']) })
       );
     });
 
