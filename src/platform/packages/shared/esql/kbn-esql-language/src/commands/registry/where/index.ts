@@ -10,13 +10,13 @@ import { i18n } from '@kbn/i18n';
 import type { ICommandMethods } from '../registry';
 import { autocomplete } from './autocomplete';
 import type { ICommandContext } from '../types';
-import { validate } from './validate';
+import { validateCommandArguments } from '../../definitions/utils/validation';
 import { columnsAfter } from './columns_after';
 import { Commands } from '../../definitions/keywords';
 
 const whereCommandMethods: ICommandMethods<ICommandContext> = {
   autocomplete,
-  validate,
+  validate: validateCommandArguments,
   columnsAfter,
 };
 
@@ -25,7 +25,7 @@ export const whereCommand = {
   methods: whereCommandMethods,
   metadata: {
     docPreserving: true,
-    description: i18n.translate('kbn-esql-language.esql.definitions.whereDoc', {
+    description: i18n.translate('esqlLanguage.esql.definitions.whereDoc', {
       defaultMessage:
         'Uses "predicate-expressions" to filter search results. A predicate expression, when evaluated, returns TRUE or FALSE. The where command only returns the results that evaluate to TRUE. For example, to filter results for a specific field value',
     }),

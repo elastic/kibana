@@ -50,7 +50,7 @@ import {
 } from '../date_range_picker_panel_ui';
 import { useDateRangePickerContext } from '../date_range_picker_context';
 import { dateMathToRelativeParts, applyTimePrecision } from '../format';
-import type { DateType, DateOffset, TimeUnit } from '../types';
+import type { DateString, DateType, DateOffset, TimeUnit } from '../types';
 import {
   DATE_TYPE_ABSOLUTE,
   DATE_TYPE_RELATIVE,
@@ -80,6 +80,9 @@ const UNIT_DIRECTION_OPTIONS = [
 /** Default date offset value to show on the relative selection part */
 const DEFAULT_RELATIVE: DateOffset = { count: -15, unit: 'm' };
 
+/** Whether `count` can be applied as a relative offset count: a whole number above zero. */
+const isApplicableCount = (count: number): boolean => Number.isInteger(count) && count > 0;
+
 interface DatePartState {
   type: DateType;
   relativeOffset: DateOffset;
@@ -94,10 +97,17 @@ interface DatePartPickerProps {
   error?: string;
 }
 
-/** Picker for one side of the range: tab group (Relative / Absolute / Now) plus conditional controls. */
+/**
+ * Picker for one side of the range: tab group (Relative / Absolute / Now) plus conditional controls.
+ * The relative count can be empty while typing. While it holds a count that can't be applied
+ * (empty, decimal or zero), the range uses the count the field had when it got focus, and the
+ * field shows that count again once it loses focus.
+ */
 const DatePartPicker = ({ label, side, state, onChange, error }: DatePartPickerProps) => {
   const tabGroupId = useGeneratedHtmlId({ prefix: 'datePartTab' });
   const fonts = useEuiFontSize('xs');
+  const [countDraft, setCountDraft] = useState<string | null>(null);
+  const countOnFocusRef = useRef(Math.abs(state.relativeOffset.count));
 
   const sideLabel = side === 'start' ? 'Start' : 'End';
 
@@ -132,15 +142,27 @@ const DatePartPicker = ({ label, side, state, onChange, error }: DatePartPickerP
     [state, onChange]
   );
 
+  const onCountFocus = useCallback(() => {
+    countOnFocusRef.current = Math.abs(state.relativeOffset.count);
+  }, [state.relativeOffset.count]);
+
   const onCountChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const raw = Math.max(0, parseInt(e.target.value, 10) || 0);
+      const { value } = e.target;
+      setCountDraft(value);
+
+      const typedCount = Number(value);
+      const absCount = isApplicableCount(typedCount) ? typedCount : countOnFocusRef.current;
       const isFuture = state.relativeOffset.count >= 0;
-      const count = isFuture ? raw : -raw;
+      const count = isFuture ? absCount : -absCount;
+      if (count === state.relativeOffset.count) return;
+
       onChange({ ...state, relativeOffset: { ...state.relativeOffset, count } });
     },
     [state, onChange]
   );
+
+  const onCountBlur = useCallback(() => setCountDraft(null), []);
 
   const onUnitDirectionChange = useCallback(
     (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -186,9 +208,12 @@ const DatePartPicker = ({ label, side, state, onChange, error }: DatePartPickerP
               <EuiFlexItem grow={false} style={{ width: 80 }}>
                 <EuiFieldNumber
                   compressed
-                  value={Math.abs(state.relativeOffset.count)}
+                  value={countDraft ?? Math.abs(state.relativeOffset.count)}
+                  onFocus={onCountFocus}
                   onChange={onCountChange}
-                  min={0}
+                  onBlur={onCountBlur}
+                  min={1}
+                  step={1}
                   aria-label={customTimeRangePanelTexts.countAriaLabel}
                   data-test-subj={`dateRangePicker${sideLabel}RelativeCount`}
                 />
@@ -319,6 +344,19 @@ const ShorthandDisplay = ({ value, isDisabled }: ShorthandDisplayProps) => {
 };
 
 /**
+ * What a parsed range means. Bound types and dates are derived from the bound strings, so
+ * `start`/`end` suffice and the identity churn of `TimeRange` is ignored.
+ */
+interface SyncedBounds {
+  start: DateString;
+  end: DateString;
+  absoluteFormat: string;
+}
+
+const isSameBounds = (a: SyncedBounds, b: SyncedBounds): boolean =>
+  a.start === b.start && a.end === b.end && a.absoluteFormat === b.absoluteFormat;
+
+/**
  * Panel for specifying a custom absolute or relative time range.
  */
 export function CustomTimeRangePanel() {
@@ -354,7 +392,15 @@ export function CustomTimeRangePanel() {
     [startState, endState]
   );
 
-  const isInternalChangeRef = useRef(false);
+  // Context text and parsed bounds the local state already reflects; re-deriving from them would
+  // clobber live edits. `null` bounds mean the panel just wrote `text` and the next parse of it
+  // should be adopted as-is rather than re-derived.
+  const syncedTextRef = useRef(text);
+  const syncedBoundsRef = useRef<SyncedBounds | null>({
+    start: timeRange.start,
+    end: timeRange.end,
+    absoluteFormat,
+  });
   const isPanelDrivenChangeRef = useRef(false);
 
   const handleStartStateChange = useCallback((next: DatePartState) => {
@@ -368,31 +414,34 @@ export function CustomTimeRangePanel() {
   }, []);
 
   useEffect(() => {
-    if (isInternalChangeRef.current) {
-      isInternalChangeRef.current = false;
-      return;
+    const bounds: SyncedBounds = { start: timeRange.start, end: timeRange.end, absoluteFormat };
+
+    if (text === syncedTextRef.current) {
+      if (syncedBoundsRef.current === null) {
+        syncedBoundsRef.current = bounds;
+        return;
+      }
+
+      // Same text and same meaning: an identity-only recomputation.
+      if (isSameBounds(bounds, syncedBoundsRef.current)) return;
     }
     // Both bounds must be present; skip when input is partial or unparseable.
     if (!timeRange.start || !timeRange.end) return;
+    syncedTextRef.current = text;
+    syncedBoundsRef.current = bounds;
     setStartState(
       deriveInitialState(timeRange.start, timeRange.startDate, timeRange.type[0], absoluteFormat)
     );
     setEndState(
       deriveInitialState(timeRange.end, timeRange.endDate, timeRange.type[1], absoluteFormat)
     );
-  }, [
-    timeRange.start,
-    timeRange.end,
-    timeRange.startDate,
-    timeRange.endDate,
-    timeRange.type,
-    absoluteFormat,
-  ]);
+  }, [text, timeRange, absoluteFormat]);
 
   useEffect(() => {
     if (!isPanelDrivenChangeRef.current) return;
     isPanelDrivenChangeRef.current = false;
-    isInternalChangeRef.current = true;
+    syncedTextRef.current = inputText;
+    syncedBoundsRef.current = null;
     setText(inputText);
   }, [inputText, setText]);
 

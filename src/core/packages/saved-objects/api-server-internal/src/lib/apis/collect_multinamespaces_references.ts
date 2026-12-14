@@ -13,15 +13,18 @@ import type {
   SavedObjectsCollectMultiNamespaceReferencesResponse,
 } from '@kbn/core-saved-objects-api-server';
 import type { ApiExecutionContext } from './types';
+import type { RepositoryAuditScope } from './helpers';
 import { collectMultiNamespaceReferences } from './internals/collect_multi_namespace_references';
 
 export interface PerformCreateParams<T = unknown> {
   objects: SavedObjectsCollectMultiNamespaceReferencesObject[];
   options: SavedObjectsCollectMultiNamespaceReferencesOptions;
+  /** The audit scope of the call, which holds the extensions' events. */
+  auditScope: RepositoryAuditScope;
 }
 
 export const performCollectMultiNamespaceReferences = async <T>(
-  { objects, options }: PerformCreateParams<T>,
+  { objects, options, auditScope }: PerformCreateParams<T>,
   { registry, helpers, allowedTypes, client, serializer, extensions = {} }: ApiExecutionContext
 ): Promise<SavedObjectsCollectMultiNamespaceReferencesResponse> => {
   const { common: commonHelper } = helpers;
@@ -36,6 +39,8 @@ export const performCollectMultiNamespaceReferences = async <T>(
     getIndexForType: commonHelper.getIndexForType.bind(commonHelper),
     createPointInTimeFinder: commonHelper.createPointInTimeFinder.bind(commonHelper),
     securityExtension,
+    olsHelper: helpers.ols,
+    auditScope,
     objects,
     options: { ...options, namespace },
   });

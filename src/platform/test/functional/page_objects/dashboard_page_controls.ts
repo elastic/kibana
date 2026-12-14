@@ -136,20 +136,6 @@ export class DashboardPageControls extends FtrService {
     });
   }
 
-  public async pinExistingControl(controlId: string) {
-    // Ensure this control ID exists, but is not pinned
-    await this.find.existsByCssSelector(`[data-control-id='${controlId}']`);
-    expect(await this.isControlPinned(controlId)).to.be(false);
-    await this.hoverOverExistingControl(controlId);
-    await this.panelActions.clickPanelAction(
-      `embeddablePanelAction-pinControl`,
-      await this.getControlElementById(controlId)
-    );
-    await this.retry.try(async () => {
-      expect(await this.isControlPinned(controlId)).to.be(true);
-    });
-  }
-
   public async deleteAllPinnedControls() {
     this.log.debug('Delete all pinned controls');
     if ((await this.getControlsCount()) === 0) return;
@@ -352,31 +338,6 @@ export class DashboardPageControls extends FtrService {
       `embeddablePanelAction-clearControl`,
       await this.getControlElementById(controlId)
     );
-  }
-
-  public async verifyControlType(controlId: string, expectedType: string) {
-    let controlButton;
-    switch (expectedType) {
-      case OPTIONS_LIST_CONTROL: {
-        controlButton = await this.find.byXPath(`//div[@id='controlFrame--${controlId}']//button`);
-        break;
-      }
-      case RANGE_SLIDER_CONTROL: {
-        controlButton = await this.find.byXPath(
-          `//div[@id='controlFrame--${controlId}']//div[contains(@class, 'rangeSliderAnchor__button')]`
-        );
-        break;
-      }
-      default: {
-        this.log.error('An invalid control type was provided.');
-        break;
-      }
-    }
-
-    if (controlButton) {
-      const testSubj = await controlButton.getAttribute('data-test-subj');
-      expect(testSubj).to.equal(`${expectedType}-${controlId}`);
-    }
   }
 
   // Options list functions
@@ -599,10 +560,7 @@ export class DashboardPageControls extends FtrService {
 
   public async optionsListWaitForLoading(controlId: string) {
     this.log.debug(`wait for ${controlId} to load`);
-    const enabled = await this.testSubjects.waitForEnabled(`optionsList-control-${controlId}`);
-    if (!enabled) {
-      throw new Error(`${controlId} did not finish loading within the given time limit`);
-    }
+    await this.testSubjects.waitForEnabled(`optionsList-control-${controlId}`);
   }
 
   public async optionsListPopoverWaitForLoading() {
@@ -759,27 +717,6 @@ export class DashboardPageControls extends FtrService {
     });
   }
 
-  public async rangeSliderOpenPopover(controlId: string) {
-    this.log.debug(`Opening popover for Range Slider: ${controlId}`);
-    // EuiDualRange only opens the popover when one of the number **inputs** is clicked - it does not open when
-    // the delimiter is clicked, so need to ensure we're clicking an input
-    await this.testSubjects.click(
-      `range-slider-control-${controlId} > rangeSlider__lowerBoundFieldNumber`
-    );
-    await this.retry.try(async () => {
-      await this.testSubjects.existOrFail(`rangeSlider__slider`);
-    });
-  }
-
-  public async rangeSliderEnsurePopoverIsClosed(controlId: string) {
-    this.log.debug(`Closing popover for Range Slider: ${controlId}`);
-    const controlLabel = await this.find.byCssSelector(
-      `li:has([data-control-id='${controlId}']) .controlFrame__dragHandle`
-    );
-    await controlLabel.click();
-    await this.testSubjects.waitForDeleted(`rangeSlider__slider`);
-  }
-
   public async rangeSliderPopoverAssertOpen() {
     await this.retry.try(async () => {
       if (!(await this.testSubjects.exists(`rangeSlider__slider`))) {
@@ -810,25 +747,29 @@ export class DashboardPageControls extends FtrService {
 
   // Time slider functions
   public async gotoNextTimeSlice() {
-    await this.closeTimeSliderPopover(); // prevents the pin tooltip from getting in the way
+    // the next/previous buttons pause playback, which always opens the popover
     await this.testSubjects.click('timeSlider-nextTimeWindow');
+    await this.testSubjects.existOrFail('timeSlider-popoverContents', { timeout: 10_000 });
+  }
+
+  public async openTimeSliderPopover() {
+    if (await this.testSubjects.waitForExists('timeSlider-popoverContents')) {
+      return;
+    }
+    await this.testSubjects.click('timeSlider-popoverToggleButton');
+    await this.testSubjects.existOrFail('timeSlider-popoverContents', { timeout: 10_000 });
   }
 
   public async closeTimeSliderPopover() {
-    const isOpen = await this.testSubjects.exists('timeSlider-popoverContents');
-    if (isOpen) {
-      await this.testSubjects.click('timeSlider-popoverToggleButton');
+    if (!(await this.testSubjects.waitForExists('timeSlider-popoverContents'))) {
+      return;
     }
+    await this.testSubjects.click('timeSlider-popoverToggleButton');
+    await this.testSubjects.waitForDeleted('timeSlider-popoverContents');
   }
 
   public async getTimeSliceFromTimeSlider() {
-    const isOpen = await this.testSubjects.exists('timeSlider-popoverContents');
-    if (!isOpen) {
-      await this.testSubjects.click('timeSlider-popoverToggleButton');
-      await this.retry.try(async () => {
-        await this.testSubjects.existOrFail('timeSlider-popoverContents');
-      });
-    }
+    await this.openTimeSliderPopover();
     const popover = await this.testSubjects.find('timeSlider-popoverContents');
     const dualRangeSlider = await this.find.descendantDisplayedByCssSelector(
       '.euiRangeDraggable',

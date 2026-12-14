@@ -9,7 +9,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import { catchError, tap } from 'rxjs';
-import { getKbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { getKbnServerError } from '@kbn/kibana-utils-server';
 import type { IKibanaSearchResponse, IKibanaSearchRequest } from '@kbn/search-types';
 import type { SqlQueryRequest } from '@elastic/elasticsearch/lib/api/types';
 import type { EsqlAsyncQueryResponse } from '@elastic/elasticsearch/lib/api/types';
@@ -80,9 +80,6 @@ export const esqlAsyncSearchStrategyProvider = (
     const params = {
       ...getCommonDefaultAsyncGetParams(searchConfig, options),
       ...(request.params?.keep_alive ? { keep_alive: request.params.keep_alive } : {}),
-      ...(request.params?.wait_for_completion_timeout
-        ? { wait_for_completion_timeout: request.params.wait_for_completion_timeout }
-        : {}),
     };
 
     return esClient.asCurrentUser.esql.asyncQueryGet(
@@ -153,8 +150,8 @@ export const esqlAsyncSearchStrategyProvider = (
       const response = await (!id
         ? submitEsqlSearch({ id, ...request }, options, deps)
         : options.returnIntermediateResults
-        ? stopEsqlAsyncSearch(id, options, deps)
-        : getEsqlAsyncSearch({ id, ...request }, options, deps));
+          ? stopEsqlAsyncSearch(id, options, deps)
+          : getEsqlAsyncSearch({ id, ...request }, options, deps));
 
       const { body, headers, meta } = response;
 

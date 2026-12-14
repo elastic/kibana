@@ -41,14 +41,23 @@ import {
   CASE_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
 } from '../../../common/constants';
+import {
+  COMMENT_ATTACHMENT_TYPE,
+  SECURITY_EVENT_ATTACHMENT_TYPE,
+} from '../../../common/constants/attachments';
 import { UNIFIED_ALERT_TYPES_ARRAY } from '../../../common/utils/attachments';
-import { decodeOrThrow } from '../../common/runtime_types';
+import { decodeOrThrowZod } from '../../common/runtime_types';
 import type {
   SavedObjectFindOptionsKueryNode,
   SavedObjectsBulkResponseWithErrors,
   SOWithErrors,
 } from '../../common/types';
-import { defaultSortField, flattenCaseSavedObject } from '../../common/utils';
+import {
+  defaultSortField,
+  flattenCaseSavedObject,
+  mergeObservablesPreview,
+} from '../../common/utils';
+import { STATUS_ESMODEL_TO_EXTERNAL } from '../../common/constants';
 import { DEFAULT_PAGE, DEFAULT_PER_PAGE } from '../../routes/api';
 import { buildFilter, combineFilters } from '../../client/utils';
 import { includeFieldsRequiredForAuthentication } from '../../authorization/utils';
@@ -60,6 +69,7 @@ import {
   transformESModelToCase,
 } from './transform';
 import type { AttachmentService } from '../attachments';
+import type { ObservableService } from '../observables';
 import type {
   CasesActivityV2WriterContract,
   CasesAnalyticsV2WriterContract,
@@ -78,15 +88,17 @@ import {
   EF_ALL_VALUES_FIELD,
 } from './extended_field_search_utils';
 import type {
+  CaseCreateAttributes,
   CasePersistedAttributes,
   CaseSavedObjectTransformed,
   CaseTransformedAttributes,
 } from '../../common/types/case';
 import {
-  CaseTransformedAttributesRt,
+  CaseCreateAttributesSchema,
+  CaseTransformedAttributesSchema,
   CasePersistedStatus,
-  getPartialCaseTransformedAttributesRt,
-  OwnerRt,
+  getPartialCaseTransformedAttributesSchema,
+  OwnerSchema,
 } from '../../common/types/case';
 import type {
   GetCaseIdsByAlertIdArgs,
@@ -107,14 +119,15 @@ import type {
   BulkCreateCasesArgs,
 } from './types';
 import { bulkDecodeSOAttributes } from '../utils';
+import type { AttachmentSearchField } from './utils';
 import {
-  DEFAULT_ATTACHMENT_SEARCH_FIELDS,
   constructSearchQuery,
   convertFindQueryParams,
+  isAttachmentSearchField,
   mergeSearchQuery,
 } from './utils';
 
-const PartialCaseTransformedAttributesRt = getPartialCaseTransformedAttributesRt();
+const PartialCaseTransformedAttributesSchema = getPartialCaseTransformedAttributesSchema();
 
 /**
  * Merges the legacy (`cases-comments`) and unified (`cases-attachments`) responses for
@@ -166,29 +179,52 @@ const mergeCaseIdsByAlertIdResponses = (
   };
 };
 
+const UNIFIED_ATTACHMENT_TYPES_BY_SEARCH_FIELD: Record<AttachmentSearchField, string[]> = {
+  'cases-comments.comment': [COMMENT_ATTACHMENT_TYPE],
+  'cases-comments.alertId': UNIFIED_ALERT_TYPES_ARRAY,
+  'cases-comments.eventId': [SECURITY_EVENT_ATTACHMENT_TYPE],
+};
+
 /**
- * `cases-comments.comment` is a text-analyzed field: we use `match_phrase` so the user's
- * input has to appear as a contiguous sequence
+ * Returns the legacy `cases-comments` clause and its unified `cases-attachments` counterpart,
+ * which stores a comment in `data.content` and an alert or event id in `attachmentId`.
  *
- * `cases-comments.alertId` and `cases-comments.eventId` are keyword fields used
- * to look up an exact ID, so a regular `match` is the correct semantic
+ * Comments are text-analyzed, so `match_phrase` requires the input as a contiguous sequence;
+ * ids are keyword fields, so a regular `match` looks up the exact id.
  */
-const buildAttachmentSearchClause = (
-  field: string,
+const buildAttachmentSearchClauses = (
+  field: AttachmentSearchField,
   search: string
-): estypes.QueryDslQueryContainer => {
-  // TODO: add support for CASE_ATTACHMENT_SAVED_OBJECT
-  // https://github.com/elastic/security-team/issues/15066
-  if (field === `${CASE_COMMENT_SAVED_OBJECT}.comment`) {
-    return { match_phrase: { [field]: search } };
-  }
-  return { match: { [field]: search } };
+): estypes.QueryDslQueryContainer[] => {
+  const isComment = field === `${CASE_COMMENT_SAVED_OBJECT}.comment`;
+
+  return [
+    isComment ? { match_phrase: { [field]: search } } : { match: { [field]: search } },
+    {
+      bool: {
+        filter: [
+          {
+            terms: {
+              [`${CASE_ATTACHMENT_SAVED_OBJECT}.type`]:
+                UNIFIED_ATTACHMENT_TYPES_BY_SEARCH_FIELD[field],
+            },
+          },
+        ],
+        must: [
+          isComment
+            ? { match_phrase: { [`${CASE_ATTACHMENT_SAVED_OBJECT}.data.content`]: search } }
+            : { match: { [`${CASE_ATTACHMENT_SAVED_OBJECT}.attachmentId`]: search } },
+        ],
+      },
+    },
+  ];
 };
 
 export class CasesService {
   private readonly log: Logger;
   private readonly unsecuredSavedObjectsClient: SavedObjectsClientContract;
   private readonly attachmentService: AttachmentService;
+  private readonly observableService: ObservableService;
   /**
    * Cases-as-data v2 writer. Fire-and-forget hook fired post-success on case
    * create / patch / delete. When `xpack.cases.analyticsV2.enabled=false` this
@@ -218,6 +254,7 @@ export class CasesService {
     log,
     unsecuredSavedObjectsClient,
     attachmentService,
+    observableService,
     analyticsV2Writer,
     analyticsV2ActivityWriter,
     analyticsV2AttachmentsWriter,
@@ -225,6 +262,7 @@ export class CasesService {
     log: Logger;
     unsecuredSavedObjectsClient: SavedObjectsClientContract;
     attachmentService: AttachmentService;
+    observableService: ObservableService;
     analyticsV2Writer: CasesAnalyticsV2WriterContract;
     analyticsV2ActivityWriter: CasesActivityV2WriterContract;
     analyticsV2AttachmentsWriter: CasesAttachmentsV2WriterContract;
@@ -232,6 +270,7 @@ export class CasesService {
     this.log = log;
     this.unsecuredSavedObjectsClient = unsecuredSavedObjectsClient;
     this.attachmentService = attachmentService;
+    this.observableService = observableService;
     this.analyticsV2Writer = analyticsV2Writer;
     this.analyticsV2ActivityWriter = analyticsV2ActivityWriter;
     this.analyticsV2AttachmentsWriter = analyticsV2AttachmentsWriter;
@@ -334,7 +373,7 @@ export class CasesService {
 
     const owners: Array<SavedObjectsFindResult<{ owner: string }>> = [];
     for (const so of response.saved_objects) {
-      const validatedAttributes = decodeOrThrow(OwnerRt)(so.attributes);
+      const validatedAttributes = decodeOrThrowZod(OwnerSchema)(so.attributes);
 
       owners.push(Object.assign(so, { attributes: validatedAttributes }));
     }
@@ -356,30 +395,42 @@ export class CasesService {
     search?: string,
     searchFields?: string[]
   ): Promise<string[]> {
-    const attachmentSearchFields = searchFields?.filter((field) =>
-      DEFAULT_ATTACHMENT_SEARCH_FIELDS.includes(field)
-    );
+    const attachmentSearchFields = searchFields?.filter(isAttachmentSearchField);
     if (!search || !attachmentSearchFields?.length) {
       return [];
     }
 
+    // Both types are searched regardless of `attachments.enabled`: existing cases can hold either.
     const response = await this.searchCases({
-      type: [CASE_COMMENT_SAVED_OBJECT],
+      type: [CASE_COMMENT_SAVED_OBJECT, CASE_ATTACHMENT_SAVED_OBJECT],
       namespaces,
       query: {
         bool: {
-          should: attachmentSearchFields.map((field) => buildAttachmentSearchClause(field, search)),
+          should: attachmentSearchFields.flatMap((field) =>
+            buildAttachmentSearchClauses(field, search)
+          ),
+        },
+      },
+      // Aggregate the case ids: reading hits would only see the first page of matching attachments.
+      size: 0,
+      aggs: {
+        references: {
+          nested: { path: 'references' },
+          aggs: {
+            cases: {
+              filter: { term: { 'references.type': CASE_SAVED_OBJECT } },
+              aggs: { caseIds: { terms: { field: 'references.id', size: MAX_DOCS_PER_PAGE } } },
+            },
+          },
         },
       },
     });
 
-    const references = response?.hits?.hits?.map((hit) => hit?._source?.references).flat();
-    if (!references) {
-      return [];
-    }
-    return references
-      .filter((ref) => ref?.type === 'cases' && ref?.id !== undefined)
-      .map((ref) => ref?.id ?? '');
+    const aggregations = response.aggregations as
+      | { references?: { cases?: { caseIds?: { buckets: Array<{ key: string }> } } } }
+      | undefined;
+
+    return aggregations?.references?.cases?.caseIds?.buckets.map(({ key }) => key) ?? [];
   }
 
   /**
@@ -397,9 +448,17 @@ export class CasesService {
       return accMap;
     }, new Map<string, SavedObjectsFindResult<CaseTransformedAttributes>>());
 
-    const commentTotals = await this.attachmentService.getter.getCaseAttatchmentStats({
-      caseIds: Array.from(casesMap.keys()),
-    });
+    const [commentTotals, observablesPreviews] = await Promise.all([
+      this.attachmentService.getter.getCaseAttatchmentStats({
+        caseIds: Array.from(casesMap.keys()),
+      }),
+      this.observableService.getter.getPreviews(
+        Array.from(casesMap.values(), ({ id, attributes }) => ({
+          id,
+          observables: attributes.observables,
+        }))
+      ),
+    ]);
 
     const casesWithComments = new Map<string, Case>();
     for (const [id, caseInfo] of casesMap.entries()) {
@@ -411,12 +470,15 @@ export class CasesService {
 
       casesWithComments.set(
         id,
-        flattenCaseSavedObject({
-          savedObject: caseInfo,
-          totalComment: userComments,
-          totalAlerts: alerts,
-          totalEvents: events,
-        })
+        mergeObservablesPreview(
+          flattenCaseSavedObject({
+            savedObject: caseInfo,
+            totalComment: userComments,
+            totalAlerts: alerts,
+            totalEvents: events,
+          }),
+          observablesPreviews.get(id)
+        )
       );
     }
 
@@ -521,11 +583,14 @@ export class CasesService {
       return accMap;
     }, new Map<string, Case>());
 
-    // TODO: imported cases do not populate stats when importing
-    // Remove once https://github.com/elastic/kibana/issues/245939 is fixed
-    const commentTotals = await this.attachmentService.getter.getCaseAttatchmentStats({
-      caseIds: Array.from(casesMap.keys()),
-    });
+    const [commentTotals, observablesPreviews] = await Promise.all([
+      // TODO: imported cases do not populate stats when importing
+      // Remove once https://github.com/elastic/kibana/issues/245939 is fixed
+      this.attachmentService.getter.getCaseAttatchmentStats({
+        caseIds: Array.from(casesMap.keys()),
+      }),
+      this.observableService.getter.getPreviews(Array.from(casesMap.values())),
+    ]);
 
     const casesWithComments = new Map<string, Case>();
     for (const [id, caseInfo] of casesMap.entries()) {
@@ -535,15 +600,23 @@ export class CasesService {
         events: 0,
       };
 
-      casesWithComments.set(id, {
-        ...caseInfo,
-        totalComment: userComments,
-        totalAlerts: alerts,
-        totalEvents: events,
-      });
+      casesWithComments.set(
+        id,
+        mergeObservablesPreview(
+          {
+            ...caseInfo,
+            totalComment: userComments,
+            totalAlerts: alerts,
+            totalEvents: events,
+          },
+          observablesPreviews.get(id)
+        )
+      );
     }
     const total =
-      typeof cases.hits.total === 'object' ? cases.hits.total.value ?? 0 : cases.hits.total ?? 0;
+      typeof cases.hits.total === 'object'
+        ? (cases.hits.total.value ?? 0)
+        : (cases.hits.total ?? 0);
 
     return {
       casesMap: casesWithComments,
@@ -685,13 +758,14 @@ export class CasesService {
     }
   }
 
+  /** Returns the ids of the cases it deleted; none when the request fails. */
   public async bulkDeleteCaseEntities({
     entities,
     options,
   }: {
     entities: SavedObjectsBulkDeleteObject[];
     options?: SavedObjectsBulkDeleteOptions;
-  }) {
+  }): Promise<string[]> {
     try {
       this.log.debug(() => `Attempting to bulk delete case entities ${JSON.stringify(entities)}`);
       const bulkDeleteResult = await this.unsecuredSavedObjectsClient.bulkDelete(entities, options);
@@ -736,8 +810,11 @@ export class CasesService {
       // and unified attachment SO sources via a single
       // delete-by-`case.id` on the analytics index. No-op when empty.
       this.analyticsV2AttachmentsWriter.bulkDeleteAttachmentsByCaseIds(idsToDelete);
+
+      return idsToDelete;
     } catch (error) {
       this.log.error(`Error bulk deleting case entities ${JSON.stringify(entities)}: ${error}`);
+      return [];
     }
   }
 
@@ -750,7 +827,9 @@ export class CasesService {
       );
 
       const res = transformSavedObjectToExternalModel(caseSavedObject);
-      const decodeRes = decodeOrThrow(CaseTransformedAttributesRt)(res.attributes);
+      const decodeRes = decodeOrThrowZod(CaseTransformedAttributesSchema)(
+        res.attributes
+      ) as CaseTransformedAttributes;
 
       return {
         ...res,
@@ -778,7 +857,9 @@ export class CasesService {
       }
 
       const resolvedSO = transformSavedObjectToExternalModel(resolveCaseResult.saved_object);
-      const decodeRes = decodeOrThrow(CaseTransformedAttributesRt)(resolvedSO.attributes);
+      const decodeRes = decodeOrThrowZod(CaseTransformedAttributesSchema)(
+        resolvedSO.attributes
+      ) as CaseTransformedAttributes;
 
       return {
         ...resolveCaseResult,
@@ -805,7 +886,9 @@ export class CasesService {
         }
 
         const so = Object.assign(theCase, transformSavedObjectToExternalModel(theCase));
-        const decodeRes = decodeOrThrow(CaseTransformedAttributesRt)(so.attributes);
+        const decodeRes = decodeOrThrowZod(CaseTransformedAttributesSchema)(
+          so.attributes
+        ) as CaseTransformedAttributes;
         const soWithDecodedRes = Object.assign(so, { attributes: decodeRes });
 
         return soWithDecodedRes;
@@ -816,6 +899,29 @@ export class CasesService {
       });
     } catch (error) {
       this.log.error(`Error on GET cases ${caseIds.join(', ')}: ${error}`);
+      throw error;
+    }
+  }
+
+  /**
+   * The status of each case found, reading only the status field; cases not found are left out.
+   */
+  public async getCaseStatuses({ caseIds }: GetCasesArgs): Promise<Map<string, CaseStatuses>> {
+    try {
+      this.log.debug(`Attempting to GET the status of cases ${caseIds.join(', ')}`);
+      const { saved_objects: cases } = await this.unsecuredSavedObjectsClient.bulkGet<
+        Pick<CasePersistedAttributes, 'status'>
+      >(caseIds.map((id) => ({ type: CASE_SAVED_OBJECT, id, fields: ['status'] })));
+
+      return new Map(
+        cases.flatMap((theCase): Array<[string, CaseStatuses]> => {
+          if (isSavedObjectErrorResult(theCase)) return [];
+          const status = STATUS_ESMODEL_TO_EXTERNAL[theCase.attributes.status];
+          return status ? [[theCase.id, status]] : [];
+        })
+      );
+    } catch (error) {
+      this.log.error(`Error on GET the status of cases ${caseIds.join(', ')}: ${error}`);
       throw error;
     }
   }
@@ -832,7 +938,7 @@ export class CasesService {
       });
 
       const res = transformFindResponseToExternalModel(cases);
-      const decodeRes = bulkDecodeSOAttributes(res.saved_objects, CaseTransformedAttributesRt);
+      const decodeRes = bulkDecodeSOAttributes(res.saved_objects, CaseTransformedAttributesSchema);
 
       return {
         ...res,
@@ -1078,7 +1184,9 @@ export class CasesService {
     try {
       this.log.debug(`Attempting to create a new case`);
 
-      const decodedAttributes = decodeOrThrow(CaseTransformedAttributesRt)(attributes);
+      const decodedAttributes = decodeOrThrowZod(CaseCreateAttributesSchema)(
+        attributes
+      ) as CaseCreateAttributes;
       const transformedAttributes = transformAttributesToESModel(decodedAttributes);
 
       transformedAttributes.attributes.total_alerts = 0;
@@ -1095,7 +1203,9 @@ export class CasesService {
       this.analyticsV2Writer.upsertCase(createdCase);
 
       const res = transformSavedObjectToExternalModel(createdCase);
-      const decodedRes = decodeOrThrow(CaseTransformedAttributesRt)(res.attributes);
+      const decodedRes = decodeOrThrowZod(CaseTransformedAttributesSchema)(
+        res.attributes
+      ) as CaseTransformedAttributes;
 
       return { ...res, attributes: decodedRes };
     } catch (error) {
@@ -1112,7 +1222,9 @@ export class CasesService {
       this.log.debug(`Attempting to bulk create cases`);
 
       const bulkCreateRequest = cases.map(({ id, ...attributes }) => {
-        const decodedAttributes = decodeOrThrow(CaseTransformedAttributesRt)(attributes);
+        const decodedAttributes = decodeOrThrowZod(CaseCreateAttributesSchema)(
+          attributes
+        ) as CaseCreateAttributes;
 
         const { attributes: transformedAttributes, referenceHandler } =
           transformAttributesToESModel(decodedAttributes);
@@ -1151,7 +1263,9 @@ export class CasesService {
         successfulAnalyticsV2Mirrors.push(theCase);
 
         const transformedCase = transformSavedObjectToExternalModel(theCase);
-        const decodedRes = decodeOrThrow(CaseTransformedAttributesRt)(transformedCase.attributes);
+        const decodedRes = decodeOrThrowZod(CaseTransformedAttributesSchema)(
+          transformedCase.attributes
+        ) as CaseTransformedAttributes;
 
         return { ...transformedCase, attributes: decodedRes };
       });
@@ -1176,9 +1290,9 @@ export class CasesService {
     try {
       this.log.debug(`Attempting to UPDATE case ${caseId}`);
 
-      const decodedAttributes = decodeOrThrow(PartialCaseTransformedAttributesRt)(
+      const decodedAttributes = decodeOrThrowZod(PartialCaseTransformedAttributesSchema)(
         updatedAttributes
-      );
+      ) as Partial<CaseTransformedAttributes>;
       const transformedAttributes = transformAttributesToESModel(decodedAttributes);
       // Compute the merged reference list once and share it between the SO
       // update and the analytics-writer synthesis. Mirrors the
@@ -1215,7 +1329,9 @@ export class CasesService {
       });
 
       const res = transformUpdateResponseToExternalModel(updatedCase);
-      const decodeRes = decodeOrThrow(PartialCaseTransformedAttributesRt)(res.attributes);
+      const decodeRes = decodeOrThrowZod(PartialCaseTransformedAttributesSchema)(
+        res.attributes
+      ) as Partial<CaseTransformedAttributes>;
 
       return {
         ...res,
@@ -1239,9 +1355,9 @@ export class CasesService {
       // after `bulkUpdate` succeeds. We can't read `bulkUpdate`'s response for
       // this because it returns partial attributes, not the full merged state.
       const perCaseUpdate = cases.map(({ caseId, updatedAttributes, version, originalCase }) => {
-        const decodedAttributes = decodeOrThrow(PartialCaseTransformedAttributesRt)(
+        const decodedAttributes = decodeOrThrowZod(PartialCaseTransformedAttributesSchema)(
           updatedAttributes
-        );
+        ) as Partial<CaseTransformedAttributes>;
         const { attributes, referenceHandler } = transformAttributesToESModel(decodedAttributes);
         const builtReferences = referenceHandler.build(originalCase.references);
         return {
@@ -1275,35 +1391,43 @@ export class CasesService {
       // `bulkCreateCases`.
       const analyticsV2Mirrors: Array<SavedObject<CasePersistedAttributes>> = [];
 
-      const res = updatedCases.saved_objects.reduce((acc, theCase) => {
-        if (isSavedObjectErrorResult(theCase)) {
-          acc.push(theCase);
+      const res = updatedCases.saved_objects.reduce(
+        (acc, theCase) => {
+          if (isSavedObjectErrorResult(theCase)) {
+            acc.push(theCase);
+            return acc;
+          }
+
+          // Same synthesize-from-originalCase pattern as patchCase: convert the
+          // external-model base to the persisted model before spreading the patch.
+          const ctx = updateContextById.get(theCase.id);
+          if (ctx) {
+            analyticsV2Mirrors.push({
+              ...ctx.originalCase,
+              attributes: {
+                ...transformAttributesToESModel(ctx.originalCase.attributes ?? {}).attributes,
+                ...ctx.esAttributes,
+              } as CasePersistedAttributes,
+              version: theCase.version ?? ctx.originalCase.version,
+              references: ctx.references ?? [],
+            });
+          }
+
+          const so = Object.assign(theCase, transformUpdateResponseToExternalModel(theCase));
+          const decodeRes = decodeOrThrowZod(PartialCaseTransformedAttributesSchema)(
+            so.attributes
+          ) as Partial<CaseTransformedAttributes>;
+          const soWithDecodedRes = Object.assign(so, { attributes: decodeRes });
+
+          acc.push(soWithDecodedRes);
+
           return acc;
-        }
-
-        // Same synthesize-from-originalCase pattern as patchCase: convert the
-        // external-model base to the persisted model before spreading the patch.
-        const ctx = updateContextById.get(theCase.id);
-        if (ctx) {
-          analyticsV2Mirrors.push({
-            ...ctx.originalCase,
-            attributes: {
-              ...transformAttributesToESModel(ctx.originalCase.attributes ?? {}).attributes,
-              ...ctx.esAttributes,
-            } as CasePersistedAttributes,
-            version: theCase.version ?? ctx.originalCase.version,
-            references: ctx.references ?? [],
-          });
-        }
-
-        const so = Object.assign(theCase, transformUpdateResponseToExternalModel(theCase));
-        const decodeRes = decodeOrThrow(PartialCaseTransformedAttributesRt)(so.attributes);
-        const soWithDecodedRes = Object.assign(so, { attributes: decodeRes });
-
-        acc.push(soWithDecodedRes);
-
-        return acc;
-      }, [] as Array<SavedObjectsUpdateResponse<CaseTransformedAttributes> | SOWithErrors<CaseTransformedAttributes>>);
+        },
+        [] as Array<
+          | SavedObjectsUpdateResponse<CaseTransformedAttributes>
+          | SOWithErrors<CaseTransformedAttributes>
+        >
+      );
 
       this.analyticsV2Writer.bulkUpsertCases(analyticsV2Mirrors);
 

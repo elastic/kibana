@@ -78,7 +78,7 @@ export const MondayCom: ConnectorSpec = {
   metadata: {
     id: '.monday_com',
     displayName: 'Monday.com',
-    description: i18n.translate('core.kibanaConnectorSpecs.monday_com.metadata.description', {
+    description: i18n.translate('connectorSpecs.monday_com.metadata.description', {
       defaultMessage:
         'Search boards, read and create items, post updates, and manage workspaces in Monday.com',
     }),
@@ -413,8 +413,8 @@ export const MondayCom: ConnectorSpec = {
       input: CreateNotificationInputSchema,
       handler: async (ctx, input: CreateNotificationInput) => {
         return callToolJson(ctx, 'create_notification', {
-          user_id: input.userId,
-          target_id: input.targetId,
+          user_id: String(input.userId),
+          target_id: String(input.targetId),
           text: input.text,
           target_type: input.targetType,
         });

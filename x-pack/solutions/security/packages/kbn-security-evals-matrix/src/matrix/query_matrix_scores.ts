@@ -64,7 +64,7 @@ export interface AggregatedDatasetScores {
 export interface AggregatedSuiteScores {
   suiteId: string;
   experimentId: string;
-  /** Every (experimentId, executionId) contributing to this row; sharded sweeps have one per VM. */
+  /** Every (experimentId, executionId) contributing to this row; sharded sweeps have one per shard. */
   executions?: Array<{ experimentId: string; executionId: string }>;
   /** Flat execution IDs for backwards compatibility / display. */
   executionIds?: string[];
@@ -165,19 +165,19 @@ export const scoresByPrefixToDatasets = (
       );
       const rejectedSelfJudged = Boolean(
         evaluatorName &&
-          !rejectedEisJudge &&
-          options.excludeSelfJudged &&
-          judgeId &&
-          taskModelId &&
-          describeJudge(judgeId, taskModelId).selfJudged
+        !rejectedEisJudge &&
+        options.excludeSelfJudged &&
+        judgeId &&
+        taskModelId &&
+        describeJudge(judgeId, taskModelId).selfJudged
       );
       // Only maximize-direction evaluators are quality scores.
       const rejectedNonQuality = Boolean(
         evaluatorName &&
-          !rejectedEisJudge &&
-          !rejectedSelfJudged &&
-          direction &&
-          direction !== 'maximize'
+        !rejectedEisJudge &&
+        !rejectedSelfJudged &&
+        direction &&
+        direction !== 'maximize'
       );
       if (evaluatorName) {
         if (rejectedEisJudge) {

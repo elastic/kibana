@@ -11,9 +11,7 @@
     "id": "share",
     "browser": true,
     "server": true,
-    "requiredBundles": [
-      "kibanaUtils"
-    ],
+    "requiredBundles": [],
     "optionalPlugins": [
       "licensing",
       "taskManager"

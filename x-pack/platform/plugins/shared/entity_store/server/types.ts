@@ -40,12 +40,14 @@ import type {
 } from './domain/entity_maintainers';
 import type { FeatureFlags } from './infra/feature_flags';
 import type { LogsExtractionClient } from './domain/logs_extraction';
+import type { SystemEventsWriter } from './domain/system_events';
 import type { HistorySnapshotClient } from './domain/history_snapshot';
 import type { CRUDClient } from './domain/crud';
 import type { EntityMetadataClient } from './domain/entity_metadata';
 import type { RelationshipsClient } from './domain/relationships';
 import type { ResolutionClient } from './domain/resolution';
 import type { ResolutionRulesClient } from './domain/resolution/rules';
+import type { CustomResolutionRulesClient } from './domain/resolution/rules';
 import type { RegisterEntityMaintainerConfig } from './tasks/entity_maintainers/types';
 import type { TelemetryReporter } from './telemetry/events';
 import type {
@@ -82,11 +84,13 @@ export interface EntityStoreApiRequestHandlerContext {
   relationshipsClient: RelationshipsClient;
   resolutionClient: ResolutionClient;
   entityResolutionRuleClient: ResolutionRulesClient;
+  customResolutionRulesClient: CustomResolutionRulesClient;
   featureFlags: FeatureFlags;
   /** Cloud feature flag gating the dual-process (priority + non-priority) extraction architecture. */
   isDualProcessEnabled: () => Promise<boolean>;
   logsExtractionClient: LogsExtractionClient;
   historySnapshotClient: HistorySnapshotClient;
+  systemEventsWriter: SystemEventsWriter;
   security: SecurityPluginStart;
   namespace: string;
   analytics: TelemetryReporter;

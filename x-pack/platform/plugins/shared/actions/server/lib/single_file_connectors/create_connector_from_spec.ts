@@ -6,7 +6,13 @@
  */
 
 import type { ConnectorSpec } from '@kbn/connector-specs';
-import { TEST_CONNECTOR_SUB_ACTION, connectorSpecHasEvents } from '@kbn/connector-specs';
+import {
+  OUTBOUND_ENABLED_CONFIG_KEY,
+  TEST_CONNECTOR_SUB_ACTION,
+  connectorSpecHasEvents,
+  getSandboxHosts,
+  getSandboxSupportedAuthTypeIds,
+} from '@kbn/connector-specs';
 import { ACTION_TYPE_SOURCES } from '@kbn/actions-types';
 import { lazyImmutableGCableObject, z as z4 } from '@kbn/zod/v4';
 
@@ -26,6 +32,14 @@ import {
   createConnectorNetworkSettings,
   createPlatformServices,
 } from './create_connector_network_settings';
+
+const assertNoReservedConfigKeys = (spec: ConnectorSpec): void => {
+  if (spec.schema && OUTBOUND_ENABLED_CONFIG_KEY in spec.schema.shape) {
+    throw new Error(
+      `Connector spec "${spec.metadata.id}" defines a reserved config key "${OUTBOUND_ENABLED_CONFIG_KEY}".`
+    );
+  }
+};
 
 const buildExecutableActions = (spec: ConnectorSpec): ConnectorSpec['actions'] => {
   if (spec.actions?.[TEST_CONNECTOR_SUB_ACTION]) {
@@ -72,12 +86,16 @@ export const createConnectorTypeFromSpec = (
     throw new Error('No actions or events defined');
   }
 
+  assertNoReservedConfigKeys(spec);
+
+  const { signingKey } = spec;
   const executableActions = buildExecutableActions(spec);
   const hasExecutableActions = hasActions || hasTest;
   const schemaForConfig = spec.schema;
 
   const executor = hasExecutableActions
     ? generateExecutorFunction({
+        connectorTypeId: spec.metadata.id,
         actions: executableActions,
         getAxiosInstanceWithAuth: actions.getAxiosInstanceWithAuth,
         getCredential: actions.getCredential,
@@ -85,6 +103,12 @@ export const createConnectorTypeFromSpec = (
         getRelayClient: actions.getRelayClient,
         networkSettings,
         platform,
+        ...(signingKey
+          ? {
+              getJwtSigner: (connectorId: string) =>
+                actions.getConnectorJwtSigner(connectorId, signingKey),
+            }
+          : {}),
       })
     : undefined;
 
@@ -108,8 +132,11 @@ export const createConnectorTypeFromSpec = (
     ...(executor ? { executor } : {}),
     globalAuthHeaders: spec.auth?.headers,
     source: ACTION_TYPE_SOURCES.spec,
+    spec,
     description: spec.metadata.description,
     isExperimental: spec.metadata.isTechnicalPreview,
     isTestable: Boolean(spec.test.enabled),
+    sandboxSupportedAuthTypes: getSandboxSupportedAuthTypeIds(spec.auth),
+    getSandboxHosts: ({ config }) => getSandboxHosts(spec.sandbox, config),
   };
 };

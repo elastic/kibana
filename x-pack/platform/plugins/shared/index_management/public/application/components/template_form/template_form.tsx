@@ -114,20 +114,23 @@ export const TemplateForm = ({
     aliases: true,
   });
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const indexTemplate = defaultValue ?? {
-    name: '',
-    indexPatterns: [],
-    dataStream: {},
-    indexMode: enableIndexMode ? STANDARD_INDEX_MODE : undefined,
-    template: {},
-    _kbnMeta: {
-      type: 'default',
-      hasDatastream: false,
-      isLegacy,
-    },
-    allowAutoCreate: allowAutoCreateRadioIds.NO_OVERWRITE_RADIO_OPTION,
-  };
+  const indexTemplate = useMemo<TemplateDeserialized>(
+    () =>
+      defaultValue ?? {
+        name: '',
+        indexPatterns: [],
+        dataStream: {},
+        indexMode: enableIndexMode ? STANDARD_INDEX_MODE : undefined,
+        template: {},
+        _kbnMeta: {
+          type: 'default',
+          hasDatastream: false,
+          isLegacy,
+        },
+        allowAutoCreate: allowAutoCreateRadioIds.NO_OVERWRITE_RADIO_OPTION,
+      },
+    [defaultValue, enableIndexMode, isLegacy]
+  );
 
   const {
     template: {
@@ -319,6 +322,9 @@ export const TemplateForm = ({
             <StepLogisticsContainer
               isEditing={isEditing}
               isLegacy={indexTemplate._kbnMeta.isLegacy}
+              hasDataStreamOptions={Boolean(
+                dataStreamOptions && Object.keys(dataStreamOptions).length > 0
+              )}
             />
           </FormWizardStep>
 
@@ -352,7 +358,6 @@ export const TemplateForm = ({
           <FormWizardStep id={wizardSections.review.id} label={wizardSections.review.label}>
             <StepReviewContainer
               getTemplateData={buildTemplateObject(indexTemplate)}
-              dataStreamOptions={dataStreamOptions}
               onSaveBlockedChange={setIsReviewSaveBlocked}
             />
           </FormWizardStep>

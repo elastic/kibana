@@ -17,8 +17,12 @@ project:
   owner: '@elastic/kibana-dashboards'
   sourceRoot: src/platform/plugins/private/vis_types/vega
 dependsOn:
+  - '@kbn/vega-constants'
+  - '@kbn/vega-utils'
+  - '@kbn/vega-schemas'
   - '@kbn/core'
-  - '@kbn/as-code-filters-schema'
+  - '@kbn/core-http-browser'
+  - '@kbn/vega-sandbox'
   - '@kbn/as-code-filters-transforms'
   - '@kbn/as-code-shared-schemas'
   - '@kbn/as-code-shared-transforms'
@@ -29,7 +33,6 @@ dependsOn:
   - '@kbn/expressions-plugin'
   - '@kbn/inspector-plugin'
   - '@kbn/home-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/vis-default-editor-plugin'
   - '@kbn/usage-collection-plugin'
@@ -41,6 +44,7 @@ dependsOn:
   - '@kbn/monaco'
   - '@kbn/utility-types'
   - '@kbn/ui-theme'
+  - '@kbn/ui-callout'
   - '@kbn/std'
   - '@kbn/datemath'
   - '@kbn/mapbox-gl'
@@ -53,20 +57,33 @@ dependsOn:
   - '@kbn/ui-actions-plugin'
   - '@kbn/unified-search-plugin'
   - '@kbn/css-utils'
-  - '@kbn/visualizations-common'
   - '@kbn/es-types'
   - '@kbn/esql-types'
   - '@kbn/esql-utils'
   - '@kbn/scout'
   - '@kbn/presentation-util'
+  - '@kbn/presentation-util-plugin'
+  - '@kbn/saved-objects-plugin'
+  - '@kbn/saved-objects-tagging-oss-plugin'
+  - '@kbn/date-range-picker'
+  - '@kbn/date-range-picker-presets'
   - '@kbn/zod'
   - '@kbn/presentation-publishing-schemas'
+  - '@kbn/as-code-shared-telemetry'
+  - '@kbn/as-code-utils'
+  - '@kbn/as-code-filters-constants'
+  - '@kbn/core-saved-objects-server'
+  - '@kbn/core-http-server'
+  - '@kbn/visualizations-components'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-platform
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
@@ -78,6 +95,4 @@ fileGroups:
     - public/test_utils/vegalite_graph.json
     - public/test_utils/vega_graph.json
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

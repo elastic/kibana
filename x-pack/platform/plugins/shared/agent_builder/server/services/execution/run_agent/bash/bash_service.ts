@@ -6,10 +6,14 @@
  */
 
 import { Bash } from 'just-bash';
-import type { BashExecResult, IBashService } from '@kbn/agent-builder-server/runner';
+import type {
+  BashExecOptions,
+  BashExecResult,
+  IBashService,
+} from '@kbn/agent-builder-server/runner';
 import type { FilesystemService } from '../../filesystem/filesystem_service';
 import type { WorkspaceVolume } from '../../filesystem/workspace_volume';
-import { createExecToolCommand, type BashToolAccess } from './exec_tool_command';
+import { createExecToolCommand } from './exec_tool_command';
 import { truncateBashOutput } from './output_truncation';
 import { ALLOWED_BASH_COMMANDS } from './allowed_commands';
 
@@ -66,7 +70,6 @@ const anySignal = (signals: AbortSignal[]): AbortSignal => {
 export interface BashServiceDeps {
   filesystemService: FilesystemService;
   workspaceVolume: WorkspaceVolume;
-  toolAccess: BashToolAccess;
   abortSignal?: AbortSignal;
   timeoutMs?: number;
 }
@@ -95,13 +98,13 @@ export class BashService implements IBashService {
     return this.deps.workspaceVolume.getWorkspaceId();
   }
 
-  async exec(command: string): Promise<BashExecResult> {
+  async exec(command: string, { toolScope }: BashExecOptions): Promise<BashExecResult> {
     // Ensure a workspace_id exists once bash is actually used; surfaced via
     // getWorkspaceId() for propagation to the conversation document.
     this.getOrCreateWorkspaceId();
 
     const fs = this.deps.filesystemService.getFilesystem();
-    const execToolCommand = createExecToolCommand(this.deps.toolAccess);
+    const execToolCommand = createExecToolCommand(toolScope);
 
     const bash = new Bash({
       fs,

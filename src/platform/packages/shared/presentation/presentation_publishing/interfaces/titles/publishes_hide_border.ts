@@ -21,10 +21,3 @@ export const apiPublishesHideBorder = (
   unknownApi: unknown | null
 ): unknownApi is PublishesHideBorder =>
   Boolean(unknownApi && (unknownApi as PublishesHideBorder).hideBorder$);
-
-export const apiPublishesWritableHideBorder = (
-  unknownApi: unknown | null
-): unknownApi is PublishesWritableHideBorder =>
-  Boolean(
-    apiPublishesHideBorder(unknownApi) && (unknownApi as PublishesWritableHideBorder).setHideBorder
-  );

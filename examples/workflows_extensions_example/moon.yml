@@ -35,6 +35,8 @@ tags:
   - prod
   - group-platform
   - private
+  - workflows-extensions-registry-publisher
+  - scout-tests
 fileGroups:
   src:
     - index.ts

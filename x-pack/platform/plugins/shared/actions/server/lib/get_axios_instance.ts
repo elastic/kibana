@@ -13,6 +13,7 @@ import type {
 } from 'axios';
 import axios from 'axios';
 import type { Logger } from '@kbn/core/server';
+import { getAuthModeForAuthTypeId } from '@kbn/connector-specs';
 import type {
   AuthMode,
   AuthContext,
@@ -28,7 +29,12 @@ import type { ActionsConfigurationUtilities } from '../actions_config';
 import type { ConnectorTokenClientContract } from '../types';
 import { getBeforeRedirectFn } from './before_redirect';
 import { getAxiosAuthStrategy } from './axios_auth_strategies';
+import { recordConnectorAuth } from './connector_metrics';
 import type { AuthStrategyDeps, AxiosAuthStrategy } from './axios_auth_strategies';
+import {
+  AUTH_SESSION_TOKEN_TYPE,
+  createSessionCache,
+} from './single_file_connectors/create_session_cache';
 
 export type ConnectorInfo = Omit<ActionInfo, 'rawAction'>;
 
@@ -63,6 +69,7 @@ type ConnectorAuthDeps = Pick<
 
 interface ConnectorAuthOpts {
   connectorId: string;
+  connectorTypeId?: string;
   connectorTokenClient?: ConnectorTokenClientContract;
   secrets: ValidatedSecrets;
   authMode?: AuthMode;
@@ -86,7 +93,14 @@ const getAuthTypeId = (secrets: ValidatedSecrets): string =>
  */
 const resolveConnectorAuth = (
   { authTypeRegistry, configurationUtilities, logger }: ConnectorAuthDeps,
-  { connectorId, secrets, connectorTokenClient, authMode, profileUid }: ConnectorAuthOpts
+  {
+    connectorId,
+    connectorTypeId,
+    secrets,
+    connectorTokenClient,
+    authMode,
+    profileUid,
+  }: ConnectorAuthOpts
 ): ResolvedConnectorAuth => {
   const authTypeId = getAuthTypeId(secrets);
   // throws if auth type is not found
@@ -94,6 +108,7 @@ const resolveConnectorAuth = (
   const strategy = getAxiosAuthStrategy(authTypeId);
   const strategyDeps = {
     connectorId,
+    connectorTypeId,
     secrets,
     connectorTokenClient,
     logger,
@@ -103,10 +118,42 @@ const resolveConnectorAuth = (
   };
   const authCtx: AuthContext = {
     getCustomHostSettings: (url: string) => configurationUtilities.getCustomHostSettings(url),
-    getToken: (opts: GetTokenOpts) => strategy.getToken(opts, strategyDeps),
+    getToken: async (opts: GetTokenOpts) => {
+      try {
+        const token = await strategy.getToken(opts, strategyDeps);
+        // A null token means none could be obtained (missing credentials or a failed refresh), so it is a failure.
+        recordConnectorAuth({
+          phase: 'token',
+          authType: authTypeId,
+          connectorType: connectorTypeId,
+          ...(token === null ? { errorType: 'token_request_failed' as const } : {}),
+        });
+        return token;
+      } catch (error) {
+        recordConnectorAuth({
+          phase: 'token',
+          authType: authTypeId,
+          connectorType: connectorTypeId,
+          errorType: 'token_request_failed',
+        });
+        throw error;
+      }
+    },
     logger,
     proxySettings: configurationUtilities.getProxySettings(),
     sslSettings: configurationUtilities.getSSLSettings(),
+    sessionCache:
+      connectorId &&
+      connectorTokenClient &&
+      authMode !== 'per-user' &&
+      getAuthModeForAuthTypeId(authTypeId) !== 'per-user'
+        ? createSessionCache({
+            connectorId,
+            connectorTokenClient,
+            logger,
+            tokenType: AUTH_SESSION_TOKEN_TYPE,
+          })
+        : undefined,
   };
 
   return { authTypeId, authType, strategy, strategyDeps, authCtx };
@@ -177,6 +224,8 @@ const logMaxContentLengthError = ({
 export interface GetAxiosInstanceWithAuthFnOpts {
   additionalHeaders?: Record<string, AxiosHeaderValue>;
   connectorId: string;
+  /** Only used to label auth metrics. */
+  connectorTypeId?: string;
   connectorTokenClient?: ConnectorTokenClientContract;
   secrets: ValidatedSecrets;
   signal?: AbortSignal;
@@ -199,6 +248,8 @@ export class UnsupportedAuthProducerError extends Error {
 
 export interface GetCredentialFnOpts {
   connectorId: string;
+  /** Only used to label auth metrics. */
+  connectorTypeId?: string;
   connectorTokenClient?: ConnectorTokenClientContract;
   secrets: ValidatedSecrets;
   authMode?: AuthMode;
@@ -214,6 +265,7 @@ export const getCredentialWithAuth = ({
 }: GetAxiosInstanceOpts): GetCredentialFn => {
   return ({
     connectorId,
+    connectorTypeId,
     secrets,
     connectorTokenClient,
     authMode,
@@ -221,7 +273,7 @@ export const getCredentialWithAuth = ({
   }: GetCredentialFnOpts): CredentialAccessor => {
     const { authType, authTypeId, authCtx } = resolveConnectorAuth(
       { authTypeRegistry, configurationUtilities, logger },
-      { connectorId, secrets, connectorTokenClient, authMode, profileUid }
+      { connectorId, connectorTypeId, secrets, connectorTokenClient, authMode, profileUid }
     );
 
     return {
@@ -235,6 +287,11 @@ export const getCredentialWithAuth = ({
   };
 };
 
+const getChangedHeaderNames = (
+  before: Record<string, unknown>,
+  after: Record<string, unknown>
+): string[] => Object.keys(after).filter((name) => after[name] !== before[name]);
+
 export const getAxiosInstanceWithAuth = ({
   authTypeRegistry,
   cloud,
@@ -244,6 +301,7 @@ export const getAxiosInstanceWithAuth = ({
   return async ({
     additionalHeaders,
     connectorId,
+    connectorTypeId,
     secrets,
     connectorTokenClient,
     signal,
@@ -259,17 +317,24 @@ export const getAxiosInstanceWithAuth = ({
 
       const { authType, strategy, strategyDeps, authCtx } = resolveConnectorAuth(
         { authTypeRegistry, configurationUtilities, logger },
-        { connectorId, secrets, connectorTokenClient, authMode, profileUid }
+        { connectorId, connectorTypeId, secrets, connectorTokenClient, authMode, profileUid }
       );
 
       const { maxContentLength, timeout: settingsTimeout } =
         configurationUtilities.getResponseSettings();
 
+      // Filled once the auth type has set its headers; the redirect hook reads it on each redirect.
+      const authHeaderNames: string[] = [];
       const axiosInstance = axios.create({
         maxContentLength: maxContentLengthOverride ?? maxContentLength,
         // should we allow a way for a connector type to specify a timeout override?
         timeout: settingsTimeout,
-        beforeRedirect: getBeforeRedirectFn(configurationUtilities),
+        beforeRedirect: getBeforeRedirectFn(
+          configurationUtilities,
+          logger,
+          connectorTypeId,
+          authHeaderNames
+        ),
         signal,
       });
       const configuredMaxContentLength = maxContentLengthOverride ?? maxContentLength;
@@ -305,7 +370,13 @@ export const getAxiosInstanceWithAuth = ({
       }
 
       // use the registered auth type to configure authentication for the axios instance
+      const headersBeforeAuth = { ...axiosInstance.defaults.headers.common };
       const configuredAxiosInstance = await authType.configure(authCtx, axiosInstance, secrets);
+      // Auth types such as api_key_header store secrets under configurable header names, which
+      // may be on the cross-origin safe list, so those headers are always dropped on such redirects.
+      authHeaderNames.push(
+        ...getChangedHeaderNames(headersBeforeAuth, configuredAxiosInstance.defaults.headers.common)
+      );
       configuredAxiosInstance.interceptors.response.use(undefined, (error: unknown) => {
         logMaxContentLengthError({
           connectorId,

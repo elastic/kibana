@@ -9,11 +9,18 @@ import { of } from 'rxjs';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
+import {
+  EVENT_CHAIN_DEPTH_HEADER,
+  EVENT_CHAIN_SOURCE_EXECUTION_HEADER,
+} from '@kbn/workflows-extensions/server';
 import { AgentExecutionMode, ChatEventType } from '@kbn/agent-builder-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { FEATURE_IDENTIFICATION_AGENT_ID } from '../../../agent_builder/agents/feature_identification';
 import { FINALIZE_FEATURES_TOOL_ID } from '../../../agent_builder/skills/feature_identification';
-import { executeFeatureIdentificationAgent } from './identify_features_via_agent';
+import {
+  executeFeatureIdentificationAgent,
+  FeatureIdentificationAgentError,
+} from './identify_features_via_agent';
 
 describe('executeFeatureIdentificationAgent', () => {
   it('persists into a pre-titled private conversation and returns finalized features', async () => {
@@ -75,14 +82,20 @@ describe('executeFeatureIdentificationAgent', () => {
       },
       execution: { executeAgent },
     } as unknown as AgentBuilderPluginStart;
-    const request = {} as KibanaRequest;
+    const request = {
+      isInternalApiRequest: true,
+      headers: {
+        [EVENT_CHAIN_DEPTH_HEADER]: '0',
+        [EVENT_CHAIN_SOURCE_EXECUTION_HEADER]: 'workflow-run-1',
+      },
+    } as unknown as KibanaRequest;
 
     await expect(
       executeFeatureIdentificationAgent({
         agentBuilder,
         request,
         connectorId: 'connector-1',
-        streamName: 'logs.test',
+        sourceId: 'logs.test',
         sampleDocuments: [{ _id: 'doc-1', fields: { message: 'hello' } }],
         interactionId: 'run-1',
         logger: loggerMock.create(),
@@ -123,11 +136,55 @@ describe('executeFeatureIdentificationAgent', () => {
             productFeature: 'nightshift',
             interactionId: 'run-1',
           },
+          workflowExecutionId: 'workflow-run-1',
         }),
       })
     );
     const executionParams = executeAgent.mock.calls[0][0].params;
     expect(executionParams).not.toHaveProperty('structuredOutput');
     expect(executionParams).not.toHaveProperty('outputSchema');
+  });
+
+  it.each([
+    ['agent_did_not_finalize', []],
+    [
+      'invalid_finalize_output',
+      [
+        {
+          type: ChatEventType.toolCall,
+          data: { tool_id: FINALIZE_FEATURES_TOOL_ID, tool_call_id: 'finalize', params: {} },
+        },
+        {
+          type: ChatEventType.toolResult,
+          data: {
+            tool_id: FINALIZE_FEATURES_TOOL_ID,
+            tool_call_id: 'finalize',
+            results: [{ type: ToolResultType.other, data: { finalized: true } }],
+          },
+        },
+      ],
+    ],
+  ])('throws a %s agent error', async (reason, events) => {
+    const agentBuilder = {
+      conversations: {
+        getScopedClient: jest
+          .fn()
+          .mockResolvedValue({ create: jest.fn().mockResolvedValue({ id: 'conversation-1' }) }),
+      },
+      execution: { executeAgent: jest.fn().mockResolvedValue({ events$: of(...events) }) },
+    } as unknown as AgentBuilderPluginStart;
+
+    const error = await executeFeatureIdentificationAgent({
+      agentBuilder,
+      request: { headers: {} } as unknown as KibanaRequest,
+      connectorId: 'connector-1',
+      sourceId: 'logs.test',
+      sampleDocuments: [],
+      interactionId: 'run-1',
+      logger: loggerMock.create(),
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(FeatureIdentificationAgentError);
+    expect(error).toHaveProperty('reason', reason);
   });
 });

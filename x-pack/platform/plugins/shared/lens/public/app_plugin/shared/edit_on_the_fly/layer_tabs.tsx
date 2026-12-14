@@ -11,6 +11,8 @@ import { css } from '@emotion/react';
 import { useEuiTheme } from '@elastic/eui';
 
 import type { LayerAction, Visualization } from '@kbn/lens-common';
+import { LENS_LAYER_TYPES } from '@kbn/lens-common';
+import { i18n } from '@kbn/i18n';
 import { UPDATE_FILTER_REFERENCES_ACTION } from '@kbn/unified-search-plugin/public';
 import type { ActionExecutionContext } from '@kbn/ui-actions-plugin/public';
 import type { TabItem } from '@kbn/unified-tabs';
@@ -32,7 +34,7 @@ import { useEditorFrameService } from '../../../editor_frame_service/editor_fram
 import type { LayerPanelProps } from '../../../editor_frame_service/editor_frame/config_panel/types';
 import { LayerActions } from '../../../editor_frame_service/editor_frame/config_panel/layer_actions/layer_actions';
 import { getSharedActions } from '../../../editor_frame_service/editor_frame/config_panel/layer_actions/layer_actions';
-import { getRemoveOperation } from '../../../utils';
+import { getRemoveOperation, isEsqlChart } from '../../../utils';
 
 import type { LayerTabsProps } from './types';
 import { useGetLayerTabsLabel } from './use_layer_tabs_labels';
@@ -52,7 +54,7 @@ export const LayerTabsWrapper = memo(function LayerTabsWrapper(props: LayerTabsP
   ) : null;
 });
 
-export function LayerTabs({
+function LayerTabs({
   activeVisualization,
   coreStart,
   framePublicAPI,
@@ -84,6 +86,17 @@ export function LayerTabs({
     return layerIds.map((layerId) => ({
       layerId,
       layerType: activeVisualization.getLayerType(layerId, visualization.state),
+      tabLabel:
+        activeVisualization.getLayerType(layerId, visualization.state) ===
+          LENS_LAYER_TYPES.REFERENCELINE && isEsqlChart(framePublicAPI.datasourceLayers)
+          ? framePublicAPI.datasourceLayers[layerId]?.isTextBasedLanguage()
+            ? i18n.translate('xpack.lens.layerTabs.esqlReferenceLinesLabel', {
+                defaultMessage: 'ES|QL reference lines',
+              })
+            : i18n.translate('xpack.lens.layerTabs.staticReferenceLinesLabel', {
+                defaultMessage: 'Static reference lines',
+              })
+          : undefined,
       config: activeVisualization.getConfiguration({
         layerId,
         frame: framePublicAPI,
@@ -226,48 +239,51 @@ export function LayerTabs({
     visualization,
   ]);
 
+  if (managedItems.length <= 1) {
+    return null;
+  }
+
   return (
     <div
       css={css`
         pointer-events: auto;
         background-color: ${euiTheme.colors.emptyShade};
+        padding-top: ${euiTheme.size.s};
       `}
     >
-      {managedItems.length > 1 ? (
-        <UnifiedTabs
-          items={managedItems}
-          selectedItemId={selectedLayerId ?? undefined}
-          recentlyClosedItems={[]}
-          onClearRecentlyClosed={() => {}}
-          maxItemsCount={25}
-          services={{
-            core: { chrome: coreStart.chrome },
-          }}
-          onChanged={(updatedState) => {
-            // Create a set of the updated item ids for easy lookup
-            const updatedItemIds = new Set(updatedState.items.map((item) => item.id));
+      <UnifiedTabs
+        items={managedItems}
+        selectedItemId={selectedLayerId ?? undefined}
+        recentlyClosedItems={[]}
+        onClearRecentlyClosed={() => {}}
+        maxItemsCount={25}
+        services={{
+          core: { chrome: coreStart.chrome },
+        }}
+        onChanged={(updatedState) => {
+          // Create a set of the updated item ids for easy lookup
+          const updatedItemIds = new Set(updatedState.items.map((item) => item.id));
 
-            // Handle removed layers
-            managedItems
-              .filter((item) => !updatedItemIds.has(item.id))
-              .forEach((item) => {
-                onRemoveLayer(item.id);
-              });
+          // Handle removed layers
+          managedItems
+            .filter((item) => !updatedItemIds.has(item.id))
+            .forEach((item) => {
+              onRemoveLayer(item.id);
+            });
 
-            // Update selected layer
-            dispatchLens(setSelectedLayerId({ layerId: updatedState.selectedItem?.id ?? null }));
-          }}
-          onEBTEvent={() => {}}
-          // we render the custom "Add layer" button in the flyout header toolbar
-          customNewTabButton={<></>}
-          createItem={() => ({ id: '', label: '' })}
-          tabContentIdOverride={LENS_LAYER_TABS_CONTENT_ID}
-          disableInlineLabelEditing
-          disableDragAndDrop
-          disableTabsBarMenu
-          disableCloseButton
-        />
-      ) : null}
+          // Update selected layer
+          dispatchLens(setSelectedLayerId({ layerId: updatedState.selectedItem?.id ?? null }));
+        }}
+        onEBTEvent={() => {}}
+        // we render the custom "Add layer" button in the flyout header toolbar
+        customNewTabButton={<></>}
+        createItem={() => ({ id: '', label: '' })}
+        tabContentIdOverride={LENS_LAYER_TABS_CONTENT_ID}
+        disableInlineLabelEditing
+        disableDragAndDrop
+        disableTabsBarMenu
+        disableCloseButton
+      />
       <div ref={layerActionsFlyoutRef} />
     </div>
   );

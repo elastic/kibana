@@ -12,7 +12,7 @@ import type React from 'react';
 import type { DashboardStart } from '@kbn/dashboard-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { EmbeddableStart } from '@kbn/embeddable-plugin/public';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { HomePublicPluginSetup } from '@kbn/home-plugin/public';
 import type { ManagementSetup, ManagementAppMountParams } from '@kbn/management-plugin/public';
 import type { FeaturesPluginStart } from '@kbn/features-plugin/public';
@@ -60,9 +60,9 @@ import type {
   CasesMetricsRequest,
 } from '../common/types/api';
 import type { UnifiedAttachmentPayload } from '../common/types/domain';
-import type { DashboardAttachmentPayload } from '../common/types/domain_zod/attachment/dashboard/v2';
-import type { MapAttachmentPayload } from '../common/types/domain_zod/attachment/map/v2';
-import type { DiscoverSessionAttachmentPayload } from '../common/types/domain_zod/attachment/saved_object/v2';
+import type { DashboardAttachmentPayload } from '../common/types/domain/attachment/dashboard/v2';
+import type { MapAttachmentPayload } from '../common/types/domain/attachment/map/v2';
+import type { DiscoverSessionAttachmentPayload } from '../common/types/domain/attachment/saved_object/v2';
 
 export interface CasesPublicSetupDependencies {
   files: FilesSetup;

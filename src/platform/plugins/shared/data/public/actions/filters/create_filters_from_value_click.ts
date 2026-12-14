@@ -10,13 +10,8 @@
 import _ from 'lodash';
 import type { Datatable, DatatableColumn } from '@kbn/expressions-plugin/public';
 import { isSourceParamsESQL } from '@kbn/expressions-plugin/public';
-import {
-  getESQLAdHocDataview,
-  getViews,
-  resolveViewColumnToIndexField,
-  splitIndexPatternSources,
-} from '@kbn/esql-utils';
-import type { Filter } from '@kbn/es-query';
+import { EsqlSource, type FilterableSource } from '@kbn/data-source';
+import type { DataViewBaseNoFields, Filter } from '@kbn/es-query';
 import {
   compareFilters,
   COMPARE_ALL_OPTIONS,
@@ -31,7 +26,6 @@ import {
   buildPhrasesFilter,
 } from '@kbn/es-query/src/filters/build_filters';
 import { MISSING_TOKEN } from '@kbn/field-formats-common';
-import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import { getHttp, getIndexPatterns, getSearchService } from '../../services';
 import type { AggConfigSerialized } from '../../../common/search/aggs';
 import { mapAndFlattenFilters } from '../../query';
@@ -146,78 +140,34 @@ export const createFilter = async (
 
 type RawColumnValue = string | number | boolean | (string | number | boolean)[] | null | undefined;
 
-/** View names confirmed this session, so a later click does not field-cap the view name again. */
-const knownViewSources = new Set<string>();
-
-/** Fields added onto a view data view. They are not field-caps results and must not count as one. */
-const injectedViewFields = new Set<string>();
-
-const injectedViewFieldKey = (dataViewId: string | undefined, fieldName: string): string =>
-  `${dataViewId ?? ''}:${fieldName}`;
-
-const isKnownViewPattern = (indexPattern: string): boolean => {
-  const sources = splitIndexPatternSources(indexPattern);
-  return sources.length > 0 && sources.every((source) => knownViewSources.has(source));
-};
-
-/** Clears the session cache of ES|QL view sources. Test-only. */
-export const clearKnownEsqlViewSources = (): void => {
-  knownViewSources.clear();
-};
-
-/** Clears fields injected onto view data views. Test-only. */
-export const clearInjectedEsqlViewFields = (): void => {
-  injectedViewFields.clear();
-};
-
 const isUnfilterableComputedColumn = (column: DatatableColumn): boolean =>
   column.isComputedColumn === true && column.meta?.sourceParams?.isSourceFieldFilterable !== true;
 
-type ESQLAdHocDataView = Awaited<ReturnType<typeof getESQLAdHocDataview>>;
-
-/** Puts the resolved index field on the view's ad hoc data view so the filter pill and editor can see it. */
-const ensureResolvedFieldOnDataView = (
-  dataView: ESQLAdHocDataView,
-  fieldName: string,
-  column: DatatableColumn
-): void => {
-  const alreadyInjected = injectedViewFields.has(injectedViewFieldKey(dataView.id, fieldName));
-  if (dataView.getFieldByName(fieldName) || alreadyInjected) {
-    return;
+// A date is compared in ES|QL with a date or a string, not with a number, and an XY chart gives the
+// epoch in milliseconds for a click on a date
+const toEsqlDateValue = (value: RawColumnValue, column: DatatableColumn): RawColumnValue => {
+  if (column.meta?.type !== 'date') {
+    return value;
   }
-
-  dataView.fields.add({
-    name: fieldName,
-    type: column.meta?.type ?? 'string',
-    searchable: true,
-    aggregatable: false,
-    count: 0,
-    readFromDocValues: false,
-  });
-  injectedViewFields.add(injectedViewFieldKey(dataView.id, fieldName));
+  const toIsoString = (item: string | number | boolean) => {
+    const date = typeof item === 'number' ? new Date(item) : undefined;
+    return date && !Number.isNaN(date.getTime()) ? date.toISOString() : item;
+  };
+  return Array.isArray(value) ? value.map(toIsoString) : value == null ? value : toIsoString(value);
 };
 
-const removeInjectedViewFields = (dataView: ESQLAdHocDataView): void => {
-  const injected = dataView.fields
-    .getAll()
-    .filter((field) => injectedViewFields.has(injectedViewFieldKey(dataView.id, field.name)));
-  for (const field of injected) {
-    dataView.fields.remove(field);
-    injectedViewFields.delete(injectedViewFieldKey(dataView.id, field.name));
-  }
-};
-
+// `source` is only the identity of the dataset, which is all that the filters carry
 const buildRawColumnFilter = (
   filterFieldName: string,
   value: RawColumnValue,
   column: DatatableColumn,
-  dataView: ESQLAdHocDataView
+  source: DataViewBaseNoFields
 ) => {
   // Only null/undefined mean "no value" here. ES|QL rows never contain the MISSING_TOKEN
   // sentinel (it is injected by the DSL terms agg), so a literal "__missing__" string is a
   // real document value and must produce a phrase filter, not a negated exists filter.
   if (value == null) {
-    const existsFilter = buildSimpleExistFilter(filterFieldName, dataView.id ?? '');
+    const existsFilter = buildSimpleExistFilter(filterFieldName, source.id ?? '');
     existsFilter.meta.negate = true;
     return [existsFilter];
   }
@@ -227,117 +177,59 @@ const buildRawColumnFilter = (
   // match phrase if it is a text. So you don't have to worry about the field type.
   const fieldDescriptor = { name: filterFieldName, type: column.meta?.type };
   const filter = Array.isArray(value)
-    ? buildPhrasesFilter(fieldDescriptor, value, dataView)
-    : buildPhraseFilter(fieldDescriptor, value, dataView);
+    ? buildPhrasesFilter(fieldDescriptor, value, source)
+    : buildPhraseFilter(fieldDescriptor, value, source);
   return [filter];
 };
 
-const resolveViewSourceField = async (
-  indexPattern: string,
-  fieldName: string
-): Promise<string | undefined> => {
+/**
+ * The source of the dataset of the index pattern: the FROM target, which can be an index, a view or a
+ * dataset, with the filterable fields of its schema. Its id is the one that the filters carry in `meta.index`.
+ * Asking for the fields is a request for the schema, so it is only for what needs them.
+ */
+const getEsqlFilterableSource = async (indexPattern: string): Promise<FilterableSource> => {
   const http = getHttp();
-  if (!http) {
-    return undefined;
-  }
-
-  const { views } = await getViews(http);
-  const viewNames = new Set(views.map((view) => view.name));
-  const sources = splitIndexPatternSources(indexPattern);
-  if (!sources.some((source) => viewNames.has(source))) {
-    for (const source of sources) {
-      knownViewSources.delete(source);
-    }
-    return undefined;
-  }
-
-  for (const source of sources) {
-    if (viewNames.has(source)) {
-      knownViewSources.add(source);
-    } else {
-      knownViewSources.delete(source);
-    }
-  }
-
-  return resolveViewColumnToIndexField(fieldName, indexPattern, views);
+  const source = await EsqlSource.forDataset({ query: 'FROM ' + indexPattern, http });
+  return source.toFilterableSource(http);
 };
 
-const createFilterFromRawColumnsESQL = async (column: DatatableColumn, value: RawColumnValue) => {
-  const indexPattern = column?.meta?.sourceParams?.indexPattern as string | undefined;
-
+// `sourceField` is the name of the column in the output of the query. `column.name` can be a custom label
+const createFilterFromRawColumnsESQL = async (
+  column: DatatableColumn,
+  value: RawColumnValue,
+  { indexPattern, sourceField }: { indexPattern: string; sourceField: string }
+) => {
+  // The FROM target is empty when the query does not have one, as in ROW
   if (!indexPattern) {
     return [];
   }
 
-  // Prefer `sourceField` (index field name). Fall back to `column.name` when it is not a string
-  const sourceFieldName = column.meta?.sourceParams?.sourceField;
-  const fieldName = typeof sourceFieldName === 'string' ? sourceFieldName : column.name;
-  const knownView = isKnownViewPattern(indexPattern);
+  // A column created by the query (e.g. EVAL bytes = bytes * 2) can have the same name as a real,
+  // filterable field, so the field check isn't enough: sourceField would resolve to that
+  // unrelated field, but the value shown is the computed one, not the raw field's value.
+  // It can't be a DSL filter, so it is an ES|QL one that is applied to the queries that have the column.
+  const isComputedColumn = isUnfilterableComputedColumn(column);
 
-  const loadAdHocDataView = (skipFetchFields: boolean) =>
-    getESQLAdHocDataview({
+  if (isComputedColumn) {
+    // The filter only needs the identity of the dataset, the schema is not asked for
+    const { datasetId, title } = await EsqlSource.resolveDataset({
       query: 'FROM ' + indexPattern,
-      dataViewsService: getIndexPatterns() as DataViewsPublicPluginStart,
       http: getHttp(),
-      ...(skipFetchFields ? { options: { skipFetchFields: true } } : {}),
     });
-
-  let dataView: ESQLAdHocDataView | undefined;
-  let fieldCapsError: unknown;
-  if (!knownView) {
-    try {
-      dataView = await loadAdHocDataView(false);
-    } catch (error) {
-      // Field caps rejects names that are views rather than indices. An unfilterable computed
-      // column has nothing to resolve, so surface the original index error.
-      if (isUnfilterableComputedColumn(column)) {
-        throw error;
-      }
-      fieldCapsError = error;
-    }
-
-    if (dataView) {
-      const field = dataView.getFieldByName(fieldName);
-      const injected = injectedViewFields.has(injectedViewFieldKey(dataView.id, fieldName));
-
-      // Field should be present in the data view and filterable.
-      // A computed column (e.g. EVAL bytes = bytes * 2) can have the same name as a real,
-      // filterable field, so the check above isn't enough: fieldName would resolve to that
-      // unrelated field, but the value shown is the computed one, not the raw field's value.
-      // A field this click path injected for a view is not a field-caps result.
-      if (field && !injected) {
-        if (!field.filterable || isUnfilterableComputedColumn(column)) {
-          return [];
-        }
-        return buildRawColumnFilter(fieldName, value, column, dataView);
-      }
-    }
+    return buildRawColumnFilter(sourceField, toEsqlDateValue(value, column), column, {
+      id: datasetId,
+      title,
+    }).map((filter) => ({ ...filter, meta: { ...filter.meta, kind: 'esql' as const } }));
   }
 
-  // Field caps does not describe ES|QL views. Resolve the column from the cached view
-  // definition and skip another field-caps call once this pattern is known to be a view.
-  if (isUnfilterableComputedColumn(column)) {
-    if (fieldCapsError) {
-      throw fieldCapsError;
-    }
+  const source = await getEsqlFilterableSource(indexPattern);
+
+  // The field should be present in the source and filterable.
+  if (!source.getFieldByName(sourceField)?.filterable) {
     return [];
   }
 
-  dataView = dataView ?? (await loadAdHocDataView(true));
-
-  const resolvedField = await resolveViewSourceField(indexPattern, fieldName);
-  if (!resolvedField) {
-    if (!isKnownViewPattern(indexPattern)) {
-      removeInjectedViewFields(dataView);
-    }
-    if (fieldCapsError) {
-      throw fieldCapsError;
-    }
-    return [];
-  }
-
-  ensureResolvedFieldOnDataView(dataView, resolvedField, column);
-  return buildRawColumnFilter(resolvedField, value, column, dataView);
+  return buildRawColumnFilter(sourceField, value, column, source);
 };
 
 export const createFilterESQL = async (
@@ -363,7 +255,9 @@ export const createFilterESQL = async (
   }
   const value = table.rows[rowIndex][column.id];
   if (value == null) {
-    return !operationType ? await createFilterFromRawColumnsESQL(column, value) : [];
+    return !operationType
+      ? await createFilterFromRawColumnsESQL(column, value, { indexPattern, sourceField })
+      : [];
   }
 
   const filters: Filter[] = [];
@@ -386,7 +280,9 @@ export const createFilterESQL = async (
       )
     );
   } else if (!operationType) {
-    filters.push(...(await createFilterFromRawColumnsESQL(column, value)));
+    filters.push(
+      ...(await createFilterFromRawColumnsESQL(column, value, { indexPattern, sourceField }))
+    );
   } else {
     filters.push(buildSimpleExistFilter(sourceField, indexPattern));
   }
@@ -408,7 +304,7 @@ export const createFiltersFromValueClickAction = async ({
     const filter =
       table.meta?.type === 'es_ql'
         ? await createFilterESQL(table, column, row)
-        : (await createFilter(table, column, row)) ?? [];
+        : ((await createFilter(table, column, row)) ?? []);
     filter.forEach((f) => {
       if (negate) {
         f = toggleFilterNegated(f);

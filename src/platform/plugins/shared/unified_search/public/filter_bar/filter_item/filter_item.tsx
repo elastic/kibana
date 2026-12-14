@@ -12,6 +12,7 @@ import { EuiContextMenu, EuiContextMenuPanel, EuiPopover, euiShadowMedium } from
 import type { InjectedIntl } from '@kbn/i18n-react';
 import type { Filter } from '@kbn/es-query';
 import {
+  isEsqlFilter,
   isFilterPinned,
   toggleFilterNegated,
   toggleFilterPinned,
@@ -22,10 +23,11 @@ import type { MouseEvent, HTMLAttributes } from 'react';
 import type { SuggestionsAbstraction } from '@kbn/kql/public';
 import React, { useState, useEffect, useCallback } from 'react';
 import { type DocLinksStart, type IUiSettingsClient } from '@kbn/core/public';
-import type { DataView, DataViewsContract } from '@kbn/data-views-plugin/public';
+import type { DataViewsContract } from '@kbn/data-views-plugin/public';
 import { css } from '@emotion/react';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { getDisplayValueFromFilter } from '@kbn/data-plugin/public';
+import type { FilterableSource } from '@kbn/data-source';
 import { FilterEditor } from '../filter_editor/filter_editor';
 import { FilterView } from '../filter_view';
 import type { FilterPanelOption } from '../../types';
@@ -36,7 +38,7 @@ import { getFilterKeys, isFilterApplicable } from './is_filter_applicable';
 export interface FilterItemProps extends WithCloseFilterEditorConfirmModalProps {
   id: string;
   filter: Filter;
-  indexPatterns: DataView[];
+  indexPatterns: FilterableSource[];
   className?: string;
   onUpdate: (filter: Filter) => void;
   onRemove: () => void;
@@ -174,34 +176,46 @@ export function FilterItemComponent(props: FilterItemProps) {
   function getPanels() {
     const { negate, disabled } = filter.meta;
     let mainPanelItems = [
-      {
-        name: isFilterPinned(filter)
-          ? props.intl.formatMessage({
-              id: 'unifiedSearch.filter.filterBar.unpinFilterButtonLabel',
-              defaultMessage: 'Unpin',
-            })
-          : props.intl.formatMessage({
-              id: 'unifiedSearch.filter.filterBar.pinFilterButtonLabel',
-              defaultMessage: 'Pin across all apps',
-            }),
-        icon: 'pin',
-        onClick: () => {
-          setIsPopoverOpen(false);
-          onTogglePinned();
-        },
-        'data-test-subj': 'pinFilter',
-      },
-      {
-        name: props.intl.formatMessage({
-          id: 'unifiedSearch.filter.filterBar.editFilterButtonLabel',
-          defaultMessage: 'Edit filter',
-        }),
-        icon: 'pencil',
-        'data-test-subj': 'editFilter',
-        onClick: () => {
-          setRenderedComponent(FILTER_ITEM_EDITOR);
-        },
-      },
+      // The other apps, like Discover, don't apply an ES|QL filter, so it can't be pinned. A pinned one
+      // can still be unpinned.
+      ...(isEsqlFilter(filter) && !isFilterPinned(filter)
+        ? []
+        : [
+            {
+              name: isFilterPinned(filter)
+                ? props.intl.formatMessage({
+                    id: 'unifiedSearch.filter.filterBar.unpinFilterButtonLabel',
+                    defaultMessage: 'Unpin',
+                  })
+                : props.intl.formatMessage({
+                    id: 'unifiedSearch.filter.filterBar.pinFilterButtonLabel',
+                    defaultMessage: 'Pin across all apps',
+                  }),
+              icon: 'pin',
+              onClick: () => {
+                setIsPopoverOpen(false);
+                onTogglePinned();
+              },
+              'data-test-subj': 'pinFilter',
+            },
+          ]),
+      // The filter editor is built around the fields of a data view, and the column of an ES|QL
+      // filter is created by a query, so these filters can't be edited with it
+      ...(isEsqlFilter(filter)
+        ? []
+        : [
+            {
+              name: props.intl.formatMessage({
+                id: 'unifiedSearch.filter.filterBar.editFilterButtonLabel',
+                defaultMessage: 'Edit filter',
+              }),
+              icon: 'pencil',
+              'data-test-subj': 'editFilter',
+              onClick: () => {
+                setRenderedComponent(FILTER_ITEM_EDITOR);
+              },
+            },
+          ]),
       {
         name: negate
           ? props.intl.formatMessage({

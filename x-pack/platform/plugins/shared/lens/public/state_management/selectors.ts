@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { createSelector } from 'redux-toolkit-v1';
+import { createSelector } from '@reduxjs/toolkit';
 import type { FilterManager } from '@kbn/data-plugin/public';
 import { isOfAggregateQueryType } from '@kbn/es-query';
 import type { LensState, DatasourceMap, VisualizationMap } from '@kbn/lens-common';
@@ -13,19 +13,22 @@ import { getDatasourceLayers } from './utils';
 import { mergeToNewDoc } from './shared_logic';
 
 export const selectPersistedDoc = (state: LensState) => state.lens.persistedDoc;
-export const selectQuery = (state: LensState) => state.lens.query;
+const selectQuery = (state: LensState) => state.lens.query;
 export const selectSearchSessionId = (state: LensState) => state.lens.searchSessionId;
-export const selectFilters = (state: LensState) => state.lens.filters;
+const selectFilters = (state: LensState) => state.lens.filters;
 export const selectResolvedDateRange = (state: LensState) => state.lens.resolvedDateRange;
 export const selectProjectRouting = (state: LensState) => state.lens.projectRouting;
-export const selectAdHocDataViews = (state: LensState) =>
-  Object.fromEntries(
-    Object.values(state.lens.dataViews.indexPatterns)
-      .filter((indexPattern) => !indexPattern.isPersisted)
-      .map((indexPattern) => [indexPattern.id, indexPattern.spec!])
-  );
+export const selectAdHocDataViews = createSelector(
+  (state: LensState) => state.lens.dataViews.indexPatterns,
+  (indexPatterns) =>
+    Object.fromEntries(
+      Object.values(indexPatterns)
+        .filter((indexPattern) => !indexPattern.isPersisted)
+        .map((indexPattern) => [indexPattern.id, indexPattern.spec!])
+    )
+);
 export const selectVisualization = (state: LensState) => state.lens.visualization;
-export const selectStagedPreview = (state: LensState) => state.lens.stagedPreview;
+const selectStagedPreview = (state: LensState) => state.lens.stagedPreview;
 export const selectStagedActiveData = (state: LensState) =>
   state.lens.stagedPreview?.activeData || state.lens.activeData;
 export const selectAutoApplyEnabled = (state: LensState) => !state.lens.autoApplyDisabled;
@@ -34,7 +37,7 @@ export const selectChangesApplied = (state: LensState) =>
 export const selectDatasourceStates = (state: LensState) => state.lens.datasourceStates;
 export const selectVisualizationState = (state: LensState) => state.lens.visualization;
 export const selectActiveDatasourceId = (state: LensState) => state.lens.activeDatasourceId;
-export const selectActiveData = (state: LensState) => state.lens.activeData;
+const selectActiveData = (state: LensState) => state.lens.activeData;
 export const selectDataViews = (state: LensState) => state.lens.dataViews;
 export const selectIsManaged = (state: LensState) => state.lens.managed;
 export const selectIsFullscreenDatasource = (state: LensState) =>
@@ -59,12 +62,7 @@ export const selectHideTextBasedEditor = (state: LensState) => state.lens.hideTe
 export const selectCanEditTextBasedQuery = (state: LensState) =>
   !state.lens.hideTextBasedEditor && isOfAggregateQueryType(state.lens.query);
 
-let applyChangesCounter: number | undefined;
-export const selectTriggerApplyChanges = (state: LensState) => {
-  const shouldApply = state.lens.applyChangesCounter !== applyChangesCounter;
-  applyChangesCounter = state.lens.applyChangesCounter;
-  return shouldApply;
-};
+export const selectApplyChangesCounter = (state: LensState) => state.lens.applyChangesCounter;
 
 // TODO - is there any point to keeping this around since we have selectExecutionSearchContext?
 export const selectExecutionContext = createSelector(

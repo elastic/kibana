@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import type { Investigation } from '../../types';
 import {
@@ -24,7 +24,6 @@ const investigation = {
   template_id: 'investigation',
   title: 'Impossible travel',
   createdAt: '2026-09-01T10:00:00.000Z',
-  updatedAt: '2026-09-01T10:00:00.000Z',
   worker_execution_ids: [],
   pendingProposalCount: 0,
   assignees: [],
@@ -52,11 +51,17 @@ const renderTab = ({
   investigationOverrides,
   proposedActionsContent,
   proposedActionsCount,
+  isSummaryLoading,
+  showLoadingSection,
+  sections,
 }: {
   attachments?: VersionedAttachment[];
   investigationOverrides?: Partial<Investigation>;
   proposedActionsContent?: React.ReactNode;
   proposedActionsCount?: React.ReactNode;
+  isSummaryLoading?: boolean;
+  showLoadingSection?: boolean;
+  sections?: React.ComponentProps<typeof OverviewTab>['sections'];
 } = {}) =>
   render(
     <OverviewTab
@@ -65,6 +70,9 @@ const renderTab = ({
       groupedAttachments={groupedAttachments}
       proposedActionsContent={proposedActionsContent}
       proposedActionsCount={proposedActionsCount}
+      isSummaryLoading={isSummaryLoading}
+      showLoadingSection={showLoadingSection}
+      sections={sections}
     />
   );
 
@@ -173,22 +181,75 @@ describe('OverviewTab', () => {
           subjects: <span>checkout alert</span>,
           impact: <span>checkout is down</span>,
           conclusion: 'A **bad** deploy.',
-          trace: <span>hypotheses</span>,
+          reasoning: <span>hypothesis tree</span>,
         }}
       />
     );
 
     const headings = screen.getAllByRole('heading').map(({ textContent }) => textContent);
-    expect(headings).toEqual([
-      'Subject',
-      "What's happened",
-      'Impact',
-      'Conclusion',
-      'Proposed actions',
-      'Investigation trace',
-    ]);
+    expect(headings).toEqual(["What's happened", 'Impact', 'Conclusion', 'Proposed actions']);
+    expect(screen.queryByRole('heading', { name: 'Subject' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('investigationOverviewSubjects')).toHaveTextContent('checkout alert');
     expect(screen.getByTestId('groupedAttachmentsSection')).toBeInTheDocument();
     expect(screen.getByText('bad')).toBeInTheDocument();
+    expect(screen.getByTestId('investigationOverviewReasoning')).toHaveTextContent(
+      'hypothesis tree'
+    );
+  });
+
+  it('renders a time tag in the conclusion as a time element', () => {
+    render(
+      <OverviewTab
+        investigation={investigation}
+        attachments={[]}
+        groupedAttachments={groupedAttachments}
+        sections={{ conclusion: 'Switched on at <time datetime="2020-11-24T17:20:00Z"></time>.' }}
+      />
+    );
+
+    expect(screen.getByTestId('agenticInvestigationsMarkdownTime')).toBeInTheDocument();
+  });
+
+  it('keeps the reasoning mounted when a conclusion arrives', () => {
+    const Reasoning = () => {
+      const [isOpen, setIsOpen] = React.useState(false);
+      return (
+        <button type="button" onClick={() => setIsOpen(true)}>
+          {isOpen ? 'tree open' : 'open tree'}
+        </button>
+      );
+    };
+    const renderWith = (conclusion?: string) => (
+      <OverviewTab
+        investigation={investigation}
+        attachments={[]}
+        groupedAttachments={groupedAttachments}
+        sections={{ conclusion, reasoning: <Reasoning /> }}
+      />
+    );
+    const { rerender } = render(renderWith());
+
+    fireEvent.click(screen.getByRole('button', { name: 'open tree' }));
+    rerender(renderWith('A bad deploy.'));
+
+    expect(screen.getByText('Conclusion')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'tree open' })).toBeInTheDocument();
+  });
+
+  it('shows the reasoning without a heading while there is no conclusion', () => {
+    render(
+      <OverviewTab
+        investigation={investigation}
+        attachments={[]}
+        groupedAttachments={groupedAttachments}
+        sections={{ reasoning: <span>hypothesis tree</span> }}
+      />
+    );
+
+    expect(screen.queryByText('Conclusion')).not.toBeInTheDocument();
+    expect(screen.getByTestId('investigationOverviewReasoning')).toHaveTextContent(
+      'hypothesis tree'
+    );
   });
 
   it('leaves out the sections an investigation has no data for', () => {
@@ -197,12 +258,70 @@ describe('OverviewTab', () => {
     expect(screen.queryByText('Subject')).not.toBeInTheDocument();
     expect(screen.queryByText('Impact')).not.toBeInTheDocument();
     expect(screen.queryByText('Conclusion')).not.toBeInTheDocument();
-    expect(screen.queryByText('Investigation trace')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('investigationOverviewReasoning')).not.toBeInTheDocument();
   });
 
   it('renders no "What\'s happened" block without a narrative or attachments', () => {
     renderTab({ attachments: [], investigationOverrides: { summary: undefined } });
 
     expect(screen.queryByText("What's happened")).not.toBeInTheDocument();
+  });
+
+  it('shows a loading note and skeleton when the host asks for one', () => {
+    renderTab({ showLoadingSection: true });
+
+    expect(screen.getByTestId('investigationOverviewLoadingSection')).toBeInTheDocument();
+    expect(
+      screen.getByText('Still investigating. This flyout will update with new findings.')
+    ).toBeInTheDocument();
+  });
+
+  it('puts the loading section above the reasoning', () => {
+    renderTab({ showLoadingSection: true, sections: { reasoning: <div>Tree</div> } });
+
+    const loadingSection = screen.getByTestId('investigationOverviewLoadingSection');
+    expect(loadingSection.compareDocumentPosition(screen.getByText('Tree'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  });
+
+  it('shows a "What\'s happened" skeleton above the trigger while the summary loads', () => {
+    renderTab({
+      attachments: [],
+      investigationOverrides: { summary: undefined },
+      isSummaryLoading: true,
+      sections: { subjects: <div>Trigger</div> },
+    });
+
+    expect(screen.getByText("What's happened")).toBeInTheDocument();
+    const skeleton = screen.getByTestId('investigationOverviewSummarySkeleton');
+    expect(skeleton.compareDocumentPosition(screen.getByText('Trigger'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    expect(screen.queryByTestId('investigationOverviewLoadingSection')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['the summary loads', { isSummaryLoading: true }],
+    ['findings load', { showLoadingSection: true }],
+  ])('holds back the "Proposed actions" block while %s', (_, loading) => {
+    renderTab({ proposedActionsContent: <div>Rows</div>, ...loading });
+
+    expect(screen.queryByText('Proposed actions')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rows')).not.toBeInTheDocument();
+  });
+
+  it('shows the "Proposed actions" block when not loading', () => {
+    renderTab({ proposedActionsContent: <div>Rows</div> });
+
+    expect(screen.getByText('Proposed actions')).toBeInTheDocument();
+    expect(screen.getByText('Rows')).toBeInTheDocument();
+  });
+
+  it('renders no loading skeleton otherwise', () => {
+    renderTab({ showLoadingSection: false });
+
+    expect(screen.queryByTestId('investigationOverviewLoadingSection')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('investigationOverviewSummarySkeleton')).not.toBeInTheDocument();
   });
 });

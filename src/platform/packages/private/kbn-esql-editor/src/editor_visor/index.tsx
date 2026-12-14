@@ -7,35 +7,36 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { css } from '@emotion/react';
+import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import { EuiButtonEmpty, EuiButtonIcon, EuiText, EuiToolTip, useEuiTheme } from '@elastic/eui';
-import { getIndexPatternFromESQLQuery, getSourceCommandQueryFromESQLQuery } from '@kbn/esql-utils';
-import { EsqlSource, registerEsqlSourceInDataViewsCache } from '@kbn/data-source';
-import type { DataView } from '@kbn/data-views-plugin/common';
+import { getIndexPatternFromESQLQuery } from '@kbn/esql-utils';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { createRestorableStateProvider } from '@kbn/restorable-state';
 import { SvgAiGradientDefs, useSvgAiGradient } from '@kbn/ui-ai-components';
-import {
-  getEffectiveProjectRouting,
-  usePickerProjectRouting,
-} from '../hooks/use_effective_project_routing';
+import { usePickerProjectRouting } from '../hooks/use_effective_project_routing';
 import { SubmitButton } from './submit_button';
 import { VisorMode } from './visor_mode';
+import { useKqlDataView } from './use_kql_data_view';
 import { useNlGeneration } from './use_nl_generation';
 import {
   searchPlaceholder,
   nlPlaceholder,
+  nlEmptyEditorPlaceholder,
   generatingLabel,
   stopLabel,
   aiModeTooltip,
   kqlModeLabel,
+  kqlModeNoSourceTooltip,
+  kqlNoSourcePlaceholder,
   visorModeLegend,
   enterHintFilterLabel,
   enterHintGenerateLabel,
 } from './visor_i18n';
-import { NLInput } from './nl_input';
+import { NLInput, type NLInputApi } from './nl_input';
 import { visorStyles } from './visor.styles';
 import { SparklesIcon } from './sparkles_icon';
-import type { ESQLEditorDeps } from '../types';
+import type { ESQLEditorDeps, VisorNlResultHandler } from '../types';
 import { useNlToEsqlCheck } from '../hooks/use_nl_to_esql_check';
 import { ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
 
@@ -51,10 +52,19 @@ function AskAiButton({
   styles: VisorStyles;
 }) {
   const { gradientId, iconGradientCss, colors } = useSvgAiGradient({ variant: 'outlined' });
+  const hoverIconCss = css`
+    &:hover,
+    &:focus-visible {
+      .euiIcon,
+      .euiIcon [fill]:not([fill='none']) {
+        fill: url(#${gradientId}) !important;
+      }
+    }
+  `;
 
   return (
     <>
-      {isSelected && <SvgAiGradientDefs gradientId={gradientId} colors={colors} />}
+      <SvgAiGradientDefs gradientId={gradientId} colors={colors} />
       <EuiToolTip content={aiModeTooltip} disableScreenReaderOutput>
         <EuiButtonIcon
           iconType={SparklesIcon}
@@ -69,9 +79,10 @@ function AskAiButton({
           data-test-subj="esqlVisorAskAiButton"
           css={[
             styles.modeIconButton,
-            isSelected && styles.aiButtonSparkleHover,
-            isSelected && styles.aiButtonSelected,
-            isSelected && iconGradientCss,
+            isSelected
+              ? styles.aiButtonSelected
+              : [styles.aiButtonSparkleHover, styles.aiButtonIdleHover],
+            isSelected ? iconGradientCss : hoverIconCss,
           ]}
         />
       </EuiToolTip>
@@ -81,16 +92,21 @@ function AskAiButton({
 
 function VisorModeToggle({
   isKqlMode,
+  isKqlDisabled,
   onModeChange,
   styles,
 }: {
   isKqlMode: boolean;
+  isKqlDisabled: boolean;
   onModeChange: (mode: VisorMode) => void;
   styles: VisorStyles;
 }) {
   return (
     <div role="group" aria-label={visorModeLegend} css={styles.modeToggle}>
-      <EuiToolTip content={kqlModeLabel} disableScreenReaderOutput>
+      <EuiToolTip
+        content={isKqlDisabled ? kqlModeNoSourceTooltip : kqlModeLabel}
+        disableScreenReaderOutput
+      >
         <EuiButtonIcon
           iconType="magnify"
           size="xs"
@@ -100,6 +116,7 @@ function VisorModeToggle({
           aria-label={kqlModeLabel}
           aria-pressed={isKqlMode}
           isSelected={isKqlMode}
+          isDisabled={isKqlDisabled}
           onClick={() => onModeChange(VisorMode.KQL)}
           data-test-subj="esqlVisorModeKql"
           css={[styles.modeIconButton, isKqlMode && styles.modeIconButtonActive]}
@@ -117,6 +134,7 @@ function VisorModeToggle({
 function VisorLayout({
   showModeToggle,
   isKqlMode,
+  isKqlDisabled,
   onModeChange,
   styles,
   isVisible,
@@ -124,6 +142,7 @@ function VisorLayout({
 }: {
   showModeToggle: boolean;
   isKqlMode: boolean;
+  isKqlDisabled: boolean;
   onModeChange: (mode: VisorMode) => void;
   styles: VisorStyles;
   isVisible: boolean;
@@ -136,7 +155,12 @@ function VisorLayout({
       {...(!isVisible && { inert: '' })}
     >
       {showModeToggle && (
-        <VisorModeToggle isKqlMode={isKqlMode} onModeChange={onModeChange} styles={styles} />
+        <VisorModeToggle
+          isKqlMode={isKqlMode}
+          isKqlDisabled={isKqlDisabled}
+          onModeChange={onModeChange}
+          styles={styles}
+        />
       )}
       {children}
     </div>
@@ -189,7 +213,15 @@ function NlVisorActions({
   );
 }
 
-export interface QuickSearchVisorProps {
+export interface QuickSearchVisorRestorableState {
+  // Unset until the user picks a mode
+  visorMode?: VisorMode;
+}
+
+const { withRestorableState, useRestorableState } =
+  createRestorableStateProvider<QuickSearchVisorRestorableState>();
+
+interface QuickSearchVisorPropsInternal {
   // Current ESQL query
   query: string;
   // Whether the visor is rendered inside an inline editor (uses shorter placeholders)
@@ -197,7 +229,7 @@ export interface QuickSearchVisorProps {
   // Whether the visor is currently visible (controls CSS transition for inline toggle)
   isVisible?: boolean;
   // Called with the LLM-generated ES|QL so the parent editor can show the diff review UI
-  onNlResult?: (generatedQuery: string) => void;
+  onNlResult?: VisorNlResultHandler;
   // Callback when the query is updated and submitted
   onUpdateAndSubmitQuery: (query: string) => void;
   // When true, every visor submit is a no-op (e.g. invalid date range or a disabled caller)
@@ -206,9 +238,12 @@ export interface QuickSearchVisorProps {
   disableSubmitAction?: boolean;
   // Called after a KQL filter is submitted so the parent can move focus back to the editor
   onKqlSubmitted?: () => void;
+  // Insets the visor from an outlined editor so its controls do not sit on the border
+  hasOutline?: boolean;
 }
 
-export function QuickSearchVisor({
+// React.memo is applied inside the withRestorableState HOC (called below)
+function QuickSearchVisorInternal({
   query,
   isInline,
   isVisible = true,
@@ -217,16 +252,19 @@ export function QuickSearchVisor({
   isDisabled = false,
   disableSubmitAction = false,
   onKqlSubmitted,
-}: QuickSearchVisorProps) {
+  hasOutline = false,
+}: QuickSearchVisorPropsInternal) {
   const kibana = useKibana<ESQLEditorDeps>();
   const { kql, data, core } = kibana.services;
   const isNlToEsqlEnabled = useNlToEsqlCheck();
   const euiThemeContext = useEuiTheme();
   const [searchValue, setSearchValue] = useState('');
-  const [visorMode, setVisorMode] = useState(VisorMode.KQL);
-  const [kqlDataView, setKqlDataView] = useState<{ sourceQuery: string; dataView: DataView }>();
+  const [visorMode, setVisorMode] = useRestorableState('visorMode', undefined);
   const [isKqlFocused, setIsKqlFocused] = useState(false);
   const wasVisibleRef = useRef(isVisible);
+  const nlInputRef = useRef<NLInputApi>(null);
+  // No-op while the input is unmounted (KQL mode) or inert (closed inline visor)
+  const focusNlInput = useCallback(() => nlInputRef.current?.focus(), []);
   const telemetryService = useMemo(
     () => new ESQLEditorTelemetryService(core.analytics),
     [core.analytics]
@@ -239,11 +277,25 @@ export function QuickSearchVisor({
     hasConnector,
     onNlSubmit: submitNl,
     onStopGeneration,
-  } = useNlGeneration({ query, onNlResult, onUpdateAndSubmitQuery, telemetryService });
+  } = useNlGeneration({
+    query,
+    onNlResult,
+    onNlReject: focusNlInput,
+    onUpdateAndSubmitQuery,
+    telemetryService,
+  });
   const showAskAiButton = isNlToEsqlEnabled && hasConnector === true;
   const KQLComponent = kql.autocomplete.hasQuerySuggestions('kuery') ? kql.QueryStringInput : null;
 
   const pickerProjectRouting = usePickerProjectRouting();
+  const kqlDataView = useKqlDataView({
+    query,
+    isVisible,
+    isKqlFocused,
+    http: core.http,
+    dataViews: data.dataViews,
+    pickerProjectRouting,
+  });
 
   const onKqlValueChange = useCallback((kqlQuery: string) => {
     setSearchValue(kqlQuery);
@@ -278,15 +330,8 @@ export function QuickSearchVisor({
         onStopGeneration();
       }
     },
-    [onStopGeneration]
+    [setVisorMode, onStopGeneration]
   );
-
-  // License and connector are known only after the first render. Start in natural language once they are.
-  useEffect(() => {
-    if (showAskAiButton) {
-      setVisorMode(VisorMode.NaturalLanguage);
-    }
-  }, [showAskAiButton]);
 
   useEffect(() => {
     const becameVisible = Boolean(isInline) && isVisible && !wasVisibleRef.current;
@@ -299,44 +344,13 @@ export function QuickSearchVisor({
       ?.focus();
   }, [isInline, isVisible]);
 
-  useEffect(() => {
-    if (!isVisible) {
-      setKqlDataView(undefined);
-      return;
-    }
-    // The fields only serve KQL suggestions, shown while the KQL input is focused: derive the
-    // source and look it up only then, never while the ES|QL query is typed. They are kept after
-    // blur and reused for the same source.
-    if (!isKqlFocused) {
-      return;
-    }
-    const sourceQuery = getSourceCommandQueryFromESQLQuery(query);
-    if (!sourceQuery) {
-      setKqlDataView(undefined);
-      return;
-    }
-    // Fields loaded for another source are stale.
-    setKqlDataView((current) => (current?.sourceQuery === sourceQuery ? current : undefined));
-    let cancelled = false;
-    // Only the fields are needed, as before: skip the time field request.
-    EsqlSource.create({
-      query: sourceQuery,
-      http: core.http,
-      projectRouting: getEffectiveProjectRouting(query, pickerProjectRouting),
-      resolveTimeField: false,
-    })
-      .then((source) => registerEsqlSourceInDataViewsCache(data.dataViews, source, core.http))
-      .then(
-        (dataView) => !cancelled && setKqlDataView({ sourceQuery, dataView }),
-        () => !cancelled && setKqlDataView(undefined)
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [isVisible, isKqlFocused, query, pickerProjectRouting, data.dataViews, core.http]);
-
-  const isKqlMode = visorMode === VisorMode.KQL;
-  const styles = visorStyles(euiThemeContext, Boolean(isInline), isVisible);
+  const hasNoSource = useMemo(() => !getIndexPatternFromESQLQuery(query), [query]);
+  // Natural language is the default once AI is available; without it there is no toggle, so KQL it is.
+  // KQL needs a source from the editor, so AI is the only usable mode while there is none.
+  const isKqlMode =
+    (!showAskAiButton || (visorMode ?? VisorMode.NaturalLanguage) === VisorMode.KQL) &&
+    !(hasNoSource && showAskAiButton);
+  const styles = visorStyles(euiThemeContext, Boolean(isInline), isVisible, hasOutline);
 
   if (!KQLComponent) {
     return null;
@@ -347,6 +361,7 @@ export function QuickSearchVisor({
       <VisorLayout
         showModeToggle={showAskAiButton}
         isKqlMode
+        isKqlDisabled={hasNoSource}
         onModeChange={onVisorModeChange}
         styles={styles}
         isVisible={isVisible}
@@ -355,11 +370,12 @@ export function QuickSearchVisor({
           <KQLComponent
             iconType=""
             disableLanguageSwitcher={true}
-            indexPatterns={kqlDataView ? [kqlDataView.dataView] : []}
+            indexPatterns={kqlDataView ? [kqlDataView] : []}
             bubbleSubmitEvent={false}
             query={{ query: searchValue, language: 'kuery' }}
             disableAutoFocus={true}
-            placeholder={searchPlaceholder}
+            isDisabled={hasNoSource}
+            placeholder={hasNoSource ? kqlNoSourcePlaceholder : searchPlaceholder}
             onChange={(newQuery) => onKqlValueChange(newQuery.query as string)}
             onSubmit={(newQuery) => onKqlSubmit(newQuery.query as string)}
             appName="esqlEditorVisor"
@@ -384,14 +400,16 @@ export function QuickSearchVisor({
     <VisorLayout
       showModeToggle={showAskAiButton}
       isKqlMode={false}
+      isKqlDisabled={hasNoSource}
       onModeChange={onVisorModeChange}
       styles={styles}
       isVisible={isVisible}
     >
       <div css={styles.inputSlot}>
         <NLInput
+          ref={nlInputRef}
           value={nlValue}
-          placeholder={nlPlaceholder}
+          placeholder={hasNoSource ? nlEmptyEditorPlaceholder : nlPlaceholder}
           disabled={isNlLoading}
           onChange={setNlValue}
           onSubmit={onNlSubmit}
@@ -408,3 +426,6 @@ export function QuickSearchVisor({
     </VisorLayout>
   );
 }
+
+export const QuickSearchVisor = withRestorableState(QuickSearchVisorInternal);
+export type QuickSearchVisorProps = ComponentPropsWithoutRef<typeof QuickSearchVisor>;

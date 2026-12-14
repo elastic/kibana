@@ -25,9 +25,11 @@ import { appContextService } from '../../app_context';
 import {
   ConcurrentInstallOperationError,
   FleetError,
+  PackageBreakingChangesNotAcknowledgedError,
   PackageFipsIncompatibleError,
   PackageInvalidArchiveError,
   PackageNotFoundError,
+  PackageAssetsVerificationError,
 } from '../../../errors';
 import { isAgentlessEnabled, isOnlyAgentlessIntegration } from '../../utils/agentless';
 
@@ -46,12 +48,14 @@ import {
 import * as installStateMachine from './install_state_machine/_state_machine_package_install';
 import { getBundledPackageByName, getBundledPackageByPkgKey } from './bundled_packages';
 
-import { getInstallationObject, getPackageSavedObjects } from './get';
+import { getInstallation, getInstallationObject, getPackageSavedObjects } from './get';
 import { shouldIncludePackageWithDatastreamTypes } from './exclude_datastreams_helper';
 import { setLastUploadInstallCache } from './utils';
+import { assertBreakingChangesAcknowledged } from './breaking_changes';
 
 jest.mock('../../data_streams');
 jest.mock('./get');
+jest.mock('./breaking_changes');
 jest.mock('./install_index_template_pipeline');
 jest.mock('./es_assets_reference');
 jest.mock('./exclude_datastreams_helper', () => ({
@@ -521,6 +525,60 @@ describe('install', () => {
       });
     });
 
+    it('should reject a bundled package upgrade with unacknowledged breaking changes', async () => {
+      mockGetBundledPackageByPkgKey.mockResolvedValue({
+        name: 'test_package',
+        version: '2.0.0',
+        getBuffer: async () => Buffer.from('test_package'),
+      });
+      jest.mocked(getInstallation).mockResolvedValueOnce({ version: '1.0.0' } as any);
+      jest
+        .mocked(assertBreakingChangesAcknowledged)
+        .mockRejectedValueOnce(new PackageBreakingChangesNotAcknowledgedError('breaking', []));
+
+      const response = await installPackage({
+        spaceId: DEFAULT_SPACE_ID,
+        installSource: 'registry',
+        pkgkey: 'test_package-2.0.0',
+        savedObjectsClient: savedObjectsClientMock.create(),
+        esClient: {} as ElasticsearchClient,
+        checkBreakingChanges: true,
+      });
+
+      expect(response.error).toBeInstanceOf(PackageBreakingChangesNotAcknowledgedError);
+      expect(response.installSource).toEqual('bundled');
+      expect(assertBreakingChangesAcknowledged).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pkgName: 'test_package',
+          fromVersion: '1.0.0',
+          toVersion: '2.0.0',
+        })
+      );
+      expect(installStateMachine._stateMachineInstallPackage).not.toHaveBeenCalled();
+    });
+
+    it('should not report an installation lookup failure as a rejected bundled upgrade', async () => {
+      mockGetBundledPackageByPkgKey.mockResolvedValue({
+        name: 'test_package',
+        version: '2.0.0',
+        getBuffer: async () => Buffer.from('test_package'),
+      });
+      jest.mocked(assertBreakingChangesAcknowledged).mockClear();
+      jest.mocked(getInstallation).mockRejectedValueOnce(new Error('lookup failed'));
+
+      await expect(
+        installPackage({
+          spaceId: DEFAULT_SPACE_ID,
+          installSource: 'registry',
+          pkgkey: 'test_package-2.0.0',
+          savedObjectsClient: savedObjectsClientMock.create(),
+          esClient: {} as ElasticsearchClient,
+          checkBreakingChanges: true,
+        })
+      ).rejects.toThrow('lookup failed');
+      expect(assertBreakingChangesAcknowledged).not.toHaveBeenCalled();
+    });
+
     it('should install from bundled package if one exists', async () => {
       (installStateMachine._stateMachineInstallPackage as jest.Mock).mockResolvedValue({});
       jest.spyOn(licenseService, 'hasAtLeast').mockReturnValue(true);
@@ -693,6 +751,95 @@ describe('install', () => {
       expect(response.status).toEqual('already_installed');
     });
 
+    describe('breaking changes', () => {
+      const mockInstalledVersion = (version: string) =>
+        jest.mocked(getInstallationObject).mockResolvedValueOnce({
+          attributes: {
+            version,
+            install_status: 'installed',
+            installed_es: [],
+            installed_kibana: [],
+          },
+        } as any);
+
+      beforeEach(() => {
+        jest.spyOn(licenseService, 'hasAtLeast').mockReturnValue(true);
+        jest.mocked(assertBreakingChangesAcknowledged).mockReset();
+      });
+
+      it('should reject an update with unacknowledged breaking changes without installing', async () => {
+        mockInstalledVersion('1.2.0');
+        jest
+          .mocked(assertBreakingChangesAcknowledged)
+          .mockRejectedValueOnce(
+            new PackageBreakingChangesNotAcknowledgedError('breaking changes', [])
+          );
+
+        const response = await installPackage({
+          spaceId: DEFAULT_SPACE_ID,
+          installSource: 'registry',
+          pkgkey: 'apache-1.3.0',
+          savedObjectsClient: savedObjectsClientMock.create(),
+          esClient: {} as ElasticsearchClient,
+          force: true,
+          checkBreakingChanges: true,
+        });
+
+        expect(response.error).toBeInstanceOf(PackageBreakingChangesNotAcknowledgedError);
+        expect(assertBreakingChangesAcknowledged).toHaveBeenCalledWith(
+          expect.objectContaining({ pkgName: 'apache', fromVersion: '1.2.0', toVersion: '1.3.0' })
+        );
+        expect(installStateMachine._stateMachineInstallPackage).not.toHaveBeenCalled();
+      });
+
+      it('should not check breaking changes when the upgrade is acknowledged', async () => {
+        mockInstalledVersion('1.2.0');
+
+        const response = await installPackage({
+          spaceId: DEFAULT_SPACE_ID,
+          installSource: 'registry',
+          pkgkey: 'apache-1.3.0',
+          savedObjectsClient: savedObjectsClientMock.create(),
+          esClient: {} as ElasticsearchClient,
+          checkBreakingChanges: true,
+          acknowledgeBreakingChanges: true,
+        });
+
+        expect(response.error).toBeUndefined();
+        expect(assertBreakingChangesAcknowledged).not.toHaveBeenCalled();
+        expect(installStateMachine._stateMachineInstallPackage).toHaveBeenCalled();
+      });
+
+      it('should not check breaking changes when checkBreakingChanges is not set', async () => {
+        mockInstalledVersion('1.2.0');
+
+        const response = await installPackage({
+          spaceId: DEFAULT_SPACE_ID,
+          installSource: 'registry',
+          pkgkey: 'apache-1.3.0',
+          savedObjectsClient: savedObjectsClientMock.create(),
+          esClient: {} as ElasticsearchClient,
+        });
+
+        expect(response.error).toBeUndefined();
+        expect(assertBreakingChangesAcknowledged).not.toHaveBeenCalled();
+      });
+
+      it('should not check breaking changes on a new install', async () => {
+        const response = await installPackage({
+          spaceId: DEFAULT_SPACE_ID,
+          installSource: 'registry',
+          pkgkey: 'apache-1.3.0',
+          savedObjectsClient: savedObjectsClientMock.create(),
+          esClient: {} as ElasticsearchClient,
+          checkBreakingChanges: true,
+        });
+
+        expect(response.error).toBeUndefined();
+        expect(assertBreakingChangesAcknowledged).not.toHaveBeenCalled();
+      });
+    });
+
     describe('agentless', () => {
       beforeEach(() => {
         jest.mocked(appContextService.getConfig).mockClear();
@@ -788,6 +935,28 @@ describe('install', () => {
         expect(response.error!.message).toEqual(
           'test_package is not FIPS compatible and cannot be installed on a FIPS-enabled deployment'
         );
+        expect(installStateMachine._stateMachineInstallPackage).not.toHaveBeenCalled();
+      });
+
+      it('should not install a package listed as FIPS incompatible even without flagged templates', async () => {
+        jest.mocked(Registry.getPackage).mockResolvedValue({
+          packageInfo: {
+            ...nonFipsPackageInfo,
+            name: 'elastic_connectors',
+            policy_templates: [{ name: 'github' }],
+          },
+          paths: [],
+        } as any);
+
+        const response = await installPackage({
+          spaceId: DEFAULT_SPACE_ID,
+          installSource: 'registry',
+          pkgkey: 'elastic_connectors',
+          savedObjectsClient: savedObjectsClientMock.create(),
+          esClient: {} as ElasticsearchClient,
+        });
+
+        expect(response.error).toBeInstanceOf(PackageFipsIncompatibleError);
         expect(installStateMachine._stateMachineInstallPackage).not.toHaveBeenCalled();
       });
 
@@ -1110,7 +1279,7 @@ describe('install', () => {
       expect(response.error).toBeInstanceOf(PackageInvalidArchiveError);
       expect(response.error).toEqual(
         expect.objectContaining({
-          message: expect.stringMatching(/must be migrated or removed/),
+          message: expect.stringMatching(/not owned by package/),
         })
       );
       expect(installStateMachine._stateMachineInstallPackage).not.toHaveBeenCalled();
@@ -1755,6 +1924,97 @@ describe('handleInstallPackageFailure', () => {
       });
 
       expect(installStateMachine._stateMachineInstallPackage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the error is PackageAssetsVerificationError', () => {
+    const verificationError = new PackageAssetsVerificationError([
+      { type: 'ingest_pipeline', id: 'logs-test-2.0.0' },
+    ]);
+    const getInstalledPkg = (version: string): SavedObject<Installation> =>
+      ({
+        id: pkgName,
+        references: [],
+        attributes: {
+          name: pkgName,
+          version,
+          install_version: version,
+          latest_install_failed_attempts: [],
+        },
+      }) as any;
+
+    it('should keep a failed fresh install from the registry instead of uninstalling it', async () => {
+      await handleInstallPackageFailure({
+        savedObjectsClient,
+        error: verificationError,
+        esClient: {} as ElasticsearchClient,
+        installedPkg: undefined,
+        pkgName,
+        pkgVersion: '2.0.0',
+        spaceId: 'default',
+        installSource: 'registry',
+      });
+
+      expect(mockedLogger.error).toHaveBeenCalledWith(
+        expect.stringContaining('keeping the failed installation')
+      );
+      expect(mockedLogger.error).not.toHaveBeenCalledWith(expect.stringMatching(/^Uninstalling/));
+      expect(mockedLogger.error).not.toHaveBeenCalledWith(
+        expect.stringMatching(/Failed to uninstall or rollback/)
+      );
+    });
+
+    it('should uninstall a failed fresh install of an uploaded package', async () => {
+      await handleInstallPackageFailure({
+        savedObjectsClient,
+        error: verificationError,
+        esClient: {} as ElasticsearchClient,
+        installedPkg: undefined,
+        pkgName,
+        pkgVersion: '2.0.0',
+        spaceId: 'default',
+        installSource: 'upload',
+      });
+
+      expect(mockedLogger.error).toHaveBeenCalledWith(expect.stringMatching(/^Uninstalling/));
+    });
+
+    it('should not retry a reinstall from the last state', async () => {
+      await handleInstallPackageFailure({
+        savedObjectsClient,
+        error: verificationError,
+        esClient: {} as ElasticsearchClient,
+        installedPkg: getInstalledPkg('2.0.0'),
+        pkgName,
+        pkgVersion: '2.0.0',
+        spaceId: 'default',
+      });
+
+      expect(installStateMachine._stateMachineInstallPackage).not.toHaveBeenCalled();
+    });
+
+    it('should roll back an update with asset verification downgraded to warn', async () => {
+      jest.mocked(getInstallationObject).mockResolvedValueOnce(getInstalledPkg('1.0.0'));
+
+      await handleInstallPackageFailure({
+        savedObjectsClient,
+        error: verificationError,
+        esClient: {} as ElasticsearchClient,
+        installedPkg: getInstalledPkg('1.0.0'),
+        pkgName,
+        pkgVersion: '2.0.0',
+        spaceId: 'default',
+      });
+
+      expect(installStateMachine._stateMachineInstallPackage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skipAssetVerification: true,
+          packageInstallContext: expect.objectContaining({
+            packageInfo: expect.objectContaining({ name: pkgName, version: '1.0.0' }),
+          }),
+        })
+      );
+      jest.mocked(getInstallationObject).mockReset();
     });
   });
 });

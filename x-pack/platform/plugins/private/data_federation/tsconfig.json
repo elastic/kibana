@@ -8,6 +8,7 @@
     "public/**/*",
     "server/**/*",
     ".storybook/**/*",
+    "test/scout_data_federation/api/**/*",
     "../../../../../typings/**/*"
   ],
   "kbn_references": [
@@ -16,6 +17,7 @@
     "@kbn/management-plugin",
     "@kbn/i18n",
     "@kbn/core-http-browser",
+    "@kbn/core-http-browser-mocks",
     "@kbn/cloud-plugin",
     "@kbn/shared-ux-router",
     "@kbn/features-plugin",
@@ -36,7 +38,9 @@
     "@kbn/esql-language",
     "@kbn/esql-utils",
     "@kbn/usage-collection-plugin",
-    "@kbn/analytics"
+    "@kbn/analytics",
+    "@kbn/scout",
+    "@kbn/es-errors"
   ],
   "exclude": [
     "target/**/*",

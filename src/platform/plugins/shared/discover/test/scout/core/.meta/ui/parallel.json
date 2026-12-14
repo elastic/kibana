@@ -1,5 +1,5 @@
 {
-  "sha1": "039dab7c897e38f3c8f304a60c701998b802d45f",
+  "sha1": "3fb748dce18e266b1f9dbd703f7f5c8c1e02590e",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -96,7 +96,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/cascade_layout_interactions.spec.ts",
-        "line": 35,
+        "line": 40,
         "column": 66
       }
     },
@@ -122,8 +122,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/cascade_layout_state_restoration.spec.ts",
-        "line": 55,
-        "column": 13
+        "line": 50,
+        "column": 7
       }
     },
     {
@@ -346,6 +346,36 @@
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/discover_session_dashboard_linked_editing.spec.ts",
         "line": 53,
         "column": 36
+      }
+    },
+    {
+      "id": "1151e248c6a96d2-85b21bf327acde3",
+      "title": "Discover session history lists the versions, previews an older one and restores it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/discover_session_history.spec.ts",
+        "line": 67,
+        "column": 56
+      }
+    },
+    {
+      "id": "1151e248c6a96d2-644812291b6da92",
+      "title": "Discover session history hides the history entry for a session that is not saved",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/discover_session_history.spec.ts",
+        "line": 110,
+        "column": 11
       }
     },
     {
@@ -1276,8 +1306,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/search_source_alert_data_view.spec.ts",
-        "line": 57,
-        "column": 7
+        "line": 62,
+        "column": 15
       }
     },
     {
@@ -1296,7 +1326,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/search_source_alert_data_view.spec.ts",
-        "line": 77,
+        "line": 81,
         "column": 26
       }
     },
@@ -1316,8 +1346,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/search_source_alert_data_view.spec.ts",
-        "line": 158,
-        "column": 27
+        "line": 162,
+        "column": 36
       }
     },
     {
@@ -1336,7 +1366,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/search_source_alert_data_view.spec.ts",
-        "line": 203,
+        "line": 208,
         "column": 56
       }
     },
@@ -1369,8 +1399,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/search_source_alert_rule.spec.ts",
-        "line": 47,
-        "column": 56
+        "line": 50,
+        "column": 73
       }
     },
     {
@@ -1389,7 +1419,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/search_source_alert_rule.spec.ts",
-        "line": 79,
+        "line": 83,
         "column": 24
       }
     },
@@ -1409,8 +1439,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/search_source_alert_rule.spec.ts",
-        "line": 117,
-        "column": 88
+        "line": 122,
+        "column": 26
       }
     },
     {

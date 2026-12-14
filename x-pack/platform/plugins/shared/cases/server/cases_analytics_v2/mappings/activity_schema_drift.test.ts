@@ -138,7 +138,7 @@ const makeUserActionSO = (
       type,
       payload,
     } as UserActionPersistedAttributes,
-  } as SavedObject<UserActionPersistedAttributes>);
+  }) as SavedObject<UserActionPersistedAttributes>;
 
 /** One fixture per UserActionType — keys exhaust the enum. */
 const PER_TYPE_FIXTURES: {
@@ -258,6 +258,11 @@ const PER_TYPE_FIXTURES: {
       origin: { type: 'cases.case', id: 'case-1' },
     },
     { action: 'create' }
+  ),
+  bulkAttachments: makeUserActionSO(
+    'bulkAttachments',
+    { bulkAttachments: { attachmentType: 'security.alert', count: 3 } },
+    { action: 'delete' }
   ),
 };
 

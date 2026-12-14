@@ -25,7 +25,7 @@ const conversation = {
   updated_at: '2026-07-28T14:00:00.000Z',
   template_id: 'investigation',
   metadata: { status: 'open', severity: 'critical', summary: 'Checkout is down' },
-  permissions: { rename: true, delete: true, update_access_control: true },
+  permissions: { rename: true, delete: true, update_access_control: true, feedback: true },
 } as ConversationWithoutRoundsWithPermissions;
 
 describe('InvestigationBriefCard', () => {
@@ -71,10 +71,9 @@ describe('InvestigationBriefCard', () => {
     expect(screen.getByTestId('investigationCardTitle')).toHaveTextContent(
       'Checkout latency spike'
     );
-    await waitFor(() =>
-      expect(screen.getByTestId('investigationCardPendingProposals')).toBeInTheDocument()
-    );
-    expect(screen.getByTestId('investigationCardRunning')).toBeInTheDocument();
-    expect(loader.load).toHaveBeenCalledWith('conv-1');
+    await waitFor(() => expect(loader.load).toHaveBeenCalledWith('conv-1'));
+    expect(screen.queryByTestId('investigationCardPendingProposals')).not.toBeInTheDocument();
+    expect(screen.getByTestId('investigationCardRunning')).toHaveTextContent('In progress');
+    expect(screen.getByTestId('investigationCardRunningDots')).toBeInTheDocument();
   });
 });

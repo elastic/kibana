@@ -13,7 +13,7 @@ import { coreMock } from '@kbn/core/public/mocks';
 import type { IEsSearchRequest, IKibanaSearchRequest } from '@kbn/search-types';
 import { type IKibanaSearchResponse } from '@kbn/search-types';
 import { SearchInterceptor } from './search_interceptor';
-import { AbortError } from '@kbn/kibana-utils-plugin/public';
+import { AbortError } from '@kbn/kibana-utils-browser';
 import { EsError, type IEsError } from '@kbn/search-errors';
 import type { ISessionService, SearchInterceptorDeps } from '..';
 import { SearchSessionState } from '..';
@@ -21,7 +21,7 @@ import * as searchPhaseException from '../../../common/search/test_data/search_p
 import * as resourceNotFoundException from '../../../common/search/test_data/resource_not_found_exception.json';
 import { BehaviorSubject } from 'rxjs';
 import { dataPluginMock } from '../../mocks';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import {
   ENHANCED_ES_SEARCH_STRATEGY,
   ESQL_ASYNC_SEARCH_STRATEGY,
@@ -1072,7 +1072,7 @@ describe('SearchInterceptor', () => {
           .catch(() => {});
         const [path, options] = mockCoreSetup.http.post.mock.calls[0] as unknown as [
           path: string,
-          options: HttpFetchOptions
+          options: HttpFetchOptions,
         ];
         const body = JSON.parse(options?.body as string);
         expect(path).toEqual('/internal/search/ese');
@@ -1460,6 +1460,94 @@ describe('SearchInterceptor', () => {
           (_sessionId) => _sessionId === sessionId
         );
         sessionService.getSessionId.mockImplementation(() => sessionId);
+      });
+
+      test('evicting one session preserves another session in the shared cache', async () => {
+        mockCoreSetup.http.post.mockImplementation(getHttpMock(basicCompleteResponse));
+        searchInterceptor.search(basicReq, { sessionId }).subscribe({ next, error, complete });
+        searchInterceptor
+          .search(basicReq, { sessionId: 'other' })
+          .subscribe({ next, error, complete });
+        await timeTravel(10);
+        expect(searchInterceptor.hasResponseCacheForSession('other')).toBe(true);
+
+        searchInterceptor.evictResponseCacheForSession('other');
+        searchInterceptor.search(basicReq, { sessionId }).subscribe({ next, error, complete });
+        await timeTravel(10);
+        expect(mockCoreSetup.http.post).toHaveBeenCalledTimes(2);
+        expect(searchInterceptor.hasResponseCacheForSession(sessionId)).toBe(true);
+        expect(searchInterceptor.hasResponseCacheForSession('other')).toBe(false);
+
+        searchInterceptor
+          .search(basicReq, { sessionId: 'other' })
+          .subscribe({ next, error, complete });
+        await timeTravel(10);
+        expect(mockCoreSetup.http.post).toHaveBeenCalledTimes(3);
+        expect(error).not.toHaveBeenCalled();
+      });
+
+      test('session eviction preserves active consumers and the next search misses', async () => {
+        mockCoreSetup.http.post.mockImplementation(getHttpMock(basicCompleteResponse));
+        searchInterceptor.search(basicReq, { sessionId }).subscribe({ next, error, complete });
+        searchInterceptor.search(basicReq, { sessionId }).subscribe({ next, error, complete });
+        await timeTravel();
+        expect(mockCoreSetup.http.post).toHaveBeenCalledTimes(1);
+        searchInterceptor.evictResponseCacheForSession(sessionId);
+        await timeTravel(10);
+        expect(complete).toHaveBeenCalledTimes(2);
+        expect(mockCoreSetup.http.delete).not.toHaveBeenCalled();
+        expect(searchInterceptor.hasResponseCacheForSession(sessionId)).toBe(false);
+
+        searchInterceptor.search(basicReq, { sessionId }).subscribe({ next, error, complete });
+        await timeTravel(10);
+        expect(mockCoreSetup.http.post).toHaveBeenCalledTimes(2);
+        expect(searchInterceptor.hasResponseCacheForSession(sessionId)).toBe(true);
+        expect(error).not.toHaveBeenCalled();
+      });
+
+      test('reuses completed partial responses within the same session', async () => {
+        mockCoreSetup.http.post.mockResolvedValue(
+          getMockSearchResponse({
+            id: 'partial-result',
+            isPartial: true,
+            isRunning: false,
+            rawResponse: {},
+          })
+        );
+        searchInterceptor.search(basicReq, { sessionId }).subscribe({ next, error, complete });
+        await timeTravel(10);
+        expect(searchInterceptor.hasResponseCacheForSession(sessionId)).toBe(true);
+        searchInterceptor.search(basicReq, { sessionId }).subscribe({ next, error, complete });
+        await timeTravel(10);
+        expect(mockCoreSetup.http.post).toHaveBeenCalledTimes(1);
+        expect(complete).toHaveBeenCalledTimes(2);
+        expect(error).not.toHaveBeenCalled();
+      });
+
+      test('should bypass cached responses when restoring a session', async () => {
+        mockCoreSetup.http.post.mockImplementation(getHttpMock(basicCompleteResponse));
+        sessionService.getSearchOptions.mockReturnValue({
+          sessionId,
+          isRestore: false,
+          isStored: false,
+        });
+
+        searchInterceptor.search(basicReq, { sessionId }).subscribe({ next, error, complete });
+        await timeTravel(10);
+        expect(searchInterceptor.hasResponseCacheForSession(sessionId)).toBe(true);
+        expect(mockCoreSetup.http.post).toHaveBeenCalledTimes(1);
+
+        sessionService.getSearchOptions.mockReturnValue({
+          sessionId,
+          isRestore: true,
+          isStored: true,
+        });
+
+        searchInterceptor.search(basicReq, { sessionId }).subscribe({ next, error, complete });
+        await timeTravel(10);
+        expect(mockCoreSetup.http.post).toHaveBeenCalledTimes(2);
+        expect(complete).toHaveBeenCalledTimes(2);
+        expect(error).not.toHaveBeenCalled();
       });
 
       test('should be disabled if there is no session', async () => {
@@ -2519,7 +2607,7 @@ describe('SearchInterceptor', () => {
           .mockImplementation(
             (passedProjectRouting?: string) => passedProjectRouting ?? projectRouting
           ),
-      } as unknown as ICPSManager);
+      }) as unknown as ICPSManager;
 
     const getSearchInterceptor = (overrides?: Partial<SearchInterceptorDeps>) => {
       return new SearchInterceptor({
@@ -2889,8 +2977,9 @@ describe('SearchInterceptor', () => {
       )[1];
       const pollBody = JSON.parse(pollRequest?.body as string);
 
-      // Should use DEFAULT_MULTIPLEXING_POLL_LENGTH (30s)
-      expect(pollBody.params.wait_for_completion_timeout).toBe('30s');
+      // Should use DEFAULT_MULTIPLEXING_POLL_LENGTH (30s), sent as an option
+      expect(pollBody.pollLength).toBe('30s');
+      expect(pollBody.params.wait_for_completion_timeout).toBeUndefined();
     });
 
     test('should not set wait_for_completion_timeout when pollLength is not set and protocol does not support multiplexing', async () => {
@@ -2960,6 +3049,7 @@ describe('SearchInterceptor', () => {
 
       // Should not have wait_for_completion_timeout
       expect(pollBody.params.wait_for_completion_timeout).toBeUndefined();
+      expect(pollBody.pollLength).toBeUndefined();
     });
 
     test('should not set wait_for_completion_timeout when pollLength is set even if protocol supports multiplexing', async () => {
@@ -3029,6 +3119,7 @@ describe('SearchInterceptor', () => {
 
       // Should not have wait_for_completion_timeout
       expect(pollBody.params.wait_for_completion_timeout).toBeUndefined();
+      expect(pollBody.pollLength).toBeUndefined();
     });
   });
 });
