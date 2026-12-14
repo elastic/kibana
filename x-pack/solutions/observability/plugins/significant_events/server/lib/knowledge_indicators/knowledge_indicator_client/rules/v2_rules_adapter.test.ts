@@ -8,6 +8,7 @@
 import Boom from '@hapi/boom';
 import { Parser } from '@elastic/esql';
 import { ALERTING_ERROR_CODES } from '@kbn/alerting-v2-plugin/server';
+import { MAX_BULK_ITEMS } from '@kbn/alerting-v2-schemas';
 import { PROJECT_ROUTING_ALL } from '@kbn/cps-server-utils';
 import { RulesAdapterV2, type RulesAdapterV2Params } from './v2_rules_adapter';
 import {
@@ -85,6 +86,36 @@ describe('RulesAdapterV2', () => {
     jest.clearAllMocks();
   });
 
+  describe('findRuleEnabledStates', () => {
+    it('finds states by id in pages of at most 500', async () => {
+      const mock = makeRulesClientMock();
+      mock.findRules.mockImplementation(async ({ filter }: { filter: string }) => ({
+        items: [...filter.matchAll(/id: "([^"]+)"/g)].map(([, id]) => ({
+          id,
+          enabled: id !== 'rule-0',
+        })),
+      }));
+      const ids = Array.from({ length: 501 }, (_, index) => `rule-${index}`);
+      const result = await makeAdapter(mock).findRuleEnabledStates(ids);
+
+      expect(mock.findRules).toHaveBeenCalledTimes(2);
+      expect(mock.findRules.mock.calls[0][0]).toMatchObject({ perPage: 500 });
+      expect(mock.findRules.mock.calls[1][0]).toMatchObject({
+        filter: 'id: "rule-500"',
+        perPage: 1,
+      });
+      expect(result.size).toBe(501);
+      expect(result.get('rule-0')).toBe(false);
+      expect(result.get('rule-500')).toBe(true);
+    });
+
+    it('skips the lookup for an empty set', async () => {
+      const mock = makeRulesClientMock();
+      expect(await makeAdapter(mock).findRuleEnabledStates([])).toEqual(new Map());
+      expect(mock.findRules).not.toHaveBeenCalled();
+    });
+  });
+
   describe('v2 body mapping', () => {
     it('maps createRule body to metric-series signal shape', async () => {
       const mock = makeRulesClientMock();
@@ -93,6 +124,7 @@ describe('RulesAdapterV2', () => {
       await adapter.createRule('rule-1', createDefinition);
 
       const data = lastCreateCall(mock).data as {
+        id: string;
         kind: string;
         metadata: { name: string; tags: string[] };
         time_field: string;
@@ -113,7 +145,7 @@ describe('RulesAdapterV2', () => {
       });
       expect(data.grouping).toEqual({ fields: ['bucket'] });
       expectMetricSeriesBreach(data.query.base);
-      expect(lastCreateCall(mock).options).toEqual({ id: 'rule-1' });
+      expect(data.id).toBe('rule-1');
     });
 
     it('keeps the source id in the ownership tag, including dots', async () => {
@@ -833,6 +865,38 @@ describe('RulesAdapterV2', () => {
       const adapter = makeAdapter(mock);
       await expect(adapter.bulkDeleteRules(['x'])).rejects.toThrow(/V2 bulk delete failed/);
     });
+
+    it('batches source rule cleanup at the Alerting bulk limit', async () => {
+      const mock = makeRulesClientMock();
+      mock.bulkDeleteRules.mockImplementation(async ({ ids }: { ids: string[] }) => ({
+        affected_count: ids.length,
+        errors: [],
+      }));
+      const ids = Array.from({ length: MAX_BULK_ITEMS + 1 }, (_, index) => `rule-${index}`);
+
+      await expect(makeAdapter(mock).bulkDeleteRules(ids)).resolves.toBeUndefined();
+      expect(mock.bulkDeleteRules.mock.calls).toEqual([
+        [{ ids: ids.slice(0, MAX_BULK_ITEMS) }],
+        [{ ids: ids.slice(MAX_BULK_ITEMS) }],
+      ]);
+    });
+
+    it('continues after a rejected batch and throws an error identifying every failed rule', async () => {
+      const mock = makeRulesClientMock();
+      mock.bulkDeleteRules
+        .mockRejectedValueOnce(new Error('Request failed'))
+        .mockResolvedValueOnce({ affected_count: 1, errors: [] });
+      const ids = Array.from({ length: MAX_BULK_ITEMS + 1 }, (_, index) => `rule-${index}`);
+      const detail = ids
+        .slice(0, MAX_BULK_ITEMS)
+        .map((id) => `${id}: Request failed`)
+        .join('; ');
+
+      await expect(makeAdapter(mock).bulkDeleteRules(ids)).rejects.toThrow(
+        `V2 bulk delete failed for ${MAX_BULK_ITEMS} rule(s): ${detail}`
+      );
+      expect(mock.bulkDeleteRules).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('findSourceIdsWithOwnedRules', () => {
@@ -863,6 +927,83 @@ describe('RulesAdapterV2', () => {
         kind: 'signal',
         size: 10000,
       });
+    });
+  });
+
+  describe('findSourceIdsWithRulesInState', () => {
+    const rules = [
+      { tags: ['nightshift:source:a', METRIC_SERIES_RULE_TAG], enabled: false },
+      { tags: ['sigevents:stream:b'], enabled: false },
+      { tags: ['nightshift:source:c'], enabled: true },
+      { tags: ['sigevents:stream:d'], enabled: true },
+      { tags: ['nightshift:source:not-asked'], enabled: false },
+    ];
+    // Applies the enabled and ownership-tag clauses of the filter, and the paging, the way the
+    // rules index would.
+    const findRulesOver =
+      (ruleSet: Array<{ tags: string[]; enabled: boolean }>) =>
+      async ({ filter, page, perPage }: { filter: string; page: number; perPage: number }) => {
+        const enabledClause = /enabled: (true|false)/.exec(filter)?.[1];
+        if (enabledClause === undefined) {
+          throw new Error(`The filter has no enabled clause: ${filter}`);
+        }
+        const enabled = enabledClause === 'true';
+        const tags = new Set(
+          [...filter.matchAll(/metadata\.tags: "([^"]+)"/g)].map(([, tag]) => tag)
+        );
+        const matching = ruleSet.filter(
+          (rule) => rule.enabled === enabled && rule.tags.some((tag) => tags.has(tag))
+        );
+        const items = matching
+          .slice((page - 1) * perPage, page * perPage)
+          .map((rule) => ({ enabled: rule.enabled, metadata: { tags: rule.tags } }));
+        return { items, total: matching.length };
+      };
+
+    it.each([
+      { enabled: false, expected: ['a', 'b'] },
+      { enabled: true, expected: ['c', 'd'] },
+    ])(
+      'finds the asked sources owning a rule with enabled $enabled through either ownership tag',
+      async ({ enabled, expected }) => {
+        const mock = makeRulesClientMock();
+        mock.findRules.mockImplementation(findRulesOver(rules));
+
+        const sourceIds = await makeAdapter(mock).findSourceIdsWithRulesInState(
+          ['a', 'b', 'c', 'd'],
+          enabled
+        );
+
+        expect(new Set(sourceIds)).toEqual(new Set(expected));
+      }
+    );
+
+    it('finds sources past the first chunk of 250 and rules past the first page of 500', async () => {
+      // 251 sources split into a chunk of 250 and a chunk of 1. With 3 rules each, the first chunk
+      // matches 750 rules, which takes 2 pages: 3 requests in all.
+      const sourceIds = Array.from({ length: 251 }, (_, index) => `source-${index}`);
+      const mock = makeRulesClientMock();
+      mock.findRules.mockImplementation(
+        findRulesOver(
+          sourceIds.flatMap((sourceId) =>
+            Array.from({ length: 3 }, () => ({
+              tags: [`nightshift:source:${sourceId}`],
+              enabled: false,
+            }))
+          )
+        )
+      );
+
+      const found = await makeAdapter(mock).findSourceIdsWithRulesInState(sourceIds, false);
+
+      expect(new Set(found)).toEqual(new Set(sourceIds));
+      expect(mock.findRules).toHaveBeenCalledTimes(3);
+    });
+
+    it('skips the lookup when no source is asked about', async () => {
+      const mock = makeRulesClientMock();
+      expect(await makeAdapter(mock).findSourceIdsWithRulesInState([], true)).toEqual([]);
+      expect(mock.findRules).not.toHaveBeenCalled();
     });
   });
 

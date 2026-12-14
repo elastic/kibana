@@ -22,9 +22,14 @@ export const queryKeys = {
     search: (query: string, opts: { agentId?: string } = {}) =>
       ['conversations', 'search', { query, agentId: opts.agentId ?? null }] as const,
     byId: (conversationId: string) => ['conversations', conversationId],
+    threads: (parentConversationId: string) =>
+      ['conversations', 'threads', parentConversationId] as const,
   },
   agentProfiles: {
     all: ['agentProfiles'] as const,
+    allLists: ['agentProfiles', 'list'] as const,
+    list: ({ includeHidden }: { includeHidden: boolean }) =>
+      ['agentProfiles', 'list', { includeHidden }] as const,
     agentAiIndicesList: ['agentProfiles', 'aiIndices'] as const,
     agentAiIndicesById: (agentId: string) => ['agentProfiles', 'aiIndices', agentId] as const,
     byId: (agentProfileId?: string) => ['agentProfiles', agentProfileId],

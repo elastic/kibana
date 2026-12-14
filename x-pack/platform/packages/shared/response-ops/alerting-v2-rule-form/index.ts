@@ -6,12 +6,28 @@
  */
 
 // Compose Discover flyout — stepped Edit Form + Discover Sandbox
-export { ComposeDiscoverFlyout } from './flyout/compose_discover';
+export {
+  ComposeDiscoverFlyout,
+  STACKED_FLYOUT_SIZE,
+  STACKED_FLYOUT_MIN_WIDTH,
+  useEuiFlyoutReregister,
+} from './flyout/compose_discover';
 export type { ComposeDiscoverFlyoutProps } from './flyout/compose_discover';
 export type { ComposeDiscoverMode } from './flyout/compose_discover/types';
 
 // Rule Builder registry
-export { RULE_BUILDER_REGISTRY } from './flyout/compose_discover/rule_builder';
+export { RuleBuilderRegistry } from './flyout/compose_discover/rule_builder';
+export type {
+  RuleBuilderRegistryContract,
+  RuleBuilderCreateCard,
+  RuleBuilderDefinition,
+  RuleBuilderCreateOption,
+  RuleBuilderParseStateArgs,
+  RuleBuilderStepProps,
+  RuleBuilderRecoveryStepProps,
+  BuilderStateProps,
+  BuilderStateUpdateOptions,
+} from './flyout/compose_discover/rule_builder';
 export type { BuilderState } from './flyout/compose_discover/rule_builder';
 
 // Compose Discover sandbox — embeddable ES|QL editor + results panel (props-only)
@@ -116,15 +132,24 @@ export type { RuleArtifactPayload } from './form/utils/artifact_mappers';
 export { getRunbookContent, getDashboardId } from './form';
 export type { RunbookArtifactData, DashboardArtifactData } from './form';
 
-export { composeFormToCreateRequest } from './flyout/compose_discover/compose_mappers';
+export {
+  composeFormToCreateRequest,
+  mapRuleToComposeFormValues,
+} from './flyout/compose_discover/compose_mappers';
 
 // Sequence builder
-export type { SequenceFormValues, SequenceRule, HopWindow } from './sequence/form_types';
+export type {
+  SequenceFormValues,
+  SequenceRecoveryMode,
+  SequenceSubRule,
+  HopWindow,
+} from './sequence/form_types';
 export {
   RULE_DRAG_MIME_TYPE,
   generateStepId,
   DEFAULT_SEQUENCE_FORM_VALUES,
   isSequenceValid,
+  recoveryTrackedStepIndices,
   totalLookbackSeconds,
   getCommonGroupingFields,
   formatLookbackString,
@@ -136,3 +161,12 @@ export { SequenceEdge, WINDOW_OPTIONS } from './sequence/sequence_edge';
 export type { SequenceEdgeType } from './sequence/sequence_edge';
 export { layoutSequence } from './sequence/layout_sequence';
 export type { LayoutSequenceOptions } from './sequence/layout_sequence';
+export { parseSequenceEsql } from './sequence/parse_esql';
+
+// Compose form sub-steps — re-exported for sequence builder sidebar
+export { DetailsAndArtifactsStep } from './flyout/compose_discover/compose_discover_form/details_and_artifacts_step';
+export { LinkedActionPoliciesStep } from './flyout/compose_discover/compose_discover_form/linked_action_policies_step';
+
+// Form fields
+export { ScheduleField } from './form/fields/schedule_field';
+export { LookbackWindow } from './form/fields/lookback_window';

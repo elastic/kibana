@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import React, { useImperativeHandle } from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MessageEditor } from './message_editor';
 import { createTextFragment, NON_BREAKING_SPACE } from './utils';
 import type { MessageEditorController, MessageEditorInstance } from './use_message_editor';
@@ -63,6 +63,18 @@ const ClickableMenuComponent = React.forwardRef<CommandMenuHandle, CommandMenuCo
   )
 );
 
+const mockMenuHandleKeyDown = jest.fn();
+
+const KeyboardMenuComponent = React.forwardRef<CommandMenuHandle, CommandMenuComponentProps>(
+  (_props, ref) => {
+    useImperativeHandle(ref, () => ({
+      isKeyDownEventHandled: (event) => event.key === 'Enter',
+      handleKeyDown: mockMenuHandleKeyDown,
+    }));
+    return <div />;
+  }
+);
+
 const mockOnSubmit = jest.fn();
 
 const createMockMessageEditor = (): {
@@ -78,6 +90,7 @@ const createMockMessageEditor = (): {
       commandMatch: { isActive: false, activeCommand: null, hasVisibleContent: true },
       dismissActionMenu: jest.fn(),
       handleCommandSelect: jest.fn(),
+      handleCommandReplaceText: jest.fn(),
       reportMenuContent: jest.fn(),
     },
     controller: {
@@ -85,6 +98,8 @@ const createMockMessageEditor = (): {
       focus: jest.fn(),
       getContent: jest.fn(() => ''),
       setContent: jest.fn(),
+      insertText: jest.fn(),
+      insertImagePlaceholder: jest.fn(),
       isEmpty: false,
       getPlaceholderNames: jest.fn(() => []),
       removePlaceholderByName: jest.fn(),
@@ -184,6 +199,22 @@ describe('MessageEditor', () => {
     expect(editor).toHaveAttribute('aria-disabled', 'true');
   });
 
+  it('renders as a plain text editor when enabled', () => {
+    const { messageEditor } = createMockMessageEditor();
+    render(
+      <MessageEditor
+        messageEditor={messageEditor}
+        onSubmit={mockOnSubmit}
+        data-test-subj="messageEditor"
+      />
+    );
+
+    expect(screen.getByTestId('messageEditor')).toHaveAttribute(
+      'contentEditable',
+      'plaintext-only'
+    );
+  });
+
   it('does not submit form during IME composition', () => {
     const { messageEditor } = createMockMessageEditor();
     render(
@@ -257,6 +288,53 @@ describe('MessageEditor', () => {
     expect(mockOnSubmit).toHaveBeenCalled();
   });
 
+  describe('Enter with an active command', () => {
+    const renderWithActiveCommand = (hasVisibleContent: boolean) => {
+      const { messageEditor } = createMockMessageEditor();
+      messageEditor.commandMatch = {
+        isActive: true,
+        activeCommand: {
+          command: {
+            id: CommandId.Skill,
+            sequence: '/',
+            name: 'Skill',
+            scheme: 'skill',
+            menuComponent: KeyboardMenuComponent,
+          },
+          commandStartOffset: 0,
+          isAtStart: true,
+          query: 'foo bar',
+        },
+        hasVisibleContent,
+      };
+      render(
+        <MessageEditor
+          messageEditor={messageEditor}
+          onSubmit={mockOnSubmit}
+          data-test-subj="messageEditor"
+        />
+      );
+    };
+
+    it('lets the visible menu handle Enter', () => {
+      renderWithActiveCommand(true);
+
+      fireEvent.keyDown(screen.getByTestId('messageEditor'), { key: 'Enter' });
+
+      expect(mockMenuHandleKeyDown).toHaveBeenCalled();
+      expect(mockOnSubmit).not.toHaveBeenCalled();
+    });
+
+    it('submits on Enter when the menu is hidden', () => {
+      renderWithActiveCommand(false);
+
+      fireEvent.keyDown(screen.getByTestId('messageEditor'), { key: 'Enter' });
+
+      expect(mockMenuHandleKeyDown).not.toHaveBeenCalled();
+      expect(mockOnSubmit).toHaveBeenCalled();
+    });
+  });
+
   it('calls dismissCommand when Escape is pressed', () => {
     const { messageEditor } = createMockMessageEditor();
     render(
@@ -324,6 +402,7 @@ describe('MessageEditor', () => {
           menuComponent: MockMenuComponent,
         },
         commandStartOffset: 0,
+        isAtStart: true,
         query: 'test',
       },
       hasVisibleContent: true,
@@ -340,7 +419,7 @@ describe('MessageEditor', () => {
     expect(screen.getByTestId('commandMenuPopover-content')).toBeInTheDocument();
   });
 
-  it('preserves line breaks when pasting plain text', () => {
+  it('leaves plain text paste to the browser so it stays in the native undo history', () => {
     const { messageEditor } = createMockMessageEditor();
     render(
       <MessageEditor
@@ -351,33 +430,16 @@ describe('MessageEditor', () => {
     );
 
     const editor = screen.getByTestId('messageEditor');
+    const text = ['first line', '', 'third line'].join('\n');
 
-    editor.focus();
-    const range = document.createRange();
-    range.setStart(editor, 0);
-    range.collapse(true);
-    const sel = window.getSelection()!;
-    sel.removeAllRanges();
-    sel.addRange(range);
-
-    const text = [
-      'Create ES|QL SIEM detection rule (name, description, data sources, detection logic, severity, risk score, schedule, tags, and MITRE ATT&CK mappings) using dedicated detection rule creation tool. Always render inline the latest version of the rule attachment.',
-      '',
-      'You can review and edit everything before enabling the rule. ',
-      'Desired behavior or activity to detect:',
-      '',
-      '==== YOUR DESCRIPTION HERE====',
-    ].join('\n');
-
-    fireEvent.paste(editor, {
+    const notPrevented = fireEvent.paste(editor, {
       clipboardData: {
         getData: (type: string) => (type === 'text/plain' ? text : ''),
       },
     });
 
-    expect(editor.querySelectorAll('br').length).toBe(5);
-    expect(editor.textContent).toContain('Create ES|QL SIEM detection rule');
-    expect(editor.textContent).toContain('==== YOUR DESCRIPTION HERE====');
+    expect(notPrevented).toBe(true);
+    expect(editor.innerHTML).toBe('');
   });
 
   it('preserves a valid command badge when pasting HTML', () => {
@@ -651,7 +713,7 @@ describe('MessageEditor', () => {
     expect(editor.querySelector('[data-image-placeholder]')).toBeNull();
   });
 
-  it('plain-text paste still works when an image paste handler is registered', () => {
+  it('leaves plain-text paste to the browser when an image paste handler is registered', () => {
     const onPasteFile = jest.fn();
     const { messageEditor } = createMockMessageEditor();
     render(
@@ -671,7 +733,7 @@ describe('MessageEditor', () => {
     window.getSelection()!.removeAllRanges();
     window.getSelection()!.addRange(range);
 
-    fireEvent.paste(editor, {
+    const notPrevented = fireEvent.paste(editor, {
       clipboardData: {
         getData: (type: string) => (type === 'text/plain' ? 'hello world' : ''),
         items: [],
@@ -679,7 +741,7 @@ describe('MessageEditor', () => {
     });
 
     expect(onPasteFile).not.toHaveBeenCalled();
-    expect(editor.textContent).toContain('hello world');
+    expect(notPrevented).toBe(true);
   });
 
   it('clicking the cross icon removes the chip and fires onChange and onAfterInput', () => {
@@ -711,6 +773,93 @@ describe('MessageEditor', () => {
     expect(onAfterInput).toHaveBeenCalled();
   });
 
+  describe('image chip tooltip', () => {
+    const renderWithChip = (name: string, widths: { scrollWidth: number; clientWidth: number }) => {
+      jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(widths.scrollWidth);
+      jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(widths.clientWidth);
+      const { messageEditor } = createMockMessageEditor();
+      render(
+        <MessageEditor
+          messageEditor={messageEditor}
+          onSubmit={mockOnSubmit}
+          data-test-subj="messageEditor"
+        />
+      );
+      const chip = createImagePlaceholderElement(name);
+      screen.getByTestId('messageEditor').appendChild(chip);
+      return chip;
+    };
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('shows the full name when hovering a chip with a truncated label', async () => {
+      const chip = renderWithChip('a-very-long-screenshot-name.png', {
+        scrollWidth: 200,
+        clientWidth: 100,
+      });
+
+      fireEvent.mouseOver(chip);
+
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        'a-very-long-screenshot-name.png'
+      );
+    });
+
+    it('hides the tooltip when the mouse leaves the editor', async () => {
+      const chip = renderWithChip('a-very-long-screenshot-name.png', {
+        scrollWidth: 200,
+        clientWidth: 100,
+      });
+      fireEvent.mouseOver(chip);
+      expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+      fireEvent.mouseLeave(screen.getByTestId('messageEditor'));
+
+      await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+    });
+
+    it('hides the tooltip when the user types', async () => {
+      const chip = renderWithChip('a-very-long-screenshot-name.png', {
+        scrollWidth: 200,
+        clientWidth: 100,
+      });
+      fireEvent.mouseOver(chip);
+      expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+      fireEvent.input(screen.getByTestId('messageEditor'));
+
+      await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+    });
+
+    it('hides the tooltip when the page scrolls, not only the editor', async () => {
+      const chip = renderWithChip('a-very-long-screenshot-name.png', {
+        scrollWidth: 200,
+        clientWidth: 100,
+      });
+      fireEvent.mouseOver(chip);
+      expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+      fireEvent.scroll(document.body);
+
+      await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+    });
+
+    it('hides the tooltip when a key is pressed, e.g. Enter to send', async () => {
+      const chip = renderWithChip('a-very-long-screenshot-name.png', {
+        scrollWidth: 200,
+        clientWidth: 100,
+      });
+      fireEvent.mouseOver(chip);
+      expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+      fireEvent.keyDown(screen.getByTestId('messageEditor'), { key: 'Enter' });
+
+      await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+    });
+  });
+
   it('calls handleCommandSelect when a menu option is clicked', () => {
     const { messageEditor } = createMockMessageEditor();
     messageEditor.commandMatch = {
@@ -724,6 +873,7 @@ describe('MessageEditor', () => {
           menuComponent: ClickableMenuComponent,
         },
         commandStartOffset: 0,
+        isAtStart: true,
         query: '',
       },
       hasVisibleContent: true,

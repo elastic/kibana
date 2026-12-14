@@ -17,12 +17,24 @@ dashboard, and any other close — Cancel or Esc — reverts, removing a new pan
 existing panel's prior spec. Clicking outside the editor does not close it, so a stray click cannot
 discard unsaved edits.
 
-Creation and panel JSON export are gated by the `vega.standaloneEmbeddable` feature flag (off by
-default). The embeddable definition itself is always registered so existing panels keep rendering
-after a flag rollback; only the creation actions attach and detach as the flag changes.
+`visTypeVega` registers a server embeddable schema for `type: vega`, so Dashboard's public REST API
+and generated OpenAPI include `vega` and validate its config.
 
-When the flag is enabled, `visTypeVega` also registers a server embeddable schema for
-`type: vega`, so Dashboard's public REST API and generated OpenAPI include `vega` and validate its
-config. When disabled, the public API treats `vega` as an unmapped panel type: writes reject it
-and reads drop stored panels with a `dropped_panel` warning. The Dashboard app's own internal
-save/load routes store and return it as-is.
+## Legacy Vega panel replacement
+
+The `vega.legacyPanelReplacement` feature flag (off by default) replaces by-value legacy Vega
+visualization panels (`legacy_vis` panels with a `vega` `savedVis`) with `vega` panels when a
+dashboard is read, through the public REST API and the Dashboard app. The stored dashboard is not
+changed.
+
+- Specs that parse as a JSON object become `{ format: 'json', value }`; any other spec is kept as
+  text with `{ format: 'hjson', value }`.
+- The visualization's query and filters become the panel `query` and `filters`.
+- The panel title and description fall back to the visualization's, so the rendered title does not
+  change.
+- By-reference legacy Vega panels are not replaced and stay `legacy_vis`.
+- A working panel that a `vega` panel cannot represent stays `legacy_vis`, and Kibana logs a warning
+  with the reason: an HJSON spec over 1,000,000 characters, or more than 100 filters.
+- A filter that cannot be converted, or a query stored as Elasticsearch DSL, is dropped with a
+  warning log, as other panel types drop filters they cannot convert.
+- A panel with no spec cannot render, so the dashboard drops it with a `dropped_panel` warning.

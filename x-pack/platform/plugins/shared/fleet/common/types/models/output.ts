@@ -10,9 +10,13 @@ import type { BaseSSLSecrets, ValueOf } from '..';
 import type {
   kafkaAuthType,
   kafkaCompressionType,
+  kafkaKerberosAuthType,
   kafkaOAuth2GrantType,
   kafkaOAuth2SignatureAlgorithm,
   kafkaSaslMechanism,
+  otlpAuthScheme,
+  otlpAuthType,
+  otlpAzureAuthMethod,
   otlpProtocol,
   otlpCompressionType,
 } from '../../constants';
@@ -28,6 +32,7 @@ export type KafkaCompressionType = typeof kafkaCompressionType;
 export type KafkaAuthType = typeof kafkaAuthType;
 export type KafkaConnectionTypeType = typeof kafkaConnectionType;
 export type KafkaSaslMechanism = typeof kafkaSaslMechanism;
+export type KafkaKerberosAuthType = typeof kafkaKerberosAuthType;
 export type KafkaOAuth2GrantType = typeof kafkaOAuth2GrantType;
 export type KafkaOAuth2SignatureAlgorithm = typeof kafkaOAuth2SignatureAlgorithm;
 export type KafkaPartitionType = typeof kafkaPartitionType;
@@ -193,13 +198,56 @@ export interface OtlpHttpExporterConfig extends OtlpExporterBaseConfig {
 
 export type OtlpExporterConfig = OtlpGrpcExporterConfig | OtlpHttpExporterConfig;
 
+export type OtlpAuthScheme = ValueOf<typeof otlpAuthScheme>;
+
+/** `Authorization: <scheme> <credential>` */
+export interface OtlpAuthHeader {
+  type: typeof otlpAuthType.AuthHeader;
+  scheme: OtlpAuthScheme;
+}
+
+/** `<name>: <credential>` */
+export interface OtlpCustomAuthHeader {
+  type: typeof otlpAuthType.CustomHeader;
+  name: string;
+}
+
+export type OtlpAzureAuthMethod = ValueOf<typeof otlpAzureAuthMethod>;
+
+/**
+ * `Authorization: Bearer <token>`, with a Microsoft Entra ID token that the collector requests
+ * itself. The client secret of a service principal is stored as a secret in
+ * `secrets.auth.azure_client_secret`.
+ */
+export interface OtlpAzureAuth {
+  type: typeof otlpAuthType.Azure;
+  azure_auth_method: OtlpAzureAuthMethod;
+  /** The client id of a user-assigned managed identity, or of the service principal. */
+  client_id?: string;
+  /** The tenant of the service principal. */
+  tenant_id?: string;
+  /** The scopes of the token, by default the one of the host of the endpoint. */
+  scopes?: string[];
+}
+
+/**
+ * How an OTLP output authenticates with an endpoint that is not the managed OTLP endpoint. The
+ * credential of the header types is stored as a secret in `secrets.auth.credential`.
+ */
+export type OtlpOutputAuth = OtlpAuthHeader | OtlpCustomAuthHeader | OtlpAzureAuth;
+
 export interface NewOtlpOutput extends NewBaseOutput {
   type: OutputType['Otlp'];
   otlp_exporter: OtlpExporterConfig;
+  auth?: OtlpOutputAuth | null;
   secrets?: OtlpOutputSecrets;
 }
 
 interface OtlpOutputSecrets {
+  auth?: {
+    credential?: SOSecret;
+    azure_client_secret?: SOSecret;
+  };
   otlp_exporter?: {
     tls?: {
       key_pem?: SOSecret;
@@ -276,6 +324,7 @@ export interface KafkaOutput extends BeatsBaseOutput {
     mechanism?: ValueOf<KafkaSaslMechanism>;
   } | null;
   oauth2?: KafkaOAuth2Config | null;
+  kerberos?: KafkaKerberosConfig | null;
   partition?: ValueOf<KafkaPartitionType>;
   random?: {
     group_events?: number;
@@ -331,11 +380,31 @@ export interface KafkaOAuth2Config {
   claims?: Record<string, unknown>;
 }
 
+/**
+ * Settings of the Kerberos authentication method, they follow the `kerberos` settings of the Kafka
+ * output of Beats. The password is in `secrets`.
+ */
+export interface KafkaKerberosConfig {
+  auth_type: ValueOf<KafkaKerberosAuthType>;
+  // path of the `krb5.conf` file, on the host of the agent
+  config_path: string;
+  // path of the keytab file, on the host of the agent (keytab only)
+  keytab?: string;
+  // the principal: the one to look up in the keytab, or the one to log in with (password)
+  username: string;
+  service_name?: string;
+  realm: string;
+  enable_krb5_fast?: boolean;
+}
+
 interface KafkaOutputSecrets extends BaseSSLSecrets {
   password?: SOSecret;
   oauth2?: {
     client_secret?: SOSecret;
     client_certificate_key?: SOSecret;
+  };
+  kerberos?: {
+    password?: SOSecret;
   };
 }
 interface RemoteESOutputSecrets extends BaseSSLSecrets {

@@ -19,6 +19,7 @@ import { uiActionsPluginMock } from '@kbn/ui-actions-plugin/public/mocks';
 import { AGENT_BUILDER_APP_ID } from '@kbn/deeplinks-agent-builder';
 import { ESQLVariableType } from '@kbn/esql-types';
 import type { ESQLControlVariable } from '@kbn/esql-types';
+import type { CreateRuleData } from '@kbn/alerting-v2-schemas';
 import type { AlertingV2KibanaServices } from './kibana_services';
 import { AGENT_BUILDER_NEW_CONVERSATION_PATH, CREATE_WITH_AGENT_INITIAL_PROMPT } from './constants';
 
@@ -61,7 +62,10 @@ jest.mock('./components/rule_create_options/rule_create_options_flyout', () => (
       <div data-test-subj="mockRuleCreateOptionsFlyout">
         <button data-test-subj="esqlBtn" onClick={props.onCreateEsqlRule as () => void} />
         <button data-test-subj="agentBtn" onClick={props.onCreateWithAgent as () => void} />
-        <button data-test-subj="thresholdBtn" onClick={props.onCreateThresholdRule as () => void} />
+        <button
+          data-test-subj="thresholdBtn"
+          onClick={() => (props.onCreateBuilderRule as (type: string) => void)('threshold')}
+        />
       </div>
     );
   },
@@ -72,6 +76,18 @@ jest.mock('@kbn/alerting-v2-rule-form', () => ({
   ComposeDiscoverFlyout: (props: Record<string, unknown>) => {
     capturedComposeProps = props;
     return <div data-test-subj="mockComposeDiscoverFlyout" />;
+  },
+  RuleBuilderRegistry: class {
+    public register() {}
+    public has() {
+      return false;
+    }
+    public get() {
+      return undefined;
+    }
+    public getCreateOptions() {
+      return [];
+    }
   },
 }));
 
@@ -122,10 +138,12 @@ jest.mock('./services/rules_api', () => ({
 import { CreateRuleOptionsFlyout } from './create_rule_options_flyout';
 import { RulesApi } from './services/rules_api';
 
-const renderFlyout = (props: Partial<React.ComponentProps<typeof CreateRuleOptionsFlyout>> = {}) =>
+const renderFlyout = (
+  props: React.ComponentProps<typeof CreateRuleOptionsFlyout> = { onClose: jest.fn() }
+) =>
   render(
     <I18nProvider>
-      <CreateRuleOptionsFlyout onClose={props.onClose ?? jest.fn()} {...props} />
+      <CreateRuleOptionsFlyout {...props} />
     </I18nProvider>
   );
 
@@ -160,6 +178,91 @@ describe('CreateRuleOptionsFlyout', () => {
     });
   });
 
+  describe('direct ES|QL creation', () => {
+    const initialRule = {
+      kind: 'alert',
+      metadata: { name: 'High error count', tags: ['web'], routing_tags: ['on-call'] },
+      time_field: '@timestamp',
+      schedule: { every: '1m', lookback: '5m' },
+      query: {
+        base: 'FROM logs-* | STATS errors = COUNT(*)',
+        breach: { segment: 'WHERE errors > 5' },
+      },
+      recovery: { strategy: 'no_breach' },
+    } satisfies CreateRuleData;
+
+    it('opens without the picker and dismisses without reporting a creation', async () => {
+      const onCreated = jest.fn();
+      const onClose = jest.fn();
+      renderFlyout({ initialRule, onCreated, onClose });
+      resolveServices(mockServices);
+
+      await screen.findByTestId('mockComposeDiscoverFlyout');
+      expect(screen.queryByTestId('mockRuleCreateOptionsFlyout')).not.toBeInTheDocument();
+      expect(capturedComposeProps).toMatchObject({
+        mode: 'create',
+        initialRule,
+        stackedOnPicker: false,
+        onClose,
+      });
+      act(() => (capturedComposeProps.onHistoryBack as () => void)());
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onCreated).not.toHaveBeenCalled();
+    });
+
+    it('closes without reporting a failed save if the host callback throws', async () => {
+      const onClose = jest.fn();
+      const onCreated = () => {
+        throw new Error('Host refresh failed');
+      };
+      (RulesApi as jest.Mock).mockImplementationOnce(() => ({
+        createRule: jest.fn().mockResolvedValue(initialRule),
+      }));
+      renderFlyout({ initialRule, onCreated, onClose });
+      resolveServices(mockServices);
+      await screen.findByTestId('mockComposeDiscoverFlyout');
+
+      const submit = capturedComposeProps.onCreateRule as (
+        payload: CreateRuleData
+      ) => Promise<void>;
+      await act(async () => {
+        await expect(submit(initialRule)).rejects.toThrow('Host refresh failed');
+      });
+      expect(mockServices.notifications.toasts.addDanger).not.toHaveBeenCalled();
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports the saved rule once before closing after a successful retry', async () => {
+      const onCreated = jest.fn();
+      const onClose = jest.fn();
+      const savedRule = { ...initialRule, id: 'saved-rule' };
+      const createRule = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('failed'))
+        .mockResolvedValueOnce(savedRule);
+      (RulesApi as jest.Mock).mockImplementationOnce(() => ({ createRule }));
+      renderFlyout({ initialRule, onCreated, onClose });
+      resolveServices(mockServices);
+
+      await screen.findByTestId('mockComposeDiscoverFlyout');
+      const submit = capturedComposeProps.onCreateRule as (
+        payload: CreateRuleData
+      ) => Promise<void>;
+      await act(() => submit(initialRule));
+      expect(capturedComposeProps.isSaving).toBe(false);
+      expect(onCreated).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+
+      await act(() => submit(initialRule));
+      expect(onCreated).toHaveBeenCalledTimes(1);
+      expect(onCreated).toHaveBeenCalledWith(savedRule);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onCreated.mock.invocationCallOrder[0]).toBeLessThan(
+        onClose.mock.invocationCallOrder[0]
+      );
+    });
+  });
+
   describe('selector → esql transition', () => {
     it('renders ComposeDiscoverFlyout when the ES|QL option is clicked', async () => {
       const onClose = jest.fn();
@@ -180,6 +283,8 @@ describe('CreateRuleOptionsFlyout', () => {
       expect(capturedComposeProps.initialQuery).toBe('FROM logs-*');
       expect(capturedComposeProps.mode).toBe('create');
       expect(capturedComposeProps.onClose).toBe(onClose);
+      expect(capturedComposeProps.onHistoryBack).toEqual(expect.any(Function));
+      expect(screen.getByTestId('mockRuleCreateOptionsFlyout')).toBeInTheDocument();
       expect(capturedComposeProps.onCreateRule).toBeDefined();
       expect(
         (capturedComposeProps.services as AlertingV2KibanaServices).createActionPolicyFormFlyout
@@ -196,7 +301,11 @@ describe('CreateRuleOptionsFlyout', () => {
       const esqlVariables: ESQLControlVariable[] = [
         { key: 'host', value: 'web-1', type: ESQLVariableType.VALUES },
       ];
-      renderFlyout({ initialQuery: 'FROM logs-* | WHERE host == ?host', esqlVariables });
+      renderFlyout({
+        onClose: jest.fn(),
+        initialQuery: 'FROM logs-* | WHERE host == ?host',
+        esqlVariables,
+      });
       resolveServices(mockServices);
 
       await waitFor(() => {
@@ -225,6 +334,28 @@ describe('CreateRuleOptionsFlyout', () => {
         expect(screen.getByTestId('mockComposeDiscoverFlyout')).toBeInTheDocument();
       });
       expect(capturedComposeProps.initialQuery).toBeUndefined();
+    });
+
+    it('returns to the selector when the form navigates back', async () => {
+      renderFlyout();
+      resolveServices(mockServices);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('mockRuleCreateOptionsFlyout')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByTestId('esqlBtn'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('mockComposeDiscoverFlyout')).toBeInTheDocument();
+      });
+
+      act(() => {
+        (capturedComposeProps.onHistoryBack as () => void)();
+      });
+
+      expect(screen.queryByTestId('mockComposeDiscoverFlyout')).not.toBeInTheDocument();
+      expect(screen.getByTestId('mockRuleCreateOptionsFlyout')).toBeInTheDocument();
     });
   });
 
@@ -317,6 +448,7 @@ describe('CreateRuleOptionsFlyout', () => {
       ));
 
       renderFlyout({
+        onClose: jest.fn(),
         legacyRuleTypes: [
           { id: 'search-threshold', label: 'Search threshold rule', render: legacyRender },
         ],

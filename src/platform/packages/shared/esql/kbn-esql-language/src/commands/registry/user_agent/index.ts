@@ -12,14 +12,14 @@ import type { ICommandMethods } from '../registry';
 import type { ICommandContext } from '../types';
 import { autocomplete } from './autocomplete';
 import { columnsAfter } from './columns_after';
-import { summary } from './summary';
+import { createSummaryFromColumnsAfter } from '../summary_from_columns_after';
 import { validate } from './validate';
 
 const userAgentCommandMethods: ICommandMethods<ICommandContext> = {
   autocomplete,
   validate,
   columnsAfter,
-  summary,
+  summary: createSummaryFromColumnsAfter(columnsAfter),
 };
 
 export const userAgentCommand = {
@@ -28,7 +28,7 @@ export const userAgentCommand = {
   metadata: {
     docPreserving: true,
     preview: true,
-    description: i18n.translate('kbn-esql-language.esql.definitions.userAgentDoc', {
+    description: i18n.translate('esqlLanguage.esql.definitions.userAgentDoc', {
       defaultMessage:
         'Parses a user-agent string and extracts its components (name, version, OS, device) into new columns',
     }),

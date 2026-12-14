@@ -18,12 +18,16 @@ import { serializeEditorContent } from './serialize';
 import {
   createImagePlaceholderElement,
   getPlaceholderNamesFromElement,
+  insertImagePlaceholderChip,
   removePlaceholderByName as removePlaceholderByNameFromDom,
 } from './image_placeholder';
+import { getTextBeforeCursor } from './command_menu/utils/get_text_before_cursor';
+import { isAtWordBoundary } from './command_menu/command_matcher';
 import {
   createCommandRange,
   createTextFragment,
   ensureCaretTargetBeforeFirstBadge,
+  insertNodeAtCursor,
   insertSpaceAfter,
   placeCursorAfter,
   placeCursorAtEnd,
@@ -39,6 +43,8 @@ export interface MessageEditorInstance {
   dismissActionMenu: () => void;
   /** Handle selection of an item from the command menu */
   handleCommandSelect: (selection: CommandBadgeData) => void;
+  /** Replace the text typed after the command trigger and keep the menu open on it */
+  handleCommandReplaceText: (text: string) => void;
   /** Reports whether the active command's mounted menu has anything to show, for a given query */
   reportMenuContent: (hasVisibleContent: boolean, forQuery: string) => void;
 }
@@ -48,10 +54,23 @@ export interface MessageEditorController {
   getContent: () => string;
   setContent: (text: string) => void;
   clear: () => void;
+  insertText: (text: string) => void;
+  /** Inserts an image placeholder chip at the caret, or at the end when the caret is outside */
+  insertImagePlaceholder: (label: string) => void;
   isEmpty: boolean;
   getPlaceholderNames: () => string[];
   removePlaceholderByName: (name: string) => void;
 }
+
+// Focuses the editor without losing the caret: when it was outside the editor, it goes to the end.
+const focusEditorKeepingCaret = (editor: HTMLDivElement): void => {
+  // Checked before focus(), because focus() moves the caret to the start of the editor
+  const isCaretInside = editor.contains(window.getSelection()?.anchorNode ?? null);
+  editor.focus();
+  if (!isCaretInside) {
+    placeCursorAtEnd(editor);
+  }
+};
 
 // The limit applies to what is sent, and image placeholders and command badges serialize to
 // markdown links longer than the text they display. Falls back to the displayed length for a
@@ -150,6 +169,30 @@ const useMessageEditorInstance = ({
         dismissCommandMenu();
         onContentChange?.();
       },
+      // Replace the text after the trigger (e.g. "dash" in "#dash") and re-evaluate the menu on it:
+      handleCommandReplaceText: (text: string) => {
+        if (!ref.current || !commandMatch.activeCommand) {
+          return;
+        }
+
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) {
+          return;
+        }
+
+        const commandRange = createCommandRange(ref.current, commandMatch.activeCommand);
+        commandRange.deleteContents();
+
+        const completed = document.createTextNode(
+          `${commandMatch.activeCommand.command.sequence}${text}`
+        );
+        commandRange.insertNode(completed);
+        placeCursorAfter(completed, sel);
+
+        syncIsEmpty();
+        onContentChange?.();
+        checkInputForCommand(ref.current);
+      },
     }),
     [
       ref,
@@ -177,10 +220,12 @@ const useMessageEditorInstance = ({
 const useMessageEditorController = ({
   ref,
   syncIsEmpty,
+  notifyInput,
   isEmpty,
 }: {
   ref: RefObject<HTMLDivElement>;
   syncIsEmpty: () => void;
+  notifyInput: () => void;
   isEmpty: boolean;
 }): MessageEditorController => {
   const controller = useMemo(
@@ -221,6 +266,26 @@ const useMessageEditorController = ({
           syncIsEmpty();
         }
       },
+      insertText: (text: string) => {
+        const editor = ref.current;
+        if (!editor) {
+          return;
+        }
+        focusEditorKeepingCaret(editor);
+        const textBefore = getTextBeforeCursor(editor);
+        const needsSpace = !isAtWordBoundary(textBefore, textBefore.length);
+        insertNodeAtCursor(document.createTextNode(`${needsSpace ? ' ' : ''}${text}`));
+        notifyInput();
+      },
+      insertImagePlaceholder: (label: string) => {
+        const editor = ref.current;
+        if (!editor) {
+          return;
+        }
+        focusEditorKeepingCaret(editor);
+        insertImagePlaceholderChip(label);
+        notifyInput();
+      },
       getPlaceholderNames: () => (ref.current ? getPlaceholderNamesFromElement(ref.current) : []),
       removePlaceholderByName: (name: string) => {
         if (ref.current) {
@@ -230,7 +295,7 @@ const useMessageEditorController = ({
       },
       isEmpty,
     }),
-    [ref, isEmpty, syncIsEmpty]
+    [ref, isEmpty, syncIsEmpty, notifyInput]
   );
   return controller;
 };
@@ -280,7 +345,10 @@ export const useMessageEditor = (
   }, [maxLength]);
 
   const instance = useMessageEditorInstance({ ref, syncIsEmpty, onEditorFocus, onContentChange });
-  const controller = useMessageEditorController({ ref, syncIsEmpty, isEmpty });
+  const onChangeRef = useRef(instance.onChange);
+  onChangeRef.current = instance.onChange;
+  const notifyInput = useCallback(() => onChangeRef.current(), []);
+  const controller = useMessageEditorController({ ref, syncIsEmpty, notifyInput, isEmpty });
   const messageEditor = useMemo(
     () => ({
       messageEditor: instance,

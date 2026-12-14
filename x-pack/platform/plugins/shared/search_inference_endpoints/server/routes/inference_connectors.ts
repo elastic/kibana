@@ -7,10 +7,11 @@
 
 import type { IRouter, KibanaRequest, Logger } from '@kbn/core/server';
 import { schema } from '@kbn/config-schema';
+import { isTemplateRequiredConnector } from '@kbn/inference-common';
 import type { InferenceConnector } from '@kbn/inference-common';
 import { APIRoutes } from '../../common/types';
 import { ROUTE_VERSIONS } from '../../common/constants';
-import type { ResolvedInferenceEndpoints } from '../types';
+import type { InferenceTaskType, ResolvedInferenceEndpoints } from '../types';
 import type { InferenceFeatureRegistry } from '../inference_feature_registry';
 import { errorHandler } from '../utils/error_handler';
 import { resolveModelsForFeature } from '../lib/resolve_models_for_feature';
@@ -27,8 +28,15 @@ export const defineInferenceConnectorsRoute = ({
   router: IRouter;
   featureRegistry: InferenceFeatureRegistry;
   getForFeature: (featureId: string, request: KibanaRequest) => Promise<ResolvedInferenceEndpoints>;
-  getConnectorList: (request: KibanaRequest) => Promise<InferenceConnector[]>;
-  getConnectorById: (id: string, request: KibanaRequest) => Promise<InferenceConnector>;
+  getConnectorList: (
+    request: KibanaRequest,
+    taskType?: InferenceTaskType
+  ) => Promise<InferenceConnector[]>;
+  getConnectorById: (
+    id: string,
+    request: KibanaRequest,
+    taskType?: InferenceTaskType
+  ) => Promise<InferenceConnector>;
 }) => {
   router.versioned
     .get({
@@ -67,17 +75,25 @@ export const defineInferenceConnectorsRoute = ({
 
         const result = await resolveModelsForFeature({
           getForFeature: (fId) => getForFeature(fId, request),
-          getConnectorList: () => getConnectorList(request),
-          getConnectorById: (id) => getConnectorById(id, request),
+          getConnectorList: () => getConnectorList(request, feature?.taskType),
+          getConnectorById: (id) => getConnectorById(id, request, feature?.taskType),
           uiSettingsClient,
           featureId,
           ignoreGlobalDefault: feature?.ignoreGlobalDefault ?? false,
+          taskType: feature?.taskType,
           logger,
         });
 
+        // A template feature lists only template endpoints. Every other selector
+        // hides them, because a template-only endpoint fails a messages call.
+        const templateOnly = feature?.allowTemplateRequiredModels === true;
+        const connectors = result.connectors.filter(
+          (connector) => isTemplateRequiredConnector(connector) === templateOnly
+        );
+
         return response.ok({
           body: {
-            connectors: result.connectors,
+            connectors,
             soEntryFound: result.soEntryFound,
           },
         });

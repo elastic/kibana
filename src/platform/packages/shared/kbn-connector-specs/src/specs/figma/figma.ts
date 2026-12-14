@@ -24,7 +24,7 @@ export const FigmaConnector: ConnectorSpec = {
   metadata: {
     id: '.figma',
     displayName: 'Figma',
-    description: i18n.translate('core.kibanaConnectorSpecs.figma.metadata.description', {
+    description: i18n.translate('connectorSpecs.figma.metadata.description', {
       defaultMessage:
         'Browse Figma design files, inspect structure, render images, and explore team projects',
     }),
@@ -84,6 +84,8 @@ export const FigmaConnector: ConnectorSpec = {
             .describe('Comma-separated node IDs to retrieve specific nodes (e.g. "1:2,1:3")'),
           depth: z
             .number()
+            .int()
+            .min(1)
             .optional()
             .describe(
               'Tree depth: 1 = pages only, 2 = pages + top-level objects; omit for full tree'
@@ -262,7 +264,7 @@ export const FigmaConnector: ConnectorSpec = {
   ].join('\n'),
 
   test: {
-    description: i18n.translate('core.kibanaConnectorSpecs.figma.test.description', {
+    description: i18n.translate('connectorSpecs.figma.test.description', {
       defaultMessage: 'Verifies Figma API connectivity by fetching current user information',
     }),
     handler: async (ctx) => {

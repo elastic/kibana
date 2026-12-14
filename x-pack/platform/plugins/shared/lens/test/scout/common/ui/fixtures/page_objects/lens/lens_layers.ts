@@ -6,6 +6,7 @@
  */
 
 import type { ScoutPage } from '@kbn/scout';
+import { expect } from '@kbn/scout/ui';
 import { WAIT_FOR_FUNCTION_TIMEOUT_MS } from './lens_editor_helpers';
 
 /**
@@ -113,11 +114,13 @@ export class LensLayers {
     const splitButton = this.page.testSubj.locator(`lnsLayerSplitButton--${layerIndex}`);
     await splitButton.waitFor({ state: 'visible' });
     await splitButton.click();
+    await this.page.testSubj.locator('lnsLayerActionsMenu').waitFor({ state: 'visible' });
   }
 
   /** Closes the open layer-actions popover. */
-  async closeLayerActions() {
-    await this.page.keyboard.press('Escape');
+  async closeLayerActions(layerIndex = 0) {
+    await this.page.testSubj.click(`lnsLayerSplitButton--${layerIndex}`);
+    await this.page.testSubj.locator('lnsLayerActionsMenu').waitFor({ state: 'hidden' });
   }
 
   /**
@@ -190,6 +193,19 @@ export class LensLayers {
     await tab.hover();
   }
 
+  /** Sets "Use global filters" in the active layer's settings flyout, then closes it. */
+  async setUseGlobalFilters(enabled: boolean) {
+    await this.page.testSubj.click('lnsLayerSettings');
+    const toggle = this.page.testSubj.locator('lns-layerSettings-ignoreGlobalFilters');
+    await toggle.waitFor({ state: 'visible' });
+    if ((await toggle.getAttribute('aria-checked')) !== String(enabled)) {
+      await toggle.click();
+    }
+    await expect(toggle).toHaveAttribute('aria-checked', String(enabled));
+    await this.page.testSubj.click('lns-indexPattern-dimensionContainerBack');
+    await this.page.testSubj.locator('lnsLayerSettingsFlyout').waitFor({ state: 'hidden' });
+  }
+
   /** Returns the number of layers in the Lens editor (unified-tabs row is hidden for a single layer). */
   async getLayerCount(): Promise<number> {
     const tabs = await this.layerTabsLocator.count();
@@ -215,11 +231,15 @@ export class LensLayers {
        * Defaults to the DSL submenu flow, keeping existing call sites unchanged.
        */
       annotationsAddDirectly?: boolean;
+      referenceLineSource?: 'static' | 'esql';
     } = {}
   ) {
     const tabsBefore = await this.getLayerCount();
     await this.page.testSubj.click('lnsLayerAddButton');
     await this.page.testSubj.click(`lnsLayerAddButton-${layerType}`);
+    if (layerType === 'referenceLine' && options.referenceLineSource) {
+      await this.page.testSubj.click(`lnsReferenceLineLayer_${options.referenceLineSource}`);
+    }
     if (layerType === 'annotations' && !options.annotationsAddDirectly) {
       if (annotationFromLibraryTitle) {
         await this.page.testSubj.click('lnsAnnotationLayer_addFromLibrary');

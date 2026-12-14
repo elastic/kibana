@@ -57,6 +57,34 @@ steps:
         - exit_status: '*'
           limit: 1
 
+  - command: TEST_PACKAGE=docker KIBANA_DOCKER_IMAGE_VARIANT=cloud KBN_ENABLE_POINTER_COMPRESSION=false .buildkite/scripts/steps/package_testing/test.sh
+    label: 'Artifact Testing - Cloud'
+    agents:
+      image: family/kibana-ubuntu-2404
+      imageProject: elastic-images-prod
+      provider: gcp
+      enableNestedVirtualization: true
+      machineType: n2-standard-4
+    timeout_in_minutes: 30
+    retry:
+      automatic:
+        - exit_status: '*'
+          limit: 1
+
+  - command: TEST_PACKAGE=docker KIBANA_DOCKER_IMAGE_VARIANT=cloud KBN_ENABLE_POINTER_COMPRESSION=true .buildkite/scripts/steps/package_testing/test.sh
+    label: 'Artifact Testing - Cloud Pointer Compression'
+    agents:
+      image: family/kibana-ubuntu-2404
+      imageProject: elastic-images-prod
+      provider: gcp
+      enableNestedVirtualization: true
+      machineType: n2-standard-4
+    timeout_in_minutes: 30
+    retry:
+      automatic:
+        - exit_status: '*'
+          limit: 1
+
   - command: KIBANA_DOCKER_CONTEXT=default .buildkite/scripts/steps/artifacts/docker_context.sh
     label: 'Docker Context Verification'
     agents:
@@ -96,8 +124,23 @@ steps:
         - exit_status: '*'
           limit: 1
 
+  - command: .buildkite/scripts/steps/artifacts/publish_cdn_assets.sh
+    label: 'Publish CDN Assets'
+    key: publish-cdn-assets
+    agents:
+      image: family/kibana-ubuntu-2404
+      imageProject: elastic-images-prod
+      provider: gcp
+      machineType: n2-standard-4
+    timeout_in_minutes: 30
+    retry:
+      automatic:
+        - exit_status: '*'
+          limit: 1
+
   - command: .buildkite/scripts/steps/artifacts/cloud.sh
     label: 'Cloud Deployment'
+    depends_on: publish-cdn-assets
     soft_fail:
       - exit_status: 255
       - exit_status: -1
@@ -124,6 +167,7 @@ steps:
 
   - command: KIBANA_MEMORY_SIZE=8192 .buildkite/scripts/steps/artifacts/cloud.sh
     label: 'Cloud Deployment - 8GB Kibana Node'
+    depends_on: publish-cdn-assets
     soft_fail:
       - exit_status: 255
       - exit_status: -1

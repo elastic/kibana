@@ -7,8 +7,6 @@
 
 import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
-import { createExpandableFlyoutApiMock } from '../../../../../../common/mock/expandable_flyout';
 
 import { AttackDiscoveryTab } from '.';
 import type { Replacements } from '@kbn/elastic-assistant-common';
@@ -26,7 +24,6 @@ jest.mock('../../../../../../common/lib/kibana');
 jest.mock('../../../../../../agent_builder/hooks/use_agent_builder_availability', () => ({
   useAgentBuilderAvailability: jest.fn(),
 }));
-jest.mock('@kbn/expandable-flyout');
 jest.mock('../../../../../../flyout_v2/use_flyout_api');
 
 jest.mock(
@@ -47,10 +44,7 @@ describe('AttackDiscoveryTab', () => {
     '2da30969-4127-4ddb-ba0c-2d8ac44d15d7': 'Administrator',
   };
 
-  const mockOpenRightPanel = jest.fn();
-  const mockUseExpandableFlyoutApi = useExpandableFlyoutApi as jest.MockedFunction<
-    typeof useExpandableFlyoutApi
-  >;
+  const flyoutApi = createFlyoutApiMock();
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -60,11 +54,7 @@ describe('AttackDiscoveryTab', () => {
         jest.requireActual('../../../../../../agent_builder/hooks/use_agent_builder_availability')
           .useAgentBuilderAvailability
       );
-    mockUseExpandableFlyoutApi.mockReturnValue({
-      ...createExpandableFlyoutApiMock(),
-      openRightPanel: mockOpenRightPanel,
-    });
-    jest.mocked(useFlyoutApi).mockReturnValue(createFlyoutApiMock());
+    jest.mocked(useFlyoutApi).mockReturnValue(flyoutApi);
   });
 
   describe('when showAnonymized is false', () => {
@@ -104,10 +94,13 @@ describe('AttackDiscoveryTab', () => {
       expect(screen.getAllByTestId('entityButton')[1]).toHaveTextContent('bar.username');
     });
 
-    it('opens the right panel when an entity badge is clicked', () => {
+    it('opens the host flyout when an entity badge is clicked', () => {
       const entityButton = screen.getAllByTestId('entityButton')[0];
       fireEvent.click(entityButton);
-      expect(mockOpenRightPanel).toHaveBeenCalledTimes(1);
+      expect(flyoutApi.openHostFlyout).toHaveBeenCalledTimes(1);
+      expect(flyoutApi.openHostFlyout).toHaveBeenCalledWith(
+        expect.objectContaining({ hostName: 'foo.hostname' })
+      );
     });
   });
 

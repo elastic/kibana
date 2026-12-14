@@ -23,7 +23,11 @@ import type { UiPlugins } from '@kbn/core-plugins-base-server-internal';
 import { httpServiceMock, httpServerMock } from '@kbn/core-http-server-mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 import type { BootstrapRenderer } from './bootstrap_renderer';
-import { bootstrapRendererFactory } from './bootstrap_renderer';
+import {
+  bootstrapRendererFactory,
+  getChunkFilenamesForPlugins,
+  normalizeChunkPreloadManifest,
+} from './bootstrap_renderer';
 import { userSettingsServiceMock } from '@kbn/core-user-settings-server-mocks';
 import type { ThemeName } from '@kbn/core-ui-settings-common';
 import { DEFAULT_THEME_NAME } from '@kbn/core-ui-settings-common';
@@ -56,6 +60,47 @@ const createUiPlugins = (): UiPlugins => ({
   browserConfigs: new Map(),
 });
 
+describe('getChunkFilenamesForPlugins', () => {
+  it('returns the sorted union for core and selected plugin entries', () => {
+    expect(
+      getChunkFilenamesForPlugins(
+        {
+          allChunks: ['all.js'],
+          entrypointChunks: {
+            core: ['shared.js', 'plugin-core.js'],
+            security: ['shared.js', 'plugin-security.js'],
+          },
+        },
+        ['core', 'security']
+      )
+    ).toEqual(['plugin-core.js', 'plugin-security.js', 'shared.js']);
+  });
+
+  it('falls back to allChunks for an older or incomplete manifest', () => {
+    expect(getChunkFilenamesForPlugins({ allChunks: ['all.js'] }, ['core', 'security'])).toEqual([
+      'all.js',
+    ]);
+    expect(
+      getChunkFilenamesForPlugins(
+        {
+          allChunks: ['all.js'],
+          entrypointChunks: { core: ['plugin-core.js'] },
+        },
+        ['core', 'security']
+      )
+    ).toEqual(['all.js']);
+  });
+});
+
+describe('normalizeChunkPreloadManifest', () => {
+  it.each([null, { allChunks: null }])(
+    'normalizes malformed but valid JSON manifests',
+    (manifest) => {
+      expect(normalizeChunkPreloadManifest(manifest)).toEqual({ allChunks: [] });
+    }
+  );
+});
+
 describe('bootstrapRenderer', () => {
   let auth: ReturnType<typeof httpServiceMock.createAuth>;
   let uiSettingsClient: ReturnType<typeof uiSettingsServiceMock.createClient>;
@@ -82,7 +127,7 @@ describe('bootstrapRenderer', () => {
       auth,
       packageInfo,
       uiPlugins,
-      baseHref: `/base-path/${packageInfo.buildShaShort}`, // the base href as provided by static assets module
+      getBaseHref: () => `/base-path/${packageInfo.buildShaShort}`, // the base href as provided by static assets module
       themeName$,
     });
   });
@@ -162,7 +207,7 @@ describe('bootstrapRenderer', () => {
         auth,
         packageInfo,
         uiPlugins,
-        baseHref: '/base-path',
+        getBaseHref: () => '/base-path',
         userSettingsService,
         themeName$,
       });
@@ -191,7 +236,7 @@ describe('bootstrapRenderer', () => {
         auth,
         packageInfo,
         uiPlugins,
-        baseHref: '/base-path',
+        getBaseHref: () => '/base-path',
         userSettingsService,
         themeName$,
       });
@@ -219,7 +264,7 @@ describe('bootstrapRenderer', () => {
         auth,
         packageInfo,
         uiPlugins,
-        baseHref: '/base-path',
+        getBaseHref: () => '/base-path',
         userSettingsService,
         themeName$,
       });
@@ -247,7 +292,7 @@ describe('bootstrapRenderer', () => {
         auth,
         packageInfo,
         uiPlugins,
-        baseHref: '/base-path',
+        getBaseHref: () => '/base-path',
         userSettingsService,
         themeName$,
       });
@@ -446,6 +491,93 @@ describe('bootstrapRenderer', () => {
     );
   });
 
+  it('resolves the base href on every render', async () => {
+    const getBaseHref = jest.fn().mockReturnValue('/base-path/buildShaShort');
+    renderer = bootstrapRendererFactory({ auth, packageInfo, uiPlugins, getBaseHref, themeName$ });
+
+    await renderer({ request: httpServerMock.createKibanaRequest(), uiSettingsClient });
+    expect(getRspackDependencyPathsMock).toHaveBeenLastCalledWith(
+      '/base-path/buildShaShort/bundles',
+      [],
+      expect.any(Array)
+    );
+    expect(JSON.parse(renderTemplateMock.mock.calls[0][0].publicPathMap)).toEqual(
+      expect.objectContaining({ core: '/base-path/buildShaShort/bundles/' })
+    );
+
+    getBaseHref.mockReturnValue('https://cdn.example.com/buildShaShort');
+    await renderer({ request: httpServerMock.createKibanaRequest(), uiSettingsClient });
+    expect(getRspackDependencyPathsMock).toHaveBeenLastCalledWith(
+      'https://cdn.example.com/buildShaShort/bundles',
+      [],
+      expect.any(Array)
+    );
+    expect(JSON.parse(renderTemplateMock.mock.calls[1][0].publicPathMap)).toEqual(
+      expect.objectContaining({ core: 'https://cdn.example.com/buildShaShort/bundles/' })
+    );
+  });
+
+  it('uses selected preload paths from a valid chunk manifest', async () => {
+    const bundlesHref = '/base-path/buildShaShort/bundles';
+    const readFileSyncSpy = jest.spyOn(Fs, 'readFileSync').mockReturnValue(
+      JSON.stringify({
+        allChunks: ['fallback.js'],
+        entrypointChunks: {
+          core: ['plugin-core.js', 'shared.js'],
+          discover: ['plugin-discover.js', 'shared.js'],
+          security: ['plugin-security.js', 'shared.js'],
+        },
+      })
+    );
+    getPluginsBundlePathsMock.mockReturnValue(
+      new Map([['security', { bundlePath: '/security.js', publicPath: '/security/' }]])
+    );
+
+    try {
+      await renderer({
+        request: httpServerMock.createKibanaRequest(),
+        uiSettingsClient,
+      });
+
+      expect(readFileSyncSpy).toHaveBeenCalledWith(
+        fromRoot('target/public/bundles/chunk-manifest.json'),
+        'utf-8'
+      );
+      expect(getRspackDependencyPathsMock).toHaveBeenCalledWith(
+        bundlesHref,
+        [],
+        [
+          `${bundlesHref}/plugin-core.js`,
+          `${bundlesHref}/plugin-security.js`,
+          `${bundlesHref}/shared.js`,
+        ]
+      );
+    } finally {
+      readFileSyncSpy.mockRestore();
+    }
+  });
+
+  it('passes core and the page bundle closure to the generated bootstrap', async () => {
+    getPluginsBundlePathsMock.mockReturnValue(
+      new Map([
+        ['security', { bundlePath: '/security.js', publicPath: '/security/' }],
+        ['spaces', { bundlePath: '/spaces.js', publicPath: '/spaces/' }],
+      ])
+    );
+
+    await renderer({
+      request: httpServerMock.createKibanaRequest(),
+      uiSettingsClient,
+      isAnonymousPage: true,
+    });
+
+    expect(renderTemplateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pluginIdsToLoad: ['core', 'security', 'spaces'],
+      })
+    );
+  });
+
   describe('external plugins', () => {
     const bundlesHref = '/base-path/buildShaShort/bundles';
 
@@ -458,6 +590,7 @@ describe('bootstrapRenderer', () => {
       const externalPluginsDir = fromRoot('plugins');
       for (const pluginId of ['extFirst', 'extSecond']) {
         uiPlugins.internal.set(pluginId, {
+          requiredPlugins: [],
           requiredBundles: [],
           version: '1.0.0',
           publicTargetDir: Path.join(externalPluginsDir, pluginId, 'target', 'public'),
@@ -475,7 +608,7 @@ describe('bootstrapRenderer', () => {
         auth,
         packageInfo,
         uiPlugins,
-        baseHref: `/base-path/${packageInfo.buildShaShort}`,
+        getBaseHref: () => `/base-path/${packageInfo.buildShaShort}`,
         themeName$,
       });
     });
@@ -507,6 +640,11 @@ describe('bootstrapRenderer', () => {
         })
       );
       expect(publicPathMap).not.toHaveProperty('extFirst');
+      expect(renderTemplateMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pluginIdsToLoad: ['core', 'internalPlugin', 'extSecond'],
+        })
+      );
     });
 
     it('keeps the detection order of external plugins regardless of bundle path order', async () => {
@@ -546,6 +684,7 @@ describe('bootstrapRenderer', () => {
       colorMode: 'light',
       jsDependencyPaths: ['path-1', 'path-2'],
       publicPathMap: expect.any(String),
+      pluginIdsToLoad: ['core'],
       useHMR: expect.any(Boolean),
     });
   });

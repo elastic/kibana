@@ -79,6 +79,7 @@ export const AlertsDataGrid = typedMemo(
       fieldsBrowserOptions,
       cellActionsOptions,
       pageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
+      isInteractive = true,
       height,
       bulkAddToChatConfig,
       ...euiDataGridProps
@@ -208,11 +209,11 @@ export const AlertsDataGrid = typedMemo(
       () => ({
         pageIndex,
         pageSize,
-        pageSizeOptions,
+        pageSizeOptions: isInteractive ? pageSizeOptions : [],
         onChangePage: onPageIndexChange,
         onChangeItemsPerPage: onPageSizeChange,
       }),
-      [onPageIndexChange, onPageSizeChange, pageIndex, pageSize, pageSizeOptions]
+      [onPageIndexChange, onPageSizeChange, pageIndex, pageSize, pageSizeOptions, isInteractive]
     );
 
     const { getCellActionsForColumn, visibleCellActions, disabledCellActions } =
@@ -325,9 +326,11 @@ export const AlertsDataGrid = typedMemo(
         }
 
         .alertsTableActiveRow {
-          background-color: ${colorMode === 'LIGHT'
-            ? tint(euiTheme.colors.lightShade, 0.5)
-            : euiTheme.colors.lightShade};
+          background-color: ${
+            colorMode === 'LIGHT'
+              ? tint(euiTheme.colors.lightShade, 0.5)
+              : euiTheme.colors.lightShade
+          };
         }
       `,
       [colorMode, euiTheme]

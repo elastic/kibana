@@ -47,7 +47,7 @@ export const Dropbox: ConnectorSpec = {
   metadata: {
     id: '.dropbox',
     displayName: 'Dropbox',
-    description: i18n.translate('core.kibanaConnectorSpecs.dropbox.metadata.description', {
+    description: i18n.translate('connectorSpecs.dropbox.metadata.description', {
       defaultMessage: 'Search files and folders, read content, and manage shared links in Dropbox',
     }),
     minimumLicense: 'enterprise',
@@ -185,8 +185,9 @@ export const Dropbox: ConnectorSpec = {
       input: CreateSharedLinkInputSchema,
       handler: async (ctx, input: CreateSharedLinkInput) => {
         return callToolJson(ctx, 'create_shared_link', {
-          path: input.path,
-          visibility: input.visibility,
+          path_or_file_id: input.path,
+          // The tool takes a Dropbox link audience, which is what visibility chooses between.
+          audience: input.visibility === 'team_only' ? 'team' : 'public',
         });
       },
     },

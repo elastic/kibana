@@ -203,7 +203,6 @@ exports[`PartitionVisComponent should render correct structure for donut 1`] = `
               },
             ]
           }
-          footer="default"
           type="follow"
         />
         <Settings
@@ -267,7 +266,7 @@ exports[`PartitionVisComponent should render correct structure for donut 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.5)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -443,10 +442,10 @@ exports[`PartitionVisComponent should render correct structure for donut 1`] = `
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#16C5C0",
+                "defaultVizColor": "#00BDA0",
                 "vizColors": Array [
-                  "#16C5C0",
-                  "#A6EDEA",
+                  "#00BDA0",
+                  "#93F0D9",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -684,7 +683,7 @@ exports[`PartitionVisComponent should render correct structure for donut 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.35)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -1164,7 +1163,6 @@ exports[`PartitionVisComponent should render correct structure for mosaic 1`] = 
               },
             ]
           }
-          footer="default"
           type="follow"
         />
         <Settings
@@ -1228,7 +1226,7 @@ exports[`PartitionVisComponent should render correct structure for mosaic 1`] = 
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.5)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -1404,10 +1402,10 @@ exports[`PartitionVisComponent should render correct structure for mosaic 1`] = 
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#16C5C0",
+                "defaultVizColor": "#00BDA0",
                 "vizColors": Array [
-                  "#16C5C0",
-                  "#A6EDEA",
+                  "#00BDA0",
+                  "#93F0D9",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -1645,7 +1643,7 @@ exports[`PartitionVisComponent should render correct structure for mosaic 1`] = 
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.35)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -2185,7 +2183,6 @@ exports[`PartitionVisComponent should render correct structure for multi-metric 
               },
             ]
           }
-          footer="default"
           type="follow"
         />
         <Settings
@@ -2249,7 +2246,7 @@ exports[`PartitionVisComponent should render correct structure for multi-metric 
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.5)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -2425,10 +2422,10 @@ exports[`PartitionVisComponent should render correct structure for multi-metric 
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#16C5C0",
+                "defaultVizColor": "#00BDA0",
                 "vizColors": Array [
-                  "#16C5C0",
-                  "#A6EDEA",
+                  "#00BDA0",
+                  "#93F0D9",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -2666,7 +2663,7 @@ exports[`PartitionVisComponent should render correct structure for multi-metric 
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.35)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -3208,7 +3205,6 @@ exports[`PartitionVisComponent should render correct structure for pie 1`] = `
               },
             ]
           }
-          footer="default"
           type="follow"
         />
         <Settings
@@ -3272,7 +3268,7 @@ exports[`PartitionVisComponent should render correct structure for pie 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.5)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -3448,10 +3444,10 @@ exports[`PartitionVisComponent should render correct structure for pie 1`] = `
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#16C5C0",
+                "defaultVizColor": "#00BDA0",
                 "vizColors": Array [
-                  "#16C5C0",
-                  "#A6EDEA",
+                  "#00BDA0",
+                  "#93F0D9",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -3689,7 +3685,7 @@ exports[`PartitionVisComponent should render correct structure for pie 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.35)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -4169,7 +4165,6 @@ exports[`PartitionVisComponent should render correct structure for treemap 1`] =
               },
             ]
           }
-          footer="default"
           type="follow"
         />
         <Settings
@@ -4233,7 +4228,7 @@ exports[`PartitionVisComponent should render correct structure for treemap 1`] =
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.5)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -4409,10 +4404,10 @@ exports[`PartitionVisComponent should render correct structure for treemap 1`] =
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#16C5C0",
+                "defaultVizColor": "#00BDA0",
                 "vizColors": Array [
-                  "#16C5C0",
-                  "#A6EDEA",
+                  "#00BDA0",
+                  "#93F0D9",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -4650,7 +4645,7 @@ exports[`PartitionVisComponent should render correct structure for treemap 1`] =
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.35)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -5085,7 +5080,6 @@ exports[`PartitionVisComponent should render correct structure for waffle 1`] = 
               },
             ]
           }
-          footer="default"
           type="follow"
         />
         <Settings
@@ -5149,7 +5143,7 @@ exports[`PartitionVisComponent should render correct structure for waffle 1`] = 
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.5)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -5325,10 +5319,10 @@ exports[`PartitionVisComponent should render correct structure for waffle 1`] = 
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#16C5C0",
+                "defaultVizColor": "#00BDA0",
                 "vizColors": Array [
-                  "#16C5C0",
-                  "#A6EDEA",
+                  "#00BDA0",
+                  "#93F0D9",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -5566,7 +5560,7 @@ exports[`PartitionVisComponent should render correct structure for waffle 1`] = 
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.35)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {

@@ -64,15 +64,48 @@ const DATE_MATH_BRACES = /\{(?:[^{}]|\{[^{}]*\})*\}/g;
 const NON_DATA_SELECTOR = /::(?!data$)/i;
 const BACKTICK_QUOTES = /^`(.*)`$/;
 
+// One index name of a quoted list: text without a comma. A comma only stays inside a well-formed
+// date-math name (`<logs-{now/d{yyyy,MM}}>`), within its braces. Braces anywhere else are plain
+// text, so a stray `}` or `{` cannot protect a comma and hide the name after it.
+const NAME_TOKEN = /(?:<(?:[^>{,]|\{(?:[^{}]|\{[^{}]*\})*\})*>|[^,])+/g;
+
+/** One index name of a source, with the cluster prefix the parser split off, if any. */
+interface ISourceName {
+  /** What the query wrote, including a cluster prefix and selector. */
+  name: string;
+  /** The index text. A quoted source keeps its cluster prefix in here. */
+  raw: string | undefined;
+  /** The cluster prefix the parser split off. */
+  prefix: string | undefined;
+  hasPrefix: boolean;
+}
+
+/**
+ * A quoted source (`"logs-a,logs-b-*"`) is one parser node, but ES|QL reads it as one index per
+ * comma. Each part is treated as its own name, so a prefix, exclusion or wildcard in one part
+ * cannot hide another part from the checks.
+ */
+const namesOf = (source: ESQLSource, name: string): ISourceName[] => {
+  const raw =
+    source.index?.valueUnquoted ?? (typeof source.name === 'string' ? source.name : undefined);
+  const prefix = source.prefix?.valueUnquoted;
+  const hasPrefix = source.prefix !== undefined;
+  if (raw === undefined || !raw.includes(',')) {
+    return [{ name, raw, prefix, hasPrefix }];
+  }
+  return (raw.match(NAME_TOKEN) ?? [])
+    .map((part) => part.trim())
+    .filter((part) => part !== '')
+    .map((part) => ({ name: part, raw: part, prefix, hasPrefix }));
+};
+
 /**
  * Index pattern with the cluster prefix removed. `remote:logs-*` is `logs-*`. A parsed prefix
  * is already split off the index; a quoted source (`"remote:*"`) is not, so the prefix is
  * stripped from the text either way. `::data` is a selector, not a cluster. Backticks are
  * identifier quotes, not part of the name.
  */
-const indexPatternOf = (source: ESQLSource): string | undefined => {
-  const raw =
-    source.index?.valueUnquoted ?? (typeof source.name === 'string' ? source.name : undefined);
+const indexPatternOf = ({ raw }: ISourceName): string | undefined => {
   if (raw === undefined) {
     return undefined;
   }
@@ -87,12 +120,14 @@ const indexPatternOf = (source: ESQLSource): string | undefined => {
  * `-logs-*`, `-cluster:*` and `cluster:-logs-*` drop indices. They are not targets, so they
  * do not pick a type and do not count as an unscoped wildcard.
  */
-const isExcludedIndex = (source: ESQLSource): boolean => {
-  const pattern = indexPatternOf(source);
-  const cluster = source.prefix?.valueUnquoted;
+const isExcludedIndex = (name: ISourceName): boolean => {
+  const pattern = indexPatternOf(name);
   return (
     (pattern !== undefined && pattern.startsWith('-')) ||
-    (cluster !== undefined && cluster.startsWith('-'))
+    (name.prefix !== undefined && name.prefix.startsWith('-')) ||
+    // A part split from a quoted list has no parsed prefix, so `-remote:*` shows its exclusion
+    // only in the text, before the cluster prefix is stripped.
+    (name.raw?.replace(BACKTICK_QUOTES, '$1').startsWith('-') ?? false)
   );
 };
 
@@ -105,35 +140,39 @@ interface TargetedIndex {
   remote: boolean;
 }
 
-const isRemoteIndex = (source: ESQLSource): boolean => {
-  const raw =
-    source.index?.valueUnquoted ?? (typeof source.name === 'string' ? source.name : undefined);
+const isRemoteIndex = ({ raw, hasPrefix }: ISourceName): boolean => {
   const unquoted = raw?.replace(BACKTICK_QUOTES, '$1') ?? '';
   // Date math can hold colons (`+01:00`), which are not a cluster prefix.
   const withoutDateMath = unquoted.startsWith('<')
     ? unquoted.replace(DATE_MATH_BRACES, '*')
     : unquoted;
-  return source.prefix !== undefined || CLUSTER_PREFIX.test(withoutDateMath);
+  return hasPrefix || CLUSTER_PREFIX.test(withoutDateMath);
 };
 
 const isIndexSource = (node: { type: string; sourceType?: string }): node is ESQLSource =>
   node.type === 'source' && node.sourceType === 'index';
 
-const targetedIndices = (command: ESQLCommand): TargetedIndex[] =>
+const sourceNames = (command: ESQLCommand): ISourceName[] =>
   Walker.matchAll(command, { type: 'source', sourceType: 'index' }).flatMap((node) => {
-    if (!isIndexSource(node) || isExcludedIndex(node)) {
+    if (!isIndexSource(node) || typeof node.name !== 'string') {
       return [];
     }
-    const pattern = indexPatternOf(node);
-    if (pattern === undefined || typeof node.name !== 'string') {
+    return namesOf(node, node.name);
+  });
+
+const targetedIndices = (command: ESQLCommand): TargetedIndex[] =>
+  sourceNames(command).flatMap((entry) => {
+    const pattern = indexPatternOf(entry);
+    if (pattern === undefined || isExcludedIndex(entry)) {
       return [];
     }
-    return [{ name: node.name, pattern, remote: isRemoteIndex(node) }];
+    return [{ name: entry.name, pattern, remote: isRemoteIndex(entry) }];
   });
 
 /**
- * Validates that an ES|QL query is a valid Nightshift source: `FROM` or `TS` (time-series),
- * optionally narrowed by `WHERE`. `METADATA` on that source command is kept. Anything that
+ * Validates that an ES|QL query is a valid Nightshift source: `FROM`, optionally narrowed by
+ * `WHERE`. A `TS` query also passes here so it can be previewed; `analyzeSourceQuery` refuses it
+ * as a source. `METADATA` on that source command is kept. Anything that
  * reshapes rows belongs to the engines reading the view.
  * A remote cluster prefix (`cluster:index`, `*:index`) is allowed; type checks use the index.
  * Nightshift source views (including `$` wildcards that would match them) are rejected because
@@ -156,14 +195,14 @@ export const validateSourceQuery = (esql: string): string | undefined => {
 
   const [firstCommand] = root.commands;
   if (!firstCommand || !SOURCE_COMMANDS.has(firstCommand.name)) {
-    return 'A source query must start with FROM or TS';
+    return 'A source query must start with FROM';
   }
 
   const disallowedCommand = Walker.commands(root).find(
     (command) => command !== firstCommand && !ALLOWED_PROCESSING_COMMANDS.has(command.name)
   );
   if (disallowedCommand) {
-    return `Command "${disallowedCommand.name.toUpperCase()}" is not allowed in a source query: only WHERE may follow FROM or TS`;
+    return `Command "${disallowedCommand.name.toUpperCase()}" is not allowed in a source query: only WHERE may follow FROM`;
   }
 
   const indices = targetedIndices(firstCommand);
@@ -179,6 +218,8 @@ export const validateSourceQuery = (esql: string): string | undefined => {
 
   return undefined;
 };
+
+const TS_SOURCE_UNSUPPORTED_MESSAGE = "Metrics sources can't use TS yet. Use FROM instead.";
 
 /** A derived type, or the reason the query cannot be one. */
 export type SourceTypeAnalysis = { type: SourceType } | { error: string };
@@ -211,7 +252,7 @@ const classifySourceQuery = ({ esql }: { esql: string }): SourceTypeAnalysis => 
   const { root } = Parser.parse(esql);
   const [firstCommand] = root.commands;
   if (!firstCommand) {
-    return { error: 'A source query must start with FROM or TS' };
+    return { error: 'A source query must start with FROM' };
   }
 
   const indices = targetedIndices(firstCommand);
@@ -220,7 +261,6 @@ const classifySourceQuery = ({ esql }: { esql: string }): SourceTypeAnalysis => 
     return { error: unscopedWildcardMessage(unscoped.name) };
   }
 
-  const isTimeSeries = firstCommand.name === 'ts';
   const namesByType: Record<SourceType, string[]> = {
     logs: [],
     metrics: [],
@@ -232,13 +272,8 @@ const classifySourceQuery = ({ esql }: { esql: string }): SourceTypeAnalysis => 
     if (matched.length > 1) {
       return { error: ambiguousIndexMessage(name, matched) };
     }
-    // `matchSourceTypes` never returns `unknown`. FROM leaves a miss `unknown`. TS only reads
-    // time series data, so a miss is metrics.
-    namesByType[matched[0] ?? (isTimeSeries ? 'metrics' : 'unknown')].push(name);
-  }
-  // TS is metrics even when every named index classified as something else.
-  if (isTimeSeries && namesByType.metrics.length === 0) {
-    namesByType.metrics.push('TS');
+    // `matchSourceTypes` never returns `unknown`, so a miss is `unknown`.
+    namesByType[matched[0] ?? 'unknown'].push(name);
   }
 
   const present = SOURCE_TYPES.filter((type) => namesByType[type].length > 0);
@@ -262,11 +297,18 @@ export const analyzeSourceQuery = ({ esql }: { esql: string }): SourceTypeAnalys
   if (error) {
     return { error };
   }
+  // `validateSourceQuery` still accepts TS so a query can be previewed. A source is stored as an
+  // ES|QL view, and ES rejects a view that starts with TS and has no STATS after it
+  // (elastic/elasticsearch#162011). A source query cannot hold STATS, so no TS source can be saved.
+  // Allowing TS again also needs `classifySourceQuery` to type a TS source as metrics.
+  if (Parser.parse(esql).root.commands[0]?.name === 'ts') {
+    return { error: TS_SOURCE_UNSUPPORTED_MESSAGE };
+  }
   return classifySourceQuery({ esql });
 };
 
 /**
- * The source command alone (`FROM a, b*` or `TS ...`), used to probe whether any index exists
+ * The source command alone (`FROM a, b*`), used to probe whether any index exists
  * behind an already validated query. Only safe to call after `validateSourceQuery` returned
  * `undefined`.
  */
@@ -277,7 +319,7 @@ export const getSourceCommandQuery = (esql: string): string => {
 };
 
 /**
- * True when FROM/TS names more than one index. `Unknown index` then cannot mean the whole
+ * True when FROM names more than one index. `Unknown index` then cannot mean the whole
  * source is empty, because another named index may still have data.
  */
 export const hasMultipleSourceIndices = (esql: string): boolean => {
@@ -301,17 +343,44 @@ const toPrivilegeName = (pattern: string): string => {
     : withoutSelector;
 };
 
+/** Exact local index expressions, preserving exclusions and date math. */
+export const getSourceLocalIndexExpressions = (esql: string): string[] => {
+  const parsed = Parser.parse(esql);
+  if (parsed.errors.length > 0) {
+    throw new Error(
+      `Invalid ES|QL query: ${parsed.errors.map(({ message }) => message).join('; ')}`
+    );
+  }
+  const [firstCommand] = parsed.root.commands;
+  if (!firstCommand) {
+    return [];
+  }
+  const localNames = sourceNames(firstCommand).filter((entry) => !isRemoteIndex(entry));
+  if (!localNames.some((entry) => !isExcludedIndex(entry))) {
+    return [];
+  }
+  return [
+    ...new Set(
+      localNames
+        .map(({ raw }) => raw?.replace(BACKTICK_QUOTES, '$1').replace(/::.*$/, ''))
+        .filter((name): name is string => name !== undefined && name !== '')
+    ),
+  ];
+};
+
 export interface ISourceReadTargets {
   /** Local index patterns the source reads, without selectors. */
   indexPatterns: string[];
-  /** True when the source also reads another cluster, which a local privilege check cannot cover. */
+  /** True when the source also reads another cluster, whose access `has_privileges` cannot assess. */
   hasRemote: boolean;
 }
 
 /**
  * The index patterns a stored source query reads, for checking a caller's own privileges. Excluded
  * indices (`-logs-*`) are not targets. Throws when the query does not parse, so a caller can fail
- * closed instead of treating an unreadable query as readable.
+ * closed instead of treating an unreadable query as readable. It also throws when a name still
+ * holds a comma after splitting, because `has_privileges` would match that whole string against
+ * a role pattern instead of each index.
  */
 export const getSourceReadTargets = (esql: string): ISourceReadTargets => {
   const parsed = Parser.parse(esql);
@@ -325,12 +394,16 @@ export const getSourceReadTargets = (esql: string): ISourceReadTargets => {
     return { indexPatterns: [], hasRemote: false };
   }
   const targets = targetedIndices(firstCommand);
-  return {
-    indexPatterns: [
-      ...new Set(
-        targets.filter(({ remote }) => !remote).map(({ pattern }) => toPrivilegeName(pattern))
-      ),
-    ],
-    hasRemote: targets.some(({ remote }) => remote),
-  };
+  const indexPatterns = [
+    ...new Set(
+      targets
+        .filter(({ remote }) => !remote)
+        .map(({ pattern }) => toPrivilegeName(pattern))
+        .filter((name) => name !== '')
+    ),
+  ];
+  if (indexPatterns.some((name) => name.includes(','))) {
+    throw new Error('An index name could not be split into separate patterns');
+  }
+  return { indexPatterns, hasRemote: targets.some(({ remote }) => remote) };
 };

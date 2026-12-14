@@ -68,6 +68,9 @@ export interface IRulesManagementClient {
   /** Best-effort enable or disable. Missing rules are ignored; other failures are reported. */
   setRulesEnabled(ids: string[], enabled: boolean): Promise<void>;
 
+  /** Returns the enabled state of live rules; missing IDs have no live rule. */
+  findRuleEnabledStates(ids: string[]): Promise<Map<string, boolean>>;
+
   /** Returns the subset of IDs that still resolve to live rules. */
   findExistingRuleIds(ids: string[]): Promise<string[]>;
 
@@ -83,6 +86,12 @@ export interface IRulesManagementClient {
    * knowledge indicators.
    */
   findSourceIdsWithOwnedRules(): Promise<string[]>;
+
+  /**
+   * The given source ids that own at least one rule (either ownership tag) whose enabled flag is
+   * `enabled`, so the reconcile only toggles the rules of sources that are out of line.
+   */
+  findSourceIdsWithRulesInState(sourceIds: readonly string[], enabled: boolean): Promise<string[]>;
 
   /** Every rule id carrying a tag that starts with `prefix`, in the client's space. */
   findRuleIdsByTagPrefix(prefix: RuleOwnershipTagPrefix): Promise<string[]>;

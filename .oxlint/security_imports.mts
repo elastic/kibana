@@ -39,11 +39,11 @@ const AXIOS_LEGACY_CONSUMERS = [
   'x-pack/platform/plugins/shared/fleet/server/telemetry/**/*.{js,mjs,ts,tsx}',
   'x-pack/platform/plugins/shared/inference/scripts/**/*.{js,mjs,ts,tsx}',
   'x-pack/platform/plugins/shared/observability_ai_assistant/server/service/**/*.{js,mjs,ts,tsx}',
-  'x-pack/platform/plugins/shared/osquery/cypress/**/*.{js,mjs,ts,tsx}',
+  'x-pack/platform/packages/private/osquery-plugin-cypress/**/*.{js,mjs,ts,tsx}',
   'x-pack/platform/plugins/shared/screenshotting/server/browsers/chromium/**/*.{js,mjs,ts,tsx}',
   'x-pack/platform/plugins/shared/screenshotting/server/browsers/download/**/*.{js,mjs,ts,tsx}',
   'x-pack/platform/plugins/shared/stack_connectors/server/connector_types/**/*.{js,mjs,ts,tsx}',
-  'x-pack/platform/test/alerting_api_integration/common/plugins/alerts/server/sub_action_connector.ts',
+  'x-pack/platform/test_plugins/response_ops/alerting_api_integration/alerts/server/sub_action_connector.ts',
   'x-pack/platform/test/alerting_api_integration/security_and_spaces/group4/tests/alerting/mustache_templates.ts',
   'x-pack/platform/test/alerting_api_integration/spaces_only/tests/alerting/group4/mustache_templates.ts',
   'x-pack/platform/test/fleet_api_integration/**/*.{js,mjs,ts,tsx}',
@@ -63,8 +63,22 @@ const AXIOS_LEGACY_CONSUMERS = [
   'x-pack/solutions/security/packages/kbn-securitysolution-utils/src/axios/**/*.{js,mjs,ts,tsx}',
   'x-pack/solutions/security/plugins/security_solution/server/integration_tests/**/*.{js,mjs,ts,tsx}',
   'x-pack/solutions/security/plugins/security_solution/server/lib/telemetry/**/*.{js,mjs,ts,tsx}',
-  'x-pack/solutions/security/test/security_solution_api_integration/config/services/**/*.{js,mjs,ts,tsx}',
+  'x-pack/solutions/security/test_suites/test-suites-security-solution-apis/config/services/**/*.{js,mjs,ts,tsx}',
   'x-pack/solutions/security/test/security_solution_cypress/cypress/support/**/*.{js,mjs,ts,tsx}',
+];
+
+const LIQUID_ENGINE_MESSAGE =
+  'Create liquidjs engines with createSafeLiquidEngine from @kbn/liquid-engine, the shared factory with no file loading and an explicit tag allowlist.';
+
+/**
+ * Restricted import patterns, for subpaths of a package. Passed with the paths above in the
+ * `{ paths, patterns }` form of the options.
+ */
+const SECURITY_RESTRICTED_IMPORT_PATTERNS = [
+  {
+    group: ['liquidjs/*'],
+    message: LIQUID_ENGINE_MESSAGE,
+  },
 ];
 
 /**
@@ -132,27 +146,52 @@ const SECURITY_RESTRICTED_IMPORTS = [
     message: 'lodash.template is unsafe, and not compatible with our content security policy.',
   },
   {
+    name: 'liquidjs',
+    importNames: ['Liquid'],
+    allowTypeImports: true,
+    message: `${LIQUID_ENGINE_MESSAGE} Type imports are fine.`,
+  },
+  {
     name: 'axios',
     message:
       'Do not introduce new axios usage. Use the native `fetch` API instead (available in Node.js 22 and modern browsers). Existing consumers are being migrated incrementally; the allowlist in AXIOS_LEGACY_CONSUMERS will shrink over time.',
   },
 ];
 
-/** Order matters: the axios allowlist replaces the general options for its files. */
+/** The rule options without the restrictions of the packages in `allowed`. */
+const securityImportsRestriction = (
+  allowed: readonly string[] = []
+): NonNullable<OxlintOverride['rules']>[string] => [
+  'error',
+  {
+    paths: SECURITY_RESTRICTED_IMPORTS.filter(({ name }) => !allowed.includes(name)),
+    patterns: SECURITY_RESTRICTED_IMPORT_PATTERNS.filter(
+      ({ group }) => !group.some((pattern) => allowed.some((name) => pattern.startsWith(`${name}/`)))
+    ),
+  },
+];
+
+/** Order matters: each allowlist replaces the general options for its files. */
 export const securityImportsOverrides: OxlintOverride[] = [
   {
     files: ['**/*.{js,mjs,ts,tsx}'],
     rules: {
-      '@kbn/eslint/security_imports_restriction': ['error', ...SECURITY_RESTRICTED_IMPORTS],
+      '@kbn/eslint/security_imports_restriction': securityImportsRestriction(),
+      // A rule of its own, so an override that configures another rule cannot drop it.
+      '@kbn/eslint/no_dynamic_liquidjs_imports': 'error',
     },
   },
   {
     files: AXIOS_LEGACY_CONSUMERS,
     rules: {
-      '@kbn/eslint/security_imports_restriction': [
-        'error',
-        ...SECURITY_RESTRICTED_IMPORTS.filter(({ name }) => name !== 'axios'),
-      ],
+      '@kbn/eslint/security_imports_restriction': securityImportsRestriction(['axios']),
+    },
+  },
+  {
+    files: ['src/platform/packages/shared/kbn-liquid-engine/**/*.{js,mjs,ts,tsx}'],
+    rules: {
+      '@kbn/eslint/security_imports_restriction': securityImportsRestriction(['liquidjs']),
+      '@kbn/eslint/no_dynamic_liquidjs_imports': 'off',
     },
   },
 ];

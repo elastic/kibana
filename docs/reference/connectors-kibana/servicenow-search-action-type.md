@@ -3,8 +3,8 @@ navigation_title: "ServiceNow"
 type: reference
 description: "Use the ServiceNow connector to search, read, and write records, incidents, security incidents, events, and attachments in ServiceNow, and to start workflows from incident, journal, and change-approval events."
 applies_to:
-  stack: preview 9.4
   serverless: preview
+  stack: preview 9.4
 ---
 
 # ServiceNow connector [servicenow-search-action-type]
@@ -13,7 +13,7 @@ The {{sn}} connector connects {{kib}} to your {{sn}} instance through the {{sn}}
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
-Some capabilities of this connector are only available from a certain version:
+Some capabilities depend on your version:
 
 - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Write actions to create, update, close, and delete records, add comments and work notes, and upload attachments.
 - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Lookup actions to find choice values, user IDs, and the identity of the connector account before you write.
@@ -27,7 +27,7 @@ For the ServiceNow ITSM, SecOps, and ITOM connectors used with alerting and case
 In {{sn}}, you need:
 
 - The `admin` role, to register an OAuth application in the Application Registry.
-- A {{sn}} user with the roles for the actions you plan to use. With OAuth 2.0 Client Credentials, this is the user associated with the OAuth client. With OAuth 2.0 Authorization Code, this is the account that signs in to authorize the connector.
+- A {{sn}} user with the roles for the actions you plan to use. With OAuth Client Credentials, this is the user associated with the OAuth client. With OAuth 2.0 Authorization Code, this is the account that signs in to authorize the connector.
   - **Read operations** (Search, Get record, List records): `itil` for incidents, `knowledge` for knowledge articles.
   - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` **Write operations** (Create/Update/Close incident, Add comment, Add work note): `itil` with write permissions.
   - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` **Security incidents** (Create security incident): `sn_si_incident_write`.
@@ -46,7 +46,7 @@ To use the connector, set up OAuth in {{sn}}, create the connector in {{kib}}, a
 
 {{sn}} connectors authenticate with OAuth 2.0. Register an OAuth application in {{sn}} for the method you plan to use, then copy its client ID and client secret.
 
-#### OAuth 2.0 Client Credentials
+#### OAuth Client Credentials
 
 1. Select **System OAuth → Application Registry**.
 2. Select **New**, then select **Create an OAuth API endpoint for external clients**.
@@ -84,12 +84,14 @@ The connector automatically configures the correct {{sn}} OAuth endpoints for yo
 
 You can create connectors in **{{stack-manage-app}} → {{connectors-ui}}**.
 
-{{sn}} connectors support **OAuth 2.0 Client Credentials** and **OAuth 2.0 Authorization Code** authentication. Select the authentication type when you create or edit the connector.
+Select an authentication type when you create the connector: **OAuth Client Credentials** or **OAuth 2.0 Authorization Code**.
+
+{applies_to}`serverless: preview` {applies_to}`stack: preview 9.5+` **OAuth 2.0 Authorization Code** is recommended.
 
 Instance URL
 :   The URL of your {{sn}} instance (for example, `https://your-instance.service-now.com`).
 
-#### OAuth 2.0 Client Credentials
+#### OAuth Client Credentials
 
 Token URL
 :   The OAuth 2.0 token endpoint URL for your {{sn}} instance (for example, `https://your-instance.service-now.com/oauth_token.do`).
@@ -97,15 +99,15 @@ Token URL
 Client ID
 :   The OAuth client ID from your {{sn}} application registry.
 
-Client Secret
+Client secret
 :   The OAuth client secret for your {{sn}} application.
 
 #### OAuth 2.0 Authorization Code
 
 Client ID
-:   The OAuth client ID from your {{sn}} application registry. Refer to [OAuth Authorization Code setup](#servicenow-search-oauth-auth-code).
+:   The OAuth client ID from your {{sn}} application registry. Refer to [OAuth 2.0 Authorization Code setup](#servicenow-search-oauth-auth-code).
 
-Client Secret
+Client secret
 :   The OAuth client secret for your {{sn}} application.
 
 After you enter these values, authorize with your {{sn}} account.
@@ -213,13 +215,13 @@ These actions change data in {{sn}}. The connector user needs the write roles li
 Create record
 :   Insert a new record into any {{sn}} table. Returns the created record including its `sys_id` and record number. For ITSM incidents, use Create incident; for security incidents, use Create security incident; for ITOM events, use Create event. Use this action for all other tables.
     - `table` (required): The table to insert the record into.
-    - `fields` (required): Key-value map of {{sn}} field names to values for the new record (for example, `{"short_description": "VPN issue", "impact": "2"}`). At least one field required; maximum 100 fields.
+    - `fields` (required): Key-value map of {{sn}} field names to values for the new record (for example, `{"short_description": "VPN issue", "impact": "2"}`). At least one field required; maximum 1000 fields.
 
 Update record
 :   Update an existing record in any {{sn}} table by its `sys_id`. Provide only the fields that need to change — the connector leaves all other fields untouched. Returns the full updated record. For ITSM incidents, use Update incident.
     - `table` (required): The table containing the record.
     - `sysId` (required): The `sys_id` of the record to update.
-    - `fields` (required): Key-value map of field names to their new values. At least one field required; maximum 100 fields.
+    - `fields` (required): Key-value map of field names to their new values. At least one field required; maximum 1000 fields.
 
 Create incident
 :   Create a new ITSM incident in {{sn}}. Returns the created incident including its `sys_id` and incident number (for example, `INC0012345`). Use Query users to resolve names to `sys_id` values for `caller_id` and `assigned_to`. Use Get choices to discover valid values for `category`, `impact`, and `urgency`.
@@ -324,7 +326,7 @@ Delete record
 
 ## Receive ServiceNow events [servicenow-search-inbound-events]
 ```{applies_to}
-serverless: unavailable
+serverless: preview
 stack: preview 9.6+
 ```
 
@@ -332,7 +334,7 @@ The connector can start a workflow from an incident, a journal entry, or a chang
 
 In {{sn}}, you need the `admin` role to create the outbound REST message and the business rules. Incident and journal events need Incident Management, which provides the `incident` table. Change-approval events need Change Management, which provides `change_request`. Without Change Management, you can still use incident and journal events. {{sn}} must be able to reach a {{kib}} URL. A developer instance cannot call `localhost`.
 
-In {{kib}}, you need an Enterprise license, `server.publicBaseUrl` set to the host that {{sn}} uses to reach {{kib}}, and `xpack.actions.inboundEvents.enabled` set to `true`.
+In {{kib}}, you need an Enterprise license and `server.publicBaseUrl` set to the host that {{sn}} uses to reach {{kib}}. `xpack.actions.inboundEvents.enabled` defaults to `true`. Set it to `false` to turn receive events off.
 
 {{kib}} starts the workflows that are enabled and subscribed to the matching event. To send events from {{sn}}, refer to [Start a workflow from {{sn}} events](#servicenow-search-inbound-howto).
 
@@ -366,7 +368,7 @@ Send `Authorization: Bearer <ingest-token>` and `Content-Type: application/json`
 
 ## Start a workflow from {{sn}} events [servicenow-search-inbound-howto]
 ```{applies_to}
-serverless: unavailable
+serverless: preview
 stack: preview 9.6+
 ```
 

@@ -6,6 +6,7 @@
  */
 
 import type { CoreSetup } from '@kbn/core/server';
+import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { AgentBuilderPluginSetup, AiIndexResolver } from '@kbn/agent-builder-server';
 import { registerContextEngineAgentBuilderIntegration } from './register_agent_builder_integration';
@@ -18,7 +19,6 @@ import {
   KI_RETRIEVAL_SKILL_ID,
   CONTEXT_ENGINE_SIGNALS_SKILL_ID,
 } from '../common/agent_builder_skills';
-import { SELF_AGENT_ID } from '@kbn/agent-builder-common';
 import type {
   ContextEngineAgentBuilderPluginStart,
   ContextEngineAgentBuilderStartDependencies,
@@ -37,10 +37,13 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
   const setup = ({
     aiIndices,
     authorized = true,
+    memoryWritableIds = [],
   }: {
     aiIndices: unknown[];
     /** Outcome of the privilege check: granted, denied, or the error it rejects with. */
     authorized?: boolean | Error;
+    /** The ids Context Engine says the caller can write memories to. */
+    memoryWritableIds?: string[];
   }) => {
     const checkPrivileges =
       authorized instanceof Error
@@ -55,13 +58,18 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
 
     const list = jest.fn().mockResolvedValue(aiIndices);
     const getAiIndexDataReadService = jest.fn().mockReturnValue({ list });
+    const getMemoryWritableAiIndexIds = jest.fn().mockResolvedValue(new Set(memoryWritableIds));
+    const getSessionMemoryClient = jest.fn().mockReturnValue({ getMemoryWritableAiIndexIds });
     const asCurrentUser = {};
     const asScoped = jest.fn().mockReturnValue({ asCurrentUser });
     const coreSetup = {
       getStartServices: jest.fn().mockResolvedValue([
-        { elasticsearch: { client: { asScoped } } },
         {
-          contextEngine: { getAiIndexDataReadService },
+          elasticsearch: { client: { asScoped } },
+          savedObjects: { getScopedClient: jest.fn() },
+        },
+        {
+          contextEngine: { getAiIndexDataReadService, getSessionMemoryClient },
           security,
         },
         {},
@@ -73,6 +81,7 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
 
     let resolver: AiIndexResolver | undefined;
     const register = jest.fn();
+    const logger = loggingSystemMock.createLogger();
     const agentBuilder = {
       agents: {
         register,
@@ -87,6 +96,7 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
       coreSetup,
       agentBuilder,
       workflowsManagement: {} as any,
+      logger,
     });
 
     if (!resolver) {
@@ -97,20 +107,26 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
       register,
       list,
       getAiIndexDataReadService,
+      getSessionMemoryClient,
+      getMemoryWritableAiIndexIds,
       asScoped,
       asCurrentUser,
       security,
       checkPrivileges,
+      logger,
     };
   };
 
   it('registers the tools with a Context Engine start accessor', async () => {
-    const { getAiIndexDataReadService } = setup({ aiIndices: [] });
+    const { getAiIndexDataReadService, getSessionMemoryClient } = setup({ aiIndices: [] });
     const { registerAgentBuilderTools } = jest.requireMock('./agent_builder/tools');
 
     const [{ getContextEngineStart }] = registerAgentBuilderTools.mock.calls.at(-1);
 
-    await expect(getContextEngineStart()).resolves.toEqual({ getAiIndexDataReadService });
+    await expect(getContextEngineStart()).resolves.toEqual({
+      getAiIndexDataReadService,
+      getSessionMemoryClient,
+    });
   });
 
   it('reads readable AI Indices as the requesting user through the data read service', async () => {
@@ -124,16 +140,17 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
     expect(getAiIndexDataReadService).toHaveBeenCalledWith({ esClient: asCurrentUser, request });
   });
 
-  it('registers a resolver mapping registry items to id, esqlTarget (dest.value) and description', async () => {
+  it('registers a resolver mapping registry items to id, esqlTarget (dest.value), description and whether the caller can write memories to it', async () => {
     const { resolver } = setup({
       aiIndices: [
         {
           id: 'my-custom',
+          managed: false,
           dest: { type: 'index', value: 'ai-index-idx-custom' },
           description: 'Support tickets.',
-          memory_enabled: true,
         },
       ],
+      memoryWritableIds: ['my-custom'],
     });
 
     expect(await resolver({ ids: ['my-custom'], request })).toEqual([
@@ -141,9 +158,43 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
         id: 'my-custom',
         esqlTarget: 'ai-index-idx-custom',
         description: 'Support tickets.',
-        memoryEnabled: true,
+        canWriteMemories: true,
       },
     ]);
+  });
+
+  it('reports memory only for the AI indices Context Engine says the caller can write memories to', async () => {
+    const dreaming = { enabled: true, facts: [{ type: 'preference' }] };
+    const aiIndices = [
+      { id: 'dreaming', managed: false, dreaming, dest: { type: 'index', value: 'idx-a' } },
+      { id: 'plain', managed: false, dest: { type: 'index', value: 'idx-c' } },
+      { id: 'shared', managed: true, dreaming, dest: { type: 'index', value: 'idx-d' } },
+    ];
+    const { resolver, getSessionMemoryClient, getMemoryWritableAiIndexIds } = setup({
+      aiIndices,
+      memoryWritableIds: ['dreaming'],
+    });
+
+    expect(await resolver({ ids: ['dreaming', 'plain', 'shared'], request })).toEqual([
+      { id: 'dreaming', esqlTarget: 'idx-a', canWriteMemories: true },
+      { id: 'plain', esqlTarget: 'idx-c', canWriteMemories: false },
+      { id: 'shared', esqlTarget: 'idx-d', canWriteMemories: false },
+    ]);
+    expect(getSessionMemoryClient).toHaveBeenCalledWith(request);
+    expect(getMemoryWritableAiIndexIds).toHaveBeenCalledTimes(1);
+    expect(getMemoryWritableAiIndexIds).toHaveBeenCalledWith(aiIndices);
+  });
+
+  it('keeps the readable AI indices but reports no memory when the memory write check fails', async () => {
+    const { resolver, getMemoryWritableAiIndexIds, logger } = setup({
+      aiIndices: [{ id: 'my-custom', managed: false, dest: { type: 'index', value: 'idx' } }],
+    });
+    getMemoryWritableAiIndexIds.mockRejectedValue(new Error('cluster unreachable'));
+
+    expect(await resolver({ ids: ['my-custom'], request })).toEqual([
+      { id: 'my-custom', esqlTarget: 'idx', canWriteMemories: false },
+    ]);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('cluster unreachable'));
   });
 
   it('asks the service for the requested ids only, so just those are probed', async () => {
@@ -151,14 +202,14 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
       aiIndices: [
         {
           id: 'wanted',
+          managed: false,
           dest: { type: 'index', value: 'idx-wanted' },
-          memory_enabled: false,
         },
       ],
     });
 
     expect(await resolver({ ids: ['wanted', 'unknown'], request })).toEqual([
-      { id: 'wanted', esqlTarget: 'idx-wanted', memoryEnabled: false },
+      { id: 'wanted', esqlTarget: 'idx-wanted', canWriteMemories: false },
     ]);
     expect(list).toHaveBeenCalledTimes(1);
     expect(list).toHaveBeenCalledWith(['wanted', 'unknown']);
@@ -176,13 +227,14 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
   });
 
   it('returns no details when the user lacks the Context Engine read privilege', async () => {
-    const { resolver, list } = setup({
+    const { resolver, list, getMemoryWritableAiIndexIds } = setup({
       aiIndices: [{ id: 'my-custom', dest: { type: 'index', value: 'idx-custom' } }],
       authorized: false,
     });
 
     expect(await resolver({ ids: ['my-custom'], request })).toEqual([]);
     expect(list).not.toHaveBeenCalled();
+    expect(getMemoryWritableAiIndexIds).not.toHaveBeenCalled();
   });
 
   it('propagates privilege-check failures so callers fail closed', async () => {
@@ -209,7 +261,6 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
         }),
         configuration: expect.objectContaining({
           enable_elastic_capabilities: false,
-          subagent_ids: [SELF_AGENT_ID],
           skill_ids: expect.arrayContaining([
             ANALYZE_AND_IMPROVE_SKILL_ID,
             AI_INDEX_AUTOMATIONS_SKILL_ID,

@@ -105,13 +105,21 @@ export interface InvestigationsQueryServiceDeps {
 export class InvestigationsQueryService {
   constructor(private readonly deps: InvestigationsQueryServiceDeps) {}
 
-  async get(request: KibanaRequest, id: string): Promise<Investigation> {
+  private async getInvestigationConversation(request: KibanaRequest, id: string) {
     const client = await this.deps.getConversationClient(request);
     const conversation = await retryWhileShardUnavailable(() => client.get(id));
     if (conversation.template_id !== INVESTIGATION_TEMPLATE_ID) {
       throw new WrongTemplateError(id, INVESTIGATION_TEMPLATE_ID);
     }
+    return conversation;
+  }
 
+  async assertCanRead(request: KibanaRequest, id: string): Promise<void> {
+    await this.getInvestigationConversation(request, id);
+  }
+
+  async get(request: KibanaRequest, id: string): Promise<Investigation> {
+    const conversation = await this.getInvestigationConversation(request, id);
     const spaceId = this.deps.getSpaceId(request);
     const [subjects, impact, hypotheses, inProgress, proposals] = await Promise.all([
       this.deps.getSubjectsService().listByConversationIds([id], spaceId),
@@ -143,12 +151,15 @@ export class InvestigationsQueryService {
     const spaceId = this.deps.getSpaceId(request);
     const client = await this.deps.getConversationClient(request);
 
-    const candidates = await this.findCandidates({
+    const { candidates, inProgressIds } = await this.findCandidates({
+      request,
       client,
       spaceId,
       filters: query,
+      // Recording a worker's execution id updates the investigation, so the ones in progress are
+      // among the most recently updated.
       searchSort:
-        sortField === 'severity'
+        sortField === 'severity' || query.in_progress === true
           ? { field: 'updated_at', order: 'desc' }
           : { field: sortField, order: sortOrder },
       compare: compareConversations(sortField, sortOrder),
@@ -161,6 +172,7 @@ export class InvestigationsQueryService {
       client,
       spaceId,
       conversations: candidates.slice(start, start + perPage),
+      inProgressIds,
     });
     return { results, pagination: { total: candidates.length, page, per_page: perPage } };
   }
@@ -172,7 +184,8 @@ export class InvestigationsQueryService {
     const spaceId = this.deps.getSpaceId(request);
     const client = await this.deps.getConversationClient(request);
 
-    const candidates = await this.findCandidates({
+    const { candidates } = await this.findCandidates({
+      request,
       client,
       spaceId,
       filters,
@@ -235,12 +248,47 @@ export class InvestigationsQueryService {
   }
 
   /**
-   * Every investigation the caller can read that matches the filters, capped at
-   * {@link MAX_INVESTIGATION_CANDIDATES}, the first ones in `compare` order. The cap applies only
-   * after the access check and every filter, so investigations the caller cannot read, or that a
-   * filter Agent Builder cannot apply drops, never take a candidate slot.
+   * The candidates, narrowed by `in_progress` when it is set. In progress needs workflow execution
+   * reads, so it is resolved once, over the capped candidates only: an investigation in progress
+   * beyond the first {@link MAX_INVESTIGATION_CANDIDATES} is not found, and the candidates the
+   * filter removes are not replaced. The ids in progress are returned so the page reports the
+   * state the filter used.
    */
   private async findCandidates({
+    request,
+    spaceId,
+    filters,
+    ...rest
+  }: {
+    request: KibanaRequest;
+    client: ConversationPublicClient;
+    spaceId: string;
+    filters: InvestigationFilters;
+    searchSort: ConversationSearchSort;
+    compare: (a: ConversationSummary, b: ConversationSummary) => number;
+  }): Promise<{ candidates: ConversationSummary[]; inProgressIds?: Set<string> }> {
+    const candidates = await this.readCandidates({ spaceId, filters, ...rest });
+    if (filters.in_progress === undefined) {
+      return { candidates };
+    }
+    const inProgressIds = await this.deps.inProgress.findInProgressIds(
+      request,
+      spaceId,
+      candidates
+    );
+    return {
+      candidates: candidates.filter(({ id }) => inProgressIds.has(id) === filters.in_progress),
+      inProgressIds,
+    };
+  }
+
+  /**
+   * Every investigation the caller can read that matches the filters other than `in_progress`,
+   * capped at {@link MAX_INVESTIGATION_CANDIDATES}, the first ones in `compare` order. The cap
+   * applies only after the access check and those filters, so investigations the caller cannot
+   * read, or that a filter Agent Builder cannot apply drops, never take a candidate slot.
+   */
+  private async readCandidates({
     client,
     spaceId,
     filters,
@@ -378,11 +426,14 @@ export class InvestigationsQueryService {
     client,
     spaceId,
     conversations,
+    inProgressIds: resolvedInProgressIds,
   }: {
     request: KibanaRequest;
     client: ConversationPublicClient;
     spaceId: string;
     conversations: ConversationSummary[];
+    /** Already resolved for these conversations by the `in_progress` filter. */
+    inProgressIds?: Set<string>;
   }): Promise<InvestigationSummary[]> {
     if (conversations.length === 0) {
       return [];
@@ -398,7 +449,8 @@ export class InvestigationsQueryService {
         spaceId,
         logger: this.deps.logger,
       }),
-      this.deps.inProgress.findInProgressIds(request, spaceId, conversations),
+      resolvedInProgressIds ??
+        this.deps.inProgress.findInProgressIds(request, spaceId, conversations),
     ]);
     const subjectsByConversation = groupBy(subjects, ({ conversationId }) => conversationId);
     const impactByConversation = new Map(impacts.map((impact) => [impact.conversationId, impact]));
@@ -522,7 +574,6 @@ export class InvestigationsQueryService {
         {
           conversationId,
           excludeSuperseded: true,
-          excludeUndecidedSuperseded: false,
           excludeExpired: false,
           size: MAX_INVESTIGATION_PROPOSALS,
           from: 0,
@@ -544,6 +595,14 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
     const closed = nodeBuilder.is('metadata.status', 'closed');
     clauses.push(statuses[0] === 'closed' ? closed : nodeTypes.function.buildNode('not', closed));
   }
+  if (filters.in_progress === true) {
+    // Only an open investigation with a recorded workflow execution can be in progress. The lone
+    // wildcard node is an `exists` query; the string '*' would match that literal value.
+    clauses.push(
+      nodeTypes.function.buildNode('not', nodeBuilder.is('metadata.status', 'closed')),
+      nodeBuilder.is('metadata.workflow_execution_ids', nodeTypes.wildcard.buildNode('*'))
+    );
+  }
   // `none` (no severity yet) is matched in memory, so the search must not narrow by severity.
   if (filters.severity && !filters.severity.includes(INVESTIGATION_SEVERITY_NONE)) {
     clauses.push(
@@ -560,6 +619,14 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
   if (filters.created_before) {
     clauses.push(
       nodeTypes.function.buildNode('range', 'created_at', 'lte', filters.created_before)
+    );
+  }
+  if (filters.updated_after) {
+    clauses.push(nodeTypes.function.buildNode('range', 'updated_at', 'gte', filters.updated_after));
+  }
+  if (filters.updated_before) {
+    clauses.push(
+      nodeTypes.function.buildNode('range', 'updated_at', 'lte', filters.updated_before)
     );
   }
   return nodeBuilder.and(clauses);
@@ -587,6 +654,13 @@ const matchesFilters = (
     return false;
   }
   if (filters.created_before && !(createdAt <= Date.parse(filters.created_before))) {
+    return false;
+  }
+  const updatedAt = Date.parse(conversation.updated_at);
+  if (filters.updated_after && !(updatedAt >= Date.parse(filters.updated_after))) {
+    return false;
+  }
+  if (filters.updated_before && !(updatedAt <= Date.parse(filters.updated_before))) {
     return false;
   }
   if (filters.query !== undefined) {
@@ -628,17 +702,26 @@ const severityRank = (conversation: ConversationSummary): number => {
 const optionalText = (value: MetadataFieldValue | undefined): string | undefined =>
   typeof value === 'string' && value.length > 0 ? value : undefined;
 
+const optionalTextList = (value: MetadataFieldValue | undefined): string[] | undefined => {
+  const items = Array.isArray(value)
+    ? value.filter((item) => typeof item === 'string' && item.length > 0)
+    : [];
+  return items.length > 0 ? items : undefined;
+};
+
 export const toMetadata = (
   metadata: Record<string, MetadataFieldValue> | undefined
 ): InvestigationMetadata => {
   const severity = metadata?.severity;
   const summary = optionalText(metadata?.summary);
   const verdict = optionalText(metadata?.verdict);
+  const assignees = optionalTextList(metadata?.assignees);
   return {
     status: metadata?.status === 'closed' ? 'closed' : 'open',
     ...(isInvestigationSeverity(severity) && { severity }),
     ...(summary !== undefined && { summary }),
     ...(verdict !== undefined && { verdict }),
+    ...(assignees !== undefined && { assignees }),
   };
 };
 
@@ -675,6 +758,7 @@ const toSubjectResponse = (subject: InvestigationSubject): InvestigationSubjectR
   id: subject.subjectId,
   ...(subject.summary !== undefined && { summary: subject.summary }),
   ...(subject.triggerType !== undefined && { trigger_type: subject.triggerType }),
+  ...(subject.via !== undefined && { via: subject.via }),
   ...(subject.snapshot !== undefined && { snapshot: subject.snapshot }),
   ...(subject.slack !== undefined && { slack: subject.slack }),
   created_at: subject.createdAt,

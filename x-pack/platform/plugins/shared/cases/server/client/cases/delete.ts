@@ -10,8 +10,8 @@ import { chunk } from 'lodash';
 import type { SavedObjectsBulkDeleteObject } from '@kbn/core/server';
 import type { FileServiceStart } from '@kbn/files-plugin/server';
 import type { CasesDeleteRequest } from '../../../common/types/api';
-import { CasesDeleteRequestRt } from '../../../common/types/api';
-import { decodeWithExcessOrThrow } from '../../common/runtime_types';
+import { CasesDeleteRequestSchema } from '../../../common/types/api';
+import { decodeWithExcessOrThrowZod } from '../../common/runtime_types';
 import {
   CASE_SAVED_OBJECT,
   CASE_USER_ACTION_SAVED_OBJECT,
@@ -25,21 +25,27 @@ import { Operations } from '../../authorization';
 import { createFileEntities, deleteFiles } from '../files';
 
 /**
- * Deletes the specified cases and their attachments.
+ * Deletes the specified cases, their attachments and their observables.
  */
 export async function deleteCases(
   ids: CasesDeleteRequest,
   clientArgs: CasesClientArgs
 ): Promise<void> {
   const {
-    services: { caseService, attachmentService, userActionService, alertsService },
+    services: {
+      caseService,
+      attachmentService,
+      userActionService,
+      alertsService,
+      observableService,
+    },
     logger,
     authorization,
     fileService,
   } = clientArgs;
 
   try {
-    const caseIds = decodeWithExcessOrThrow(CasesDeleteRequestRt)(ids);
+    const caseIds = decodeWithExcessOrThrowZod(CasesDeleteRequestSchema)(ids);
     const cases = await caseService.getCases({ caseIds });
     const entities = new Map<string, OwnerEntity>();
 
@@ -74,14 +80,17 @@ export async function deleteCases(
       ...userActionIds.map((id) => ({ id, type: CASE_USER_ACTION_SAVED_OBJECT })),
     ];
 
+    const deletedCaseIds = await caseService.bulkDeleteCaseEntities({
+      entities: bulkDeleteEntities,
+      options: { refresh: 'wait_for' },
+    });
+
     const fileIds = fileEntities.map((entity) => entity.id);
     await Promise.all([
       deleteFiles(fileIds, fileService),
-      caseService.bulkDeleteCaseEntities({
-        entities: bulkDeleteEntities,
-        options: { refresh: 'wait_for' },
-      }),
       alertsService.removeCaseIdsFromAllAlerts({ caseIds: ids }),
+      // A case can hold far more observables than one bulk delete should carry.
+      observableService.deleteForDeletedCases(deletedCaseIds),
     ]);
 
     await userActionService.creator.bulkAuditLogCaseDeletion(

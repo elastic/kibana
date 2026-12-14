@@ -13,14 +13,14 @@ import type { ICommandContext } from '../types';
 import { Commands } from '../../definitions/keywords';
 import { autocomplete } from './autocomplete';
 import { columnsAfter } from './columns_after';
-import { summary } from './summary';
+import { createSummaryFromColumnsAfter } from '../summary_from_columns_after';
 import { validate } from './validate';
 
 const ipLocationCommandMethods: ICommandMethods<ICommandContext> = {
   autocomplete,
   validate,
   columnsAfter,
-  summary,
+  summary: createSummaryFromColumnsAfter(columnsAfter),
 };
 
 export const ipLocationCommand = {
@@ -29,7 +29,7 @@ export const ipLocationCommand = {
   metadata: {
     docPreserving: true,
     preview: true,
-    description: i18n.translate('kbn-esql-language.esql.definitions.ipLocationDoc', {
+    description: i18n.translate('esqlLanguage.esql.definitions.ipLocationDoc', {
       defaultMessage:
         'Enriches rows with geographic information based on an IP address using a MaxMind or IPinfo database',
     }),

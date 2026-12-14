@@ -12,13 +12,12 @@
     "browser": true,
     "server": false,
     "requiredPlugins": [
-      "kibanaReact",
-      "embeddable",
-      "expressions",
       "dataViews",
       "uiActions"
     ],
     "requiredBundles": [
+      "embeddable",
+      "expressions",
       "savedObjects"
     ]
   }
