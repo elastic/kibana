@@ -43,6 +43,7 @@ import {
 import { VERSION_PATTERN } from './queries';
 import {
   MOBILE_FILTER_MAX_LENGTHS,
+  OS_MAJOR_PATTERN,
   OS_MAJOR_VERSION_PATTERN,
 } from '../../../common/mobile/mobile_filters';
 import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
@@ -404,7 +405,18 @@ describe('mobile summaries queries', () => {
     }).toRequest();
 
     expect(query).toContain(
-      'EVAL value = CONCAT(`os.name`, " ", MV_FIRST(SPLIT(`os.version`, ".")))'
+      'CONCAT(`os.name`, " ", MV_FIRST(SPLIT(`os.version`, ".")))'
+    );
+  });
+
+  it('lists no OS version without a numeric major, which would read back as another OS name', () => {
+    const { query } = mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'osVersion', {
+      fields: SESSION_FILTER_FIELDS,
+      count: 'COUNT(*)',
+    }).toRequest();
+
+    expect(query).toContain(
+      `EVAL value = CASE(MV_FIRST(SPLIT(\`os.version\`, ".")) RLIKE "${OS_MAJOR_PATTERN}", CONCAT(\`os.name\`, " ", MV_FIRST(SPLIT(\`os.version\`, "."))), NULL)`
     );
   });
 

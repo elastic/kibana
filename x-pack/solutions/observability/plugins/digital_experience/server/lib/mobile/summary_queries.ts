@@ -37,6 +37,7 @@ import { getPreviousPeriod } from '../../../common/mobile/kpis';
 import {
   MOBILE_FILTER_MAX_LENGTHS,
   MOBILE_FILTER_NAMES,
+  OS_MAJOR_PATTERN,
   OS_MAJOR_VERSION_PATTERN,
   omitMobileFilters,
   parseOsMajorVersion,
@@ -320,11 +321,18 @@ const FILTER_OPTION_ROWS: Readonly<Record<MobileFilterName, number>> = {
   country: COUNTRY_ROWS,
 };
 
-/** The value of a mobile filter a summary has: its OS name and major for the OS version, e.g. `iOS 18`. */
-const filterOptionValue = (name: MobileFilterName, fields: MobileFilterFields): string =>
-  name === 'osVersion'
-    ? `CONCAT(\`${fields.os}\`, " ", MV_FIRST(SPLIT(\`${fields.osVersion}\`, ".")))`
-    : `\`${fields[name]}\``;
+/**
+ * The value of a mobile filter a summary has: its OS name and major for the OS version, e.g.
+ * `iOS 18`, and none without a numeric major. A major such as `14 Beta 2` would read back as OS
+ * `Android 14 Beta` and major `2`, so selecting it would miss the summaries it counted.
+ */
+const filterOptionValue = (name: MobileFilterName, fields: MobileFilterFields): string => {
+  if (name !== 'osVersion') {
+    return `\`${fields[name]}\``;
+  }
+  const major = `MV_FIRST(SPLIT(\`${fields.osVersion}\`, "."))`;
+  return `CASE(${major} RLIKE "${OS_MAJOR_PATTERN}", CONCAT(\`${fields.os}\`, " ", ${major}), NULL)`;
+};
 
 /**
  * The newest version first, as the `version` type orders them (`1.10` before `1.9`, `2.0.0`

@@ -117,6 +117,9 @@ export const withCheckedFacetValue = (
   return checked === undefined ? rest : [...rest, { value: label, exclude: checked === 'off' }];
 };
 
+const isSameSelection = (a: readonly FilterValue[], b: readonly FilterValue[]): boolean =>
+  xorWith(a, b, isEqual).length === 0;
+
 /**
  * A filter button of an `EuiFilterGroup` that lists the values of one facet with their counts, to
  * include or exclude several of them. The picks apply when the popover closes, so excluding a value,
@@ -149,16 +152,20 @@ export function MultiFacetFilter({
   emptyMessage?: string;
   'data-test-subj': string;
 }) {
-  // `undefined` while the popover is closed.
-  const [draft, setDraft] = useState<FilterValue[]>();
+  // The picks and the selection they were made from; `undefined` while the popover is closed.
+  const [draft, setDraft] = useState<{ from: FilterValue[]; picks: FilterValue[] }>();
   const popoverId = useGeneratedHtmlId({ prefix: dataTestSubj });
   const isOpen = draft !== undefined;
-  const selected = draft ?? values;
+  // Picks from a selection the URL has since changed, e.g. by going back, are stale and dropped.
+  const picks = draft && isSameSelection(draft.from, values) ? draft.picks : undefined;
+  const selected = picks ?? values;
   const isFull = selected.length >= FILTER_VALUE_CAP;
 
+  const pick = (next: FilterValue[]) => setDraft({ from: values, picks: next });
+
   const closePopover = () => {
-    if (draft !== undefined && xorWith(draft, values, isEqual).length > 0) {
-      onChange(draft);
+    if (picks !== undefined && !isSameSelection(picks, values)) {
+      onChange(picks);
     }
     setDraft(undefined);
   };
@@ -189,7 +196,7 @@ export function MultiFacetFilter({
               element: ebtElement,
             })}
             iconType="chevronSingleDown"
-            onClick={() => (isOpen ? closePopover() : setDraft(values))}
+            onClick={() => (isOpen ? closePopover() : pick(values))}
             isSelected={isOpen}
             hasActiveFilters={values.length > 0}
             numActiveFilters={values.length > 0 ? values.length : undefined}
@@ -213,7 +220,7 @@ export function MultiFacetFilter({
           allowExclusions
           options={options}
           onChange={(_options, _event, changedOption) =>
-            setDraft(withCheckedFacetValue(selected, changedOption))
+            pick(withCheckedFacetValue(selected, changedOption))
           }
           isLoading={isLoading}
           emptyMessage={emptyMessage}
@@ -239,7 +246,7 @@ export function MultiFacetFilter({
                 size="xs"
                 flush="left"
                 iconType="cross"
-                onClick={() => setDraft([])}
+                onClick={() => pick([])}
                 data-test-subj={`${dataTestSubj}Clear`}
                 {...getEbtProps({
                   action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_FILTERS,

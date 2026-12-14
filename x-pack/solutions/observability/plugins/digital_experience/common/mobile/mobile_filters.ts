@@ -46,11 +46,14 @@ export const MOBILE_FILTER_MAX_LENGTHS = {
   country: MAX_COUNTRY_LENGTH,
 } as const satisfies Record<MobileFilterName, number>;
 
+/** A numeric OS major, e.g. `18` of `18.1`, as the OS version filter takes it. */
+export const OS_MAJOR_PATTERN = '[0-9]+';
+
 /**
  * An OS version filter value, e.g. `iOS 18`: an OS name and a numeric major. Lucene's `RLIKE` and
  * JS (with the `s` flag) read it alike, so the options query and the param take the same values.
  */
-export const OS_MAJOR_VERSION_PATTERN = '(.+) ([0-9]+)';
+export const OS_MAJOR_VERSION_PATTERN = `(.+) (${OS_MAJOR_PATTERN})`;
 
 const OS_MAJOR_VERSION = new RegExp(`^${OS_MAJOR_VERSION_PATTERN}$`, 's');
 

@@ -201,6 +201,56 @@ describe('MultiFacetFilter', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  describe('when the URL selection changes while the popover is open, e.g. by going back', () => {
+    const renderOpenFilter = (values: FilterValue[], onChange: jest.Mock) => {
+      const filterOf = (selection: FilterValue[]) => (
+        <EuiFilterGroup>
+          <MultiFacetFilter
+            label="Browser"
+            buckets={BUCKETS}
+            values={selection}
+            onChange={onChange}
+            formatters={formatters}
+            isLoading={false}
+            ebtElement="test"
+            data-test-subj="filter"
+          />
+        </EuiFilterGroup>
+      );
+      const { rerender } = render(filterOf(values), { wrapper: EuiProvider });
+      fireEvent.click(screen.getByTestId('filter'));
+      return (selection: FilterValue[]) => rerender(filterOf(selection));
+    };
+
+    it('drops the stale picks, so closing applies nothing', async () => {
+      const onChange = jest.fn();
+      const goBack = renderOpenFilter(include('Chrome'), onChange);
+      expect(await screen.findByTestId('filterOption-Chrome')).toHaveAttribute(
+        'aria-checked',
+        'true'
+      );
+
+      goBack([]);
+      expect(screen.getByTestId('filterOption-Chrome')).toHaveAttribute('aria-checked', 'false');
+      closePopover();
+
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('applies the picks made after it, from the new selection', async () => {
+      const onChange = jest.fn();
+      const goBack = renderOpenFilter(include('Chrome'), onChange);
+      fireEvent.click(await screen.findByTestId('filterOption-Firefox'));
+
+      goBack([]);
+      fireEvent.click(screen.getByTestId('filterOption-Safari'));
+      closePopover();
+
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange).toHaveBeenLastCalledWith(include('Safari'));
+    });
+  });
+
   it('shows an included value checked', async () => {
     renderFilter(include('Chrome'));
 

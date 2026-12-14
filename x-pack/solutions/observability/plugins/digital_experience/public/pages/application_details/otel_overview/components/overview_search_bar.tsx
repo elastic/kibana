@@ -14,6 +14,7 @@ import type { StatefulSearchBarProps } from '@kbn/unified-search-plugin/public';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../../common/feature';
 import { translateKuery } from '../../../../../common/kuery';
 import type { DigitalExperienceIndices } from '../../../../../common/indices';
+import { OVERVIEW_KUERY_MAX_LENGTH } from '../../../../../common/overview_filters';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { useIndices } from '../../../../hooks/use_indices';
 import { useOverviewKuery } from '../../../../hooks/use_overview_search';
@@ -79,6 +80,13 @@ const getSourceDataView = (
 
 /** What is wrong with the query, the same as the routes would answer with a 400. */
 const kueryErrorOf = (kuery: string): string | undefined => {
+  // The URL drops a longer query, and the tab would lose its previous search with it.
+  if (kuery.length > OVERVIEW_KUERY_MAX_LENGTH) {
+    return i18n.translate('xpack.digitalExperience.overview.kuery.tooLong', {
+      defaultMessage: 'The query must be at most {maxLength} characters',
+      values: { maxLength: OVERVIEW_KUERY_MAX_LENGTH },
+    });
+  }
   const translation = translateKuery(kuery);
   return 'issue' in translation ? translation.issue : undefined;
 };
