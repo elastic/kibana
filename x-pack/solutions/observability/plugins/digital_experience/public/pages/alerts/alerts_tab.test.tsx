@@ -28,13 +28,13 @@ jest.mock('./create_alert_context');
 jest.mock('./routing_tags_field', () => ({ RoutingTagsField: () => null }));
 
 const renderTab = (props: React.ComponentProps<typeof AlertsTab>) =>
-  render(
-    <I18nProvider>
-      <EuiProvider>
-        <AlertsTab {...props} />
-      </EuiProvider>
-    </I18nProvider>
-  );
+  render(<AlertsTab {...props} />, {
+    wrapper: ({ children }) => (
+      <I18nProvider>
+        <EuiProvider>{children}</EuiProvider>
+      </I18nProvider>
+    ),
+  });
 
 const RULE = {
   id: 'rule-1',
@@ -206,6 +206,48 @@ describe('AlertsTab', () => {
     expect(onViewRules).toHaveBeenCalledTimes(1);
   });
 
+  it('recomputes environment coverage without fetching the same application again', async () => {
+    mockTrafficGap();
+    const { rerender } = renderTab({ serviceName: 'otel-shop' });
+    await screen.findByRole('button', { name: 'Recommendations' });
+    jest.mocked(useEnvironment).mockReturnValue({ environment: 'test', setEnvironment: jest.fn() });
+    rerender(<AlertsTab serviceName="otel-shop" />);
+    expect(await screen.findByRole('button', { name: 'Recommendations (4)' })).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows known rules but does not recommend from a truncated list', async () => {
+    fetch.mockResolvedValue({
+      available: true,
+      rules: [configured[0]],
+      truncated: true,
+      alerts: [],
+    });
+    renderTab({ serviceName: 'otel-shop' });
+    expect(await screen.findByTestId('digitalExperienceAlertRuleLink')).toBeInTheDocument();
+    expect(screen.getByText(/rule list is incomplete/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceRecommendationsButton')).not.toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not suggest duplicates from a truncated list in the Applications flyout', async () => {
+    fetch.mockResolvedValue({ available: true, rules: [], truncated: true });
+    render(
+      <I18nProvider>
+        <EuiProvider>
+          <RecommendedAlerts
+            serviceName="shop"
+            isMobile={false}
+            onCreated={jest.fn()}
+            onViewRules={jest.fn()}
+          />
+        </EuiProvider>
+      </I18nProvider>
+    );
+    expect(await screen.findByText(/rule list is incomplete/i)).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('counts only a missing signal, even when other rules are firing frequently', async () => {
     mockTrafficGap(configured.filter(({ id }) => id !== 'js'));
     renderTab({ serviceName: 'otel-shop' });
@@ -347,6 +389,38 @@ describe('AlertsTab', () => {
     expect(post.mock.calls[2]).toEqual(post.mock.calls[1]);
   });
 
+  it('uses seven-day platform evidence when the selected time range is quiet', async () => {
+    const crash = scopedRule('crash', {
+      serviceName: 'shop',
+      templateId: 'mobile_crash_free_sessions',
+    });
+    fetch.mockImplementation(async (endpoint: string) =>
+      endpoint.endsWith('/history')
+        ? { series: { anr: [null] }, platforms: ['android'] }
+        : { available: true, rules: [crash], alerts: [] }
+    );
+    renderTab({ serviceName: 'shop', isMobile: true, platforms: [] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Recommendations (1)' }));
+    expect(await screen.findByTestId('digitalExperienceSelect-anr')).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not claim complete coverage when the mobile platform is unknown', async () => {
+    const crash = scopedRule('crash', {
+      serviceName: 'shop',
+      templateId: 'mobile_crash_free_sessions',
+    });
+    fetch.mockImplementation(async (endpoint: string) =>
+      endpoint.endsWith('/history')
+        ? { series: {}, platforms: [] }
+        : { available: true, rules: [crash], alerts: [] }
+    );
+    renderTab({ serviceName: 'shop', isMobile: true });
+    fireEvent.click(await screen.findByRole('button', { name: 'Recommendations' }));
+    expect(await screen.findByText(/could not determine the mobile platform/i)).toBeInTheDocument();
+    expect(screen.queryByText('All recommended signals are covered.')).not.toBeInTheDocument();
+  });
+
   it('keeps Android rates in percent in the editor and fractions in the API without history', async () => {
     fetch.mockImplementation(async (endpoint: string, { params }) => {
       if (endpoint.endsWith('/history')) {
@@ -374,6 +448,11 @@ describe('AlertsTab', () => {
         },
       })
     );
+    expect(fetch).toHaveBeenCalledWith('POST /internal/digital_experience/alerts', {
+      params: {
+        body: expect.objectContaining({ templateId: 'mobile_freeze_rate', threshold: 0.0047 }),
+      },
+    });
   });
 
   it('does not fetch history or offer recommendations to a read-only user with no rules', async () => {

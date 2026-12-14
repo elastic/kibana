@@ -38,6 +38,13 @@ describe('alert recommendations', () => {
     ]);
   });
 
+  it('includes quiet nights in the traffic floor without counting them as observed history', () => {
+    const traffic = Array.from({ length: 672 }, (_, i) => (i % 96 < 82 ? 100 : null));
+    const [row] = getRecommendations(scope, ['traffic'], { traffic });
+    expect(row).toMatchObject({ selected: false, threshold: 5 });
+    expect(previewEpisodes('traffic', traffic, row.threshold).count).toBe(7);
+  });
+
   it('uses the upper tail of eligible vital windows and ignores isolated outliers', () => {
     const lcp = Array(672).fill(4123);
     lcp[20] = 12000;
@@ -78,9 +85,32 @@ describe('alert recommendations', () => {
     ['application', rule.query.replace('"shop"', '"checkout"')],
     ['environment', rule.query.replaceAll('"production"', '"staging"')],
     ['page', rule.query.replace('| STATS', '| WHERE url.full == "https://shop/cart" | STATS')],
+    ['inline page', rule.query.replace('| EVAL', 'AND url.full == "https://shop/cart" | EVAL')],
   ])('does not trust a stale view URL after a change to the %s scope', (_, query) => {
     expect(query).not.toBe(rule.query);
     expect(getRuleCoverage(scope, [{ ...rule, query }]).missing).toContain('inp');
+  });
+
+  it('keeps coverage across changes to measurement predicates and computed fields', () => {
+    const query = rule.query.replace('IS NOT NULL', '> 0');
+    expect(query).not.toBe(rule.query);
+    expect(getRuleCoverage(scope, [{ ...rule, query }]).missing).not.toContain('inp');
+    const mobile = { ...scope, isMobile: true };
+    const crash = getBreachEsqlQuery(
+      buildAlertRuleData({ ...mobile, templateId: 'mobile_crash_free_sessions' }).query
+    );
+    const older = crash.replace('"javascript"', '"js"');
+    expect(older).not.toBe(crash);
+    expect(getRuleCoverage(mobile, [{ ...rule, query: older }]).missing).not.toContain('crash');
+  });
+
+  it('keeps all-environment aggregates separate from production rules', () => {
+    const all = { ...scope, environment: undefined };
+    const query = getBreachEsqlQuery(
+      buildAlertRuleData({ ...all, templateId: 'web_vital', vital: 'inp' }).query
+    );
+    expect(getRuleCoverage(scope, [{ ...rule, query }]).missing).toContain('inp');
+    expect(getRuleCoverage(all, [rule]).missing).toContain('inp');
   });
 
   it('recognizes existing rules with custom thresholds, sample floors and schedules', () => {

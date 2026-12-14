@@ -52,6 +52,7 @@ import {
   type CreateAlertRuleInput,
   type DeleteAlertRuleResponse,
 } from '../../../common/types/alerts';
+import type { MobilePlatform } from '../../../common/types/applications';
 import {
   HISTORY_BUCKET_COUNT,
   HISTORY_BUCKET_MS,
@@ -287,8 +288,9 @@ const fetchDigitalExperienceRules = async ({
 }: {
   client: RulesClientApi;
   serviceName?: string;
-}): Promise<DigitalExperienceRule[]> => {
+}): Promise<{ rules: DigitalExperienceRule[]; truncated: boolean }> => {
   const collected: RuleResponse[] = [];
+  let truncated = false;
 
   for (let page = 1; page <= MAX_LIST_PAGES; page += 1) {
     const response = await client.findRules({
@@ -299,15 +301,17 @@ const fetchDigitalExperienceRules = async ({
       sortOrder: 'asc',
     });
     collected.push(...response.items);
-    if (response.items.length < LIST_PAGE_SIZE || collected.length >= response.total) {
+    truncated = collected.length < response.total;
+    if (!truncated || response.items.length < LIST_PAGE_SIZE) {
       break;
     }
   }
 
-  return collected
+  const rules = collected
     .filter(isDigitalExperienceRule)
     .map(resolveRule)
     .filter((entry) => serviceName === undefined || entry.serviceName === serviceName);
+  return { rules, truncated };
 };
 
 const findSessionsWithReplay = async (
@@ -392,8 +396,8 @@ export const listAlertRules = async ({
   const client = await services.alertingVTwo.getRulesClientWithRequest(request, {
     app: DIGITAL_EXPERIENCE_FEATURE_ID,
   });
-  const rules = await fetchDigitalExperienceRules({ client, serviceName });
-  return { available: true, rules: rules.map(toAlertRuleSummary) };
+  const { rules, truncated } = await fetchDigitalExperienceRules({ client, serviceName });
+  return { available: true, rules: rules.map(toAlertRuleSummary), truncated };
 };
 
 const buildSavableRule = (input: CreateAlertRuleInput, spaceId: string, publicBaseUrl?: string) => {
@@ -512,6 +516,7 @@ export const getAlertHistory = async ({
   };
 
   if (isMobile) {
+    const platforms = new Set<MobilePlatform>();
     const series = { crash: emptyHistory(), anr: emptyHistory(), hang: emptyHistory() };
     const minSessions = getAlertTemplateDefaults('mobile_crash_free_sessions').minSamples;
     const minUsers = getAlertTemplateDefaults('mobile_freeze_rate').minSamples;
@@ -523,13 +528,14 @@ export const getAlertHistory = async ({
       }
       for (const kind of ['anr', 'hang'] as const) {
         const users = toNumberOrNull(kind === 'anr' ? row.android_users : row.ios_users) ?? 0;
+        if (users > 0) platforms.add(kind === 'anr' ? 'android' : 'ios');
         const affected = toNumberOrNull(row[`${kind}_users`]);
         if (users >= minUsers && affected !== null) {
           series[kind][index] = Math.min(affected / users, 1);
         }
       }
     });
-    return { series };
+    return { series, platforms: [...platforms] };
   }
 
   const series = {
@@ -673,7 +679,7 @@ export const listActiveAlerts = async ({
   const client = await services.alertingVTwo.getRulesClientWithRequest(request, {
     app: DIGITAL_EXPERIENCE_FEATURE_ID,
   });
-  const rules = await fetchDigitalExperienceRules({ client, serviceName });
+  const { rules } = await fetchDigitalExperienceRules({ client, serviceName });
   if (rules.length === 0) {
     return { available: true, alerts: [], countsByServiceName: {} };
   }

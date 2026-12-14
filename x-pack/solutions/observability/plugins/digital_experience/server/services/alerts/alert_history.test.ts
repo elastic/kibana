@@ -142,6 +142,19 @@ describe('getAlertHistory', () => {
     expect(series.hang?.[671]).toBe(0);
   });
 
+  it('retains observed platforms below the rate sample floor', async () => {
+    query.mockResolvedValueOnce({
+      columns: columns('time', 'android_users', 'ios_users'),
+      values: [
+        [first, 1, 0],
+        [second, 2, 0],
+      ],
+    });
+    const result = await history(true);
+    expect(result.platforms).toEqual(['android']);
+    expect(result.series.anr?.[0]).toBeNull();
+  });
+
   it('leaves missing indices empty but propagates other failures', async () => {
     query.mockRejectedValueOnce(new Error('Unknown index [logs-missing]'));
     expect((await history(true)).series.crash).toEqual(Array(672).fill(null));

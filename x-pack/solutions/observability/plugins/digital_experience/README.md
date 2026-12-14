@@ -59,16 +59,23 @@ The preview uses the same local index patterns as the rules, even when the space
 clusters. It estimates alert starts from seven days of complete, non-overlapping 15-minute windows.
 Consecutive breaches count once. Live rules run every five minutes, so counts can differ.
 With samples on every day and at least 80% of windows eligible, the vital thresholds can increase
-to the rounded-up p99 of window p75s. Traffic uses half the p10 of session counts, rounded down;
-it starts unchecked if history is insufficient or that floor would be below five sessions.
+to the rounded-up p99 of window p75s. Traffic uses half the p10 of session counts, rounded down.
+Empty windows count as zero for the p10 but do not count toward the history requirement.
+Traffic starts unchecked if history is insufficient or the floor would be below five sessions.
 Other signals keep their template thresholds. Saved thresholds do not adapt automatically.
 
 After setup, choose **Recommendations** next to **Create alert**. The count is the number of
 recommended signals without an enabled application-wide rule for the selected environment.
+An all-environments rule evaluates the combined traffic, so it does not replace a per-environment rule.
 Narrowing a rule's query to a page in Universal Alerting leaves the application-wide signal uncovered.
 If a matching rule is disabled, **Review rule** opens it in Universal Alerting instead of offering
 to create a duplicate. When all signals are covered, the button has no count. Active alerts
-and breach frequency do not affect coverage. DEX loads history only to preview missing rules.
+and breach frequency do not affect coverage. If the space has more than 1,000 DEX rules, the list
+is incomplete and recommendations are unavailable.
+
+DEX loads history to preview missing rules or identify mobile platforms when the selected time
+range has no platform data. If the last seven days also have no platform data, DEX checks only
+crash-free sessions and reports that platform coverage is unknown.
 
 ## Mobile applications
 

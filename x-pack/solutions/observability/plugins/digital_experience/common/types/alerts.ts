@@ -8,6 +8,7 @@
 import type { CoreWebVital } from '../core_web_vitals';
 import type { FreezeKind } from '../mobile/fields';
 import type { OverviewFilters } from '../overview_filters';
+import type { MobilePlatform } from './applications';
 
 /** Tag identifying Digital Experience rules and their default routing tag for action policies. */
 export const DIGITAL_EXPERIENCE_ALERT_TAG = 'digital-experience' as const;
@@ -185,6 +186,8 @@ export interface AlertRulesStatusResponse {
 export interface AlertRulesListResponse {
   available: boolean;
   rules: AlertRuleSummary[];
+  /** The space-wide scan stopped before all rules could be checked for this application. */
+  truncated?: boolean;
 }
 
 export interface DeleteAlertRuleResponse {
@@ -221,6 +224,7 @@ export interface AlertRulePreviewResponse {
 export type AlertHistorySignal = 'lcp' | 'inp' | 'js' | 'traffic' | 'crash' | 'anr' | 'hang';
 
 export interface AlertHistoryResponse {
+  platforms?: MobilePlatform[];
   /** Seven days of complete 15-minute buckets, oldest first, in template units; null if insufficient data. */
   series: Partial<Record<AlertHistorySignal, Array<number | null>>>;
 }

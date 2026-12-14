@@ -42,7 +42,7 @@ import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { CREATE_ALERT_LABEL } from '../../labels';
 import { ALERT_TEMPLATE_LABELS, formatAlertValue } from './alert_template_meta';
 import { useCreateAlert } from './create_alert_context';
-import { RecommendedAlerts } from './recommended_alerts';
+import { IncompleteRuleList, RecommendedAlerts } from './recommended_alerts';
 
 const formatSessionId = (sessionId: string): string =>
   sessionId.length <= 16 ? sessionId : `${sessionId.slice(0, 8)}…${sessionId.slice(-4)}`;
@@ -85,6 +85,7 @@ export function AlertsTab({
   } = useCreateAlert();
 
   const [rules, setRules] = useState<AlertRuleSummary[]>([]);
+  const [rulesTruncated, setRulesTruncated] = useState(false);
   const [activeAlerts, setActiveAlerts] = useState<ActiveAlertSummary[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<Error | null>(null);
@@ -111,6 +112,7 @@ export function AlertsTab({
         ]);
         if (!signal?.aborted) {
           setRules(rulesResponse.rules);
+          setRulesTruncated(Boolean(rulesResponse.truncated));
           setActiveAlerts(activeResponse?.alerts ?? []);
         }
       } catch (err: unknown) {
@@ -134,7 +136,7 @@ export function AlertsTab({
     const controller = new AbortController();
     void loadData(controller.signal);
     return () => controller.abort();
-  }, [canReadRules, isStatusLoading, loadData, rulesRevision, environment, isMobile]);
+  }, [canReadRules, isStatusLoading, loadData, rulesRevision]);
 
   const handleToggleEnabled = useCallback(
     async (rule: AlertRuleSummary) => {
@@ -377,17 +379,22 @@ export function AlertsTab({
     );
   }
 
-  const recommendations = canManageRules && canReadRules && !isLoading && !isStatusLoading && (
-    <RecommendedAlerts
-      key={JSON.stringify([serviceName, environment, isMobile])}
-      serviceName={serviceName}
-      environment={environment}
-      isMobile={isMobile}
-      platforms={platforms}
-      existingRules={rules}
-      onCreated={(created) => setRules((current) => [...current, ...created])}
-    />
-  );
+  const recommendations = !rulesTruncated &&
+    canManageRules &&
+    canReadRules &&
+    !isLoading &&
+    !isStatusLoading && (
+      <RecommendedAlerts
+        key={JSON.stringify([serviceName, environment, isMobile])}
+        serviceName={serviceName}
+        environment={environment}
+        isMobile={isMobile}
+        platforms={platforms}
+        existingRules={rules}
+        onCreated={(created) => setRules((current) => [...current, ...created])}
+      />
+    );
+  const showRulesTable = rules.length > 0 || (!rulesTruncated && !recommendations);
 
   return (
     <div data-test-subj="digitalExperienceAlertsTab">
@@ -631,10 +638,11 @@ export function AlertsTab({
       <EuiSpacer size="m" />
 
       <EuiPanel hasBorder paddingSize="m" data-test-subj="digitalExperienceAlertRulesPanel">
-        {rules.length === 0 && recommendations ? (
-          recommendations
-        ) : (
+        {rulesTruncated && <IncompleteRuleList />}
+        {rules.length === 0 && recommendations}
+        {showRulesTable && (
           <>
+            {rulesTruncated && <EuiSpacer size="s" />}
             <EuiTitle size="xs">
               <h3>
                 {i18n.translate('xpack.digitalExperience.alerts.tab.rulesTitle', {

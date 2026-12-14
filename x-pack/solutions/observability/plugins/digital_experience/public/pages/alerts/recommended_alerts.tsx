@@ -25,6 +25,7 @@ import { useAbortableAsync } from '@kbn/react-hooks';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import {
   DIGITAL_EXPERIENCE_ALERT_TAG,
+  type AlertHistoryResponse,
   type AlertHistorySignal,
   type AlertRuleSummary,
 } from '../../../common/types/alerts';
@@ -57,6 +58,18 @@ const viewRulesEbt = {
   element: 'digital_experience_recommended_alerts_view_rules',
 } as const;
 
+export function IncompleteRuleList() {
+  return (
+    <KbnWarningCallout
+      size="s"
+      title={i18n.translate('xpack.digitalExperience.recommendations.incompleteRuleListTitle', {
+        defaultMessage:
+          'The rule list is incomplete. Recommendations are unavailable. Check existing rules in Universal Alerting before creating more.',
+      })}
+    />
+  );
+}
+
 export function RecommendedAlerts(props: Props) {
   if (props.existingRules) {
     return <ScopedRecommendations {...props} existingRules={props.existingRules} />;
@@ -77,6 +90,7 @@ function LoadRecommendations(props: Props) {
   );
   if (loading) return <EuiLoadingSpinner />;
   if (!error && value?.available) {
+    if (value.truncated) return <IncompleteRuleList />;
     return <ScopedRecommendations {...props} existingRules={value.rules} />;
   }
   return (
@@ -112,10 +126,43 @@ function ScopedRecommendations({
 }: Props & { existingRules: AlertRuleSummary[] }) {
   const [isOpen, setIsOpen] = useState(false);
   const [partial, setPartial] = useState<AlertRuleSummary[]>([]);
-  const { missing, disabled } = useMemo(
-    () => getRuleCoverage({ serviceName, environment, isMobile, platforms }, existingRules),
-    [serviceName, environment, isMobile, platforms, existingRules]
+  const apiClient = useApiClient();
+  const inline = Boolean(onViewRules || !existingRules.length);
+  const needsPlatforms = isMobile && !platforms?.length;
+  const coverage = useMemo(
+    () =>
+      needsPlatforms
+        ? undefined
+        : getRuleCoverage({ serviceName, environment, isMobile, platforms }, existingRules),
+    [needsPlatforms, serviceName, environment, isMobile, platforms, existingRules]
   );
+  const needsHistory = !coverage || ((inline || isOpen) && coverage.missing.length > 0);
+  const {
+    value: history,
+    loading,
+    error,
+  } = useAbortableAsync(
+    ({ signal }) =>
+      needsHistory
+        ? apiClient.fetch('GET /internal/digital_experience/alerts/history', {
+            params: { query: { serviceName, environment, isMobile } },
+            signal,
+          })
+        : undefined,
+    [apiClient, serviceName, environment, isMobile, needsHistory],
+    { clearValueOnNext: true }
+  );
+  const pending = needsHistory && (loading || (!history && !error));
+  const resolvedCoverage = useMemo(() => {
+    if (coverage || pending) return coverage;
+    return getRuleCoverage(
+      { serviceName, environment, isMobile, platforms: history?.platforms },
+      existingRules
+    );
+  }, [coverage, pending, serviceName, environment, isMobile, history, existingRules]);
+  if (!resolvedCoverage) return <EuiLoadingSpinner />;
+  const { missing, disabled } = resolvedCoverage;
+  const unknownPlatform = needsPlatforms && !history?.platforms?.length;
   const count = missing.length + disabled.length;
   const finish = (created: AlertRuleSummary[]) => {
     setIsOpen(false);
@@ -125,37 +172,47 @@ function ScopedRecommendations({
   const content = (
     <>
       {disabled.length > 0 && <DisabledRules rules={disabled} />}
-      {count === 0 && (
+      {unknownPlatform && (
+        <KbnWarningCallout
+          size="s"
+          title={i18n.translate('xpack.digitalExperience.recommendations.unknownPlatformTitle', {
+            defaultMessage:
+              'Could not determine the mobile platform. Only crash-free session coverage was checked.',
+          })}
+        />
+      )}
+      {!unknownPlatform && count === 0 && (
         <EuiText size="s">
           {i18n.translate('xpack.digitalExperience.recommendations.alreadyConfiguredText', {
             defaultMessage: 'All recommended signals are covered.',
           })}
         </EuiText>
       )}
-      {missing.length > 0 ? (
+      {pending && <EuiLoadingSpinner />}
+      {!pending && missing.length > 0 && (
         <MissingRules
           serviceName={serviceName}
           isMobile={isMobile}
           environment={environment}
+          history={history}
           missing={missing}
           created={partial}
           onCreated={finish}
           onPartial={setPartial}
         />
-      ) : (
-        onViewRules && (
-          <EuiButtonEmpty
-            {...getEbtProps(viewRulesEbt)}
-            data-test-subj="digitalExperienceRecommendedAlertsButton"
-            onClick={onViewRules}
-          >
-            {viewRulesLabel}
-          </EuiButtonEmpty>
-        )
+      )}
+      {missing.length === 0 && onViewRules && (
+        <EuiButtonEmpty
+          {...getEbtProps(viewRulesEbt)}
+          data-test-subj="digitalExperienceRecommendedAlertsButton"
+          onClick={onViewRules}
+        >
+          {viewRulesLabel}
+        </EuiButtonEmpty>
       )}
     </>
   );
-  if (onViewRules || !existingRules.length) return content;
+  if (inline) return content;
   return (
     <>
       <EuiButton
@@ -190,11 +247,13 @@ function MissingRules({
   serviceName,
   isMobile,
   environment,
+  history,
   missing,
   created,
   onCreated,
   onPartial,
 }: RecommendationScope & {
+  history?: AlertHistoryResponse;
   missing: AlertHistorySignal[];
   created: AlertRuleSummary[];
   onCreated: Props['onCreated'];
@@ -208,20 +267,11 @@ function MissingRules({
   >({});
   const [failed, setFailed] = useState<AlertHistorySignal[]>([]);
   const [saving, setSaving] = useRecommendationSaving();
-  const { value: history, loading } = useAbortableAsync(
-    ({ signal }) =>
-      apiClient.fetch('GET /internal/digital_experience/alerts/history', {
-        params: { query: { serviceName, environment, isMobile } },
-        signal,
-      }),
-    [apiClient, serviceName, environment, isMobile]
-  );
   const recommendations = useMemo(
     () =>
       getRecommendations({ serviceName, environment, isMobile }, missing, history?.series ?? {}),
     [serviceName, environment, isMobile, missing, history]
   );
-  if (loading) return <EuiLoadingSpinner />;
   const rows: RecommendationRow[] = recommendations
     .filter(({ signal }) => !failed.length || failed.includes(signal))
     .map((row) => {
@@ -229,9 +279,10 @@ function MissingRules({
         signal,
         input: { templateId },
       } = row;
-      const display =
-        edits[signal]?.display ?? String(thresholdToDisplayNumber(templateId, row.threshold));
-      const threshold = displayNumberToThreshold(templateId, Number(display));
+      const edited = edits[signal]?.display;
+      const display = edited ?? String(thresholdToDisplayNumber(templateId, row.threshold));
+      const threshold =
+        edited === undefined ? row.threshold : displayNumberToThreshold(templateId, Number(edited));
       const invalid =
         !Number.isFinite(threshold) ||
         threshold <= 0 ||

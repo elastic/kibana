@@ -348,6 +348,23 @@ describe('CreateAlertFlyout', () => {
     );
   });
 
+  it('submits the exact ANR fraction from the percentage field', async () => {
+    await renderFlyout({
+      serviceName: 'shop-mobile',
+      isMobile: true,
+      templateId: 'mobile_freeze_rate',
+    });
+    fireEvent.click(screen.getByTestId('digitalExperienceAlertCreateSubmit'));
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        'POST /internal/digital_experience/alerts',
+        expect.objectContaining({
+          params: { body: expect.objectContaining({ threshold: 0.0047 }) },
+        })
+      )
+    );
+  });
+
   it('rejects thresholds above 100% on mobile fraction-based templates', async () => {
     await renderFlyout({
       serviceName: 'shop-mobile',

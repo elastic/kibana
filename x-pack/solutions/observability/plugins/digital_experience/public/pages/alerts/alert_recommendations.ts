@@ -5,10 +5,15 @@
  * 2.0.
  */
 
+import { BasicPrettyPrinter, Parser, Walker, type ESQLAstItem } from '@elastic/esql';
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
-import { getBreachEsqlQuery } from '@kbn/alerting-v2-schemas';
 import { parseAlertRuleQuery } from '../../../common/alert_rule_query';
 import { buildAlertRuleData, getAlertTemplateDefaults } from '../../../common/alert_templates';
+import {
+  SOURCE_EVENT_NAME_FIELD,
+  SOURCE_WEB_VITAL_NAME_FIELD,
+  SOURCE_WEB_VITAL_VALUE_FIELD,
+} from '../../../common/otel_source_fields';
 import {
   getAlertTemplateComparison,
   type AlertHistoryResponse,
@@ -69,10 +74,35 @@ const matches = (rule: CreateAlertRuleInput, signal: AlertHistorySignal) => {
 
 type ExistingRule = Pick<AlertRuleSummary, 'id' | 'name' | 'query' | 'enabled'>;
 
-// Compare the normalized input pipeline, not thresholds, limits or the potentially stale view URL.
+const measurementFields = new Set<string>([
+  SOURCE_EVENT_NAME_FIELD,
+  SOURCE_WEB_VITAL_NAME_FIELD,
+  SOURCE_WEB_VITAL_VALUE_FIELD,
+]);
+
+const scopePredicates = (expression: ESQLAstItem): string[] => {
+  if (Array.isArray(expression)) return expression.flatMap(scopePredicates);
+  if (expression.type === 'function' && expression.name === 'and') {
+    return expression.args.flatMap(scopePredicates);
+  }
+  const columns = Walker.findAll(expression, (node) => node.type === 'column');
+  if (columns.length && columns.every((column) => measurementFields.has(column.name))) return [];
+  return [BasicPrettyPrinter.expression(expression)];
+};
+
+// A template's measurement logic can evolve independently of its application and filters.
 const documentScope = (query: string): string | undefined => {
-  const stats = query.lastIndexOf(' | STATS ');
-  return stats === -1 ? undefined : query.slice(0, stats);
+  const { root, errors } = Parser.parse(query);
+  if (errors.length) return;
+  const predicates: string[] = [];
+  for (const command of root.commands) {
+    if (command.name === 'stats') return JSON.stringify(predicates.sort());
+    if (command.name === 'where') {
+      predicates.push(...command.args.flatMap(scopePredicates));
+    } else if (command.name !== 'eval') {
+      predicates.push(BasicPrettyPrinter.command(command));
+    }
+  }
 };
 
 export const getRuleCoverage = (
@@ -87,21 +117,24 @@ export const getRuleCoverage = (
       ? [{ rule, parsed }]
       : [];
   });
-  const matchingRules = (signal: AlertHistorySignal) => {
+  // Check enabled rules first so we can stop parsing as soon as a signal is covered.
+  rules.sort((a, b) => Number(b.rule.enabled) - Number(a.rule.enabled));
+  const matchingRule = (signal: AlertHistorySignal) => {
     const candidates = rules.filter(({ parsed }) => matches(parsed, signal));
-    if (!candidates.length) return [];
+    if (!candidates.length) return;
     const { query } = buildAlertRuleData({ ...templates[signal], serviceName, environment });
-    const expected = documentScope(getBreachEsqlQuery(query));
-    return candidates.filter(({ rule }) => expected && documentScope(rule.query) === expected);
+    const expected = documentScope(query.base);
+    if (!expected) return;
+    return candidates.find(({ rule }) => documentScope(rule.query) === expected)?.rule;
   };
   const missing: AlertHistorySignal[] = [];
   const disabled: ExistingRule[] = [];
   for (const signal of signalsFor(scope)) {
-    const matching = matchingRules(signal);
-    if (!matching.length) {
+    const matching = matchingRule(signal);
+    if (!matching) {
       missing.push(signal);
-    } else if (!matching.some(({ rule }) => rule.enabled)) {
-      disabled.push(matching[0].rule);
+    } else if (!matching.enabled) {
+      disabled.push(matching);
     }
   }
   return { missing, disabled };
@@ -119,18 +152,22 @@ export const getRecommendations = (
       freezeKind: input.templateId === 'mobile_freeze_rate' ? input.freezeKind : undefined,
     });
     const values = series[signal] ?? [];
-    const sorted = values.filter((value): value is number => value !== null).sort((a, b) => a - b);
-    const percentile = (p: number) => sorted[Math.ceil(sorted.length * p) - 1];
+    const observed = values.filter((value): value is number => value !== null);
     let threshold = defaults.threshold;
     let selected = signal !== 'traffic';
     // Require coverage on every day so a short burst cannot define a normal week.
     const perDay = 24 * 4;
     const enoughHistory =
-      sorted.length >= 7 * perDay * 0.8 &&
+      observed.length >= 7 * perDay * 0.8 &&
       Array.from({ length: 7 }, (_, day) => day * perDay).every((start) =>
         values.slice(start, start + perDay).some((value) => value !== null)
       );
     if (enoughHistory) {
+      // A bucket without session documents is a quiet interval, not a missing vital sample.
+      const sorted = (signal === 'traffic' ? values.map((value) => value ?? 0) : observed).sort(
+        (a, b) => a - b
+      );
+      const percentile = (p: number) => sorted[Math.ceil(sorted.length * p) - 1];
       if (signal === 'traffic') {
         const floor = Math.floor(percentile(0.1) / 2);
         selected = floor >= defaults.threshold;
