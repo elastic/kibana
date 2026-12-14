@@ -40,6 +40,8 @@ describe('liquid_completions', () => {
       expect(filterNames).toContain('base64_decode');
       expect(filterNames).toContain('md5');
       expect(filterNames).toContain('sha1');
+      expect(filterNames).toContain('base64url_encode');
+      expect(filterNames).toContain('base64url_decode');
       expect(filterNames).toContain('sha256');
       expect(filterNames).toContain('sha512');
       expect(filterNames).toContain('hmac_md5');

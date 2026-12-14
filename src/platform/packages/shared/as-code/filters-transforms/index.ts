@@ -24,6 +24,7 @@ export { extractFilterReferences, injectFilterReferences } from './src/filter_re
 // Type guards for filter detection
 export {
   isConditionFilter,
+  isEsqlConditionFilter,
   isGroupFilter,
   isDSLFilter,
   isRangeConditionFilter,

@@ -1,5 +1,5 @@
 {
-  "sha1": "3a049695077fa3577ad97396780f890a2619f869",
+  "sha1": "84bd4e4ce701badff2a6c1eaa07b21f0f99a7919",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -327,7 +327,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 39,
+        "line": 40,
         "column": 54
       }
     },
@@ -341,7 +341,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 52,
+        "line": 53,
         "column": 13
       }
     },
@@ -355,7 +355,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 68,
+        "line": 69,
         "column": 10
       }
     },
@@ -369,8 +369,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 77,
+        "line": 78,
         "column": 25
+      }
+    },
+    {
+      "id": "b1d0dbe7a23ff8e-08a76b11c30c14d",
+      "title": "Digital Experience EDOT Browser application groups one bug from other builds and browsers on the Errors tab, with its latest stack trace",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
+        "line": 100,
+        "column": 40
       }
     },
     {
@@ -383,8 +397,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 99,
-        "column": 40
+        "line": 120,
+        "column": 9
       }
     },
     {
@@ -397,8 +411,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 113,
-        "column": 10
+        "line": 132,
+        "column": 20
       }
     },
     {
@@ -411,8 +425,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 129,
-        "column": 10
+        "line": 149,
+        "column": 53
       }
     },
     {
@@ -425,8 +439,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 211,
-        "column": 15
+        "line": 233,
+        "column": 9
       }
     },
     {
@@ -439,8 +453,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 308,
-        "column": 9
+        "line": 328,
+        "column": 13
       }
     },
     {
@@ -453,8 +467,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 342,
-        "column": 15
+        "line": 364,
+        "column": 9
       }
     },
     {
@@ -467,7 +481,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 367,
+        "line": 384,
         "column": 15
       }
     },
@@ -481,8 +495,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 398,
-        "column": 15
+        "line": 417,
+        "column": 13
       }
     },
     {
@@ -495,7 +509,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 478,
+        "line": 497,
         "column": 15
       }
     },
@@ -509,8 +523,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 493,
-        "column": 12
+        "line": 517,
+        "column": 22
       }
     },
     {
@@ -523,8 +537,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 552,
-        "column": 13
+        "line": 573,
+        "column": 19
       }
     },
     {
@@ -537,8 +551,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 610,
-        "column": 9
+        "line": 627,
+        "column": 17
       }
     },
     {
@@ -551,8 +565,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 662,
-        "column": 12
+        "line": 687,
+        "column": 10
       }
     },
     {
@@ -634,7 +648,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/global.teardown.ts",
-        "line": 16,
+        "line": 17,
         "column": 35
       }
     },
@@ -649,7 +663,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/global.teardown.ts",
-        "line": 45,
+        "line": 48,
         "column": 10
       }
     }
