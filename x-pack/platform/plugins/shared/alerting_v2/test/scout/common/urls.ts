@@ -18,6 +18,7 @@ import {
   EXECUTION_HISTORY_API_PATH,
   RULE_EXECUTIONS_API_PATH,
   RULE_TEMPLATE_API_PATH,
+  INTERNAL_EXTERNAL_SOURCE_API_PATH,
 } from './constants';
 
 const toQueryString = (query: Record<string, string | number | string[] | undefined>): string => {
@@ -162,4 +163,21 @@ export const listRuleExecutionsUrl = (query?: ListRuleExecutionsQueryInput): str
     }
   }
   return `${RULE_EXECUTIONS_API_PATH}?${params.toString()}`;
+};
+
+const withSpace = (path: string, spaceId?: string): string =>
+  spaceId ? `/s/${encodeURIComponent(spaceId)}${path}` : path;
+
+export const getExternalSourceUrl = (id: string, spaceId?: string) =>
+  withSpace(`${INTERNAL_EXTERNAL_SOURCE_API_PATH}/${encodeURIComponent(id)}`, spaceId);
+
+export const getListExternalSourcesUrl = (
+  query?: Record<string, string | number | undefined>,
+  spaceId?: string
+): string => {
+  const qs = query ? toQueryString(query) : '';
+  return withSpace(
+    qs ? `${INTERNAL_EXTERNAL_SOURCE_API_PATH}?${qs}` : INTERNAL_EXTERNAL_SOURCE_API_PATH,
+    spaceId
+  );
 };

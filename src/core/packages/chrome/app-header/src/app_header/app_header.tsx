@@ -43,12 +43,19 @@ const getPublicAppHeaderViewProps = ({
   experimentalDashboardAiAction,
   description,
   metadata,
+  statusSummary,
   sticky,
   spacing,
   docLink,
   showAddIntegrations,
 }: AppHeaderViewProps): AppHeaderViewProps => {
-  const secondaryContent = description ? { description } : metadata ? { metadata } : {};
+  const secondaryContent = description
+    ? { description }
+    : metadata?.length
+      ? { metadata }
+      : statusSummary
+        ? { statusSummary }
+        : {};
 
   return {
     title,

@@ -31,21 +31,21 @@ import { useUiSetting, useKibana } from '../../../../common/lib/kibana';
 import {
   mergeLegacyIdentityWhenStoreEntityMissing,
   type IdentityFields,
-} from '../../../../flyout/document_details/shared/utils';
+} from '../../../shared/utils/document_utils';
 import {
   CspInsightLeftPanelSubTab,
   EntityDetailsLeftPanelTab,
   RiskScoreLeftPanelSubTab,
   type EntityDetailsPath,
-} from '../../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+} from '../../../shared/components/left_panel_header';
 import {
   useEntityFromStore,
   type EntityStoreRecord,
-} from '../../../../flyout/entity_details/shared/hooks/use_entity_from_store';
+} from '../../../shared/hooks/use_entity_from_store';
 import {
   buildRiskScoreStateFromEntityRecord,
   getHeaderRiskLevel,
-} from '../../../../flyout/entity_details/shared/entity_store_risk_utils';
+} from '../../../shared/utils/entity_store_risk_utils';
 import { isEntityGroupView } from '../../shared/utils/entity_store_group_utils';
 import { useEntityPanelTabs, TABLE_TAB_ID } from '../../shared/hooks/use_entity_panel_tabs';
 import { EntityPanelHeaderTabs } from '../../shared/components/entity_panel_tabs';
@@ -100,8 +100,7 @@ const FIRST_RECORD_PAGINATION = {
 /**
  * Standalone service details flyout content (for use with the entity flyout API).
  *
- * Runs the same data hooks as the v1 `ServicePanel`, but without the expandable-flyout navigation
- * or preview-mode handling. Detail panels (risk inputs, graph view, resolution) open as separate
+ * Detail panels (risk inputs, graph view, resolution) open as separate
  * system flyouts via `useFlyoutApi`.
  */
 export const Service: FC<ServiceProps> = memo(function Service({

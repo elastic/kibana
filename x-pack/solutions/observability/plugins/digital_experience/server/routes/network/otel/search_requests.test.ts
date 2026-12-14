@@ -5,9 +5,28 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import { httpRequestsSearch, resourcesSearch } from './search_requests';
 
-const PARAMS = { serviceName: 'shop', start: 1000, end: 2000 };
+const PARAMS = {
+  indices: LOCAL_INDICES,
+  serviceName: 'shop',
+  start: 1000,
+  end: 2000,
+};
+
+describe('the index', () => {
+  it('names the remote clusters of the settings', () => {
+    const indices = resolveIndices(['eu-west']);
+
+    expect(resourcesSearch({ ...PARAMS, indices }).index).toBe(
+      'logs-*.otel-*,eu-west:logs-*.otel-*'
+    );
+    expect(httpRequestsSearch({ ...PARAMS, indices }).index).toBe(
+      'traces-*.otel-*,eu-west:traces-*.otel-*'
+    );
+  });
+});
 
 describe('resourcesSearch', () => {
   it('searches every browser log, for the picker to list every environment', () => {
@@ -70,8 +89,28 @@ describe('httpRequestsSearch', () => {
       size: 10,
       collect_mode: 'breadth_first',
     });
-    expect(Object.keys(requests.aggs)).toEqual(['withOutcome', 'failed', 'duration']);
+    expect(Object.keys(requests.aggs)).toEqual(['withOutcome', 'failed', 'duration', 'slowest']);
     expect(requests.aggs.duration.percentiles).toMatchObject({ field: 'duration', percents: [95] });
+  });
+
+  it('takes the slowest request of each group, and the slowest failed one, that has a trace', () => {
+    const { requests } = httpRequestsSearch(PARAMS).aggs.inEnvironment.aggs;
+    const slowestWithTrace = {
+      filter: { exists: { field: 'trace_id' } },
+      aggs: {
+        request: {
+          top_hits: {
+            size: 1,
+            _source: false,
+            fields: ['trace_id', '@timestamp', 'duration'],
+            sort: [{ duration: { order: 'desc' } }],
+          },
+        },
+      },
+    };
+
+    expect(requests.aggs.slowest).toEqual(slowestWithTrace);
+    expect(requests.aggs.failed.aggs).toEqual({ slowest: slowestWithTrace });
   });
 
   it('lists every environment for the picker and filters the requests to the selected one', () => {

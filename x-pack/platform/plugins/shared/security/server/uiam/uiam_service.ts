@@ -106,6 +106,20 @@ export interface GrantUiamApiKeyRequestBody {
 }
 
 /**
+ * Limits an API key to the applications of projects, so it carries none of the Cloud privileges of
+ * the user or the external key it is made from. UIAM requires it to grant a key, and to clone an
+ * external one.
+ */
+const APPLICATION_ONLY_ROLE_ASSIGNMENTS: GrantUiamApiKeyRequestBody['role_assignments'] = {
+  limit: {
+    // limit access to applications within projects (i.e. application_roles, not cloud roles)
+    access: ['application'],
+    // limit access to projects (i.e. not deployments, organizations, etc.)
+    resource: ['project'],
+  },
+};
+
+/**
  * Represents the response from granting an API key via UIAM.
  */
 export interface GrantUiamApiKeyResponse {
@@ -116,6 +130,13 @@ export interface GrantUiamApiKeyResponse {
   /** A descriptive name/description for the API key. */
   description: string;
 }
+
+const cloneApiKeyResponseSchema = lazySchema(() =>
+  z.object({ id: z.string().min(1), key: z.string().min(1), description: z.string() })
+);
+
+/** A cloned key is returned in the same shape as a granted one. */
+export type CloneUiamApiKeyResponse = z.infer<typeof cloneApiKeyResponseSchema>;
 
 /**
  * Represents a single key entry in the convert API keys request body.
@@ -166,6 +187,15 @@ export type ResolvedUsersResponse = UiamResolvedUsersResponse;
  * Maximum number of user IDs in a single request (aligned with UIAM limit).
  */
 const RESOLVE_USERS_BATCH_SIZE = 100;
+
+/**
+ * The codes UIAM answers a read of an unknown service account with: a 403 when the account is
+ * gone before authorization, and a 404 when it disappears between authorization and the read.
+ */
+const SERVICE_ACCOUNT_NOT_FOUND_CODES = new Set<string>([
+  UIAM_ERROR_CODES.ORGANIZATION_SERVICE_ACCOUNT_NOT_FOUND,
+  UIAM_ERROR_CODES.SA_NOT_FOUND,
+]);
 
 type UiamAuthorizationDecision = 'permit' | 'deny';
 
@@ -232,6 +262,15 @@ const apiKeyAuthenticateResponseSchema = lazySchema(() =>
 );
 
 export type UiamApiKeyCreator = z.infer<typeof apiKeyCreatorSchema>;
+
+/**
+ * The part of UIAM's answer for one service account that decides whether the account is there.
+ * Callers remove bindings when an account is gone, so an answer without these fields must not be
+ * read as one.
+ */
+const serviceAccountResponseSchema = lazySchema(() =>
+  z.object({ id: z.string(), revoked: z.boolean() })
+);
 
 /**
  * Background tasks use the same key over and over. A key's creator never changes, so `max` is what
@@ -327,6 +366,20 @@ export interface UiamServicePublic {
   ): Promise<GrantUiamApiKeyResponse>;
 
   /**
+   * Clones a UIAM API key, internal or external (user-created), into an internal key limited to the
+   * applications of projects. Unlike a key granted from another key, which belongs to that key, the
+   * clone keeps the creator of the key it copies. UIAM authenticates the call by Kibana's client
+   * certificate alone, so it carries neither the key's authorization nor client authentication. A
+   * key that can't be cloned, such as a revoked one, is refused with a 400. The clone has no
+   * expiration of its own: it expires when the key it clones does, and it stays valid when that key
+   * is revoked.
+   * @param apiKey The secret of the key to clone.
+   * @param description The description of the new key.
+   * @returns A promise that resolves to the cloned key's details.
+   */
+  cloneApiKey(apiKey: string, description: string): Promise<CloneUiamApiKeyResponse>;
+
+  /**
    * Exchanges an OAuth access token for an ephemeral UIAM token. Validates that the audience
    * returned by UIAM matches the expected Kibana server audience and throws if there is a mismatch.
    * @param accessToken The OAuth access token.
@@ -393,9 +446,14 @@ export interface UiamServicePublic {
   /**
    * Fetches one service account via the UIAM service. Only returns the account when its
    * `assumable_by` policy names this Kibana's project. Resolves `null` when UIAM does not know the
-   * account, whether it says so with a 404 or with the 403 it sends for an unknown account.
+   * account, which it says with one of two error codes, on a 403 or a 404. Any other 404 rejects,
+   * because it may be about something else or may not come from UIAM at all. So does a success
+   * without the account's `id` and a boolean `revoked`. `signal` aborts the request.
    */
-  getServiceAccount(serviceAccountId: string): Promise<UiamServiceAccountDetails | null>;
+  getServiceAccount(
+    serviceAccountId: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<UiamServiceAccountDetails | null>;
 
   /**
    * Revokes one service account via the UIAM service. Authorized against the account's
@@ -853,15 +911,8 @@ export class UiamService implements UiamServicePublic {
         description: params.name,
         internal: true,
         ...(expiration ? { expiration: expiration.toISOString() } : {}),
-        role_assignments: {
-          // currently required  to downscope privileges
-          limit: {
-            // limit access to applications within projects (i.e. application_roles, not cloud roles)
-            access: ['application'],
-            // limit access to projects  (i.e. not deployments, organizations, etc.)
-            resource: ['project'],
-          },
-        },
+        // currently required to downscope privileges
+        role_assignments: APPLICATION_ONLY_ROLE_ASSIGNMENTS,
       };
       const requestOptions: RequestInit & { dispatcher?: Agent } = {
         method: 'POST',
@@ -886,6 +937,41 @@ export class UiamService implements UiamServicePublic {
 
       throw err;
     }
+  }
+
+  /**
+   * See {@link UiamServicePublic.cloneApiKey}.
+   */
+  async cloneApiKey(apiKey: string, description: string): Promise<CloneUiamApiKeyResponse> {
+    this.#logger.debug('Attempting to clone an API key.');
+
+    // The key goes in the body, because the client certificate authenticates the call. The limit is
+    // what lets UIAM clone an external key, and it changes nothing for an internal key of ours, which
+    // is limited the same way.
+    const requestOptions: RequestInit & { dispatcher?: Agent } = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': this.#userAgentHeader },
+      body: JSON.stringify({
+        api_key: apiKey,
+        description,
+        role_assignments: APPLICATION_ONLY_ROLE_ASSIGNMENTS,
+      }),
+      dispatcher: this.#dispatcher,
+    };
+
+    const response = await UiamService.#parseUiamResponse(
+      await fetch(`${this.#config.url}/uiam/api/v1/api-keys/_clone`, requestOptions)
+    );
+
+    const parsed = cloneApiKeyResponseSchema.safeParse(response);
+    if (!parsed.success) {
+      throw new Error(
+        `UIAM returned an unexpected response when cloning an API key: ${parsed.error.message}`
+      );
+    }
+
+    this.#logger.debug(`Successfully cloned an API key into the API key with id ${parsed.data.id}`);
+    return parsed.data;
   }
 
   /**
@@ -1098,7 +1184,10 @@ export class UiamService implements UiamServicePublic {
   /**
    * See {@link UiamServicePublic.getServiceAccount}.
    */
-  async getServiceAccount(serviceAccountId: string): Promise<UiamServiceAccountDetails | null> {
+  async getServiceAccount(
+    serviceAccountId: string,
+    { signal }: { signal?: AbortSignal } = {}
+  ): Promise<UiamServiceAccountDetails | null> {
     try {
       this.#logger.debug(`Attempting to get service account [${serviceAccountId}].`);
 
@@ -1111,21 +1200,29 @@ export class UiamService implements UiamServicePublic {
             method: 'GET',
             // No credential headers on purpose, for the same reason as `listServiceAccounts`.
             headers: { 'User-Agent': this.#userAgentHeader },
+            signal,
             // @ts-expect-error Undici `fetch` supports `dispatcher` option, see https://github.com/nodejs/undici/pull/1411.
             dispatcher: this.#dispatcher,
           }
         )
       );
 
+      // A 204, a `null` body, or a `revoked` that is not a boolean is not a clear answer either
+      // way, so it fails like any other unclear answer instead of reading as a missing account.
+      const parsed = serviceAccountResponseSchema.safeParse(response);
+      if (!parsed.success) {
+        throw new Error(`UIAM answered with an unexpected response: ${parsed.error.message}`);
+      }
+
       this.#logger.debug(`Successfully got service account [${serviceAccountId}].`);
       return response;
     } catch (err) {
       // An unknown account is an answer rather than a failure, so it resolves rather than throws.
-      if (
-        UiamService.#getErrorCode(err) ===
-          UIAM_ERROR_CODES.ORGANIZATION_SERVICE_ACCOUNT_NOT_FOUND ||
-        (Boom.isBoom(err) && err.output.statusCode === 404)
-      ) {
+      // Only the codes UIAM uses for an unknown account count, whatever the status. A 404 for any
+      // other reason, or from a gateway in front of UIAM, says nothing about the account, and
+      // callers remove bindings when an account is gone.
+      const errorCode = UiamService.#getErrorCode(err);
+      if (errorCode !== undefined && SERVICE_ACCOUNT_NOT_FOUND_CODES.has(errorCode)) {
         this.#logger.debug(`Service account [${serviceAccountId}] was not found.`);
         return null;
       }

@@ -22,6 +22,12 @@ export const ATTR_START_TYPE = 'start.type';
 export const ATTR_APP_START_DURATION = 'elastic.app.start.duration';
 export const ATTR_SCREEN_NAME = 'app.screen.name';
 export const ATTR_ERROR_KIND = 'elastic.error.kind';
+// On a freeze: how long the main thread was blocked and the SDK's threshold for reporting it, in
+// milliseconds, whether the app was killed during it, and on Android whether the user could see it
+export const ATTR_ERROR_DURATION = 'elastic.error.duration';
+export const ATTR_ERROR_THRESHOLD = 'elastic.error.threshold';
+export const ATTR_ERROR_FATAL = 'elastic.error.fatal';
+export const ATTR_ERROR_USER_PERCEIVED = 'elastic.error.user_perceived';
 
 export const START_TYPE_COLD = 'cold';
 export const START_TYPE_WARM = 'warm';

@@ -35,6 +35,8 @@ export type CustomContentDatasetExample = Example<
     groupsBy?: string[];
     /** Positions of the queries a data edit must leave exactly as they were. */
     unchangedQueries?: number[];
+    /** Queries a data edit must keep exactly as they were, at a new position (an earlier one was removed). */
+    movedQueries?: Array<{ from: number; to: number }>;
   },
   {
     agentId?: string;

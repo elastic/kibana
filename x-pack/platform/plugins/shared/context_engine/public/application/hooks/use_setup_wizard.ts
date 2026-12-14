@@ -113,7 +113,7 @@ export const useSetupWizard = ({
   }, [aiIndexId, basePath]);
 
   if (!isEnabled || !canWrite) {
-    // Every step saves something, so a read-only user would only hit errors.
+    // The setup steps save something, so a read-only user would only hit errors.
     return { status: 'hidden' };
   }
 

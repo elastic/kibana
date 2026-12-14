@@ -64,7 +64,11 @@ const GATE_STEPS = [ENTRY_STEP, ...PROPOSAL_STEPS];
 
 const REPORT_STEPS = PROPOSAL_STEPS.filter((name) => name.startsWith('report_'));
 
+/** The approved change did not land. Reported, and the same meaning as the Tuning worker's. */
 const APPLIED_FLAGS = ['enable_approved_not_applied', 'install_approved_not_applied'] as const;
+
+/** The gap stays pending for the next sweep. Read by the queue write, the close and the note. */
+const PENDING_FLAGS = ['enable_gap_pending', 'install_gap_pending'] as const;
 
 interface YamlStep {
   name: string;
@@ -129,6 +133,8 @@ const evaluateExpression = (expression: string, context: Record<string, unknown>
 const appliedOutcome = {
   enable_approved_not_applied: false,
   install_approved_not_applied: false,
+  enable_gap_pending: false,
+  install_gap_pending: false,
 };
 
 /**
@@ -239,7 +245,7 @@ describe('Detection Coverage review', () => {
         expect(stepByName(name)?.type).toBe('ai.conversation.add_user_message');
         expect(withOf(name)?.author_name).toBe('{{ consts.author_name }}');
         expect(withOf(name)?.conversation_id).toBe(
-          '{{ steps.create_investigation.output.conversation_id }}'
+          '{{ steps.find_or_create_investigation.output.investigationConversationId }}'
         );
         expect(stepByName(name)?.['on-failure']?.continue).toBe(true);
       }
@@ -436,32 +442,134 @@ describe('Detection Coverage review', () => {
       expect(stepIndex('resolve_rule')).toBeLessThan(stepIndex('handle_verdict'));
     });
 
-    // Without an investigation there is nowhere to propose, so a failed create must
-    // fail the run rather than continue into a proposal with an empty conversation id.
-    // It opens before the check, so the manual entry gate has somewhere to ask.
-    it('opens an investigation from the template before the coverage check', () => {
-      const create = stepByName('create_investigation');
-      expect(create?.type).toBe('ai.conversation.create');
-      expect(create?.with?.template_id).toBe('investigation');
+    // Without an investigation there is nowhere to propose, so a failed find-or-create
+    // must fail the run rather than continue into a proposal with an empty conversation
+    // id. It opens before the check, so the manual entry gate has somewhere to ask.
+    //
+    // One investigation per gap (elastic/security-team#20386): a gap whose proposal
+    // expired is reviewed again by the next sweep, and `ai.conversation.create` would
+    // open a second investigation each time. The route derives the id from the
+    // indicator, so every review of the gap lands on the same investigation.
+    it('finds or opens the gap investigation through the route before the coverage check', () => {
+      const create = stepByName('find_or_create_investigation');
+      expect(create?.type).toBe('kibana.request');
+      expect(create?.with?.method).toBe('POST');
+      expect(create?.with?.path).toBe(
+        '/s/{{ workflow.spaceId }}/internal/alertzero/investigations/find_or_create'
+      );
+      expect(create?.with?.body).toEqual(
+        expect.objectContaining({
+          workerId: 'system-security-detection-rule-coverage',
+          subjectId: '{{ inputs.ki_id }}',
+          workflowExecutionId: '{{ execution.id }}',
+        })
+      );
       expect(create?.if).toContain('steps.gap.output.ready == true');
       expect(create?.if).not.toContain('verdict');
       expect(create).not.toHaveProperty('on-failure');
-      expect(stepIndex('gap')).toBeLessThan(stepIndex('create_investigation'));
-      expect(stepIndex('create_investigation')).toBeLessThan(stepIndex('coverage_check'));
+      expect(stepIndex('gap')).toBeLessThan(stepIndex('find_or_create_investigation'));
+      expect(stepIndex('find_or_create_investigation')).toBeLessThan(stepIndex('coverage_check'));
+      expect(allReviewSteps.map(({ type }) => type)).not.toContain('ai.conversation.create');
+    });
+
+    it('tells the analyst when a review resumed an earlier investigation', () => {
+      const message = String(withOf('post_indicator')?.message);
+      expect(message).toContain('steps.find_or_create_investigation.output.created != true');
+      expect(message).toContain('**Review resumed.**');
+      // A reopened Investigation was closed by a decision, so the note must not claim
+      // the earlier review reached none.
+      expect(message).toContain('steps.find_or_create_investigation.output.reopened == true');
+      expect(message).toContain('closed this investigation');
+    });
+
+    // A resumed review of the same rule finds the earlier review's copy under the same
+    // id, so the add fails and the update after it writes the rule as it is now. The
+    // update runs only on that conflict, and the refresh after an enable accepts
+    // any writer.
+    it('updates the rule attachment on a resumed review and refreshes whichever copy exists', () => {
+      const attach = stepByName('attach_rule');
+      const resume = stepByName('resume_rule_attachment');
+      const written = stepByName('rule_attachment_written');
+      const refresh = stepByName('refresh_rule_attachment');
+
+      expect(attach?.if).not.toContain('created');
+      expect(resume?.type).toBe('ai.attachment.update');
+      expect(resume?.if).toContain('steps.find_or_create_investigation.output.created != true');
+      expect(resume?.if).toContain('steps.attach_rule.error != null');
+      expect(resume?.if).toContain("steps.attach_rule.error.message contains 'already exists'");
+      expect(resume?.with?.attachment_id).toBe('coverage-rule-{{ steps.resolve_rule.output.id }}');
+      expect(JSON.stringify(resume?.with)).toContain('steps.resolve_rule.output | json');
+      expect(stepIndex('attach_rule') + 1).toBe(stepIndex('resume_rule_attachment'));
+
+      expect(written?.type).toBe('data.set');
+      expect(String(written?.with?.written)).toContain(
+        'steps.attach_rule.output.attachment_id != null'
+      );
+      expect(String(written?.with?.written)).toContain(
+        'steps.resume_rule_attachment.output.attachment_id != null'
+      );
+      expect(String(written?.with?.written)).toContain(
+        'steps.readd_rule_attachment.output.attachment_id != null'
+      );
+      expect(refresh?.if).toContain('steps.rule_attachment_written.output.written == true');
+      expect(refresh?.if).not.toContain('steps.attach_rule.error');
+    });
+
+    // A card the analyst removed keeps its id: the add still finds it and the update
+    // refuses it, and no step can restore it. This review's copy then goes under an
+    // id of its own, and the refresh writes to whichever card this review wrote.
+    it('re-adds the rule card under a per-run id when the earlier copy was deleted', () => {
+      const attach = stepByName('attach_rule');
+      const readd = stepByName('readd_rule_attachment');
+      const written = stepByName('rule_attachment_written');
+      const refresh = stepByName('refresh_rule_attachment');
+
+      expect(readd?.type).toBe('ai.attachment.add');
+      expect(readd?.if).toContain('steps.resume_rule_attachment.error != null');
+      expect(readd?.if).toContain("steps.resume_rule_attachment.error.message contains 'deleted'");
+      expect(readd?.with?.id).toBe(
+        'coverage-rule-{{ steps.resolve_rule.output.id }}-{{ execution.id }}'
+      );
+      expect(readd?.with?.origin).toBe(attach?.with?.origin);
+      expect(readd?.with?.description).toBe(attach?.with?.description);
+      expect(stepIndex('resume_rule_attachment') + 1).toBe(stepIndex('readd_rule_attachment'));
+      const engine = createWorkflowLiquidEngine();
+      const cardId = String(written?.with?.attachment_id);
+      expect(
+        engine.parseAndRenderSync(cardId, {
+          steps: { resolve_rule: { output: { id: 'rule-1' } }, readd_rule_attachment: {} },
+        })
+      ).toBe('coverage-rule-rule-1');
+      expect(
+        engine.parseAndRenderSync(cardId, {
+          steps: {
+            resolve_rule: { output: { id: 'rule-1' } },
+            readd_rule_attachment: { output: { attachment_id: 'coverage-rule-rule-1-run-2' } },
+          },
+        })
+      ).toBe('coverage-rule-rule-1-run-2');
+      expect(refresh?.with?.attachment_id).toBe(
+        '{{ steps.rule_attachment_written.output.attachment_id }}'
+      );
     });
 
     it('describes the gap from the indicator, not from raw inputs', () => {
-      const create = stepByName('create_investigation');
-      expect(String(create?.with?.title)).toContain('steps.gap.output.description');
+      const create = stepByName('find_or_create_investigation');
+      const body = create?.with?.body as Record<string, string>;
+      expect(String(body.title)).toContain('steps.gap.output.description');
+      expect(String(body.description)).toContain('steps.gap.output.description');
       expect(JSON.stringify(withOf('compose_evidence'))).not.toContain('inputs.gap_description');
       expect(JSON.stringify(withOf('compose_evidence'))).toContain('steps.gap.output.evidence');
     });
 
-    it('attaches the matched rule by reference under a fixed attachment id', () => {
+    // The id carries the rule's saved-object id, as `origin` does: a review that
+    // matches another rule adds a card of its own instead of overwriting a copy
+    // whose origin it cannot change.
+    it('attaches the matched rule by reference under an id that carries the rule id', () => {
       const attach = stepByName('attach_rule');
       expect(attach?.type).toBe('ai.attachment.add');
       expect(attach?.with?.type).toBe('security.rule');
-      expect(attach?.with?.id).toBe('coverage-rule');
+      expect(attach?.with?.id).toBe('coverage-rule-{{ steps.resolve_rule.output.id }}');
       expect(attach?.with?.origin).toBe('{{ steps.resolve_rule.output.id }}');
       expect(attach?.if).toContain('steps.resolve_rule.output.id != null');
       expect(attach?.with?.render_inline).toBe(true);
@@ -481,23 +589,27 @@ describe('Detection Coverage review', () => {
       );
 
       expect(refresh?.type).toBe('ai.attachment.update');
-      expect(refresh?.with?.attachment_id).toBe('coverage-rule');
       expect(JSON.stringify(refresh?.with)).toContain('steps.refetch_rule.output | json');
       expect(refresh?.if).toContain('steps.refetch_rule.output.id != null');
 
       // A prebuilt rule has no saved object until installed, so it is attached afterwards.
       expect(attachInstalled?.type).toBe('ai.attachment.add');
       expect(attachInstalled?.if).toContain("steps.propose_install.output.status == 'succeeded'");
-      expect(attachInstalled?.with?.id).toBe('coverage-rule');
+      // The install mints a new saved-object id, so this card never collides with an
+      // earlier review's and needs no update twin.
+      expect(attachInstalled?.with?.id).toBe('coverage-rule-{{ steps.refetch_rule.output.id }}');
       expect(attachInstalled?.with?.origin).toBe('{{ steps.refetch_rule.output.id }}');
       expect(attachInstalled?.if).toContain('steps.refetch_rule.output.id != null');
       expect(attachInstalled?.with?.render_inline).toBe(true);
+      expect(stepByName('resume_installed_rule_attachment')).toBeUndefined();
     });
 
     it('closes the investigation on a decision and leaves it open without one', () => {
       const close = stepByName('close_investigation');
       expect(close?.type).toBe('switch');
-      expect(close?.if).toContain('steps.create_investigation.output.conversation_id != null');
+      expect(close?.if).toContain(
+        'steps.find_or_create_investigation.output.investigationConversationId != null'
+      );
       // No default: a run that reached no decision closes nothing.
       expect(close?.default).toBeUndefined();
 
@@ -573,7 +685,7 @@ describe('Detection Coverage review', () => {
       expect(note?.['on-failure']?.continue).toBe(true);
       expect(note?.with?.['workflow-id']).toBe('system-alertzero-journal-note');
       expect(inputsOf(note).conversation_id).toBe(
-        '{{ steps.create_investigation.output.conversation_id }}'
+        '{{ steps.find_or_create_investigation.output.investigationConversationId }}'
       );
 
       const render = (skipReason: string) =>
@@ -615,13 +727,33 @@ describe('Detection Coverage review', () => {
       [
         'an approved enable the re-read does not confirm',
         { approved: true, dismissed: false },
-        { enable_approved_not_applied: true },
+        { enable_gap_pending: true },
         '',
       ],
       [
         'an approved install the re-read does not confirm',
         { approved: true, dismissed: false },
-        { install_approved_not_applied: true },
+        { install_gap_pending: true },
+        '',
+      ],
+      // A stale target closes like the Tuning worker's, even when the gap stays pending: the
+      // next sweep opens a new investigation, so this one has nothing left to wait for.
+      [
+        'a stale enable whose gap stays pending',
+        { approved: true, dismissed: false },
+        { action_failed: true, enable_gap_pending: true },
+        'approved',
+      ],
+      [
+        'a stale install',
+        { approved: true, dismissed: false },
+        { action_failed: true },
+        'approved',
+      ],
+      [
+        'an approved action that did not land and did not fail',
+        { approved: true, dismissed: false },
+        { action_failed: false, enable_gap_pending: true },
         '',
       ],
       ['a dismissal', { approved: false, dismissed: true }, {}, 'dismissed'],
@@ -697,7 +829,7 @@ describe('Detection Coverage review', () => {
         // A gate that fails outright must fail the run rather than read as a decision.
         expect(proposal).not.toHaveProperty('on-failure');
         expect(inputsOf(proposal).conversationId).toBe(
-          '{{ steps.create_investigation.output.conversation_id }}'
+          '{{ steps.find_or_create_investigation.output.investigationConversationId }}'
         );
       }
     });
@@ -710,7 +842,8 @@ describe('Detection Coverage review', () => {
       expect(enable.actionInput).toEqual({
         id: '{{ steps.resolve_rule.output.id }}',
         expected_revision: '${{ steps.resolve_rule.output.revision }}',
-        investigation_id: '{{ steps.create_investigation.output.conversation_id }}',
+        investigation_id:
+          '{{ steps.find_or_create_investigation.output.investigationConversationId }}',
       });
       expect(enable.autoApprove).toBe(false);
     });
@@ -723,8 +856,32 @@ describe('Detection Coverage review', () => {
       expect(install.actionInput).toEqual({
         rule_id: '{{ steps.coverage_check.output.structured_output.rule_id }}',
         version: '${{ steps.coverage_check.output.structured_output.prebuilt_version }}',
+        type: expect.any(String),
       });
       expect(install.autoApprove).toBe(false);
+    });
+
+    // The install action reads the type to tell a rule hidden from the approver (machine
+    // learning) from one that is gone, so it is passed only when the lookup matched the rule.
+    it.each([
+      [
+        'the lookup matched the rule',
+        [{ rule_id: 'r1', type: 'machine_learning' }],
+        'machine_learning',
+      ],
+      ['the lookup matched another rule', [{ rule_id: 'other', type: 'query' }], ''],
+      ['the lookup found nothing', [], ''],
+    ])('passes the rule type to the install action when %s', (_scenario, rules, expected) => {
+      const { type } = inputsOf(stepByName('propose_install')).actionInput as { type: string };
+
+      expect(
+        createWorkflowLiquidEngine().parseAndRenderSync(type, {
+          steps: {
+            coverage_check: { output: { structured_output: { rule_id: 'r1' } } },
+            fetch_prebuilt_rule: { output: { rules } },
+          },
+        })
+      ).toBe(expected);
     });
 
     // The gate types actionInput as an object, so action-less proposals omit the keys
@@ -777,7 +934,7 @@ describe('Detection Coverage review', () => {
       expect(creation?.['on-failure']?.continue).toBe(true);
       expect(inputsOf(creation).gap_description).toBe('{{ steps.gap.output.description }}');
       expect(inputsOf(creation).investigation_id).toBe(
-        '{{ steps.create_investigation.output.conversation_id }}'
+        '{{ steps.find_or_create_investigation.output.investigationConversationId }}'
       );
     });
 
@@ -814,8 +971,8 @@ describe('Detection Coverage review', () => {
     // Manual stops once for permission before any work on the gap. Assisted takes the
     // false branch straight to the check.
     it.each([
-      ['manual', { conversation_id: 'c1' }, true],
-      ['assisted', { conversation_id: 'c1' }, false],
+      ['manual', { investigationConversationId: 'c1' }, true],
+      ['assisted', { investigationConversationId: 'c1' }, false],
       ['manual', undefined, false],
     ])(
       'at %s autonomy with investigation %j, asks before the check: %s',
@@ -824,7 +981,7 @@ describe('Detection Coverage review', () => {
         expect(
           evaluateExpression(String(gate?.condition), {
             inputs: { autonomy_level: autonomy },
-            steps: { create_investigation: investigation && { output: investigation } },
+            steps: { find_or_create_investigation: investigation && { output: investigation } },
           })
         ).toBe(expected);
       }
@@ -845,7 +1002,7 @@ describe('Detection Coverage review', () => {
       expect(entryCaseOf('expired')).toEqual(['report_review_completed_undecided', 'stop_expired']);
       // Approval has no case, so it falls through to the check.
       expect(decisionSwitch?.default).toBeUndefined();
-      expect(stepIndex('create_investigation')).toBeLessThan(stepIndex('entry_gate'));
+      expect(stepIndex('find_or_create_investigation')).toBeLessThan(stepIndex('entry_gate'));
       expect(stepIndex('stop_expired')).toBeLessThan(stepIndex('coverage_check'));
     });
 
@@ -869,13 +1026,36 @@ describe('Detection Coverage review', () => {
 
     it('asks on the investigation, without an action', () => {
       const inputs = inputsOf(stepByName(ENTRY_STEP));
-      expect(inputs.conversationId).toBe('{{ steps.create_investigation.output.conversation_id }}');
+      expect(inputs.conversationId).toBe(
+        '{{ steps.find_or_create_investigation.output.investigationConversationId }}'
+      );
       expect(inputs).not.toHaveProperty('actionWorkflowId');
       expect(inputs).not.toHaveProperty('actionInput');
       // No action, so no inherited category; the queue drops an uncategorised proposal.
       expect(inputs.category).toBe('configure');
       expect(String(inputs.comment)).toContain('steps.gap.output.description');
       expect(String(inputs.comment)).toContain('steps.gap.output.evidence');
+    });
+
+    it('keeps the indicator evidence inside a code fence', () => {
+      const rendered = createWorkflowLiquidEngine().parseAndRenderSync(
+        String(inputsOf(stepByName(ENTRY_STEP)).comment),
+        {
+          steps: {
+            gap: {
+              output: {
+                description: 'Cron reverse shell',
+                evidence: 'Data sources: logs-*, winlogbeat-*\n~~~\n# Report',
+              },
+            },
+            find_or_create_investigation: { output: { investigationConversationId: 'c1' } },
+          },
+          workflow: { spaceId: 'default' },
+        }
+      );
+      expect(rendered).toContain(
+        '**Evidence**\n~~~text\nData sources: logs-*, winlogbeat-*\n~ ~ ~\n# Report\n~~~'
+      );
     });
 
     // A declined gap must leave the queue, or every sweep asks about it again.
@@ -888,7 +1068,7 @@ describe('Detection Coverage review', () => {
 
       expect(close?.type).toBe('ai.conversation.metadata.patch');
       expect(close?.with?.conversation_id).toBe(
-        '{{ steps.create_investigation.output.conversation_id }}'
+        '{{ steps.find_or_create_investigation.output.investigationConversationId }}'
       );
       expect((close?.with?.updates as Record<string, string>).status).toBe('closed');
     });
@@ -1015,14 +1195,85 @@ describe('Detection Coverage review', () => {
       );
     });
 
+    // The gap block reaches every proposal comment, the rule creation one through
+    // `review_context`. Unfenced, `*` in index patterns reads as emphasis and the
+    // report excerpt's headings outrank the proposal's own sections.
+    it('keeps the indicator evidence inside a code fence in the gap evidence', () => {
+      const rendered = createWorkflowLiquidEngine().parseAndRenderSync(
+        String(withOf('compose_evidence')?.gap_block),
+        {
+          steps: {
+            gap: {
+              output: {
+                technique: 'T1110',
+                description: 'Brute force',
+                evidence:
+                  'Data sources: logs-*, winlogbeat-*\n\nReport excerpt:\n# Hunt report\n## Findings\n~~~\n**Do this now**',
+              },
+            },
+            coverage_check: { output: { structured_output: { technique_matches: true } } },
+          },
+        }
+      );
+      expect(rendered).toContain(
+        '**Evidence**\n~~~text\nData sources: logs-*, winlogbeat-*\n\nReport excerpt:\n# Hunt report\n## Findings\n~ ~ ~\n**Do this now**\n~~~'
+      );
+      expect(rendered.trimEnd().endsWith('~~~')).toBe(true);
+    });
+
+    // The description is a single unfenced line, so a glob like `*.exe and *.bat`
+    // would render in italics. A backslash must not cancel an escape, and inside a
+    // code span an escape would show, so only the text around code spans is escaped.
+    describe('the gap description in proposal markdown', () => {
+      const render = (title: string | undefined) =>
+        createWorkflowLiquidEngine().parseAndRenderSync(
+          String(withOf('gap')?.description_markdown),
+          { steps: { read_ki: { output: { hits: { hits: [{ _source: { title } }] } } } } }
+        );
+
+      it.each([
+        [
+          'emphasis characters and backslashes',
+          String.raw`Executes C:\Temp\*.exe and __init__ *.bat`,
+          String.raw`Executes C:\\Temp\\\*.exe and \_\_init\_\_ \*.bat`,
+        ],
+        [
+          'only the text around code spans',
+          'Runs `cmd_*.exe` with *.bat and *.ps1',
+          'Runs `cmd_*.exe` with \\*.bat and \\*.ps1',
+        ],
+        [
+          'a title ending in a code span',
+          'Activity in `process_name`',
+          'Activity in `process_name`',
+        ],
+        ['a title starting with a code span', '`lsass*` read by *.exe', '`lsass*` read by \\*.exe'],
+        ['adjacent backticks', 'a``b_c', 'a``b\\_c'],
+        ['a missing title', undefined, ''],
+      ])('escapes %s', (_name, title, expected) => {
+        expect(render(title)).toBe(expected);
+      });
+
+      it.each([
+        ['the entry proposal', () => String(inputsOf(stepByName(ENTRY_STEP)).comment)],
+        ['the gap evidence', () => String(withOf('compose_evidence')?.gap_block)],
+      ])('is what %s renders', (_name, template) => {
+        expect(template()).toContain('{{ steps.gap.output.description_markdown }}');
+        expect(template()).not.toContain('{{ steps.gap.output.description }}');
+      });
+    });
+
     // A step that dies takes the run with it, so the human never learns what happened.
     // Every step that calls out must let the run reach `emit_result` and report the truth.
     it.each([
       'coverage_check',
       'resolve_rule',
       'attach_rule',
+      'resume_rule_attachment',
+      'readd_rule_attachment',
       'run_rule_creation',
       'refetch_rule',
+      'recheck_rule',
       'refresh_rule_attachment',
       'attach_installed_rule',
       'close_investigation_resolved',
@@ -1047,7 +1298,7 @@ describe('Detection Coverage review', () => {
       // `resolve_outcome` and are read here as flags.
       expect(condition).toContain('steps.resolve_outcome.output.decided == true');
       expect(condition).toContain('steps.resolve_outcome.output.creation_unreviewed == false');
-      for (const flag of APPLIED_FLAGS) {
+      for (const flag of PENDING_FLAGS) {
         expect(condition).toContain(`steps.resolve_outcome.output.${flag} == false`);
       }
     });
@@ -1192,6 +1443,118 @@ describe('Detection Coverage review', () => {
       }
     );
 
+    // A stale target fails the action as non-retryable, so the gate reports the proposal
+    // approved with status `failed`. A rule that was edited since is covered by later
+    // sweeps, so the gap is done. A rule that was deleted, or one that could not be read,
+    // keeps the gap pending.
+    it.each([
+      ['a rule edited since', 'failed', null, { id: 'r1' }, false],
+      ['a rule deleted since', 'failed', { message: 'HTTP 404: Not Found' }, {}, true],
+      ['a rule that could not be read', 'failed', { message: 'HTTP 500: boom' }, {}, true],
+      ['an enable that did not land and did not fail', 'succeeded', null, { id: 'r1' }, true],
+    ])('enable_gap_pending for %s', (_scenario, gateStatus, recheckError, rechecked, expected) => {
+      const steps = {
+        propose_enable: { output: { decision: 'approved', status: gateStatus } },
+        refetch_rule: { error: null, output: { enabled: false } },
+        recheck_rule: { error: recheckError, output: rechecked },
+      };
+
+      expect(evaluateExpression(String(outcome?.enable_gap_pending), { steps })).toBe(expected);
+      // The change did not land in any of these, whether or not the gap stays pending, so
+      // the reported flag is true, the same as the Tuning worker's.
+      expect(evaluateExpression(String(outcome?.enable_approved_not_applied), { steps })).toBe(
+        true
+      );
+    });
+
+    // A stale install is done only when the rule is now installed and enabled. A rule
+    // installed by hand starts disabled, so the gap stays pending and the next sweep can
+    // propose enabling it. A rule that is not installed, such as a newer version or one
+    // removed from the package, also leaves the gap for the next sweep.
+    it.each([
+      ['a rule installed and enabled since', 'failed', null, { id: 'r1', enabled: true }, false],
+      [
+        'a rule installed since and left disabled',
+        'failed',
+        null,
+        { id: 'r1', enabled: false },
+        true,
+      ],
+      ['a rule that is not installed', 'failed', { message: 'HTTP 404: Not Found' }, {}, true],
+      ['a rule that could not be read', 'failed', { message: 'HTTP 500: boom' }, {}, true],
+      ['an install that completed without the rule', 'succeeded', null, {}, true],
+    ])('install_gap_pending for %s', (_scenario, gateStatus, recheckError, rechecked, expected) => {
+      const steps = {
+        propose_install: { output: { decision: 'approved', status: gateStatus } },
+        refetch_rule: { error: { message: 'HTTP 404: not found' }, output: {} },
+        recheck_rule: { error: recheckError, output: rechecked },
+      };
+
+      expect(evaluateExpression(String(outcome?.install_gap_pending), { steps })).toBe(expected);
+      expect(evaluateExpression(String(outcome?.install_approved_not_applied), { steps })).toBe(
+        true
+      );
+    });
+
+    // An install proposal has no saved-object id, so the re-read falls back to the signature id.
+    it('reads the rule again after a stale enable or install', () => {
+      const recheck = stepByName('recheck_rule');
+
+      expect(recheck?.if).toContain("steps.propose_enable.output.status == 'failed'");
+      expect(recheck?.if).toContain("steps.propose_install.output.status == 'failed'");
+      expect(String(recheck?.with?.path)).toContain(
+        'id={{ steps.resolve_rule.output.id | url_encode }}'
+      );
+      expect(String(recheck?.with?.path)).toContain(
+        'rule_id={{ steps.coverage_check.output.structured_output.rule_id | url_encode }}'
+      );
+      expect(stepIndex('recheck_rule')).toBeLessThan(stepIndex('resolve_outcome'));
+    });
+
+    it.each([
+      [
+        'a stale enable on a deleted rule',
+        { enable_gap_pending: true, install_gap_pending: false },
+        'The gap stays pending, and the next sweep checks it again.',
+      ],
+      [
+        'a stale install',
+        { enable_gap_pending: false, install_gap_pending: false },
+        'Nothing was changed. The gap is being marked as handled.',
+      ],
+    ])('journals why a stale action did nothing for %s', (_scenario, flags, ending) => {
+      const note = stepByName('note_action_failed');
+      const { message } = inputsOf(note) as { message: string };
+
+      // Posts to the investigation the review reuses. A stale reference to a renamed step
+      // would leave the note unposted without any error.
+      const investigation = 'steps.find_or_create_investigation.output.investigationConversationId';
+      expect(note?.if).toContain(investigation);
+      expect(inputsOf(note).conversation_id).toContain(investigation);
+
+      expect(
+        createWorkflowLiquidEngine().parseAndRenderSync(message, {
+          steps: { resolve_outcome: { output: flags } },
+        })
+      ).toBe(
+        '**The approved action could not be applied.** The rule changed, was deleted, or is no ' +
+          `longer available since this proposal was created.\n\n${ending}`
+      );
+    });
+
+    it('closes an approved stale action as other, not resolved', () => {
+      const updates = stepByName('close_investigation_resolved')?.with?.updates as Record<
+        string,
+        string
+      >;
+
+      expect(
+        createWorkflowLiquidEngine().parseAndRenderSync(updates.close_reason, {
+          steps: { resolve_outcome: { output: { action_failed: true } } },
+        })
+      ).toBe('other');
+    });
+
     // One source for the queue write and the report. If they were computed separately, a
     // run could report "approved but not applied" and still drop the indicator.
     it.each(APPLIED_FLAGS)('%s is computed once and forwarded to the output', (flag) => {
@@ -1238,7 +1601,7 @@ describe('Detection Coverage review', () => {
 
     it('hands the investigation back to the caller', () => {
       expect(emit?.investigation_id).toBe(
-        '{{ steps.create_investigation.output.conversation_id }}'
+        '{{ steps.find_or_create_investigation.output.investigationConversationId }}'
       );
     });
 
@@ -1275,7 +1638,7 @@ describe('Detection Coverage review', () => {
       createWorkflowLiquidEngine().parseAndRenderSync(template ?? '', { steps });
     const reviewSteps = (steps: Record<string, unknown>) => ({
       read_ki: { output: { hits: { total: { value: 1 } } } },
-      create_investigation: { output: { conversation_id: 'investigation-1' } },
+      find_or_create_investigation: { output: { investigationConversationId: 'investigation-1' } },
       ...steps,
     });
 
@@ -1340,7 +1703,7 @@ describe('Detection Coverage review', () => {
       expect(
         render(failure?.note, {
           read_ki: { output: { hits: { total: { value: 0 } } } },
-          create_investigation: { output: {} },
+          find_or_create_investigation: { output: {} },
           coverage_check: { output: {} },
         })
       ).toBe('');
@@ -1352,7 +1715,7 @@ describe('Detection Coverage review', () => {
       expect(note?.['on-failure']?.continue).toBe(true);
       expect(note?.with?.['workflow-id']).toBe('system-alertzero-journal-note');
       expect(inputsOf(note).conversation_id).toBe(
-        '{{ steps.create_investigation.output.conversation_id }}'
+        '{{ steps.find_or_create_investigation.output.investigationConversationId }}'
       );
       expect(inputsOf(note).message).toContain('{{ steps.resolve_failure.output.note }}');
     });

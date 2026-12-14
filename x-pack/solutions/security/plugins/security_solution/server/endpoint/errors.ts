@@ -17,6 +17,19 @@ export const ENDPOINT_AUTHZ_ERROR_MESSAGE = i18n.translate(
 
 export class NotFoundError extends EndpointError {}
 
+/**
+ * Values of `attributes.code` on an endpoint route error body. Callers such as workflow steps branch on
+ * these instead of matching the message.
+ */
+export const ENDPOINT_ROUTE_ERROR_CODES = {
+  AGENT_NOT_IN_SPACE: 'AGENT_NOT_IN_SPACE',
+} as const;
+
+/** An agent does not exist in the active space (it may exist in another one). Returned as a `404`. */
+export class EndpointAgentNotInSpaceError extends NotFoundError {
+  public readonly code = ENDPOINT_ROUTE_ERROR_CODES.AGENT_NOT_IN_SPACE;
+}
+
 export class EndpointAppContentServicesNotSetUpError extends EndpointError {
   constructor() {
     super('EndpointAppContextService has not been set up (EndpointAppContextService.setup())');

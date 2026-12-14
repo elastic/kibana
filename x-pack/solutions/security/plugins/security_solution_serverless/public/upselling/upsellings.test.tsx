@@ -103,6 +103,62 @@ describe('Endpoint policy upselling', () => {
     }
   );
 
+  it.each([
+    ['Security Essentials only', [securityEssentials], false],
+    [
+      'Security Essentials with Endpoint Essentials',
+      [
+        securityEssentials,
+        { product_line: ProductLine.endpoint, product_tier: ProductTier.essentials },
+      ],
+      false,
+    ],
+    [
+      'Security Essentials with Endpoint Complete',
+      [
+        securityEssentials,
+        { product_line: ProductLine.endpoint, product_tier: ProductTier.complete },
+      ],
+      true,
+    ],
+  ] as const)(
+    'gates custom notification for %s',
+    (_name, productTypes, customNotificationEnabled) => {
+      const customNotificationUpsell = upsellingSections.find(
+        ({ id }) => id === 'endpoint_custom_notification'
+      );
+
+      expect(customNotificationUpsell?.pli).toBe(ProductFeatureKey.endpointCustomNotification);
+      expect(
+        getEnabledProductFeatures([...productTypes]).includes(
+          ProductFeatureKey.endpointCustomNotification
+        )
+      ).toBe(customNotificationEnabled);
+    }
+  );
+
+  it('registers the custom notification upsell for Endpoint Essentials but not for Endpoint Complete', () => {
+    const upsellingService = mockServices.securitySolution.getUpselling();
+
+    registerUpsellings(
+      [
+        securityEssentials,
+        { product_line: ProductLine.endpoint, product_tier: ProductTier.essentials },
+      ],
+      mockServices
+    );
+    expect(upsellingService.getSectionsValue().has('endpoint_custom_notification')).toBe(true);
+
+    registerUpsellings(
+      [
+        securityEssentials,
+        { product_line: ProductLine.endpoint, product_tier: ProductTier.complete },
+      ],
+      mockServices
+    );
+    expect(upsellingService.getSectionsValue().has('endpoint_custom_notification')).toBe(false);
+  });
+
   it('renders the registered policy protections upsell for Security Essentials only', async () => {
     registerUpsellings([securityEssentials], mockServices);
 
@@ -126,5 +182,52 @@ describe('Endpoint policy upselling', () => {
       await screen.findByTestId('endpointPolicy-protectionsLockedCard-title')
     ).toBeInTheDocument();
     expect(screen.getByTestId('endpointPolicy-protectionsLockedCard')).toBeInTheDocument();
+  });
+});
+
+describe('Endpoint agent tamper protection upselling', () => {
+  const securityEssentials = {
+    product_line: ProductLine.security,
+    product_tier: ProductTier.essentials,
+  } as const;
+  const securityComplete = {
+    product_line: ProductLine.security,
+    product_tier: ProductTier.complete,
+  } as const;
+
+  it.each([
+    [
+      'Security Essentials with Endpoint Essentials',
+      [
+        securityEssentials,
+        { product_line: ProductLine.endpoint, product_tier: ProductTier.essentials },
+      ],
+      false,
+    ],
+    [
+      'Security Complete with Endpoint Essentials',
+      [
+        securityComplete,
+        { product_line: ProductLine.endpoint, product_tier: ProductTier.essentials },
+      ],
+      false,
+    ],
+    [
+      'Security Essentials with Endpoint Complete',
+      [
+        securityEssentials,
+        { product_line: ProductLine.endpoint, product_tier: ProductTier.complete },
+      ],
+      true,
+    ],
+  ] as const)('gates agent tamper protection for %s', (_name, productTypes, enabled) => {
+    const upsell = upsellingSections.find(({ id }) => id === 'endpoint_agent_tamper_protection');
+
+    expect(upsell?.pli).toBe(ProductFeatureKey.endpointAgentTamperProtection);
+    expect(
+      getEnabledProductFeatures([...productTypes]).includes(
+        ProductFeatureKey.endpointAgentTamperProtection
+      )
+    ).toBe(enabled);
   });
 });

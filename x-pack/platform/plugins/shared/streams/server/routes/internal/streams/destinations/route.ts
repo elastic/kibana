@@ -64,11 +64,17 @@ const getDestinationApiKeyPrivilegesRoute = createServerRoute({
   }),
   handler: async ({ getScopedClients, request, params }) => {
     const { scopedClusterClient, isSecurityEnabled } = await getScopedClients({ request });
-    return getDestinationApiKeyPrivileges({
+    const privileges = await getDestinationApiKeyPrivileges({
       scopedClusterClient,
       isSecurityEnabled,
       patterns: params.body.patterns,
     });
+    return {
+      ...privileges,
+      ...(!privileges.canCreate && {
+        errorMessage: getDestinationApiKeyPrivilegeErrorMessage(privileges),
+      }),
+    };
   },
 });
 

@@ -47,13 +47,16 @@ import {
 import { majorMinor, latestVersion } from './utils/semver';
 import {
   validateArtifactArchive,
+  validateEncryptedArtifactContent,
   validateOpenApiArtifactArchive,
   fetchArtifactVersions,
+  fetchSecurityLabsArtifacts,
   fetchSecurityLabsVersions,
   fetchLocalRepositoryVersion,
   createIndex,
   populateIndex,
   type ArtifactRepositoryVersions,
+  type SecurityLabsArtifact,
 } from './steps';
 
 import { overrideInferenceSettings } from './steps/create_index';
@@ -752,9 +755,12 @@ export class PackageInstaller {
   async installSecurityLabs({
     version,
     inferenceId,
+    availableArtifacts: knownArtifacts,
   }: {
     version?: string;
     inferenceId?: string;
+    /** Artifacts the caller already listed for this inference ID, to avoid listing them again */
+    availableArtifacts?: SecurityLabsArtifact[];
   }): Promise<void> {
     const effectiveInferenceId = inferenceId || this.elserInferenceId;
 
@@ -775,23 +781,34 @@ export class PackageInstaller {
     try {
       await this.ensureInferenceEndpointReady({ inferenceId: effectiveInferenceId });
 
+      const availableArtifacts =
+        knownArtifacts ??
+        (await fetchSecurityLabsArtifacts({
+          ...this.getArtifactRepositoryOptions(),
+          inferenceId: effectiveInferenceId,
+        }));
+
       // Determine version to install
       selectedVersion = version;
       if (!selectedVersion) {
-        const availableVersions = await fetchSecurityLabsVersions({
-          ...this.getArtifactRepositoryOptions(),
-          inferenceId: effectiveInferenceId,
-        });
-        if (availableVersions.length === 0) {
+        if (availableArtifacts.length === 0) {
           throw new Error('No Security Labs versions available');
         }
         // Select the latest version for this inference ID
-        selectedVersion = availableVersions.sort().reverse()[0];
+        selectedVersion = availableArtifacts
+          .map((artifact) => artifact.version)
+          .sort()
+          .reverse()[0];
       }
 
+      // Prefer the encrypted artifact, which antivirus software does not flag
+      const encrypted = availableArtifacts.some(
+        (artifact) => artifact.version === selectedVersion && artifact.encrypted
+      );
       const artifactFileName = getSecurityLabsArtifactName({
         version: selectedVersion,
         inferenceId: effectiveInferenceId,
+        encrypted,
       });
       const artifactUrl = `${this.artifactRepositoryUrl}/${artifactFileName}`;
       const artifactPath = `${this.artifactsFolder}/${artifactFileName}`;
@@ -806,6 +823,12 @@ export class PackageInstaller {
 
       zipArchive = await openZipArchive(artifactFullPath);
       this.assertValidArtifactArchive(zipArchive, artifactFullPath);
+      const decryptionResult = await validateEncryptedArtifactContent(zipArchive, {
+        archivePath: artifactFullPath,
+      });
+      if (!decryptionResult.valid) {
+        throw new Error(`Artifact archive validation failed: ${decryptionResult.error}`);
+      }
 
       const [manifest, mappings] = await Promise.all([
         loadManifestFile(zipArchive),
@@ -965,14 +988,17 @@ export class PackageInstaller {
       return;
     }
 
-    const availableVersions = await fetchSecurityLabsVersions({
+    const availableArtifacts = await fetchSecurityLabsArtifacts({
       ...this.getArtifactRepositoryOptions(),
       inferenceId,
     });
-    if (availableVersions.length === 0) {
+    if (availableArtifacts.length === 0) {
       return;
     }
-    const latest = availableVersions.sort().reverse()[0];
+    const latest = availableArtifacts
+      .map((artifact) => artifact.version)
+      .sort()
+      .reverse()[0];
     const installedVersion = status.version;
 
     // Never downgrade: an older node's repository may lag behind what a newer one installed
@@ -980,7 +1006,7 @@ export class PackageInstaller {
       return;
     }
 
-    await this.installSecurityLabs({ version: latest, inferenceId });
+    await this.installSecurityLabs({ version: latest, inferenceId, availableArtifacts });
   }
 
   // OpenAPI Spec methods

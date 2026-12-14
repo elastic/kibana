@@ -5,11 +5,12 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import { sessionEsqlQuery, sessionTimeRange } from './session_discover';
 
 describe('sessionEsqlQuery', () => {
   it('reads every raw event of the session, in time order', () => {
-    expect(sessionEsqlQuery({ serviceName: 'shop', sessionId: 'abc-123' })).toBe(
+    expect(sessionEsqlQuery({ serviceName: 'shop', sessionId: 'abc-123' }, LOCAL_INDICES)).toBe(
       [
         'FROM traces-*.otel-*, logs-*.otel-*',
         '  | WHERE session.id == "abc-123" AND service.name == "shop"',
@@ -18,8 +19,19 @@ describe('sessionEsqlQuery', () => {
     );
   });
 
+  it('reads the sessions of the remote clusters too', () => {
+    const query = sessionEsqlQuery(
+      { serviceName: 'shop', sessionId: 'abc-123' },
+      resolveIndices(['eu-west'])
+    );
+
+    expect(query).toContain(
+      'traces-*.otel-*, eu-west:traces-*.otel-*, logs-*.otel-*, eu-west:logs-*.otel-*'
+    );
+  });
+
   it('escapes what a name or an id holds, so that it stays a string', () => {
-    expect(sessionEsqlQuery({ serviceName: 'a"b\\c', sessionId: 'x' })).toContain(
+    expect(sessionEsqlQuery({ serviceName: 'a"b\\c', sessionId: 'x' }, LOCAL_INDICES)).toContain(
       'service.name == "a\\"b\\\\c"'
     );
   });

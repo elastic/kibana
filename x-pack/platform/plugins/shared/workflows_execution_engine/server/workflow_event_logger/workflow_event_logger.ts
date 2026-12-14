@@ -15,6 +15,75 @@ import type {
 } from './types';
 import type { WorkflowEventQueue } from './workflow_event_queue';
 import type { WorkflowLogEvent } from '../repositories/logs_repository';
+import { SecretScrubbingError } from '../secrets/secret_scrubber';
+import type { SecretScrubber } from '../secrets/secret_scrubber';
+
+type EventError = NonNullable<WorkflowLogEvent['error']>;
+type EventLabels = NonNullable<WorkflowLogEvent['labels']>;
+
+const scrubEventError = ({
+  error: { type, message, stack_trace: stackTrace, details, ...rest },
+  scrubber: { scrubText, scrubRecord },
+}: {
+  error: EventError;
+  scrubber: SecretScrubber;
+}): EventError => ({
+  ...rest,
+  type: type === undefined ? undefined : scrubText(type),
+  message: message === undefined ? undefined : scrubText(message),
+  stack_trace: stackTrace === undefined ? undefined : scrubText(stackTrace),
+  ...(details ? { details: scrubRecord(details) } : {}),
+});
+
+const scrubLabelValue = ({
+  value,
+  scrubText,
+}: {
+  value: EventLabels[string];
+  scrubText: SecretScrubber['scrubText'];
+}): EventLabels[string] => {
+  if (typeof value === 'string') {
+    return scrubText(value);
+  }
+  if (typeof value === 'number') {
+    const text = String(value);
+    const scrubbed = scrubText(text);
+    return scrubbed === text ? value : scrubbed;
+  }
+  return value;
+};
+
+const scrubLabels = ({
+  labels,
+  scrubber: { scrubText },
+}: {
+  labels: EventLabels;
+  scrubber: SecretScrubber;
+}): EventLabels =>
+  Object.fromEntries(
+    Object.entries(labels).map(([key, value]) => [
+      scrubText(key),
+      scrubLabelValue({ value, scrubText }),
+    ])
+  );
+
+/** Scrubs every field of an event that holds free text. */
+const scrubEvent = ({
+  event,
+  scrubber,
+}: {
+  event: WorkflowLogEvent;
+  scrubber: SecretScrubber;
+}): WorkflowLogEvent => {
+  const { message, error, labels, tags } = event;
+  return {
+    ...event,
+    message: scrubber.scrubText(message),
+    ...(error ? { error: scrubEventError({ error, scrubber }) } : {}),
+    ...(labels ? { labels: scrubLabels({ labels, scrubber }) } : {}),
+    ...(tags ? { tags: tags.map((tag) => scrubber.scrubText(tag)) } : {}),
+  };
+};
 
 export class WorkflowEventLogger implements IWorkflowEventLogger {
   private timings: Map<string, Date> = new Map();
@@ -26,18 +95,52 @@ export class WorkflowEventLogger implements IWorkflowEventLogger {
     private options: WorkflowEventLoggerOptions = {}
   ) {}
 
+  public setSecretScrubber(secretScrubber?: SecretScrubber): void {
+    this.options.secretScrubber = secretScrubber;
+  }
+
   public logEvent(eventProperties: Partial<WorkflowLogEvent>): void {
     const event: WorkflowLogEvent = this.createBaseEvent();
 
     // Merge context, default properties, and provided properties
     merge(event, eventProperties);
 
-    // Log to console if enabled
-    if (this.options.enableConsoleLogging) {
-      this.logToConsole(event);
+    const safeEvent = this.scrubSecrets(event);
+    if (!safeEvent) {
+      return;
     }
 
-    this.eventQueue.push(event);
+    // Log to console if enabled
+    if (this.options.enableConsoleLogging) {
+      this.logToConsole(safeEvent);
+    }
+
+    this.eventQueue.push(safeEvent);
+  }
+
+  /**
+   * The event without the secret values of the run. An event that cannot be checked is dropped,
+   * and logging never throws because of it.
+   */
+  private scrubSecrets(event: WorkflowLogEvent): WorkflowLogEvent | undefined {
+    const scrubber = this.options.secretScrubber;
+    if (!scrubber) {
+      return event;
+    }
+    try {
+      return scrubEvent({ event, scrubber });
+    } catch (error) {
+      if (error instanceof SecretScrubbingError) {
+        this.logger.warn('A workflow log event was dropped because it could not be checked.');
+      } else {
+        // Only the name: the message of an unexpected error may repeat a part of the event.
+        const name = error instanceof Error ? error.name : typeof error;
+        this.logger.error(
+          `A workflow log event was dropped because checking it failed unexpectedly (${name}).`
+        );
+      }
+      return undefined;
+    }
   }
 
   public logInfo(message: string, additionalData: Partial<WorkflowLogEvent> = {}): void {
