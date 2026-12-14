@@ -470,7 +470,7 @@ describe('renderFlakySuiteIssueBody', () => {
         '',
         '| Environment | Runs it failed in | Latest failure |',
         '|---|---|---|',
-        '| Stateful, on CI | 49&nbsp;of&nbsp;509&nbsp;(10%) | ' +
+        '| 🟡 Stateful, on CI | 49&nbsp;of&nbsp;509&nbsp;(10%) | ' +
           '[#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |',
         '| 🟢 Serverless Observability (complete), local simulation on CI | 0&nbsp;of&nbsp;426 | - |',
         '',
@@ -581,13 +581,13 @@ describe('renderFlakySuiteIssueBody', () => {
     const body = renderFlakySuiteIssueBody(groupIntoSuites(report.flaky)[0], { report });
     const [, environments] = body.match(/\| Environment \|[^\n]*\n\|[-|]+\n((?:\|[^\n]*\n)+)/)!;
     expect(environments.match(/^\| [^|]+/gm)).toEqual([
-      '| Stateful, on CI ',
-      '| Stateful, on CI with FIPS ',
-      '| Serverless Security (complete), local simulation on CI with FIPS ',
-      '| Serverless Observability (logs essentials), local simulation on CI ',
-      '| Stateful, on CI with Elasticsearch 9.7 ',
-      '| Stateful, on CI (`kibana-other`) ',
-      '| Serverless Search, on Elastic Cloud (MKI) ',
+      '| 🟡 Stateful, on CI ',
+      '| 🟡 Stateful, on CI with FIPS ',
+      '| 🟡 Serverless Security (complete), local simulation on CI with FIPS ',
+      '| 🟡 Serverless Observability (logs essentials), local simulation on CI ',
+      '| 🟡 Stateful, on CI with Elasticsearch 9.7 ',
+      '| 🟡 Stateful, on CI (`kibana-other`) ',
+      '| 🟡 Serverless Search, on Elastic Cloud (MKI) ',
       '| 🟢 Serverless VectorDB, local simulation on CI ',
       '| 🟢 Stateful, on Elastic Cloud (ECH) ',
     ]);
