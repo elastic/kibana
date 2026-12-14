@@ -44,7 +44,8 @@ export const SUPPORTS_IDENTITY_FEDERATION_VAR_NAME = 'supports_identity_federati
 // LaunchDarkly kill switches (evaluated via `core.featureFlags`) for identity federation in
 // var_groups: when false, var_group options with the matching `provider` (the
 // `identity_federation` credential_type option) are hidden from the package policy form.
-// Default true. A gcp flag will be added when the gcp packages migrate to var_groups.
+// AWS defaults to true, Azure to false. A gcp flag will be added when the gcp packages migrate
+// to var_groups.
 export const AWS_IDENTITY_FEDERATION_ENABLED_FLAG = 'fleet.awsIdentityFederationEnabled';
 export const AZURE_IDENTITY_FEDERATION_ENABLED_FLAG = 'fleet.azureIdentityFederationEnabled';
 

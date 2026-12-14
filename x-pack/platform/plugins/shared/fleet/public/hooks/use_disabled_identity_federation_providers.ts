@@ -22,7 +22,8 @@ import { useStartServices } from './use_core';
  *
  * Subscribes to `getBooleanValue$`, which emits immediately and again on every LaunchDarkly
  * push or evaluation-context change, so a flag flipped while the form is open takes effect
- * without a reload. Falls back to enabled when LaunchDarkly is unavailable.
+ * without a reload. When LaunchDarkly is unavailable, AWS falls back to enabled and Azure to
+ * disabled, so Azure stays hidden until a flag rule turns it on.
  */
 export function useDisabledIdentityFederationProviders(): readonly CloudProvider[] {
   const { featureFlags } = useStartServices();
@@ -35,10 +36,10 @@ export function useDisabledIdentityFederationProviders(): readonly CloudProvider
   );
   const awsEnabled = useObservable(awsEnabled$, true);
   const azureEnabled$ = useMemo(
-    () => featureFlags.getBooleanValue$(AZURE_IDENTITY_FEDERATION_ENABLED_FLAG, true),
+    () => featureFlags.getBooleanValue$(AZURE_IDENTITY_FEDERATION_ENABLED_FLAG, false),
     [featureFlags]
   );
-  const azureEnabled = useObservable(azureEnabled$, true);
+  const azureEnabled = useObservable(azureEnabled$, false);
 
   // Memoized so consumers keep a stable reference while the flags do not change.
   return useMemo(() => {

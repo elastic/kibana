@@ -6,7 +6,7 @@
  */
 
 import { renderHook, act } from '@testing-library/react';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 
 import {
   AWS_IDENTITY_FEDERATION_ENABLED_FLAG,
@@ -35,10 +35,25 @@ describe('useDisabledIdentityFederationProviders', () => {
     mockUseStartServices.mockReturnValue({ featureFlags: { getBooleanValue$ } } as any);
   });
 
-  it('subscribes to the AWS and Azure flags with an enabled fallback', () => {
+  it('subscribes with an enabled fallback for AWS and a disabled fallback for Azure', () => {
     renderHook(() => useDisabledIdentityFederationProviders());
     expect(getBooleanValue$).toHaveBeenCalledWith(AWS_IDENTITY_FEDERATION_ENABLED_FLAG, true);
-    expect(getBooleanValue$).toHaveBeenCalledWith(AZURE_IDENTITY_FEDERATION_ENABLED_FLAG, true);
+    expect(getBooleanValue$).toHaveBeenCalledWith(AZURE_IDENTITY_FEDERATION_ENABLED_FLAG, false);
+  });
+
+  it('disables azure until the Azure flag emits', () => {
+    const pendingAzureFlag$ = new Subject<boolean>();
+    getBooleanValue$.mockImplementation((flag: string) =>
+      (flag === AZURE_IDENTITY_FEDERATION_ENABLED_FLAG
+        ? pendingAzureFlag$
+        : awsFlag$
+      ).asObservable()
+    );
+    const { result } = renderHook(() => useDisabledIdentityFederationProviders());
+    expect(result.current).toEqual(['azure']);
+
+    act(() => pendingAzureFlag$.next(true));
+    expect(result.current).toEqual([]);
   });
 
   it('disables nothing while the flags are on', () => {
