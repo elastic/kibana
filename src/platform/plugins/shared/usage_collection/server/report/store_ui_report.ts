@@ -12,11 +12,11 @@ import moment from 'moment';
 import { chain, sumBy } from 'lodash';
 import type { ReportSchemaType } from './schema';
 import { storeApplicationUsage } from './store_application_usage';
-import { type UsageCountersServiceSetup } from '../usage_counters';
+import type { InternalUsageCountersServiceSetup } from '../usage_counters';
 
 export async function storeUiReport(
   internalRepository: ISavedObjectsRepository,
-  usageCounters: UsageCountersServiceSetup,
+  usageCounters: InternalUsageCountersServiceSetup,
   report: ReportSchemaType
 ) {
   const uiCounters = report.uiCounter ? Object.entries(report.uiCounter) : [];
@@ -61,11 +61,7 @@ export async function storeUiReport(
     ...uiCounters.map(async ([, metric]) => {
       const { appName, eventName, total, type } = metric;
 
-      const counter =
-        usageCounters.getUsageCounterByDomainId(appName) ??
-        usageCounters.createUsageCounter(appName);
-
-      counter.incrementCounter({
+      usageCounters.getOrCreateEphemeralUsageCounter(appName).incrementCounter({
         counterName: eventName,
         counterType: type,
         incrementBy: total,

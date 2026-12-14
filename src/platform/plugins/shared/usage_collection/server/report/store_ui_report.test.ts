@@ -18,13 +18,16 @@ import { usageCountersServiceMock } from '../usage_counters/usage_counters_servi
 describe('store_ui_report', () => {
   let repository: ReturnType<typeof savedObjectsRepositoryMock.create>;
   let usageCountersServiceSetup: ReturnType<typeof usageCountersServiceMock.createSetupContract>;
-  let usageCounterMock: ReturnType<typeof usageCountersServiceSetup.createUsageCounter>;
+  let usageCounterMock: ReturnType<
+    typeof usageCountersServiceSetup.getOrCreateEphemeralUsageCounter
+  >;
 
   beforeEach(() => {
     usageCountersServiceSetup = usageCountersServiceMock.createSetupContract();
     repository = savedObjectsRepositoryMock.create();
-    usageCounterMock = usageCountersServiceSetup.createUsageCounter('dashboards');
-    usageCountersServiceSetup.createUsageCounter.mockReturnValue(usageCounterMock);
+    usageCounterMock = usageCountersServiceSetup.getOrCreateEphemeralUsageCounter('test-app-name');
+    usageCountersServiceSetup.getOrCreateEphemeralUsageCounter.mockClear();
+    usageCountersServiceSetup.getOrCreateEphemeralUsageCounter.mockReturnValue(usageCounterMock);
   });
 
   afterEach(() => {
@@ -70,11 +73,10 @@ describe('store_ui_report', () => {
     await storeUiReport(repository, usageCountersServiceSetup, report);
     await new Promise((resolve) => setTimeout(resolve, 4000));
 
-    expect(usageCountersServiceSetup.createUsageCounter.mock.calls).toMatchInlineSnapshot(`
+    expect(usageCountersServiceSetup.createUsageCounter).not.toHaveBeenCalled();
+    expect(usageCountersServiceSetup.getOrCreateEphemeralUsageCounter.mock.calls)
+      .toMatchInlineSnapshot(`
       Array [
-        Array [
-          "dashboards",
-        ],
         Array [
           "test-app-name",
         ],

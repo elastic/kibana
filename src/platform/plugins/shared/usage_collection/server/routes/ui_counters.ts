@@ -10,13 +10,13 @@
 import { schema } from '@kbn/config-schema';
 import type { IRouter, ISavedObjectsRepository } from '@kbn/core/server';
 import { storeUiReport, reportSchema } from '../report';
-import type { UsageCountersServiceSetup } from '../usage_counters';
+import type { InternalUsageCountersServiceSetup } from '../usage_counters';
 import type { UiCounters } from '../../common/types';
 
 export function registerUiCountersRoute(
   router: IRouter,
   getSavedObjects: () => ISavedObjectsRepository | undefined,
-  usageCounters: UsageCountersServiceSetup
+  usageCounters: InternalUsageCountersServiceSetup
 ) {
   router.post(
     {

@@ -9,6 +9,7 @@
 
 import moment from 'moment';
 import type { ISavedObjectsRepository, Logger, SavedObjectsFindOptions } from '@kbn/core/server';
+import { type KueryNode, nodeTypes } from '@kbn/es-query';
 import { groupBy } from 'lodash';
 import { USAGE_COUNTERS_KEEP_DOCS_FOR_DAYS } from './constants';
 import { type UsageCountersSavedObjectAttributes, USAGE_COUNTERS_SAVED_OBJECT_TYPE } from '..';
@@ -17,6 +18,14 @@ import { usageCountersSearchParamsToKueryFilter } from '../common/kuery_utils';
 
 // Process 1000 at a time as a compromise of speed and overload
 const ROLLUP_BATCH_SIZE = 1000;
+// Bounds the work of a single run (the next run picks up what's left)
+const MAX_BATCHES_PER_QUERY = 100;
+
+interface RollupQuery {
+  /** Used for logging purposes only */
+  name: string;
+  filter: KueryNode;
+}
 
 export async function rollUsageCountersIndices({
   logger,
@@ -36,61 +45,30 @@ export async function rollUsageCountersIndices({
   let cleanupCounter = 0;
 
   try {
-    const counterQueue = getRegisteredUsageCounters();
+    const customRetentionCounters = getRegisteredUsageCounters().filter(
+      ({ retentionPeriodDays }) => typeof retentionPeriodDays === 'number'
+    );
 
-    while (counterQueue.length > 0) {
-      const counter = counterQueue.shift()!;
-
-      const findParams: SavedObjectsFindOptions = {
-        type: USAGE_COUNTERS_SAVED_OBJECT_TYPE,
+    const queries: RollupQuery[] = [
+      // A single sweep for all the domains using the default retention period, registered or not
+      {
+        name: 'default retention',
+        filter: buildDefaultRetentionFilter(
+          customRetentionCounters.map(({ domainId }) => domainId),
+          now
+        ),
+      },
+      ...customRetentionCounters.map(({ domainId, retentionPeriodDays }) => ({
+        name: `domain '${domainId}'`,
         filter: usageCountersSearchParamsToKueryFilter({
-          domainId: counter.domainId,
-          to: moment(now)
-            // get documents that are OLDER than the retention period
-            .subtract(
-              1 + (counter.retentionPeriodDays ?? USAGE_COUNTERS_KEEP_DOCS_FOR_DAYS),
-              'days'
-            )
-            .toISOString(),
+          domainId,
+          to: getRetentionLimit(now, retentionPeriodDays),
         }),
-        sortField: 'updated_at',
-        sortOrder: 'asc',
-        namespaces: ['*'],
-        perPage: ROLLUP_BATCH_SIZE,
-      };
+      })),
+    ];
 
-      const { saved_objects: rawUiCounterDocs } =
-        await internalRepository.find<UsageCountersSavedObjectAttributes>(findParams);
-
-      if (rawUiCounterDocs.length) {
-        const toDelete = rawUiCounterDocs.map(({ id, type, namespaces }) => ({
-          id,
-          type,
-          namespace: namespaces?.[0] ?? 'default',
-        }));
-        cleanupCounter += toDelete.length;
-
-        logger.debug(
-          `[Rollups] Cleaning ${toDelete.length} old Usage Counters saved objects under domain '${counter.domainId}'`
-        );
-
-        const toDeleteByNamespace = groupBy(toDelete, 'namespace');
-
-        // perform a Bulk delete for each namespace
-        await Promise.all(
-          Object.entries(toDeleteByNamespace).map(([namespace, counters]) =>
-            internalRepository.bulkDelete(
-              counters.map(({ namespace: _, ...props }) => ({ ...props })),
-              { namespace }
-            )
-          )
-        );
-
-        if (toDelete.length === ROLLUP_BATCH_SIZE) {
-          // we found a lot of old Usage Counters, put the counter back in the queue, as there might be more
-          counterQueue.push(counter);
-        }
-      }
+    for (const query of queries) {
+      cleanupCounter += await deleteOldCounters({ logger, internalRepository, query });
     }
   } catch (err) {
     logger.warn(`Failed to rollup Usage Counters saved objects.`);
@@ -101,4 +79,99 @@ export async function rollUsageCountersIndices({
     logger.debug(`[Rollups] Cleaned ${cleanupCounter} Usage Counters saved objects`);
   }
   return cleanupCounter;
+}
+
+// get documents that are OLDER than the retention period
+const getRetentionLimit = (
+  now: moment.Moment,
+  retentionPeriodDays: number = USAGE_COUNTERS_KEEP_DOCS_FOR_DAYS
+) =>
+  moment(now)
+    .subtract(1 + retentionPeriodDays, 'days')
+    .toISOString();
+
+const buildDefaultRetentionFilter = (
+  excludedDomainIds: string[],
+  now: moment.Moment
+): KueryNode => {
+  const olderThanRetention = usageCountersSearchParamsToKueryFilter({
+    to: getRetentionLimit(now),
+  });
+  if (excludedDomainIds.length === 0) {
+    return olderThanRetention;
+  }
+  const excludedDomains = nodeTypes.function.buildNode(
+    'not',
+    nodeTypes.function.buildNode(
+      'or',
+      excludedDomainIds.map((domainId) =>
+        nodeTypes.function.buildNode(
+          'is',
+          `${USAGE_COUNTERS_SAVED_OBJECT_TYPE}.attributes.domainId`,
+          domainId
+        )
+      )
+    )
+  );
+  return nodeTypes.function.buildNode('and', [olderThanRetention, excludedDomains]);
+};
+
+async function deleteOldCounters({
+  logger,
+  internalRepository,
+  query: { name, filter },
+}: {
+  logger: Logger;
+  internalRepository: ISavedObjectsRepository;
+  query: RollupQuery;
+}): Promise<number> {
+  let deleted = 0;
+
+  for (let batch = 0; batch < MAX_BATCHES_PER_QUERY; batch++) {
+    const findParams: SavedObjectsFindOptions = {
+      type: USAGE_COUNTERS_SAVED_OBJECT_TYPE,
+      filter,
+      sortField: 'updated_at',
+      sortOrder: 'asc',
+      namespaces: ['*'],
+      perPage: ROLLUP_BATCH_SIZE,
+    };
+
+    const { saved_objects: rawUiCounterDocs } =
+      await internalRepository.find<UsageCountersSavedObjectAttributes>(findParams);
+
+    if (!rawUiCounterDocs.length) {
+      break;
+    }
+
+    const toDelete = rawUiCounterDocs.map(({ id, type, namespaces }) => ({
+      id,
+      type,
+      namespace: namespaces?.[0] ?? 'default',
+    }));
+
+    logger.debug(
+      `[Rollups] Cleaning ${toDelete.length} old Usage Counters saved objects (${name})`
+    );
+
+    const toDeleteByNamespace = groupBy(toDelete, 'namespace');
+
+    // perform a Bulk delete for each namespace
+    await Promise.all(
+      Object.entries(toDeleteByNamespace).map(([namespace, counters]) =>
+        internalRepository.bulkDelete(
+          counters.map(({ namespace: _, ...props }) => ({ ...props })),
+          { namespace }
+        )
+      )
+    );
+    deleted += toDelete.length;
+
+    if (toDelete.length < ROLLUP_BATCH_SIZE) {
+      // no more old documents to clean up
+      break;
+    }
+  }
+
+  return deleted;
 }
