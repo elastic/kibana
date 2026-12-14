@@ -196,8 +196,8 @@ export class ExportProviderKeyCleanupTask {
         description: EXPORT_PROVIDER_KEY_CLEANUP_TASK_DESCRIPTION,
         timeout: TASK_TIMEOUT,
         cost: TaskCost.Normal,
-        // One-off transient failures (e.g. a Fleet read error) get a few retries within the hour;
-        // the recurring schedule picks the work back up regardless at the next run.
+        // Task Manager doesn't retry a failed recurring run early;
+        // the next hourly run picks the work up again.
         maxAttempts: 3,
         createTaskRunner: ({ signal }) => ({
           run: async () => {
