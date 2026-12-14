@@ -11,12 +11,13 @@ import { DEFAULT_OVERVIEW_PERCENTILE, URL_FILTER_NAMES } from '../../../common/o
 import type { ScorecardPeriod, ScorecardReport } from '../../../common/types/scorecard';
 import {
   comparePeriodKpis,
+  firstBrowserEvent,
   getOtelPeriodKpis,
   toSessionPeriodKpis,
   type PeriodKpis,
 } from '../../routes/overview/otel/get_otel_overview_kpis';
 import { getSessionPickers } from '../../routes/overview/otel/session_pickers';
-import { getSessionsKpis } from '../../routes/overview/otel/sessions_kpis';
+import { getSessionPeriodKpis } from '../../routes/overview/otel/sessions_kpis';
 import { getSessionsWebVitals } from '../../routes/overview/otel/sessions_web_vitals';
 import { canReadSummaries } from '../../routes/overview/otel/summary_filters';
 import type { ApplicationSearch } from '../../routes/application_tab_route';
@@ -121,31 +122,47 @@ const getPages = async ({ esClient, ...search }: ApplicationSearch, pickers?: Ev
 
 const getSummaryData = async (
   { esClient, summaries = null, signal, includeFilterOptions = false, ...search }: ScorecardSearch,
-  { previousPeriod, baselinePeriod, baselinePeriods }: History
+  history: History
 ) => {
+  const { previousPeriod, baselinePeriod, baselinePeriods } = history;
   const reach = retainedSummaries(summaries);
   const covered = ({ start, end }: ScorecardPeriod) => summariesCoverPeriod(start, end, reach);
   if (!canReadSummaries(search.filters ?? {}, search.kuery) || !covered(search)) {
     return undefined;
   }
+  const hasBaseline = covered(baselinePeriod);
+  const hasPrevious = covered(previousPeriod);
+  if (!hasBaseline) {
+    const first = await firstBrowserEvent(
+      { esClient, ...search },
+      hasPrevious ? baselinePeriod.start : previousPeriod.start
+    );
+    if (first !== undefined) {
+      return getEventData(
+        { esClient, ...search, includeFilterOptions },
+        history,
+        first <= baselinePeriod.start
+      );
+    }
+  }
   // Scorecard periods exclude the end, but session overlap queries include it.
   const scope = ({ start, end }: ScorecardPeriod) => ({ ...search, start, end: end - 1 });
   const kpisOf = async (period: ScorecardPeriod) => {
-    const row = await getSessionsKpis(
-      esClient,
-      { ...scope(period), percentile: DEFAULT_OVERVIEW_PERCENTILE },
-      null
-    );
-    return row && toSessionPeriodKpis(row.current);
+    const row = await getSessionPeriodKpis(esClient, {
+      ...scope(period),
+      percentile: DEFAULT_OVERVIEW_PERCENTILE,
+    });
+    return row && toSessionPeriodKpis(row);
   };
   const vitalsOf = (period: ScorecardPeriod) =>
     getSessionsWebVitals(esClient.client, scope(period), signal);
   const periodData = async (period: ScorecardPeriod) => {
     const [kpis, webVitals] = await Promise.all([kpisOf(period), vitalsOf(period)]);
+    if (kpis && !hasTelemetry(kpis)) {
+      return { kpis, webVitals: NO_WEB_VITALS };
+    }
     return kpis && webVitals ? { kpis, webVitals } : undefined;
   };
-  const hasBaseline = covered(baselinePeriod);
-  const hasPrevious = covered(previousPeriod);
   const environmentStart = hasBaseline
     ? baselinePeriod.start
     : hasPrevious
@@ -160,7 +177,7 @@ const getSummaryData = async (
       signal
     ),
   ]);
-  if (!current) {
+  if (!current || !hasTelemetry(current.kpis)) {
     return undefined;
   }
 
@@ -183,7 +200,10 @@ const getSummaryData = async (
       ? { kpis: averageBaselineKpis([...earlierKpis, previous.kpis]), webVitals: baselineVitals }
       : { kpis: NO_BASELINE_KPIS, webVitals: NO_WEB_VITALS };
   return {
-    kpis: comparePeriodKpis(current.kpis, previous?.kpis ?? null),
+    kpis: comparePeriodKpis(
+      current.kpis,
+      previous && hasTelemetry(previous.kpis) ? previous.kpis : null
+    ),
     webVitals: current.webVitals,
     previousWebVitals: previous?.webVitals ?? NO_WEB_VITALS,
     baseline,
@@ -197,7 +217,8 @@ const getSummaryData = async (
 
 const getEventData = async (
   { esClient, includeFilterOptions = false, ...search }: ScorecardSearch,
-  { previousPeriod, baselinePeriod, baselinePeriods }: History
+  { previousPeriod, baselinePeriod, baselinePeriods }: History,
+  includeBaseline = true
 ) => {
   const { start, end } = search;
 
@@ -222,7 +243,7 @@ const getEventData = async (
     webVitalsOf(start, end, includeFilterOptions),
     webVitalsOf(previousPeriod.start, previousPeriod.end),
     Promise.all(
-      baselinePeriods.map((period) =>
+      (includeBaseline ? baselinePeriods : [previousPeriod]).map((period) =>
         getOtelPeriodKpis({
           ...search,
           esClient,
@@ -231,7 +252,7 @@ const getEventData = async (
         })
       )
     ),
-    webVitalsOf(baselinePeriod.start, baselinePeriod.end),
+    includeBaseline ? webVitalsOf(baselinePeriod.start, baselinePeriod.end) : undefined,
     getPages({ esClient, ...search }),
   ]);
 
@@ -243,14 +264,16 @@ const getEventData = async (
     ),
     webVitals: current.webVitals,
     previousWebVitals: previous.webVitals,
-    baseline: { kpis: averageBaselineKpis(baselineKpis), webVitals: baseline.webVitals },
+    baseline: baseline
+      ? { kpis: averageBaselineKpis(baselineKpis), webVitals: baseline.webVitals }
+      : { kpis: NO_BASELINE_KPIS, webVitals: NO_WEB_VITALS },
     filterOptions: current.filterOptions,
     worstPages: pages.worstPages,
     // Also those that sent nothing in this period, to tell where a drop in traffic comes from.
     environments: sortEnvironments([
       ...current.environments,
       ...previous.environments,
-      ...baseline.environments,
+      ...(baseline?.environments ?? []),
     ]),
   };
 };

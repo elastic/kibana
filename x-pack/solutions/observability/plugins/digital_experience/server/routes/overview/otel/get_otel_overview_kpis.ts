@@ -6,6 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import { isResponseError } from '@kbn/es-errors';
 import { termQuery } from '@kbn/es-query';
 import { TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import { getPreviousPeriod, toComparedValue } from '../../../../common/mobile/kpis';
@@ -17,7 +18,7 @@ import {
 } from '../../../../common/overview_filters';
 import type { ApplicationOverviewKpisResponse } from '../../../../common/types/overview';
 import { runEsql, timeFilter } from '../../../lib/esql';
-import { serviceDocuments } from '../../../lib/otel/queries';
+import { otelSearchDefaults, serviceDocuments } from '../../../lib/otel/queries';
 import type { SummariesReach } from '../../../services/sessions/summaries_reach';
 import {
   retainedSummaries,
@@ -119,6 +120,29 @@ const periodFilter = (
   },
 });
 
+/** Probe retention before replacing a valid current summary with an event comparison. */
+export const firstBrowserEvent = async (
+  { esClient, ...application }: Omit<ApplicationSearch, 'start' | 'end'>,
+  through: number
+): Promise<number | undefined> => {
+  try {
+    const { hits } = await esClient.search('get_first_browser_event', {
+      ...otelSearchDefaults(application.indices.telemetryLogs),
+      size: 1,
+      _source: false,
+      query: periodFilter(application, 0, through + 1),
+      sort: [{ '@timestamp': { order: 'asc', format: 'epoch_millis', numeric_type: 'date' } }],
+    });
+    const timestamp = hits.hits[0]?.sort?.[0];
+    return timestamp == null ? undefined : Number(timestamp);
+  } catch (error) {
+    if (isResponseError(error) && error.statusCode === 403) {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
 /** The KPIs of one period, `start` included and `end` not. */
 export type PeriodKpis = ReturnType<typeof toKpis>;
 
@@ -218,6 +242,13 @@ const getSummariesKpis = async ({
   if (!canReadSummaries(filters, application.kuery) || !summariesCoverPeriod(start, end, reach)) {
     return undefined;
   }
+  const compare = summariesCover(start, end, reach);
+  if (
+    !compare &&
+    (await firstBrowserEvent({ esClient, ...application }, previousPeriod.start)) !== undefined
+  ) {
+    return undefined;
+  }
   const sessions = await getSessionsKpis(
     esClient,
     {
@@ -229,7 +260,7 @@ const getSummariesKpis = async ({
       percentile,
       indices: application.indices,
     },
-    summariesCover(start, end, reach) ? previousPeriod : null
+    compare ? previousPeriod : null
   );
   if (!sessions) {
     return undefined;

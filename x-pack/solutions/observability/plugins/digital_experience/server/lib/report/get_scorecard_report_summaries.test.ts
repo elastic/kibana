@@ -46,7 +46,12 @@ const dayOf = (filter: estypes.QueryDslQueryContainer | undefined) =>
     JSON.stringify(filter).includes(`"gte":"${new Date(day * DAY).toISOString()}"`)
   );
 
-const setup = ({ missingDay = -1, kpiEdgeDay = -1, vitalEdgeDay = -1 } = {}) => {
+const setup = ({
+  missingDay = -1,
+  kpiEdgeDay = -1,
+  vitalEdgeDay = -1,
+  oldestEventDay = -1,
+} = {}) => {
   const { client, esClient } = createTracedEsClientMock();
   const kpiDays: number[] = [];
   client.esql.query.mockImplementation(((request: estypes.EsqlQueryRequest) => {
@@ -55,10 +60,13 @@ const setup = ({ missingDay = -1, kpiEdgeDay = -1, vitalEdgeDay = -1 } = {}) => 
     }
     const day = dayOf(request.filter) ?? -1;
     kpiDays.push(day);
+    if (day === missingDay) {
+      return Promise.resolve(esqlResponse([{ recorded_sessions: 0 }]));
+    }
     return Promise.resolve(
       esqlResponse([
         {
-          recorded_sessions: day === missingDay ? 0 : 100,
+          recorded_sessions: 100,
           sessions: 100 + day,
           crossing_sessions: day === kpiEdgeDay ? 3 : 0,
           timed_http_requests: 2,
@@ -68,8 +76,14 @@ const setup = ({ missingDay = -1, kpiEdgeDay = -1, vitalEdgeDay = -1 } = {}) => 
     );
   }) as never);
   client.search.mockImplementation((async (request: estypes.SearchRequest) => {
+    if (request.size === 1) {
+      return { hits: { hits: oldestEventDay < 0 ? [] : [{ sort: [oldestEventDay * DAY] }] } };
+    }
     if (request.index === LOCAL_INDICES.browserSessions) {
       const day = dayOf(request.query) ?? -1;
+      if (day === missingDay && day === 3) {
+        return { hits: { total: { value: 0 } } };
+      }
       return vitals(1000 + day, day === vitalEdgeDay ? 3 : 0);
     }
     return request.aggs?.pageUrlOptions && request.aggs.inEnvironment.aggs?.pages
@@ -152,7 +166,21 @@ describe('scorecard from retained session summaries', () => {
     });
   });
 
-  it.each([4, 3])('does not search or zero-fill history before day %i', async (firstDay) => {
+  it.each([
+    [4, 0, 7],
+    [3, 0, 7],
+    [4, 3, null],
+  ])(
+    'uses events for comparable history (summaries since day %i, events since day %i)',
+    async (firstDay, oldestEventDay, baseline) => {
+      const { run, kpiDays } = setup({ oldestEventDay });
+      const report = await run({ summaries: { ...summaries, summarizedFrom: firstDay * DAY } });
+      expect(report.sections[0].measures[0]).toMatchObject({ value: 7, previous: 7, baseline });
+      expect(kpiDays).toHaveLength(0);
+    }
+  );
+
+  it.each([4, 3])('does not zero-fill history before day %i', async (firstDay) => {
     const { run, client, kpiDays } = setup();
     const report = await run({ summaries: { ...summaries, summarizedFrom: firstDay * DAY } });
     const measures = report.sections.flatMap((section) => section.measures);
@@ -166,11 +194,20 @@ describe('scorecard from retained session summaries', () => {
     }
     expect(kpiDays.sort()).toEqual(firstDay === 4 ? [4] : [3, 4]);
     expect(client.esql.query).toHaveBeenCalledTimes(kpiDays.length);
-    expect(client.search).toHaveBeenCalledTimes(kpiDays.length + 1);
+    expect(client.search).toHaveBeenCalledTimes(kpiDays.length + 2);
     expect(report.filterOptions).toBeUndefined();
   });
 
-  it.each([{ missingDay: 3 }, { kpiEdgeDay: 3 }, { vitalEdgeDay: 3 }])(
+  it.each([1, 3])('skips empty covered day %i in the baseline', async (missingDay) => {
+    const { run } = setup({ missingDay });
+    const report = await run();
+    const sessions = report.sections[0].measures[0];
+    expect(sessions.previous).toBe(missingDay === 3 ? null : 103);
+    expect(sessions.baseline).toBeCloseTo((406 - (100 + missingDay)) / 3);
+    expect(report.sections[1].measures[0].baseline).toBe(1000);
+  });
+
+  it.each([{ kpiEdgeDay: 3 }, { vitalEdgeDay: 3 }])(
     'keeps current summaries and drops unusable history: %j',
     async (options) => {
       const { run, client } = setup(options);
@@ -184,7 +221,7 @@ describe('scorecard from retained session summaries', () => {
     }
   );
 
-  it.each([{ missingDay: 1 }, { kpiEdgeDay: 2 }, { vitalEdgeDay: 0 }])(
+  it.each([{ kpiEdgeDay: 2 }, { vitalEdgeDay: 0 }])(
     'keeps the previous period without a partial baseline: %j',
     async (options) => {
       const { run } = setup(options);
