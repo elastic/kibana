@@ -7,10 +7,8 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { ToolAvailabilityConfig, ToolAvailabilityResult } from '@kbn/agent-builder-server';
-import {
-  isNightshiftSupportedSpace,
-  NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE,
-} from '@kbn/nightshift-shared';
+import { NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE } from '@kbn/nightshift-shared';
+import { nightshiftSpaceGate } from '../../lib/assert_nightshift_space';
 import type { SignificantEventsServer } from '../../types';
 import { assertSignificantEventsAccess } from '../../routes/utils/assert_significant_events_access';
 import {
@@ -42,7 +40,7 @@ export const createSignificantEventsAvailability = ({
   // The privilege check depends on the user, so its result cannot be cached per space.
   cacheMode: requireManagePrivilege || requireSourceChangePrivilege ? 'none' : 'space',
   handler: async ({ request, spaceId }): Promise<ToolAvailabilityResult> => {
-    if (!isNightshiftSupportedSpace(spaceId)) {
+    if (!nightshiftSpaceGate.isSupportedSpace(spaceId)) {
       return { status: 'unavailable', reason: NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE };
     }
     try {

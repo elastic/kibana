@@ -5,13 +5,46 @@
  * 2.0.
  */
 
-import { isNightshiftSpaceGatedEndpoint, isNightshiftSupportedSpace } from './spaces';
+import { Subject } from 'rxjs';
+import {
+  createNightshiftSpaceGate,
+  isNightshiftSpaceGatedEndpoint,
+  isNightshiftSupportedSpace,
+} from './spaces';
 
 describe('isNightshiftSupportedSpace', () => {
-  it('accepts the default space only', () => {
-    expect(isNightshiftSupportedSpace('default')).toBe(true);
-    expect(isNightshiftSupportedSpace('marketing')).toBe(false);
-    expect(isNightshiftSupportedSpace(undefined)).toBe(false);
+  it('accepts the default space only while multi-space is off', () => {
+    const options = { multiSpaceEnabled: false };
+    expect(isNightshiftSupportedSpace('default', options)).toBe(true);
+    expect(isNightshiftSupportedSpace('marketing', options)).toBe(false);
+    expect(isNightshiftSupportedSpace(undefined, options)).toBe(false);
+  });
+
+  it('accepts every space once multi-space is on', () => {
+    const options = { multiSpaceEnabled: true };
+    expect(isNightshiftSupportedSpace('default', options)).toBe(true);
+    expect(isNightshiftSupportedSpace('marketing', options)).toBe(true);
+    expect(isNightshiftSupportedSpace(undefined, options)).toBe(false);
+  });
+});
+
+describe('createNightshiftSpaceGate', () => {
+  it('accepts the default space only until the flag is read', () => {
+    const gate = createNightshiftSpaceGate();
+    expect(gate.isSupportedSpace('default')).toBe(true);
+    expect(gate.isSupportedSpace('marketing')).toBe(false);
+  });
+
+  it('follows the multi-space flag', () => {
+    const gate = createNightshiftSpaceGate();
+    const flag$ = new Subject<boolean>();
+    gate.followMultiSpaceFlag(flag$);
+
+    flag$.next(true);
+    expect(gate.isSupportedSpace('marketing')).toBe(true);
+
+    flag$.next(false);
+    expect(gate.isSupportedSpace('marketing')).toBe(false);
   });
 });
 

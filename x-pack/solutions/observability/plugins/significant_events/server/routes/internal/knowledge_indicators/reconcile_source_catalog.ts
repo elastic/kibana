@@ -7,7 +7,7 @@
 
 import { union } from 'lodash';
 import type { KibanaRequest } from '@kbn/core/server';
-import { isNightshiftSupportedSpace, type NightshiftSource } from '@kbn/nightshift-shared';
+import type { NightshiftSource } from '@kbn/nightshift-shared';
 import type {
   SourceChangeEvent,
   SourceChangeListener,
@@ -16,6 +16,7 @@ import type {
 import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import type { WorkflowExecutionListItemDto } from '@kbn/workflows';
+import { nightshiftSpaceGate } from '../../../lib/assert_nightshift_space';
 import type { SignificantEventsMaintenanceState } from '../../../../common/maintenance/state_machine';
 import type { SignificantEventsMaintenanceService } from '../../../lib/maintenance/maintenance_service';
 import type { DetectionClient } from '../../../lib/significant_events/detections/detection_client';
@@ -488,10 +489,10 @@ export const createSourceChangeListener =
     syncScheduledDiscovery: (event: SourceChangeEvent) => Promise<void>;
   }): SourceChangeListener =>
   async (event) => {
-    // Every branch below installs or enables a workflow in the event's space, and Nightshift only
-    // runs in the default one. The source routes refuse other spaces already; this also covers a
+    // Every branch below installs or enables a workflow in the event's space, so it is skipped in
+    // a space Nightshift does not run in. The source routes refuse other spaces already; this also covers a
     // write made through `getSourcesClient()`.
-    if (!isNightshiftSupportedSpace(event.request.spaceId)) {
+    if (!nightshiftSpaceGate.isSupportedSpace(event.request.spaceId)) {
       return;
     }
     if (

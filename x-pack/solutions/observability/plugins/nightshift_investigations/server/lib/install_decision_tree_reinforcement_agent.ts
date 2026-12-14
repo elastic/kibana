@@ -25,8 +25,7 @@ export const installDecisionTreeReinforcementAgent = async ({
   spaceId: string;
   availability?: AgentAvailabilityConfig;
 }): Promise<void> => {
-  // Nightshift runs in the default space only, so the reinforcement agent must not show up in
-  // another space's Agent Builder.
+  // The reinforcement agent must not show up in a space Nightshift does not run in.
   assertNightshiftSpace(spaceId);
   await agentBuilder.agents.ensure({
     spaceId,

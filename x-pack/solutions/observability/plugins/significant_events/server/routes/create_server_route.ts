@@ -15,10 +15,10 @@ import {
 } from '@kbn/significant-events-schema';
 import {
   isNightshiftSpaceGatedEndpoint,
-  isNightshiftSupportedSpace,
   NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE,
 } from '@kbn/nightshift-shared';
 import type { SignificantEventsRouteHandlerResources } from './types';
+import { nightshiftSpaceGate } from '../lib/assert_nightshift_space';
 import type { StatusError } from '../lib/errors/status_error';
 
 // Errors can come from other plugins with their own StatusError class, so match status
@@ -49,7 +49,7 @@ export const createServerRoute: CreateServerRouteFactory<
 > = ({ handler, ...config }) => {
   // Applied here rather than route by route, so a new write route is gated by default: these
   // routes install enabled workflows and write per-space state, and Nightshift only runs in the
-  // default space. Reads stay open everywhere.
+  // default space unless the multi-space flag is on. Reads stay open everywhere.
   const gated = isNightshiftSpaceGatedEndpoint(config.endpoint, SPACE_GATE_EXEMPT_ENDPOINTS);
 
   return createPlainSignificantEventsServerRoute({
@@ -60,7 +60,7 @@ export const createServerRoute: CreateServerRouteFactory<
     },
     // Async, so the refusal below surfaces as a rejected promise like any other route error.
     handler: async (options) => {
-      if (gated && !isNightshiftSupportedSpace(options.request.spaceId)) {
+      if (gated && !nightshiftSpaceGate.isSupportedSpace(options.request.spaceId)) {
         throw badRequest(NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE);
       }
       return handler(options).catch((error) => {
