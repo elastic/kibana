@@ -6,62 +6,57 @@
  */
 
 import { END, START, StateGraph } from '@langchain/langgraph';
-import { MigrationTranslationResult } from '../../../../../../common/siem_migrations/constants';
-import { generateAssistantComment } from '../../../common/task/util/comments';
-import * as placeholderNode from './nodes/placeholder';
+import { createGenerateWorkflowGraph } from '@kbn/agent-builder-workflow-gen';
 import { migrateWorkflowState } from './state';
-import type { MigrateWorkflowState } from './types';
+import { RETRY_POLICY } from './constants';
+import type { MigrateWorkflowGraphParams, MigrateWorkflowState } from './types';
+import { getPrepareOriginalWorkflowGraph } from './sub_graphs/prepare_original_workflow';
+import { getGenerateWorkflowNode } from './nodes/generate_workflow/generate_workflow';
+import { getReportFidelityNode } from './nodes/report_fidelity/report_fidelity';
+import { getTranslationResultNode } from './nodes/translation_result/translation_result';
 
-const quoteYaml = (value: string): string => JSON.stringify(value);
+const supportRouter = (state: MigrateWorkflowState) =>
+  state.unsupported_reasons.length > 0 ? 'unsupported' : 'supported';
 
-/** Minimal Workflow YAML stored until the real Tines translation graph replaces this function. */
-const buildPlaceholderWorkflowYaml = (title: string): string =>
-  [
-    'version: "1"',
-    `name: ${quoteYaml(title)}`,
-    'description: "Placeholder translation. The Tines translation graph is not implemented yet."',
-    'enabled: false',
-    'triggers:',
-    '  - type: manual',
-    'steps:',
-    '  - name: placeholder',
-    '    type: console',
-    '    with:',
-    `      message: ${quoteYaml(`Placeholder translation for ${title}`)}`,
-  ].join('\n');
-
-const getPlaceholderTranslationNode =
-  (modelName?: string) =>
-  async (state: MigrateWorkflowState): Promise<Partial<MigrateWorkflowState>> => {
-    await placeholderNode.placeholderNoOpNode();
-
-    const modelLabel =
-      modelName && modelName.length > 0 ? modelName : 'the connector default model';
-    return {
-      elastic_workflow: {
-        title: state.original_workflow.title,
-        ...(state.original_workflow.description
-          ? { description: state.original_workflow.description }
-          : {}),
-        yaml: buildPlaceholderWorkflowYaml(state.original_workflow.title),
-      },
-      translation_result: MigrationTranslationResult.FULL,
-      comments: [
-        generateAssistantComment(
-          `Placeholder translation using ${modelLabel}. The Tines translation graph is not implemented yet.`
-        ),
-      ],
-    };
-  };
-
-/**
- * Placeholder translation graph. It records the selected model name and does not call the model.
- */
-export const getWorkflowMigrationAgent = ({ modelName }: { modelName?: string }) => {
+export const getWorkflowMigrationAgent = ({
+  model,
+  workflowsApi,
+  dataClient,
+  migrationId,
+  request,
+  spaceId,
+  logger,
+}: MigrateWorkflowGraphParams) => {
+  const prepareOriginalWorkflowGraph = getPrepareOriginalWorkflowGraph({
+    dataClient,
+    migrationId,
+    spaceId,
+  });
+  const generateWorkflowGraph = createGenerateWorkflowGraph({
+    model,
+    api: workflowsApi,
+    request,
+    spaceId,
+    logger,
+  });
   const graph = new StateGraph(migrateWorkflowState)
-    .addNode('placeholderTranslation', getPlaceholderTranslationNode(modelName))
-    .addEdge(START, 'placeholderTranslation')
-    .addEdge('placeholderTranslation', END)
+    // Compiled subgraph as a node, like translationSubGraph (rules/task/agent/graph_v2.ts:80)
+    .addNode('prepareOriginalWorkflow', prepareOriginalWorkflowGraph)
+    .addNode('generateWorkflow', getGenerateWorkflowNode({ graph: generateWorkflowGraph }), {
+      subgraphs: [generateWorkflowGraph],
+    })
+    .addNode('reportFidelity', getReportFidelityNode({ model: model.chatModel }), {
+      retryPolicy: RETRY_POLICY,
+    })
+    .addNode('translationResult', getTranslationResultNode())
+    .addEdge(START, 'prepareOriginalWorkflow')
+    .addConditionalEdges('prepareOriginalWorkflow', supportRouter, {
+      supported: 'generateWorkflow',
+      unsupported: 'translationResult',
+    })
+    .addEdge('generateWorkflow', 'reportFidelity')
+    .addEdge('reportFidelity', 'translationResult')
+    .addEdge('translationResult', END)
     .compile();
   graph.name = 'Workflow Migration Graph';
   return graph;

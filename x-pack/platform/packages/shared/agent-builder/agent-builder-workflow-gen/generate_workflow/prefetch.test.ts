@@ -25,6 +25,7 @@ const buildApi = (
   overrides: Partial<{
     getAvailableConnectors: jest.Mock;
     getTriggerSchemaOptions: jest.Mock;
+    getRegisteredTriggers: jest.Mock;
   }> = {}
 ) =>
   ({
@@ -33,6 +34,7 @@ const buildApi = (
       jest.fn().mockResolvedValue({ connectorTypes: {}, totalConnectors: 0 }),
     getTriggerSchemaOptions:
       overrides.getTriggerSchemaOptions ?? jest.fn().mockReturnValue({ includePageTrigger: false }),
+    getRegisteredTriggers: overrides.getRegisteredTriggers ?? jest.fn().mockResolvedValue([]),
   }) as any;
 
 beforeEach(() => {
@@ -231,6 +233,24 @@ describe('prefetch helpers', () => {
 
       expect(await ids(false)).not.toContain('page');
       expect(await ids(true)).toContain('page');
+    });
+
+    it('should list registered triggers after the built-ins', async () => {
+      const api = buildApi({
+        getRegisteredTriggers: jest.fn().mockResolvedValue([
+          {
+            id: 'inboundWebhook.received',
+            title: 'Inbound Webhook - Received',
+            description: 'A webhook request arrived',
+          },
+        ]),
+      });
+      const result = await prefetchTriggerDefinitions({ api });
+      expect(result.at(-1)).toEqual({
+        id: 'inboundWebhook.received',
+        label: 'Inbound Webhook - Received',
+        description: 'A webhook request arrived',
+      });
     });
   });
 });

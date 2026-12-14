@@ -509,6 +509,10 @@ Omit \`connector-id\` only for public endpoints that need no auth, or when the
 user asks for it. Then set an absolute \`url\` instead of \`path\`. Never put
 secrets in \`headers\`, \`query\`, \`url\`, or \`consts\`.
 
+An http step returns \`{ status, statusText, headers, data }\`: read the response body as
+\`steps.<name>.output.data\` and the HTTP status as \`steps.<name>.output.status\`. For any other
+step, read only the output fields its step definition declares.
+
 #### Conditional API Parameters
 
 \`\`\`yaml
@@ -566,7 +570,10 @@ Allow workflow to proceed even if a step fails:
 
 ### Checking Step Status
 
-After a step with \`continue: true\`, check if it succeeded:
+An \`if\` condition is KQL. A quoted value is an exact literal: \`field: "*Approve*"\` matches only that text.
+For a wildcard, leave the value unquoted: \`field: *Approve*\`.
+
+A step exposes \`steps.<name>.output\` and \`steps.<name>.error\`; there is no status field. After a step with \`continue: true\`, check \`error\` to see whether it failed:
 
 \`\`\`yaml
 - name: enrichment
@@ -578,7 +585,7 @@ After a step with \`continue: true\`, check if it succeeded:
 
 - name: check_enrichment
   type: if
-  condition: 'steps.enrichment.status: "success"'
+  condition: 'not steps.enrichment.error: *'
   steps:
     - name: use_enrichment
       type: console
@@ -664,7 +671,7 @@ steps:
 # Check if previous step succeeded
 - name: check_result
   type: if
-  condition: 'steps.external_api.status: "success"'
+  condition: 'not steps.external_api.error: *'
   steps:
     - name: use_result
       type: console

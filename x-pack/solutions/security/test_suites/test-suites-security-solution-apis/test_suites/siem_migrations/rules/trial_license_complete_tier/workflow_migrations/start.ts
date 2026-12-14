@@ -13,6 +13,7 @@ import { createConnector, deleteConnector } from '../../../../detections_respons
 import {
   deleteAllWorkflowMigrations,
   markWorkflowFailed,
+  markWorkflowTranslated,
 } from '../../../utils/es_queries_workflows';
 import { tinesStoryExport } from '../../../utils/workflow_mocks';
 import { workflowMigrationRouteFactory } from '../../../utils/workflows';
@@ -67,7 +68,7 @@ export default ({ getService }: FtrProviderContext) => {
       await deleteAllWorkflowMigrations(es);
     });
 
-    it('stores the selected connector and does not translate finished workflows again', async () => {
+    it('should store the selected connector when the migration starts', async () => {
       const createResponse = await workflowMigrationRoutes.create({});
       const migrationId = createResponse.body.migration_id;
       await workflowMigrationRoutes.addTinesWorkflowsToMigration({
@@ -84,35 +85,39 @@ export default ({ getService }: FtrProviderContext) => {
       const migrationResponse = await workflowMigrationRoutes.get({ migrationId });
       expect(migrationResponse.body.last_execution?.connector_id).toEqual(connectorId);
       expect(migrationResponse.body.last_execution?.started_at).toEqual(expect.any(String));
+    });
 
-      await waitForStatus(migrationId, 'finished');
+    it('should not translate a workflow that is already translated', async () => {
+      const createResponse = await workflowMigrationRoutes.create({});
+      const migrationId = createResponse.body.migration_id;
+      await workflowMigrationRoutes.addTinesWorkflowsToMigration({
+        migrationId,
+        body: [tinesStoryExport],
+      });
 
-      const workflows = await workflowMigrationRoutes.getWorkflows({ migrationId });
-      expect(workflows.body.total).toBe(1);
-      expect(workflows.body.data[0]).toEqual(
-        expect.objectContaining({
-          status: 'completed',
-          translation_result: 'full',
-          elastic_workflow: expect.objectContaining({
-            title: 'Receive alert',
-            yaml: expect.stringContaining('name: "Receive alert"'),
-          }),
-        })
-      );
-      const translatedAt = workflows.body.data[0].comments?.[0]?.created_at;
+      const stored = await workflowMigrationRoutes.getWorkflows({ migrationId });
+      const workflowId = stored.body.data[0]?.id;
+      if (!workflowId) {
+        throw new Error('expected the story to be stored as a workflow');
+      }
+      await markWorkflowTranslated({ es, migrationId, workflowId, title: tinesStoryExport.name });
+      const translated = (await workflowMigrationRoutes.getWorkflows({ migrationId })).body
+        .data[0];
 
-      const secondStart = await workflowMigrationRoutes.start({
+      const response = await workflowMigrationRoutes.start({
         migrationId,
         body: { settings: { connector_id: connectorId } },
       });
-      expect(secondStart.body).toEqual({ started: false });
+      expect(response.body).toEqual({ started: false });
 
-      const workflowsAfter = await workflowMigrationRoutes.getWorkflows({ migrationId });
-      expect(workflowsAfter.body.data[0].status).toBe('completed');
-      expect(workflowsAfter.body.data[0].comments?.[0]?.created_at).toEqual(translatedAt);
+      const after = await workflowMigrationRoutes.getWorkflows({ migrationId });
+      expect(after.body.total).toBe(1);
+      expect(after.body.data[0].status).toBe('completed');
+      expect(after.body.data[0].translation_result).toBe('full');
+      expect(after.body.data[0].elastic_workflow).toEqual(translated.elastic_workflow);
     });
 
-    it('retries only the failed workflow', async () => {
+    it('should leave translated workflows untouched when retrying failed ones', async () => {
       const retriedTitle = 'Send notification';
       const createResponse = await workflowMigrationRoutes.create({});
       const migrationId = createResponse.body.migration_id;
@@ -121,26 +126,26 @@ export default ({ getService }: FtrProviderContext) => {
         body: [tinesStoryExport, storyNamed(retriedTitle)],
       });
 
-      await workflowMigrationRoutes.start({
-        migrationId,
-        body: { settings: { connector_id: connectorId } },
-      });
-      await waitForStatus(migrationId, 'finished');
-
       const workflows = await workflowMigrationRoutes.getWorkflows({ migrationId });
       const translated = workflows.body.data.find(
-        (workflow) => workflow.original_workflow.title === 'Receive alert'
+        (workflow) => workflow.original_workflow.title === tinesStoryExport.name
       );
       const failed = workflows.body.data.find(
         (workflow) => workflow.original_workflow.title === retriedTitle
       );
-      expect(translated?.status).toBe('completed');
-      expect(translated?.translation_result).toBe('full');
-      if (!failed?.id) {
-        throw new Error(`expected a stored workflow named ${retriedTitle}`);
+      if (!translated?.id || !failed?.id) {
+        throw new Error('expected both stories to be stored as workflows');
       }
+      await markWorkflowTranslated({
+        es,
+        migrationId,
+        workflowId: translated.id,
+        title: tinesStoryExport.name,
+      });
       await markWorkflowFailed({ es, migrationId, workflowId: failed.id });
-      const translatedAt = translated?.comments?.[0]?.created_at;
+      const translatedBefore = (
+        await workflowMigrationRoutes.getWorkflows({ migrationId })
+      ).body.data.find((workflow) => workflow.id === translated.id);
 
       const retryResponse = await workflowMigrationRoutes.start({
         migrationId,
@@ -151,24 +156,11 @@ export default ({ getService }: FtrProviderContext) => {
 
       const workflowsAfter = await workflowMigrationRoutes.getWorkflows({ migrationId });
       const translatedAfter = workflowsAfter.body.data.find(
-        (workflow) => workflow.original_workflow.title === 'Receive alert'
-      );
-      const failedAfter = workflowsAfter.body.data.find(
-        (workflow) => workflow.original_workflow.title === retriedTitle
+        (workflow) => workflow.id === translated.id
       );
       expect(translatedAfter?.status).toBe('completed');
-      expect(translatedAfter?.comments?.[0]?.created_at).toEqual(translatedAt);
-      expect(failedAfter?.status).toBe('completed');
-      expect(failedAfter?.translation_result).toBe('full');
-
-      const stats = await workflowMigrationRoutes.stats({ migrationId });
-      expect(stats.body.items).toEqual({
-        total: 2,
-        pending: 0,
-        processing: 0,
-        completed: 2,
-        failed: 0,
-      });
+      expect(translatedAfter?.translation_result).toBe('full');
+      expect(translatedAfter?.elastic_workflow).toEqual(translatedBefore?.elastic_workflow);
     });
 
     describe('error scenarios', () => {
