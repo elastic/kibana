@@ -464,7 +464,7 @@ describe('renderFlakySuiteIssueBody', () => {
     expect(body).toContain(
       [
         '<details>',
-        '<summary>📊 Run counts, day-by-day history and pipelines</summary>',
+        '<summary>Run counts, day-by-day history and pipelines</summary>',
         '',
         '| Environment | Runs it failed in | Latest failure |',
         '|---|---|---|',

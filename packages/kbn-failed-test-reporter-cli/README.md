@@ -152,7 +152,7 @@ know the pipelines:
   Elastic Cloud is named once when none of its targets failed. A serverless target on CI is called
   a local simulation, as it is not a serverless project.
 
-The numbers are under it, collapsed ("📊 Run counts, day-by-day history and pipelines"):
+The numbers are under it, collapsed ("Run counts, day-by-day history and pipelines"):
 
 - a table of its environments, in words ("Stateful, on CI with FIPS", "Serverless Security
   (complete), local simulation on CI", "Stateful, on Elastic Cloud (ECH)"), those it ran on

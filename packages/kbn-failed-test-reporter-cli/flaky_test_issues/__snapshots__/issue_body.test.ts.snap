@@ -18,7 +18,7 @@ Latest run on \`main\` was skipped (2026-09-09).
 They failed in **4 pull requests** and **52 branch builds** (\`main\` 49, \`9.2\` 3). Almost all failures are on **stateful** (49 of 509 runs, against 3 of 64 on Serverless Security on Elastic Cloud), and none on the local Serverless Observability simulation or \`9.1\`.
 
 <details>
-<summary>📊 Run counts, day-by-day history and pipelines</summary>
+<summary>Run counts, day-by-day history and pipelines</summary>
 
 | Environment | Runs it failed in | Latest failure |
 |---|---|---|
@@ -79,7 +79,7 @@ We identified **\`creates default alert, triggers on down status, and recovers\`
 It failed in **1 pull request** and **49 builds** on \`main\`. All failures are on **stateful** (49 of 509 runs), and none on the local Serverless Observability simulation.
 
 <details>
-<summary>📊 Run counts, day-by-day history and pipelines</summary>
+<summary>Run counts, day-by-day history and pipelines</summary>
 
 | Environment | Runs it failed in | Latest failure |
 |---|---|---|

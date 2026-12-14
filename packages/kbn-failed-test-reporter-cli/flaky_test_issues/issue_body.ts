@@ -850,7 +850,7 @@ const dayLegend = (rows: readonly Place[]): string => {
   ].join(' · ');
 };
 
-const BREAKDOWN_TITLE = '📊 Run counts, day-by-day history and pipelines';
+const BREAKDOWN_TITLE = 'Run counts, day-by-day history and pipelines';
 
 /**
  * The numbers behind the impact, collapsed: the suite's environments, then everywhere it ran by
