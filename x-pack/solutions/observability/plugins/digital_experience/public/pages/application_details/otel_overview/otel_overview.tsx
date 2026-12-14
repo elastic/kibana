@@ -7,7 +7,7 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiSpacer, useEuiTheme } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import { omit } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import { APPLICATION_SOURCE } from '../../../../common/application_source';
@@ -55,7 +55,6 @@ import { BreakdownsPanel } from './components/breakdowns_panel';
 import { EntryPagesPanel } from './components/entry_pages_panel';
 import { CoreWebVitalsPanel } from './components/core_web_vitals_panel';
 import { FrustrationPanel } from './components/frustration_panel';
-import { OverviewFilterPills } from './components/overview_filters';
 import { OverviewKpis } from './components/overview_kpis';
 import { OverviewToolbar } from './components/overview_toolbar';
 import { SegmentsPanel } from './components/segments_panel';
@@ -373,7 +372,6 @@ function UsageAndErrorsPanels({
  * users load and do and their top errors, over the selected environment, filters and time range.
  */
 export function OtelOverview({ serviceName }: { serviceName: string }) {
-  const { euiTheme } = useEuiTheme();
   const { setTimeRange } = useTimeRange();
   const { environment } = useEnvironment();
   const { filters, setFilter, setFilters, clearFilters } = useOverviewFilters();
@@ -455,15 +453,12 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         filterOptions={pickerOptions?.filters}
         filters={filters}
         setFilter={setFilter}
+        onClearFilters={clearFilters}
         onOpenAllFilters={() => setIsFlyoutOpen(true)}
         isLoading={overview.isLoading}
         onRefresh={refreshAll}
         formatters={formatters}
       />
-      {/* With no pills it leaves as much room below the toolbar as there is above it. */}
-      <div css={{ marginBlockStart: euiTheme.size.s, minBlockSize: euiTheme.size.s }}>
-        <OverviewFilterPills filters={filters} setFilter={setFilter} onClear={clearFilters} />
-      </div>
       {isFlyoutOpen && (
         <AllFiltersFlyout
           options={pickerOptions?.filters}

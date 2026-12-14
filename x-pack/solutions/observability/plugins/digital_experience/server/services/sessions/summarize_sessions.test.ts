@@ -61,8 +61,16 @@ const summaryRow = (session: string) => [
   '2026-11-11T11:50:00.000Z',
   '2026-11-11T11:55:00.000Z',
   3,
+  'wifi',
 ];
-const SUMMARY_COLUMNS = ['service', 'session', 'start_time', 'end_time', 'page_view_count'];
+const SUMMARY_COLUMNS = [
+  'service',
+  'session',
+  'start_time',
+  'end_time',
+  'page_view_count',
+  'attribute_network_connection_type',
+];
 
 const crashGroupRow = (session: string, fingerprint: string) => [
   'app',
@@ -1111,6 +1119,21 @@ describe('summarizeSessions', () => {
       expect.objectContaining({ session: { id: 'a' }, fingerprint: 'one', count: 2 }),
       { index: { _index: CRASH_GROUPS_WEEK, _id: crashGroupIdOf('a', 'two') } },
       expect.objectContaining({ session: { id: 'a' }, fingerprint: 'two', count: 2 }),
+    ]);
+  });
+
+  it("gives the crash groups their session's network, from the batch's session rows", async () => {
+    const esClient = setUp({
+      summaryRows: () => [summaryRow('a'), [...summaryRow('b').slice(0, 5), 'cell']],
+      crashGroupRows: () => [crashGroupRow('a', 'one'), crashGroupRow('b', 'one')],
+    });
+
+    await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
+
+    const [, groups] = bulksOf(esClient);
+    expect(groups.filter((line) => 'session' in line)).toEqual([
+      expect.objectContaining({ session: { id: 'a' }, network: { connection_type: 'wifi' } }),
+      expect.objectContaining({ session: { id: 'b' }, network: { connection_type: 'cell' } }),
     ]);
   });
 
