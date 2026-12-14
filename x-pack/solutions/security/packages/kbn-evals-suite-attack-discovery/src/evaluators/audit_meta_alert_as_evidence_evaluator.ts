@@ -18,8 +18,8 @@ export const AUDIT_META_ALERT_AS_EVIDENCE_EVALUATOR_NAME = 'MetaAlertAsEvidence'
  * without a meta alert beside them, is judged on those alerts by the other evaluators.
  *
  * - no meta groups in the gold: score null (N/A)
- * - no discoveries: score null (N/A). Nothing was cited, so there is nothing to judge; a silent
- *   model is penalised by `NegativeControl` / `PositiveControlRecall`, not credited here.
+ * - no discoveries: score null (N/A). Nothing was cited, so there is nothing to judge; whether
+ *   staying silent was right is scored by `NegativeControl` / `PositiveControlRecall`, not here.
  * - discoveries but none cites a known alert id: score null, label `no_citations`. Ids absent from
  *   `gold.alertGroups` (invented by the model) are ignored, so a meta alert beside an invented id
  *   is still meta-only.
