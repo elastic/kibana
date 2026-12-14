@@ -13,7 +13,10 @@ import type { DataView } from '@kbn/data-views-plugin/public';
 import type { EmbeddablePublicDefinition } from '@kbn/embeddable-plugin/public';
 import type { AggregateQuery } from '@kbn/es-query';
 import type { ExpressionRendererParams } from '@kbn/expressions-plugin/public';
-import { useExpressionRenderer } from '@kbn/expressions-plugin/public';
+import {
+  createDefaultInspectorAdapters,
+  useExpressionRenderer,
+} from '@kbn/expressions-plugin/public';
 import { i18n } from '@kbn/i18n';
 import {
   apiPublishesSettings,
@@ -195,7 +198,9 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
       ? parentApi.executionContext
       : undefined;
 
-    const inspectorAdapters$ = new BehaviorSubject<Record<string, unknown>>({});
+    const inspectorAdapters$ = new BehaviorSubject<Record<string, unknown>>(
+      createDefaultInspectorAdapters()
+    );
 
     const dataLoading$ = new BehaviorSubject<boolean | undefined>(true);
 
@@ -503,10 +508,7 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
                   await getUiActions().executeTriggerActions(triggerId, context);
                 }
               },
-              onData: (_, inspectorAdapters) => {
-                inspectorAdapters$.next(
-                  typeof inspectorAdapters === 'function' ? inspectorAdapters() : inspectorAdapters
-                );
+              onData: () => {
                 dataLoading$.next(false);
               },
             });
@@ -527,6 +529,7 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
         const domNode = useRef<HTMLDivElement>(null);
         const { error, isLoading } = useExpressionRenderer(domNode, {
           ...expressionParams,
+          inspectorAdapters: inspectorAdapters$.getValue(),
           abortController,
         });
         const errorTextStyle = useErrorTextStyle();
