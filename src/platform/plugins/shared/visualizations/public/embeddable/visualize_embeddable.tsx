@@ -18,6 +18,7 @@ import {
   useExpressionRenderer,
 } from '@kbn/expressions-plugin/public';
 import { i18n } from '@kbn/i18n';
+import type { Adapters } from '@kbn/inspector-plugin/public';
 import {
   apiPublishesSettings,
   getViewModeSubject,
@@ -198,9 +199,7 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
       ? parentApi.executionContext
       : undefined;
 
-    const inspectorAdapters$ = new BehaviorSubject<Record<string, unknown>>(
-      createDefaultInspectorAdapters()
-    );
+    const inspectorAdapters$ = new BehaviorSubject<Adapters>(createDefaultInspectorAdapters());
 
     const dataLoading$ = new BehaviorSubject<boolean | undefined>(true);
 
