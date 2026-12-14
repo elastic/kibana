@@ -11,6 +11,7 @@ import { expect } from '@kbn/scout-security/api';
 import {
   BULK_CREATE_ALERT_NOTES_LIMIT,
   BULK_CREATE_ALERT_NOTES_URL,
+  MAX_NOTES_PER_DOCUMENT,
   NOTE_URL,
 } from '../../../../../../common/constants';
 import { apiTest, tags } from '../../fixtures';
@@ -27,7 +28,7 @@ const ALERTS_ALIAS = '.alerts-security.alerts-default';
 
 const ALERT_INDICES = ['.alerts-security*', '.internal.alerts-security*'];
 
-const notesRole = (notesPrivilege: 'all' | 'read', canReadAlerts = true): KibanaRole => ({
+const notesRole = (notesPrivilege: 'all' | 'read' | 'none', canReadAlerts = true): KibanaRole => ({
   elasticsearch: {
     cluster: [],
     indices: canReadAlerts ? [{ names: ALERT_INDICES, privileges: ['read'] }] : [],
@@ -35,7 +36,10 @@ const notesRole = (notesPrivilege: 'all' | 'read', canReadAlerts = true): Kibana
   kibana: [
     {
       base: [],
-      feature: { siemV5: ['all'], securitySolutionNotes: [notesPrivilege] },
+      feature: {
+        siemV5: ['all'],
+        ...(notesPrivilege === 'none' ? {} : { securitySolutionNotes: [notesPrivilege] }),
+      },
       spaces: ['*'],
     },
   ],
@@ -87,6 +91,8 @@ apiTest.describe(
     const runId = randomUUID().slice(0, 8);
     const alertIds = [`alert-a-${runId}`, `alert-b-${runId}`];
     const otherSpaceAlertId = `other-space-${runId}`;
+    const fullAlertId = `full-${runId}`;
+    const spareAlertId = `spare-${runId}`;
     const otherSpaceSeed = {
       alias: `.alerts-security.alerts-other-${runId}`,
       index: `.internal.alerts-security.alerts-other-${runId}-000001`,
@@ -96,13 +102,14 @@ apiTest.describe(
 
     apiTest.beforeAll(async ({ esClient }) => {
       createdSeedIndex = await seedAlerts(esClient, alertIds);
+      await seedAlerts(esClient, [fullAlertId, spareAlertId]);
       await seedAlerts(esClient, [otherSpaceAlertId], otherSpaceSeed);
     });
 
     apiTest.afterAll(async ({ esClient, kbnClient }) => {
       await esClient.deleteByQuery({
         index: ALERTS_ALIAS,
-        query: idsQuery(alertIds),
+        query: idsQuery([...alertIds, fullAlertId, spareAlertId]),
         refresh: true,
         conflicts: 'proceed',
       });
@@ -110,20 +117,27 @@ apiTest.describe(
       if (createdSeedIndex) {
         await esClient.indices.delete({ index: SEED_INDEX, ignore_unavailable: true });
       }
-      const noteDocumentIds = [...alertIds, otherSpaceAlertId, `missing-${runId}`];
-      const { data } = await kbnClient.request<{ notes: Array<{ noteId: string }> }>({
-        method: 'GET',
-        path: `${NOTE_URL}?perPage=100&documentIds=${noteDocumentIds.join('&documentIds=')}`,
-        headers: PUBLIC_HEADERS,
-      });
-      const noteIds = data.notes.map(({ noteId }) => noteId);
-      if (noteIds.length) {
-        await kbnClient.request({
-          method: 'DELETE',
-          path: NOTE_URL,
+      const noteDocumentIdGroups = [
+        [...alertIds, otherSpaceAlertId, spareAlertId, `missing-${runId}`],
+        [fullAlertId],
+      ];
+      for (const documentIds of noteDocumentIdGroups) {
+        const { data } = await kbnClient.request<{ notes: Array<{ noteId: string }> }>({
+          method: 'GET',
+          path: `${NOTE_URL}?perPage=${MAX_NOTES_PER_DOCUMENT}&documentIds=${documentIds.join(
+            '&documentIds='
+          )}`,
           headers: PUBLIC_HEADERS,
-          body: { noteIds },
         });
+        const noteIds = data.notes.map(({ noteId }) => noteId);
+        if (noteIds.length) {
+          await kbnClient.request({
+            method: 'DELETE',
+            path: NOTE_URL,
+            headers: PUBLIC_HEADERS,
+            body: { noteIds },
+          });
+        }
       }
     });
 
@@ -216,6 +230,43 @@ apiTest.describe(
 
       expect(response.statusCode).toBe(403);
     });
+
+    apiTest('rejects a user without any notes privilege', async ({ apiClient, samlAuth }) => {
+      const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
+        headers: await headersFor(samlAuth, notesRole('none')),
+        responseType: 'json',
+        body: { notes: [{ alert_ids: alertIds, note: 'no notes access' }] },
+      });
+
+      expect(response.statusCode).toBe(403);
+    });
+
+    apiTest(
+      'reports an alert that already has the maximum number of notes and still notes the others',
+      async ({ apiClient, samlAuth }) => {
+        const headers = await headersFor(samlAuth, notesRole('all'));
+        for (let i = 0; i < MAX_NOTES_PER_DOCUMENT; i++) {
+          const fill = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
+            headers,
+            responseType: 'json',
+            body: { notes: [{ alert_ids: [fullAlertId], note: `Fill ${i}` }] },
+          });
+          expect(fill.statusCode, JSON.stringify(fill.body)).toBe(200);
+        }
+
+        const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
+          headers,
+          responseType: 'json',
+          body: { notes: [{ alert_ids: [fullAlertId, spareAlertId], note: `Cap ${runId}` }] },
+        });
+
+        expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
+        const { created, errors } = response.body as BulkCreateResponse;
+        expect(created.map(({ alert_id: id }) => id)).toStrictEqual([spareAlertId]);
+        expect(errors.map(({ alert_id: id }) => id)).toStrictEqual([fullAlertId]);
+        expect(errors[0].status_code).toBe(403);
+      }
+    );
 
     apiTest(
       'reports nonexistent and other-space alerts as not found and creates no notes on them',
