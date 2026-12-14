@@ -11,7 +11,7 @@ import type { SecretUsePlace, SecretUseProblem } from '@kbn/workflows-yaml';
 import { STEP_TYPES_THAT_CAN_USE_SECRETS } from '@kbn/workflows-yaml';
 
 /** What a problem means, for a message shown at the use itself. */
-export const getSecretUseProblemMessage = (problem: SecretUseProblem): string => {
+const getSecretUseProblemMessage = (problem: SecretUseProblem): string => {
   switch (problem) {
     case 'misplaced':
       return i18n.translate('workflows.secrets.misplacedErrorMessage', {

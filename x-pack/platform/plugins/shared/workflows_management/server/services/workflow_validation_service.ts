@@ -146,7 +146,7 @@ export class WorkflowValidationService {
     const result = await validateWorkflowYaml(yaml, zodSchema, {
       triggerDefinitions,
       isManaged,
-      checkSecrets: this.deps.secretsEnabled,
+      secretsEnabled: this.deps.secretsEnabled,
       ...(includeVariableRules && {
         variableValidationRegistry: this.createContextRegistry(allConnectors),
         loadCalledWorkflowOutputs: (workflowIds: string[]) =>

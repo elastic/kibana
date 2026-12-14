@@ -116,7 +116,7 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
   /** Whether the document is a managed workflow: `managed_only` steps make other workflows invalid. */
   isManaged: boolean;
   /** Whether the secret rules check the YAML: set while secrets are enabled. */
-  checkSecrets: boolean;
+  secretsEnabled: boolean;
 }): Promise<{ id: string; workflowData: WorkflowProperties; definition?: WorkflowYaml }> => {
   const {
     id: providedId,
@@ -130,7 +130,7 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
     logger,
     workflowUid,
     isManaged,
-    checkSecrets,
+    secretsEnabled,
   } = params;
 
   const looseMetadata = extractLooseMetadataFields(yaml);
@@ -150,7 +150,7 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
   const validation = await validateWorkflowYaml(yaml, zodSchema, {
     triggerDefinitions,
     isManaged,
-    checkSecrets,
+    secretsEnabled,
   });
   if (validation.valid && validation.parsedWorkflow) {
     workflowToCreate = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
@@ -212,7 +212,7 @@ export const applyYamlUpdate = async (params: {
   /** Whether the updated workflow is managed: `managed_only` steps make other workflows invalid. */
   isManaged: boolean;
   /** Whether the secret rules check the YAML: set while secrets are enabled. */
-  checkSecrets: boolean;
+  secretsEnabled: boolean;
 }): Promise<{
   updatedDataPatch: Partial<WorkflowProperties>;
   validationErrors: string[];
@@ -225,12 +225,12 @@ export const applyYamlUpdate = async (params: {
     logger,
     workflowId,
     isManaged,
-    checkSecrets,
+    secretsEnabled,
   } = params;
   const validation = await validateWorkflowYaml(workflowYaml, zodSchema, {
     triggerDefinitions,
     isManaged,
-    checkSecrets,
+    secretsEnabled,
   });
   logIgnoredKibanaFetcherOnPersist({
     logger,
@@ -304,13 +304,13 @@ export const keepEnabledUnlessDeclared = (
 /**
  * Builds the storage patch for field-only (non-YAML) updates.
  * Used by updateWorkflow when workflow.yaml is not provided.
- * With `checkSecrets`, a rewritten YAML that breaks a secret rule makes the patch invalid, as a
+ * With `secretsEnabled`, a rewritten YAML that breaks a secret rule makes the patch invalid, as a
  * YAML save would.
  */
 export const applyFieldUpdates = (
   workflow: Partial<EsWorkflow>,
   existingSource: WorkflowProperties,
-  { checkSecrets }: { checkSecrets: boolean }
+  { secretsEnabled }: { secretsEnabled: boolean }
 ): { patch: Partial<WorkflowProperties>; validationErrors: string[] } => {
   const patch: Partial<WorkflowProperties> = {};
   const validationErrors: string[] = [];
@@ -362,7 +362,7 @@ export const applyFieldUpdates = (
     };
   }
 
-  if (checkSecrets && patch.yaml !== undefined) {
+  if (secretsEnabled && patch.yaml !== undefined) {
     const problems = findSecretProblems(findSecretUses(parseDocument(patch.yaml)));
     if (problems.length > 0) {
       return {

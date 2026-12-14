@@ -3468,13 +3468,13 @@ describe('WorkflowCrudService', () => {
         1,
         { tags: ['t1', 't2'] },
         expect.objectContaining({ name: 'Before' }),
-        { checkSecrets: expect.any(Boolean) }
+        { secretsEnabled: expect.any(Boolean) }
       );
       expect(applyFieldUpdatesSpy).toHaveBeenNthCalledWith(
         2,
         { tags: ['t1', 't2'] },
         expect.objectContaining({ name: 'Concurrent Name' }),
-        { checkSecrets: expect.any(Boolean) }
+        { secretsEnabled: expect.any(Boolean) }
       );
 
       applyFieldUpdatesSpy.mockRestore();
@@ -6077,6 +6077,34 @@ describe('WorkflowCrudService secrets', () => {
         )
       ).rejects.toThrow(WorkflowValidationError);
       expect(client.index).not.toHaveBeenCalled();
+    });
+
+    it('can still be turned off when it already uses a secret', async () => {
+      const { deps, client } = makeDeps(undefined, { secretsEnabled: true });
+      client.search.mockResolvedValue({
+        hits: {
+          hits: [
+            {
+              _id: 'wf-1',
+              _source: makeSource({ spaceId: GLOBAL_WORKFLOW_SPACE_ID, yaml: yamlWithSecret }),
+              _seq_no: 5,
+              _primary_term: 1,
+            },
+          ],
+        },
+      });
+
+      await new WorkflowCrudService(deps).updateWorkflow(
+        'wf-1',
+        { enabled: false },
+        GLOBAL_WORKFLOW_SPACE_ID,
+        request,
+        { isManaged: true }
+      );
+
+      expect(client.index).toHaveBeenCalledWith(
+        expect.objectContaining({ document: expect.objectContaining({ enabled: false }) })
+      );
     });
 
     it('cannot be installed when it uses a secret', async () => {

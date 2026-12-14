@@ -988,9 +988,9 @@ steps:
     with:
       message: "{{ secrets.token }}"
 `;
-    const validate = (checkSecrets: boolean) =>
+    const validate = (secretsEnabled: boolean) =>
       validateWorkflowYaml(yamlWithSecret, schema, {
-        checkSecrets,
+        secretsEnabled,
         variableValidationRegistry: createMockWorkflowContextRegistry(),
       });
 

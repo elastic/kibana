@@ -84,7 +84,7 @@ export interface ValidateWorkflowYamlOptions {
    */
   esqlMaxSteps?: number;
   /** Runs the `secret-validation` rule group, set while secrets are enabled. */
-  checkSecrets?: boolean;
+  secretsEnabled?: boolean;
 }
 
 // Ids of the workflows `workflow.execute` steps run, when written out rather than templated.
@@ -243,7 +243,7 @@ const collectVariableValidation = async (
   {
     variableValidationRegistry,
     loadCalledWorkflowOutputs,
-    checkSecrets,
+    secretsEnabled,
   }: ValidateWorkflowYamlOptions
 ): Promise<DiagnosticsResult> => {
   if (!variableValidationRegistry) {
@@ -259,7 +259,7 @@ const collectVariableValidation = async (
     yaml,
     workflow,
     workflowGraph,
-    { secretsEnabled: checkSecrets }
+    { secretsEnabled }
   );
   return {
     diagnostics,
@@ -326,7 +326,7 @@ export async function validateWorkflowYaml(
     ruleId: 'liquidSyntaxError',
   }));
 
-  const secretDiagnostics: WorkflowDiagnostic[] = options.checkSecrets
+  const secretDiagnostics: WorkflowDiagnostic[] = options.secretsEnabled
     ? findSecretProblems(findSecretUses(parseResult.document)).map(({ ruleId, message, use }) => ({
         severity: 'error',
         message,
