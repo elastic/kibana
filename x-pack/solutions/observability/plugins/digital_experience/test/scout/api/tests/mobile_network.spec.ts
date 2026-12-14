@@ -392,11 +392,12 @@ apiTest.describe('Digital Experience mobile network API', { tag: DIGITAL_EXPERIE
     async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
-      // The app has spans, none of them requests.
+      // The app has spans in `TIME_RANGE`, none of them requests.
       const { endpoints, connections } = await getNetwork(
         apiClient,
         cookieHeader,
-        MOBILE_APPS.reactNative
+        MOBILE_APPS.reactNative,
+        { start: TIME_RANGE.rangeFrom, end: TIME_RANGE.rangeTo }
       );
 
       expect(endpoints).toStrictEqual([]);

@@ -875,13 +875,18 @@ const urlSpans = (startMs: number) =>
 /** How long before now `ingestMobileNetworkData` starts the requests. */
 const MOBILE_NETWORK_AGE_MS = 60 * 60_000;
 
-/** Removes the requests `ingestMobileNetworkData` writes. */
+/** The requests `ingestMobileNetworkData` writes, each with an id of its own span. */
+const networkDocuments = (startMs: number) =>
+  [...networkSpans(startMs), ...urlSpans(startMs)].map((document) => ({
+    id: `dx-mobile-network-${document.span_id}`,
+    document,
+  }));
+
+/** Deletes the requests `ingestMobileNetworkData` writes by their ids, leaving the rest. */
 export const deleteMobileNetworkData = async (esClient: EsClient): Promise<void> => {
   await esClient.deleteByQuery({
     index: TRACES_INDEX,
-    query: {
-      terms: { 'resource.attributes.service.name': [MOBILE_NETWORK_APP, MOBILE_NETWORK_URLS_APP] },
-    },
+    query: { ids: { values: networkDocuments(0).map(({ id }) => id) } },
     refresh: true,
     ignore_unavailable: true,
   });
@@ -896,8 +901,8 @@ export const ingestMobileNetworkData = async (esClient: EsClient): Promise<numbe
   await deleteMobileNetworkData(esClient);
   const { errors, items } = await esClient.bulk({
     refresh: 'wait_for',
-    operations: [...networkSpans(startMs), ...urlSpans(startMs)].flatMap((document) => [
-      { create: { _index: TRACES_INDEX } },
+    operations: networkDocuments(startMs).flatMap(({ id, document }) => [
+      { create: { _index: TRACES_INDEX, _id: id } },
       document,
     ]),
   });

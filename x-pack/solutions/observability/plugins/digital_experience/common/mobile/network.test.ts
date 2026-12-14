@@ -47,7 +47,7 @@ describe('mobileHttpRequests', () => {
       /CASE\(`attributes\.server\.address` != "", `attributes\.server\.address`, `?url_parts\.domain`?\)/
     );
     expect(query).toMatch(
-      /CASE\(`attributes\.url\.path` != "", `attributes\.url\.path`, COALESCE\(`?url_parts\.path`?, ""\)\)/
+      /CASE\(`attributes\.url\.path` != "", `attributes\.url\.path`, CASE\(CASE\(`attributes\.url\.full` != "", `attributes\.url\.full`, NULL\) IS NOT NULL, COALESCE\(`?url_parts\.path`?, ""\)\)\)/
     );
     expect(query.indexOf('DROP url_parts.*')).toBeGreaterThan(query.indexOf('endpoint_path ='));
   });

@@ -99,9 +99,13 @@ const classifyMobileHttpRequests = (
 
   const spanIsError = esql.exp`COALESCE(${mobileColumn('spanStatus')} == ${SPAN_STATUS_ERROR}, false)`;
 
-  // The SDK's own host and path first, else those `URI_PARTS` reads from `url.full`.
+  // The SDK's own host and path first, else those `URI_PARTS` reads from `url.full`; a span with
+  // neither URL has no path, so its endpoint stays null instead of joining the host's `/`.
   const host = nonEmptyOr(mobileColumn('serverAddress'), esql.exp`url_parts.domain`);
-  const path = nonEmptyOr(mobileColumn('urlPath'), esql.exp`COALESCE(url_parts.path, "")`);
+  const path = nonEmptyOr(
+    mobileColumn('urlPath'),
+    esql.exp`CASE(${nonEmpty(mobileColumn('urlFull'))} IS NOT NULL, COALESCE(url_parts.path, ""))`
+  );
 
   // `URI_PARTS` is in technical preview since 9.4; this plugin ships from 9.7.
   return query.pipe`URI_PARTS url_parts = ${mobileColumn('urlFull')}`.pipe`EVAL
