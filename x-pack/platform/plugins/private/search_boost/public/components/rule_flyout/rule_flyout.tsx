@@ -19,7 +19,6 @@ import {
   EuiFlyoutHeader,
   EuiFormRow,
   EuiHorizontalRule,
-  EuiLink,
   EuiSpacer,
   EuiText,
   EuiTitle,
@@ -155,7 +154,7 @@ export const RuleFlyoutContent = ({
   onClose,
 }: RuleFlyoutContentProps) => {
   const { euiTheme } = useEuiTheme();
-  const createProfileLinkRef = useRef<HTMLAnchorElement | HTMLButtonElement>(null);
+  const createProfileButtonRef = useRef<HTMLButtonElement>(null);
   const [profileCreationCount, setProfileCreationCount] = useState(0);
   // The rule's type also comes from the rules list, in case its profile is gone.
   const lockedType = rule
@@ -247,7 +246,7 @@ export const RuleFlyoutContent = ({
   // After the profile form closes, which can hide this content until the next render.
   useEffect(() => {
     if (profileCreationCount > 0) {
-      createProfileLinkRef.current?.focus();
+      createProfileButtonRef.current?.focus();
     }
   }, [profileCreationCount]);
 
@@ -342,16 +341,16 @@ export const RuleFlyoutContent = ({
           fullWidth
           label={PROFILE_LABEL}
           labelAppend={
-            <EuiText size="xs">
-              <EuiLink
-                ref={createProfileLinkRef}
-                disabled={isSaving}
-                onClick={createProfile}
-                data-test-subj="searchBoostRuleFlyoutCreateProfile"
-              >
-                {CREATE_PROFILE_LINK}
-              </EuiLink>
-            </EuiText>
+            <EuiButtonEmpty
+              size="xs"
+              flush="right"
+              buttonRef={createProfileButtonRef}
+              isDisabled={isSaving}
+              onClick={createProfile}
+              data-test-subj="searchBoostRuleFlyoutCreateProfile"
+            >
+              {CREATE_PROFILE_LINK}
+            </EuiButtonEmpty>
           }
           helpText={lockedType ? LOCKED_PROFILE_HELP_TEXTS[lockedType] : PROFILE_HELP_TEXT}
           isInvalid={Boolean(profileState.error)}

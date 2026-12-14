@@ -1,5 +1,5 @@
 {
-  "sha1": "5e265d99b189b266f0818f54f815268d3fd9bf88",
+  "sha1": "afb02955070d0c3ca84602b95379dbb964e431cf",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -327,6 +327,58 @@
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
         "line": 195,
         "column": 72
+      }
+    },
+    {
+      "id": "37ab8273f93fb61-feae9e1724f4d3a",
+      "title": "Search boost project defaults changes a default rule's profile, sending the rest back unchanged",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_project_defaults.spec.ts",
+        "line": 41,
+        "column": 95
+      }
+    },
+    {
+      "id": "37ab8273f93fb61-3cda137e9c220ed",
+      "title": "Search boost project defaults changes only default rules",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_project_defaults.spec.ts",
+        "line": 54,
+        "column": 18
+      }
+    },
+    {
+      "id": "37ab8273f93fb61-d873afa9770112a",
+      "title": "Search boost project defaults passes on what Elasticsearch rejects",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_project_defaults.spec.ts",
+        "line": 68,
+        "column": 50
+      }
+    },
+    {
+      "id": "37ab8273f93fb61-5b513d9eff6c2f1",
+      "title": "Search boost project defaults responds 403 to a viewer",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_project_defaults.spec.ts",
+        "line": 76,
+        "column": 14
       }
     },
     {

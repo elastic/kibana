@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   EuiBadge,
   EuiButton,
@@ -20,7 +20,6 @@ import {
   EuiFormFieldset,
   EuiFormRow,
   EuiHorizontalRule,
-  EuiLink,
   EuiSpacer,
   EuiSuperSelect,
   EuiText,
@@ -35,12 +34,18 @@ import {
   isConvertedProfileName,
   isManagedProfile,
 } from '../../../common/profiles';
-import type { BoostProfile, BoostProfileType, BoostRuleMatch } from '../../../common/types';
+import type {
+  BoostPeriodSizes,
+  BoostProfile,
+  BoostProfileType,
+  BoostRuleMatch,
+} from '../../../common/types';
 import {
   CANCEL_BUTTON_LABEL,
   SAVE_CHANGES_BUTTON_LABEL,
   getLabeledProfileMessage,
 } from '../../translations';
+import type { AppliesToStatus } from '../applies_to_footer/applies_to_footer';
 import { AppliesToFooter } from '../applies_to_footer/applies_to_footer';
 import {
   BOOST_PROFILE_LABEL,
@@ -67,9 +72,25 @@ export interface ProjectDefaultFlyoutProps {
   matches?: readonly BoostRuleMatch[];
   /** The storage size of the default rule. */
   storageSizeInBytes?: number;
-  onCreateProfile: () => void;
+  /** How much data is in each period of the timeline, with the selected profile. */
+  periodSizes?: BoostPeriodSizes;
+  /** While the selected profile is simulated, or after the simulation fails. */
+  simulationStatus?: AppliesToStatus;
+  /** Called with the selected profile, once it can be saved. */
+  onSelectProfile?: (profileName: string) => void;
+  isSaving?: boolean;
+  /**
+   * Opens the profile form. Resolves with the name of the profile it creates, which then gets
+   * selected, and focus returns to the "Create profile" link.
+   */
+  onCreateProfile: () => Promise<string | undefined>;
   onSave: (profileName: string) => void;
   onClose: () => void;
+}
+
+export interface ProjectDefaultFlyoutContentProps extends ProjectDefaultFlyoutProps {
+  /** The id of the title, which labels the flyout the content is in. */
+  titleId: string;
 }
 
 interface Selection {
@@ -96,18 +117,22 @@ const isCustomDropdownProfile = (profile: BoostProfile): boolean =>
   !isManagedProfileCard(profile) &&
   (!isManagedProfile(profile) || isConvertedProfileName(profile.name));
 
-export const ProjectDefaultFlyout = ({
+export const ProjectDefaultFlyoutContent = ({
   type,
   ruleName,
   profiles,
   selectedProfileName,
   matches,
   storageSizeInBytes,
+  periodSizes,
+  simulationStatus,
+  onSelectProfile,
+  isSaving = false,
   onCreateProfile,
   onSave,
   onClose,
-}: ProjectDefaultFlyoutProps) => {
-  const titleId = useGeneratedHtmlId({ prefix: 'searchBoostProjectDefaultFlyoutTitle' });
+  titleId,
+}: ProjectDefaultFlyoutContentProps) => {
   const radioName = useGeneratedHtmlId({ prefix: 'searchBoostProjectDefaultProfile' });
 
   const { managedProfiles, customProfiles } = useMemo(() => {
@@ -129,11 +154,42 @@ export const ProjectDefaultFlyout = ({
   const { option, managedProfileName, customProfileName } = selection;
   const isCustomChecked = option === 'custom';
   const selectedName = isCustomChecked ? customProfileName : managedProfileName;
-  const selectedProfile = profiles.find(({ name }) => name === selectedName);
   const isSelectionOffered = (isCustomChecked ? customProfiles : managedProfiles).some(
     ({ name }) => name === selectedName
   );
   const hasCustomProfiles = customProfiles.length > 0;
+  // What the footer shows is for the last profile that could be saved, until another can.
+  const [shownProfileName, setShownProfileName] = useState(selectedProfileName);
+  const shownProfile = profiles.find(({ name }) => name === shownProfileName);
+
+  useEffect(() => {
+    if (selectedName && isSelectionOffered) {
+      setShownProfileName(selectedName);
+      onSelectProfile?.(selectedName);
+    }
+  }, [selectedName, isSelectionOffered, onSelectProfile]);
+
+  const createProfileButtonRef = useRef<HTMLButtonElement>(null);
+  const [profileCreationCount, setProfileCreationCount] = useState(0);
+
+  // After the profile form closes, which can hide this content until the next render.
+  useEffect(() => {
+    if (profileCreationCount > 0) {
+      createProfileButtonRef.current?.focus();
+    }
+  }, [profileCreationCount]);
+
+  const createProfile = async () => {
+    const createdProfileName = await onCreateProfile();
+    if (createdProfileName) {
+      setSelection((current) => ({
+        ...current,
+        option: 'custom',
+        customProfileName: createdProfileName,
+      }));
+    }
+    setProfileCreationCount((count) => count + 1);
+  };
 
   const customProfileSelect = (
     <EuiSuperSelect
@@ -156,12 +212,7 @@ export const ProjectDefaultFlyout = ({
   );
 
   return (
-    <EuiFlyout
-      size="m"
-      aria-labelledby={titleId}
-      onClose={onClose}
-      data-test-subj={`searchBoostProjectDefaultFlyout-${type}`}
-    >
+    <>
       <EuiFlyoutHeader hasBorder>
         <EuiTitle size="s">
           <h2 id={titleId}>{TITLES[type]}</h2>
@@ -241,14 +292,16 @@ export const ProjectDefaultFlyout = ({
                   label={BOOST_PROFILE_LABEL}
                   isDisabled={!isCustomChecked}
                   labelAppend={
-                    <EuiText size="xs">
-                      <EuiLink
-                        onClick={onCreateProfile}
-                        data-test-subj="searchBoostProjectDefaultCreateProfile"
-                      >
-                        {CREATE_PROFILE_LINK}
-                      </EuiLink>
-                    </EuiText>
+                    <EuiButtonEmpty
+                      size="xs"
+                      flush="right"
+                      buttonRef={createProfileButtonRef}
+                      isDisabled={isSaving}
+                      onClick={createProfile}
+                      data-test-subj="searchBoostProjectDefaultCreateProfile"
+                    >
+                      {CREATE_PROFILE_LINK}
+                    </EuiButtonEmpty>
                   }
                 >
                   {hasCustomProfiles ? (
@@ -272,13 +325,15 @@ export const ProjectDefaultFlyout = ({
         </EuiFormFieldset>
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
-        {matches && storageSizeInBytes !== undefined ? (
+        {matches && (storageSizeInBytes !== undefined || simulationStatus) ? (
           <>
             <AppliesToFooter
               type={type}
               matches={matches}
               storageSizeInBytes={storageSizeInBytes}
-              profile={selectedProfile}
+              profile={shownProfile}
+              periodSizes={periodSizes}
+              status={simulationStatus}
             />
             <EuiHorizontalRule margin="m" />
           </>
@@ -296,6 +351,7 @@ export const ProjectDefaultFlyout = ({
           <EuiFlexItem grow={false}>
             <EuiButton
               fill
+              isLoading={isSaving}
               isDisabled={!isSelectionOffered}
               onClick={() => {
                 if (selectedName && isSelectionOffered) onSave(selectedName);
@@ -307,6 +363,20 @@ export const ProjectDefaultFlyout = ({
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlyoutFooter>
+    </>
+  );
+};
+
+export const ProjectDefaultFlyout = (props: ProjectDefaultFlyoutProps) => {
+  const titleId = useGeneratedHtmlId({ prefix: 'searchBoostProjectDefaultFlyoutTitle' });
+  return (
+    <EuiFlyout
+      size="m"
+      aria-labelledby={titleId}
+      onClose={props.onClose}
+      data-test-subj={`searchBoostProjectDefaultFlyout-${props.type}`}
+    >
+      <ProjectDefaultFlyoutContent {...props} titleId={titleId} />
     </EuiFlyout>
   );
 };
