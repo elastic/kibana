@@ -44,6 +44,9 @@ Use `alertingVTwo.CreateRuleOptionsFlyout` from the public start contract. Pass 
 as a plain ES|QL `CreateRuleData` payload to open the editor directly. For a query from
 Discover, use `initialQuery` and the optional live query callbacks instead to keep the picker.
 
+The form preserves `initialRule.id` on save and uses `schedule.every` when `schedule.lookback`
+is omitted. It keeps prefilled group fields until the user applies a different query.
+
 Use `onCreated(rule)` to refresh the host after a successful save and `onClose` to dismiss
 the flyout. Cancelling calls only `onClose`. Failed saves leave the form open for retry.
 

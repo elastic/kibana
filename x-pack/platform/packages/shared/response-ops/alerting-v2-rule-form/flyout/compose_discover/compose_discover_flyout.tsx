@@ -1212,8 +1212,9 @@ export function ComposeDiscoverFlyout({
     }
 
     if (isCreate) {
-      // The compose form has no controls for the host's reason template or enabled state.
+      // Preserve host defaults that have no corresponding form controls.
       onCreateRule({
+        ...(initialRule?.id !== undefined && { id: initialRule.id }),
         ...(values.kind === 'alert' && initialRule?.reason && { reason: initialRule.reason }),
         ...(initialRule?.enabled !== undefined && { enabled: initialRule.enabled }),
         ...composeFormToCreateRequest(values, builderType),

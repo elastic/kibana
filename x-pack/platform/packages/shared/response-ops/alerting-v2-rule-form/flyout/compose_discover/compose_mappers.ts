@@ -99,7 +99,7 @@ export const mapRuleToComposeFormValues = (rule: RuleResponse | CreateRuleData):
     timeField: rule.time_field,
     schedule: {
       every: rule.schedule.every,
-      lookback: rule.schedule.lookback ?? '1m',
+      lookback: rule.schedule.lookback ?? rule.schedule.every,
     },
     query: apiQueryToFormQuery(rule.query),
     recovery: apiRecoveryToFormRecovery(rule.recovery),

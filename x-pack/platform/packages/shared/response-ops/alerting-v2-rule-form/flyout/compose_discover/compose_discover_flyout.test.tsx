@@ -1489,6 +1489,7 @@ describe('ComposeDiscoverFlyout', () => {
 
   describe('prefilled ES|QL creation', () => {
     const initialRule = {
+      id: 'high-latency',
       kind: 'alert',
       enabled: false,
       metadata: {
