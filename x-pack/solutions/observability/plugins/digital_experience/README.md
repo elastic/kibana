@@ -354,6 +354,19 @@ on serverless and stateful.
   written before a change to what a field means keep the old values until they're rebuilt; locally,
   reset the `digital-experience-sessions-mobile-*` indices, their template and the sessions task's
   state. Outside preview, such a change needs a version bump.
+- **Network tab** (`mobile_network/`, `GET .../mobile_applications/{serviceName}/network`). Its
+  tables and Lens trends read the app's HTTP client spans from the OTel traces, on the space's
+  remote clusters too (`common/mobile/network.ts`). Each span is classified once
+  (`classifyMobileHttpRequests`: the host and path are the SDK's `server.address` and `url.path`,
+  else ES|QL `URI_PARTS` of `url.full`, with identifier segments as `/{id}` unless the SDK sends
+  `url.template`) and deduped by trace and span id, so retried exports count once; spans without a
+  span id are skipped. The percentiles are ES|QL's `PERCENTILE`, over the deduped requests. Every
+  page filter applies, and the tab's own KQL query (`networkKuery`) runs on the span fields, as the
+  ES|QL reads' `filter` and Lens's.
+  Reading the spans is interim: once requests are pre-aggregated at ingestion time the
+  queries in `network.ts` change and the response shape doesn't. A remote cluster's sample is
+  enriched there; a miss counts as no backend spans only when every shard and cluster answered, and
+  remote traces open in Discover on their cluster, never in APM.
 - **Stability** (`common/mobile/freezes.ts`, `mobile_overview/stability/`), below the release
   health. Our definition of a **freeze**: a log whose `attributes.elastic.error.kind` is `anr` (an
   ANR, which EDOT Android reports when the main thread doesn't respond within the system's
