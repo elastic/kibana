@@ -27,12 +27,27 @@ export const stateSchemaByVersion = {
       reinstallAttempts: schema.number(),
     }),
   },
+  2: {
+    // Counts the reinstalls fixing a united transform source drift apart from `reinstallAttempts`
+    // (missing transforms), so one cannot exhaust the other
+    up: (state: Record<string, unknown>) => ({
+      restartAttempts: state.restartAttempts || {},
+      reinstallAttempts: state.reinstallAttempts || 0,
+      driftReinstallAttempts: state.driftReinstallAttempts || 0,
+    }),
+    schema: schema.object({
+      restartAttempts: schema.recordOf(schema.string(), schema.number()),
+      reinstallAttempts: schema.number(),
+      driftReinstallAttempts: schema.number(),
+    }),
+  },
 };
 
-const latestTaskStateSchema = stateSchemaByVersion[1].schema;
+const latestTaskStateSchema = stateSchemaByVersion[2].schema;
 export type LatestTaskStateSchema = TypeOf<typeof latestTaskStateSchema>;
 
 export const emptyState: LatestTaskStateSchema = {
   restartAttempts: {},
   reinstallAttempts: 0,
+  driftReinstallAttempts: 0,
 };

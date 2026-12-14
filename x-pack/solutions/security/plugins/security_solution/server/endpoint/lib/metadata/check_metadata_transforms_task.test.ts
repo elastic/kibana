@@ -680,11 +680,37 @@ describe('check metadata transforms task', () => {
         expect(esClient.transform.getTransformStats).not.toHaveBeenCalled();
         expect(esClient.transform.stopTransform).not.toHaveBeenCalled();
         expect(esClient.transform.startTransform).not.toHaveBeenCalled();
-        expect(taskResponse?.state.reinstallAttempts).toEqual(0);
+        expect(taskResponse?.state.driftReinstallAttempts).toEqual(0);
         expect(taskResponse?.runAt).toBeUndefined();
         expect(loggingSystemMock.collect(mockEndpointAppContext.logFactory).info).toContainEqual([
           expect.stringContaining('reads remote clusters but no Elastic Defend policy'),
         ]);
+      });
+
+      it('should reinstall a drift when the missing transforms reinstall attempts are exhausted', async () => {
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex, remoteMetadataCurrentIndex],
+          })
+        );
+
+        const taskResponse = (await runTask({
+          ...MOCK_TASK_INSTANCE,
+          state: { reinstallAttempts: 6, driftReinstallAttempts: 0, restartAttempts: {} },
+        })) as RunResult;
+
+        expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
+        expect(taskResponse?.state.driftReinstallAttempts).toEqual(0);
+      });
+
+      it('should reset the drift reinstall attempts once the drift is gone', async () => {
+        const taskResponse = (await runTask({
+          ...MOCK_TASK_INSTANCE,
+          state: { reinstallAttempts: 0, driftReinstallAttempts: 6, restartAttempts: {} },
+        })) as RunResult;
+
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+        expect(taskResponse?.state.driftReinstallAttempts).toEqual(0);
       });
 
       it('should reinstall all transforms when removed remote sources are needed again', async () => {
@@ -771,10 +797,14 @@ describe('check metadata transforms task', () => {
         );
         (esClient.cluster.remoteInfo as unknown as jest.Mock).mockResolvedValue({});
 
-        const taskResponse = (await runTask()) as RunResult;
+        const taskResponse = (await runTask({
+          ...MOCK_TASK_INSTANCE,
+          state: { reinstallAttempts: 0, driftReinstallAttempts: 6, restartAttempts: {} },
+        })) as RunResult;
 
         expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
-        expect(taskResponse?.state.reinstallAttempts).toEqual(0);
+        // not a drift, so the drift count starts over
+        expect(taskResponse?.state.driftReinstallAttempts).toEqual(0);
         expectRestartAttempted();
       });
 
@@ -852,6 +882,20 @@ describe('check metadata transforms task', () => {
         expectRestartAttempted();
       });
 
+      it('should keep exhausted drift reinstall attempts when the source cannot be checked', async () => {
+        esClient.transform.getTransform.mockRejectedValue(
+          new errors.ResponseError({ statusCode: 500, body: {} } as DiagnosticResult)
+        );
+
+        const taskResponse = (await runTask({
+          ...MOCK_TASK_INSTANCE,
+          state: { reinstallAttempts: 0, driftReinstallAttempts: 6, restartAttempts: {} },
+        })) as RunResult;
+
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+        expect(taskResponse?.state.driftReinstallAttempts).toEqual(6);
+      });
+
       it('should log an error and run the health checks when the united transform cannot be fetched', async () => {
         esClient.transform.getTransform.mockRejectedValue(
           new errors.ResponseError({ statusCode: 500, body: {} } as DiagnosticResult)
@@ -898,7 +942,7 @@ describe('check metadata transforms task', () => {
           let taskResponse = (await runTask()) as RunResult;
 
           expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
-          expect(taskResponse?.state.reinstallAttempts).toEqual(1);
+          expect(taskResponse?.state.driftReinstallAttempts).toEqual(1);
           const expectedRunAt = taskStartedAt.getTime() + BASE_NEXT_ATTEMPT_DELAY * 60000;
           expect(taskResponse?.runAt?.getTime()).toBeGreaterThanOrEqual(expectedRunAt);
           // we don't have the exact timestamp it uses so give a buffer
@@ -911,11 +955,15 @@ describe('check metadata transforms task', () => {
           })) as RunResult;
 
           expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(2);
-          expect(taskResponse?.state.reinstallAttempts).toEqual(2);
+          expect(taskResponse?.state.driftReinstallAttempts).toEqual(2);
         });
 
         it('should stop reinstalling once the attempts are exhausted and run the health checks', async () => {
-          const exhaustedState = { reinstallAttempts: 6, restartAttempts: {} };
+          const exhaustedState = {
+            reinstallAttempts: 6,
+            driftReinstallAttempts: 6,
+            restartAttempts: {},
+          };
 
           let taskResponse = (await runTask({
             ...MOCK_TASK_INSTANCE,
@@ -924,8 +972,10 @@ describe('check metadata transforms task', () => {
 
           expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
           expectRestartAttempted();
-          // the count is kept, so the drift is not retried on the next run either
-          expect(taskResponse?.state.reinstallAttempts).toEqual(6);
+          // the drift count is kept, so the drift is not retried on the next run either
+          expect(taskResponse?.state.driftReinstallAttempts).toEqual(6);
+          // every transform is present, so a later missing transform gets a fresh set of attempts
+          expect(taskResponse?.state.reinstallAttempts).toEqual(0);
           expect(loggingSystemMock.collect(mockEndpointAppContext.logFactory).warn).toContainEqual([
             expect.stringContaining('stopping auto reinstall attempts'),
           ]);
@@ -936,7 +986,7 @@ describe('check metadata transforms task', () => {
           })) as RunResult;
 
           expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
-          expect(taskResponse?.state.reinstallAttempts).toEqual(6);
+          expect(taskResponse?.state.driftReinstallAttempts).toEqual(6);
         });
       });
     });

@@ -36,4 +36,32 @@ describe('check transform task state', () => {
       expect(result).not.toHaveProperty('foo');
     });
   });
+
+  describe('v2', () => {
+    const v2 = stateSchemaByVersion[2];
+    it('should add the drift reinstall attempts to a v1 state when running the up migration', () => {
+      const result = v2.up({ restartAttempts: { foo: 1 }, reinstallAttempts: 2 });
+      expect(result).toEqual({
+        restartAttempts: { foo: 1 },
+        reinstallAttempts: 2,
+        driftReinstallAttempts: 0,
+      });
+    });
+
+    it(`shouldn't overwrite properties when running the up migration`, () => {
+      const state = {
+        restartAttempts: { foo: 1 },
+        reinstallAttempts: 2,
+        driftReinstallAttempts: 3,
+      };
+      const result = v2.up(cloneDeep(state));
+      expect(result).toEqual(state);
+    });
+
+    it('should drop unknown properties when running the up migration', () => {
+      const state = { foo: true };
+      const result = v2.up(state);
+      expect(result).not.toHaveProperty('foo');
+    });
+  });
 });

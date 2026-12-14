@@ -156,7 +156,7 @@ export class CheckMetadataTransformsTask {
       return { state: taskInstance.state };
     }
 
-    let { reinstallAttempts } = taskInstance.state as LatestTaskStateSchema;
+    let { reinstallAttempts, driftReinstallAttempts } = taskInstance.state as LatestTaskStateSchema;
     let runAt: Date | undefined;
 
     const unitedTransformDrift = await this.getUnitedTransformSourceDrift(esClient, installation);
@@ -164,17 +164,22 @@ export class CheckMetadataTransformsTask {
       const { attempts, didAttemptReinstall, didReinstallFail } = await this.reinstallTransforms(
         installation.version,
         unitedTransformDrift,
-        reinstallAttempts
+        driftReinstallAttempts
       );
-      reinstallAttempts = attempts;
+      // a drift whose reinstall attempts are exhausted keeps its count, so it is not retried forever
+      driftReinstallAttempts = attempts;
 
       if (didAttemptReinstall) {
         // only a failed reinstall backs off, a successful one returns to the regular interval
         if (didReinstallFail) {
-          runAt = this.getNextRunAt(reinstallAttempts);
+          runAt = this.getNextRunAt(driftReinstallAttempts);
         }
-        return this.buildNextTask({ reinstallAttempts, runAt });
+        return this.buildNextTask({ reinstallAttempts, driftReinstallAttempts, runAt });
       }
+    } else if (unitedTransformDrift === undefined) {
+      // the source is as expected, a later drift gets a fresh set of attempts; a source that could
+      // not be checked (`null`) keeps the count, so a check error cannot reopen exhausted attempts
+      driftReinstallAttempts = 0;
     }
 
     let transformStatsResponse: TransportResult<TransformGetTransformStatsResponse>;
@@ -213,7 +218,7 @@ export class CheckMetadataTransformsTask {
       this.logger.warn(
         `no metadata transforms are registered on the [${FLEET_ENDPOINT_PACKAGE}] package installation [${installation.version}], skipping transform health checks`
       );
-      return this.buildNextTask({ reinstallAttempts });
+      return this.buildNextTask({ reinstallAttempts, driftReinstallAttempts });
     }
 
     const installedTransformIds = new Set(transforms.map(({ id }) => id));
@@ -234,7 +239,7 @@ export class CheckMetadataTransformsTask {
         runAt = this.getNextRunAt(reinstallAttempts);
       }
 
-      return this.buildNextTask({ reinstallAttempts, runAt });
+      return this.buildNextTask({ reinstallAttempts, driftReinstallAttempts, runAt });
     }
 
     // transforms of other package versions can linger in Elasticsearch, only the ones this
@@ -265,12 +270,8 @@ export class CheckMetadataTransformsTask {
       runAt = this.getNextRunAt(highestAttempt);
     }
 
-    // a drift whose reinstall attempts are exhausted keeps its count, so it is not retried forever
-    return this.buildNextTask({
-      restartAttempts,
-      reinstallAttempts: unitedTransformDrift ? reinstallAttempts : undefined,
-      runAt,
-    });
+    // every expected transform is present, so the missing transforms count starts over
+    return this.buildNextTask({ restartAttempts, driftReinstallAttempts, runAt });
   };
 
   private restartTransformIfNeeded = async (
@@ -333,13 +334,13 @@ export class CheckMetadataTransformsTask {
    * Compares the source of the installed united transform with what Fleet would install today: it
    * only reads remote clusters when an Elastic Defend policy uses a remote Elasticsearch output.
    * An unneeded remote source only counts while a remote cluster is configured, since the reinstall
-   * fixing it rebuilds the metadata destination indices. Returns the reason of the mismatch, or
-   * `undefined` when the source is as expected or cannot be checked.
+   * fixing it rebuilds the metadata destination indices. Returns the reason of the mismatch,
+   * `undefined` when the source is as expected, or `null` when it cannot be checked.
    */
   private getUnitedTransformSourceDrift = async (
     esClient: ElasticsearchClient,
     installation: Installation
-  ): Promise<string | undefined> => {
+  ): Promise<string | undefined | null> => {
     // Serverless never installs remote sources (ES rejects them), so there is nothing to reconcile
     if (this.endpointAppContext.service.isServerless()) {
       return undefined;
@@ -398,7 +399,7 @@ export class CheckMetadataTransformsTask {
           e
         )}`
       );
-      return undefined;
+      return null;
     }
   };
 
@@ -483,13 +484,19 @@ export class CheckMetadataTransformsTask {
   private buildNextTask({
     restartAttempts = {},
     reinstallAttempts = 0,
+    driftReinstallAttempts = 0,
     runAt = undefined,
   }: {
     restartAttempts?: Record<string, number>;
     reinstallAttempts?: number;
+    driftReinstallAttempts?: number;
     runAt?: Date | undefined;
   }) {
-    const nextState = { restartAttempts, reinstallAttempts };
+    const nextState: LatestTaskStateSchema = {
+      restartAttempts,
+      reinstallAttempts,
+      driftReinstallAttempts,
+    };
     const nextTask = runAt ? { state: nextState, runAt } : { state: nextState };
     return nextTask;
   }
