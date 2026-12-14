@@ -412,7 +412,7 @@ const buildReport = async (
     const unchecked = new Set(truncated);
     for (const row of flakyRows) {
       if (!unchecked.has(row.testId)) {
-        unrecoveredDays.set(row.testId, unrecoveredDaysByScope(byTest.get(row.testId) ?? [], to));
+        unrecoveredDays.set(row.testId, unrecoveredDaysByScope(byTest.get(row.testId) ?? []));
       }
     }
     if (truncated.length > 0) {

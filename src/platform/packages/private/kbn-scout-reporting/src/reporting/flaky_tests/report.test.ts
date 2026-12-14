@@ -936,12 +936,13 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
       .spyOn(queries, 'fetchBranchCounts')
       .mockResolvedValue(activeCounts(['flaky', 'never-passed']));
     jest.spyOn(queries, 'fetchTestMetadata').mockResolvedValue(new Map());
-    const build = (buildNumber: number, outcome: BuildOutcome, failedAt: string) => ({
+    const build = (buildNumber: number, outcome: BuildOutcome, failedDaysAgo: number[]) => ({
       buildId: `build-${buildNumber}`,
       buildNumber,
       outcome,
-      ranAt: new Date(failedAt),
-      failedAt: new Date(failedAt),
+      ranAt: new Date('2026-09-04T10:00:00.000Z'),
+      failedAt: new Date('2026-09-04T10:00:00.000Z'),
+      failedDaysAgo,
     });
     jest.spyOn(queries, 'fetchSetupBuilds').mockResolvedValue({
       byTest: new Map([
@@ -951,10 +952,7 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
             {
               branch: 'main',
               setup: 'kibana-on-merge a.config.ts stateful-classic local',
-              builds: [
-                build(1, 'failed', '2026-09-06T10:00:00.000Z'),
-                build(2, 'recovered', '2026-09-04T10:00:00.000Z'),
-              ],
+              builds: [build(1, 'failed', [0]), build(2, 'recovered', [2])],
             },
           ],
         ],

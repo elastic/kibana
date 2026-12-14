@@ -620,10 +620,12 @@ export const buildSetupBuildsQuery = (
       `failed = ${model.failedExpression}`,
       `passed = ${model.passedExpression}`,
       `setup = ${SETUP_EXPRESSION}`,
+      `days_ago = ${daysAgo('@timestamp', scope.to)}`,
       ...judged.eval,
     ].join(', ')}`,
     'STATS failed = MAX(failed), passed = MAX(passed), ran_at = MIN(@timestamp),' +
-      ' failed_at = MAX(CASE(failed == 1, @timestamp, NULL))' +
+      ' failed_at = MAX(CASE(failed == 1, @timestamp, NULL)),' +
+      ' failed_days_ago = VALUES(CASE(failed == 1, days_ago, NULL))' +
       ` BY test.id, ${judged.by}, setup, buildkite.build.id, buildkite.build.number`,
     'INLINE STATS setup_failed = MAX(failed) BY test.id, buildkite.branch, setup',
     'WHERE setup_failed == 1',
@@ -686,6 +688,7 @@ export const fetchSetupBuilds = async (
           passed: number;
           ran_at: string;
           failed_at: string | null;
+          failed_days_ago?: number | number[] | null;
         }>(es, buildSetupBuildsQuery(scope, frameworks, batch)),
       }))
     )
@@ -722,6 +725,7 @@ export const fetchSetupBuilds = async (
         outcome: buildOutcome(record),
         ranAt: new Date(record.ran_at),
         failedAt: record.failed_at === null ? undefined : new Date(record.failed_at),
+        failedDaysAgo: sortedDays(record.failed_days_ago),
       });
     }
   }
@@ -1046,8 +1050,9 @@ export const buildFilePipelineStatsQuery = (
 /**
  * Per file and pipeline, over the same builds as `buildFilePipelineStatsQuery`, the days with a
  * build where a test of the file failed every attempt in a setup, a Buildkite retry of the job
- * included: the failures no retry rescued. Grouped by test first, so that one test passing does
- * not hide another failing.
+ * included: the failures no retry rescued. Every day it failed on in such a build counts, as a
+ * retry can fail the day after the first attempt. Grouped by test first, so that one test passing
+ * does not hide another failing.
  */
 export const buildFileUnrecoveredDaysQuery = (
   window: Pick<FlakyTestQueryScope, 'from' | 'to'>,
@@ -1064,13 +1069,12 @@ export const buildFileUnrecoveredDaysQuery = (
       `test.id IN (${inList(testIds)})`,
     ].join(' AND ')}`,
     `EVAL failed = ${model.failedExpression}, passed = ${model.passedExpression},` +
-      ` setup = ${SETUP_EXPRESSION}`,
+      ` setup = ${SETUP_EXPRESSION}, days_ago = ${daysAgo('@timestamp', window.to)}`,
     'STATS failed = MAX(failed), passed = MAX(passed),' +
-      ' failed_at = MAX(CASE(failed == 1, @timestamp, NULL))' +
+      ' failed_days_ago = VALUES(CASE(failed == 1, days_ago, NULL))' +
       ' BY test.id, test.file.path, reporter.type, buildkite.pipeline.slug, setup, buildkite.build.id',
     'WHERE failed == 1 AND passed == 0',
-    `EVAL days_ago = ${daysAgo('failed_at', window.to)}`,
-    'STATS unrecovered_days_ago = VALUES(days_ago)' +
+    'STATS unrecovered_days_ago = VALUES(failed_days_ago)' +
       ' BY test.file.path, reporter.type, buildkite.pipeline.slug',
     'RENAME test.file.path AS file_path, reporter.type AS framework, buildkite.pipeline.slug AS pipeline',
     `LIMIT ${ESQL_ROW_LIMIT}`,

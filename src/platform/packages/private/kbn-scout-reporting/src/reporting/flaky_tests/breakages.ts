@@ -25,6 +25,11 @@ export interface SetupBuild {
   ranAt: Date;
   /** When the test last failed in the build in the setup: a later retry can be well after `ranAt`. */
   failedAt?: Date;
+  /**
+   * The days before the window's end the test failed on in the build in the setup, sorted: a retry
+   * can fail the day after the first attempt.
+   */
+  failedDaysAgo?: number[];
 }
 
 /**
@@ -130,22 +135,20 @@ export const branchCountsWithout = <T extends BranchCounts>(
   });
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /**
- * Per `scopeKey`, the days before `to` with a build that failed every attempt in a setup, sorted:
- * the failures no retry rescued. A setup the test never failed in has none and is not listed.
+ * Per `scopeKey`, the days before the window's end with a build that failed every attempt in a
+ * setup, sorted: the failures no retry rescued. Every day the test failed on in such a build
+ * counts, not only the last. A setup the test never failed in has none and is not listed.
  */
-export const unrecoveredDaysByScope = (
-  setups: readonly SetupBuilds[],
-  to: Date
-): Map<string, number[]> => {
+export const unrecoveredDaysByScope = (setups: readonly SetupBuilds[]): Map<string, number[]> => {
   const byScope = new Map<string, Set<number>>();
   for (const setup of setups) {
     const days = byScope.get(scopeKey(setup)) ?? new Set<number>();
     for (const build of setup.builds) {
-      if (failedEveryAttempt(build) && build.failedAt) {
-        days.add(Math.floor((to.getTime() - build.failedAt.getTime()) / DAY_MS));
+      if (failedEveryAttempt(build)) {
+        for (const day of build.failedDaysAgo ?? []) {
+          days.add(day);
+        }
       }
     }
     byScope.set(scopeKey(setup), days);

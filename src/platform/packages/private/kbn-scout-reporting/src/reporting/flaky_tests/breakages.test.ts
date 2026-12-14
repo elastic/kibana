@@ -191,41 +191,39 @@ describe('describeBreakage', () => {
 });
 
 describe('unrecoveredDaysByScope', () => {
-  const to = new Date('2026-10-08T00:00:00.000Z');
-  const build = (buildNumber: number, outcome: BuildOutcome, failedAt?: string) => ({
+  const build = (buildNumber: number, outcome: BuildOutcome, failedDaysAgo?: number[]) => ({
     buildId: `build-${buildNumber}`,
     buildNumber,
     outcome,
     ranAt: new Date('2026-10-01T00:00:00.000Z'),
-    ...(failedAt ? { failedAt: new Date(failedAt) } : {}),
+    ...(failedDaysAgo ? { failedDaysAgo } : {}),
   });
 
   it('lists the days of the builds no retry rescued, per branch and pipeline judged on its own', () => {
-    const days = unrecoveredDaysByScope(
-      [
-        {
-          branch: 'main',
-          setup: SETUP,
-          builds: [
-            build(1, 'failed', '2026-10-07T12:00:00.000Z'),
-            build(2, 'recovered', '2026-10-06T12:00:00.000Z'),
-            build(3, 'failed', '2026-10-05T01:00:00.000Z'),
-            build(4, 'failed', '2026-10-07T01:00:00.000Z'),
-          ],
-        },
-        // another setup on the same branch adds to its days
-        {
-          branch: 'main',
-          setup: 'other',
-          builds: [build(5, 'failed', '2026-10-01T06:00:00.000Z')],
-        },
-        { branch: 'main', pipeline: 'kibana-fips', setup: 'fips', builds: [build(6, 'recovered')] },
-      ],
-      to
-    );
+    const days = unrecoveredDaysByScope([
+      {
+        branch: 'main',
+        setup: SETUP,
+        builds: [
+          build(1, 'failed', [0]),
+          build(2, 'recovered', [1]),
+          // the retry failed the day after the first attempt: both days count
+          build(3, 'failed', [2, 3]),
+          build(4, 'failed', [0]),
+        ],
+      },
+      // another setup on the same branch adds to its days
+      { branch: 'main', setup: 'other', builds: [build(5, 'failed', [6])] },
+      {
+        branch: 'main',
+        pipeline: 'kibana-fips',
+        setup: 'fips',
+        builds: [build(6, 'recovered', [4, 5])],
+      },
+    ]);
 
     expect([...days]).toEqual([
-      ['main', [0, 2, 6]],
+      ['main', [0, 2, 3, 6]],
       // a test only rescued by retries there has none
       ['main\nkibana-fips', []],
     ]);

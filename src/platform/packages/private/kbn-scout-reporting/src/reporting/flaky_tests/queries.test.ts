@@ -559,11 +559,14 @@ describe('buildSetupBuildsQuery', () => {
         'passed = CASE(test.outcome IN ("expected", "flaky"), 1, 0), setup = CONCAT(' +
         'COALESCE(buildkite.pipeline.slug, "-"), " ", COALESCE(test_run.scope, "-"), " ", ' +
         'COALESCE(test_run.config.file.path, "-"), ' +
-        '" ", COALESCE(test_run.target.mode, "-"), " ", COALESCE(test_run.target.type, "-"))'
+        '" ", COALESCE(test_run.target.mode, "-"), " ", COALESCE(test_run.target.type, "-")), ' +
+        'days_ago = DATE_DIFF("day", @timestamp, TO_DATETIME("2026-09-07T00:00:00.000Z"))'
     );
+    // every day it failed on in the build: a retry can fail the day after the first attempt
     expect(query).toContain(
       'STATS failed = MAX(failed), passed = MAX(passed), ran_at = MIN(@timestamp), ' +
-        'failed_at = MAX(CASE(failed == 1, @timestamp, NULL)) ' +
+        'failed_at = MAX(CASE(failed == 1, @timestamp, NULL)), ' +
+        'failed_days_ago = VALUES(CASE(failed == 1, days_ago, NULL)) ' +
         'BY test.id, buildkite.branch, setup, buildkite.build.id, buildkite.build.number'
     );
   });
@@ -595,6 +598,8 @@ describe('fetchSetupBuilds', () => {
     passed,
     ran_at: `2026-10-01T${String(buildNumber).padStart(2, '0')}:00:00.000Z`,
     failed_at: failed ? `2026-10-01T${String(buildNumber).padStart(2, '0')}:30:00.000Z` : null,
+    // a single value comes as itself, several as an array
+    failed_days_ago: failed ? (passed ? [6, 5] : 5) : null,
   });
 
   it('queries a few tests at a time and keys the builds by test and setup, oldest first', async () => {
@@ -648,6 +653,7 @@ describe('fetchSetupBuilds', () => {
             outcome: 'failed',
             ranAt: new Date('2026-10-01T12:00:00.000Z'),
             failedAt: new Date('2026-10-01T12:30:00.000Z'),
+            failedDaysAgo: [5],
           },
         ],
       },
@@ -661,6 +667,7 @@ describe('fetchSetupBuilds', () => {
             outcome: 'recovered',
             ranAt: new Date('2026-10-01T11:00:00.000Z'),
             failedAt: new Date('2026-10-01T11:30:00.000Z'),
+            failedDaysAgo: [5, 6],
           },
         ],
       },
@@ -1268,14 +1275,15 @@ describe('buildFileUnrecoveredDaysQuery', () => {
     expect(query).not.toContain('buildkite.pipeline.slug IN');
     expect(query).toContain('test.id IN ("p1")');
     expect(query).toContain(
-      'STATS failed = MAX(failed), passed = MAX(passed), ' +
-        'failed_at = MAX(CASE(failed == 1, @timestamp, NULL)) ' +
+      'days_ago = DATE_DIFF("day", @timestamp, TO_DATETIME("2026-09-07T00:00:00.000Z")) | ' +
+        'STATS failed = MAX(failed), passed = MAX(passed), ' +
+        'failed_days_ago = VALUES(CASE(failed == 1, days_ago, NULL)) ' +
         'BY test.id, test.file.path, reporter.type, buildkite.pipeline.slug, setup, buildkite.build.id'
     );
+    // every day a test failed on in such a build, not only the last
     expect(query).toContain(
       '| WHERE failed == 1 AND passed == 0 | ' +
-        'EVAL days_ago = DATE_DIFF("day", failed_at, TO_DATETIME("2026-09-07T00:00:00.000Z")) | ' +
-        'STATS unrecovered_days_ago = VALUES(days_ago) ' +
+        'STATS unrecovered_days_ago = VALUES(failed_days_ago) ' +
         'BY test.file.path, reporter.type, buildkite.pipeline.slug'
     );
   });
