@@ -32,20 +32,10 @@ const pages = [
   [flatHit('e3', '2026-12-01T12:00:01.000Z')],
 ];
 
-const ALERTS_INDEX = '.alerts-security.alerts-default';
-const EVENTS_INDEX = 'logs-endpoint.events.process-default';
-
-const setup = (indexPatterns: string[] = [EVENTS_INDEX], unreadable: string[] = []) => {
+const setup = () => {
   const search = jest.fn();
   pages.forEach((hits) => search.mockResolvedValueOnce({ hits: { hits } }));
-  const hasPrivileges = jest.fn(async (params: { index: Array<{ names: string[] }> }) => ({
-    index: Object.fromEntries(
-      params.index[0].names.map((name) => [name, { read: !unreadable.includes(name) }])
-    ),
-  }));
-  const client = {
-    asCurrentUser: { search, security: { hasPrivileges } },
-  } as unknown as IScopedClusterClient;
+  const client = { asCurrentUser: { search } } as unknown as IScopedClusterClient;
   const handler = handleEvents(
     async () =>
       ({
@@ -61,7 +51,7 @@ const setup = (indexPatterns: string[] = [EVENTS_INDEX], unreadable: string[] = 
     const request = httpServerMock.createKibanaRequest({
       query: { limit: LIMIT, afterEvent },
       body: {
-        indexPatterns,
+        indexPatterns: ['logs-endpoint.events.process-default'],
         timeRange: { from: '2026-12-01T00:00:00.000Z', to: '2026-12-02T00:00:00.000Z' },
         filter: JSON.stringify({ term: { 'process.entity_id': 'node-1' } }),
       },
@@ -96,23 +86,5 @@ describe('handleEvents with flat documents', () => {
     expect(search.mock.calls[0][0].body.search_after).toBeUndefined();
     expect(search.mock.calls[1][0].body.search_after).toEqual(['2026-12-01T12:00:02.000Z', 'e2']);
     expect(second.events.map((event) => (event as { _id: string })._id)).toEqual(['doc-e3']);
-  });
-
-  it('does not query an index the user cannot read, so related events still load without alert access', async () => {
-    const { search, call } = setup([EVENTS_INDEX, ALERTS_INDEX], [ALERTS_INDEX]);
-
-    await call();
-
-    expect(search.mock.calls[0][0].index).toEqual([EVENTS_INDEX]);
-  });
-
-  it('returns no events without searching when no readable index remains, since an empty list would search every index', async () => {
-    const { search, call } = setup([ALERTS_INDEX], [ALERTS_INDEX]);
-
-    const { events, nextEvent } = await call();
-
-    expect(search).not.toHaveBeenCalled();
-    expect(events).toEqual([]);
-    expect(nextEvent).toBeNull();
   });
 });

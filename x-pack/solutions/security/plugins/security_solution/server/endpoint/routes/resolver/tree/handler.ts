@@ -19,7 +19,6 @@ import { featureUsageService } from '../../../services/feature_usage';
 import { Fetcher } from './utils/fetch';
 import type { GetResolverClusterClient } from '../utils/scoped_client';
 import { stripRemoteIndexPatterns } from '../utils/index_routing';
-import { filterReadableIndexPatterns } from '../utils/readable_index_patterns';
 import { reportAnalyzerCrossProjectRender } from '../utils/cross_project_telemetry';
 
 export function handleTree(
@@ -49,16 +48,7 @@ export function handleTree(
       ? await (await getRuleRegistry()).getRacClientWithRequest(req)
       : undefined;
     const fetcher = new Fetcher(client, alertsClient);
-    const indexPatterns = await filterReadableIndexPatterns(
-      client,
-      stripRemoteIndexPatterns(req.body.indexPatterns, cpsRead),
-      cpsRead
-    );
-    if (indexPatterns.length === 0) {
-      return res.ok({
-        body: req.body.includeHits ? { alertIds: undefined, statsNodes: [] } : [],
-      });
-    }
+    const indexPatterns = stripRemoteIndexPatterns(req.body.indexPatterns, cpsRead);
     const body = await fetcher.tree({
       ...req.body,
       indexPatterns,

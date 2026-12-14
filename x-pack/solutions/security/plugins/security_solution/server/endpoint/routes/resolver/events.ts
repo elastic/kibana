@@ -16,7 +16,6 @@ import { EventsQuery } from './queries/events';
 import { PaginationBuilder } from './utils/pagination';
 import type { GetResolverClusterClient } from './utils/scoped_client';
 import { stripRemoteIndexPatterns } from './utils/index_routing';
-import { filterReadableIndexPatterns } from './utils/readable_index_patterns';
 
 /**
  * Creates an object that the events handler would return
@@ -56,18 +55,9 @@ export function handleEvents(
       await context.core
     ).uiSettings.client.get<boolean>(EXCLUDE_COLD_AND_FROZEN_TIERS_IN_ANALYZER);
 
-    const indexPatterns = await filterReadableIndexPatterns(
-      client,
-      stripRemoteIndexPatterns(body.indexPatterns, cpsRead),
-      cpsRead
-    );
-    if (indexPatterns.length === 0) {
-      return res.ok({ body: createEvents() });
-    }
-
     const eventsQuery = new EventsQuery({
       pagination: PaginationBuilder.createBuilder(limit, afterEvent),
-      indexPatterns,
+      indexPatterns: stripRemoteIndexPatterns(body.indexPatterns, cpsRead),
       timeRange: body.timeRange,
       shouldExcludeColdAndFrozenTiers,
       agentId: body.agentId,
