@@ -19,10 +19,12 @@ import { __kbnBootstrap__ } from '.';
 
 const setMetadata = (
   translationsUrl: string | null = '/translations/abc123/en.json',
-  availableLocales: Array<{ id: string; label: string }> = [{ id: 'en', label: 'English' }]
+  availableLocales: Array<{ id: string; label: string }> = [{ id: 'en', label: 'English' }],
+  { translationsFallbackUrl, cdn }: { translationsFallbackUrl?: string; cdn?: object } = {}
 ) => {
   const metadata = {
-    i18n: { translationsUrl, availableLocales },
+    i18n: { translationsUrl, translationsFallbackUrl, availableLocales },
+    cdn,
     vars: { apmConfig: null },
   };
   // eslint-disable-next-line no-unsanitized/property
@@ -53,6 +55,27 @@ describe('kbn_bootstrap', () => {
     await __kbnBootstrap__();
 
     expect(fatalErrorMock.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads the translations from Kibana when they fail to load from the CDN', async () => {
+    setMetadata('https://cdn.example.com/sha/translations/fr-FR.json', undefined, {
+      translationsFallbackUrl: '/translations/abc123/fr-FR.json',
+      cdn: {
+        hrefBase: 'https://cdn.example.com/sha',
+        fallbackHrefBase: '/sha',
+        fallbackCookie: { name: 'kbnCdnFallback', path: '/' },
+        fallbackActive: false,
+      },
+    });
+    i18nLoad.mockRejectedValueOnce(new Error('reason'));
+
+    await __kbnBootstrap__();
+
+    expect(i18nLoad.mock.calls).toEqual([
+      ['https://cdn.example.com/sha/translations/fr-FR.json'],
+      ['/translations/abc123/fr-FR.json'],
+    ]);
+    expect(fatalErrorMock.add).not.toHaveBeenCalled();
   });
 
   it('skips i18n.load and does not report a fatal error when i18n is already initialized', async () => {

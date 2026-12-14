@@ -18,6 +18,11 @@ import {
 export interface InternalStaticAssets {
   getHrefBase(): string;
   /**
+   * Returns the href base of the static assets served by Kibana, even when a CDN is configured.
+   * Used to fall back to Kibana when the browser fails to load the assets from the CDN.
+   */
+  getKibanaHrefBase(): string;
+  /**
    * Returns true if a CDN has been configured and should be used to serve static assets.
    * Should only be used in scenarios where different behavior has to be used when CDN is enabled or not.
    */
@@ -58,17 +63,19 @@ export interface StaticAssetsParams {
  */
 export class StaticAssets implements InternalStaticAssets {
   private readonly assetsHrefBase: string;
+  private readonly kibanaAssetsHrefBase: string;
   private readonly assetsServerPathBase: string;
   private readonly hasCdnHost: boolean;
 
   constructor({ basePath, cdnConfig, shaDigest }: StaticAssetsParams) {
     const cdnBaseHref = cdnConfig.baseHref;
+    this.kibanaAssetsHrefBase = suffixPathnameToPathname(basePath.serverBasePath, shaDigest);
     if (cdnBaseHref) {
       this.hasCdnHost = true;
       this.assetsHrefBase = suffixPathnameToURLPathname(cdnBaseHref, shaDigest);
     } else {
       this.hasCdnHost = false;
-      this.assetsHrefBase = suffixPathnameToPathname(basePath.serverBasePath, shaDigest);
+      this.assetsHrefBase = this.kibanaAssetsHrefBase;
     }
     this.assetsServerPathBase = `/${shaDigest}`;
   }
@@ -83,6 +90,10 @@ export class StaticAssets implements InternalStaticAssets {
    */
   public getHrefBase(): string {
     return this.assetsHrefBase;
+  }
+
+  public getKibanaHrefBase(): string {
+    return this.kibanaAssetsHrefBase;
   }
 
   public getPluginAssetHref(pluginName: string, assetPath: string): string {

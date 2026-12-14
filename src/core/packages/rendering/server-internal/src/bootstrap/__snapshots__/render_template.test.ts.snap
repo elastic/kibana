@@ -111,13 +111,76 @@ if (window.__kbnStrictCsp__ && window.__kbnCspNotEnforced__) {
       document.body.appendChild(err);
     }
 
+    var cdn = null;
+    var cdnFallbackReloadKey = 'kbn.cdnFallbackReload';
+
+    function isCdnUrl(url) {
+      return cdn !== null && !cdn.fallbackActive && typeof url === 'string' && url.indexOf(cdn.hrefBase + '/') === 0;
+    }
+
+    // Retrying a single asset can't preserve the execution order of the scripts that are already
+    // queued, so instead we remember the CDN failure in a session cookie and reload: Kibana then
+    // renders the page with the static assets it serves itself.
+    function fallBackToKibana(url) {
+      // make subsequent calls to fallBackToKibana() noop
+      fallBackToKibana = function () {};
+
+      var cookie = cdn.fallbackCookie;
+      document.cookie = cookie.name + '=1; Path=' + cookie.path + '; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
+
+      var alreadyReloaded = true;
+      try {
+        alreadyReloaded = sessionStorage.getItem(cdnFallbackReloadKey) === '1';
+        sessionStorage.setItem(cdnFallbackReloadKey, '1');
+      } catch (e) {
+        // without session storage we can't guard against reload loops
+      }
+
+      // the cookie didn't stick or Kibana ignored it in the previous reload: don't reload forever
+      if (alreadyReloaded || document.cookie.indexOf(cookie.name + '=1') === -1) {
+        failure({ target: { src: url } });
+        return;
+      }
+
+      if (window.console) {
+        window.console.warn('Kibana could not load ' + url + ' from the CDN. Reloading to load the static assets from Kibana instead.');
+      }
+      // the scripts already queued may still fail while reloading
+      failure = function () {};
+      location.reload();
+    }
+
+    function onLoadError(event) {
+      var failedTarget = event && event.target ? event.target : {};
+      var url = failedTarget.src || failedTarget.href;
+      if (isCdnUrl(url)) {
+        fallBackToKibana(url);
+      } else {
+        failure(event);
+      }
+    }
+
+    // The stylesheets in <head> block this script, so they have already loaded or failed: a failed
+    // one has no style sheet.
+    function findFailedCdnStylesheet() {
+      if (cdn === null || cdn.fallbackActive) {
+        return;
+      }
+      var links = document.querySelectorAll('link[rel=\\"stylesheet\\"]');
+      for (var i = 0; i < links.length; i++) {
+        if (isCdnUrl(links[i].href) && !links[i].sheet) {
+          return links[i].href;
+        }
+      }
+    }
+
     var stylesheetTarget = document.querySelector('head meta[name=\\"add-styles-here\\"]')
     function loadStyleSheet(url, cb) {
       var dom = document.createElement('link');
       dom.rel = 'stylesheet';
       dom.type = 'text/css';
       dom.href = url;
-      dom.addEventListener('error', failure);
+      dom.addEventListener('error', onLoadError);
       dom.addEventListener('load', cb);
       document.head.insertBefore(dom, stylesheetTarget);
     }
@@ -127,7 +190,7 @@ if (window.__kbnStrictCsp__ && window.__kbnCspNotEnforced__) {
       var dom = document.createElement('script');
       dom.async = false;
       dom.src = url;
-      dom.addEventListener('error', failure);
+      dom.addEventListener('error', onLoadError);
       dom.addEventListener('load', cb);
       document.head.insertBefore(dom, scriptsTarget);
     }
@@ -152,6 +215,12 @@ if (window.__kbnStrictCsp__ && window.__kbnCspNotEnforced__) {
       });
     }
 
+    var failedCdnStylesheet = findFailedCdnStylesheet();
+    if (failedCdnStylesheet) {
+      fallBackToKibana(failedCdnStylesheet);
+      return;
+    }
+
     performance.mark('kbnLoad', {
       detail: 'load_started',
     })
@@ -159,6 +228,13 @@ if (window.__kbnStrictCsp__ && window.__kbnCspNotEnforced__) {
     load([
       '/js-1','/js-2'
     ], async function () {
+      if (cdn !== null) {
+        try {
+          sessionStorage.removeItem(cdnFallbackReloadKey);
+        } catch (e) {
+          // nothing to clean up
+        }
+      }
       // RSPack progressive loading: wait for async plugin chunks to load
       if (window.__kbnPluginsLoaded) {
         await window.__kbnPluginsLoaded;
@@ -281,13 +357,76 @@ if (window.__kbnStrictCsp__ && window.__kbnCspNotEnforced__) {
       document.body.appendChild(err);
     }
 
+    var cdn = null;
+    var cdnFallbackReloadKey = 'kbn.cdnFallbackReload';
+
+    function isCdnUrl(url) {
+      return cdn !== null && !cdn.fallbackActive && typeof url === 'string' && url.indexOf(cdn.hrefBase + '/') === 0;
+    }
+
+    // Retrying a single asset can't preserve the execution order of the scripts that are already
+    // queued, so instead we remember the CDN failure in a session cookie and reload: Kibana then
+    // renders the page with the static assets it serves itself.
+    function fallBackToKibana(url) {
+      // make subsequent calls to fallBackToKibana() noop
+      fallBackToKibana = function () {};
+
+      var cookie = cdn.fallbackCookie;
+      document.cookie = cookie.name + '=1; Path=' + cookie.path + '; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
+
+      var alreadyReloaded = true;
+      try {
+        alreadyReloaded = sessionStorage.getItem(cdnFallbackReloadKey) === '1';
+        sessionStorage.setItem(cdnFallbackReloadKey, '1');
+      } catch (e) {
+        // without session storage we can't guard against reload loops
+      }
+
+      // the cookie didn't stick or Kibana ignored it in the previous reload: don't reload forever
+      if (alreadyReloaded || document.cookie.indexOf(cookie.name + '=1') === -1) {
+        failure({ target: { src: url } });
+        return;
+      }
+
+      if (window.console) {
+        window.console.warn('Kibana could not load ' + url + ' from the CDN. Reloading to load the static assets from Kibana instead.');
+      }
+      // the scripts already queued may still fail while reloading
+      failure = function () {};
+      location.reload();
+    }
+
+    function onLoadError(event) {
+      var failedTarget = event && event.target ? event.target : {};
+      var url = failedTarget.src || failedTarget.href;
+      if (isCdnUrl(url)) {
+        fallBackToKibana(url);
+      } else {
+        failure(event);
+      }
+    }
+
+    // The stylesheets in <head> block this script, so they have already loaded or failed: a failed
+    // one has no style sheet.
+    function findFailedCdnStylesheet() {
+      if (cdn === null || cdn.fallbackActive) {
+        return;
+      }
+      var links = document.querySelectorAll('link[rel=\\"stylesheet\\"]');
+      for (var i = 0; i < links.length; i++) {
+        if (isCdnUrl(links[i].href) && !links[i].sheet) {
+          return links[i].href;
+        }
+      }
+    }
+
     var stylesheetTarget = document.querySelector('head meta[name=\\"add-styles-here\\"]')
     function loadStyleSheet(url, cb) {
       var dom = document.createElement('link');
       dom.rel = 'stylesheet';
       dom.type = 'text/css';
       dom.href = url;
-      dom.addEventListener('error', failure);
+      dom.addEventListener('error', onLoadError);
       dom.addEventListener('load', cb);
       document.head.insertBefore(dom, stylesheetTarget);
     }
@@ -297,7 +436,7 @@ if (window.__kbnStrictCsp__ && window.__kbnCspNotEnforced__) {
       var dom = document.createElement('script');
       dom.async = false;
       dom.src = url;
-      dom.addEventListener('error', failure);
+      dom.addEventListener('error', onLoadError);
       dom.addEventListener('load', cb);
       document.head.insertBefore(dom, scriptsTarget);
     }
@@ -322,6 +461,12 @@ if (window.__kbnStrictCsp__ && window.__kbnCspNotEnforced__) {
       });
     }
 
+    var failedCdnStylesheet = findFailedCdnStylesheet();
+    if (failedCdnStylesheet) {
+      fallBackToKibana(failedCdnStylesheet);
+      return;
+    }
+
     performance.mark('kbnLoad', {
       detail: 'load_started',
     })
@@ -329,6 +474,13 @@ if (window.__kbnStrictCsp__ && window.__kbnCspNotEnforced__) {
     load([
       '/js-1','/js-2'
     ], async function () {
+      if (cdn !== null) {
+        try {
+          sessionStorage.removeItem(cdnFallbackReloadKey);
+        } catch (e) {
+          // nothing to clean up
+        }
+      }
       // RSPack progressive loading: wait for async plugin chunks to load
       if (window.__kbnPluginsLoaded) {
         await window.__kbnPluginsLoaded;

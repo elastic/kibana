@@ -73,6 +73,21 @@ export interface InjectedMetadataTheme {
   };
 }
 
+/**
+ * Where the static assets of the page are served from when a CDN is configured (`server.cdn.url`).
+ * @internal
+ */
+export interface InjectedMetadataCdn {
+  /** Base href of the static assets on the CDN. */
+  hrefBase: string;
+  /** Base href of the same static assets served by Kibana. */
+  fallbackHrefBase: string;
+  /** Session cookie that makes Kibana render pages with its own static assets instead of the CDN's. */
+  fallbackCookie: { name: string; path: string };
+  /** Whether this page loads its static assets from Kibana because the CDN failed earlier in the browser session. */
+  fallbackActive: boolean;
+}
+
 /** @internal */
 export interface InjectedMetadata {
   version: string;
@@ -83,6 +98,8 @@ export interface InjectedMetadata {
   spaceId: string;
   publicBaseUrl?: string;
   assetsHrefBase: string;
+  /** Present when the static assets are configured to be served from a CDN. */
+  cdn?: InjectedMetadataCdn;
   clusterInfo: InjectedMetadataClusterInfo;
   logging: BrowserLoggingConfig;
   env: {
@@ -100,6 +117,8 @@ export interface InjectedMetadata {
   i18n: InjectedMetadataDisplayLanguage & {
     /** `null` when the effective locale is English — no fetch is needed. */
     translationsUrl: string | null;
+    /** Translations served by Kibana, used when `translationsUrl` fails to load from the CDN. */
+    translationsFallbackUrl?: string;
     availableLocales: Array<{ id: string; label: string }>;
   };
   theme: InjectedMetadataTheme;

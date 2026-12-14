@@ -105,6 +105,7 @@ const createInternalStaticAssetsMock = (
   lazyObject({
     isUsingCdn: jest.fn().mockReturnValue(!!cdnUrl),
     getHrefBase: jest.fn().mockReturnValue(cdnUrl ?? basePath.serverBasePath),
+    getKibanaHrefBase: jest.fn().mockReturnValue(basePath.serverBasePath),
     getPluginAssetHref: jest.fn().mockReturnValue(cdnUrl ?? basePath.serverBasePath),
     getPluginServerPath: jest.fn((v, _) => v),
     prependServerPath: jest.fn((v) => v),

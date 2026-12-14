@@ -13,6 +13,7 @@ import { KBN_LOAD_MARKS } from './events';
 import { CoreSystem } from './core_system';
 import { ApmSystem } from './apm_system';
 import { EdotBrowserSystem } from './edot_browser_system';
+import { CdnFallback } from './cdn_fallback';
 
 import { LOAD_BOOTSTRAP_START } from './events';
 
@@ -27,6 +28,9 @@ export async function __kbnBootstrap__() {
   );
 
   setAvailableLocales(injectedMetadata.i18n.availableLocales ?? []);
+
+  const cdnFallback = new CdnFallback(injectedMetadata.cdn);
+  cdnFallback.retryChunksFromKibana();
 
   let i18nError: Error | undefined;
   const apmSystem = new ApmSystem(
@@ -50,9 +54,15 @@ export async function __kbnBootstrap__() {
       ? Promise.resolve()
       : injectedMetadata.i18n.translationsUrl === null
         ? Promise.resolve(i18n.initDefault())
-        : i18n.load(injectedMetadata.i18n.translationsUrl).catch((error) => {
-            i18nError = error;
-          }),
+        : cdnFallback
+            .load(
+              injectedMetadata.i18n.translationsUrl,
+              injectedMetadata.i18n.translationsFallbackUrl,
+              (translationsUrl) => i18n.load(translationsUrl)
+            )
+            .catch((error) => {
+              i18nError = error;
+            }),
   ]);
 
   const isDomStorageDisabled = () => {
@@ -139,6 +149,7 @@ export async function __kbnBootstrap__() {
     injectedMetadata,
     rootDomElement: document.body,
     browserSupportsCsp: !(window as any).__kbnCspNotEnforced__,
+    cdnFallback,
   });
 
   const setup = await coreSystem.setup();
