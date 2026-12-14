@@ -76,13 +76,15 @@ apiTest.describe.skip(
       try {
         const failedDeletes: string[] = [];
 
-        for (const id of [...createdIds].reverse()) {
-          const { statusCode } = await asAdmin.delete(CONVERSATION_PATH(id));
+        await Promise.all(
+          [...createdIds].reverse().map(async (id) => {
+            const { statusCode } = await asAdmin.delete(CONVERSATION_PATH(id));
 
-          if (statusCode !== 200 && statusCode !== 404) {
-            failedDeletes.push(`${id} (${statusCode})`);
-          }
-        }
+            if (statusCode !== 200 && statusCode !== 404) {
+              failedDeletes.push(`${id} (${statusCode})`);
+            }
+          })
+        );
 
         llmProxy?.close();
 
