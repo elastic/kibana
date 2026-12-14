@@ -319,15 +319,14 @@ describe('MobileApplicationPage', () => {
     expect(useMobileAppStarts).not.toHaveBeenCalled();
   });
 
-  it.each(['overview', 'crashes'] as const)(
-    'prefills the header Create alert with the crash-free sessions of the %s filters',
+  it.each(['overview', 'crashes', 'alerts'] as const)(
+    'scopes the Alerts menu to the %s filters',
     (tab) => {
       render(<MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />);
 
       expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith({
         serviceName: 'shop-mobile',
         isMobile: true,
-        templateId: 'mobile_crash_free_sessions',
         environment: 'production',
         osName: 'Android',
         release: '1.0.0',
@@ -377,12 +376,6 @@ describe('MobileApplicationPage', () => {
       );
     }
   );
-
-  it('has no header Create alert on the Alerts tab', () => {
-    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="alerts" />);
-
-    expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith(undefined);
-  });
 
   it('sets the mobile summaries up once, without a click, when the status says the user can (E5)', async () => {
     const actual = jest.requireActual('../../../application/sessions_status_provider');

@@ -28,17 +28,17 @@ const useObservabilityAlertingHost = () => {
   );
 };
 
-/**
- * Builds links to Universal Alerting rule details in Observability Alerting, which `undefined`
- * stands in for when Universal Alerting isn't available.
- */
-export const useAlertingRuleHrefOf = (): ((ruleId: string) => string | undefined) => {
+/** Without an ID, link to the Rules list in Observability Alerting. */
+export const useAlertingRuleHrefOf = (): ((ruleId?: string) => string | undefined) => {
   const { share } = useKibanaServices();
   const locator = share.url.locators.get<AlertingV2RulesLocatorParams>(ALERTING_V2_RULES_LOCATOR);
   const host = useObservabilityAlertingHost()?.rules;
 
   return useCallback(
-    (ruleId) => (locator && host ? locator.getRedirectUrl({ ruleId, host }) : undefined),
+    (ruleId) =>
+      locator && host
+        ? locator.getRedirectUrl(ruleId ? { ruleId, host } : { page: 'list', host })
+        : undefined,
     [locator, host]
   );
 };

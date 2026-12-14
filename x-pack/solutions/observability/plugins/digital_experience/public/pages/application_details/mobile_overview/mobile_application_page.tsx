@@ -121,15 +121,9 @@ export function MobileApplicationPage({
     .filter(Boolean)
     .join(' ');
   const createAlertMenuItem = useCreateAlertMenuItem(
-    tab !== 'alerts' && !isUnsupportedTab
-      ? {
-          serviceName,
-          isMobile: true,
-          templateId: 'mobile_crash_free_sessions',
-          environment,
-          ...toMobileAlertScope(filters, kuery),
-        }
-      : undefined
+    isUnsupportedTab
+      ? undefined
+      : { serviceName, isMobile: true, environment, ...toMobileAlertScope(filters, kuery) }
   );
   const createSloMenuItem = useCreateSloMenuItem(
     isUnsupportedTab

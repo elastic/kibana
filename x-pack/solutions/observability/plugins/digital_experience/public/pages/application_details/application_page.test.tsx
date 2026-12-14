@@ -634,12 +634,13 @@ describe('ApplicationPage', () => {
   });
 
   it.each([
-    ['overview', { templateId: 'web_vital', vital: 'lcp', filters: OVERVIEW_FILTERS }],
-    ['reports', { templateId: 'web_vital', vital: 'lcp', filters: OVERVIEW_FILTERS }],
-    ['errors', { templateId: 'js_error_rate', filters: { browser: OVERVIEW_FILTERS.browser } }],
-    ['network', { templateId: 'traffic_drop', metric: 'page_loads' }],
-    ['sessions', { templateId: 'traffic_drop', metric: 'sessions', ...SESSIONS_ALERT_FILTERS }],
-  ] as const)('prefills the header Create alert from the %s tab', (tab, expected) => {
+    ['overview', { filters: OVERVIEW_FILTERS }],
+    ['reports', { filters: OVERVIEW_FILTERS }],
+    ['errors', { filters: { browser: OVERVIEW_FILTERS.browser } }],
+    ['network', {}],
+    ['sessions', SESSIONS_ALERT_FILTERS],
+    ['alerts', {}],
+  ] as const)('scopes the Alerts menu to the %s tab', (tab, expected) => {
     jest
       .mocked(useEnvironment)
       .mockReturnValue({ environment: 'production', setEnvironment: jest.fn() });
@@ -654,31 +655,29 @@ describe('ApplicationPage', () => {
     });
   });
 
-  it.each([
-    ['the Alerts tab', 'otel', 'alerts'],
-    ['a Classic RUM application', 'classic', 'overview'],
-  ] as const)('has no header Create alert on %s', (_, source, tab) => {
+  it('has no Alerts menu on a Classic RUM application', () => {
     useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
 
-    render(<ApplicationPage serviceName="my-app" source={source} selectedTab={tab} />);
+    render(<ApplicationPage serviceName="my-app" source="classic" selectedTab="overview" />);
 
     expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith(undefined);
   });
 
-  it('puts the Create alert item in the header menu', async () => {
+  it('opens a template from the Alerts submenu in the header overflow', async () => {
     const run = jest.fn();
     jest.mocked(useCreateAlertMenuItem).mockReturnValue({
       id: 'createAlert',
-      label: 'Create alert',
+      label: 'Alerts',
       iconType: 'bell',
       testId: 'digitalExperienceHeaderCreateAlert',
-      run,
+      items: [{ id: 'js_error_rate', label: 'JS error rate', run }],
     });
     useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
 
     render(<ApplicationPage serviceName="my-app" source="otel" selectedTab="errors" />);
     await openAppMenuOverflow();
     fireEvent.click(screen.getByTestId('digitalExperienceHeaderCreateAlert'));
+    fireEvent.click(await screen.findByText('JS error rate'));
 
     expect(run).toHaveBeenCalledTimes(1);
   });

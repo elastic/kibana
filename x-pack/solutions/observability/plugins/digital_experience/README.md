@@ -512,6 +512,17 @@ probe fails), nothing is shown. The status is read only while remote clusters ar
 
 ## Pages
 
+### Creating alert rules
+
+On EDOT Browser and mobile applications, choose a template from the **Alerts** header menu
+or use a card's bell to open the Universal Alerting ES|QL form directly. The template supplies
+the application, supported filters, condition, recovery, schedule, tags and routing tags.
+Review the query before saving: KQL searches and some session filters cannot be applied.
+
+**Manage rules** opens the full Universal Alerting Rules list. The application's **Alerts**
+tab shows its own rules and active alerts. Read-only users can follow the link but cannot
+create rules.
+
 ### Applications (`/`)
 
 The monitored applications in the selected time range, served by

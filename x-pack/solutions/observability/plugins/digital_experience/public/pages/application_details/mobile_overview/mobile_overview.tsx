@@ -448,7 +448,6 @@ export function MobileOverview({
                         <CreateAlertIconButton
                           prefill={{
                             serviceName,
-                            isMobile: true,
                             templateId: 'mobile_crash_free_sessions',
                             environment,
                             ...alertScope,
