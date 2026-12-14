@@ -324,7 +324,6 @@ const CreateRuleOptionsFlyoutInner = ({
         onClose={handlePickerClose}
         onCreateEsqlRule={() => setStep({ type: 'esql' })}
         onAgentOpened={onClose}
-        onCreateThresholdRule={() => setStep({ type: 'threshold' })}
         onCreateBuilderRule={(builderType) => setStep({ type: 'builder', builderType })}
         legacyRuleTypes={legacyPanelItems}
       />
