@@ -55,16 +55,20 @@ interface Props {
   showAnonymized: boolean;
 }
 
-const HistoryComponent: React.FC<Props> = ({
+interface HistoryContentProps extends Props {
+  spaceId: string;
+}
+
+const HistoryContent: React.FC<HistoryContentProps> = ({
   aiConnectors,
   localStorageAttackDiscoveryMaxAlerts,
   onGenerate,
   onToggleShowAnonymized,
   showAnonymized,
+  spaceId,
 }) => {
   const { assistantAvailability, http } = useAssistantContext();
 
-  const spaceId = useSpaceId() ?? DEFAULT_SPACE_ID;
   const { ids: filterByAlertIds, setIdsUrl: setFilterByAlertIds } = useIdsFromUrl();
   const { historyStart, setHistoryStart, historyEnd, setHistoryEnd } =
     useAttackDiscoveryHistoryTimerange();
@@ -284,6 +288,12 @@ const HistoryComponent: React.FC<Props> = ({
       )}
     </div>
   );
+};
+
+const HistoryComponent: React.FC<Props> = (props) => {
+  const spaceId = useSpaceId() ?? DEFAULT_SPACE_ID;
+
+  return <HistoryContent key={spaceId} {...props} spaceId={spaceId} />;
 };
 
 export const History = React.memo(HistoryComponent);
