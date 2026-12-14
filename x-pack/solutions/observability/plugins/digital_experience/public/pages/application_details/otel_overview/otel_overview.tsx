@@ -63,6 +63,9 @@ import { SessionsTrend } from './components/sessions_trend_chart';
 import { OverviewTrends } from './components/overview_trends';
 import { TopClicksPanel } from './components/top_clicks_panel';
 import { TopPagesPanel } from './components/top_pages_panel';
+import { ApplicationSloChips } from '../../slos/application_slo_chips';
+import type { DigitalExperienceSlo } from '../../slos/slo_items';
+import { useApplicationSlos } from '../../slos/use_application_slos';
 import {
   useOverviewDiscoverHrefs,
   type OverviewDiscoverHrefs,
@@ -220,6 +223,7 @@ function UsageAndErrorsPanels({
   topErrors,
   filters,
   alertContext,
+  slos,
   hasUnappliedFilters,
   isDrilldownBroader,
   onSelectFilter,
@@ -231,6 +235,8 @@ function UsageAndErrorsPanels({
   /** The Overview's filters, to show which rows are selected. */
   filters: OverviewFilters;
   alertContext: { serviceName: string; environment?: string; filters?: OverviewFilters };
+  /** The SLOs of the application, whose pages' status the top pages show. */
+  slos: readonly DigitalExperienceSlo[];
   /** Whether a filter or query is set that the entry pages, from the session summaries, can't use. */
   hasUnappliedFilters: boolean;
   /** Whether a filter is set that the Sessions tab can't take, which a page's link leaves out. */
@@ -274,6 +280,7 @@ function UsageAndErrorsPanels({
               .map(({ value }) => value)}
             onSelectPage={(url) => onSelectFilter('pageUrl', url)}
             alertContext={alertContext}
+            slos={slos}
           />
           <EuiSpacer size="m" />
           <BreakdownsPanel
@@ -374,6 +381,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
     () => ({ serviceName, environment, filters }),
     [serviceName, environment, filters]
   );
+  const { slos, refresh: refreshSlos } = useApplicationSlos(serviceName);
   const { percentile, percentileParam, setPercentile } = useOverviewPercentile();
   const searchParams = useOverviewSearchParams();
   const formatters = useFormatters();
@@ -435,6 +443,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
     usage.refresh();
     entryPages.refresh();
     topErrors.refresh();
+    refreshSlos();
   };
 
   return (
@@ -484,6 +493,12 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
           isLoading={kpis.isLoading}
           alertContext={alertContext}
         />
+      )}
+      {slos.length > 0 && (
+        <>
+          <EuiSpacer size="m" />
+          <ApplicationSloChips slos={slos} serviceName={serviceName} />
+        </>
       )}
       <EuiSpacer size="m" />
       {overview.error ? (
@@ -543,6 +558,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         topErrors={topErrors}
         filters={filters}
         alertContext={alertContext}
+        slos={slos}
         hasUnappliedFilters={
           PAGE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0) ||
           Boolean(searchParams.kuery)
