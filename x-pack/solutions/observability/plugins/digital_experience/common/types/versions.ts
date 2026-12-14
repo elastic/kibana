@@ -35,6 +35,9 @@ export interface VersionRow extends VersionMetrics {
 }
 
 export interface VersionsResponse {
+  serviceName: string;
+  /** The environments of the application, whatever the `environment` filter, for the picker. */
+  environments: string[];
   /** The busiest versions and the newest, newest first. */
   versions: VersionRow[];
   /** Every version seen in the time range, those left out of `versions` included. */

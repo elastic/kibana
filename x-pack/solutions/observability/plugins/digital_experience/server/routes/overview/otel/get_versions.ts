@@ -22,7 +22,10 @@ import {
   type VersionIdentity,
 } from '../../../../common/versions';
 import { runEsql } from '../../../lib/esql';
+import { sortEnvironments } from '../../../lib/helpers/environment';
+import { pickerEnvironments } from '../../../lib/otel/environments';
 import type { ApplicationSearch } from '../../application_tab_route';
+import { errorsEnvironmentsSearch } from '../../errors/otel/environments_search';
 import { periodFilter } from './get_otel_overview_kpis';
 import {
   NEW_ERROR_GROUPS_ROWS,
@@ -140,9 +143,14 @@ const toRow = (
  * time range, newest first seen first.
  */
 export const getVersions = async (search: ApplicationSearch): Promise<VersionsResponse> => {
-  const [stats, firstSeen] = await Promise.all([
+  const [stats, firstSeen, { aggregations }] = await Promise.all([
     getStats(search, 'get_application_versions'),
     getFirstSeen(search),
+    // For the environment picker of the versions dashboard, whatever the selected environment.
+    search.esClient.search(
+      'get_application_versions_environments',
+      errorsEnvironmentsSearch({ ...search, kuery: undefined })
+    ),
   ]);
   const firstSeenOf = new Map(firstSeen.map(({ version, firstSeen: at }) => [version, at]));
   const rows = [...stats].map(([version, versionStats]) =>
@@ -150,7 +158,12 @@ export const getVersions = async (search: ApplicationSearch): Promise<VersionsRe
     // range is the latest it can have been first seen.
     toRow(version, firstSeenOf.get(version) ?? versionStats.lastSeen, versionStats)
   );
-  return { versions: selectVersions(rows), totalVersions: rows.length };
+  return {
+    serviceName: search.serviceName,
+    environments: sortEnvironments(pickerEnvironments(aggregations)),
+    versions: selectVersions(rows),
+    totalVersions: rows.length,
+  };
 };
 
 const toNewErrorGroup = (row: NewErrorGroupRow): NewErrorGroup => ({

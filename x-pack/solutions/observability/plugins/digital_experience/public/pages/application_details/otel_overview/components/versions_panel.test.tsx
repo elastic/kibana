@@ -10,11 +10,13 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { VersionRow } from '../../../../../common/types/versions';
+import { useFrustrationDashboardAvailable } from '../../../../hooks/use_frustration_dashboard_available';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
 import { VersionsPanel } from './versions_panel';
 
 jest.mock('../../../../hooks/use_kibana_services');
+jest.mock('../../../../hooks/use_frustration_dashboard_available');
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -60,11 +62,13 @@ const renderPanel = ({
   totalVersions,
   isLoading = false,
   onSelectVersion = jest.fn(),
+  dashboardHref,
 }: {
   versions?: VersionRow[];
   totalVersions?: number;
   isLoading?: boolean;
   onSelectVersion?: (version: string) => void;
+  dashboardHref?: string;
 } = {}) =>
   render(
     <VersionsPanel
@@ -72,11 +76,13 @@ const renderPanel = ({
       totalVersions={totalVersions ?? versions.length}
       isLoading={isLoading}
       onSelectVersion={onSelectVersion}
+      dashboardHref={dashboardHref}
     />,
     { wrapper: Providers }
   );
 
 beforeEach(() => {
+  jest.mocked(useFrustrationDashboardAvailable).mockReturnValue(true);
   jest.mocked(useKibanaServices).mockReturnValue({
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
@@ -130,5 +136,27 @@ describe('VersionsPanel', () => {
     expect(screen.getByTestId('digitalExperienceOverviewVersionsEmpty')).toHaveTextContent(
       'service.version'
     );
+  });
+
+  it('links the versions dashboard from its header', () => {
+    renderPanel({ dashboardHref: '/versions-href' });
+
+    expect(screen.getByTestId('digitalExperienceOverviewVersionsDashboardLink')).toHaveAttribute(
+      'href',
+      '/versions-href'
+    );
+  });
+
+  it('has no link without a dashboard page to open, or without the plugins it needs', () => {
+    renderPanel();
+    expect(
+      screen.queryByTestId('digitalExperienceOverviewVersionsDashboardLink')
+    ).not.toBeInTheDocument();
+
+    jest.mocked(useFrustrationDashboardAvailable).mockReturnValue(false);
+    renderPanel({ dashboardHref: '/versions-href' });
+    expect(
+      screen.queryByTestId('digitalExperienceOverviewVersionsDashboardLink')
+    ).not.toBeInTheDocument();
   });
 });

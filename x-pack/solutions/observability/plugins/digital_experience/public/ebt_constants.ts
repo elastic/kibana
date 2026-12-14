@@ -201,6 +201,7 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   ENTRY_PAGES_SET_UP_LINK: 'overviewEntryPagesSetUpLink',
   ENTRIES_RETRY: 'overviewEntryPagesRetry',
   VERSIONS_RETRY: 'overviewVersionsRetry',
+  VERSIONS_DASHBOARD_LINK: 'overviewVersionsDashboardLink',
   VERSION_COMPARISON_LINK: 'overviewVersionComparisonLink',
   VERSION_COMPARISON_RETRY: 'overviewVersionComparisonRetry',
   VERSION_BASELINE: 'overviewVersionBaseline',

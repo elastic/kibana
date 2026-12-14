@@ -25,6 +25,7 @@ import {
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
 } from '../../../../ebt_constants';
 import { useFormatters } from '../../../../hooks/use_formatters';
+import { useFrustrationDashboardAvailable } from '../../../../hooks/use_frustration_dashboard_available';
 import { SESSIONS_LABEL } from '../../../../labels';
 import { metricColumnPreset, timeColumnPreset } from '../../../../utils/column_presets';
 import { VERSION_METRIC_LABELS, useVersionMetricFormat } from '../utils/version_metrics';
@@ -69,6 +70,10 @@ const lowSampleTooltip = i18n.translate('xpack.digitalExperience.overview.versio
   values: { min: MIN_VERSION_SESSIONS },
 });
 
+const DASHBOARD_LINK = i18n.translate('xpack.digitalExperience.overview.versions.dashboardLink', {
+  defaultMessage: 'View dashboard',
+});
+
 const compareLabel = (version: string) =>
   i18n.translate('xpack.digitalExperience.overview.versions.compareLabel', {
     defaultMessage: 'Compare version {version} with the version before it',
@@ -102,12 +107,16 @@ export function VersionsPanel({
   totalVersions,
   isLoading,
   onSelectVersion,
+  dashboardHref,
 }: {
   versions: VersionRow[];
   totalVersions: number;
   isLoading: boolean;
   onSelectVersion: (version: string) => void;
+  /** The versions dashboard; a link to it is in the header when it can be shown. */
+  dashboardHref?: string;
 }) {
+  const isDashboardAvailable = useFrustrationDashboardAvailable();
   const { formatNumber, formatDate } = useFormatters();
   const { formatMetric } = useVersionMetricFormat();
   const items = versions.map(toTableRow);
@@ -205,6 +214,20 @@ export function VersionsPanel({
         totalVersions > versions.length
           ? `${SUBTITLE} ${showingLabel(versions.length, totalVersions)}`
           : SUBTITLE
+      }
+      actions={
+        isDashboardAvailable && dashboardHref !== undefined ? (
+          <EuiLink
+            href={dashboardHref}
+            data-test-subj="digitalExperienceOverviewVersionsDashboardLink"
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_DASHBOARD,
+              element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSIONS_DASHBOARD_LINK,
+            })}
+          >
+            {DASHBOARD_LINK}
+          </EuiLink>
+        ) : undefined
       }
       isLoading={isLoading}
       isEmpty={versions.length === 0}

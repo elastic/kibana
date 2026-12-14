@@ -215,6 +215,28 @@ describe('useApplicationLinks', () => {
     expect(result.current.overviewHref).not.toContain('compare=');
   });
 
+  describe('versionsHref', () => {
+    const versionsHrefFor = (listQuery: ReturnType<typeof useListQuery>) => {
+      jest.mocked(useListQuery).mockReturnValue(listQuery);
+      mockSearch('?source=otel');
+      return renderHook(() => useApplicationLinks('my app', 'otel')).result.current.versionsHref;
+    };
+
+    it('links the versions dashboard of the application with the time range and environment', () => {
+      expect(
+        versionsHrefFor({ rangeFrom: 'now-7d', rangeTo: 'now', environment: 'production' })
+      ).toBe(
+        '/app/digital_experience/my%20app/versions?environment=production&rangeFrom=now-7d&rangeTo=now&source=otel'
+      );
+    });
+
+    it('has no environment when all are selected', () => {
+      expect(versionsHrefFor({ rangeFrom: 'now-15m', rangeTo: 'now' })).toBe(
+        '/app/digital_experience/my%20app/versions?rangeFrom=now-15m&rangeTo=now&source=otel'
+      );
+    });
+  });
+
   describe('frustrationHref', () => {
     const frustrationHrefFor = (listQuery: ReturnType<typeof useListQuery>) => {
       jest.mocked(useListQuery).mockReturnValue(listQuery);

@@ -189,6 +189,8 @@ const versionRow = (version: string, firstSeen: number, sessions: number): Versi
 });
 
 const VERSIONS_RESPONSE: VersionsResponse = {
+  serviceName: 'shop',
+  environments: ['production'],
   versions: [versionRow('2.0.0', 2_000_000, 500), versionRow('1.9.0', 1_000_000, 900)],
   totalVersions: 2,
 };

@@ -31,7 +31,6 @@ import type {
 } from '../../../../common/types/overview';
 import type { HistogramBuckets } from '../../../../common/types/applications';
 import type { ApplicationUsageResponse } from '../../../../common/types/usage';
-import type { VersionsResponse } from '../../../../common/types/versions';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { APPLICATION_OVERVIEW_EBT_ELEMENTS, ERRORS_EBT_ELEMENTS } from '../../../ebt_constants';
 import type { ApplicationData, ApplicationRequest } from '../../../hooks/use_application_data';
@@ -76,6 +75,7 @@ import {
 import { VitalsTrendPanel } from './components/vitals_trend_panel';
 import { usePickerOptions } from './hooks/use_picker_options';
 import { EMPTY_USAGE, usageRequestOf } from './utils/usage_request';
+import { versionsRequestOf } from './utils/versions_request';
 
 /** The filters the Sessions tab has no filter for. */
 const DEVICE_AND_VERSION_FILTER_NAMES = ['device', 'appVersion'] as const;
@@ -148,18 +148,6 @@ const entryPagesRequestOf = (
   return (apiClient, options) => {
     return apiClient.fetch(
       'GET /internal/digital_experience/applications/{serviceName}/overview/entry-pages',
-      withOverviewFilters(options, searchParams)
-    );
-  };
-};
-
-/** The request for the versions of the application, narrowed by `searchParams`. */
-const versionsRequestOf = (
-  searchParams: OverviewSearchParams
-): ApplicationRequest<VersionsResponse> => {
-  return (apiClient, options) => {
-    return apiClient.fetch(
-      'GET /internal/digital_experience/applications/{serviceName}/overview/versions',
       withOverviewFilters(options, searchParams)
     );
   };
@@ -407,7 +395,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const searchParams = useOverviewSearchParams();
   const formatters = useFormatters();
   const flyout = useFilterFlyout();
-  const { sessionsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
+  const { sessionsHref, versionsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
   // Refresh reloads the Lens chart through this, as its range doesn't change for a relative one.
   const [lastReloadRequestTime, setLastReloadRequestTime] = useState<number>();
   // In the URL, so a reload or Share keeps it; the application page's header toggles it.
@@ -599,6 +587,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
           totalVersions={versions.response?.totalVersions ?? 0}
           isLoading={versions.isLoading}
           onSelectVersion={setComparedVersion}
+          dashboardHref={versionsHref}
         />
       )}
       {comparedVersion !== undefined && (

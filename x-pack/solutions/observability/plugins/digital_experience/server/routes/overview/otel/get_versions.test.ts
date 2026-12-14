@@ -36,6 +36,14 @@ const mockVersionRows = (
   client: ReturnType<typeof createTracedEsClientMock>['client'],
   rows: VersionRows | ((request: EsqlRequest) => VersionRows)
 ) => {
+  // The environments of the application, for the picker of the dashboard
+  client.search.mockResolvedValue({
+    aggregations: {
+      environments: { buckets: [{ key: 'production', doc_count: 3 }] },
+      environmentNames: { buckets: [{ key: 'staging', doc_count: 1 }] },
+      environmentNotDefined: { doc_count: 0 },
+    },
+  } as never);
   client.esql.query.mockImplementation(((request: EsqlRequest) => {
     const answers = typeof rows === 'function' ? rows(request) : rows;
     const { query } = request;
@@ -90,9 +98,13 @@ describe('getVersions', () => {
       ],
     });
 
-    const { versions, totalVersions } = await getVersions(search(esClient));
+    const { versions, totalVersions, environments, serviceName } = await getVersions(
+      search(esClient)
+    );
 
     expect(totalVersions).toBe(2);
+    expect(serviceName).toBe('storefront-web');
+    expect(environments).toEqual(['production', 'staging']);
     // By first seen, not by name: 10.0.0 is the newer one, and a text sort would put it first anyway
     expect(versions.map(({ version }) => version)).toEqual(['10.0.0', '9.0.0']);
     expect(versions[0]).toEqual({
@@ -208,7 +220,7 @@ describe('getVersions', () => {
     const { client, esClient } = createTracedEsClientMock();
     mockVersionRows(client, {});
 
-    expect(await getVersions(search(esClient))).toEqual({ versions: [], totalVersions: 0 });
+    expect(await getVersions(search(esClient))).toMatchObject({ versions: [], totalVersions: 0 });
   });
 });
 

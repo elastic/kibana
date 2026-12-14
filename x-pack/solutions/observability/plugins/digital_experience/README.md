@@ -822,6 +822,8 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   and internal traffic skew a young version, so the sessions are shown, and a version below the
   floor says so. A change within the noise (`negligible_change.ts`) reads as the same. Errors with
   minified stack frames can look new in every build, until stack traces are readable.
+  The panel's **View dashboard** link opens the Versions page below,
+  which charts the versions over time.
 
 ### Errors (`/{serviceName}/errors`)
 
@@ -960,6 +962,39 @@ Overview's Frustration panel with **View dashboard**; it has no tab. Its breadcr
 - **Limits:** the Overview's filters (browser, OS, device, country, version, page) and KQL query
   aren't carried over yet: the dashboard and the panel above it cover the application and
   environment only.
+
+### Versions (`/{serviceName}/versions?source=otel`)
+
+A page of EDOT Browser applications only (Classic RUM shows an empty prompt), opened from the
+Overview's Versions panel with **View dashboard**; it has no tab. Its breadcrumb is Applications >
+{application} > Versions. The time range and environment are the app's and are kept in the URL. It
+is built like the Frustration page above:
+
+- **Table:** the Overview's Versions table (`GET .../overview/versions`) above the dashboard, whose
+  versions open the same comparison flyout. It ignores the Overview's filters and query, as the
+  dashboard does, and its response carries the application's environments for the picker.
+- **Dashboard:** the portable dashboard (`DashboardRenderer`, view mode) with Lens panels built as
+  code from ES|QL (`LensConfigBuilder`, `public/pages/versions/utils/versions_panels.ts`, with the
+  helpers the Frustration page shares in `public/utils/lens_dashboard.ts`), so each has the panel
+  menu's inspect, maximize and **Explore in Discover / Lens**. Two open sections, each with a
+  by-value markdown panel:
+  - **Versions:** the versions in the time range, newest first seen first (the table's columns:
+    sessions, page loads, LCP p75, JS errors per page load, first and last seen in the range, up to
+    50); the sessions with a page view by version over time, stacked, which is how a release
+    spreads and the one before it fades; and the JS errors per page load by version over time.
+  - **Core Web Vitals:** the 75th percentile of LCP, INP and CLS by version over time.
+- **Save as dashboard:** a header action, with the privilege to save dashboards, as the
+  Frustration page has it, titled `{application} versions`; it keeps the application and
+  environment in the ES|QL of its panels.
+- **Queries:** every panel filters on the application and, unless all environments are picked, the
+  environment, in the ES|QL `WHERE`; the time range goes through `?_tstart` / `?_tend`, and the
+  version is read from the resource attribute, else the event's, like the Overview's. All panels
+  read the events, not the session summaries. The panels count sessions and events as recorded,
+  without scaling them up by the sessions' sampling rates, which the table above does, and they
+  have no failed HTTP requests or new error groups: those need the HTTP spans and the comparison of
+  versions, which the table's flyout has.
+- **Plugins:** `dashboard` and `lens` are optional. Without them the Overview hides the link and
+  the page shows an empty prompt in place of the dashboard.
 
 ### Sessions (`/{serviceName}/sessions?source=otel`)
 

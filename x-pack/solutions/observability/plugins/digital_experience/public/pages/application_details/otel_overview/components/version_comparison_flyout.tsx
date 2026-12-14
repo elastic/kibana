@@ -41,12 +41,12 @@ import {
   APPLICATION_OVERVIEW_EBT_ELEMENTS,
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
 } from '../../../../ebt_constants';
-import type { ApplicationRequest } from '../../../../hooks/use_application_data';
 import { useApplicationData } from '../../../../hooks/use_application_data';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import { EVENTS_LABEL, UNKNOWN_ERROR_TYPE_LABEL } from '../../../../labels';
 import { metricColumnPreset } from '../../../../utils/column_presets';
 import { VERSION_METRIC_LABELS, useVersionMetricFormat } from '../utils/version_metrics';
+import { versionComparisonRequestOf } from '../utils/versions_request';
 
 const MIN_FLYOUT_WIDTH = 480;
 
@@ -135,17 +135,6 @@ const VERDICT_BADGES: Record<
   },
 };
 
-const comparisonRequestOf = (
-  searchParams: OverviewSearchParams,
-  version: string
-): ApplicationRequest<VersionComparisonResponse> => {
-  return (apiClient, { signal, params: { path, query } }) =>
-    apiClient.fetch(
-      'GET /internal/digital_experience/applications/{serviceName}/overview/versions/comparison',
-      { signal, params: { path, query: { ...query, ...searchParams, version } } }
-    );
-};
-
 const titleLabel = (version: string) =>
   i18n.translate('xpack.digitalExperience.overview.versions.comparison.title', {
     defaultMessage: 'Version {version}',
@@ -201,7 +190,7 @@ export function VersionComparisonFlyout({
   const titleId = useGeneratedHtmlId();
   const [baseline, setBaseline] = useState<Baseline>('previous');
   const request = useMemo(
-    () => comparisonRequestOf(searchParams, version),
+    () => versionComparisonRequestOf(searchParams, version),
     [searchParams, version]
   );
   const { response, isLoading, error, refresh } = useApplicationData(serviceName, request);

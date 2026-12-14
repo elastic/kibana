@@ -46,6 +46,8 @@ export interface ApplicationLinks {
    * filters and query, which it doesn't apply but its back link restores.
    */
   frustrationHref: string;
+  /** The versions dashboard, in the selected time range and environment. */
+  versionsHref: string;
   crashesHref: string;
   alertsHref: string;
   scorecardReportHref: string;
@@ -113,6 +115,9 @@ export const useApplicationLinks = (
       ),
       frustrationHref: toHref(
         router.link('/{serviceName}/frustration', { path: { serviceName }, query: tabQuery })
+      ),
+      versionsHref: toHref(
+        router.link('/{serviceName}/versions', { path: { serviceName }, query: tabQuery })
       ),
       crashesHref: toHref(
         router.link('/{serviceName}/crashes', { path: { serviceName }, query: tabQuery })
