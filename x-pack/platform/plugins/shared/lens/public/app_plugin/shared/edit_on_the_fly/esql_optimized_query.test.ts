@@ -10,7 +10,7 @@ import type { FormBasedLayer } from '@kbn/lens-common';
 import { layerTypes } from '../../..';
 import type { ConvertibleLayer } from './esql_conversion_types';
 import { addOptimizedQueries, hasTopNDimension } from './esql_optimized_query';
-import { hasQueryChoice } from './esql_query_choice';
+import { hasQueryChoice } from './query_choice';
 
 const exactQuery =
   'FROM logs | STATS AVG(bytes) BY host.keyword | SORT `AVG(bytes)` DESC | LIMIT 3';

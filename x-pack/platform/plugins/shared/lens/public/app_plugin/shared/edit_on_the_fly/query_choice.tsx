@@ -18,8 +18,16 @@ import {
 import { i18n } from '@kbn/i18n';
 
 import { QueryBlock } from './query_block';
-import type { EsqlQueryChoice } from './esql_conversion_types';
-import type { LayerWithQueryChoice } from './esql_query_choice';
+import type { ConvertibleLayer, EsqlQueryChoice } from './esql_conversion_types';
+
+/** The query selected when the modal opens. */
+export const DEFAULT_QUERY_CHOICE: EsqlQueryChoice = 'optimized';
+
+/** A layer whose optimized query is set, so the user can choose between it and the exact one. */
+export type LayerWithQueryChoice = ConvertibleLayer & { optimizedQuery: string };
+
+export const hasQueryChoice = (layer: ConvertibleLayer): layer is LayerWithQueryChoice =>
+  layer.optimizedQuery !== undefined;
 
 interface ChoiceDisplay {
   title: string;

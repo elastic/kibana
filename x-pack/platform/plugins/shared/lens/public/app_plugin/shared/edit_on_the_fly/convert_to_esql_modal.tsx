@@ -34,9 +34,8 @@ import {
 import { layerTypes } from '../../..';
 
 import type { ConvertibleLayer, QueryChoiceByLayerId, LayerType } from './esql_conversion_types';
-import { DEFAULT_QUERY_CHOICE, hasQueryChoice } from './esql_query_choice';
 import { QueryBlock } from './query_block';
-import { QueryChoice } from './query_choice';
+import { DEFAULT_QUERY_CHOICE, hasQueryChoice, QueryChoice } from './query_choice';
 
 const typeLabels: Record<LayerType, (count: number) => string> = {
   data: (count: number) =>
