@@ -51,16 +51,36 @@ const reopenStep = (reopened: boolean) =>
     handler: async () => ({ output: { reopened, title: 'Investigation' } }),
   });
 
-// The harness runs with no inherited identity, as a user's workflow calls the
-// bridge, so it reaches the forward that runs the gate as the caller.
-const runForward = async (inputs: Record<string, unknown>, { reopened = false } = {}) => {
+// What a Worker's call carries: the service account it passed on with `run-as-mode: inherit`.
+const WORKER_IDENTITY = {
+  type: 'service_account' as const,
+  id: 'alertzero_alert_triage',
+  inheritedFrom: { workloadId: 'system-security-floor-alert-triage-review' },
+};
+
+interface RunOptions {
+  reopened?: boolean;
+  /** Runs with an inherited service account, as a Worker calls the bridge. */
+  asWorker?: boolean;
+}
+
+// By default the harness runs with no inherited identity, as a user's workflow
+// calls the bridge, so it reaches the forward that runs the gate as the caller.
+const runForward = async (
+  inputs: Record<string, unknown>,
+  { reopened = false, asWorker = false }: RunOptions = {}
+) => {
   const engine = new WorkflowRunFixture();
   const { getStepDefinition, hasStepDefinition } = engine.dependencies.workflowsExtensions;
   (getStepDefinition as jest.Mock).mockImplementation((id: string) =>
     id === REOPEN_STEP_ID ? reopenStep(reopened) : undefined
   );
   (hasStepDefinition as jest.Mock).mockImplementation((id: string) => id === REOPEN_STEP_ID);
-  await engine.runWorkflow({ workflowYaml: bridgeYaml(), inputs });
+  await engine.runWorkflow({
+    workflowYaml: bridgeYaml(),
+    inputs,
+    ...(asWorker ? { effectiveIdentity: WORKER_IDENTITY } : {}),
+  });
 
   const [execution] = [...engine.stepExecutionRepositoryMock.stepExecutions.values()].filter(
     (step) => step.stepType === 'workflow.execute'
@@ -71,7 +91,7 @@ const runForward = async (inputs: Record<string, unknown>, { reopened = false } 
   return execution;
 };
 
-const runBridge = async (inputs: Record<string, unknown>, options?: { reopened?: boolean }) => {
+const runBridge = async (inputs: Record<string, unknown>, options?: RunOptions) => {
   const execution = await runForward(inputs, options);
   return (execution.input as { inputs?: Record<string, unknown> }).inputs ?? {};
 };
@@ -90,6 +110,13 @@ describe('system-create-alertzero-proposal forwarding', () => {
 
     expect(execution.stepId).toBe('create_proposal_as_caller');
     expect(execution.input).not.toHaveProperty('run-as-mode');
+  });
+
+  it('passes the inherited service account on to the gate when a Worker calls it', async () => {
+    const execution = await runForward(MINIMAL_INPUTS, { asWorker: true });
+
+    expect(execution.stepId).toBe('create_proposal_as_worker');
+    expect(execution.input).toMatchObject({ 'run-as-mode': 'inherit' });
   });
 
   it('passes the caller values it was given straight through', async () => {
@@ -129,23 +156,40 @@ describe('system-create-alertzero-proposal forwarding', () => {
   );
 
   // `autoApprove` is the one forward that is not passed through, so an omitted
-  // one arrives as a real boolean, never `''`. Running as the caller, it is
-  // always false: approving unattended needs a service account to inherit.
+  // one arrives as a real boolean, never `''`.
   describe('autoApprove', () => {
-    it('forwards false when the caller omits it', async () => {
-      await expect(runBridge(MINIMAL_INPUTS)).resolves.toMatchObject({ autoApprove: false });
+    describe('from a Worker', () => {
+      it('forwards false when the caller omits it', async () => {
+        await expect(runBridge(MINIMAL_INPUTS, { asWorker: true })).resolves.toMatchObject({
+          autoApprove: false,
+        });
+      });
+
+      it('forwards the caller value when the investigation was already open', async () => {
+        await expect(
+          runBridge({ ...MINIMAL_INPUTS, autoApprove: true }, { asWorker: true, reopened: false })
+        ).resolves.toMatchObject({ autoApprove: true });
+      });
+
+      it('forwards false when the investigation had to be reopened, even if the caller asked for true', async () => {
+        await expect(
+          runBridge({ ...MINIMAL_INPUTS, autoApprove: true }, { asWorker: true, reopened: true })
+        ).resolves.toMatchObject({ autoApprove: false });
+      });
     });
 
-    it('forwards false as the caller, even if the caller asked for true on an open investigation', async () => {
-      await expect(
-        runBridge({ ...MINIMAL_INPUTS, autoApprove: true }, { reopened: false })
-      ).resolves.toMatchObject({ autoApprove: false });
-    });
+    // Approving unattended runs the action with an inherited service account,
+    // which a caller's run does not have, so the bridge never asks for it.
+    describe('from a user’s workflow', () => {
+      it('forwards false when the caller omits it', async () => {
+        await expect(runBridge(MINIMAL_INPUTS)).resolves.toMatchObject({ autoApprove: false });
+      });
 
-    it('forwards false when the investigation had to be reopened, even if the caller asked for true', async () => {
-      await expect(
-        runBridge({ ...MINIMAL_INPUTS, autoApprove: true }, { reopened: true })
-      ).resolves.toMatchObject({ autoApprove: false });
+      it('forwards false even if the caller asked for true on an open investigation', async () => {
+        await expect(
+          runBridge({ ...MINIMAL_INPUTS, autoApprove: true }, { reopened: false })
+        ).resolves.toMatchObject({ autoApprove: false });
+      });
     });
   });
 });
