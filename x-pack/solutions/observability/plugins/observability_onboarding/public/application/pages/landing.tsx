@@ -24,7 +24,7 @@ import { useObservabilityDocsLinks } from '../add_data_page/observability_docs_l
 import { ObservabilitySearchResults } from '../add_data_page/observability_search_results';
 import { useAddDataSearchUrlSync } from '../add_data_page/use_add_data_search_url_sync';
 import { ApiEndpoints } from '../api_endpoints/api_endpoints';
-import { LandingHeader } from '../header';
+import { LandingHeader, type LandingHeaderTab } from '../header';
 import { OnboardingFlowForm } from '../onboarding_flow_form/onboarding_flow_form';
 import { PageTemplate } from './template';
 
@@ -35,7 +35,7 @@ const ObservabilityDocsLinksSection = () => {
 
 export type AddDataTab = 'integrations' | 'endpoints';
 
-const useAddDataTabs = ({ selectedTab }: { selectedTab: AddDataTab }) => {
+const useAddDataTabs = ({ selectedTab }: { selectedTab: AddDataTab }): LandingHeaderTab[] => {
   const history = useHistory();
   return [
     {
@@ -78,7 +78,7 @@ const AddDataPageV2 = ({ selectedTab }: { selectedTab: AddDataTab }) => {
   return <AllIntegrationsTab tabs={tabs} />;
 };
 
-const AllIntegrationsTab = ({ tabs }: { tabs: ReturnType<typeof useAddDataTabs> }) => {
+const AllIntegrationsTab = ({ tabs }: { tabs: LandingHeaderTab[] }) => {
   const [searchValue, setSearchValue] = useAddDataSearchUrlSync();
   const searchTerm = searchValue.trim();
   const [searchParams] = useSearchParams();

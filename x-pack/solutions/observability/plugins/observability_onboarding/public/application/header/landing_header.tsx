@@ -12,11 +12,13 @@ import {
   EuiImage,
   EuiPageTemplate,
   EuiSpacer,
+  EuiTab,
+  EuiTabs,
   EuiText,
   EuiTitle,
   useEuiTheme,
 } from '@elastic/eui';
-import type { EuiPageHeaderProps } from '@elastic/eui';
+import type { EuiTabProps } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React from 'react';
@@ -25,9 +27,11 @@ import illustrationUrl from './hero_illustration.svg';
 const ILLUSTRATION_WIDTH = 120;
 const HEADER_CONTENT_MIN_HEIGHT = '140px';
 
+export type LandingHeaderTab = EuiTabProps & { label: string; 'data-test-subj'?: string };
+
 export interface LandingHeaderProps {
-  /** Page-level tabs, rendered by the page header below the title. */
-  tabs?: EuiPageHeaderProps['tabs'];
+  /** Page-level tabs, shown at the bottom of the header, below the title. */
+  tabs?: LandingHeaderTab[];
 }
 
 export const LandingHeader = ({ tabs }: LandingHeaderProps) => {
@@ -37,8 +41,7 @@ export const LandingHeader = ({ tabs }: LandingHeaderProps) => {
     <EuiPageTemplate.Header
       paddingSize="none"
       restrictWidth
-      bottomBorder={false}
-      tabs={tabs}
+      bottomBorder={Boolean(tabs)}
       css={css`
         padding: ${euiTheme.size.l} ${euiTheme.size.xl} 0;
       `}
@@ -78,6 +81,15 @@ export const LandingHeader = ({ tabs }: LandingHeaderProps) => {
           </EuiText>
         </EuiFlexItem>
       </EuiFlexGroup>
+      {tabs && (
+        <EuiTabs size="l" bottomBorder={false}>
+          {tabs.map(({ label, ...tabProps }) => (
+            <EuiTab key={label} {...tabProps}>
+              {label}
+            </EuiTab>
+          ))}
+        </EuiTabs>
+      )}
     </EuiPageTemplate.Header>
   );
 };
