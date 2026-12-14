@@ -31,34 +31,34 @@ import { EntityType } from '../../../common/entity_analytics/types';
 import {
   buildRiskScoreStateFromEntityRecord,
   getRiskFromEntityRecord,
-} from '../../flyout/entity_details/shared/entity_store_risk_utils';
-import { useEntityFromStore } from '../../flyout/entity_details/shared/hooks/use_entity_from_store';
+} from '../../flyout_v2/shared/utils/entity_store_risk_utils';
+import { useEntityFromStore } from '../../flyout_v2/shared/hooks/use_entity_from_store';
 import type { CriticalityLevelWithUnassigned } from '../../../common/entity_analytics/asset_criticality/types';
 import {
   mergeLegacyIdentityWhenStoreEntityMissing,
   type IdentityFields,
-} from '../../flyout/document_details/shared/utils';
+} from '../../flyout_v2/shared/utils/document_utils';
 import { HOST_PANEL_RISK_SCORE_QUERY_ID } from '../../flyout_v2/entity/host/main/constants';
-import { FlyoutBody } from '../../flyout/shared/components/flyout_body';
-import { FlyoutHeader } from '../../flyout/shared/components/flyout_header';
+import { FlyoutBody } from '../../flyout_v2/shared/components/flyout_body';
+import { FlyoutHeader } from '../../flyout_v2/shared/components/flyout_header';
 import {
   useEntityPanelTabs,
   TABLE_TAB_ID,
-} from '../../flyout/entity_details/shared/hooks/use_entity_panel_tabs';
-import { EntityPanelHeaderTabs } from '../../flyout/entity_details/shared/components/entity_panel_tabs';
-import { EntityStoreTableTab } from '../../flyout/entity_details/shared/components/entity_store_table_tab';
-import { EntitySummaryGrid } from '../../flyout/entity_details/shared/components/entity_summary_grid';
+} from '../../flyout_v2/entity/shared/hooks/use_entity_panel_tabs';
+import { EntityPanelHeaderTabs } from '../../flyout_v2/entity/shared/components/entity_panel_tabs';
+import { EntityStoreTableTab } from '../../flyout_v2/entity/shared/components/entity_store_table_tab';
+import { EntitySummaryGrid } from '../../flyout_v2/entity/shared/components/entity_summary_grid';
 import {
   HostPanelKey,
   ServicePanelKey,
   UserPanelKey,
-} from '../../flyout/entity_details/shared/constants';
-import type { EntityDetailsPath } from '../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+} from '../../flyout_v2/entity/shared/constants';
+import type { EntityDetailsPath } from '../../flyout_v2/shared/components/left_panel_header';
 import { EntityEventTypes } from '../../common/lib/telemetry';
 import { Content as UserPanelContent } from '../../flyout_v2/entity/user/main/content';
 import { Header as UserPanelHeader } from '../../flyout_v2/entity/user/main/header';
 import { useObservedUser } from '../../flyout_v2/entity/user/main/hooks/use_observed_user';
-import { useManagedUser } from '../../flyout/entity_details/shared/hooks/use_managed_user';
+import { useManagedUser } from '../../flyout_v2/entity/shared/hooks/use_managed_user';
 import { USER_PANEL_RISK_SCORE_QUERY_ID } from '../../flyout_v2/entity/user/main/constants';
 import { Content as ServicePanelContent } from '../../flyout_v2/entity/service/main/content';
 import { Header as ServicePanelHeader } from '../../flyout_v2/entity/service/main/header';
@@ -270,10 +270,10 @@ const HostEntityFlyoutOverviewCanvas: React.FC<{
 
   useQueryInspector({
     deleteQuery,
-    inspect: hasEntityStoreRecord ? entityFromStoreResult?.inspect ?? null : inspect,
-    loading: hasEntityStoreRecord ? entityFromStoreResult?.isLoading ?? false : loading,
+    inspect: hasEntityStoreRecord ? (entityFromStoreResult?.inspect ?? null) : inspect,
+    loading: hasEntityStoreRecord ? (entityFromStoreResult?.isLoading ?? false) : loading,
     queryId: AGENT_BUILDER_HOST_PANEL_RISK_SCORE_QUERY_ID,
-    refetch: hasEntityStoreRecord ? entityFromStoreResult?.refetch ?? (() => {}) : refetch,
+    refetch: hasEntityStoreRecord ? (entityFromStoreResult?.refetch ?? (() => {})) : refetch,
     setQuery,
   });
 
@@ -525,11 +525,11 @@ const UserEntityFlyoutOverviewCanvas: React.FC<{
 
   useQueryInspector({
     deleteQuery,
-    inspect: useEntityStoreInspectForRisk ? entityFromStoreResult?.inspect ?? null : inspect,
-    loading: useEntityStoreInspectForRisk ? entityFromStoreResult?.isLoading ?? false : loading,
+    inspect: useEntityStoreInspectForRisk ? (entityFromStoreResult?.inspect ?? null) : inspect,
+    loading: useEntityStoreInspectForRisk ? (entityFromStoreResult?.isLoading ?? false) : loading,
     queryId: AGENT_BUILDER_USER_PANEL_RISK_SCORE_QUERY_ID,
     refetch: useEntityStoreInspectForRisk
-      ? entityFromStoreResult?.refetch ?? (() => {})
+      ? (entityFromStoreResult?.refetch ?? (() => {}))
       : riskScoreState.refetch,
     setQuery,
   });
@@ -778,10 +778,10 @@ const ServiceEntityFlyoutOverviewCanvas: React.FC<{
 
   useQueryInspector({
     deleteQuery,
-    inspect: hasEntityStoreRecord ? entityFromStoreResult?.inspect ?? null : inspect,
-    loading: hasEntityStoreRecord ? entityFromStoreResult?.isLoading ?? false : loading,
+    inspect: hasEntityStoreRecord ? (entityFromStoreResult?.inspect ?? null) : inspect,
+    loading: hasEntityStoreRecord ? (entityFromStoreResult?.isLoading ?? false) : loading,
     queryId: AGENT_BUILDER_SERVICE_PANEL_RISK_SCORE_QUERY_ID,
-    refetch: hasEntityStoreRecord ? entityFromStoreResult?.refetch ?? (() => {}) : refetch,
+    refetch: hasEntityStoreRecord ? (entityFromStoreResult?.refetch ?? (() => {})) : refetch,
     setQuery,
   });
 

@@ -19,6 +19,7 @@ export {
   FIELDS_LIMIT_SETTING,
   HIDE_ANNOUNCEMENTS,
   IS_ESQL_DEFAULT_FEATURE_FLAG_KEY,
+  KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY,
   MAX_DOC_FIELDS_DISPLAYED,
   MAX_RENDERED_FIELD_VALUE_LENGTH,
   MODIFY_COLUMNS_ON_SWITCH,
@@ -123,6 +124,9 @@ export type {
   LogDocument,
   ObservabilityIndexes,
 } from './src';
+
+export { apiPublishesDiscoverParams } from './src/publishes_discover_params';
+export type { PanelDiscoverParams, PublishesDiscoverParams } from './src/publishes_discover_params';
 
 export * from './src/types';
 

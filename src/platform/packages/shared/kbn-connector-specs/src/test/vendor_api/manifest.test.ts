@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { toResponseFixtures, vendorApiFixturesSchema } from './fixtures';
+import { toResponseFixtures, vendorApiFixturesSchema } from './record/fixtures';
 import type { VendorApiManifest } from './manifest';
 import { parseManifest, serializeManifest, SOURCE_NAME_PATTERN } from './manifest';
 
@@ -66,6 +66,26 @@ describe('serializeManifest', () => {
     }) as VendorApiManifest;
 
     expect(parseManifest(serializeManifest(opaque))).toEqual(opaque);
+  });
+
+  const lastItemCursor = {
+    style: 'cursor',
+    request: { cursorParam: 'search_after' },
+    response: { in: 'last_item', itemsPath: 'results', nextPath: 'sort' },
+  };
+
+  it('accepts a cursor held in the last item', () => {
+    const declared = withPagination(lastItemCursor) as VendorApiManifest;
+
+    expect(parseManifest(serializeManifest(declared))).toEqual(declared);
+  });
+
+  it('rejects an end signal for a cursor held in the last item, which has none', () => {
+    const invalid = withPagination({ ...lastItemCursor, end: 'null' }) as VendorApiManifest;
+
+    expect(() => serializeManifest(invalid)).toThrow(
+      'does not apply to a cursor held in the last item'
+    );
   });
 
   it.each([
@@ -134,6 +154,147 @@ describe('Markdown reference sources', () => {
         withSource({ format: 'brave-markdown', url: 'https://x.com/llms.txt', pages: [] })
       )
     ).toThrow();
+  });
+});
+
+describe('HTML reference sources', () => {
+  const withSource = (source: Record<string, unknown>) =>
+    JSON.stringify({
+      ...manifest,
+      sources: { docs: { fetchedAt: '2026-10-07T00:00:00Z', ...source } },
+    });
+
+  it.each([
+    [
+      'threatq-html',
+      'https://helpcenter.threatq.com/assets/HTML/api/ThreatQ_REST_API_Reference_v6.16.0.html',
+    ],
+    ['otx-html', 'https://otx.alienvault.com/assets/static/external_api.html'],
+    ['abuseipdb-html', 'https://docs.abuseipdb.com/'],
+  ])('accepts a %s page as a source', (format, url) => {
+    expect(parseManifest(withSource({ format, url })).sources.docs.format).toBe(format);
+  });
+
+  it('takes no pages, which only Markdown references have', () => {
+    expect(() =>
+      parseManifest(
+        withSource({ format: 'threatq-html', url: 'https://x.com/a.html', pages: ['a/'] })
+      )
+    ).toThrow('only applies to Markdown references');
+  });
+});
+
+describe('MCP sources', () => {
+  const withSource = (source: Record<string, unknown>) =>
+    JSON.stringify({
+      ...manifest,
+      sources: { mcp: { fetchedAt: '2026-10-07T00:00:00Z', ...source } },
+    });
+
+  const mcp = {
+    format: 'mcp',
+    url: 'https://vendor.example.com/toolsnaps/',
+    endpoints: ['https://vendor.example.com/mcp'],
+  };
+
+  it('accepts the tool documents a vendor publishes one per tool', () => {
+    const json = withSource({ ...mcp, tools: ['get_me.json', 'search.json'] });
+
+    expect(parseManifest(json).sources.mcp.tools).toEqual(['get_me.json', 'search.json']);
+  });
+
+  it('rejects tools on other sources, and an empty list of tools', () => {
+    expect(() =>
+      parseManifest(
+        withSource({
+          format: 'graphql',
+          url: 'https://x.com/schema.graphql',
+          endpoints: ['https://x.com/graphql'],
+          tools: ['a.json'],
+        })
+      )
+    ).toThrow('only applies to MCP sources');
+    expect(() => parseManifest(withSource({ ...mcp, tools: [] }))).toThrow();
+  });
+
+  it('accepts a captured source, which needs a note saying what capturing it took', () => {
+    const note = 'The server answers initialize with 401; captured with a developer token.';
+
+    expect(parseManifest(withSource({ ...mcp, captured: true, note })).sources.mcp).toMatchObject({
+      captured: true,
+      note,
+    });
+    expect(() => parseManifest(withSource({ ...mcp, captured: true }))).toThrow(
+      /A captured source needs a/
+    );
+  });
+
+  it('accepts a pinned source, which needs a note saying why it cannot follow the vendor', () => {
+    const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1/openapi.json' };
+    const note = 'The vendor publishes a file per release and no URL for the latest.';
+
+    expect(parseManifest(withSource({ ...openapi, pinned: true, note })).sources.mcp).toMatchObject(
+      { pinned: true, note }
+    );
+    expect(() => parseManifest(withSource({ ...openapi, pinned: true }))).toThrow(
+      /A pinned source needs a/
+    );
+  });
+
+  it('accepts a latest page whose pattern finds a version in the URL, and rejects one that does not', () => {
+    const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1.2/openapi.json' };
+    const latest = { url: 'https://vendor.example.com/', pattern: '/(v\\d+\\.\\d+)/' };
+
+    expect(parseManifest(withSource({ ...openapi, latest })).sources.mcp.latest).toEqual(latest);
+    for (const pattern of ['/(v\\d+\\.\\d+)/x', '/v\\d+\\.\\d+/']) {
+      expect(() =>
+        parseManifest(withSource({ ...openapi, latest: { ...latest, pattern } }))
+      ).toThrow(/capture group that finds a version/);
+    }
+  });
+
+  it('says so when a latest pattern is not a regular expression', () => {
+    const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1.2/openapi.json' };
+    const latest = { url: 'https://vendor.example.com/', pattern: '(' };
+
+    expect(() => parseManifest(withSource({ ...openapi, latest }))).toThrow(
+      /a valid regular expression/
+    );
+  });
+
+  it('rejects a source that is both captured and pinned', () => {
+    expect(() =>
+      parseManifest(withSource({ ...mcp, captured: true, pinned: true, note: 'Both.' }))
+    ).toThrow(/captured or pinned, not both/);
+  });
+
+  it('rejects a captured source with a "latest"', () => {
+    const latest = { url: 'https://example.com/releases', pattern: '(example)' };
+    expect(() =>
+      parseManifest(withSource({ ...mcp, captured: true, latest, note: 'Captured.' }))
+    ).toThrow(/A captured source has no/);
+  });
+
+  it('accepts where the newer version is and that the connector sends it, and checks both', () => {
+    const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1.2/openapi.json' };
+    const latest = {
+      url: 'https://vendor.example.com/',
+      pattern: '/(v\\d+\\.\\d+)/',
+      next: 'https://vendor.example.com/{version}/openapi.json',
+      sentByConnector: true,
+    };
+
+    expect(parseManifest(withSource({ ...openapi, latest })).sources.mcp.latest).toEqual(latest);
+    for (const wrong of [
+      { next: 'https://vendor.example.com/v2/openapi.json' },
+      // The pattern finds no version in the URL this gives.
+      { next: 'https://vendor.example.com/releases/{version}.json' },
+      { sentByConnector: false },
+    ]) {
+      expect(() =>
+        parseManifest(withSource({ ...openapi, latest: { ...latest, ...wrong } }))
+      ).toThrow();
+    }
   });
 });
 

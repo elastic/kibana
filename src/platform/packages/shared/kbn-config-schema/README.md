@@ -90,14 +90,14 @@ expect(valueSchema.validate({ isEnabled: true }, { envName: 'staging' })).toEqua
 // Fail because of type mismatch
 expect(() =>
   valueSchema.validate({ isEnabled: 'non-bool' }, { envName: 'staging' })
-).toThrowError(
+).toThrow(
   '[isEnabled]: expected value of type [boolean] but got [string]'
 );
 
 // Fail because of type mismatch and prefix error with a custom namespace
 expect(() =>
   valueSchema.validate({ isEnabled: 'non-bool' }, { envName: 'staging' }, 'configuration')
-).toThrowError(
+).toThrow(
   '[configuration.isEnabled]: expected value of type [boolean] but got [string]'
 );
 ```
@@ -147,6 +147,8 @@ schema.object({
   panelId: savedObjectId.warn({ label: 'dashboard.panelId' }),
   // optional field
   description: schema.maybe(schema.description()),
+  // no semantic helper fits: explicit limit required
+  keyFile: schema.boundedString({ maxLength: 4096 }),
   // explicit opt-out, reason required
   blob: schema.unboundedString({ reason: 'Size is enforced upstream' }),
 });
@@ -456,6 +458,7 @@ const valueSchema = schema.nullable(schema.string());
 
 __Notes:__
 * `schema.nullable()` also treats explicitly specified `null` as a valid input.
+* Explicit `null` is usually accepted without validating it against the wrapped type, so the wrapped type's `validate` callback isn't called with `null`. Use the `validate` option of an outer type to check `null` values. The same applies to `schema.oneOf()` unions that include `schema.literal(null)`. The shortcut doesn't apply when the union has a `validate` callback of its own, including one inherited from a `schema.conditional()` that selects it. In that case, `null` is checked against the types in order until one matches, as for any other value, so types after the first match aren't validated.
 
 ### `schema.never()`
 

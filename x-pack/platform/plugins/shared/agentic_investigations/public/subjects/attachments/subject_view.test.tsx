@@ -6,7 +6,6 @@
  */
 
 import React from 'react';
-import moment from 'moment';
 import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
@@ -183,6 +182,50 @@ describe('SubjectView', () => {
     expect(question.tagName).toBe('DIV');
     expect(question).toHaveTextContent('Why is it slow?');
     expect(question).toHaveTextContent('Trigger · Question');
+    expect(within(question).queryByTestId('investigationSubjectExpand')).not.toBeInTheDocument();
+  });
+
+  it('expands a question title in place without opening a flyout', () => {
+    const longQuestion =
+      'Investigate why shipping GetQuote is failing. Use platform.core.execute and check APM traces.';
+    // jsdom has no text layout: make the title report as truncated (scrollWidth > clientWidth).
+    jest
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute('data-test-subj') === 'investigationSubjectTitle' ? 80 : 0;
+      });
+    jest
+      .spyOn(HTMLElement.prototype, 'scrollWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute('data-test-subj') === 'investigationSubjectTitle' ? 240 : 0;
+      });
+
+    renderView({
+      ...base,
+      subjectType: 'manual',
+      subjectId: 'q-1',
+      summary: longQuestion,
+    });
+
+    const question = screen.getByTestId('investigationSubject-manual');
+    expect(question.tagName).toBe('BUTTON');
+    expect(question).toHaveAttribute('aria-expanded', 'false');
+    expect(within(question).getByTestId('investigationSubjectExpand')).toBeInTheDocument();
+
+    fireEvent.click(question);
+
+    expect(question).toHaveAttribute('aria-expanded', 'true');
+    expect(question.tagName).toBe('BUTTON');
+    expect(within(question).getByTestId('investigationSubjectExpand')).toBeInTheDocument();
+    expect(screen.getByTestId('investigationSubjectTitle')).toHaveTextContent(longQuestion);
+    expect(screen.queryByTestId('subjectFlyoutStub')).not.toBeInTheDocument();
+
+    // Collapse must keep the same button mounted so keyboard focus is not lost.
+    fireEvent.click(question);
+    expect(question).toHaveAttribute('aria-expanded', 'false');
+    expect(question.tagName).toBe('BUTTON');
+    expect(within(question).getByTestId('investigationSubjectExpand')).toBeInTheDocument();
+    jest.restoreAllMocks();
   });
 
   it('renders a Slack thread by its question and opens the thread in a new tab', () => {
@@ -255,6 +298,28 @@ describe('SubjectView presentation', () => {
 
     expect(screen.getByTestId('investigationSubject-alert')).toHaveTextContent(
       'Trigger · Significant event'
+    );
+  });
+
+  it('marks an automated trigger and exposes the automation from a more menu', () => {
+    renderView({
+      ...base,
+      subjectType: 'alert',
+      subjectId: 'alert-1',
+      via: { label: 'Payments alerts' },
+    });
+
+    const row = screen.getByTestId('investigationSubject-alert');
+    expect(row).toHaveTextContent('Trigger (automated) · Alert');
+    expect(row.tagName).toBe('DIV');
+    expect(within(row).getByTestId('investigationSubjectMore')).toBeInTheDocument();
+
+    fireEvent.click(within(row).getByTestId('investigationSubjectMore'));
+    expect(screen.getByTestId('investigationSubjectViewAutomation')).toHaveTextContent(
+      'View automation'
+    );
+    expect(screen.getByTestId('investigationSubjectViewAutomation')).toHaveTextContent(
+      'Payments alerts'
     );
   });
 });
@@ -442,6 +507,115 @@ const renderList = (subjects: SubjectRowData[], services: SubjectServices = {}) 
   );
 
 describe('SubjectList', () => {
+  describe('with what the subjects came through', () => {
+    const locator = { id: 'SOME_LOCATOR', params: { automationId: 'automation-1' } };
+    const via = { label: 'Payments alerts', locator };
+    const withVia = (subject: SubjectRowData): SubjectRowData => ({ ...subject, via });
+    const locatedHref = `/located/SOME_LOCATOR?${JSON.stringify(locator.params)}`;
+
+    it('marks the trigger automated and links to the automation from the more menu', async () => {
+      const { services, navigate } = createShare();
+      renderList([withVia(alertSubject('a-1'))], services);
+
+      const row = screen.getByTestId('investigationSubject-alert');
+      expect(row).toHaveTextContent(/^Rule a-1Trigger \(automated\) · Alert$/);
+      expect(row.tagName).toBe('DIV');
+      expect(within(row).getByTestId('investigationSubjectMore')).toBeInTheDocument();
+
+      fireEvent.click(within(row).getByTestId('investigationSubjectMore'));
+      expect(await screen.findByTestId('investigationSubjectViewAutomation')).toHaveTextContent(
+        'Payments alerts'
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId('investigationSubjectViewAutomation')).toHaveAttribute(
+          'href',
+          locatedHref
+        )
+      );
+
+      fireEvent.click(screen.getByTestId('investigationSubjectViewAutomation'));
+      expect(navigate).toHaveBeenCalledWith(locator.params);
+    });
+
+    it('puts one more menu on the "N alerts" row when every alert shares the automation', () => {
+      const { services } = createShare();
+      renderList([alertSubject('a-1'), alertSubject('a-2')].map(withVia), services);
+
+      expect(screen.getByTestId('investigationSubject-alerts')).toHaveTextContent(
+        'Trigger (automated) · Alert'
+      );
+      expect(screen.getAllByTestId('investigationSubjectMore')).toHaveLength(1);
+    });
+
+    it('leaves the "N alerts" row without a more menu when the alerts did not all come through the same thing', async () => {
+      const { services } = createShare();
+      renderList(
+        [
+          withVia(alertSubject('a-1')),
+          { ...alertSubject('a-2'), via: { label: 'Checkout alerts' } },
+          alertSubject('a-3'),
+        ],
+        services
+      );
+
+      await waitFor(() =>
+        expect(screen.getByTestId('investigationSubject-alerts')).toHaveAttribute('href')
+      );
+      expect(screen.queryByTestId('investigationSubjectMore')).not.toBeInTheDocument();
+      expect(screen.getByTestId('investigationSubject-alerts')).toHaveTextContent(
+        'Trigger · Alert'
+      );
+    });
+
+    it('shows a more menu on each listed alert instead when the alerts did not all come through the same thing', () => {
+      renderList([
+        withVia(alertSubject('a-1')),
+        { ...alertSubject('a-2'), via: { label: 'Checkout alerts' } },
+        alertSubject('a-3'),
+      ]);
+
+      expect(screen.queryByTestId('investigationSubjectMore')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('investigationSubject-alerts'));
+
+      expect(screen.getAllByTestId('investigationSubjectMore')).toHaveLength(2);
+      fireEvent.click(screen.getAllByTestId('investigationSubjectMore')[0]);
+      expect(screen.getByTestId('investigationSubjectViewAutomation')).toHaveTextContent(
+        'Payments alerts'
+      );
+    });
+
+    it('disables View automation when the locator is not registered', () => {
+      const services = {
+        share: { url: { locators: { get: () => undefined } } },
+      } as unknown as SubjectServices;
+      renderList([withVia(alertSubject('a-1'))], services);
+
+      fireEvent.click(screen.getByTestId('investigationSubjectMore'));
+      expect(screen.getByTestId('investigationSubjectViewAutomation')).toBeDisabled();
+      expect(screen.getByTestId('investigationSubjectViewAutomation')).toHaveTextContent(
+        'Payments alerts'
+      );
+    });
+
+    it('still names the automation when the subject records no locator', () => {
+      const { services } = createShare();
+      renderList([{ ...alertSubject('a-1'), via: { label: 'Slack bot' } }], services);
+
+      fireEvent.click(screen.getByTestId('investigationSubjectMore'));
+      expect(screen.getByTestId('investigationSubjectViewAutomation')).toHaveTextContent(
+        'Slack bot'
+      );
+      expect(screen.getByTestId('investigationSubjectViewAutomation')).toBeDisabled();
+    });
+
+    it('shows no more menu for a subject without an automation', () => {
+      renderList([alertSubject('a-1')], createShare().services);
+
+      expect(screen.queryByTestId('investigationSubjectMore')).not.toBeInTheDocument();
+      expect(screen.getByTestId('investigationSubject-alert')).toHaveTextContent('Trigger · Alert');
+    });
+  });
+
   it('renders one row per subject when there is at most one alert', () => {
     renderList([alertSubject('a-1'), { type: 'manual', id: 'q-1', summary: 'Why is it slow?' }]);
 
@@ -482,7 +656,7 @@ describe('SubjectList', () => {
     expect(summary.tagName).toBe('BUTTON');
     expect(summary).toHaveAttribute('aria-expanded', 'false');
     expect(summary).toHaveTextContent('3 alerts');
-    expect(summary).toHaveTextContent('Trigger');
+    expect(summary).toHaveTextContent('Trigger · Alert');
     expect(screen.queryByTestId('investigationSubject-alert')).not.toBeInTheDocument();
     expect(screen.getByTestId('investigationSubject-manual')).toBeInTheDocument();
 
@@ -497,14 +671,22 @@ describe('SubjectList', () => {
       '/app/observability/alerts/a-3',
     ]);
     // Alerts of one rule share a name, so each nested row also says when that alert started.
+    // Match FormattedTime (Intl), not moment — importing the common package can change moment's default zone.
+    const formatAlertStart = (iso: string): string =>
+      new Intl.DateTimeFormat('en', {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+      }).format(new Date(iso));
     expect(
       screen
         .getAllByTestId('investigationSubject-alert')
         .map((row) => within(row).getByTestId('investigationSubjectTrigger').textContent)
     ).toEqual(
-      ['a-1', 'a-2', 'a-3'].map(
-        (id) => `Trigger · Alert · ${moment(alertStart(id)).format('MMM D, HH:mm:ss')}`
-      )
+      ['a-1', 'a-2', 'a-3'].map((id) => `Trigger · Alert · ${formatAlertStart(alertStart(id))}`)
     );
 
     fireEvent.click(summary);

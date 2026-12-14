@@ -63,11 +63,11 @@ const roundContext = (
     round: { status: ConversationRoundStatus.completed },
     request: {},
     ...overrides,
-  } as never);
+  }) as never;
 
 const synced = () => ({
   status: 'available',
-  outcomes: new Map([['event-1', { severity: 'high' }]]),
+  outcomes: new Map([['event-1', { severity: 'high', episodeId: 'episode-1' }]]),
 });
 const unavailable = (reason: string) => ({ status: 'unavailable', reason });
 
@@ -138,7 +138,7 @@ describe('registerAfterInvestigationHook', () => {
       (
         | Partial<Pick<AfterExecutionHookContext, 'agentId' | 'conversationAccess'>>
         | { round: { status: ConversationRoundStatus } }
-      )
+      ),
     ]
   >([
     ['another agent', { agentId: 'some.other.agent' }],

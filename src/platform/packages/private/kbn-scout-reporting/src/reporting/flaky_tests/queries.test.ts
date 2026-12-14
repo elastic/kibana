@@ -166,7 +166,7 @@ describe('buildBranchSetupsQuery', () => {
       '(event.action == "test-end" AND reporter.type IN ("jest", "ftr")) AND test.id IN ("t1")'
     );
     expect(query).toContain(
-      'setup = CONCAT(COALESCE(buildkite.pipeline.slug, "-"), " ", ' +
+      'setup = CONCAT(COALESCE(buildkite.pipeline.slug, "-"), " ", COALESCE(test_run.scope, "-"), " ", ' +
         'COALESCE(test_run.config.file.path, "-"), " ", COALESCE(test_run.target.mode, "-"), " ", ' +
         'COALESCE(test_run.target.type, "-"))'
     );
@@ -269,8 +269,8 @@ describe('fetchBranchStats', () => {
           ? []
           : setupRows
         : playwright
-        ? outcomeRows
-        : attemptRows;
+          ? outcomeRows
+          : attemptRows;
       return { toRecords: jest.fn().mockResolvedValue({ records: rows }) };
     });
 
@@ -547,19 +547,21 @@ describe('fetchBranchCounts', () => {
 });
 
 describe('buildSetupBuildsQuery', () => {
-  it('reads whether the test failed per build, branch and setup, over executions only', () => {
+  it('reads whether the test failed and passed per build, branch and setup, over executions only', () => {
     const query = buildSetupBuildsQuery(scope, ['playwright'], ['p1', 'p2']);
 
     expect(query).toContain(
       'test.outcome IN ("expected", "unexpected", "flaky")) AND test.id IN ("p1", "p2")'
     );
     expect(query).toContain(
-      'EVAL failed = CASE(test.outcome IN ("unexpected", "flaky"), 1, 0), setup = CONCAT(' +
-        'COALESCE(buildkite.pipeline.slug, "-"), " ", COALESCE(test_run.config.file.path, "-"), ' +
+      'EVAL failed = CASE(test.outcome IN ("unexpected", "flaky"), 1, 0), ' +
+        'passed = CASE(test.outcome IN ("expected", "flaky"), 1, 0), setup = CONCAT(' +
+        'COALESCE(buildkite.pipeline.slug, "-"), " ", COALESCE(test_run.scope, "-"), " ", ' +
+        'COALESCE(test_run.config.file.path, "-"), ' +
         '" ", COALESCE(test_run.target.mode, "-"), " ", COALESCE(test_run.target.type, "-"))'
     );
     expect(query).toContain(
-      'STATS failed = MAX(failed), ran_at = MIN(@timestamp), ' +
+      'STATS failed = MAX(failed), passed = MAX(passed), ran_at = MIN(@timestamp), ' +
         'failed_at = MAX(CASE(failed == 1, @timestamp, NULL)) ' +
         'BY test.id, buildkite.branch, setup, buildkite.build.id, buildkite.build.number'
     );
@@ -576,13 +578,20 @@ describe('buildSetupBuildsQuery', () => {
 describe('fetchSetupBuilds', () => {
   const setupA = 'kibana-on-merge a.config.ts stateful-classic local';
   const setupB = 'kibana-on-merge b.config.ts serverless-search local';
-  const row = (testId: string, setup: string, buildNumber: number, failed: number) => ({
+  const row = (
+    testId: string,
+    setup: string,
+    buildNumber: number,
+    failed: number,
+    passed = failed ? 0 : 1
+  ) => ({
     test_id: testId,
     branch: 'main',
     setup,
     build_id: `build-${buildNumber}`,
     build_number: buildNumber,
     failed,
+    passed,
     ran_at: `2026-10-01T${String(buildNumber).padStart(2, '0')}:00:00.000Z`,
     failed_at: failed ? `2026-10-01T${String(buildNumber).padStart(2, '0')}:30:00.000Z` : null,
   });
@@ -595,7 +604,8 @@ describe('fetchSetupBuilds', () => {
           records: [
             row('j1', setupA, 12, 1),
             row('j1', setupA, 11, 0),
-            row('j1', setupB, 11, 1),
+            // failed, then passed on a retry
+            row('j1', setupB, 11, 1, 1),
             row('j2', setupA, 11, 0),
             // no branch or build: ignored
             { ...row('j2', setupA, 13, 1), branch: null },
@@ -628,13 +638,13 @@ describe('fetchSetupBuilds', () => {
           {
             buildId: 'build-11',
             buildNumber: 11,
-            failed: false,
+            outcome: 'passed',
             ranAt: new Date('2026-10-01T11:00:00.000Z'),
           },
           {
             buildId: 'build-12',
             buildNumber: 12,
-            failed: true,
+            outcome: 'failed',
             ranAt: new Date('2026-10-01T12:00:00.000Z'),
             failedAt: new Date('2026-10-01T12:30:00.000Z'),
           },
@@ -647,7 +657,7 @@ describe('fetchSetupBuilds', () => {
           {
             buildId: 'build-11',
             buildNumber: 11,
-            failed: true,
+            outcome: 'recovered',
             ranAt: new Date('2026-10-01T11:00:00.000Z'),
             failedAt: new Date('2026-10-01T11:30:00.000Z'),
           },
@@ -662,7 +672,7 @@ describe('fetchSetupBuilds', () => {
           {
             buildId: 'build-11',
             buildNumber: 11,
-            failed: false,
+            outcome: 'passed',
             ranAt: new Date('2026-10-01T11:00:00.000Z'),
           },
         ],
@@ -919,6 +929,7 @@ describe('buildTargetStatsQuery', () => {
     );
     expect(query).toContain('RENAME test.id AS test_id');
     expect(query).not.toContain('judged_pipeline');
+    expect(query).not.toContain('judged_scope');
   });
 
   it('gives a pipeline judged on its own rows of its own, as it may share the others’ targets', () => {
@@ -935,7 +946,13 @@ describe('buildTargetStatsQuery', () => {
     expect(query).toContain(
       'judged_pipeline = CASE(buildkite.pipeline.slug IN ("kibana-on-merge"), "", buildkite.pipeline.slug)'
     );
-    expect(query).toContain('BY test.id, target_mode, target_type, judged_pipeline |');
+    // one row per run scope too: its builds may run the tests on an Elasticsearch version each
+    expect(query).toContain(
+      'judged_scope = CASE(judged_pipeline == "", "", COALESCE(test_run.scope, "unknown"))'
+    );
+    expect(query).toContain(
+      'BY test.id, target_mode, target_type, judged_pipeline, judged_scope |'
+    );
   });
 });
 
@@ -1030,6 +1047,55 @@ describe('fetchTargetStats', () => {
         buildFailRate: 0,
         lastFailedAt: undefined,
       },
+    ]);
+  });
+
+  it('names the run scope of the rows of a pipeline judged on its own, unless undeclared', async () => {
+    const target = { test_id: 'f1', target_mode: 'stateful-classic', target_type: 'local' };
+    const { client } = mockEs([
+      { ...target, judged_pipeline: '', judged_scope: '', builds: 50, failed_builds: 0 },
+      {
+        ...target,
+        judged_pipeline: 'kibana-es-forward-compatibility-testing-9-dot-x',
+        judged_scope: 'es-forward-compatibility-9.7',
+        builds: 7,
+        failed_builds: 3,
+      },
+      {
+        ...target,
+        judged_pipeline: 'appex-qa-stateful-kibana-ftr-tests',
+        judged_scope: 'unknown',
+        builds: 5,
+        failed_builds: 1,
+      },
+    ]);
+
+    const stats = await fetchTargetStats(
+      client,
+      {
+        ...scope,
+        pipelines: [
+          'kibana-on-merge',
+          'kibana-es-forward-compatibility-testing-9-dot-x',
+          'appex-qa-stateful-kibana-ftr-tests',
+        ],
+        judgedTogether: ['kibana-on-merge'],
+      },
+      [{ testId: 'f1', framework: 'ftr' }]
+    );
+
+    expect(
+      stats
+        .get('f1')
+        ?.map(({ pipeline, scope: runScope, builds }) => ({ pipeline, runScope, builds }))
+    ).toEqual([
+      {
+        pipeline: 'kibana-es-forward-compatibility-testing-9-dot-x',
+        runScope: 'es-forward-compatibility-9.7',
+        builds: 7,
+      },
+      { pipeline: 'appex-qa-stateful-kibana-ftr-tests', runScope: undefined, builds: 5 },
+      { pipeline: undefined, runScope: undefined, builds: 50 },
     ]);
   });
 });

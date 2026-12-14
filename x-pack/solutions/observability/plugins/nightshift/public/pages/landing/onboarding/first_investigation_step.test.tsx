@@ -18,7 +18,7 @@ jest.mock('../../../data/investigations/use_start_investigation', () => ({
   useStartInvestigation: () => ({ startInvestigation: mockStartInvestigation, isStarting: false }),
 }));
 jest.mock('./use_onboarding', () => ({
-  useStartOnboardingSuggestions: () => ({ mutate: mockRetry, isLoading: false }),
+  useStartOnboardingSuggestions: () => ({ start: mockRetry, isLoading: false }),
 }));
 jest.mock('../../../components/entities/sandbox_connector/connect_sources_grid', () => ({
   ...jest.requireActual('../../../components/entities/sandbox_connector/connect_sources_grid'),
@@ -52,7 +52,12 @@ describe('OnboardingFirstInvestigationStep', () => {
     );
     expect(screen.getByTestId('grid-isAdditionalType')).toBeInTheDocument();
     expect(screen.queryByTestId('nightshiftOnboardingSuggestions')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('nightshiftOnboardingCompose')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId('nightshiftOnboardingCustomPrompt'), {
+      target: { value: ' Why is checkout slow? ' },
+    });
+    fireEvent.click(screen.getByTestId('nightshiftOnboardingInvestigateButton'));
+    expect(mockStartInvestigation).toHaveBeenCalledWith('Why is checkout slow?', undefined);
   });
 
   it('lists the suggestions with an Investigate each, five at a time', () => {

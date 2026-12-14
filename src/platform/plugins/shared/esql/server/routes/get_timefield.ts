@@ -16,9 +16,11 @@ import {
   parseTimeFieldFromESQLQuery,
 } from '@kbn/esql-utils';
 import { Parser, isSubQuery } from '@elastic/esql';
+import { getNamedSubqueries, getReferencedNamedSubqueries } from '@kbn/esql-language';
 import { TIMEFIELD_ROUTE } from '@kbn/esql-types';
 import { EsqlService } from '@kbn/esql-server-utils';
-import { esqlRouteRequestCounter, getErrorStatusCode } from '../metrics';
+import { getErrorStatusCode, recordRouteFailure, recordRouteSuccess } from '../metrics';
+import { routeSecurity } from './route_security';
 
 const ES_TIMESTAMP_FIELD_NAME = '@timestamp';
 
@@ -113,8 +115,10 @@ const resolveTimeField = async (
     return { timeField: undefined };
   }
   const sources = getIndexPatternFromESQLQuery(query);
-  const subqueryArgs = sourceCommand.args.filter(isSubQuery);
-  const hasSubqueries = subqueryArgs.length > 0;
+  // A LET reference reads its body like a subquery.
+  const hasSubqueries =
+    sourceCommand.args.some(isSubQuery) ||
+    getReferencedNamedSubqueries(sourceCommand, getNamedSubqueries(root.header)).length > 0;
   const splitSources = sources
     .split(',')
     .map((s) => s.trim())
@@ -233,12 +237,7 @@ export const registerGetTimeFieldRoute = (
   router.post(
     {
       path: TIMEFIELD_ROUTE,
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
       validate: {
         body: schema.object({
           query: schema.string({ maxLength: 1000000 }),
@@ -260,18 +259,10 @@ export const registerGetTimeFieldRoute = (
 
       try {
         const body = await resolveTimeField(client, query, logger.get(), projectRouting);
-        esqlRouteRequestCounter.add(1, {
-          route: 'timefield',
-          outcome: 'success',
-          'http.response.status_code': 200,
-        });
+        recordRouteSuccess('timefield');
         return response.ok({ body });
       } catch (error) {
-        esqlRouteRequestCounter.add(1, {
-          route: 'timefield',
-          outcome: 'failure',
-          'http.response.status_code': getErrorStatusCode(error),
-        });
+        recordRouteFailure('timefield', getErrorStatusCode(error));
         throw error;
       }
     }

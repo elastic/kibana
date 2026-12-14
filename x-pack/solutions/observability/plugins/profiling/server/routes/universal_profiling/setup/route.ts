@@ -7,7 +7,6 @@
 
 import type { ProfilingSetupOptions } from '@kbn/profiling-data-access-plugin/server';
 import { isServerless } from '@kbn/profiling-data-access-plugin/server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
 import type { RouteRegisterParameters } from '../..';
 import { getRoutePaths } from '../../../../common';
@@ -93,7 +92,7 @@ export function registerSetupRoute({
           await dependencies.start.profilingDataAccess.services.universalProfiling.getStatus({
             esClient: core.elasticsearch.client,
             soClient: core.savedObjects.client,
-            spaceId: dependencies.setup.spaces?.spacesService?.getSpaceId(request),
+            spaceId: request.spaceId,
             abortSignal: getRequestAbortedSignal(request.events.aborted$),
           });
 
@@ -142,7 +141,7 @@ export function registerSetupRoute({
     },
     async (context, request, response) => {
       try {
-        /* 
+        /*
         The `elasticsearch` config option is meant to grant read-only access to a remote cluster and
         redirects every profiling ES client to it. This setup call would write to the remote cluster,
         which is not allowed. Therefore, we reject the setup request if a remote profiling cluster is configured.
@@ -179,8 +178,7 @@ export function registerSetupRoute({
           clientWithProfilingAuth: client,
           logger,
           soClient: core.savedObjects.client,
-          spaceId:
-            dependencies.setup.spaces?.spacesService?.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+          spaceId: request.spaceId,
         };
 
         const { universalProfiling } = dependencies.start.profilingDataAccess.services;

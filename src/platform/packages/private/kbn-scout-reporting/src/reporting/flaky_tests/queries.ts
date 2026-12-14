@@ -9,7 +9,7 @@
 
 import type { Client as ESClient } from '@elastic/elasticsearch';
 import { SCOUT_TEST_EVENTS_INDEX_PATTERN } from '@kbn/scout-info';
-import type { SetupBuilds } from './breakages';
+import type { BuildOutcome, SetupBuilds } from './breakages';
 import { ESQL_ROW_LIMIT, inList, quoteEsqlString } from './esql';
 import { buildExecutionModels } from './execution_model';
 import { scopeKey, type JudgedScope } from './judged_scope';
@@ -223,9 +223,13 @@ export const buildBranchStatsQuery = (
   ].join(' | ');
 };
 
-/** A pipeline, config file and Scout target, as one string; a build runs a test once per setup. */
+/**
+ * A pipeline, run scope, config file and Scout target, as one string; a build runs a test once
+ * per setup.
+ */
 const SETUP_EXPRESSION = `CONCAT(${[
   'buildkite.pipeline.slug',
+  'test_run.scope',
   'test_run.config.file.path',
   'test_run.target.mode',
   'test_run.target.type',
@@ -233,7 +237,7 @@ const SETUP_EXPRESSION = `CONCAT(${[
   .map((field) => `COALESCE(${field}, "-")`)
   .join(', " ", ')})`;
 
-/** Per test and branch, how many setups (pipeline, config, target) ran it and skipped it last. */
+/** Per test and branch, how many setups ran it and skipped it last. */
 export const buildBranchSetupsQuery = (
   scope: FlakyTestQueryScope,
   frameworks: readonly TestFramework[],
@@ -591,9 +595,9 @@ export const fetchBranchCounts = async (
 
 /**
  * One row per build of the given tests of one execution model, per branch and setup (pipeline,
- * config file and Scout target): whether the test failed in the build, a failure that passed on
- * a retry included. Over the same executions as the per-branch counts. Only setups where the test
- * failed at least once: the others have no breakage, and they are most of the rows.
+ * scope, config file and Scout target): whether the test failed and passed in the build, on a
+ * retry included, which tell its outcome. Over the same executions as the per-branch counts. Only setups where the test failed at least once: the others have no
+ * breakage, and they are most of the rows.
  */
 export const buildSetupBuildsQuery = (
   scope: FlakyTestQueryScope,
@@ -612,10 +616,11 @@ export const buildSetupBuildsQuery = (
     ].join(' AND ')}`,
     `EVAL ${[
       `failed = ${model.failedExpression}`,
+      `passed = ${model.passedExpression}`,
       `setup = ${SETUP_EXPRESSION}`,
       ...judged.eval,
     ].join(', ')}`,
-    'STATS failed = MAX(failed), ran_at = MIN(@timestamp),' +
+    'STATS failed = MAX(failed), passed = MAX(passed), ran_at = MIN(@timestamp),' +
       ' failed_at = MAX(CASE(failed == 1, @timestamp, NULL))' +
       ` BY test.id, ${judged.by}, setup, buildkite.build.id, buildkite.build.number`,
     'INLINE STATS setup_failed = MAX(failed) BY test.id, buildkite.branch, setup',
@@ -639,6 +644,14 @@ const chunk = <T>(values: readonly T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(values.length / size) }, (_, index) =>
     values.slice(index * size, (index + 1) * size)
   );
+
+/** A build's outcome, from whether the test failed and passed in it, on a retry included. */
+const buildOutcome = ({ failed, passed }: { failed: number; passed: number }): BuildOutcome => {
+  if (failed === 1) {
+    return passed === 1 ? 'recovered' : 'failed';
+  }
+  return 'passed';
+};
 
 export interface SetupBuildsResult {
   /** Per test, its builds in each branch and setup where it failed, oldest first. */
@@ -668,6 +681,7 @@ export const fetchSetupBuilds = async (
           build_id: string | null;
           build_number: number | null;
           failed: number;
+          passed: number;
           ran_at: string;
           failed_at: string | null;
         }>(es, buildSetupBuildsQuery(scope, frameworks, batch)),
@@ -703,7 +717,7 @@ export const fetchSetupBuilds = async (
       setupBuilds.builds.push({
         buildId: record.build_id,
         buildNumber: record.build_number,
-        failed: record.failed === 1,
+        outcome: buildOutcome(record),
         ranAt: new Date(record.ran_at),
         failedAt: record.failed_at === null ? undefined : new Date(record.failed_at),
       });
@@ -717,6 +731,9 @@ export const fetchSetupBuilds = async (
 
 /** What the reporters record when a run has no Scout target; a missing field is grouped with it. */
 const UNKNOWN_TARGET = 'unknown';
+
+/** What the reporters record when a build declared no run scope. */
+const UNDECLARED_SCOPE = 'unknown';
 
 /**
  * Per-target build counts for the given tests of one execution model, any branch in scope. The
@@ -734,6 +751,7 @@ export const buildTargetStatsQuery = (
 ): string => {
   const [model] = buildExecutionModels(frameworks);
   const judged = judgedBy(scope);
+  const byPipeline = judged.eval.length > 0;
 
   return [
     `FROM ${SCOUT_TEST_EVENTS_INDEX_PATTERN}`,
@@ -747,13 +765,20 @@ export const buildTargetStatsQuery = (
       `target_mode = COALESCE(test_run.target.mode, "${UNKNOWN_TARGET}")`,
       `target_type = COALESCE(test_run.target.type, "${UNKNOWN_TARGET}")`,
       ...judged.eval,
+      // one row per run scope of a pipeline judged on its own (an Elasticsearch version each)
+      ...(byPipeline
+        ? [
+            'judged_scope = CASE(judged_pipeline == "", "",' +
+              ` COALESCE(test_run.scope, "${UNDECLARED_SCOPE}"))`,
+          ]
+        : []),
     ].join(', ')}`,
     'STATS builds = COUNT_DISTINCT(buildkite.build.id),' +
       ' failed_builds = COUNT_DISTINCT(CASE(failed == 1, buildkite.build.id, NULL)),' +
       ' last_failed_at = MAX(CASE(failed == 1, @timestamp, NULL)),' +
       ' last_failed_build_url = LAST(buildkite.build.url, @timestamp) WHERE failed == 1,' +
       ' last_failed_job_id = LAST(buildkite.job_id, @timestamp) WHERE failed == 1' +
-      ` BY test.id, target_mode, target_type${judged.eval.length > 0 ? ', judged_pipeline' : ''}`,
+      ` BY test.id, target_mode, target_type${byPipeline ? ', judged_pipeline, judged_scope' : ''}`,
     'RENAME test.id AS test_id',
     `LIMIT ${ESQL_ROW_LIMIT}`,
   ].join(' | ');
@@ -776,6 +801,7 @@ export const fetchTargetStats = async (
         target_mode: string;
         target_type: string;
         judged_pipeline?: string | null;
+        judged_scope?: string | null;
         builds: number;
         failed_builds: number;
         last_failed_at: string | null;
@@ -793,6 +819,9 @@ export const fetchTargetStats = async (
       mode: record.target_mode,
       type: record.target_type,
       ...(pipeline ? { pipeline } : {}),
+      ...(pipeline && record.judged_scope && record.judged_scope !== UNDECLARED_SCOPE
+        ? { scope: record.judged_scope }
+        : {}),
       builds: record.builds,
       failedBuilds: record.failed_builds,
       buildFailRate: record.builds > 0 ? record.failed_builds / record.builds : 0,

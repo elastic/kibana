@@ -54,7 +54,7 @@ const makeStored = (
     summary: 'P99 latency breached SLO',
     confidence: 0.8,
     ...overrides,
-  } as SignificantEvent);
+  }) as SignificantEvent;
 
 const makeCandidate = (
   signals: SignalEntry[],
@@ -142,6 +142,20 @@ describe('shouldSkipAsNoOp', () => {
     ).toBe(false);
   });
 
+  it('does not skip when the summary changes at the same severity', () => {
+    const signal = makeSignal();
+    expect(
+      shouldSkipAsNoOp({
+        candidate: makeCandidate(
+          [signal],
+          { summary: 'P99 latency breached SLO and checkout requests now fail.' },
+          makeStored([signal])
+        ),
+        severity: 'high',
+      })
+    ).toBe(false);
+  });
+
   it('never skips when there is no stored version', () => {
     expect(shouldSkipAsNoOp({ candidate: makeCandidate([makeSignal()]), severity: 'high' })).toBe(
       false
@@ -216,6 +230,38 @@ describe('computeEventFacts', () => {
 
     expect(result.severity).toBe('critical');
     expect(result.signals).toHaveLength(2);
+  });
+
+  describe('escalating a stored verdict', () => {
+    it('frees the title and hypothesis when an off-topic rule is confirmed', () => {
+      const stored = makeStored([makeSignal({ verdict: 'off_topic' })]);
+
+      const result = facts({ signals: [makeSignal({ verdict: 'confirms' })], stored });
+
+      expect(result.frozenNarrative).toBeUndefined();
+    });
+
+    it('keeps the narrative frozen when the stored signal already confirmed the rule', () => {
+      const stored = makeStored([makeSignal({ verdict: 'confirms' })]);
+
+      const result = facts({ signals: [makeSignal({ verdict: 'confirms' })], stored });
+
+      expect(result.frozenNarrative).toMatchObject({
+        title: 'Checkout latency',
+        narrativePreserved: true,
+      });
+    });
+
+    it('keeps the narrative frozen when a confirmed rule comes back as off-topic', () => {
+      const stored = makeStored([makeSignal({ verdict: 'confirms' })]);
+
+      const result = facts({ signals: [makeSignal({ verdict: 'off_topic' })], stored });
+
+      expect(result.frozenNarrative).toMatchObject({
+        title: 'Checkout latency',
+        narrativePreserved: true,
+      });
+    });
   });
 
   it('keeps an explicit severity on a signal-less write, and defaults it to low', () => {

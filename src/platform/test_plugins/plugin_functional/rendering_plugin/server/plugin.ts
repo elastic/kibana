@@ -25,7 +25,7 @@ export class RenderingPlugin implements Plugin {
             { unknowns: 'allow' }
           ),
           params: schema.object({
-            id: schema.maybe(schema.string()),
+            id: schema.maybe(schema.boundedString({ maxLength: 256 })),
           }),
         },
       },
@@ -33,9 +33,9 @@ export class RenderingPlugin implements Plugin {
         const { isAnonymousPage } = req.query;
 
         if (isAnonymousPage) {
-          return res.renderAnonymousCoreApp({ includeExposedConfigKeys: true });
+          return res.renderAnonymousCoreApp();
         }
-        return res.renderCoreApp({ includeExposedConfigKeys: true });
+        return res.renderCoreApp();
       }
     );
   }

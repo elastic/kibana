@@ -178,6 +178,17 @@ describe('create-investigation-proposal workflow execution', () => {
     });
   });
 
+  describe('a proposal deleted while the gate is parked', () => {
+    it('should let the gate end cleanly when its deadline passes', async () => {
+      await fixture.start({ actionWorkflowId: ACTION_WORKFLOW_ID });
+      fixture.deleteProposals();
+
+      await fixture.timeOutGate();
+
+      expect(fixture.executionStatus()).toBe(ExecutionStatus.COMPLETED);
+    });
+  });
+
   describe('dismissal', () => {
     it('should settle as dismissed with no action and complete', async () => {
       await fixture.start({ actionWorkflowId: ACTION_WORKFLOW_ID });
@@ -620,7 +631,7 @@ describe('create-investigation-proposal workflow execution', () => {
   describe('a cancelled gate', () => {
     const SPACE_ID = 'fake_space_id';
 
-    it('should settle the proposal as expired on the next read', async () => {
+    it('should settle the proposal as aborted on the next read', async () => {
       await fixture.start({ actionWorkflowId: ACTION_WORKFLOW_ID });
       fixture.cancelGate();
 
@@ -630,9 +641,9 @@ describe('create-investigation-proposal workflow execution', () => {
         httpServerMock.createKibanaRequest()
       );
 
-      expect(proposal.status).toBe('expired');
+      expect(proposal.status).toBe('aborted');
       expect(fixture.onlyProposal()).toMatchObject({
-        status: 'expired',
+        status: 'aborted',
         executionError: expect.stringContaining('cancelled'),
       });
       expect(fixture.onlyProposal().decision).toBeUndefined();
@@ -650,7 +661,7 @@ describe('create-investigation-proposal workflow execution', () => {
         })
       ).rejects.toThrow(/can no longer be decided/);
 
-      expect(fixture.onlyProposal().status).toBe('expired');
+      expect(fixture.onlyProposal().status).toBe('aborted');
       expect(fixture.stepExecutions('execute_action', 'workflow.execute')).toHaveLength(0);
     });
 

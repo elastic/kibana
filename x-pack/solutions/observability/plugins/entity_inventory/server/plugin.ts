@@ -28,15 +28,12 @@ import type {
 
 const DEFAULT_SPACE_ID = 'default';
 
-export class EntityInventoryPlugin
-  implements
-    Plugin<
-      EntityInventoryPluginSetup,
-      EntityInventoryPluginStart,
-      EntityInventorySetupDependencies,
-      EntityInventoryStartDependencies
-    >
-{
+export class EntityInventoryPlugin implements Plugin<
+  EntityInventoryPluginSetup,
+  EntityInventoryPluginStart,
+  EntityInventorySetupDependencies,
+  EntityInventoryStartDependencies
+> {
   private readonly logger: Logger;
   private readonly isDev: boolean;
 
@@ -77,11 +74,12 @@ export class EntityInventoryPlugin
   private createInventoryService =
     (core: CoreSetup<EntityInventoryStartDependencies, EntityInventoryPluginStart>) =>
     async (request: KibanaRequest): Promise<InventoryService> => {
-      const [coreStart, { entityStore }] = await core.getStartServices();
+      const [coreStart, { entityStore, spaces }] = await core.getStartServices();
       return new InventoryService(
         entityStore.getEntityDefinitionsClient(request),
         coreStart.elasticsearch.client.asScoped(request).asCurrentUser,
-        this.logger
+        this.logger,
+        spaces.spacesService.getSpaceId(request)
       );
     };
 

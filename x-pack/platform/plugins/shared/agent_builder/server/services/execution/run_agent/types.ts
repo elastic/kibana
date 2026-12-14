@@ -17,8 +17,8 @@ export interface AiIndexCatalogEntry {
    */
   esqlTarget?: string;
   description?: string;
-  /** Whether this resolved AI Index accepts memory writes. */
-  memoryEnabled?: boolean;
+  /** Whether the caller can write memories to this resolved AI Index. */
+  canWriteMemories?: boolean;
 }
 
 export interface ResolvedConfiguration {
@@ -39,4 +39,6 @@ export interface ResolvedCapabilities {
   attachmentTools: boolean;
   /** The API tools (`discover_apis`, `describe_api`, `describe_api_type`, `execute_api`). */
   apiTools: boolean;
+  /** The virtual filesystem `bash` tool (still needs the `bash` experimental feature). */
+  bashTool: boolean;
 }
