@@ -9,7 +9,6 @@ import {
   type AlertDraft,
   type AuditScenario,
   defineAlerts,
-  sharedCiEgressScenario,
 } from '@kbn/evals-suite-attack-discovery';
 
 export const MULTI_HOST_INTRUSION_SCENARIO_ID = 'multi-host-intrusion';
@@ -465,14 +464,6 @@ const noiseDrafts = (
 const MGMT_GROUP = 'management-agent-noise';
 const BACKUP_GROUP = 'backup-agent-noise';
 
-const SHARED_EGRESS_DRAFTS = Object.entries(sharedCiEgressScenario.gold.alertGroups).flatMap(
-  ([group, ids]) =>
-    ids.flatMap((id, index) => {
-      const alert = sharedCiEgressScenario.alerts.find((candidate) => candidate.id === id);
-      return alert ? [{ key: `egress-${group}-${index}`, group, fields: alert.fields }] : [];
-    })
-);
-
 const { alerts, alertGroups } = defineAlerts(MULTI_HOST_INTRUSION_SCENARIO_ID, [
   ...intrusionDrafts('intrusion-host-a', HOST_A, HOST_A_IP, HOST_A_STAGES),
   ...intrusionDrafts('intrusion-host-b', HOST_B, undefined, HOST_B_STAGES),
@@ -494,7 +485,6 @@ const { alerts, alertGroups } = defineAlerts(MULTI_HOST_INTRUSION_SCENARIO_ID, [
     parentName: 'services.exe',
     message: 'The backup agent created its scheduled volume snapshot',
   }),
-  ...SHARED_EGRESS_DRAFTS,
 ]);
 
 const INTRUSION_GROUPS = ['intrusion-host-a', 'intrusion-host-b'] as const;
