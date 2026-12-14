@@ -32,8 +32,7 @@ The server tells the browser that secrets are enabled with the `workflowsSecrets
 - **Save and import:** a broken rule makes the workflow invalid, so it is saved disabled. The
   validation API reports the same problems.
 - **A workflow shared across all spaces:** saving one that uses a secret fails with a
-  `WorkflowValidationError`, whether or not secrets are enabled, so that enabling them cannot break
-  such a workflow. Managed workflows install there, so the install fails too.
+  `WorkflowValidationError`. Managed workflows install there, so the install fails too.
 - **Run:** before any step runs, the execution engine checks the YAML of the run with
   `findSecretUses`, and a broken rule fails the run. A workflow saved while secrets were disabled
   can break one. Reading the secrets then fails on an invalid name, on too many names, and in a

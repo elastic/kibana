@@ -711,7 +711,11 @@ export class WorkflowCrudService {
     yaml: string;
     isManaged: boolean;
   }): Promise<{ id: string; workflowData: WorkflowProperties; definition?: WorkflowYaml }> {
-    assertGlobalWorkflowUsesNoSecrets({ yaml: params.yaml, spaceId: params.spaceId });
+    assertGlobalWorkflowUsesNoSecrets({
+      yaml: params.yaml,
+      spaceId: params.spaceId,
+      secretsEnabled: this.deps.secretsEnabled,
+    });
     const allTriggerDefinitions = this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [];
     const registeredTriggers = toCustomTriggerSchemaConfigs(allTriggerDefinitions);
     let zodSchema: z.ZodType;
@@ -1269,6 +1273,7 @@ export class WorkflowCrudService {
           assertGlobalWorkflowUsesNoSecrets({
             yaml: yamlResult.workflowYaml,
             spaceId: existingSource.spaceId,
+            secretsEnabled: this.deps.secretsEnabled,
           });
           updatedData = {
             ...updatedData,

@@ -51,11 +51,7 @@ const findTooManySecrets = (uses: readonly SecretUse[]): SecretProblem[] => {
   ];
 };
 
-/**
- * Every secret rule a workflow breaks: a secret used where or how it may not be, a name that cannot
- * be a secret's, and more secrets than a run can read. A name that matches no secret is not one of
- * them, because the secret can be created after the workflow is saved.
- */
+/** Every secret rule a workflow breaks, except unknown names, whose secrets can come later. */
 export const findSecretProblems = (uses: readonly SecretUse[]): SecretProblem[] => {
   const useProblems = uses.flatMap((use): SecretProblem[] => {
     const { problem, place } = use;

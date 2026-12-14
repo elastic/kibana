@@ -20,7 +20,7 @@ import type {
 import type { EsWorkflowExecution, WorkflowRepository } from '@kbn/workflows';
 import { findSecretUses, STEP_TYPES_THAT_CAN_USE_SECRETS } from '@kbn/workflows-yaml';
 import type { SecretUse, SecretUsePlace, SecretUseProblem } from '@kbn/workflows-yaml';
-import { mentionsSecrets } from './find_referenced_secret_names';
+import { usesSecrets } from './find_referenced_secret_names';
 import { createSecretScrubber } from './secret_scrubber';
 import type { SecretScrubber } from './secret_scrubber';
 import { WORKFLOW_SERVICE_ACCOUNT_TYPE } from '../service_account_execution';
@@ -179,7 +179,7 @@ export const loadWorkflowSecrets = async ({
   // Almost every run of every workflow takes this exit, so it must cost nothing: finding names
   // means parsing the YAML and analyzing every template. The definition holds the decoded values,
   // so a YAML escape such as `\u0073ecrets` does not skip it.
-  if (!mentionsSecrets(workflowDefinition)) {
+  if (!usesSecrets(workflowDefinition)) {
     return undefined;
   }
   // The same rules as when the workflow is saved, on the YAML the definition was parsed from.

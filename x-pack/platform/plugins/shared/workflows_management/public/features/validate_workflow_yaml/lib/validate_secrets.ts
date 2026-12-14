@@ -75,10 +75,7 @@ const findUnknownNames = ({
   );
 };
 
-/**
- * The `secret-validation` rules the server runs on save, plus a warning for a name that matches no
- * secret of the space, which only the editor checks: the secret can be created after the save.
- */
+/** The secret rules the server checks on save, plus a warning for each unknown secret name. */
 export const validateSecrets = ({
   yamlDocument,
   lineCounter,

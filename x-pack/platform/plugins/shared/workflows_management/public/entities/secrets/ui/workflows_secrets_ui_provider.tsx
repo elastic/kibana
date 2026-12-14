@@ -11,10 +11,7 @@ import { SecretsUiProvider } from '@kbn/secrets-ui';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useSecretsApi } from '../model/use_secrets_api';
 
-/**
- * Gives the secrets components and hooks the secrets routes of Workflows. One for the whole app,
- * so that every reader of the secrets shares one cache, and a change refreshes them all.
- */
+/** One secrets cache for the whole app, on the Workflows routes, so a change refreshes all. */
 export const WorkflowsSecretsUiProvider = ({ children }: PropsWithChildren) => {
   const { notifications, uiSettings } = useKibana().services;
   const api = useSecretsApi();

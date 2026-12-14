@@ -9,7 +9,7 @@
 
 import type { Document } from 'yaml';
 import { isNode, LineCounter, visit } from 'yaml';
-import { getPathFromAncestors } from '@kbn/workflows/common/utils/yaml';
+import { getPathFromAncestors } from '@kbn/workflows';
 import { analyzeSecretsInText } from './secret_templates';
 import { buildWorkflowLookup } from '../../yaml/build_workflow_lookup';
 import type { StepInfo } from '../../yaml/build_workflow_lookup';

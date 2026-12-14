@@ -26,6 +26,7 @@ describe('assertGlobalWorkflowUsesNoSecrets', () => {
       assertGlobalWorkflowUsesNoSecrets({
         yaml: workflow(message),
         spaceId: GLOBAL_WORKFLOW_SPACE_ID,
+        secretsEnabled: true,
       })
     ).toThrow(
       new WorkflowValidationError(
@@ -39,13 +40,21 @@ describe('assertGlobalWorkflowUsesNoSecrets', () => {
       workflowCase: 'shared across all spaces that only mentions the word',
       yaml: workflow('Read secrets.yaml, then {{ inputs.secrets }}'),
       spaceId: GLOBAL_WORKFLOW_SPACE_ID,
+      secretsEnabled: true,
     },
     {
       workflowCase: 'of one space that uses a secret',
       yaml: workflow('{{ secrets.token }}'),
       spaceId: 'default',
+      secretsEnabled: true,
     },
-  ])('accepts a workflow $workflowCase', ({ yaml, spaceId }) => {
-    expect(() => assertGlobalWorkflowUsesNoSecrets({ yaml, spaceId })).not.toThrow();
+    {
+      workflowCase: 'shared across all spaces that uses a secret while secrets are disabled',
+      yaml: workflow('{{ secrets.token }}'),
+      spaceId: GLOBAL_WORKFLOW_SPACE_ID,
+      secretsEnabled: false,
+    },
+  ])('accepts a workflow $workflowCase', (params) => {
+    expect(() => assertGlobalWorkflowUsesNoSecrets(params)).not.toThrow();
   });
 });

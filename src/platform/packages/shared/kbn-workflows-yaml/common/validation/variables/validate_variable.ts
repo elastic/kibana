@@ -67,10 +67,7 @@ export interface VariableValidationOptions {
    * @default true
    */
   includeEditorDecorations?: boolean;
-  /**
-   * Leaves `secrets.*` to the `secret-validation` rules, which check secrets while they are
-   * enabled. Otherwise `secrets` is not a variable of the context, like any unknown name.
-   */
+  /** Leaves `secrets.*` to the `secret-validation` rules, not the unknown-variable check. */
   secretsEnabled?: boolean;
 }
 

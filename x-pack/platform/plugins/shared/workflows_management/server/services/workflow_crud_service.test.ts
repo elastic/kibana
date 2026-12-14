@@ -6035,10 +6035,9 @@ describe('WorkflowCrudService secrets', () => {
     );
   });
 
-  // Even while secrets are disabled, so that enabling them cannot break such a workflow.
-  describe('a workflow shared across all spaces, while secrets are disabled', () => {
+  describe('a workflow shared across all spaces, while secrets are enabled', () => {
     it('cannot be installed when it uses a secret', async () => {
-      const { deps } = makeDeps(undefined, { secretsEnabled: false });
+      const { deps } = makeDeps(undefined, { secretsEnabled: true });
 
       await expect(
         new WorkflowCrudService(deps).prepareWorkflowDocumentForStorage({
@@ -6053,7 +6052,7 @@ describe('WorkflowCrudService secrets', () => {
     });
 
     it('cannot be updated to use a secret', async () => {
-      const { deps, client } = makeDeps(undefined, { secretsEnabled: false });
+      const { deps, client } = makeDeps(undefined, { secretsEnabled: true });
       client.search.mockResolvedValue(existingWorkflowHits(GLOBAL_WORKFLOW_SPACE_ID));
 
       await expect(

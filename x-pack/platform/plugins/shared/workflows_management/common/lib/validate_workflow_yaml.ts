@@ -83,10 +83,7 @@ export interface ValidateWorkflowYamlOptions {
    * in `notChecked`. Unlimited when omitted.
    */
   esqlMaxSteps?: number;
-  /**
-   * Runs the `secret-validation` rule group: where and how the workflow uses secrets, their names,
-   * and how many it uses. Set while secrets are enabled, where a run reads the secrets it uses.
-   */
+  /** Runs the `secret-validation` rule group, set while secrets are enabled. */
   checkSecrets?: boolean;
 }
 

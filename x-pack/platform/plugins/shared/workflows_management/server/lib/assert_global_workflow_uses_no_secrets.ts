@@ -10,18 +10,17 @@ import { i18n } from '@kbn/i18n';
 import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import { findSecretUses, WorkflowValidationError } from '@kbn/workflows-yaml';
 
-/**
- * Throws when a workflow shared across all spaces uses secrets, because a secret belongs to one
- * space. Runs whether or not secrets are enabled, so enabling them cannot break such a workflow.
- */
+/** Throws when secrets are enabled and a workflow shared across all spaces uses them. */
 export const assertGlobalWorkflowUsesNoSecrets = ({
   yaml,
   spaceId,
+  secretsEnabled,
 }: {
   yaml: string;
   spaceId: string;
+  secretsEnabled: boolean;
 }): void => {
-  if (spaceId !== GLOBAL_WORKFLOW_SPACE_ID) {
+  if (!secretsEnabled || spaceId !== GLOBAL_WORKFLOW_SPACE_ID) {
     return;
   }
   if (findSecretUses(parseDocument(yaml)).length > 0) {

@@ -7,10 +7,6 @@
 
 import { analyzeSecretsInText } from '@kbn/workflows-yaml';
 
-// Any word `secrets`, even after a `.`: only the Liquid parser can tell `inputs.secrets.token`
-// from `(0..secrets.token)`, so this quick check must find at least what the parser finds.
-const SECRETS_VARIABLE = /\bsecrets\b/;
-
 const collectStrings = (value: unknown): string[] => {
   if (typeof value === 'string') {
     return [value];
@@ -25,8 +21,8 @@ const collectStrings = (value: unknown): string[] => {
 };
 
 /** Fast check on parsed values so runs with no mention of `secrets` skip template parsing. */
-export const mentionsSecrets = (value: unknown): boolean =>
-  collectStrings(value).some((text) => SECRETS_VARIABLE.test(text));
+export const usesSecrets = (value: unknown): boolean =>
+  collectStrings(value).some((text) => analyzeSecretsInText(text) !== undefined);
 
 /**
  * Returns the names written as `secrets.<name>` in the templates of a value, as the rules of

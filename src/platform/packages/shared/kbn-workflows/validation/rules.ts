@@ -296,10 +296,7 @@ export interface WorkflowValidationRules {
     defaultSeverity: 'error';
     values: { count: number; max: number };
   };
-  /**
-   * A name that matches no secret of the space. Only the editor checks it: the secret can be
-   * created after the workflow is saved.
-   */
+  /** A name that matches no secret of the space, checked only in the editor. */
   unknownSecret: {
     owner: 'secret-validation';
     defaultSeverity: 'warning';
