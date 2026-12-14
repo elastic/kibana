@@ -6,7 +6,7 @@
  */
 
 import { parse } from 'yaml';
-import { MAX_TITLE_LENGTH } from '@kbn/proposals-common';
+import { MAX_TITLE_LENGTH, updateProposalStepInputSchema } from '@kbn/proposals-common';
 import type { RuleCoverageWorkerExtras, RuleTuningWorkerExtras } from '@kbn/alertzero-common';
 import {
   ALERTZERO_FIND_OR_CREATE_INVESTIGATION_URL,
@@ -1001,12 +1001,13 @@ describe('detection rule workflows', () => {
         });
 
         // The deadline has not passed, so `expired` would misreport why it closed.
-        it('closes a stale proposal as aborted', () => {
-          expect(expireSteps.map(({ with: stepWith }) => stepWith?.status)).toEqual([
-            'aborted',
-            'aborted',
-          ]);
-        });
+        it.each(expireSteps.map((step) => [step.name, step] as const))(
+          '%s closes a stale proposal as aborted, an input the step accepts',
+          (_, { with: stepWith }) => {
+            expect(stepWith?.status).toBe('aborted');
+            expect(updateProposalStepInputSchema.safeParse(stepWith).success).toBe(true);
+          }
+        );
 
         it('explains why in plain text', async () => {
           const context = {

@@ -20,7 +20,14 @@ export const updateProposalStepInputSchema = z.object({
   // drift. `pending` is absent because nothing ever moves a proposal back to
   // awaiting.
   status: optionalStepInput(
-    proposalStatusSchema.extract(['executing', 'succeeded', 'failed', 'expired', 'no_action'])
+    proposalStatusSchema.extract([
+      'executing',
+      'succeeded',
+      'failed',
+      'expired',
+      'aborted',
+      'no_action',
+    ])
   ).describe('Terminal or in-flight outcome to record against the proposal.'),
   decision: optionalStepInput(proposalDecisionSchema).describe(
     'What the human concluded. Write-once: a proposal that already carries a decision rejects another.'
