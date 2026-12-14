@@ -36,6 +36,7 @@ import {
   OBSERVABLE_TYPE_IPV6,
   MAX_BULK_CREATE_OBSERVABLES,
   MAX_OBSERVABLE_DESCRIPTION_LENGTH,
+  MAX_OBSERVABLE_IDS_IN_ERROR,
   MAX_OBSERVABLE_VALUE_LENGTH,
   MAX_OBSERVABLES_PER_CASE,
   MAX_OBSERVABLES_PER_EVENT,
@@ -792,6 +793,24 @@ describe('bulkDeleteObservables', () => {
 
     expect(mockCaseService.patchCase).not.toHaveBeenCalled();
     expect(mockUserActionService.creator.createUserAction).not.toHaveBeenCalled();
+  });
+
+  it('names the first missing ids and counts the rest', async () => {
+    mockLicensingService.isAtLeastPlatinum.mockResolvedValue(true);
+    const missingIds = Array.from(
+      { length: MAX_OBSERVABLE_IDS_IN_ERROR + 2 },
+      (_, i) => `missing-id-${i}`
+    );
+
+    await expect(
+      bulkDeleteObservables({ caseId: caseSO.id, observableIds: missingIds }, mockClientArgs)
+    ).rejects.toThrow(
+      Boom.notFound(
+        `Failed to bulk delete observables: observable ids not found: ${missingIds
+          .slice(0, MAX_OBSERVABLE_IDS_IN_ERROR)
+          .join(', ')} and 2 more`
+      )
+    );
   });
 
   it('should throw an error if license is not platinum', async () => {

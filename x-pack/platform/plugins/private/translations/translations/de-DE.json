@@ -24674,8 +24674,6 @@
     "xpack.cases.workflowSteps.assignCase.documentation.details": "In diesem Schritt werden die angegebenen Nutzer einem bestehenden Ticket zugewiesen.",
     "xpack.cases.workflowSteps.assignCase.label": "Tickets – Ticket zuweisen",
     "xpack.cases.workflowSteps.bulkDeleteObservables.description": "Entfernt mit einem Schritt mehrere beobachtbare Entitäten aus einem Ticket",
-    "xpack.cases.workflowSteps.bulkDeleteObservables.documentation.details": "Dieser Schritt löscht die angegebenen beobachtbaren Elemente aus dem Ticket. Der Vorgang ist atomar: wenn eine der IDs der beobachtbaren Elemente im Ticket nicht gefunden wird, schlägt der Schritt fehl und es werden keine beobachtbaren Elemente gelöscht. Der Schritt gibt die case_id und die angeforderten observable_ids zurück.",
-    "xpack.cases.workflowSteps.bulkDeleteObservables.error.observablesCouldNotBeDeleted": "Observables konnten im Ticket „{caseId}“ nicht gelöscht werden: {observableIds}. Grund: {errorMessage}",
     "xpack.cases.workflowSteps.bulkDeleteObservables.label": "Tickets – Observables gesammelt löschen",
     "xpack.cases.workflowSteps.closeCase.description": "Schließt ein bestehendes Ticket",
     "xpack.cases.workflowSteps.closeCase.documentation.details": "Dieser Schritt schließt ein vorhandenes Ticket, indem sein Status auf „geschlossen“ gesetzt wird. Wird keine Version angegeben, wird automatisch die neueste Ticketversion verwendet.",

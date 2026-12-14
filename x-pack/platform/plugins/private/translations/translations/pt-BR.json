@@ -24748,8 +24748,6 @@
     "xpack.cases.workflowSteps.assignCase.documentation.details": "Essa etapa atribui os usuários especificados a um caso existente.",
     "xpack.cases.workflowSteps.assignCase.label": "Casos - Atribuir caso",
     "xpack.cases.workflowSteps.bulkDeleteObservables.description": "Remove múltiplos observáveis de um caso em uma única etapa",
-    "xpack.cases.workflowSteps.bulkDeleteObservables.documentation.details": "Esta etapa exclui os observáveis especificados do caso. A operação é atômica: se algum dos IDs dos observáveis não for encontrado no caso, a etapa falha e nenhum observável é excluído. A etapa repete o case_id e os observable_ids solicitados.",
-    "xpack.cases.workflowSteps.bulkDeleteObservables.error.observablesCouldNotBeDeleted": "Não foi possível excluir os observáveis do caso \"{caseId}\": {observableIds}. Motivo: {errorMessage}",
     "xpack.cases.workflowSteps.bulkDeleteObservables.label": "Casos - Excluir observáveis em massa",
     "xpack.cases.workflowSteps.closeCase.description": "Fecha um caso existente",
     "xpack.cases.workflowSteps.closeCase.documentation.details": "Esta etapa fecha um caso existente definindo seu status como `fechado`. Se a versão não for especificada, a versão mais recente do caso é resolvida automaticamente.",

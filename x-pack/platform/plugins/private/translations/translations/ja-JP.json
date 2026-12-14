@@ -24725,8 +24725,6 @@
     "xpack.cases.workflowSteps.assignCase.documentation.details": "このステップで、指定されたユーザーを既存のケースに割り当てます。",
     "xpack.cases.workflowSteps.assignCase.label": "ケース - ケースを割り当て",
     "xpack.cases.workflowSteps.bulkDeleteObservables.description": "複数のオブザーバブルをケースから一度に削除",
-    "xpack.cases.workflowSteps.bulkDeleteObservables.documentation.details": "このステップでは、指定されたオブザーバブルをケースから削除します。操作はアトミックです。オブザーバブルIDのいずれかがケースに見つからない場合、ステップは失敗し、オブザーバブルは削除されません。このステップでは、要求されたcase_idとobservable_idsを返します。",
-    "xpack.cases.workflowSteps.bulkDeleteObservables.error.observablesCouldNotBeDeleted": "ケース「{caseId}」のオブザーバブルを削除できませんでした：{observableIds}。理由：{errorMessage}",
     "xpack.cases.workflowSteps.bulkDeleteObservables.label": "ケース - オブザーバブルを一括削除",
     "xpack.cases.workflowSteps.closeCase.description": "既存のケースを閉じる",
     "xpack.cases.workflowSteps.closeCase.documentation.details": "このステップは、既存のケースのステータスを「クローズ済み」に設定して終了します。バージョンが指定されていない場合は、最新のケースバージョンが自動的に解決されます。",

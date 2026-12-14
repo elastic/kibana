@@ -24644,8 +24644,6 @@
     "xpack.cases.workflowSteps.assignCase.documentation.details": "Cette étape vous permet d'attribuer un cas existant aux utilisateurs spécifiés.",
     "xpack.cases.workflowSteps.assignCase.label": "Cas - Attribuer un cas",
     "xpack.cases.workflowSteps.bulkDeleteObservables.description": "Supprime plusieurs observables d'un cas en une seule étape",
-    "xpack.cases.workflowSteps.bulkDeleteObservables.documentation.details": "Cette étape supprime les observables spécifiés du cas. L’opération est atomique : si l’un des identifiants des observables est introuvable dans le cas, l’étape échoue et aucun observable n’est supprimé. Cette étape renvoie les identifiants case_id et observable_ids qui ont été demandés.",
-    "xpack.cases.workflowSteps.bulkDeleteObservables.error.observablesCouldNotBeDeleted": "Les observables n'ont pas pu être supprimés pour le cas \"{caseId}\" : {observableIds}. Motif : {errorMessage}",
     "xpack.cases.workflowSteps.bulkDeleteObservables.label": "Cas - Supprimer des observables en masse",
     "xpack.cases.workflowSteps.closeCase.description": "Clôture un cas existant",
     "xpack.cases.workflowSteps.closeCase.documentation.details": "Cette étape clôture un cas existant en lui attribuant le statut \"clôturé\". Si la version n'est pas spécifiée, la dernière version du cas est résolue automatiquement.",

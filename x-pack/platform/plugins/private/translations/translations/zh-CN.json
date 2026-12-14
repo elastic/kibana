@@ -24724,8 +24724,6 @@
     "xpack.cases.workflowSteps.assignCase.documentation.details": "此步骤将指定的用户分配给现有案例。",
     "xpack.cases.workflowSteps.assignCase.label": "案例 — 分配案例",
     "xpack.cases.workflowSteps.bulkDeleteObservables.description": "一步从案例中移除多个可观察对象",
-    "xpack.cases.workflowSteps.bulkDeleteObservables.documentation.details": "此步骤会从案例中删除指定的可观察对象。该操作具有原子性：如果在案例中找不到任何一个可观察对象 ID，此步骤就会失败，且不会删除任何可观察对象。该步骤会回显请求中指定的 case_id 和 observable_ids。",
-    "xpack.cases.workflowSteps.bulkDeleteObservables.error.observablesCouldNotBeDeleted": "无法删除案例“{caseId}”中的可观察对象：{observableIds}。原因：{errorMessage}",
     "xpack.cases.workflowSteps.bulkDeleteObservables.label": "案例—批量删除可观察对象",
     "xpack.cases.workflowSteps.closeCase.description": "关闭现有案例",
     "xpack.cases.workflowSteps.closeCase.documentation.details": "此步骤将现有案例的状态设置为“已关闭”，从而关闭该案例。如果未指定版本，则自动解析最新的案例版本。",
