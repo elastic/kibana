@@ -11,7 +11,7 @@
  *
  * info:
  *   title: Elastic Security - Timeline - Bulk create alert notes API
- *   version: 1
+ *   version: 2023-10-31
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
