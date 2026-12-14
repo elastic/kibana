@@ -23,7 +23,7 @@ It uses Typescript compiler to parse code and build an AST for each file. The to
 * `"extraction": "extract"` sends the path for translation anyway. Use it for a devOnly package whose strings should be translated.
 * `"untrackedCheck": "skip"` lets a path that is not registered under any namespace contain i18n messages.
 
-The nearest entry at or above a path wins, so an `"extract"` inside a skipped folder is honored. devOnly packages never ship, so `i18n_check` fails when a devOnly package that owns messages has no `extraction` decision. `node scripts/i18n_check --fix` adds one that skips it.
+For extraction, the nearest entry at or above a path that sets `"extraction"` wins, so an `"extract"` inside a skipped folder is honored. An entry with only `"untrackedCheck"` does not affect extraction. devOnly packages never ship, so `i18n_check` fails when a devOnly package that owns messages has no `extraction` decision. `node scripts/i18n_check --fix` adds one that skips it.
 
 ### Examples and restrictions
 

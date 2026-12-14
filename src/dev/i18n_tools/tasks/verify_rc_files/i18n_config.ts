@@ -35,7 +35,7 @@ export const getUntrackedCheckSkips = ({ pathOverrides }: I18nConfig): string[] 
     .filter(([, { untrackedCheck }]) => untrackedCheck === 'skip')
     .map(([path]) => path);
 
-/** The extraction decision of the nearest override at or above a cwd-relative normalized path. */
+/** The extraction decision of the nearest override that sets one, at or above a cwd-relative normalized path. */
 export const findExtractionDecision = (
   pathOverrides: Record<string, PathOverride>,
   path: string
