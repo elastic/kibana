@@ -789,20 +789,32 @@ describe('object-level security in the repository', () => {
     });
 
     describe('#create', () => {
-      it.each([false, true])(
-        'reports an occupied ID the caller cannot view as missing (overwrite: %s)',
-        async (overwrite) => {
-          mockCreatePreflight(createRawDoc(ACL_TYPE, 'hidden', { acl: PRIVATE_ACL }));
+      it('reports an occupied ID without overwrite as a conflict, without asking OLS', async () => {
+        // A create at a free ID succeeds, so a 404 would still show that the ID is taken, and
+        // would add that the caller cannot view the object.
+        mockCreatePreflight(createRawDoc(ACL_TYPE, 'hidden', { acl: PRIVATE_ACL }));
 
-          await expect(
-            createRepository().create(ACL_TYPE, { title: 'new' }, { id: 'hidden', overwrite })
-          ).rejects.toMatchObject({ output: { statusCode: 404 } });
-          expect(olsExtension.authorizeObjects).toHaveBeenCalledWith(
-            expect.objectContaining({ operation: overwrite ? 'edit' : 'view' })
-          );
-          expectNoWrites();
-        }
-      );
+        const error = await createRepository()
+          .create(ACL_TYPE, { title: 'new' }, { id: 'hidden' })
+          .catch((e) => e);
+
+        expect(error.output.statusCode).toBe(409);
+        expect(error.output.payload.metadata).toBeUndefined();
+        expect(olsExtension.authorizeObjects).not.toHaveBeenCalled();
+        expectNoWrites();
+      });
+
+      it('reports an overwrite of an object the caller cannot view as missing', async () => {
+        mockCreatePreflight(createRawDoc(ACL_TYPE, 'hidden', { acl: PRIVATE_ACL }));
+
+        await expect(
+          createRepository().create(ACL_TYPE, { title: 'new' }, { id: 'hidden', overwrite: true })
+        ).rejects.toMatchObject({ output: { statusCode: 404 } });
+        expect(olsExtension.authorizeObjects).toHaveBeenCalledWith(
+          expect.objectContaining({ operation: 'edit' })
+        );
+        expectNoWrites();
+      });
 
       it('reports a visible object without overwrite as an existing object', async () => {
         mockCreatePreflight(createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL }));
@@ -942,7 +954,7 @@ describe('object-level security in the repository', () => {
     });
 
     describe('#bulkCreate', () => {
-      it('reports a hidden occupied ID as missing in place, and creates the other objects', async () => {
+      it('reports a hidden occupied ID as a conflict in place, and creates the other objects', async () => {
         mockCreatePreflight(
           createRawDoc(ACL_TYPE, 'hidden', { acl: PRIVATE_ACL }),
           notFoundDoc(ACL_TYPE, 'new'),
@@ -957,10 +969,12 @@ describe('object-level security in the repository', () => {
         ]);
 
         expect(getStatusCodes(savedObjects)).toEqual([
-          ['hidden', 404],
+          ['hidden', 409],
           ['new', undefined],
           ['other', undefined],
         ]);
+        // Without overwrite, OLS decides nothing: a taken ID is a conflict for every caller.
+        expect(olsExtension.authorizeObjects).not.toHaveBeenCalled();
         expect(olsExtension.getInitialAcl).toHaveBeenCalledTimes(1);
         const writes = getBulkWrites();
         // The writes keep the order of the objects.
@@ -1008,6 +1022,31 @@ describe('object-level security in the repository', () => {
           method: 'create',
           source: { acl: STORED_INITIAL_ACL },
         });
+      });
+
+      it('reports an overwrite of a hidden object as missing in place', async () => {
+        mockCreatePreflight(
+          createRawDoc(ACL_TYPE, 'hidden', { acl: PRIVATE_ACL }),
+          notFoundDoc(ACL_TYPE, 'new')
+        );
+        mockBulkWrites();
+
+        const { saved_objects: savedObjects } = await createRepository().bulkCreate(
+          [
+            { type: ACL_TYPE, id: 'hidden', attributes: { title: 'new' } },
+            { type: ACL_TYPE, id: 'new', attributes: { title: 'new' } },
+          ],
+          { overwrite: true }
+        );
+
+        expect(getStatusCodes(savedObjects)).toEqual([
+          ['hidden', 404],
+          ['new', undefined],
+        ]);
+        expect(olsExtension.authorizeObjects).toHaveBeenCalledWith(
+          expect.objectContaining({ operation: 'edit' })
+        );
+        expect([...getBulkWrites().keys()]).toEqual([`${ACL_TYPE}:new`]);
       });
 
       it("refuses a caller's version when no object was found, in place", async () => {

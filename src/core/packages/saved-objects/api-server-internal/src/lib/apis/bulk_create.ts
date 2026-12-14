@@ -249,31 +249,25 @@ export const performBulkCreate = async <T>(
     (!preflightCheckResponse[preflightIndex].existingDocument &&
       !preflightCheckResponse[preflightIndex].error);
 
-  // RBAC decided above. When an ID is taken, OLS decides on the object that holds it, in the space
-  // it is stored in: an object the caller cannot view is reported as missing, with or without
-  // overwrite, so that a conflict never shows a hidden object. An overwrite also needs edit.
+  // RBAC decided above. OLS decides on each object that an overwrite replaces, in the space it is
+  // stored in, which needs edit: an object the caller cannot view is reported as missing. Without
+  // overwrite, a taken ID is the plain conflict, whether or not the caller can view the object.
   const olsObjectsBySpace = new Map<string | undefined, OlsHelperObject[]>();
   for (const { value } of authorizedResults.filter(isRight)) {
     if (value.esRequestIndex === undefined) {
       continue;
     }
-    const { type, id, existingDocument, error } = preflightCheckResponse[value.esRequestIndex];
-    const occupyingDocument = existingDocument ?? error?.conflictingDocument;
-    if (occupyingDocument) {
+    const { type, id, existingDocument } = preflightCheckResponse[value.esRequestIndex];
+    if (existingDocument) {
       const space = getCreateNamespace(namespace, value.object.initialNamespaces);
       const olsObjects = olsObjectsBySpace.get(space) ?? [];
-      olsObjects.push({ type, id, source: occupyingDocument._source });
+      olsObjects.push({ type, id, source: existingDocument._source });
       olsObjectsBySpace.set(space, olsObjects);
     }
   }
   const olsDecisions = new Map<string, AclObjectDecision>();
   for (const [space, olsObjects] of olsObjectsBySpace) {
-    const decisions = await olsHelper.authorize(
-      overwrite ? 'edit' : 'view',
-      space,
-      olsObjects,
-      auditScope
-    );
+    const decisions = await olsHelper.authorize('edit', space, olsObjects, auditScope);
     for (const [key, decision] of decisions) {
       olsDecisions.set(key, decision);
     }

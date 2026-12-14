@@ -160,16 +160,16 @@ export const performCreate = async <T>(
     auditScope,
   });
 
-  // RBAC decided above. When the ID is taken, OLS decides on the object that holds it: an object
-  // the caller cannot view is reported as missing, with or without overwrite, so that the conflict
-  // below never shows a hidden object. An overwrite also needs edit.
+  // RBAC decided above. OLS decides on the object that an overwrite replaces, which needs edit: an
+  // object the caller cannot view is reported as missing. Without overwrite, a taken ID is the plain
+  // conflict below, whether or not the caller can view the object. A create at a free ID succeeds,
+  // so a different answer would only tell the caller whether they can view it.
   const existingDocument = preflightResult?.existingDocument;
-  const occupyingDocument = existingDocument ?? preflightResult?.error?.conflictingDocument;
-  if (occupyingDocument) {
+  if (existingDocument) {
     const olsDecisions = await olsHelper.authorize(
-      overwrite ? 'edit' : 'view',
+      'edit',
       getCreateNamespace(namespace, initialNamespaces),
-      [{ type, id, source: occupyingDocument._source }],
+      [{ type, id, source: existingDocument._source }],
       auditScope
     );
     const olsError = olsHelper.getError(olsDecisions, { type, id });
