@@ -225,6 +225,7 @@ describe('AgentExecutionClient', () => {
         status: ExecutionStatus.aborted,
         eventCount: 4,
         abortReason,
+        rootExecutionId: 'exec-1',
       });
       const [request] = esClient.get.mock.calls[0];
       const { _source_includes: sourceIncludes } = request as { _source_includes: string[] };
