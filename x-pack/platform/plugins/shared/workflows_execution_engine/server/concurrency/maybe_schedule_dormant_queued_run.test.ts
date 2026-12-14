@@ -229,6 +229,28 @@ describe('handleConcurrencyBlockedExecution', () => {
       );
     });
 
+    it('does not wake the parent when the failed status could not be saved', async () => {
+      const execution = createExecution({ status: ExecutionStatus.PENDING });
+      const { workflowExecutionRepository, workflowTaskManager, internalResumeWorkflowExecution } =
+        createDependencies(execution);
+      workflowTaskManager.scheduleDormantQueuedRunTask.mockRejectedValue(schedulingError);
+      workflowExecutionRepository.bulkUpdateWorkflowExecutions.mockRejectedValue(
+        new Error('es unavailable')
+      );
+
+      await handleConcurrencyBlockedExecution({
+        workflowExecutionId,
+        spaceId,
+        request,
+        workflowExecutionRepository,
+        workflowTaskManager,
+        internalResumeWorkflowExecution,
+        logger,
+      });
+
+      expect(internalResumeWorkflowExecution).not.toHaveBeenCalled();
+    });
+
     // A pending run holds a slot. Failing it frees the slot, but nothing else would start the
     // next queued run until another run in the group finishes or joins.
     describe('queue drain', () => {
@@ -286,6 +308,29 @@ describe('handleConcurrencyBlockedExecution', () => {
           executionId: nextQueuedId,
           triggeredBy: 'scheduled',
         });
+      });
+
+      it('does not drain when the failed status of a pending execution could not be saved', async () => {
+        const {
+          workflowExecutionRepository,
+          workflowTaskManager,
+          internalResumeWorkflowExecution,
+        } = setUpQueuedNeighbour(ExecutionStatus.PENDING);
+        workflowExecutionRepository.bulkUpdateWorkflowExecutions.mockRejectedValue(
+          new Error('es unavailable')
+        );
+
+        await handleConcurrencyBlockedExecution({
+          workflowExecutionId,
+          spaceId,
+          request,
+          workflowExecutionRepository,
+          workflowTaskManager,
+          internalResumeWorkflowExecution,
+          logger,
+        });
+
+        expect(workflowTaskManager.promoteQueuedRunTask).not.toHaveBeenCalled();
       });
 
       it('does not drain after failing a queued execution, which held no slot', async () => {

@@ -122,11 +122,16 @@ export async function maybeScheduleDormantQueuedRunIfNeeded({
     // without it the run would stay queued forever.
     warnSchedulingFailed(error);
     const message = getErrorMessage(error);
-    await markExecutionsFailed(
+    const markedFailed = await markExecutionsFailed(
       { workflowExecutionRepository, logger },
       [{ id: workflowExecutionId, spaceId }],
       message
     );
+    // Reporting a failure that was not persisted would wake the parent for a run that is still
+    // queued, and the slot it holds would not be free to drain.
+    if (!markedFailed) {
+      return;
+    }
     // A pending run held a slot; nothing else starts the next queued run until the group changes.
     if (execution.status === ExecutionStatus.PENDING) {
       await drainQueueAfterFailure(execution, {

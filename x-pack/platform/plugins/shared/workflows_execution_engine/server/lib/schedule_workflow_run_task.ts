@@ -47,9 +47,9 @@ export const markExecutionsFailed = async (
   }: Pick<ScheduleWorkflowRunTaskDeps, 'workflowExecutionRepository' | 'logger'>,
   executions: Array<{ id: string; spaceId: string }>,
   message: string
-): Promise<void> => {
+): Promise<boolean> => {
   if (executions.length === 0) {
-    return;
+    return true;
   }
   const finishedAt = new Date().toISOString();
   const error = taskScheduleError(message);
@@ -84,7 +84,7 @@ export const markExecutionsFailed = async (
         updateError
       )}`
     );
-    return;
+    return false;
   }
   await Promise.all(
     existing.map((execution) =>
@@ -95,6 +95,7 @@ export const markExecutionsFailed = async (
       })
     )
   );
+  return true;
 };
 
 /** Schedules one workflow run task; if scheduling throws, marks its execution FAILED and rethrows. */
