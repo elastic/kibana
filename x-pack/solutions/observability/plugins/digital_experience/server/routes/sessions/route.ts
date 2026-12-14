@@ -60,6 +60,13 @@ import { getBackendTraceIndices } from '../../lib/otel/backend_spans';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
 import { LOAD_FAILED_MESSAGE, toReadError } from '../read_error';
 import { serviceNameParam } from '../params';
+import {
+  REMOTE_CLUSTER_NAME_MAX_LENGTH,
+  REMOTE_CLUSTER_NAME_PATTERN,
+  indicesOfSession,
+  searchesCluster,
+} from '../../../common/indices';
+import { getIndices } from '../../lib/helpers/get_indices';
 import { getSession, getSessionVisitMatches, getSessionVisits } from './get_session';
 import { listSessions } from './list_sessions';
 import { InvalidReplayCursorError, getSessionReplayEvents } from './session_replay';
@@ -480,6 +487,7 @@ const listRoute = createDigitalExperienceServerRoute({
   ),
   handler: async ({ context, params, logger }): Promise<SessionListResponse> => {
     const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
     const {
       browser,
       os,
@@ -499,6 +507,7 @@ const listRoute = createDigitalExperienceServerRoute({
     try {
       return await listSessions(elasticsearch.client.asCurrentUser, {
         ...query,
+        indices,
         serviceName: params.path.serviceName,
         facets: { browsers: browser, os, countries: country, entryPages: entryPage },
         filters: {
@@ -533,9 +542,10 @@ const detailRoute = createDigitalExperienceServerRoute({
   ),
   handler: async ({ context, params, logger }): Promise<SessionDetailResponse> => {
     const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
     let session: SessionDetailResponse | null;
     try {
-      session = await getSession(elasticsearch.client.asCurrentUser, params.path);
+      session = await getSession(elasticsearch.client.asCurrentUser, { ...params.path, indices });
     } catch (error) {
       throw toReadError(error, logger, `session [${params.path.sessionId}]`);
     }
@@ -565,11 +575,12 @@ const visitsRoute = createDigitalExperienceServerRoute({
   ),
   handler: async ({ context, params, logger, plugins }): Promise<SessionVisitsResponse> => {
     const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
     let visits: SessionVisitsResponse | null;
     try {
       visits = await getSessionVisits(
         elasticsearch.client.asCurrentUser,
-        params.path,
+        { ...params.path, indices },
         params.body.startTimes
       );
     } catch (error) {
@@ -611,11 +622,12 @@ const visitMatchesRoute = createDigitalExperienceServerRoute({
   ),
   handler: async ({ context, params, logger }): Promise<SessionVisitMatchesResponse> => {
     const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
     let matches: SessionVisitMatchesResponse | null;
     try {
       matches = await getSessionVisitMatches(
         elasticsearch.client.asCurrentUser,
-        params.path,
+        { ...params.path, indices },
         params.body
       );
     } catch (error) {
@@ -643,15 +655,39 @@ const replayEventsRoute = createDigitalExperienceServerRoute({
       }),
       // Optional as a request without a query string has none; the first page has no cursor.
       query: z
-        .object({ cursor: z.string().min(1).max(REPLAY_CURSOR_MAX_LENGTH).optional() })
+        .object({
+          cursor: z.string().min(1).max(REPLAY_CURSOR_MAX_LENGTH).optional(),
+          /** The remote cluster the session lives on, whose records the recording is read from. */
+          cluster: z
+            .string()
+            .min(1)
+            .max(REMOTE_CLUSTER_NAME_MAX_LENGTH)
+            .regex(REMOTE_CLUSTER_NAME_PATTERN)
+            .optional(),
+        })
         .optional(),
     })
   ),
   handler: async ({ context, params, logger }): Promise<SessionReplayEventsResponse> => {
     const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
+    const cluster = params.query?.cluster;
+    // A session lives on one cluster, so its recording is read from that one alone: another
+    // cluster being down must not fail it, a session of this cluster included, which names none.
+    // Only a cluster the space searches can be named. Under
+    // cross-project search the name is the prefix of a linked project, which the space's routing
+    // scopes, so there is no list of clusters to hold it against.
+    if (
+      cluster !== undefined &&
+      !indices.isCrossProjectSearch &&
+      !searchesCluster(indices, cluster)
+    ) {
+      throw badRequest(`The space does not search the cluster [${cluster}]`);
+    }
     try {
       return await getSessionReplayEvents(elasticsearch.client.asCurrentUser, {
         ...params.path,
+        indices: indicesOfSession(indices, cluster),
         cursor: params.query?.cursor,
         logger,
       });

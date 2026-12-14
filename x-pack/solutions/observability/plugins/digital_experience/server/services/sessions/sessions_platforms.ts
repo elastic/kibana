@@ -187,6 +187,23 @@ export interface SessionsPlatform extends SessionsIndex {
   companions: readonly SessionsCompanion[];
 }
 
+/**
+ * The platform with each summary it writes naming the Kibana that built it, so a session found
+ * through another cluster can be opened where it lives. Left as it is without a public base URL
+ * (`server.publicBaseUrl`), which is not always set.
+ */
+export const withKibanaUrl = (
+  platform: SessionsPlatform,
+  kibanaUrl: string | undefined
+): SessionsPlatform =>
+  kibanaUrl
+    ? {
+        ...platform,
+        toDocuments: (rows) =>
+          platform.toDocuments(rows).map((document) => ({ ...document, kibana_url: kibanaUrl })),
+      }
+    : platform;
+
 export const BROWSER_SESSIONS_PLATFORM: SessionsPlatform = {
   name: 'browser',
   label: 'Digital Experience sessions',

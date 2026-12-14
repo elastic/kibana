@@ -2795,6 +2795,9 @@ importers:
       '@kbn/metrics-data-access-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/observability/plugins/metrics_data_access
+      '@kbn/metrics-exemplars-common':
+        specifier: workspace:*
+        version: link:src/platform/packages/shared/kbn-metrics-exemplars-common
       '@kbn/metrics-exemplars-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/private/metrics_exemplars
@@ -4611,8 +4614,8 @@ importers:
         specifier: 3.51.0
         version: 3.51.0
       cronstrue:
-        specifier: 3.24.0
-        version: 3.24.0
+        specifier: 3.51.0
+        version: 3.51.0
       css-box-model:
         specifier: 1.2.1
         version: 1.2.1
@@ -8392,6 +8395,8 @@ importers:
   src/platform/packages/shared/kbn-management/settings/utilities: {}
 
   src/platform/packages/shared/kbn-management/storybook/config: {}
+
+  src/platform/packages/shared/kbn-metrics-exemplars-common: {}
 
   src/platform/packages/shared/kbn-monaco: {}
 
@@ -17264,8 +17269,8 @@ packages:
   crelt@1.0.7:
     resolution: {integrity: sha512-aK6BbWfhf4U/wCcLHKPJl/xa6VkVstRaPywWtMKGwuOLc/wZTyQYuoxgvZnNsBvv7Kg3YTBQYYBCggcviQczuA==}
 
-  cronstrue@3.24.0:
-    resolution: {integrity: sha512-t/Ji3Ur2c/pzhIAWNwC0ftl3JAE4dLfCjAdZoTZXmPDZwcispnS1PaMcMS4OmIIXyIVouAz+yw+mfQiE3hz5OQ==}
+  cronstrue@3.51.0:
+    resolution: {integrity: sha512-yWLe6YxfbDx/5OSzpocD6SyZD1nVo0aO22hUizh7eQX5xO1iDu7qY6w8+2gevRmIu1pElKbIiXrGbeoLEbKmmw==}
     hasBin: true
 
   cross-spawn@7.1.2:
@@ -33459,7 +33464,7 @@ snapshots:
 
   crelt@1.0.7: {}
 
-  cronstrue@3.24.0: {}
+  cronstrue@3.51.0: {}
 
   cross-spawn@7.1.2:
     dependencies:

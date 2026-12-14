@@ -19,6 +19,7 @@ project:
 dependsOn:
   - '@kbn/core'
   - '@kbn/tracing-utils'
+  - '@kbn/core-elasticsearch-server-utils'
   - '@kbn/shared-ux-utility'
   - '@kbn/react-kibana-context-styled'
   - '@kbn/licensing-plugin'
