@@ -233,7 +233,7 @@ export default function ({ getService }: FtrProviderContext) {
               'invoke_bound_agents',
             ],
             agentBuilderSml: ['all', 'read', 'minimal_all', 'minimal_read'],
-            contextEngine: ['all', 'read', 'minimal_all', 'minimal_read'],
+            contextEngine: ['all', 'read', 'minimal_all', 'minimal_read', 'manage_memory'],
             automatic_import: ['all', 'read', 'minimal_all', 'minimal_read'],
             slo: ['all', 'read', 'minimal_all', 'minimal_read'],
             searchSynonyms: ['all', 'read', 'minimal_all', 'minimal_read'],
@@ -273,7 +273,7 @@ export default function ({ getService }: FtrProviderContext) {
             anonymization: ['all', 'read', 'minimal_all', 'minimal_read'],
             stackAlerts: ['all', 'read', 'minimal_all', 'minimal_read'],
             stackAlertsOnly: ['all', 'read', 'minimal_all', 'minimal_read'],
-            ml: ['all', 'read', 'minimal_all', 'minimal_read'],
+            ml: ['all', 'read', 'minimal_all', 'minimal_read', 'manage_kibana_saved_objects'],
             siem: [
               'actions_log_management_all',
               'actions_log_management_read',
@@ -565,6 +565,7 @@ export default function ({ getService }: FtrProviderContext) {
               'minimal_read',
               'manage_sessions',
               'url_create',
+              'manage_remote_clusters',
             ],
             discover: [
               'all',

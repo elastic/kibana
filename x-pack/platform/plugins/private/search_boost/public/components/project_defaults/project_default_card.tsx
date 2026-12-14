@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React from 'react';
 import {
-  EuiBadge,
   EuiButton,
   EuiButtonIcon,
   EuiFlexGroup,
@@ -23,20 +22,21 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 
+import { isManagedProfile } from '../../../common/profiles';
 import type { BoostProfileBase, BoostProfileType, BoostRuleMatch } from '../../../common/types';
 import {
   CUSTOM_PROFILE_DESCRIPTION,
   EDIT_BUTTON_LABEL,
   PROFILE_TYPE_LABELS,
-  formatTargetCount,
   getDefaultRuleTip,
   getDefaultRuleTipLabel,
   getEditProjectDefaultLabel,
-  getManagedProfileMessage,
+  getLabeledProfileMessage,
   getShowDefaultMatchesA11yLabel,
   getViewProfileLabel,
 } from '../../translations';
-import { MatchesPopover } from '../matches_popover/matches_popover';
+import type { LinkProps } from '../../types';
+import { MatchesBadge } from '../matches_badge/matches_badge';
 import { ProjectDefaultCardIcon } from './project_default_card_icon';
 
 const getInlineRowStyles = (gap: string) => css`
@@ -49,10 +49,11 @@ export interface ProjectDefaultCardProps {
   type: BoostProfileType;
   ruleName: string;
   profile: BoostProfileBase;
-  matches: ReadonlyArray<Pick<BoostRuleMatch, 'name' | 'isHidden' | 'outrankedByRuleName'>>;
+  matches: readonly BoostRuleMatch[];
   canEdit: boolean;
-  onEdit: () => void;
-  onViewProfile?: (profileName: string) => void;
+  /** Left out hides "Edit". */
+  onEdit?: () => void;
+  getProfileLinkProps?: (profileName: string) => LinkProps;
 }
 
 export const ProjectDefaultCard = ({
@@ -62,21 +63,16 @@ export const ProjectDefaultCard = ({
   matches,
   canEdit,
   onEdit,
-  onViewProfile,
+  getProfileLinkProps,
 }: ProjectDefaultCardProps) => {
   const { euiTheme } = useEuiTheme();
   const typeLabelFontSize = useEuiFontSize('s');
-  const [isMatchesOpen, setIsMatchesOpen] = useState(false);
 
-  const isCustom = !profile.is_builtin;
-  const managedMessage = isCustom ? undefined : getManagedProfileMessage(profile.name);
-  const title = managedMessage?.label ?? profile.name;
-  const description = isCustom ? CUSTOM_PROFILE_DESCRIPTION : managedMessage?.description;
+  const isCustom = !isManagedProfile(profile);
+  const labeledMessage = isCustom ? undefined : getLabeledProfileMessage(profile.name);
+  const title = labeledMessage?.label ?? profile.name;
+  const description = isCustom ? CUSTOM_PROFILE_DESCRIPTION : labeledMessage?.description;
   const viewProfileLabel = isCustom ? getViewProfileLabel(profile.name) : undefined;
-  const appliedCount = matches.filter(({ outrankedByRuleName }) => !outrankedByRuleName).length;
-  const countLabel = formatTargetCount(type, appliedCount);
-  const countTestSubj = `searchBoostProjectDefaultCount-${type}`;
-
   return (
     <EuiPanel hasBorder hasShadow={false} data-test-subj={`searchBoostProjectDefault-${type}`}>
       <EuiFlexGroup gutterSize="m" alignItems="flexStart" responsive={false}>
@@ -109,7 +105,7 @@ export const ProjectDefaultCard = ({
                 </EuiFlexItem>
               </EuiFlexGroup>
             </EuiFlexItem>
-            {canEdit ? (
+            {canEdit && onEdit ? (
               <EuiFlexItem grow={false}>
                 <EuiButton
                   size="s"
@@ -124,14 +120,14 @@ export const ProjectDefaultCard = ({
           </EuiFlexGroup>
           <EuiTitle size="m">
             <p data-test-subj={`searchBoostProjectDefaultValue-${type}`}>
-              {isCustom && onViewProfile ? (
+              {isCustom && getProfileLinkProps ? (
                 <span css={getInlineRowStyles(euiTheme.size.s)}>
                   {title}
                   <EuiToolTip content={viewProfileLabel} disableScreenReaderOutput>
                     <EuiButtonIcon
+                      {...getProfileLinkProps(profile.name)}
                       iconType="link"
                       color="text"
-                      onClick={() => onViewProfile(profile.name)}
                       aria-label={viewProfileLabel}
                       data-test-subj={`searchBoostProjectDefaultProfileLink-${type}`}
                     />
@@ -152,28 +148,12 @@ export const ProjectDefaultCard = ({
           ) : null}
           <EuiSpacer size="s" />
           <div>
-            {matches.length > 0 ? (
-              <MatchesPopover
-                button={
-                  <EuiBadge
-                    color="hollow"
-                    onClick={() => setIsMatchesOpen((open) => !open)}
-                    onClickAriaLabel={getShowDefaultMatchesA11yLabel(type, appliedCount)}
-                    data-test-subj={countTestSubj}
-                  >
-                    {countLabel}
-                  </EuiBadge>
-                }
-                isOpen={isMatchesOpen}
-                closePopover={() => setIsMatchesOpen(false)}
-                type={type}
-                matches={matches}
-              />
-            ) : (
-              <EuiBadge color="hollow" data-test-subj={countTestSubj}>
-                {countLabel}
-              </EuiBadge>
-            )}
+            <MatchesBadge
+              type={type}
+              matches={matches}
+              getOnClickAriaLabel={(count) => getShowDefaultMatchesA11yLabel(type, count)}
+              data-test-subj={`searchBoostProjectDefaultCount-${type}`}
+            />
           </div>
         </EuiFlexItem>
       </EuiFlexGroup>

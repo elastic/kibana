@@ -5,9 +5,24 @@
  * 2.0.
  */
 
-import type { ApiClientFixture, CookieHeader, EsClient } from '@kbn/scout';
+import type { ApiClientFixture, CookieHeader, EsClient, KbnClient } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
-import { COMMON_HEADERS, USAGE_COUNTERS_SAVED_OBJECT_INDEX } from './constants';
+import {
+  COMMON_HEADERS,
+  INTERNAL_VERSIONED_ROUTE_API_ID,
+  REMOVED_ROUTE_API_ID,
+  USAGE_COUNTERS_SAVED_OBJECT_INDEX,
+  VERSIONED_ROUTE_COUNTER_NAME,
+} from './constants';
+
+const USAGE_COUNTER_SAVED_OBJECT_TYPE = 'usage-counter';
+const USAGE_COUNTERS_FIND_SIZE = 10000;
+const DEPRECATED_API_COUNTER_TYPE_PREFIX = 'deprecated_api_call:';
+const TEST_ROUTES_COUNTER_NAMES: string[] = [
+  REMOVED_ROUTE_API_ID,
+  INTERNAL_VERSIONED_ROUTE_API_ID,
+  VERSIONED_ROUTE_COUNTER_NAME,
+];
 
 export interface DomainDeprecation {
   deprecationType: string;
@@ -26,6 +41,10 @@ export interface UsageCounter {
   counterType: string;
   source: string;
   count: number;
+}
+
+interface UsageCountersFindResponse {
+  saved_objects: Array<{ id: string; attributes: UsageCounter }>;
 }
 
 const sortUsageCounters = (first: UsageCounter, second: UsageCounter) =>
@@ -60,15 +79,24 @@ export const getDeprecationsCounters = async (esClient: EsClient): Promise<Usage
   return hits.hits.map((hit) => hit._source!['usage-counter']).sort(sortUsageCounters);
 };
 
-export const cleanKibanaSavedObjects = async (esClient: EsClient) => {
-  await esClient.deleteByQuery({
-    index: '.kibana*',
-    conflicts: 'proceed',
-    refresh: true,
-    query: {
-      match_all: {},
-    },
+// Elasticsearch rejects writes to Kibana system indices from the Scout ES client, so the
+// counters are removed through the saved objects API instead.
+export const deleteTestRoutesDeprecationsCounters = async (kbnClient: KbnClient) => {
+  const { data } = await kbnClient.request<UsageCountersFindResponse>({
+    method: 'GET',
+    path: '/internal/ftr/kbn_client_so/_find',
+    query: { type: USAGE_COUNTER_SAVED_OBJECT_TYPE, per_page: USAGE_COUNTERS_FIND_SIZE },
   });
+
+  const objects = data.saved_objects
+    .filter(
+      ({ attributes: { counterName, counterType } }) =>
+        counterType.startsWith(DEPRECATED_API_COUNTER_TYPE_PREFIX) &&
+        TEST_ROUTES_COUNTER_NAMES.includes(counterName)
+    )
+    .map(({ id }) => ({ type: USAGE_COUNTER_SAVED_OBJECT_TYPE, id }));
+
+  await kbnClient.savedObjects.bulkDelete({ objects });
 };
 
 export const expectedSuiteUsageCounters: UsageCounter[] = [

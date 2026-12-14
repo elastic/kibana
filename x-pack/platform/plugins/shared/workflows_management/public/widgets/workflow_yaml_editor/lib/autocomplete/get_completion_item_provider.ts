@@ -10,12 +10,16 @@ import { KIBANA_WORKFLOW_INPUT_DEFINITION_REF_PREFIX } from '@kbn/workflows';
 import type { WorkflowContextRegistry } from '@kbn/workflows-yaml';
 import { buildAutocompleteContext } from './context/build_autocomplete_context';
 import { getAllYamlProviders } from './intercept_monaco_yaml_provider';
+import {
+  isCursorDirectlyUnderSettings,
+  markDeprecatedSettingsKey,
+} from './mark_deprecated_settings_key';
 import { getSuggestions, isInsideLoopBody } from './suggestions/get_suggestions';
 import type { GetStepPropertyHandler } from './suggestions/step_property/get_step_property_suggestions';
 import { isInWorkflowOutputWithBlock } from './suggestions/workflow/get_workflow_outputs_suggestions';
 import type { WorkflowEsqlCompletionServices } from './suggestions/workflow_esql_completion_services';
 import type { WorkflowKqlCompletionServices } from './suggestions/workflow_kql_completion_services';
-import { isDeprecatedStepType } from '../../../../../common/schema';
+import { getStepExposure, isDeprecatedStepType } from '../../../../../common/schema';
 import type { WorkflowDetailState } from '../../../../entities/workflows/store';
 
 // Unique identifier for the workflow completion provider
@@ -81,8 +85,8 @@ function quoteKibanaBuiltinRefSuggestion(
     typeof suggestion.insertText === 'string'
       ? suggestion.insertText
       : typeof suggestion.label === 'string'
-      ? suggestion.label
-      : suggestion.label.label;
+        ? suggestion.label
+        : suggestion.label.label;
 
   if (!raw.startsWith(KIBANA_WORKFLOW_INPUT_DEFINITION_REF_PREFIX)) {
     return suggestion;
@@ -113,8 +117,16 @@ function getDeduplicationKey(suggestion: monaco.languages.CompletionItem): strin
 }
 
 /**
+ * Deprecated step types and steps that aren't `open` (`internal`, `managed_only`)
+ * still validate, but users shouldn't be nudged toward them, so they are never suggested.
+ */
+function isSuggestableKey(key: string): boolean {
+  return !isDeprecatedStepType(key) && getStepExposure(key) === 'open';
+}
+
+/**
  * Add suggestions to a deduplicated map, preferring suggestions with snippets over plain text.
- * Filters out deprecated step types so they don't appear in autocomplete.
+ * Filters out deprecated, internal and managed-only step types so they don't appear in autocomplete.
  */
 function mapSuggestions(
   map: Map<string, monaco.languages.CompletionItem>,
@@ -123,9 +135,7 @@ function mapSuggestions(
   for (const suggestion of suggestions) {
     const key = getDeduplicationKey(suggestion);
 
-    // Skip deprecated step types - they still work for backward compatibility
-    // but we don't want to suggest them to users
-    if (!isDeprecatedStepType(key)) {
+    if (isSuggestableKey(key)) {
       const existing = map.get(key);
 
       if (existing) {
@@ -202,6 +212,7 @@ export function getCompletionItemProvider(
 
       if (!shouldUseExclusiveSuggestions && !isInTemplateExpression) {
         const allYamlProviders = getAllYamlProviders();
+        const isUnderSettings = isCursorDirectlyUnderSettings(model, position);
 
         for (const yamlProvider of allYamlProviders) {
           if (yamlProvider.provideCompletionItems) {
@@ -216,7 +227,11 @@ export function getCompletionItemProvider(
                 // Deduplicate across YAML providers only (snippet beats plain)
                 mapSuggestions(
                   deduplicatedMap,
-                  (result.suggestions || []).map(quoteKibanaBuiltinRefSuggestion)
+                  (result.suggestions || [])
+                    .map(quoteKibanaBuiltinRefSuggestion)
+                    .map((suggestion) =>
+                      isUnderSettings ? markDeprecatedSettingsKey(suggestion) : suggestion
+                    )
                 );
                 if (result.incomplete) {
                   isIncomplete = true;
@@ -242,7 +257,7 @@ export function getCompletionItemProvider(
       // Workflow suggestions always win over YAML duplicates.
       for (const suggestion of workflowSuggestions) {
         const key = getDeduplicationKey(suggestion);
-        if (!isDeprecatedStepType(key)) {
+        if (isSuggestableKey(key)) {
           deduplicatedMap.set(key, suggestion);
         }
       }

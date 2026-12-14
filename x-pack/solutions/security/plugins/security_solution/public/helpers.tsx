@@ -17,6 +17,7 @@ import type { EcsSecurityExtension as Ecs } from '@kbn/securitysolution-ecs';
 import { dataTableActions, TableId } from '@kbn/securitysolution-data-table';
 import { isObject } from 'lodash';
 import { CLOUD_SECURITY_POSTURE_BASE_PATH } from '@kbn/cloud-security-posture-common';
+import { CLOUD_DEFEND_BASE_PATH } from '@kbn/cloud-defend-plugin/public';
 import { PageScope } from './data_view_manager/constants';
 import {
   ALERTS_PATH,
@@ -26,6 +27,8 @@ import {
   CONFIGURATIONS_PATH,
   COVERAGE_OVERVIEW_PATH,
   DASHBOARDS_PATH,
+  DE_RULE_HEALTH_PATH,
+  DE_SPACE_RULES_HEALTH_PATH,
   EXCEPTIONS_PATH,
   MANAGE_PATH,
   RULES_ADD_PATH,
@@ -223,6 +226,20 @@ export const isRuleChangesHistoryPath = (pathname: string): boolean =>
     strict: false,
   });
 
+export const isSpaceRulesHealthPath = (pathname: string): boolean =>
+  !!matchPath(pathname, {
+    path: DE_SPACE_RULES_HEALTH_PATH,
+    exact: true,
+    strict: false,
+  });
+
+export const isRuleHealthPath = (pathname: string): boolean =>
+  !!matchPath(pathname, {
+    path: DE_RULE_HEALTH_PATH,
+    exact: true,
+    strict: false,
+  });
+
 /**
  * Matches the Create new rule page, whose app header owns the page actions.
  */
@@ -273,6 +290,15 @@ export const isCoverageOverviewPath = (pathname: string): boolean =>
 export const isCloudSecurityPosturePath = (pathname: string): boolean =>
   !!matchPath(pathname, {
     path: CLOUD_SECURITY_POSTURE_BASE_PATH,
+    strict: false,
+  });
+
+/**
+ * Matches the Defend for containers (D4C) pages, whose app header owns the page actions.
+ */
+export const isCloudDefendPath = (pathname: string): boolean =>
+  !!matchPath(pathname, {
+    path: CLOUD_DEFEND_BASE_PATH,
     strict: false,
   });
 
@@ -337,6 +363,8 @@ export const isManageLandingPath = (pathname: string): boolean =>
  */
 export const isPageWithAppHeaderPath = (pathname: string): boolean =>
   [
+    isSpaceRulesHealthPath,
+    isRuleHealthPath,
     isRuleChangesHistoryPath,
     isRulesManagementPath,
     isRulesAddPath,
@@ -346,6 +374,7 @@ export const isPageWithAppHeaderPath = (pathname: string): boolean =>
     isCoverageOverviewPath,
     isExceptionsPath,
     isCloudSecurityPosturePath,
+    isCloudDefendPath,
     isConfigurationsPath,
     isSiemReadinessPath,
     isEndpointManagementPath,

@@ -6,7 +6,7 @@
  */
 
 import rison from '@kbn/rison';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import type { GlobalQueryStateFromUrl } from '@kbn/data-plugin/public';
 import type { Filter, Query } from '@kbn/es-query';
 import { isFilterPinned } from '@kbn/es-query';

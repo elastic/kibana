@@ -383,8 +383,9 @@ export class DataGrid {
       return 0;
     }
 
-    const badgeText = await selectedRowsMenu.locator('.euiNotificationBadge').innerText();
-    return Number(badgeText);
+    // the badge shows the count in the configured number format, the attribute holds the raw count
+    const count = await selectedRowsMenu.getAttribute('data-selected-documents');
+    return Number(count);
   }
 
   async getNumberOfSelectedRowsOnCurrentPage(): Promise<number> {
@@ -544,8 +545,8 @@ export class DataGrid {
         const decoration = textDecoration.includes('line-through')
           ? ('removed' as const)
           : textDecoration.includes('underline')
-          ? ('added' as const)
-          : undefined;
+            ? ('added' as const)
+            : undefined;
         return { decoration, value: (el as HTMLElement).innerText.trim() };
       });
     }, colIndex - 1);

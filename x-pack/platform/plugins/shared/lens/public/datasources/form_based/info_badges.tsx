@@ -9,9 +9,9 @@ import { EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
 import type { FramePublicAPI, VisualizationInfo } from '@kbn/lens-common';
+import { getSamplingValue } from '@kbn/lens-common';
 import type { FormBasedLayer } from '../..';
 import { InfoBadge } from '../../shared_components/info_badges/info_badge';
-import { getSamplingValue } from './utils';
 
 export function ReducedSamplingSectionEntries({
   layers,

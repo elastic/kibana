@@ -9,7 +9,6 @@
     "@kbn/embeddable-plugin",
     "@kbn/expressions-plugin",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/ui-actions-plugin",
     "@kbn/i18n",
     "@kbn/es-query",
@@ -21,6 +20,7 @@
     "@kbn/rison",
     "@kbn/datemath",
     "@kbn/zod",
+    "@kbn/kibana-utils-browser",
   ],
   "exclude": [
     "target/**/*",

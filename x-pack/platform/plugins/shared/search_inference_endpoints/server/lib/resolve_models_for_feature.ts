@@ -6,15 +6,29 @@
  */
 
 import type { IUiSettingsClient, Logger } from '@kbn/core/server';
-import type { ApiInferenceConnector, InferenceConnector } from '@kbn/inference-common';
+import type {
+  ApiInferenceConnector,
+  InferenceConnector,
+  InferenceTaskType,
+} from '@kbn/inference-common';
 import {
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR,
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY,
 } from '@kbn/management-settings-ids';
+import { CHAT_COMPLETION_TASK_TYPE, NO_DEFAULT_MODEL } from '../../common/constants';
 import { mergeConnectors } from './merge_connectors';
 import type { GetForFeatureOptions, ResolvedInferenceEndpoints } from '../types';
 
 export const NO_DEFAULT_CONNECTOR = 'NO_DEFAULT_CONNECTOR';
+
+// The Models settings page stores `NO_DEFAULT_MODEL` for "No default model", while `NO_DEFAULT_CONNECTOR`
+// is the value the default AI connector setting has historically held for no default.
+export const isDefaultSet = (
+  defaultConnectorId: string | undefined
+): defaultConnectorId is string =>
+  !!defaultConnectorId &&
+  defaultConnectorId !== NO_DEFAULT_CONNECTOR &&
+  defaultConnectorId !== NO_DEFAULT_MODEL;
 
 export interface ResolvedConnectorsForFeature {
   connectors: ApiInferenceConnector[];
@@ -26,7 +40,8 @@ export interface ResolvedConnectorsForFeature {
  * Resolves the full, ordered model list for a feature.
  *
  * The priority resolution is:
- *   - If the default only setting is enabled, return just the default connector without feature-declared parameters (or nothing if not set).
+ *   - If the default only setting is enabled, return just the default connector without feature-declared parameters
+ *     (or nothing if not set, or if `taskType` is not chat completion: the default is a chat model).
  *   - If `opts.onlyReturnConfigured` is true, return only the explicitly configured endpoints
  *     (SO override or recommendedEndpoints) without prepending the global default or the full
  *     connector catalog. An empty list signals "nothing explicitly configured".
@@ -54,6 +69,7 @@ export const resolveModelsForFeature = async ({
   uiSettingsClient,
   featureId,
   ignoreGlobalDefault = false,
+  taskType = CHAT_COMPLETION_TASK_TYPE,
   opts,
   logger,
 }: {
@@ -63,6 +79,7 @@ export const resolveModelsForFeature = async ({
   uiSettingsClient: IUiSettingsClient;
   featureId: string;
   ignoreGlobalDefault?: boolean;
+  taskType?: InferenceTaskType;
   opts?: GetForFeatureOptions;
   logger: Logger;
 }): Promise<ResolvedConnectorsForFeature> => {
@@ -87,7 +104,7 @@ export const resolveModelsForFeature = async ({
     });
 
   if (defaultConnectorOnly) {
-    if (!defaultConnectorId || defaultConnectorId === NO_DEFAULT_CONNECTOR) {
+    if (taskType !== CHAT_COMPLETION_TASK_TYPE || !isDefaultSet(defaultConnectorId)) {
       return { connectors: [], warnings: [], soEntryFound: false };
     }
     const connector = await fetchConnectorById(defaultConnectorId);
@@ -122,20 +139,31 @@ export const resolveModelsForFeature = async ({
   const merged = mergeConnectors(featureResult.endpoints, allConnectors, soEntryFound);
 
   let connectors: ApiInferenceConnector[] = merged;
-  if (
-    !soEntryFound &&
-    !ignoreGlobalDefault &&
-    defaultConnectorId &&
-    defaultConnectorId !== NO_DEFAULT_CONNECTOR
-  ) {
+  if (!soEntryFound && !ignoreGlobalDefault && isDefaultSet(defaultConnectorId)) {
     const defaultConnector = await fetchConnectorById(defaultConnectorId);
     if (defaultConnector) {
+      // The setting may hold a stack connector alias of an inference endpoint, in which case the
+      // feature declares its parameters under the endpoint id (`defaultConnector.connectorId`).
       const parameters = featureResult.endpoints.find(
-        ({ connectorId }) => connectorId === defaultConnectorId
+        ({ connectorId }) =>
+          connectorId === defaultConnectorId || connectorId === defaultConnector.connectorId
       )?.parameters;
+      // An alias default replaces the endpoint's own merged entry, which used to stay in the list
+      // with its recommended flag, so carry the flag over.
+      const isAlias = defaultConnector.connectorId !== defaultConnectorId;
+      const isRecommended = isAlias
+        ? merged.find((c) => c.connectorId === defaultConnector.connectorId)?.isRecommended
+        : undefined;
       connectors = [
-        parameters ? { ...defaultConnector, parameters } : defaultConnector,
-        ...merged.filter((c) => c.connectorId !== defaultConnectorId),
+        {
+          ...defaultConnector,
+          ...(parameters ? { parameters } : {}),
+          ...(isRecommended ? { isRecommended } : {}),
+        },
+        ...merged.filter(
+          (c) =>
+            c.connectorId !== defaultConnectorId && c.connectorId !== defaultConnector.connectorId
+        ),
       ];
     }
   }

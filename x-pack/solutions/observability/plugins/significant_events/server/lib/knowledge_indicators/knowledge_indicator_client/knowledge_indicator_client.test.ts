@@ -34,15 +34,11 @@ jest.mock('../../significant_events/latest_source_query', () => {
 
 jest.mock('../../significant_events/run_esql_query');
 
-jest.mock('./bulk_with_inference_fallback', () => {
-  const actual = jest.requireActual('./bulk_with_inference_fallback');
-  return {
-    ...actual,
-    bulkCreateWithInferenceFallback: jest.fn(async (_logger, attempt) =>
-      attempt({ includeEmbedding: true })
-    ),
-  };
-});
+// Resolve backoff sleeps instantly so the inference retry path runs without waiting.
+jest.mock('timers/promises', () => ({
+  ...jest.requireActual('timers/promises'),
+  setTimeout: jest.fn().mockResolvedValue(undefined),
+}));
 
 import { executeAndDecodeSource, queryEsql } from '../../significant_events/latest_source_query';
 import { runEsqlQuery } from '../../significant_events/run_esql_query';
@@ -381,6 +377,47 @@ describe('KnowledgeIndicatorClient.bulk', () => {
     });
   });
 
+  describe('source write lease', () => {
+    it('releases the lease between inference retries instead of holding it across the backoff', async () => {
+      const leaseEvents: string[] = [];
+      const withSourceWrite: NonNullable<KnowledgeIndicatorClientDeps['withSourceWrite']> = async (
+        _sourceId,
+        run
+      ) => {
+        leaseEvents.push('acquire');
+        try {
+          return await run();
+        } finally {
+          leaseEvents.push('release');
+        }
+      };
+      const { client, create } = makeClient({ withSourceWrite });
+      create.mockResolvedValueOnce({
+        errors: true,
+        items: [{ create: { status: 429, error: { type: 'inference_failure', reason: 'busy' } } }],
+      });
+
+      const result = await client.bulk(SOURCE, [
+        {
+          index: {
+            feature: {
+              id: 'feat-1',
+              type: 'entity',
+              description: 'desc',
+              properties: {},
+              confidence: 80,
+            },
+          },
+        },
+      ]);
+
+      expect(result).toEqual({ applied: 1, skipped: 0 });
+      expect(create).toHaveBeenCalledTimes(2);
+      // Every acquire is closed before the next one, so the backoff waited unleased.
+      expect(leaseEvents).toEqual(['acquire', 'release', 'acquire', 'release']);
+    });
+  });
+
   describe('delete', () => {
     it('reads the latest revision and appends a tombstone for known ids', async () => {
       const { client, create, runEsql } = makeClient();
@@ -427,8 +464,9 @@ describe('KnowledgeIndicatorClient.deleteIndicators', () => {
     expect(documents.every((d: StoredTombstone) => d.deleted === true)).toBe(true);
   });
 
-  it('throws when the tombstone write reports errors', async () => {
-    const { client, create, runEsql } = makeClient();
+  it('throws and reports no change when the tombstone write reports errors', async () => {
+    const onWrite = jest.fn();
+    const { client, create, runEsql } = makeClient({ onWrite });
     runEsql.mockResolvedValueOnce({ hits: [createFeatureDoc({ id: 'feat-1' })] });
     create.mockResolvedValueOnce({
       errors: true,
@@ -440,6 +478,8 @@ describe('KnowledgeIndicatorClient.deleteIndicators', () => {
     });
 
     await expect(client.deleteIndicators(SOURCE)).rejects.toThrow(/Failed to delete indicators/);
+    // A change reported before the write commits would let a subscriber re-read stale state.
+    expect(onWrite).not.toHaveBeenCalled();
   });
 
   it('is a no-op when there are no active revisions', async () => {
@@ -449,6 +489,19 @@ describe('KnowledgeIndicatorClient.deleteIndicators', () => {
     await client.deleteIndicators(SOURCE);
 
     expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe('KnowledgeIndicatorClient onWrite', () => {
+  it('reports the source once a bulk write commits', async () => {
+    const onWrite = jest.fn();
+    const { client, runEsql } = makeClient({ onWrite });
+    runEsql.mockResolvedValueOnce({ hits: [createFeatureDoc({ id: 'feat-1' })] });
+
+    await client.bulk(SOURCE, [{ delete: { type: KI_TYPE_FEATURE, id: 'feat-1' } }]);
+
+    expect(onWrite).toHaveBeenCalledTimes(1);
+    expect(onWrite).toHaveBeenCalledWith(SOURCE);
   });
 });
 

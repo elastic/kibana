@@ -8,11 +8,9 @@
 import type { CoreStart, Logger } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { NightshiftModelBlockedError } from '@kbn/significant-events-schema';
-import { StepCategory } from '@kbn/workflows';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
-import { z } from '@kbn/zod/v4';
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
-import { MAX_KEYWORD_LENGTH } from '../../common';
+import { resolveModelStepCommonDefinition } from '../../common/workflows/steps/resolve_model';
 
 export const resolveModelStepDefinition = ({
   getInference,
@@ -26,18 +24,7 @@ export const resolveModelStepDefinition = ({
   logger: Logger;
 }) =>
   createServerStepDefinition({
-    id: 'nightshift.resolveModel',
-    label: 'Resolve nightshift model',
-    category: StepCategory.Ai,
-    description: 'Validates and resolves the model used by a nightshift investigation step.',
-    inputSchema: z.object({
-      step: z.literal('investigation'),
-      connector_id: z.string().max(MAX_KEYWORD_LENGTH).optional(),
-      round_connector_id: z.string().max(MAX_KEYWORD_LENGTH).optional(),
-    }),
-    outputSchema: z.object({
-      connector_id: z.string(),
-    }),
+    ...resolveModelStepCommonDefinition,
     handler: async (context) => {
       const inference = getInference();
       const savedObjects = getSavedObjects();

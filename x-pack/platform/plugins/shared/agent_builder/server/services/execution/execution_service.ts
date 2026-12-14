@@ -79,6 +79,7 @@ import {
   resolveAgentBuilderDefaultEndpoint,
   serializeExecutionError,
 } from './utils';
+import { hasPromptResponses, hasStandardInput } from './run_agent/utils/preflight_checks';
 import { AbortMonitor } from './task/abort_monitor';
 import { HeartbeatReporter } from './task/heartbeat_reporter';
 import { followExecution$ } from './execution_follower';
@@ -96,7 +97,7 @@ import {
   createConversationIdSetEvent,
   createConversationUpdatedEvent,
 } from './utils/events';
-import { userMessageActor } from '../conversation/client/rounds_to_events';
+import { runTimelineExecutionId, userMessageActor } from '../conversation/client/rounds_to_events';
 
 /** The still-recorded parent execution that spawned a sub-agent execution. */
 interface ParentExecution {
@@ -179,8 +180,17 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       metadata,
       interactive,
     } = args;
+
+    // Refused before anything is resolved or written: such a request would otherwise create a
+    // conversation and an execution, then fail at the model.
+    if (!hasStandardInput(params.nextInput) && !hasPromptResponses(params.nextInput)) {
+      throw createBadRequestError(
+        'No input was provided: a message, attachments or prompt responses are required'
+      );
+    }
+
     const executionId = providedExecutionId ?? uuidv4();
-    const spaceId = getCurrentSpaceId({ request, spaces: this.deps.spaces });
+    const spaceId = getCurrentSpaceId({ request });
     const interactivity = normalizeInteractive(interactive, mode);
     const executionClient = this.createExecutionClient();
 
@@ -317,7 +327,15 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
 
     if (conversationParams && conversation && conversationParams.storeConversation !== false) {
       const pendingResumeRound = getPendingResumeRound(conversation);
-      const activeExecution: AcquireActiveExecution = { action: 'acquire', executionId };
+      const activeExecution: AcquireActiveExecution = {
+        action: 'acquire',
+        executionId,
+        timelineExecutionId: runTimelineExecutionId({
+          events: conversation.events,
+          pausedRoundId: pendingResumeRound?.id,
+          roundId,
+        }),
+      };
 
       try {
         if (pendingResumeRound) {
@@ -478,7 +496,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       throw createInternalError('A user message without execution has to be stored');
     }
 
-    if (!params.nextInput.message?.trim() && !params.nextInput.attachments?.length) {
+    if (!hasStandardInput(params.nextInput)) {
       throw createBadRequestError('User message requests require input or attachments');
     }
 
@@ -491,7 +509,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       params,
       request,
       conversationClient,
-      spaceId: getCurrentSpaceId({ request, spaces: this.deps.spaces }),
+      spaceId: getCurrentSpaceId({ request }),
     });
 
     const created = conversation.operation === 'CREATE';
@@ -891,7 +909,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     request: KibanaRequest,
     options?: FindExecutionsOptions
   ): Promise<AgentExecution[]> {
-    const defaultSpaceId = getCurrentSpaceId({ request, spaces: this.deps.spaces });
+    const defaultSpaceId = getCurrentSpaceId({ request });
     const executionClient = this.createExecutionClient();
     return executionClient.find({
       ...options,
@@ -938,6 +956,16 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       }),
       parentExecution,
     };
+  }
+
+  async assertCanRunAgent({
+    request,
+    agentId,
+  }: {
+    request: KibanaRequest;
+    agentId: string;
+  }): Promise<void> {
+    await this.resolveExecutionIdentity({ request, agentId });
   }
 
   /** Whether the request's credential already is the service account the execution runs as. */

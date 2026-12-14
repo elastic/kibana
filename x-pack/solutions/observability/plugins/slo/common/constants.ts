@@ -66,6 +66,7 @@ export const SLI_INDEX_TEMPLATE_NAME = `.slo-observability.sli-v${SLO_RESOURCES_
 export const SLI_INDEX_TEMPLATE_PATTERN = `.slo-observability.sli-v${SLO_RESOURCES_VERSION}*`;
 export const SLI_DESTINATION_INDEX_NAME = `.slo-observability.sli-v${SLO_RESOURCES_VERSION}`;
 export const SLI_DESTINATION_INDEX_PATTERN = `.slo-observability.sli-v${SLO_RESOURCES_VERSION_MAJOR}*`;
+export const SLI_INDEX_PATTERN_ALL_VERSIONS = '.slo-observability.sli-*';
 
 export const SLI_INGEST_PIPELINE_INDEX_NAME_PREFIX = `.slo-observability.sli-v${SLO_RESOURCES_VERSION}.`;
 

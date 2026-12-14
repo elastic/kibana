@@ -37,6 +37,7 @@ import { useGetAlertSnoozeStateQuery } from '@kbn/response-ops-alerts-apis/hooks
 import deepEqual from 'fast-deep-equal';
 import { useFetchAlertsFieldsQuery } from '@kbn/alerts-ui-shared/src/common/hooks/use_fetch_alerts_fields_query';
 import { queryKeys as alertsQueryKeys } from '@kbn/response-ops-alerts-apis/query_keys';
+import { useAlertsIndexFieldNames } from '../hooks/use_alerts_index_field_names';
 import { applySetStateAction } from '../utils/apply_set_state_action';
 import { useAlertsTableQueryParams } from '../hooks/use_alerts_table_query_params';
 import { applyColumnsConfiguration } from '../utils/columns_configuration';
@@ -336,6 +337,13 @@ const AlertsTableContent = typedForwardRef(
       [alertsFieldsProp, fieldsQuery.data?.browserFields]
     );
 
+    // Consumer-provided fields (e.g. from a data view) can include fields the alerts indices don't map
+    const { data: alertsIndexFieldNames } = useAlertsIndexFieldNames({
+      http,
+      ruleTypeIds,
+      enabled: Boolean(alertsFieldsProp),
+    });
+
     const { columnsWithFieldsData, onToggleColumn, onColumnResize, onResetColumns, fields } =
       useColumns({
         columns,
@@ -345,6 +353,8 @@ const AlertsTableContent = typedForwardRef(
         updateVisibleColumns,
         defaultVisibleColumns,
         alertsFields: selectedAlertsFields,
+        alertsIndexFieldNames,
+        runtimeMappings,
       });
 
     const [bulkActionsState, dispatchBulkAction] = useReducer(
@@ -356,7 +366,7 @@ const AlertsTableContent = typedForwardRef(
       () =>
         [bulkActionsState, dispatchBulkAction] as [
           typeof bulkActionsState,
-          typeof dispatchBulkAction
+          typeof dispatchBulkAction,
         ],
       [bulkActionsState, dispatchBulkAction]
     );
@@ -447,6 +457,10 @@ const AlertsTableContent = typedForwardRef(
       queryClient.invalidateQueries(queryKeys.casesBulkGet(caseIds));
       queryClient.invalidateQueries(alertsQueryKeys.getAlertSnoozeState(ruleIds));
       queryClient.invalidateQueries(queryKeys.maintenanceWindowsBulkGet(maintenanceWindowIds));
+      // So a field that was mapped after the table mounted becomes sortable on refresh. Invalidated
+      // by prefix: depending on the `ruleTypeIds` array would change `refresh` on every render for
+      // consumers that pass it inline, and `refresh` is part of the context given to `onUpdate`.
+      queryClient.invalidateQueries(queryKeys.alertsIndexFieldsRoot());
     }, [
       pageIndex,
       queryClient,
@@ -557,7 +571,7 @@ const AlertsTableContent = typedForwardRef(
           onExpandedAlertIndexChange: updateExpandedAlertIndex,
           renderExpandedAlertView,
           isMutedAlertsEnabled,
-        } as RenderContext<AC>),
+        }) as RenderContext<AC>,
       [
         additionalContext,
         columnsWithFieldsData,

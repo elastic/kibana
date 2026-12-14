@@ -5,26 +5,61 @@
  * 2.0.
  */
 
-import type { HttpRequestGroup, SlowResource } from '../../../../common/types/network';
+import { DURATION } from '@kbn/apm-types';
+import { OTEL_TRACE_ID } from '../../../../common/otel_data';
+import type {
+  HttpRequestGroup,
+  SampleRequest,
+  SlowResource,
+} from '../../../../common/types/network';
 import { firstBucketKey, getP75, getPercentile, ratio } from '../../../lib/helpers/aggregations';
 import type { HttpRequestsAggregations, ResourcesAggregations } from './search_responses';
 
 const NANOSECONDS_PER_MILLISECOND = 1_000_000;
 
+type RequestBucket = HttpRequestsAggregations['inEnvironment']['requests']['buckets'][number];
+
+/** The request a `top_hits` aggregation found, `null` when it found none or one that lacks a field; its backend spans are counted later. */
+const toSampleRequest = ({ request }: RequestBucket['slowest']): SampleRequest | null => {
+  const fields = request.hits.hits[0]?.fields;
+  const traceId = fields?.[OTEL_TRACE_ID]?.[0];
+  const startTime = fields?.['@timestamp']?.[0];
+  const duration = fields?.[DURATION]?.[0];
+  if (
+    typeof traceId !== 'string' ||
+    typeof startTime !== 'string' ||
+    typeof duration !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    traceId,
+    startTime,
+    durationMs: duration / NANOSECONDS_PER_MILLISECOND,
+    backendSpanCount: null,
+    openableInApm: null,
+    traceIndices: null,
+  };
+};
+
 /** Maps the requests by URL and method, most made first; span durations are in nanoseconds. */
 export const toHttpRequests = (aggregations?: HttpRequestsAggregations): HttpRequestGroup[] => {
   const buckets = aggregations?.inEnvironment.requests.buckets ?? [];
-  return buckets.map(({ key: [url, method], doc_count: count, withOutcome, failed, duration }) => {
-    const p95 = getPercentile(duration);
-    return {
-      method,
-      url,
-      count,
-      p95Ms: p95 === null ? null : p95 / NANOSECONDS_PER_MILLISECOND,
-      failedCount: failed.doc_count,
-      failedRatio: ratio(failed.doc_count, withOutcome.doc_count),
-    };
-  });
+  return buckets.map(
+    ({ key: [url, method], doc_count: count, withOutcome, failed, duration, slowest }) => {
+      const p95 = getPercentile(duration);
+      return {
+        method,
+        url,
+        count,
+        p95Ms: p95 === null ? null : p95 / NANOSECONDS_PER_MILLISECOND,
+        failedCount: failed.doc_count,
+        failedRatio: ratio(failed.doc_count, withOutcome.doc_count),
+        slowestRequest: toSampleRequest(slowest),
+        slowestFailedRequest: toSampleRequest(failed.slowest),
+      };
+    }
+  );
 };
 
 /** The slowest resources, in the order of the search (p75 duration, descending). */

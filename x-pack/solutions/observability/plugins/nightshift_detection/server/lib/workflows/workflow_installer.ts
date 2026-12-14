@@ -14,6 +14,11 @@ import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugi
 import { EngineHttpError } from '../errors/engine_http_error';
 import { getErrorMessage } from '../errors/get_error_message';
 import { getStatusCode } from '../errors/get_status_code';
+import {
+  getEnableWorkflowFailedMessage,
+  getInstallWorkflowFailedMessage,
+  getWorkflowNotBoundMessage,
+} from '../error_messages';
 import { DETECTION_ENGINE_WORKFLOW_OWNER } from './constants';
 import { DETECTION_WORKFLOW_IDS } from './workflow_registry';
 
@@ -28,6 +33,15 @@ interface WorkflowAccountScope extends WorkflowScope {
   workflowIds?: readonly ManagedWorkflowId[];
 }
 
+/** The id of a managed workflow's document installed in a space. */
+export const getWorkflowDocumentId = ({
+  workflowId,
+  spaceId,
+}: {
+  workflowId: ManagedWorkflowId;
+  spaceId: string;
+}): string => `${workflowId}-${spaceId}`;
+
 /**
  * Installs the managed workflows of a space bound to its service account, and turns them on. It
  * knows nothing of what any workflow does: which ones exist is `DETECTION_WORKFLOW_IDS`.
@@ -41,17 +55,6 @@ export class WorkflowInstaller {
     private readonly workflowsManagement: WorkflowsServerPluginSetup,
     @inject(CoreLogger) private readonly logger: Logger
   ) {}
-
-  /** The id of the workflow document installed in a space. */
-  private static getDocumentId({
-    workflowId,
-    spaceId,
-  }: {
-    workflowId: ManagedWorkflowId;
-    spaceId: string;
-  }) {
-    return `${workflowId}-${spaceId}`;
-  }
 
   /**
    * Installs every workflow in a space, bound to `serviceAccountId`, and leaves it off:
@@ -129,9 +132,8 @@ export class WorkflowInstaller {
     } catch (error) {
       // Keep the status of the workflows plugin: a 403 or 400 is not fixed by calling again.
       const statusCode = getStatusCode(error) ?? 500;
-      const retry = statusCode >= 500 ? ' Call _enable again to retry.' : '';
       throw new EngineHttpError(
-        `Installing workflow [${workflowId}] failed: ${getErrorMessage(error)}.${retry}`,
+        getInstallWorkflowFailedMessage({ workflowId, reason: getErrorMessage(error), statusCode }),
         statusCode
       );
     }
@@ -143,7 +145,7 @@ export class WorkflowInstaller {
     spaceId,
     workflowId,
   }: WorkflowScope & { workflowId: ManagedWorkflowId }): Promise<boolean> {
-    const documentId = WorkflowInstaller.getDocumentId({ workflowId, spaceId });
+    const documentId = getWorkflowDocumentId({ workflowId, spaceId });
 
     try {
       const wasEnabled =
@@ -159,9 +161,8 @@ export class WorkflowInstaller {
       return !wasEnabled;
     } catch (error) {
       const statusCode = getStatusCode(error) ?? 500;
-      const retry = statusCode >= 500 ? ' Call _enable again to retry.' : '';
       throw new EngineHttpError(
-        `Turning on workflow [${workflowId}] failed: ${getErrorMessage(error)}.${retry}`,
+        getEnableWorkflowFailedMessage({ workflowId, reason: getErrorMessage(error), statusCode }),
         statusCode
       );
     }
@@ -176,7 +177,7 @@ export class WorkflowInstaller {
     for (const workflowId of workflowIds) {
       try {
         await this.workflowsManagement.management.updateWorkflow(
-          WorkflowInstaller.getDocumentId({ workflowId, spaceId }),
+          getWorkflowDocumentId({ workflowId, spaceId }),
           { enabled: false },
           spaceId,
           request
@@ -198,14 +199,14 @@ export class WorkflowInstaller {
     workflowId,
   }: WorkflowAccountScope & { workflowId: ManagedWorkflowId }): Promise<void> {
     const document = await this.workflowsManagement.management.getWorkflow(
-      WorkflowInstaller.getDocumentId({ workflowId, spaceId }),
+      getWorkflowDocumentId({ workflowId, spaceId }),
       spaceId,
       request
     );
 
     if (document?.definition?.settings?.run_as !== serviceAccountId) {
       throw new EngineHttpError(
-        `Setting up space [${spaceId}] did not bind [${workflowId}] to [${serviceAccountId}]. Call _enable again to retry.`,
+        getWorkflowNotBoundMessage({ spaceId, workflowId, serviceAccountId }),
         500
       );
     }

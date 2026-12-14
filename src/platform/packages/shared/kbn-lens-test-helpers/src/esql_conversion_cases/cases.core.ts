@@ -228,6 +228,20 @@ export const buildCoreCases = (): EsqlConversionCase[] => {
         },
       },
     },
+    {
+      group: 'core',
+      dataset: ecommerce,
+      description: 'stored layer sampling is ignored when a max column forces 100%',
+      columns: { col1: metric('max', 'total_quantity') },
+      columnOrder: ['col1'],
+      sampling: 0.1,
+      expected: {
+        success: true,
+        esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS MAX(total_quantity)`,
+        columnNames: ['MAX(total_quantity)'],
+        expectedSourceIds: { 'MAX(total_quantity)': ['col1'] },
+      },
+    },
     // --- failure cases (unit-only; Scout consumers skip these) ---
     {
       group: 'core',
@@ -259,6 +273,15 @@ export const buildCoreCases = (): EsqlConversionCase[] => {
       columns: { col1: metric('average', 'taxful_total_price', { reducedTimeRange: '5m' }) },
       columnOrder: ['col1'],
       expected: { success: false, reason: 'reduced_time_range_not_supported' },
+    },
+    {
+      group: 'core',
+      dataset: ecommerce,
+      description: 'reduced layer sampling is not convertible',
+      columns: { col1: metric('average', 'taxful_total_price') },
+      columnOrder: ['col1'],
+      sampling: 0.1,
+      expected: { success: false, reason: 'sampling_not_supported' },
     },
   ];
 };

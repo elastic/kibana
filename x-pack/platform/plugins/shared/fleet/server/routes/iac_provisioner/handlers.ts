@@ -20,6 +20,7 @@ import { isIacProvisionerEnabled } from '../../services/utils/iac_provisioner';
 import { isAwsIdentityFederationEnabled } from '../../services/utils/aws_identity_federation';
 import { getProvisioningCallbackAvailability } from '../../services/utils/provisioning_callback_availability';
 import {
+  reportIacProvisionerCallbackUnavailable,
   reportIacProvisionerRenderCompleted,
   reportIacProvisionerRenderRequested,
 } from '../../services/telemetry/iac_provisioner_telemetry';
@@ -222,7 +223,10 @@ export const getProvisioningCallbackAvailabilityHandler: FleetRequestHandler = a
   if (!(await isAwsIdentityFederationEnabled(context))) {
     return response.notFound(AWS_IDENTITY_FEDERATION_DISABLED);
   }
-  const { available, kibanaUrl, reason } = getProvisioningCallbackAvailability();
+  const { available, kibanaUrl, reasonCode, reason } = getProvisioningCallbackAvailability();
+  if (!available && reasonCode) {
+    reportIacProvisionerCallbackUnavailable({ reason: reasonCode });
+  }
   return response.ok({
     body: {
       available,
@@ -252,12 +256,12 @@ export const createProvisioningCallbackHandler: FleetRequestHandler<
   }
   const { spaceId } = await context.fleet;
   const user = appContextService.getSecurityCore().authc.getCurrentUser(request) || undefined;
-  const { provider, ...identity } = request.body;
+  const { provider, surface, ...identity } = request.body;
 
   // The type is space-agnostic, hence the internal saved objects client.
   const { item, token } = await provisioningCallbackService.create(
     appContextService.getInternalUserSOClientWithoutSpaceExtension(),
-    { provider, createdBy: user?.username, spaceId, identity }
+    { provider, createdBy: user?.username, spaceId, identity, ...(surface ? { surface } : {}) }
   );
 
   return response.ok({ body: { item, token } });
@@ -304,7 +308,8 @@ export const deleteProvisioningCallbackHandler: FleetRequestHandler<
 
 /**
  * Called by the stack's Lambda. The route is not authenticated: the only thing that admits the
- * report is the record's own token, presented in a header and checked by the service.
+ * report is the record's own token, presented in a header and checked by the service. The report
+ * then has to prove, through STS, that it was signed from the account of the role it names.
  *
  * The flag is a runtime one, read per request, so the route cannot be left unregistered while
  * it is off; it answers as a missing route does instead, before any record is looked up.
@@ -328,9 +333,11 @@ export const receiveProvisioningCallbackHandler: FleetRequestHandler<
     request.params.callbackId,
     { token, payload: request.body }
   );
-  // Never log the token.
+  // Never log the token or the proof.
   logger.info(
-    `Provisioning callback report [id=${request.params.callbackId}] outcome=${result.outcome}`
+    `Provisioning callback report [id=${request.params.callbackId}] outcome=${result.outcome}${
+      result.outcome === 'unverified' ? ` reason=${result.reason}` : ''
+    }`
   );
 
   switch (result.outcome) {
@@ -351,5 +358,10 @@ export const receiveProvisioningCallbackHandler: FleetRequestHandler<
       });
     case 'invalid':
       return response.badRequest({ body: { message: result.message } });
+    case 'unverified':
+      // The reason stays in the log: the caller learns only that its proof was not accepted.
+      return response.unauthorized({
+        body: { message: 'The report was not signed from the account of what it reports' },
+      });
   }
 };

@@ -14,6 +14,7 @@ import type {
   WorkflowStepExecutionDto,
 } from '@kbn/workflows';
 import { WORKFLOW_GRAPH_FOCUS_TRIGGER } from '@kbn/workflows';
+import type { WorkflowsCreateRouteTemplate } from '@kbn/workflows-ui';
 import { loadExecutionThunk } from './thunks/load_execution_thunk';
 import type { ActiveTab, ComputedData, LineColumnPosition, WorkflowDetailState } from './types';
 import { addLoadingStateReducers, initialLoadingState } from './utils/loading_states';
@@ -58,6 +59,7 @@ const initialState: WorkflowDetailState = {
   focusedStepId: undefined,
   focusedTriggerId: undefined,
   highlightedStepId: undefined,
+  breakpoints: [],
   isTestModalOpen: false,
   testStepModalOpenStepId: undefined,
   replay: undefined,
@@ -85,6 +87,7 @@ const workflowDetailSlice = createSlice({
         state.cursorPosition = undefined;
         state.focusedStepId = undefined;
         state.focusedTriggerId = undefined;
+        state.breakpoints = [];
       }
       state.workflow = action.payload;
     },
@@ -114,6 +117,15 @@ const workflowDetailSlice = createSlice({
     },
     setHighlightedStepId: (state, action: { payload: { stepId: string | undefined } }) => {
       state.highlightedStepId = action.payload.stepId;
+    },
+    toggleBreakpoint: (state, action: { payload: string }) => {
+      const stepId = action.payload;
+      const idx = state.breakpoints.indexOf(stepId);
+      if (idx >= 0) {
+        state.breakpoints.splice(idx, 1);
+      } else {
+        state.breakpoints.push(stepId);
+      }
     },
     setIsTestModalOpen: (state, action: { payload: boolean }) => {
       state.isTestModalOpen = action.payload;
@@ -191,6 +203,9 @@ const workflowDetailSlice = createSlice({
     },
     setAiAssisted: (state, action: { payload: boolean }) => {
       state.aiAssisted = action.payload;
+    },
+    setRemixTemplate: (state, action: { payload: WorkflowsCreateRouteTemplate | undefined }) => {
+      state.remixTemplate = action.payload;
     },
 
     // Connector flyout actions
@@ -317,6 +332,7 @@ export const {
   setIsCheckingSave,
   setCursorPosition,
   setHighlightedStepId,
+  toggleBreakpoint,
   setIsTestModalOpen,
   setReplayExecutionId,
   setReplayStepExecutionId,
@@ -332,6 +348,7 @@ export const {
   setActiveTab,
   setHasYamlSchemaValidationErrors,
   setAiAssisted,
+  setRemixTemplate,
   openCreateConnectorFlyout,
   openEditConnectorFlyout,
   closeConnectorFlyout,
