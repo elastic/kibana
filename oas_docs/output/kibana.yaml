@@ -164241,7 +164241,7 @@ components:
                 $ref: '#/components/schemas/Cases_case_status'
               tags:
                 description: |
-                  The words and phrases that help categorize the case. The array replaces all of the case's existing tags. To add a tag, send the current tags with the new one. To keep the current tags, omit this property.
+                  The words and phrases that help categorize the case. The array replaces all of the case's existing tags. To add a tag, send the current tags with the new one. To remove all tags, send an empty array. To keep the current tags, omit this property.
                 allOf:
                   - $ref: '#/components/schemas/Cases_case_tags'
               template:
@@ -214248,7 +214248,7 @@ components:
         [Query](https://www.elastic.co/docs/explore-analyze/query-filter) used by the rule to create alerts.
 
         - For indicator match rules, only the query’s results are used to determine whether an alert is generated.
-        - ES|QL rules have additional query requirements. Refer to [Writing effective ES|QL queries](https://www.elastic.co/docs/solutions/security/detect-and-alert/esql#craft-esql) for more information.
+        - ES|QL rules have additional query requirements. Refer to [ES|QL rules](https://www.elastic.co/docs/solutions/security/detect-and-alert/esql) for more information.
       type: string
     Security_Detections_API_RuleReferenceArray:
       description: Array containing notes about or references to relevant information about the rule. Defaults to an empty array.
@@ -216395,8 +216395,9 @@ components:
 
         Policy tags take effect only when per-policy Endpoint exceptions are
         turned on. New deployments have them on. Deployments upgraded from an
-        earlier version must opt in first. Until then, every Endpoint exception
-        applies to all policies.
+        earlier version must [opt
+        in](https://www.elastic.co/docs/solutions/security/manage-elastic-defend/elastic-endpoint-exceptions#endpoint-exceptions-opt-in)
+        first. Until then, every Endpoint exception applies to all policies.
       items:
         format: nonempty
         minLength: 1

@@ -418,7 +418,7 @@ export type SavedQueryId = z.infer<typeof SavedQueryId>;
   * [Query](https://www.elastic.co/docs/explore-analyze/query-filter) used by the rule to create alerts.
 
 - For indicator match rules, only the query’s results are used to determine whether an alert is generated.
-- ES|QL rules have additional query requirements. Refer to [Writing effective ES|QL queries](https://www.elastic.co/docs/solutions/security/detect-and-alert/esql#craft-esql) for more information.
+- ES|QL rules have additional query requirements. Refer to [ES|QL rules](https://www.elastic.co/docs/solutions/security/detect-and-alert/esql) for more information.
 
   */
 export const RuleQuery = lazySchema(() => z.string());

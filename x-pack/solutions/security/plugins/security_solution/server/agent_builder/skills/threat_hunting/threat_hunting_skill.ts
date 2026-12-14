@@ -115,7 +115,7 @@ FROM winlogbeat-*, logs-system.security-*
     {
       relativePath: './queries',
       name: 'c2-beaconing',
-      content: `# C2 Beaconing Detection
+      content: `# C2 Beaconing Hunting Queries
 
 ## High-Volume External Connections
 \`\`\`esql

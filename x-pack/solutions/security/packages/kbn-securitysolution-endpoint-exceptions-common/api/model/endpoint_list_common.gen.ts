@@ -33,7 +33,7 @@ export type EndpointListItem = z.infer<typeof EndpointListItem>;
 * `policy:all`: The exception applies to all Elastic Defend integration policies.
 * `policy:<policy_id>`: The exception applies only to the Elastic Defend integration policy with this ID. Add one tag for each policy.
 
-Policy tags take effect only when per-policy Endpoint exceptions are turned on. New deployments have them on. Deployments upgraded from an earlier version must opt in first. Until then, every Endpoint exception applies to all policies.
+Policy tags take effect only when per-policy Endpoint exceptions are turned on. New deployments have them on. Deployments upgraded from an earlier version must [opt in](https://www.elastic.co/docs/solutions/security/manage-elastic-defend/elastic-endpoint-exceptions#endpoint-exceptions-opt-in) first. Until then, every Endpoint exception applies to all policies.
 
   */
 export const EndpointListItemTags = lazySchema(() =>
