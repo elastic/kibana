@@ -169,6 +169,10 @@ value of the AAD-included attribute that the update changed, so each of them is 
 that provides an encrypted attribute always replaces its stored value without decrypting it, so providing only the attributes that cannot be decrypted is enough
 to repair the object.
 
+Only a failed decryption is handled this way. Any other error fails the update, and nothing is written. The most likely case is a stored encrypted attribute
+that is not a string, which the Saved Objects API never writes. To repair such an object, provide that attribute in the update: a provided encrypted attribute
+replaces the stored value without decrypting it.
+
 When Kibana has no encryption key, it cannot encrypt, so an update that requires encryption fails. This applies to an update that provides a value for an
 encrypted attribute, and to an update that changes an AAD-included attribute of an object whose stored encrypted attributes can still be decrypted with a
 decryption-only key. An update that requires no encryption is written as usual. This includes an update that provides an AAD-included attribute with its stored
