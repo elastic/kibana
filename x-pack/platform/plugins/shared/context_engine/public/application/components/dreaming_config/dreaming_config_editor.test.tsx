@@ -11,6 +11,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import React, { useState } from 'react';
 import {
   DreamingConfigEditor,
+  draftErrorOf,
   draftOf,
   isDraftValid,
   isDreamingSetUp,
@@ -181,6 +182,26 @@ describe('DreamingConfigEditor', () => {
     expect(screen.getByTestId('contextDreamingConfigRelationship-affects')).toHaveTextContent(
       'An end has no entity types left.'
     );
+  });
+
+  it('is invalid once the last entity type is deleted from a relationship end', () => {
+    const typed = draftOf({
+      facts: SUPPORT.facts,
+      entities: { nodes: [{ type: 'issue' }] },
+      relationships: [{ type: 'repeats', from: ['issue'], to: ['issue'] }],
+    });
+    renderEditor(<Editable initial={typed} />);
+
+    fireEvent.click(screen.getByTestId('contextDreamingConfigEntity-issue-delete'));
+
+    expect(latest.relationships).toEqual([{ type: 'repeats', from: [], to: [] }]);
+    expect(isDraftValid(latest)).toBe(false);
+    expect(draftErrorOf(latest)).toContain('A relationship type has an end with no entity types');
+  });
+
+  it('says a draft that builds nothing needs a type', () => {
+    expect(draftErrorOf(draftOf({}))).toContain('Add a fact type');
+    expect(draftErrorOf(SUPPORT)).toBeUndefined();
   });
 
   it('shows relationship types only while entities are on', () => {

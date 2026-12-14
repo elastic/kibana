@@ -18,7 +18,6 @@ import { KbnDangerCallout } from '@kbn/ui-callout';
 import React from 'react';
 import { DreamingTemplatePicker } from '../../dreaming_setup/dreaming_template_picker';
 import {
-  applyDisabledTitle,
   customHelpText,
   discardChangesLabel,
   loadErrorTitle,
@@ -51,6 +50,7 @@ export const DreamingSetupForm = ({ isSaving, onApply, onDiscard }: DreamingSetu
     setSummary,
     draft,
     setDraft,
+    draftError,
     canApply,
     buildConfig,
   } = useDreamingSetupDraft();
@@ -118,7 +118,7 @@ export const DreamingSetupForm = ({ isSaving, onApply, onDiscard }: DreamingSetu
             onClick={apply}
             isLoading={isSaving}
             isDisabled={!canApply}
-            title={!draft || canApply ? undefined : applyDisabledTitle}
+            title={draftError}
             data-test-subj="contextAiIndexDreamingSetupSave"
           >
             {saveChangesLabel}

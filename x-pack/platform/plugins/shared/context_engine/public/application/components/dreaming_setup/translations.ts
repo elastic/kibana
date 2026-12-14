@@ -34,6 +34,14 @@ export const applyDisabledTitle = i18n.translate(
   }
 );
 
+export const invalidDraftTitle = i18n.translate(
+  'xpack.contextEngine.dreamingTemplate.invalidDraft',
+  {
+    defaultMessage:
+      'A relationship type has an end with no entity types left. Edit it to pick some, or to allow any.',
+  }
+);
+
 export const saveChangesLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.save', {
   defaultMessage: 'Save changes',
 });

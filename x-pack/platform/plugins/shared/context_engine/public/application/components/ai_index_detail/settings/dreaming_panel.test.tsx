@@ -260,6 +260,28 @@ describe('DreamingPanel', () => {
     );
   });
 
+  it('has no changes after a relationship type is saved unchanged', () => {
+    renderPanel(
+      aiIndexWith({
+        ...factsOnly,
+        entities: SUPPORT_ENTITIES,
+        relationships: [
+          {
+            type: 'affects',
+            description: 'An issue affects a product area.',
+            from: ['issue'],
+            to: ['product_area'],
+          },
+        ],
+      })
+    );
+
+    fireEvent.click(screen.getByTestId('contextDreamingConfigRelationship-affects-edit'));
+    fireEvent.click(screen.getByTestId('contextDreamingTypeModalSave'));
+
+    expect(screen.queryByTestId('contextAiIndexDreamingSave')).not.toBeInTheDocument();
+  });
+
   it('suggests the entities of the example the facts match when entities are turned on', async () => {
     renderPanel(aiIndexWith(factsOnly));
 

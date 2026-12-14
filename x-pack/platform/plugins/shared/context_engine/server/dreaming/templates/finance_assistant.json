@@ -73,7 +73,7 @@
       },
       {
         "type": "owned_by",
-        "description": "A metric or budget belongs to a department.",
+        "description": "A metric belongs to a department.",
         "from": [
           "financial_metric"
         ],

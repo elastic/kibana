@@ -33,6 +33,7 @@ import {
   type DreamingRelationshipType,
   type DreamingTypesConfig,
 } from '../../../../common/dreaming';
+import { applyDisabledTitle, invalidDraftTitle } from '../dreaming_setup/translations';
 import { EntityTypeModal, FactTypeModal, RelationshipTypeModal } from './type_modals';
 
 /** The fact, entity and relationship types being edited, before they are saved. */
@@ -84,8 +85,25 @@ export const draftBuildsAnything = (draft: DreamingConfigDraft): boolean => {
 };
 
 /** Whether a draft's types fit together, such as each relationship end naming existing entity types. */
-export const isDraftValid = (draft: DreamingConfigDraft): boolean =>
-  validateDreamingTypes(typesOfDraft(draft)) === undefined;
+export const isDraftValid = ({
+  facts,
+  entities,
+  entitiesEnabled,
+  relationships,
+}: DreamingConfigDraft): boolean =>
+  validateDreamingTypes({ facts, ...(entitiesEnabled && { entities, relationships }) }) ===
+  undefined;
+
+/** Why a draft can't be saved, or `undefined` when it can. */
+export const draftErrorOf = (draft: DreamingConfigDraft): string | undefined => {
+  if (!isDraftValid(draft)) {
+    return invalidDraftTitle;
+  }
+  if (!draftBuildsAnything(draft)) {
+    return applyDisabledTitle;
+  }
+  return undefined;
+};
 
 /** Whether dreaming is set up: it runs, or it has types to build. */
 export const isDreamingSetUp = (dreaming: AiIndexDreamingConfig): boolean =>
@@ -259,16 +277,15 @@ const withEntityTypeReplaced = (
   entityType: string,
   replacement?: string
 ): DreamingRelationshipType[] => {
-  const replace = (endTypes?: string[]) =>
-    endTypes?.flatMap((type) =>
-      type !== entityType ? [type] : replacement !== undefined ? [replacement] : []
-    );
-  return relationships.map((relationship) => {
-    const { from, to } = relationship;
-    return from?.includes(entityType) || to?.includes(entityType)
-      ? { ...relationship, ...(from && { from: replace(from) }), ...(to && { to: replace(to) }) }
-      : relationship;
-  });
+  const replace = (endTypes: string[]): string[] =>
+    replacement === undefined
+      ? endTypes.filter((type) => type !== entityType)
+      : endTypes.map((type) => (type === entityType ? replacement : type));
+  return relationships.map(({ from, to, ...rest }) => ({
+    ...rest,
+    ...(from && { from: replace(from) }),
+    ...(to && { to: replace(to) }),
+  }));
 };
 
 const anyEntityLabel = i18n.translate('xpack.contextEngine.dreamingConfig.anyEntityType', {

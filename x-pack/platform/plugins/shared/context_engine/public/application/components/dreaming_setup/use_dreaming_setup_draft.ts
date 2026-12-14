@@ -12,9 +12,8 @@ import {
   type LoadedDreamingTemplate,
 } from '../../../../common/dreaming_templates';
 import {
-  draftBuildsAnything,
+  draftErrorOf,
   draftOf,
-  isDraftValid,
   typesOfDraft,
   type DreamingConfigDraft,
 } from '../dreaming_config/dreaming_config_editor';
@@ -37,6 +36,8 @@ export interface DreamingSetupDraft {
   setSummary: (next: string) => void;
   draft: DreamingConfigDraft | undefined;
   setDraft: (next: DreamingConfigDraft) => void;
+  /** Why the draft can't be applied, or `undefined` when it can or there is no draft yet. */
+  draftError: string | undefined;
   canApply: boolean;
   buildConfig: () => DreamingTemplateConfig | undefined;
 }
@@ -76,7 +77,8 @@ export const useDreamingSetupDraft = (): DreamingSetupDraft => {
     setEdited({ id: selectedId, draft: next });
   };
 
-  const canApply = draft !== undefined && draftBuildsAnything(draft) && isDraftValid(draft);
+  const draftError = draft && draftErrorOf(draft);
+  const canApply = draft !== undefined && draftError === undefined;
 
   const buildConfig = (): DreamingTemplateConfig | undefined => {
     if (!draft) {
@@ -102,6 +104,7 @@ export const useDreamingSetupDraft = (): DreamingSetupDraft => {
     setSummary,
     draft,
     setDraft,
+    draftError,
     canApply,
     buildConfig,
   };

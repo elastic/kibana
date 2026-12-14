@@ -29,7 +29,6 @@ import { DreamingConfigEditor } from '../components/dreaming_config/dreaming_con
 import { DreamingTemplatePicker } from '../components/dreaming_setup/dreaming_template_picker';
 import { useDreamingSetupDraft } from '../components/dreaming_setup/use_dreaming_setup_draft';
 import {
-  applyDisabledTitle,
   customHelpText,
   loadErrorTitle,
   summaryHelpText,
@@ -95,6 +94,7 @@ const DreamingTemplateSetup = ({ aiIndexId }: { aiIndexId: string }) => {
     setSummary,
     draft,
     setDraft,
+    draftError,
     canApply,
     buildConfig,
   } = useDreamingSetupDraft();
@@ -214,7 +214,7 @@ const DreamingTemplateSetup = ({ aiIndexId }: { aiIndexId: string }) => {
                     onClick={applyAndContinue}
                     isLoading={isSaving}
                     isDisabled={!canApply}
-                    title={!draft || canApply ? undefined : applyDisabledTitle}
+                    title={draftError}
                     data-test-subj="contextDreamingTemplateSave"
                   >
                     {applyButtonLabel}

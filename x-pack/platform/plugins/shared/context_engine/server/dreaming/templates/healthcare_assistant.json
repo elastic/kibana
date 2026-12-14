@@ -79,7 +79,7 @@
       },
       {
         "type": "recommended_for",
-        "description": "A drug or guideline is recommended for a population.",
+        "description": "A drug is recommended for a population.",
         "from": [
           "drug"
         ],
@@ -89,7 +89,7 @@
       },
       {
         "type": "approved_by",
-        "description": "A drug or guideline is approved or issued by an organization.",
+        "description": "A drug is approved by an organization.",
         "from": [
           "drug"
         ],

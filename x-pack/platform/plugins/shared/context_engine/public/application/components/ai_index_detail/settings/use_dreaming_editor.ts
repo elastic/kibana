@@ -19,16 +19,15 @@ import { validateDreamingInterval } from '../../../../../common/validation';
 import { useDreamingTemplates } from '../../../hooks/use_dreaming_templates';
 import { useSaveDreamingConfig } from '../../../hooks/use_save_dreaming_config';
 import {
-  draftBuildsAnything,
+  draftErrorOf,
   draftOf,
-  isDraftValid,
   typesOfDraft,
   type DreamingConfigDraft,
 } from '../../dreaming_config/dreaming_config_editor';
 import { maintenanceErrorsOf } from './maintenance_settings';
 
 const sameTypes = (a: DreamingConfigDraft, b: DreamingConfigDraft): boolean =>
-  JSON.stringify(typesOfDraft(a)) === JSON.stringify(typesOfDraft(b));
+  isEqual(typesOfDraft(a), typesOfDraft(b));
 
 export interface DreamingEditorState {
   draft: DreamingConfigDraft;
@@ -44,6 +43,8 @@ export interface DreamingEditorState {
   maintenance: ResolvedMaintenanceConfig;
   setMaintenance: (next: ResolvedMaintenanceConfig) => void;
   isDirty: boolean;
+  /** Why the draft's types can't be saved, or `undefined` when they can. */
+  draftError: string | undefined;
   canSave: boolean;
   isSaving: boolean;
   save: () => Promise<boolean>;
@@ -82,11 +83,8 @@ export const useDreamingEditor = (
     enabled !== dreaming.enabled ||
     interval.trim() !== savedInterval ||
     !isEqual(maintenance, savedMaintenance);
-  const canSave =
-    draftBuildsAnything(draft) &&
-    isDraftValid(draft) &&
-    intervalError === undefined &&
-    maintenanceIsValid;
+  const draftError = draftErrorOf(draft);
+  const canSave = draftError === undefined && intervalError === undefined && maintenanceIsValid;
   const suggestedId = matchingTemplateId(dreaming, templates);
   const suggestedEntities =
     templates.find(({ id }) => id === suggestedId)?.dreaming.entities ?? undefined;
@@ -141,6 +139,7 @@ export const useDreamingEditor = (
     maintenance,
     setMaintenance,
     isDirty,
+    draftError,
     canSave,
     isSaving,
     save,
