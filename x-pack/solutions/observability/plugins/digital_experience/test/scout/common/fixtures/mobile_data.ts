@@ -661,6 +661,9 @@ export const SUMMARIES_EXPECTED = {
   crashFreeUsers: 2 / 4,
   coldStart: { value: 2000, count: 3 },
   warmStart: { value: 400, count: 1 },
+  /** The one request of `SUMMARIES_NPE_SESSION`: a 200 that took 80 ms. */
+  failedHttpRequests: 0,
+  requestLatency: 80,
   releases: [
     { key: '2.0.0', count: 3 },
     { key: '1.0.0', count: 2 },

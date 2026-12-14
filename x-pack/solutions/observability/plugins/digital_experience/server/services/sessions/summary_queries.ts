@@ -405,6 +405,24 @@ export type SummaryQueryOf = (
   maxRows?: number
 ) => SummaryQuery;
 
+/** A session as the summary query's rows key it: its service and lowercased id. */
+export interface SessionKey {
+  service: string;
+  session: string;
+}
+
+/**
+ * A query whose rows join the summary query's, read for exactly the sessions the summary query
+ * returned (`keys`), so a summary response cut at the row limit never joins another session's row.
+ * `sessionIds` are the batch's ids as the events have them, to find their events by.
+ */
+export type SupplementQueryOf = (
+  window: RebuildWindow,
+  sessionIds: readonly string[],
+  keys: readonly SessionKey[],
+  maxRows?: number
+) => SummaryQuery;
+
 /** The column a companion's rows are sorted on, which a next page starts after. */
 export const PAGE_KEY_COLUMN = 'page_key';
 

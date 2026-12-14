@@ -138,6 +138,14 @@ export const getMobileKpis = async ({
     ),
     crashFreeUsers: toComparedValue(rowCrashFreeUsersOf(current), rowCrashFreeUsersOf(before)),
     errorRate: toComparedValue(errorRateOf(current), errorRateOf(before)),
+    failedHttpRequests: toComparedValue(
+      kpiOf(current, RESULT_COLUMNS.failedHttpRequests),
+      kpiOf(before, RESULT_COLUMNS.failedHttpRequests)
+    ),
+    requestLatency: toComparedValue(
+      kpiOf(current, RESULT_COLUMNS.requestLatency),
+      kpiOf(before, RESULT_COLUMNS.requestLatency)
+    ),
     coldStart: comparedAppStart(current, before, 'cold'),
     warmStart: comparedAppStart(current, before, 'warm'),
     platforms: toPlatforms(platformRow?.[RESULT_COLUMNS.platforms]),
