@@ -46,50 +46,58 @@ export const LandingHeader = ({ tabs }: LandingHeaderProps) => {
         padding: ${euiTheme.size.l} ${euiTheme.size.xl} 0;
       `}
     >
-      <EuiFlexGroup
-        alignItems="center"
-        gutterSize="xl"
+      {/* One child, so the header stacks the title block and the tabs instead of
+          laying them out in a row. */}
+      <div
         css={css`
-          min-height: ${HEADER_CONTENT_MIN_HEIGHT};
+          width: 100%;
         `}
       >
-        <EuiHideFor sizes={['xs', 's', 'm']}>
-          <EuiFlexItem grow={false}>
-            <EuiImage
-              src={illustrationUrl}
-              alt=""
-              width={ILLUSTRATION_WIDTH}
-              data-test-subj="obltOnboardingHomeIllustration"
-            />
-          </EuiFlexItem>
-        </EuiHideFor>
-        <EuiFlexItem grow={false}>
-          <EuiTitle size="l" data-test-subj="obltOnboardingHomeTitle">
-            <h1>
-              <FormattedMessage
-                id="xpack.observability_onboarding.experimentalOnboardingFlow.addObservabilityDataTitleLabel"
-                defaultMessage="Add Observability data"
+        <EuiFlexGroup
+          alignItems="center"
+          gutterSize="xl"
+          css={css`
+            min-height: ${HEADER_CONTENT_MIN_HEIGHT};
+          `}
+        >
+          <EuiHideFor sizes={['xs', 's', 'm']}>
+            <EuiFlexItem grow={false}>
+              <EuiImage
+                src={illustrationUrl}
+                alt=""
+                width={ILLUSTRATION_WIDTH}
+                data-test-subj="obltOnboardingHomeIllustration"
               />
-            </h1>
-          </EuiTitle>
-          <EuiSpacer size="s" />
-          <EuiText color="subdued">
-            <FormattedMessage
-              id="xpack.observability_onboarding.addDataPageV2.subtitle"
-              defaultMessage="Connect your systems and get full visibility into logs, metrics, and traces."
-            />
-          </EuiText>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      {tabs && (
-        <EuiTabs size="l" bottomBorder={false}>
-          {tabs.map(({ label, ...tabProps }) => (
-            <EuiTab key={label} {...tabProps}>
-              {label}
-            </EuiTab>
-          ))}
-        </EuiTabs>
-      )}
+            </EuiFlexItem>
+          </EuiHideFor>
+          <EuiFlexItem grow={false}>
+            <EuiTitle size="l" data-test-subj="obltOnboardingHomeTitle">
+              <h1>
+                <FormattedMessage
+                  id="xpack.observability_onboarding.experimentalOnboardingFlow.addObservabilityDataTitleLabel"
+                  defaultMessage="Add Observability data"
+                />
+              </h1>
+            </EuiTitle>
+            <EuiSpacer size="s" />
+            <EuiText color="subdued">
+              <FormattedMessage
+                id="xpack.observability_onboarding.addDataPageV2.subtitle"
+                defaultMessage="Connect your systems and get full visibility into logs, metrics, and traces."
+              />
+            </EuiText>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+        {tabs && (
+          <EuiTabs size="l" bottomBorder={false}>
+            {tabs.map(({ label, ...tabProps }) => (
+              <EuiTab key={label} {...tabProps}>
+                {label}
+              </EuiTab>
+            ))}
+          </EuiTabs>
+        )}
+      </div>
     </EuiPageTemplate.Header>
   );
 };
