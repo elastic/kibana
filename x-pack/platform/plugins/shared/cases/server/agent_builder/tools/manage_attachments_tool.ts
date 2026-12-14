@@ -63,7 +63,7 @@ const buildManageAttachmentsSchema = (authorableTypeIds: string[]) =>
       .describe(
         'Required fields per mode:\n' +
           '- add_comment: case_id, comment\n' +
-          '- add_alerts: case_id, alerts ({alertId, index, rule?}[])\n' +
+          "- add_alerts: case_id, alerts ({alertId, index, rule?}[]); index is the alert's `_index` or the current space's alerts alias, never a pattern\n" +
           '- add_events: case_id, events ({eventId, index}[])\n' +
           '- add_attachments: case_id, attachments (generic bulk; supports comments, alerts, and saved-object types like dashboards — see the `attachments` field)\n' +
           '- delete_attachments: case_id, ids (the `id` of each attachment from get_attachments, not its `attachmentId` or an alert/event id; deletion cannot be undone)'
