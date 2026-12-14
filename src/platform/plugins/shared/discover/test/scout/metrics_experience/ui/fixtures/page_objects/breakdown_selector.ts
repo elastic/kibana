@@ -46,6 +46,8 @@ export function createBreakdownSelector(page: ScoutPage): BreakdownSelector {
         await button.click();
         await selectable.waitFor({ state: 'hidden' });
       }
+      // The selection is committed after a 300ms debounce, which the popover no longer outlives
+      await page.waitForTimeout(400);
     },
   };
 }

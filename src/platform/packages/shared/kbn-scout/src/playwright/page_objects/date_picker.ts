@@ -144,22 +144,24 @@ export class DatePicker {
      * Clears the input, types the value and submits with `Enter`.
      * Same approach as the `time_picker.ts` for FTR.
      */
-    const commitTypedDate = async (value: string) => {
+    const commitTypedDate = async (value: string, button: Locator) => {
       const input = this.page.testSubj.locator('superDatePickerAbsoluteDateInput');
       await input.clear();
       await input.pressSequentially(value);
       await input.press('Enter');
+      // The popover closes immediately, so wait until the date has been committed
+      await expect(button).toHaveText(value);
     };
 
     // we start with end date
     await getTestSubjLocator('superDatePickerendDatePopoverButton').click();
     await this.openAbsoluteTab();
-    await commitTypedDate(to);
+    await commitTypedDate(to, getTestSubjLocator('superDatePickerendDatePopoverButton'));
     await this.page.keyboard.press('Escape');
     // and later change start date
     await getTestSubjLocator('superDatePickerstartDatePopoverButton').click();
     await this.openAbsoluteTab();
-    await commitTypedDate(from);
+    await commitTypedDate(from, getTestSubjLocator('superDatePickerstartDatePopoverButton'));
     await this.page.keyboard.press('Escape');
 
     if (validateDates) {

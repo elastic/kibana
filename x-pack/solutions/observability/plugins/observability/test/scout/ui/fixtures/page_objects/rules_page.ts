@@ -649,6 +649,8 @@ export class RulesPage {
     );
     await expect(equationField).toBeVisible({ timeout: SHORTER_TIMEOUT });
     await equationField.fill(equation);
+    // The equation is committed after a 500ms debounce, which the popover no longer outlives
+    await this.page.waitForTimeout(600);
     await this.closeCurrentPopover();
   }
 
