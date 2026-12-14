@@ -222,7 +222,7 @@ describe('API_ENDPOINTS', () => {
             })
           )
         ).toBe(
-          'https://otlp.example.com:443/inputs/prometheus-remote-write/_default_/api/v1/write'
+          'https://otlp.example.com:443/sources/prometheus-remote-write/_default_/api/v1/write'
         );
       });
 
@@ -251,7 +251,7 @@ describe('API_ENDPOINTS', () => {
             })
           )
         ).toBe(
-          'https://otlp.example.com:443/inputs/prometheus-remote-write/_default_/api/v1/write'
+          'https://otlp.example.com:443/sources/prometheus-remote-write/_default_/api/v1/write'
         );
       });
 
@@ -303,7 +303,7 @@ describe('vendor endpoints', () => {
           cardTitle: 'Supabase',
           fieldLabel: 'Supabase logs endpoint',
           logo: 'supabase',
-          url: 'https://otlp.example.com:443/inputs/supabase/_default_/v1/logs',
+          url: 'https://otlp.example.com:443/sources/supabase/_default_/v1/logs',
         },
         {
           id: ApiEndpointId.Vercel,
@@ -311,7 +311,7 @@ describe('vendor endpoints', () => {
           fieldLabel: 'Vercel endpoint',
           logo: 'vercel_black',
           darkLogo: 'vercel_white',
-          url: 'https://otlp.example.com:443/inputs/vercel/_default_',
+          url: 'https://otlp.example.com:443/sources/vercel/_default_',
         },
       ]);
     });
@@ -344,7 +344,7 @@ describe('vendor endpoints', () => {
       );
 
       expect(endpoints[0].url).toBe(
-        'https://otlp.example.com:443/inputs/supabase/_default_/v1/logs'
+        'https://otlp.example.com:443/sources/supabase/_default_/v1/logs'
       );
     });
 

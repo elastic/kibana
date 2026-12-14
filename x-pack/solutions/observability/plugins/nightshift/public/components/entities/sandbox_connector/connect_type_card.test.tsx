@@ -122,14 +122,54 @@ describe('ConnectTypeCard', () => {
       };
     };
 
-    it.each(['.elasticsearch', '.github'])('hides the actions for %s', async (typeId) => {
+    const openEditFlyoutProps = async (typeId: string) => {
+      const type = actionType(typeId, { source: 'spec' });
+      const existing = sandboxConnector('c1', { connector_type_id: typeId });
+      const { getEditConnectorFlyout } = mockKibanaServices({
+        types: [type],
+        connectors: [existing],
+        assigned: ['c1'],
+      });
+      mockFetchConnector.mockResolvedValue({
+        id: 'c1',
+        actionTypeId: typeId,
+        name: 'Connector c1',
+      });
+      renderWithProviders(
+        <ConnectTypeCard
+          group={{ actionType: type, connectors: [existing], assignedCount: 1 }}
+          ebtElement="test"
+        />
+      );
+      fireEvent.click(screen.getByTestId(`${typeId}-connect`));
+      await screen.findByTestId(`${typeId}-connectPopover`);
+      fireEvent.click(screen.getByTestId('nightshiftConnectorListOpenDetails-c1'));
+      await screen.findByTestId('editConnectorFlyoutStub');
+      return (getEditConnectorFlyout.mock.calls as unknown as Array<[unknown]>)[0][0] as {
+        hiddenSections?: string[];
+      };
+    };
+
+    it.each(['.elasticsearch', '.github'])('hides the actions on add for %s', async (typeId) => {
       const props = await openAddFlyoutProps(typeId);
 
       expect(props.hiddenSections).toEqual(['actions']);
     });
 
-    it('leaves the flyout of other spec connectors as is', async () => {
+    it('leaves the add flyout of other spec connectors as is', async () => {
       const props = await openAddFlyoutProps('.new_relic');
+
+      expect(props.hiddenSections).toBeUndefined();
+    });
+
+    it.each(['.elasticsearch', '.github'])('hides the actions on edit for %s', async (typeId) => {
+      const props = await openEditFlyoutProps(typeId);
+
+      expect(props.hiddenSections).toEqual(['actions']);
+    });
+
+    it('leaves the edit flyout of other spec connectors as is', async () => {
+      const props = await openEditFlyoutProps('.new_relic');
 
       expect(props.hiddenSections).toBeUndefined();
     });

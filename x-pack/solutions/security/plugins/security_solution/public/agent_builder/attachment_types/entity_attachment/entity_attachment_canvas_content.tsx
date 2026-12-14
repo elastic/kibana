@@ -46,7 +46,6 @@ export const EntityAttachmentCanvasContent: React.FC<EntityAttachmentCanvasConte
 }) => {
   const parsed = normaliseEntityAttachment(attachment);
   const watchlistsEnabled = experimentalFeatures.entityAnalyticsWatchlistEnabled;
-  const privmonModifierEnabled = experimentalFeatures.enableRiskScorePrivmonModifier;
 
   if (!parsed || !parsed.isSingle) {
     return (
@@ -58,7 +57,6 @@ export const EntityAttachmentCanvasContent: React.FC<EntityAttachmentCanvasConte
               riskStats={parsed.riskStats}
               resolutionRiskStats={parsed.resolutionRiskStats}
               watchlistsEnabled={watchlistsEnabled}
-              privmonModifierEnabled={privmonModifierEnabled}
             />
           ) : null}
         </QueryClientProvider>
@@ -76,7 +74,6 @@ export const EntityAttachmentCanvasContent: React.FC<EntityAttachmentCanvasConte
             riskStats={parsed.riskStats}
             resolutionRiskStats={parsed.resolutionRiskStats}
             watchlistsEnabled={watchlistsEnabled}
-            privmonModifierEnabled={privmonModifierEnabled}
           />
         </QueryClientProvider>
       </EuiPanel>

@@ -28,6 +28,7 @@ import {
   KibanaVersionContext,
   useFleetStatus,
   useAuthz,
+  AddIntegrationModalContext,
 } from '../../hooks';
 import { SpaceSettingsContextProvider } from '../../hooks/use_space_settings_context';
 
@@ -39,6 +40,7 @@ import { AgentPolicyContextProvider, useFlyoutContext } from './hooks';
 import { INTEGRATIONS_ROUTING_PATHS, pagePathGetters } from './constants';
 
 import type { UIExtensionsStorage } from './types';
+import type { AddIntegrationModalStart } from './add_integration_modal/types';
 
 import { EPMApp } from './sections/epm';
 
@@ -63,6 +65,8 @@ export const IntegrationsAppContext: React.FC<{
   kibanaVersion: string;
   extensions: UIExtensionsStorage;
   setHeaderActionMenu: AppMountParameters['setHeaderActionMenu'];
+  /** The Add integration modal from Fleet's start contract, hosted by the Integrations pages. */
+  addIntegrationModal?: AddIntegrationModalStart;
   /** For testing purposes only */
   routerHistory?: History<any>; // TODO remove
   fleetStatus?: FleetStatusProviderProps;
@@ -76,6 +80,7 @@ export const IntegrationsAppContext: React.FC<{
     kibanaVersion,
     extensions,
     setHeaderActionMenu,
+    addIntegrationModal,
     fleetStatus,
   }) => {
     const XXL_BREAKPOINT = 1600;
@@ -109,28 +114,30 @@ export const IntegrationsAppContext: React.FC<{
                   <QueryClientProvider client={integrationsQueryClient}>
                     <ReactQueryDevtools initialIsOpen={false} />
                     <UIExtensionsContext.Provider value={extensions}>
-                      <FleetStatusProvider defaultFleetStatus={fleetStatus}>
-                        <SpaceSettingsContextProvider>
-                          <startServices.customIntegrations.ContextProvider>
-                            <CloudContext>
-                              <Router history={history}>
-                                <ReadOnlyContextProvider>
-                                  <AgentPolicyContextProvider>
-                                    <PackageInstallProvider startServices={startServices}>
-                                      <FlyoutContextProvider>
-                                        <IntegrationsHeader
-                                          {...{ setHeaderActionMenu, startServices }}
-                                        />
-                                        {children}
-                                      </FlyoutContextProvider>
-                                    </PackageInstallProvider>
-                                  </AgentPolicyContextProvider>
-                                </ReadOnlyContextProvider>
-                              </Router>
-                            </CloudContext>
-                          </startServices.customIntegrations.ContextProvider>
-                        </SpaceSettingsContextProvider>
-                      </FleetStatusProvider>
+                      <AddIntegrationModalContext.Provider value={addIntegrationModal}>
+                        <FleetStatusProvider defaultFleetStatus={fleetStatus}>
+                          <SpaceSettingsContextProvider>
+                            <startServices.customIntegrations.ContextProvider>
+                              <CloudContext>
+                                <Router history={history}>
+                                  <ReadOnlyContextProvider>
+                                    <AgentPolicyContextProvider>
+                                      <PackageInstallProvider startServices={startServices}>
+                                        <FlyoutContextProvider>
+                                          <IntegrationsHeader
+                                            {...{ setHeaderActionMenu, startServices }}
+                                          />
+                                          {children}
+                                        </FlyoutContextProvider>
+                                      </PackageInstallProvider>
+                                    </AgentPolicyContextProvider>
+                                  </ReadOnlyContextProvider>
+                                </Router>
+                              </CloudContext>
+                            </startServices.customIntegrations.ContextProvider>
+                          </SpaceSettingsContextProvider>
+                        </FleetStatusProvider>
+                      </AddIntegrationModalContext.Provider>
                     </UIExtensionsContext.Provider>
                   </QueryClientProvider>
                 </EuiThemeProvider>

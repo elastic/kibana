@@ -327,6 +327,105 @@ describe('tuning_review applied threshold cardinality', () => {
   });
 });
 
+// An action fails as non-retryable when the rule was deleted or changed after the
+// proposal, and the gate then reports it approved with status `failed`.
+describe('tuning_review stale approved action', () => {
+  const engine = createWorkflowLiquidEngine();
+  const withOf = (name: string) => stepByName(name)?.with as Record<string, string> | undefined;
+  const evaluate = (expression: string | undefined, steps: Record<string, unknown>): unknown =>
+    engine.evalValueSync(String(expression).trim().slice(3, -2).trim(), { steps });
+  const renderTemplate = (template: unknown, steps: Record<string, unknown>): string =>
+    engine.parseAndRenderSync(String(template), { steps });
+
+  // A changed rule is still there, and later sweeps only pick up alerts from its latest
+  // version, so its alerts are done. A deleted rule is never harvested again, so there is
+  // nothing to tag. A read that failed says nothing, so the alerts stay untagged.
+  it.each([
+    ['a rule changed since', true, null, { id: 'r1' }, true],
+    ['a rule deleted since', true, { message: 'HTTP 404: Not Found' }, {}, false],
+    ['a rule that could not be read', true, { message: 'HTTP 500: boom' }, {}, false],
+    ['an action that did not fail', false, null, { id: 'r1' }, false],
+  ])('tags the alerts for %s: %s', (_scenario, actionFailed, error, rechecked, expected) => {
+    expect(
+      evaluate(withOf('resolve_stale_action')?.processed, {
+        record_proposal_action_decision: { output: { action_failed: actionFailed } },
+        recheck_rule: { error, output: rechecked },
+      })
+    ).toBe(expected);
+  });
+
+  it.each([
+    [
+      'a rule changed since',
+      true,
+      null,
+      'The rule was changed after this proposal was created.',
+      'The alerts are being marked as reviewed.',
+    ],
+    [
+      'a rule deleted since',
+      false,
+      { message: 'HTTP 404: Not Found' },
+      'The rule was deleted after this proposal was created.',
+      'The alerts stay untagged.',
+    ],
+    [
+      'a rule that could not be read',
+      false,
+      { message: 'HTTP 500: boom' },
+      'The rule was changed or deleted after this proposal was created.',
+      'The alerts stay untagged.',
+    ],
+  ])(
+    'journals why a stale action did nothing for %s',
+    (_scenario, processed, recheckError, reason, ending) => {
+      const note = stepByName('note_action_failed');
+      const { message } = (note?.with?.inputs ?? {}) as { message: string };
+
+      // Posts to the investigation the review reuses. A stale reference to a renamed step
+      // would leave the note unposted without any error.
+      const investigation = 'steps.find_or_create_investigation.output.investigationConversationId';
+      expect(note?.if).toContain(investigation);
+      expect(JSON.stringify(note?.with?.inputs)).toContain(investigation);
+
+      expect(
+        renderTemplate(message, {
+          resolve_stale_action: { output: { processed } },
+          recheck_rule: { error: recheckError, output: {} },
+        })
+      ).toBe(`**The approved change could not be applied.** ${reason}\n\n${ending}`);
+    }
+  );
+
+  // A tagging failure fails the run, so it must come last. Before the note and the close it
+  // would leave the investigation open and unexplained, and the settled proposal cannot be
+  // approved again to finish the cleanup.
+  it('tags the alerts after the note and the close', () => {
+    const names = allSteps.map(({ name }) => name);
+
+    expect(names.indexOf('mark_alerts_stale')).toBeGreaterThan(names.indexOf('note_action_failed'));
+    expect(names.indexOf('mark_alerts_stale')).toBeGreaterThan(
+      names.indexOf('close_investigation_applied')
+    );
+  });
+
+  it.each([
+    ['a stale action', true, 'other'],
+    ['an applied action', false, 'resolved'],
+  ])('closes the investigation for %s as %s', (_scenario, actionFailed, expected) => {
+    const updates = stepByName('close_investigation_applied')?.with?.updates as Record<
+      string,
+      string
+    >;
+
+    expect(
+      renderTemplate(updates.close_reason, {
+        record_proposal_action_decision: { output: { action_failed: actionFailed } },
+      })
+    ).toBe(expected);
+  });
+});
+
 describe('tuning_review proposal text', () => {
   const engine = createWorkflowLiquidEngine();
 
