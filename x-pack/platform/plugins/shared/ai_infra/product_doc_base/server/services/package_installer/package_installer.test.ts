@@ -14,6 +14,7 @@ import {
   openZipArchiveMock,
   validateArtifactArchiveMock,
   fetchArtifactVersionsMock,
+  fetchSecurityLabsArtifactsMock,
   fetchSecurityLabsVersionsMock,
   ensureDefaultElserDeployedMock,
 } from './package_installer.test.mocks';
@@ -83,6 +84,7 @@ describe('PackageInstaller', () => {
     openZipArchiveMock.mockReset();
     validateArtifactArchiveMock.mockReset();
     fetchArtifactVersionsMock.mockReset();
+    fetchSecurityLabsArtifactsMock.mockReset();
     fetchSecurityLabsVersionsMock.mockReset();
     ensureDefaultElserDeployedMock.mockReset();
   });
@@ -401,6 +403,42 @@ describe('PackageInstaller', () => {
       expect(productDocClient.setUninstalled).toHaveBeenCalledTimes(1);
       expect(productDocClient.setUninstalled).toHaveBeenCalledWith('kibana', undefined);
     });
+
+    it('does not delete any index when the inference id would expand to multiple indices', async () => {
+      await expect(
+        packageInstaller.uninstallPackage({
+          productName: 'kibana',
+          inferenceId: `${defaultInferenceEndpoints.MULTILINGUAL_E5_SMALL},.kibana_9.6.0_001`,
+        })
+      ).rejects.toThrow('inferenceId must be');
+
+      expect(esClient.indices.delete).not.toHaveBeenCalled();
+      expect(productDocClient.setUninstalled).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('uninstallSecurityLabs', () => {
+    it('deletes the single Security Labs index for the inference id', async () => {
+      const inferenceId = defaultInferenceEndpoints.MULTILINGUAL_E5_SMALL;
+      await packageInstaller.uninstallSecurityLabs({ inferenceId });
+
+      expect(esClient.indices.delete).toHaveBeenCalledTimes(1);
+      expect(esClient.indices.delete).toHaveBeenCalledWith(
+        { index: getSecurityLabsIndexName(inferenceId) },
+        expect.objectContaining({ ignore: [404] })
+      );
+    });
+
+    it('does not delete any index when the inference id would expand to multiple indices', async () => {
+      await expect(
+        packageInstaller.uninstallSecurityLabs({
+          inferenceId: `${defaultInferenceEndpoints.MULTILINGUAL_E5_SMALL},.kibana_9.6.0_001`,
+        })
+      ).rejects.toThrow('inferenceId must be');
+
+      expect(esClient.indices.delete).not.toHaveBeenCalled();
+      expect(productDocClient.setSecurityLabsUninstalled).not.toHaveBeenCalled();
+    });
   });
 
   describe('uninstallAll', () => {
@@ -426,7 +464,10 @@ describe('PackageInstaller', () => {
     it('downloads and installs the latest version when no version is provided', async () => {
       const zipArchive = { close: jest.fn() };
       openZipArchiveMock.mockResolvedValue(zipArchive);
-      fetchSecurityLabsVersionsMock.mockResolvedValue([VERSION_OLD, VERSION_NEW]);
+      fetchSecurityLabsArtifactsMock.mockResolvedValue([
+        { version: VERSION_OLD, encrypted: false },
+        { version: VERSION_NEW, encrypted: false },
+      ]);
       downloadToDiskMock.mockResolvedValue(
         `${artifactsFolder}/${getSecurityLabsArtifactName({ version: VERSION_NEW })}`
       );
@@ -453,7 +494,7 @@ describe('PackageInstaller', () => {
 
       expect(ensureDefaultElserDeployedMock).toHaveBeenCalledTimes(1);
 
-      expect(fetchSecurityLabsVersionsMock).toHaveBeenCalledTimes(1);
+      expect(fetchSecurityLabsArtifactsMock).toHaveBeenCalledTimes(1);
       expect(downloadToDiskMock).toHaveBeenCalledWith(
         `${artifactRepositoryUrl}/${artifactName}`,
         `${artifactsFolder}/${artifactName}`,
@@ -500,7 +541,9 @@ describe('PackageInstaller', () => {
     it('calls setSecurityLabsInstallationFailed if installation fails', async () => {
       const zipArchive = { close: jest.fn() };
       openZipArchiveMock.mockResolvedValue(zipArchive);
-      fetchSecurityLabsVersionsMock.mockResolvedValue([VERSION_NEW]);
+      fetchSecurityLabsArtifactsMock.mockResolvedValue([
+        { version: VERSION_NEW, encrypted: false },
+      ]);
       const artifactName = getSecurityLabsArtifactName({
         version: VERSION_NEW,
         inferenceId: defaultInferenceEndpoints.ELSER,
@@ -522,6 +565,109 @@ describe('PackageInstaller', () => {
       });
 
       expect(zipArchive.close).toHaveBeenCalledTimes(1);
+    });
+
+    describe('encrypted artifacts', () => {
+      beforeEach(() => {
+        openZipArchiveMock.mockResolvedValue({ close: jest.fn() });
+        loadMappingFileMock.mockResolvedValue({
+          properties: { semantic: { inference_id: '.elser', type: 'semantic_text' } },
+        });
+        loadManifestFileMock.mockResolvedValue({ formatVersion: TEST_FORMAT_VERSION } as any);
+        downloadToDiskMock.mockImplementation(async (_url: string, path: string) => path);
+      });
+
+      const expectDownloaded = (artifactName: string) => {
+        expect(downloadToDiskMock).toHaveBeenCalledWith(
+          `${artifactRepositoryUrl}/${artifactName}`,
+          `${artifactsFolder}/${artifactName}`,
+          undefined
+        );
+      };
+
+      it('downloads the encrypted artifact when one is published for the latest version', async () => {
+        fetchSecurityLabsArtifactsMock.mockResolvedValue([
+          { version: VERSION_OLD, encrypted: true },
+          { version: VERSION_NEW, encrypted: false },
+          { version: VERSION_NEW, encrypted: true },
+        ]);
+
+        await packageInstaller.installSecurityLabs({
+          inferenceId: defaultInferenceEndpoints.ELSER,
+        });
+
+        expectDownloaded(getSecurityLabsArtifactName({ version: VERSION_NEW, encrypted: true }));
+      });
+
+      it('falls back to the plaintext artifact when the selected version is not encrypted', async () => {
+        fetchSecurityLabsArtifactsMock.mockResolvedValue([
+          { version: VERSION_OLD, encrypted: true },
+          { version: VERSION_NEW, encrypted: false },
+        ]);
+
+        await packageInstaller.installSecurityLabs({
+          inferenceId: defaultInferenceEndpoints.ELSER,
+        });
+
+        expectDownloaded(getSecurityLabsArtifactName({ version: VERSION_NEW }));
+      });
+
+      it('reuses artifacts already listed by the caller instead of listing the repository again', async () => {
+        await packageInstaller.installSecurityLabs({
+          version: VERSION_NEW,
+          inferenceId: defaultInferenceEndpoints.ELSER,
+          availableArtifacts: [
+            { version: VERSION_NEW, encrypted: false },
+            { version: VERSION_NEW, encrypted: true },
+          ],
+        });
+
+        expect(fetchSecurityLabsArtifactsMock).not.toHaveBeenCalled();
+        expectDownloaded(getSecurityLabsArtifactName({ version: VERSION_NEW, encrypted: true }));
+      });
+    });
+  });
+
+  describe('ensureSecurityLabsUpToDate', () => {
+    beforeEach(() => {
+      jest.spyOn(packageInstaller, 'installSecurityLabs').mockResolvedValue(undefined);
+    });
+
+    it('installs the newest repository version with the artifacts it listed', async () => {
+      productDocClient.getSecurityLabsInstallationStatus.mockResolvedValue({
+        status: 'installed',
+        version: '2025.12.01',
+      });
+      const availableArtifacts = [
+        { version: '2025.12.01', encrypted: false },
+        { version: '2025.12.12', encrypted: false },
+        { version: '2025.12.12', encrypted: true },
+      ];
+      fetchSecurityLabsArtifactsMock.mockResolvedValue(availableArtifacts);
+
+      await packageInstaller.ensureSecurityLabsUpToDate({ inferenceId: '.elser' });
+
+      expect(fetchSecurityLabsArtifactsMock).toHaveBeenCalledTimes(1);
+      expect(packageInstaller.installSecurityLabs).toHaveBeenCalledWith({
+        version: '2025.12.12',
+        inferenceId: '.elser',
+        availableArtifacts,
+      });
+    });
+
+    it('does not reinstall when the installed version is the latest, encrypted or not', async () => {
+      productDocClient.getSecurityLabsInstallationStatus.mockResolvedValue({
+        status: 'installed',
+        version: '2025.12.12',
+      });
+      fetchSecurityLabsArtifactsMock.mockResolvedValue([
+        { version: '2025.12.12', encrypted: false },
+        { version: '2025.12.12', encrypted: true },
+      ]);
+
+      await packageInstaller.ensureSecurityLabsUpToDate({ inferenceId: '.elser' });
+
+      expect(packageInstaller.installSecurityLabs).not.toHaveBeenCalled();
     });
   });
 

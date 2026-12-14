@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { isArtifactContentFilePath } from '@kbn/product-doc-common';
+import {
+  isArtifactContentFilePath,
+  isEncryptedArtifactContentFilePath,
+} from '@kbn/product-doc-common';
 import type { ZipArchive } from '../utils/zip_archive';
 
 type ValidationResult = { valid: true } | { valid: false; error: string };
@@ -17,7 +20,11 @@ export const validateArtifactArchive = (archive: ZipArchive): ValidationResult =
   if (!archive.hasEntry('mappings.json')) {
     return { valid: false, error: 'Mapping file not found' };
   }
-  if (!archive.getEntryPaths().some(isArtifactContentFilePath)) {
+  if (
+    !archive
+      .getEntryPaths()
+      .some((path) => isArtifactContentFilePath(path) || isEncryptedArtifactContentFilePath(path))
+  ) {
     return { valid: false, error: 'No content files were found' };
   }
   return { valid: true };

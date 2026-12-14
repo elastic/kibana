@@ -9,9 +9,8 @@ import { resolve } from 'path';
 import type { FtrConfigProviderContext, GenericFtrProviderContext } from '@kbn/test';
 import type { FtrProviderContext } from '../../ftr_provider_context';
 
-type InheritedServices = FtrProviderContext extends GenericFtrProviderContext<infer TServices, {}>
-  ? TServices
-  : {};
+type InheritedServices =
+  FtrProviderContext extends GenericFtrProviderContext<infer TServices, {}> ? TServices : {};
 
 interface EntityManagerConfig {
   services: InheritedServices & {};
@@ -22,7 +21,10 @@ export default async function createTestConfig({
 }: FtrConfigProviderContext): Promise<EntityManagerConfig> {
   const baseIntegrationTestsConfig = await readConfigFile(require.resolve('../../config.ts'));
   const services = baseIntegrationTestsConfig.get('services');
-  const entityManagerFixturePlugin = resolve(__dirname, './fixture_plugin');
+  const entityManagerFixturePlugin = resolve(
+    __dirname,
+    '../../../../test_plugins/entity_manager/fixture_plugin'
+  );
 
   return {
     ...baseIntegrationTestsConfig.getAll(),

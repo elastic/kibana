@@ -1,5 +1,5 @@
 {
-  "sha1": "7eb486ef8f93edb01cc5a3279065a89e7c7adab4",
+  "sha1": "2ba4ec19c162fb56674168e816dafcf5927d6541",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -16,7 +16,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/global.setup.ts",
-        "line": 16,
+        "line": 6,
         "column": 1
       }
     },
@@ -32,8 +32,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/alert_details_page.spec.ts",
-        "line": 92,
-        "column": 9
+        "line": 89,
+        "column": 74
       }
     },
     {
@@ -48,8 +48,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/alert_details_page.spec.ts",
-        "line": 99,
-        "column": 9
+        "line": 96,
+        "column": 34
       }
     },
     {
@@ -64,8 +64,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/alert_details_page.spec.ts",
-        "line": 110,
-        "column": 9
+        "line": 107,
+        "column": 17
       }
     },
     {
@@ -80,8 +80,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/alert_details_page.spec.ts",
-        "line": 117,
-        "column": 9
+        "line": 113,
+        "column": 15
       }
     },
     {
@@ -96,8 +96,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/alert_details_page.spec.ts",
-        "line": 124,
-        "column": 9
+        "line": 119,
+        "column": 26
       }
     },
     {
@@ -112,8 +112,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/alert_details_page.spec.ts",
-        "line": 135,
-        "column": 9
+        "line": 129,
+        "column": 26
       }
     },
     {
@@ -128,8 +128,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/alert_details_page.spec.ts",
-        "line": 146,
-        "column": 9
+        "line": 139,
+        "column": 13
       }
     },
     {
@@ -144,8 +144,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/alert_details_page.spec.ts",
-        "line": 157,
-        "column": 9
+        "line": 149,
+        "column": 11
       }
     },
     {
@@ -160,8 +160,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/alert_details_page.spec.ts",
-        "line": 168,
-        "column": 9
+        "line": 159,
+        "column": 7
       }
     },
     {
@@ -176,8 +176,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/alert_details_rbac.spec.ts",
-        "line": 102,
-        "column": 9
+        "line": 97,
+        "column": 15
       }
     },
     {
@@ -192,8 +192,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/alert_details_rbac.spec.ts",
-        "line": 123,
-        "column": 9
+        "line": 109,
+        "column": 13
       }
     },
     {
@@ -208,8 +208,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/alert_details_rbac.spec.ts",
-        "line": 144,
-        "column": 9
+        "line": 127,
+        "column": 11
       }
     },
     {
@@ -224,8 +224,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/alerts_table_rbac.spec.ts",
-        "line": 110,
-        "column": 9
+        "line": 103,
+        "column": 15
       }
     },
     {
@@ -240,8 +240,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/alerts_table_rbac.spec.ts",
-        "line": 147,
-        "column": 9
+        "line": 135,
+        "column": 15
       }
     },
     {
@@ -256,8 +256,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/alerts_table_rbac.spec.ts",
-        "line": 184,
-        "column": 9
+        "line": 167,
+        "column": 13
       }
     },
     {
@@ -270,8 +270,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/navigation/navigation_footer.spec.ts",
-        "line": 25,
-        "column": 9
+        "line": 19,
+        "column": 43
       }
     },
     {
@@ -284,7 +284,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/navigation/navigation_footer.spec.ts",
-        "line": 51,
+        "line": 40,
         "column": 9
       }
     },
@@ -298,8 +298,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/navigation/navigation_footer.spec.ts",
-        "line": 73,
-        "column": 9
+        "line": 59,
+        "column": 22
       }
     },
     {
@@ -312,8 +312,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/navigation/navigation_footer.spec.ts",
-        "line": 101,
-        "column": 9
+        "line": 86,
+        "column": 22
       }
     },
     {
@@ -326,8 +326,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/navigation/navigation_footer.spec.ts",
-        "line": 112,
-        "column": 9
+        "line": 94,
+        "column": 22
       }
     },
     {
@@ -340,8 +340,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/navigation/navigation_sidebar.spec.ts",
-        "line": 25,
-        "column": 9
+        "line": 19,
+        "column": 43
       }
     },
     {
@@ -354,8 +354,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/navigation/navigation_sidebar.spec.ts",
-        "line": 69,
-        "column": 9
+        "line": 75,
+        "column": 13
       }
     },
     {
@@ -369,7 +369,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/navigation/navigation_sidebar.spec.ts",
         "line": 124,
-        "column": 9
+        "column": 92
       }
     },
     {
@@ -383,7 +383,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/navigation/navigation_sidebar.spec.ts",
         "line": 174,
-        "column": 9
+        "column": 10
       }
     },
     {
@@ -396,8 +396,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/navigation/navigation_sidebar.spec.ts",
-        "line": 199,
-        "column": 9
+        "line": 195,
+        "column": 73
       }
     },
     {
@@ -412,8 +412,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/custom_threshold_rule/ad_hoc_data_view.spec.ts",
-        "line": 32,
-        "column": 9
+        "line": 26,
+        "column": 7
       }
     },
     {
@@ -428,8 +428,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/custom_threshold_rule/custom_threshold_full_form.spec.ts",
-        "line": 65,
-        "column": 9
+        "line": 54,
+        "column": 25
       }
     },
     {
@@ -444,8 +444,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/custom_threshold_rule/custom_threshold_preview_chart.spec.ts",
-        "line": 23,
-        "column": 9
+        "line": 19,
+        "column": 25
       }
     },
     {
@@ -460,8 +460,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/custom_threshold_rule/custom_threshold_preview_chart.spec.ts",
-        "line": 28,
-        "column": 9
+        "line": 23,
+        "column": 75
       }
     },
     {
@@ -476,8 +476,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/custom_threshold_rule/custom_threshold_preview_chart.spec.ts",
-        "line": 42,
-        "column": 9
+        "line": 35,
+        "column": 13
       }
     },
     {
@@ -492,8 +492,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/custom_threshold_rule/custom_threshold_rule_creation.spec.ts",
-        "line": 32,
-        "column": 9
+        "line": 28,
+        "column": 10
       }
     },
     {
@@ -508,8 +508,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/custom_threshold_rule/kql_filter_autocomplete.spec.ts",
-        "line": 25,
-        "column": 9
+        "line": 20,
+        "column": 7
       }
     },
     {
@@ -524,8 +524,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rule_details_page/rule_details_page.admin.spec.ts",
-        "line": 45,
-        "column": 9
+        "line": 37,
+        "column": 7
       }
     },
     {
@@ -540,8 +540,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rule_details_page/rule_details_page.admin.spec.ts",
-        "line": 72,
-        "column": 9
+        "line": 58,
+        "column": 7
       }
     },
     {
@@ -556,8 +556,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rule_details_page/rule_details_page.admin.spec.ts",
-        "line": 81,
-        "column": 9
+        "line": 65,
+        "column": 13
       }
     },
     {
@@ -572,8 +572,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rule_details_page/rule_details_page.admin.spec.ts",
-        "line": 89,
-        "column": 9
+        "line": 72,
+        "column": 10
       }
     },
     {
@@ -588,8 +588,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rule_details_page/rule_details_page.admin.spec.ts",
-        "line": 107,
-        "column": 9
+        "line": 81,
+        "column": 88
       }
     },
     {
@@ -604,8 +604,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rule_details_page/rule_details_page.admin.spec.ts",
-        "line": 126,
-        "column": 9
+        "line": 99,
+        "column": 24
       }
     },
     {
@@ -620,8 +620,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rule_details_page/rule_details_page.admin.spec.ts",
-        "line": 142,
-        "column": 9
+        "line": 108,
+        "column": 11
       }
     },
     {
@@ -636,8 +636,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rule_details_page/rule_details_page.admin.spec.ts",
-        "line": 162,
-        "column": 9
+        "line": 121,
+        "column": 17
       }
     },
     {
@@ -652,8 +652,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rule_details_page/rule_details_page.viewer.spec.ts",
-        "line": 33,
-        "column": 9
+        "line": 29,
+        "column": 30
       }
     },
     {
@@ -668,8 +668,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rule_details_page/rule_details_page.viewer.spec.ts",
-        "line": 53,
-        "column": 9
+        "line": 42,
+        "column": 7
       }
     },
     {
@@ -684,8 +684,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rule_details_page/rule_details_page.viewer.spec.ts",
-        "line": 61,
-        "column": 9
+        "line": 48,
+        "column": 7
       }
     },
     {
@@ -700,8 +700,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rule_details_page/rule_details_page.viewer.spec.ts",
-        "line": 77,
-        "column": 9
+        "line": 57,
+        "column": 7
       }
     },
     {
@@ -716,8 +716,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rule_details_page/rule_details_page.viewer.spec.ts",
-        "line": 93,
-        "column": 9
+        "line": 68,
+        "column": 7
       }
     },
     {
@@ -732,8 +732,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rules_page_header/rules_page_header.admin.spec.ts",
-        "line": 24,
-        "column": 9
+        "line": 20,
+        "column": 7
       }
     },
     {
@@ -748,8 +748,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rules_page_header/rules_page_header.viewer.spec.ts",
-        "line": 24,
-        "column": 9
+        "line": 20,
+        "column": 7
       }
     },
     {
@@ -764,8 +764,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rules_page_logs_tab/rules_page_logs_tab.viewer.spec.ts",
-        "line": 25,
-        "column": 9
+        "line": 21,
+        "column": 7
       }
     },
     {
@@ -780,8 +780,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rules_page_logs_tab/rules_page_logs_tab.viewer.spec.ts",
-        "line": 36,
-        "column": 9
+        "line": 32,
+        "column": 24
       }
     },
     {
@@ -796,8 +796,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rules_page_logs_tab/rules_page_logs_tab.viewer.spec.ts",
-        "line": 46,
-        "column": 9
+        "line": 34,
+        "column": 7
       }
     },
     {
@@ -812,8 +812,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rules_page_logs_tab/rules_page_logs_tab.viewer.spec.ts",
-        "line": 55,
-        "column": 9
+        "line": 42,
+        "column": 7
       }
     },
     {
@@ -828,8 +828,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rules_page_rules_tab/rules_page_rules_tab.admin.spec.ts",
-        "line": 31,
-        "column": 9
+        "line": 25,
+        "column": 22
       }
     },
     {
@@ -844,8 +844,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rules_page_rules_tab/rules_page_rules_tab.admin.spec.ts",
-        "line": 35,
-        "column": 9
+        "line": 28,
+        "column": 7
       }
     },
     {
@@ -860,8 +860,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rules_page_rules_tab/rules_page_rules_tab.admin.spec.ts",
-        "line": 42,
-        "column": 10
+        "line": 35,
+        "column": 69
       }
     },
     {
@@ -876,8 +876,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rules_page_rules_tab/rules_page_rules_tab.admin.spec.ts",
-        "line": 74,
-        "column": 9
+        "line": 57,
+        "column": 26
       }
     },
     {
@@ -892,8 +892,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rules_page_rules_tab/rules_page_rules_tab.viewer.spec.ts",
-        "line": 23,
-        "column": 9
+        "line": 19,
+        "column": 25
       }
     },
     {
@@ -908,8 +908,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rules_page_rules_tab/rules_page_rules_tab.viewer.spec.ts",
-        "line": 27,
-        "column": 9
+        "line": 23,
+        "column": 10
       }
     },
     {
@@ -924,8 +924,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/parallel_tests/rules/rules_page_rules_tab/rules_page_rules_tab.viewer.spec.ts",
-        "line": 32,
-        "column": 9
+        "line": 27,
+        "column": 72
       }
     }
   ]

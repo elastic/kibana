@@ -10,10 +10,12 @@
 /**
  * Overlay for Jest selective testing.
  *
- * The encrypted_saved_objects integration ci_checks test validates every
- * registered encrypted SO type at runtime, but lives in @kbn/encrypted-saved-objects-plugin
- * while publishers (alerting, actions, fleet, …) sit upstream in the dependency graph.
- * Publisher-only model-version changes therefore skip that config under includeDownstream.
+ * - encrypted_saved_objects: ci_checks snapshots every registered encrypted SO type, but
+ *   publishers (alerting, actions, fleet, …) sit upstream so includeDownstream skips them.
+ * - kbn-plugin-helpers: build integration tests exercise generate_plugin from
+ *   @kbn/plugin-generator, which does not depend on @kbn/plugin-helpers.
+ *
+ * Moon models the same rules in each consumer's moon.extend.yml; keep both in sync.
  */
 
 import minimatch from 'minimatch';

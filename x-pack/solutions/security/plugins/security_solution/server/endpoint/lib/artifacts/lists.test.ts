@@ -9,7 +9,11 @@ import type { ExceptionListClient } from '@kbn/lists-plugin/server';
 import { listMock } from '@kbn/lists-plugin/server/mocks';
 import { getFoundExceptionListItemSchemaMock } from '@kbn/lists-plugin/common/schemas/response/found_exception_list_item_schema.mock';
 import { getExceptionListItemSchemaMock } from '@kbn/lists-plugin/common/schemas/response/exception_list_item_schema.mock';
-import type { EntriesArray, EntryList } from '@kbn/securitysolution-io-ts-list-types';
+import type {
+  EntriesArray,
+  EntryList,
+  ExceptionListItemSchema,
+} from '@kbn/securitysolution-io-ts-list-types';
 import {
   buildArtifact,
   getAllItemsFromEndpointExceptionList,
@@ -392,6 +396,102 @@ describe('artifacts lists', () => {
 
       // Expect 1 exceptions, the first two calls returned the same exception list items
       expect(translated.entries.length).toEqual(1);
+    });
+
+    describe('deterministic ordering', () => {
+      const createItem = (
+        id: string,
+        createdAt: string,
+        tieBreakerId: string
+      ): ExceptionListItemSchema => ({
+        ...getExceptionListItemSchemaMock(),
+        id,
+        item_id: id,
+        created_at: createdAt,
+        tie_breaker_id: tieBreakerId,
+        entries: [{ field: 'process.name', operator: 'included', type: 'match', value: id }],
+      });
+
+      const mockResponses = (...pages: ExceptionListItemSchema[][]): void => {
+        const total = pages.reduce((sum, page) => sum + page.length, 0);
+        const fn = jest.fn();
+        pages.forEach((data) => {
+          fn.mockResolvedValueOnce({ ...getFoundExceptionListItemSchemaMock(), data, total });
+        });
+        mockExceptionClient.findExceptionListItem = fn;
+      };
+
+      const fetchIds = async (): Promise<string[]> =>
+        (
+          await getFilteredEndpointExceptionListRaw({
+            elClient: mockExceptionClient,
+            filter: TEST_FILTER,
+            listId: ENDPOINT_ARTIFACT_LISTS.endpointExceptions.id,
+          })
+        ).map(({ id }) => id);
+
+      const sameTime = '2020-04-20T15:25:31.830Z';
+
+      test('returns the same order and artifact hash for items sharing created_at', async () => {
+        const a = createItem('a', sameTime, 'tb-1');
+        const b = createItem('b', sameTime, 'tb-2');
+        const c = createItem('c', sameTime, 'tb-3');
+        const getArtifactHash = async (): Promise<string> => {
+          const items = await getAllItemsFromEndpointExceptionList({
+            elClient: mockExceptionClient,
+            listId: ENDPOINT_ARTIFACT_LISTS.endpointExceptions.id,
+            os: 'windows',
+          });
+          const artifact = await buildArtifact(
+            convertExceptionsToEndpointFormat(items, 'v1', defaultFeatures),
+            'v1',
+            'windows',
+            'endpoint-exceptionlist'
+          );
+          return artifact.decodedSha256;
+        };
+
+        mockResponses([c, a, b]);
+        const firstHash = await getArtifactHash();
+        mockResponses([b, c, a]);
+        const secondHash = await getArtifactHash();
+        expect(secondHash).toEqual(firstHash);
+
+        mockResponses([c, a, b]);
+        expect(await fetchIds()).toEqual(['a', 'b', 'c']);
+        mockResponses([b, c, a]);
+        expect(await fetchIds()).toEqual(['a', 'b', 'c']);
+      });
+
+      test('orders items by created_at descending', async () => {
+        mockResponses([
+          createItem('old', '2020-01-01T00:00:00.000Z', 'tb-1'),
+          createItem('new', '2020-03-01T00:00:00.000Z', 'tb-2'),
+          createItem('mid', '2020-02-01T00:00:00.000Z', 'tb-3'),
+        ]);
+        expect(await fetchIds()).toEqual(['new', 'mid', 'old']);
+      });
+
+      test('orders items sharing created_at and tie_breaker_id by id', async () => {
+        mockResponses([
+          createItem('z', sameTime, 'tb'),
+          createItem('x', sameTime, 'tb'),
+          createItem('y', sameTime, 'tb'),
+        ]);
+        expect(await fetchIds()).toEqual(['x', 'y', 'z']);
+      });
+
+      test('orders tied items split across pages', async () => {
+        mockResponses(
+          [createItem('d', sameTime, 'tb-4'), createItem('b', sameTime, 'tb-2')],
+          [createItem('c', sameTime, 'tb-3'), createItem('a', sameTime, 'tb-1')]
+        );
+        expect(await fetchIds()).toEqual(['a', 'b', 'c', 'd']);
+        expect(mockExceptionClient.findExceptionListItem).toHaveBeenCalledTimes(2);
+        expect(mockExceptionClient.findExceptionListItem).toHaveBeenCalledWith(
+          expect.objectContaining({ sortField: 'tie_breaker_id', sortOrder: 'asc' })
+        );
+      });
     });
 
     test('it should handle no exceptions', async () => {
@@ -1024,8 +1124,8 @@ describe('artifacts lists', () => {
         filter: 'exception-list-agnostic.attributes.os_types:"windows"',
         perPage: 1000,
         page: 1,
-        sortField: 'created_at',
-        sortOrder: 'desc',
+        sortField: 'tie_breaker_id',
+        sortOrder: 'asc',
       });
     });
 
@@ -1049,8 +1149,8 @@ describe('artifacts lists', () => {
         filter: 'exception-list-agnostic.attributes.os_types:"macos"',
         perPage: 1000,
         page: 1,
-        sortField: 'created_at',
-        sortOrder: 'desc',
+        sortField: 'tie_breaker_id',
+        sortOrder: 'asc',
       });
     });
 
@@ -1074,8 +1174,8 @@ describe('artifacts lists', () => {
         filter: 'exception-list-agnostic.attributes.os_types:"macos"',
         perPage: 1000,
         page: 1,
-        sortField: 'created_at',
-        sortOrder: 'desc',
+        sortField: 'tie_breaker_id',
+        sortOrder: 'asc',
       });
     });
 
@@ -1099,8 +1199,8 @@ describe('artifacts lists', () => {
         filter: 'exception-list-agnostic.attributes.os_types:"macos"',
         perPage: 1000,
         page: 1,
-        sortField: 'created_at',
-        sortOrder: 'desc',
+        sortField: 'tie_breaker_id',
+        sortOrder: 'asc',
       });
     });
 
@@ -1124,8 +1224,8 @@ describe('artifacts lists', () => {
         filter: 'exception-list-agnostic.attributes.os_types:"macos"',
         perPage: 1000,
         page: 1,
-        sortField: 'created_at',
-        sortOrder: 'desc',
+        sortField: 'tie_breaker_id',
+        sortOrder: 'asc',
       });
     });
 
@@ -1149,8 +1249,8 @@ describe('artifacts lists', () => {
         filter: 'exception-list-agnostic.attributes.os_types:"windows"',
         perPage: 1000,
         page: 1,
-        sortField: 'created_at',
-        sortOrder: 'desc',
+        sortField: 'tie_breaker_id',
+        sortOrder: 'asc',
       });
     });
   });

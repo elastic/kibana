@@ -213,6 +213,7 @@ export const TakeActionDropdown = memo(
     );
     const { exceptionActionItems } = useAlertExceptionActions({
       isEndpointAlert: isAlertSourceEndpoint,
+      ruleId: alertSummaryData.ruleId,
       onAddExceptionTypeClick: handleOnAddExceptionTypeClick,
     });
 
@@ -305,8 +306,8 @@ export const TakeActionDropdown = memo(
               ...exceptionActionItems,
             ]
           : isEndpointEvent && canCreateEndpointEventFilters
-          ? eventFilterActionItems
-          : [],
+            ? eventFilterActionItems
+            : [],
       [
         eventFilterActionItems,
         isEndpointEvent,

@@ -21,6 +21,8 @@ A custom version of the handlebars package which, to improve security, does not 
   - `decorators` (not documented in the official Handlebars [runtime options documentation](https://handlebarsjs.com/api-reference/runtime-options.html))
   - `blockParams` (not documented in the official Handlebars [runtime options documentation](https://handlebarsjs.com/api-reference/runtime-options.html))
 
+- Runtime-only mode (precompiling templates with `precompile` and rendering them with `template`) is not supported by `compileAST`, because it relies on `eval`.
+
 ## Implementation differences
 
 The standard `handlebars` implementation:
@@ -159,6 +161,6 @@ You can pretty print just the generated code using this command:
 ```sh
 ./node_modules/handlebars/print-script '{{value}}' | \
   node -e 'process.stdin.on(`data`, c => console.log(`(${eval(`(${c})`).code})`))' | \
-  npx prettier --write --stdin-filepath template.js | \
+  node scripts/oxfmt --stdin-filepath template.js | \
   npx cli-highlight -l javascript
 ```

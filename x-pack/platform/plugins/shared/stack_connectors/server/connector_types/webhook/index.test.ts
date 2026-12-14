@@ -616,6 +616,8 @@ describe('execute()', () => {
       connectorUsageCollector,
     });
 
+    expect(requestMock.mock.calls[0][0].secretHeaderNames).toEqual(['secretKey']);
+
     delete requestMock.mock.calls[0][0].configurationUtilities;
     expect(requestMock.mock.calls[0][0]).toMatchSnapshot({
       axios: undefined,
@@ -723,6 +725,7 @@ describe('execute()', () => {
         "axios": undefined,
         "connectorUsageCollector": ConnectorUsageCollector {
           "connectorId": "test-connector-id",
+          "connectorTypeId": undefined,
           "logger": Object {
             "context": Array [],
             "debug": [MockFunction] {
@@ -780,6 +783,7 @@ describe('execute()', () => {
           "warn": [MockFunction],
         },
         "method": "post",
+        "secretHeaderNames": Array [],
         "sslOverrides": Object {
           "cert": Object {
             "data": Array [
@@ -982,6 +986,7 @@ describe('execute()', () => {
         "axios": undefined,
         "connectorUsageCollector": ConnectorUsageCollector {
           "connectorId": "test-connector-id",
+          "connectorTypeId": undefined,
           "logger": Object {
             "context": Array [],
             "debug": [MockFunction] {
@@ -1039,6 +1044,7 @@ describe('execute()', () => {
           "warn": [MockFunction],
         },
         "method": "post",
+        "secretHeaderNames": Array [],
         "sslOverrides": Object {},
         "url": "https://abc.def/my-webhook",
       }
@@ -1311,6 +1317,41 @@ describe('execute()', () => {
       await connectorType.executor(execOptions);
 
       expect((utils.request as jest.Mock).mock.calls[0][0].headers.Authorization).toBe(accessToken);
+    });
+
+    it('does not count unsent secret headers as secret', async () => {
+      (getOAuthClientCredentialsAccessToken as jest.Mock).mockResolvedValueOnce('Bearer token');
+      createAxiosInstanceMock.mockReturnValue(axiosInstanceMock);
+
+      await connectorType.executor({
+        actionId: 'test-id',
+        config: {
+          method: WebhookMethods.POST,
+          url: 'https://test.com',
+          hasAuth: true,
+          authType: AuthType.OAuth2ClientCredentials,
+          accessTokenUrl: 'https://token.url',
+          clientId: 'client',
+          headers: { 'Content-Type': 'application/json' },
+        },
+        params: { body: '{}' },
+        secrets: {
+          clientSecret: 'secret',
+          key: null,
+          user: null,
+          password: null,
+          crt: null,
+          pfx: null,
+          // The OAuth branch does not send secret headers.
+          secretHeaders: { 'Content-Type': 'text/plain' },
+        },
+        configurationUtilities,
+        logger: mockedLogger,
+        services,
+        connectorUsageCollector,
+      });
+
+      expect((utils.request as jest.Mock).mock.calls[0][0].secretHeaderNames).toEqual([]);
     });
 
     it('merges custom headers with Authorization header', async () => {

@@ -98,6 +98,10 @@ export const TableFieldValueCell = memo(
         data-test-subj={`attack-field-${data.field}`}
         direction="column"
         gutterSize="xs"
+        // keep leading/trailing whitespace of the value visible and selectable
+        css={css`
+          white-space: pre-wrap;
+        `}
       >
         {visibleValues.map((value, i) => renderValue(value, i))}
         {isContentExpanded &&

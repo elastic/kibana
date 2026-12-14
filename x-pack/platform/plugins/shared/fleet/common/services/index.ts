@@ -68,6 +68,7 @@ export {
   addDataStreamTypeVarIfNotPresent,
   DATA_STREAM_TYPE_VAR,
   shouldIncludeDataStreamTypeVar,
+  dataStreamDeclaresTypeVar,
   isInputOnlyPolicyTemplate,
   isIntegrationPolicyTemplate,
   getNormalizedInputs,
@@ -134,7 +135,9 @@ export {
 
 export {
   DENIED_AGENT_POLICY_OVERRIDE_KEYS,
+  SETTINGS_GATED_AGENT_POLICY_OVERRIDE_KEYS,
   getDeniedAgentPolicyOverrideKey,
+  overridesRequireSettingsPrivilege,
   sanitizeAgentPolicyOverrides,
 } from './agent_policy_overrides';
 
@@ -143,6 +146,12 @@ export {
   isAgentVersionLessThanFleetServer,
 } from './check_fleet_server_versions';
 
+export {
+  agentLosesPackageInputs,
+  agentSatisfiesPackageVersionCondition,
+  getAgentVersionBlockers,
+} from './agent_version_compatibility';
+export type { AgentVersionBlockers } from './agent_version_compatibility';
 export { removeSOAttributes, getSortConfig, checkTargetVersionsValidity } from './agent_utils';
 
 export { isAwsCloudConnectorVars, isAzureCloudConnectorVars } from './cloud_connector_helpers';

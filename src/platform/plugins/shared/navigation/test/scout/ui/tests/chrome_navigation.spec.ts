@@ -22,6 +22,8 @@ const SPACE = {
   disabledFeatures: [] as string[],
 };
 
+const NAV_READY_TIMEOUT_MS = 30_000;
+
 test.describe('chrome navigation mechanics', { tag: tags.stateful.classic }, () => {
   test.beforeAll(async ({ apiServices }) => {
     // Delete first so a leftover space from an interrupted prior run doesn't
@@ -31,9 +33,14 @@ test.describe('chrome navigation mechanics', { tag: tags.stateful.classic }, () 
     await apiServices.spaces.setSolutionView({ id: SPACE.id, solution: 'es' });
   });
 
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ browserAuth, kbnUrl, page }) => {
     await page.addInitScript(() => {
       window.localStorage.setItem('home:welcome:show', 'false');
+    });
+    await browserAuth.loginAsViewer();
+    await page.goto(kbnUrl.app('discover', { space: SPACE.id }));
+    await expect(page.testSubj.locator('kbnChromeNav-primaryNavigation')).toBeVisible({
+      timeout: NAV_READY_TIMEOUT_MS,
     });
   });
 
@@ -41,28 +48,15 @@ test.describe('chrome navigation mechanics', { tag: tags.stateful.classic }, () 
     await apiServices.spaces.delete(SPACE.id).catch(() => {});
   });
 
-  test('renders the side navigation and chrome layout', async ({
-    browserAuth,
-    pageObjects,
-    kbnUrl,
-    page,
-  }) => {
-    await browserAuth.loginAsViewer();
-    await page.goto(kbnUrl.app('discover', { space: SPACE.id }));
-
+  test('renders the side navigation and chrome layout', async ({ pageObjects, page }) => {
     await expect(pageObjects.navigation.getSidenav()).toBeVisible();
     await expect(page.testSubj.locator('kbnChromeNav-primaryNavigation')).toBeVisible();
   });
 
   test('breadcrumbs update on navigation and the logo navigates home', async ({
-    browserAuth,
     pageObjects,
-    kbnUrl,
     page,
   }) => {
-    await browserAuth.loginAsViewer();
-    await page.goto(kbnUrl.app('discover', { space: SPACE.id }));
-
     await expect(page.testSubj.locator('breadcrumbs')).toBeVisible();
     await expect(pageObjects.navigation.getBreadcrumbByText('Discover')).toBeVisible();
 

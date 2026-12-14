@@ -1,5 +1,5 @@
 {
-  "sha1": "1e5094cab3c7b2417c0e87ae14e69e6d736771ec",
+  "sha1": "2abd31beb7b0d86ae453fca2162ab32180bda8d2",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,8 +14,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/navigation/test/scout/ui/tests/chrome_navigation.spec.ts",
-        "line": 44,
-        "column": 7
+        "line": 40,
+        "column": 23
       }
     },
     {
@@ -28,8 +28,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/navigation/test/scout/ui/tests/chrome_navigation.spec.ts",
-        "line": 57,
-        "column": 7
+        "line": 42,
+        "column": 11
       }
     },
     {
@@ -42,8 +42,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/navigation/test/scout/ui/tests/customize_nav_link_disabled_in_classic.spec.ts",
-        "line": 33,
-        "column": 9
+        "line": 27,
+        "column": 10
       }
     },
     {
@@ -56,8 +56,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/navigation/test/scout/ui/tests/customize_nav_link_with_access.spec.ts",
-        "line": 87,
-        "column": 9
+        "line": 77,
+        "column": 26
       }
     },
     {
@@ -70,8 +70,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/navigation/test/scout/ui/tests/nav_search.spec.ts",
-        "line": 48,
-        "column": 7
+        "line": 38,
+        "column": 28
       }
     }
   ]

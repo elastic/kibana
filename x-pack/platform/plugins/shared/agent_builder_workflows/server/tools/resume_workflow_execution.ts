@@ -7,10 +7,16 @@
 
 import { z } from '@kbn/zod/v4';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
+import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import { platformCoreTools, ToolType } from '@kbn/agent-builder-common';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
-import { getExecutionState } from '@kbn/agent-builder-tools-base/workflows';
+import {
+  getExecutionState,
+  hasWorkflowExecutePrivilege,
+  hasWorkflowExecutionReadManagedPrivilege,
+  hasWorkflowExecutionReadPrivilege,
+} from '@kbn/agent-builder-tools-base/workflows';
 import { errorResult, otherResult } from '@kbn/agent-builder-genai-utils/tools/utils/results';
 
 const resumeWorkflowExecutionSchema = z.object({
@@ -28,8 +34,10 @@ const resumeWorkflowExecutionSchema = z.object({
 
 export const resumeWorkflowExecutionTool = ({
   workflowsManagement,
+  getSecurity,
 }: {
   workflowsManagement: WorkflowsServerPluginSetup;
+  getSecurity: () => SecurityPluginStart | undefined;
 }): BuiltinToolDefinition<typeof resumeWorkflowExecutionSchema> => {
   const { management: workflowApi } = workflowsManagement;
 
@@ -53,6 +61,16 @@ export const resumeWorkflowExecutionTool = ({
     schema: resumeWorkflowExecutionSchema,
     handler: async ({ executionId, input }, { spaceId, request }) => {
       try {
+        if (!(await hasWorkflowExecutePrivilege({ security: getSecurity(), request, spaceId }))) {
+          return {
+            results: [
+              errorResult(
+                "Unauthorized to resume workflow execution. The 'workflowsManagement' execute privilege is required."
+              ),
+            ],
+          };
+        }
+
         await workflowApi.resumeWorkflowExecution(executionId, spaceId, input, request, {
           channel: 'agent_builder',
         });
@@ -64,9 +82,18 @@ export const resumeWorkflowExecutionTool = ({
       }
 
       // Failure here is non-fatal & the resume already happened so the LLM must not retry it
-      let execution: Awaited<ReturnType<typeof getExecutionState>>;
+      let execution: Awaited<ReturnType<typeof getExecutionState>> = null;
       try {
-        execution = await getExecutionState({ executionId, spaceId, workflowApi });
+        const security = getSecurity();
+        if (await hasWorkflowExecutionReadPrivilege({ security, request, spaceId })) {
+          execution = await getExecutionState({
+            executionId,
+            spaceId,
+            workflowApi,
+            canReadManagedExecution: () =>
+              hasWorkflowExecutionReadManagedPrivilege({ security, request, spaceId }),
+          });
+        }
       } catch {
         execution = null;
       }

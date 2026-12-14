@@ -22,6 +22,7 @@ import {
 } from '@kbn/agent-builder-common';
 import type { AgentRegistry } from '../../agents/agent_registry';
 import {
+  buildOwnedConversationFilter,
   buildReadAccessFilter,
   hasConversationConverseAccess,
   hasConversationOwnerAccess,
@@ -175,6 +176,7 @@ class ConversationClientImpl implements ConversationClient {
           filter: [
             createSpaceDslFilter(this.space),
             { term: { 'origin.external_conversation_id': origin.external_conversation_id } },
+            buildOwnedConversationFilter({ user: this.user }),
           ],
         },
       },
