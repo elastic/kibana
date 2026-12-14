@@ -75,7 +75,8 @@ export const SLI_ROUTING_PIPELINE_NAME = `.slo-observability.sli.routing-v${SLO_
 // Version of the contract between the per-SLO SLI pipelines and the routing pipeline.
 export const SLI_ROUTING_PIPELINE_VERSION = 1;
 
-export type DatedSliIndexRounding = 'M' | 'w' | 'd';
+export const DATED_SLI_INDEX_ROUNDINGS = ['M', 'w', 'd'] as const;
+export type DatedSliIndexRounding = (typeof DATED_SLI_INDEX_ROUNDINGS)[number];
 
 // The saved object holds at most this many rounding schedule segments.
 export const MAX_ROUNDING_SCHEDULE_SEGMENTS = 100;

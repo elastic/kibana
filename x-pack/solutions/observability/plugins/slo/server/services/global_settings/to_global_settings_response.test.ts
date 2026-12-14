@@ -84,8 +84,7 @@ describe('toGlobalSettingsResponse', () => {
     expect(
       toGlobalSettingsResponse({
         stored: {},
-        defaultRounding: 'd',
-        schedule: [{ from: null, rounding: 'legacy' }],
+        internal: { defaultRounding: 'd', roundingSchedule: [{ from: null, rounding: 'legacy' }] },
       }).sliIndexRounding
     ).toMatchObject({ rounding: 'daily', source: 'default', updatedAt: null });
   });
@@ -94,7 +93,7 @@ describe('toGlobalSettingsResponse', () => {
     expect(
       toGlobalSettingsResponse({
         stored: { sliIndexRounding: { rounding: 'weekly', updatedAt: new Date(SAVED_AT) } },
-        defaultRounding: 'd',
+        internal: { defaultRounding: 'd' },
       }).sliIndexRounding
     ).toMatchObject({ rounding: 'weekly', source: 'settings', updatedAt: SAVED_AT });
   });
@@ -116,12 +115,14 @@ describe('toGlobalSettingsResponse', () => {
     expect(
       toGlobalSettingsResponse({
         stored: {},
-        schedule: [
-          { from: null, rounding: 'legacy' },
-          { from: '2027-01-01T00:00:00.000Z', rounding: 'M' },
-          { from: '2027-02-11T00:00:00.000Z', rounding: 'w' },
-          { from: '2027-03-11T00:00:00.000Z', rounding: 'd' },
-        ],
+        internal: {
+          roundingSchedule: [
+            { from: null, rounding: 'legacy' },
+            { from: '2027-01-01T00:00:00.000Z', rounding: 'M' },
+            { from: '2027-02-11T00:00:00.000Z', rounding: 'w' },
+            { from: '2027-03-11T00:00:00.000Z', rounding: 'd' },
+          ],
+        },
       }).sliIndexRounding.schedule
     ).toEqual([
       { from: null, rounding: 'legacy' },

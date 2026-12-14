@@ -8,8 +8,7 @@
 import type { DatedSliIndexRounding } from '../../../common/constants';
 import { MAX_ROUNDING_SCHEDULE_SEGMENTS } from '../../../common/constants';
 import type { SliIndexRounding } from '../../domain/models';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { DAY_MS } from '../tasks/sli_indices/sli_indices';
 // Leaves the migration of the per-SLO SLI pipelines time to run before the first cutover.
 const MIN_CUTOVER_DELAY_MS = 7 * DAY_MS;
 
@@ -34,6 +33,19 @@ const REQUESTED_TO_DATED_ROUNDING: Readonly<
   weekly: 'w',
   daily: 'd',
 };
+
+const DATED_TO_REQUESTED_ROUNDING: Readonly<
+  Record<DatedSliIndexRounding, SliIndexRounding['rounding']>
+> = {
+  M: 'monthly',
+  w: 'weekly',
+  d: 'daily',
+};
+
+/** Returns the API name of a dated SLI index rounding. */
+export const toSliIndexRoundingName = (
+  rounding: DatedSliIndexRounding
+): SliIndexRounding['rounding'] => DATED_TO_REQUESTED_ROUNDING[rounding];
 
 export const toDatedSliIndexRounding = (
   requested: SliIndexRounding['rounding'] | undefined,

@@ -10,7 +10,7 @@ import type {
   IngestPutPipelineRequest,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import { omit, sortBy, sortedLastIndex } from 'lodash';
+import { omit, sortedLastIndex } from 'lodash';
 import pLimit from 'p-limit';
 import {
   getLegacySliRounding,
@@ -20,6 +20,7 @@ import {
 } from '../../../../common/constants';
 import { getSLIRoutingProcessors } from '../../../assets/ingest_templates/sli_routing_pipeline_template';
 import { isAbortError } from '../../../utils/with_deadline';
+import { DAY_MS } from '../sli_indices/sli_indices';
 
 const SLI_PIPELINE_PATTERN = '.slo-observability.sli.pipeline-*';
 // Fields returned by GET that ES rejects on PUT.
@@ -29,7 +30,7 @@ const SYSTEM_MANAGED_FIELDS = [
   'modified_date',
   'modified_date_millis',
 ] as const;
-const FULL_SCAN_SKIP_MS = 24 * 60 * 60 * 1000;
+const FULL_SCAN_SKIP_MS = DAY_MS;
 const DEFAULT_PAGE_SIZE = 100;
 const DEFAULT_MAX_PAGES = 10;
 const CONCURRENCY = 5;
@@ -67,11 +68,6 @@ interface Dependencies {
   esClient: ElasticsearchClient;
   logger: Logger;
   signal: AbortSignal;
-}
-
-interface Candidate {
-  id: string;
-  version: number;
 }
 
 interface RunParams {
@@ -148,8 +144,7 @@ export const migrateSliPipelines = async (
       return state;
     }
 
-    const candidates = await listCandidates(deps);
-    const candidateIds = candidates.map(({ id }) => id);
+    const candidateIds = await listCandidateIds(deps);
     const limiter = pLimit(CONCURRENCY);
     const start = cursor ? sortedLastIndex(candidateIds, cursor) : 0;
     const end = Math.min(candidateIds.length, start + pageSize * maxPages);
@@ -157,12 +152,12 @@ export const migrateSliPipelines = async (
 
     for (let index = start; index < end; index += pageSize) {
       signal.throwIfAborted();
-      const batch = candidates.slice(index, index + pageSize);
+      const batch = candidateIds.slice(index, index + pageSize);
       const results = await Promise.all(
-        batch.map((candidate) => limiter(() => migratePipeline(candidate, deps)))
+        batch.map((id) => limiter(() => migratePipeline(id, deps)))
       );
       migrated += results.filter(Boolean).length;
-      cursor = batch[batch.length - 1].id;
+      cursor = batch[batch.length - 1];
     }
 
     if (end < candidateIds.length) {
@@ -192,30 +187,30 @@ const isRoutingPipelineInstalled = async ({ esClient, signal }: Dependencies) =>
   return response?.[SLI_ROUTING_PIPELINE_NAME] !== undefined;
 };
 
-// Lists the SLI pipelines to migrate, sorted by id so the cursor can resume the scan.
-const listCandidates = async ({ esClient, logger, signal }: Dependencies): Promise<Candidate[]> => {
+// Lists the ids of the SLI pipelines to migrate, sorted so the cursor can resume the scan.
+const listCandidateIds = async ({ esClient, logger, signal }: Dependencies): Promise<string[]> => {
   const response = await esClient.ingest.getPipeline(
     { id: SLI_PIPELINE_PATTERN },
     { ignore: [404], signal }
   );
 
-  const candidates: Candidate[] = [];
+  const candidateIds: string[] = [];
   for (const [id, pipeline] of Object.entries(response ?? {})) {
     const selection = selectMigrationCandidate(pipeline);
     if (selection.type === 'candidate') {
-      candidates.push({ id, version: selection.version });
+      candidateIds.push(id);
     } else if (selection.type === 'mismatch') {
       logger.warn(
         `Skipping SLI pipeline [${id}] migration: ${selection.field} [${selection.value}] does not match its version [${selection.version}]`
       );
     }
   }
-  return sortBy(candidates, 'id');
+  return candidateIds.sort();
 };
 
 // Returns true when the pipeline was migrated, or no longer needs to be.
 const migratePipeline = async (
-  { id }: Candidate,
+  id: string,
   { esClient, logger, signal }: Dependencies
 ): Promise<boolean> => {
   try {

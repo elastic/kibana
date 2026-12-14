@@ -51,7 +51,7 @@ const computeInternalState = async (
       }
       return undefined;
     }
-    return { ...internal, roundingSchedule: [...converged] };
+    return { ...internal, roundingSchedule: converged };
   }
 
   const { hasDatedIndices, docsPerDay } = await measure();
@@ -59,7 +59,7 @@ const computeInternalState = async (
   const chosen = toDatedSliIndexRounding(requested, measured);
   return {
     defaultRounding: measured,
-    roundingSchedule: [...createRoundingSchedule({ chosen, hasDatedIndices, now })],
+    roundingSchedule: createRoundingSchedule({ chosen, hasDatedIndices, now }),
   };
 };
 

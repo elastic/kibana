@@ -11,6 +11,7 @@ import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mo
 import { chooseDefaultRounding, measureSliVolume } from './measure_sli_volume';
 
 const NOW = new Date('2026-12-10T10:00:00.000Z');
+const NO_RETRIES = { maxRetries: 0, initialDelayMs: 0, maxDelayMs: 0 };
 
 describe('chooseDefaultRounding', () => {
   it.each([
@@ -47,7 +48,9 @@ describe('measureSliVolume', () => {
   it('reports no dated index and no volume when only base indices exist', async () => {
     const { esClient, logger } = setup({ '.slo-observability.sli-v3.6': { count: 10 } });
 
-    await expect(measureSliVolume({ esClient, logger, now: NOW })).resolves.toEqual({
+    await expect(
+      measureSliVolume({ esClient, logger, now: NOW, retryOptions: NO_RETRIES })
+    ).resolves.toEqual({
       hasDatedIndices: false,
       docsPerDay: undefined,
     });
@@ -64,7 +67,9 @@ describe('measureSliVolume', () => {
       data_streams: [],
     });
 
-    await expect(measureSliVolume({ esClient, logger, now: NOW })).resolves.toEqual({
+    await expect(
+      measureSliVolume({ esClient, logger, now: NOW, retryOptions: NO_RETRIES })
+    ).resolves.toEqual({
       hasDatedIndices: true,
       docsPerDay: undefined,
     });
@@ -78,7 +83,9 @@ describe('measureSliVolume', () => {
     const { esClient, logger } = setup({});
     esClient.indices.resolveIndex.mockRejectedValue(new Error('boom'));
 
-    await expect(measureSliVolume({ esClient, logger, now: NOW })).resolves.toEqual({
+    await expect(
+      measureSliVolume({ esClient, logger, now: NOW, retryOptions: NO_RETRIES })
+    ).resolves.toEqual({
       hasDatedIndices: true,
       docsPerDay: undefined,
     });
@@ -94,7 +101,9 @@ describe('measureSliVolume', () => {
     );
     const { esClient, logger } = setup(daily);
 
-    await expect(measureSliVolume({ esClient, logger, now: NOW })).resolves.toEqual({
+    await expect(
+      measureSliVolume({ esClient, logger, now: NOW, retryOptions: NO_RETRIES })
+    ).resolves.toEqual({
       hasDatedIndices: true,
       docsPerDay: 700,
     });
@@ -107,7 +116,9 @@ describe('measureSliVolume', () => {
     });
 
     // December: 11,300 documents over 9 days and 10 hours, 7 complete days of them in the window.
-    await expect(measureSliVolume({ esClient, logger, now: NOW })).resolves.toEqual({
+    await expect(
+      measureSliVolume({ esClient, logger, now: NOW, retryOptions: NO_RETRIES })
+    ).resolves.toEqual({
       hasDatedIndices: true,
       docsPerDay: 1_200,
     });
@@ -125,7 +136,9 @@ describe('measureSliVolume', () => {
       '.slo-observability.sli-v3.2026-12-01': { count: 5_650 },
     });
 
-    await expect(measureSliVolume({ esClient, logger, now: NOW })).resolves.toEqual({
+    await expect(
+      measureSliVolume({ esClient, logger, now: NOW, retryOptions: NO_RETRIES })
+    ).resolves.toEqual({
       hasDatedIndices: true,
       docsPerDay: 1_100,
     });
@@ -137,7 +150,9 @@ describe('measureSliVolume', () => {
       1
     );
 
-    await expect(measureSliVolume({ esClient, logger, now: NOW })).resolves.toEqual({
+    await expect(
+      measureSliVolume({ esClient, logger, now: NOW, retryOptions: NO_RETRIES })
+    ).resolves.toEqual({
       hasDatedIndices: true,
       docsPerDay: undefined,
     });
@@ -149,7 +164,9 @@ describe('measureSliVolume', () => {
       '.slo-observability.sli-v3.6.2026-12-09': { count: 10, health: 'red' },
     });
 
-    await expect(measureSliVolume({ esClient, logger, now: NOW })).resolves.toEqual({
+    await expect(
+      measureSliVolume({ esClient, logger, now: NOW, retryOptions: NO_RETRIES })
+    ).resolves.toEqual({
       hasDatedIndices: true,
       docsPerDay: undefined,
     });
@@ -160,7 +177,9 @@ describe('measureSliVolume', () => {
     esClient.indices.stats.mockRejectedValue(new Error('boom'));
     const logger = loggingSystemMock.createLogger();
 
-    await expect(measureSliVolume({ esClient, logger, now: NOW })).resolves.toEqual({
+    await expect(
+      measureSliVolume({ esClient, logger, now: NOW, retryOptions: NO_RETRIES })
+    ).resolves.toEqual({
       hasDatedIndices: true,
       docsPerDay: undefined,
     });
@@ -175,7 +194,13 @@ describe('measureSliVolume', () => {
     const logger = loggingSystemMock.createLogger();
 
     await expect(
-      measureSliVolume({ esClient, logger, now: NOW, signal: controller.signal })
+      measureSliVolume({
+        esClient,
+        logger,
+        now: NOW,
+        retryOptions: NO_RETRIES,
+        signal: controller.signal,
+      })
     ).rejects.toThrow();
   });
 });

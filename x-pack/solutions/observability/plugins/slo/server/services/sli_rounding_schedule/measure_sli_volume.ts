@@ -11,9 +11,13 @@ import { getLegacySliRounding } from '../../../common/constants';
 import type { RetryOptions } from '../../utils/retry';
 import { retryTransientEsErrors } from '../../utils/retry';
 import { isAbortError } from '../../utils/with_deadline';
-import { parseDatedSliIndex, SLI_INDEX_PATTERNS } from '../tasks/sli_indices/sli_indices';
+import {
+  DAY_MS,
+  getPeriodEnd,
+  parseDatedSliIndex,
+  SLI_INDEX_PATTERNS,
+} from '../tasks/sli_indices/sli_indices';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const VOLUME_WINDOW_DAYS = 7;
 
 // A shard of ~50 GB holds ~390M SLI documents of ~130 bytes: a monthly index fits ~12M documents per day
@@ -27,7 +31,7 @@ interface Dependencies {
   now: Date;
   signal?: AbortSignal;
   // Retries transient Elasticsearch errors: the default rounding is measured once and never again.
-  retryOptions?: RetryOptions;
+  retryOptions: RetryOptions;
 }
 
 export interface SliVolume {
@@ -41,13 +45,6 @@ export const chooseDefaultRounding = (docsPerDay: number): DatedSliIndexRounding
     return 'M';
   }
   return docsPerDay < MAX_DOCS_PER_DAY_WEEKLY ? 'w' : 'd';
-};
-
-const getPeriodEnd = (start: Date, rounding: DatedSliIndexRounding): number => {
-  if (rounding === 'M') {
-    return Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1);
-  }
-  return start.getTime() + (rounding === 'w' ? 7 : 1) * DAY_MS;
 };
 
 const overlapDays = (from: number, to: number, windowFrom: number, windowTo: number): number =>
@@ -64,19 +61,13 @@ const handleReadError = (err: Error, logger: Logger, signal?: AbortSignal): SliV
   return { hasDatedIndices: true, docsPerDay: undefined };
 };
 
-const withRetry = <T>(
-  esCall: () => Promise<T>,
-  { logger, signal, retryOptions }: Pick<Dependencies, 'logger' | 'signal' | 'retryOptions'>
-): Promise<T> =>
-  retryOptions ? retryTransientEsErrors(esCall, { logger, retryOptions, signal }) : esCall();
-
 const hasClosedDatedIndex = async ({
   esClient,
   logger,
   signal,
   retryOptions,
 }: Dependencies): Promise<boolean> => {
-  const response = await withRetry(
+  const response = await retryTransientEsErrors(
     () =>
       esClient.indices.resolveIndex(
         {
@@ -86,7 +77,7 @@ const hasClosedDatedIndex = async ({
         },
         { signal }
       ),
-    { logger, signal, retryOptions }
+    { logger, retryOptions, signal }
   );
   return (response?.indices ?? []).some(({ name }) => parseDatedSliIndex(name) !== undefined);
 };
@@ -96,7 +87,7 @@ export const measureSliVolume = async (dependencies: Dependencies): Promise<SliV
   const { esClient, logger, now, signal, retryOptions } = dependencies;
   let response: Awaited<ReturnType<ElasticsearchClient['indices']['stats']>>;
   try {
-    response = await withRetry(
+    response = await retryTransientEsErrors(
       () =>
         esClient.indices.stats(
           {
@@ -107,7 +98,7 @@ export const measureSliVolume = async (dependencies: Dependencies): Promise<SliV
           },
           { signal }
         ),
-      { logger, signal, retryOptions }
+      { logger, retryOptions, signal }
     );
   } catch (err) {
     return handleReadError(err, logger, signal);

@@ -5,7 +5,9 @@
  * 2.0.
  */
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+import type { DatedSliIndexRounding } from '../../../../common/constants';
+
+export const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface DatedSliIndices {
   indexPattern: string;
@@ -52,6 +54,14 @@ export const parseDatedSliIndex = (index: string): DatedSliIndex | undefined => 
   return undefined;
 };
 
+/** Returns when the period of a dated SLI index starting at `start` ends for the given rounding. */
+export const getPeriodEnd = (start: Date, rounding: DatedSliIndexRounding): number => {
+  if (rounding === 'M') {
+    return Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1);
+  }
+  return start.getTime() + (rounding === 'w' ? 7 : 1) * DAY_MS;
+};
+
 // The rounding of a dated SLI index cannot be told from its name: a day-01 index may hold a whole
 // month, any other index a day or a week.
 const getDatedSliIndexPeriodEnd = (index: string): number | undefined => {
@@ -61,9 +71,7 @@ const getDatedSliIndexPeriodEnd = (index: string): number | undefined => {
   }
 
   const { start } = parsed;
-  return start.getUTCDate() === 1
-    ? Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1)
-    : start.getTime() + 7 * DAY_MS;
+  return getPeriodEnd(start, start.getUTCDate() === 1 ? 'M' : 'w');
 };
 
 /** Whether the index is a dated SLI index whose period ended more than `days` days before `now`. */

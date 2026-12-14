@@ -14,16 +14,13 @@ import { updateGlobalSettings } from './update_global_settings';
 const SAVED_AT = new Date('2026-11-24T12:00:00.000Z');
 
 describe('updateGlobalSettings', () => {
-  let repository: jest.Mocked<
-    Pick<SLOGlobalSettingsRepository, 'get' | 'getInstalledRounding' | 'save'>
-  >;
+  let repository: jest.Mocked<Pick<SLOGlobalSettingsRepository, 'getWithInternal' | 'save'>>;
   let taskManager: { runSoon: jest.Mock };
   let logger: MockedLogger;
 
   beforeEach(() => {
     repository = {
-      get: jest.fn().mockResolvedValue({}),
-      getInstalledRounding: jest.fn().mockResolvedValue({}),
+      getWithInternal: jest.fn().mockResolvedValue({ settings: {}, internal: {} }),
       save: jest.fn(),
     };
     taskManager = { runSoon: jest.fn().mockResolvedValue({ id: 'task' }) };
@@ -34,7 +31,6 @@ describe('updateGlobalSettings', () => {
     repository.save.mockResolvedValue({
       sliRetention: { enabled: true, periodDays: 200, updatedAt: SAVED_AT },
     });
-    repository.get.mockResolvedValue({});
 
     const response = await updateGlobalSettings({
       repository,
@@ -62,7 +58,6 @@ describe('updateGlobalSettings', () => {
     repository.save.mockResolvedValue({
       sliRetention: { enabled: false, periodDays: 400, updatedAt: SAVED_AT },
     });
-    repository.get.mockResolvedValue({});
 
     const response = await updateGlobalSettings({
       repository,
@@ -90,8 +85,9 @@ describe('updateGlobalSettings', () => {
     repository.save.mockResolvedValue({
       sliIndexRounding: { rounding: 'weekly', updatedAt: SAVED_AT },
     });
-    repository.get.mockResolvedValue({
-      sliRetention: { enabled: true, periodDays: 200, updatedAt: SAVED_AT },
+    repository.getWithInternal.mockResolvedValue({
+      settings: { sliRetention: { enabled: true, periodDays: 200, updatedAt: SAVED_AT } },
+      internal: {},
     });
 
     const response = await updateGlobalSettings({
@@ -123,7 +119,6 @@ describe('updateGlobalSettings', () => {
     repository.save.mockResolvedValue({
       sliRetention: { enabled: true, periodDays: 400, updatedAt: SAVED_AT },
     });
-    repository.get.mockResolvedValue({});
 
     const response = await updateGlobalSettings({
       repository,

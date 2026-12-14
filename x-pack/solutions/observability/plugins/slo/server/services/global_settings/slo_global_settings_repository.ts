@@ -18,15 +18,21 @@ import type {
 } from '../../domain/models';
 import { SLO_GLOBAL_SETTINGS_ID, SO_SLO_GLOBAL_SETTINGS_TYPE } from '../../saved_objects';
 import type { DatedSliIndexRounding } from '../../../common/constants';
+import { DATED_SLI_INDEX_ROUNDINGS } from '../../../common/constants';
 import type { RoundingSchedule } from '../sli_rounding_schedule/rounding_schedule';
 import { isValidRoundingSchedule } from '../sli_rounding_schedule/rounding_schedule';
 
-const defaultRoundingSchema = lazySchema(() => z.enum(['M', 'w', 'd']));
+const defaultRoundingSchema = lazySchema(() => z.enum(DATED_SLI_INDEX_ROUNDINGS));
 
 // A schedule rebuilt from the clock could move a segment already in effect: an invalid one is never replaced.
 const roundingScheduleSchema = lazySchema(() =>
   z
-    .array(z.object({ from: z.string().nullable(), rounding: z.enum(['legacy', 'M', 'w', 'd']) }))
+    .array(
+      z.object({
+        from: z.string().nullable(),
+        rounding: z.enum(['legacy', ...DATED_SLI_INDEX_ROUNDINGS]),
+      })
+    )
     .refine(isValidRoundingSchedule)
 );
 
@@ -55,10 +61,11 @@ interface StoredSavedObject {
   version?: string;
 }
 
-// What the resource installer wrote: each value is undefined until it is computed, or when it is invalid.
-export interface InstalledRounding {
-  defaultRounding?: DatedSliIndexRounding;
-  schedule?: RoundingSchedule;
+// The settings with what the resource installer wrote; each installer value is undefined until it is
+// computed, or when it is invalid.
+export interface SLOGlobalSettingsWithInternal {
+  settings: SLOGlobalSettings;
+  internal: InternalRoundingState;
 }
 
 export interface RoundingState {
@@ -71,7 +78,7 @@ export interface RoundingState {
 
 export interface SLOGlobalSettingsRepository {
   get(): Promise<SLOGlobalSettings>;
-  getInstalledRounding(): Promise<InstalledRounding>;
+  getWithInternal(): Promise<SLOGlobalSettingsWithInternal>;
   getRoundingState(): Promise<RoundingState>;
   save(update: SLOGlobalSettingsUpdate): Promise<SLOGlobalSettings>;
   saveInternal(internal: InternalRoundingState, version: string | undefined): Promise<void>;
@@ -85,42 +92,13 @@ export class DefaultSLOGlobalSettingsRepository implements SLOGlobalSettingsRepo
 
   /** Returns the stored settings, or none when the saved object is missing or invalid. */
   async get(): Promise<SLOGlobalSettings> {
-    const stored = await this.findStored();
-    if (!stored) {
-      return {};
-    }
-
-    const result = sloGlobalSettingsSchema.safeParse(stored.attributes);
-    if (!result.success) {
-      this.logger.warn(`Invalid stored global SLO settings: ${result.error.message}`);
-      return {};
-    }
-
-    return result.data;
+    return this.parseSettings(await this.findStored());
   }
 
-  /** Returns the default rounding and the rounding schedule written by the resource installer. */
-  async getInstalledRounding(): Promise<InstalledRounding> {
+  /** Returns the stored settings with the default rounding and the rounding schedule written by the resource installer. */
+  async getWithInternal(): Promise<SLOGlobalSettingsWithInternal> {
     const stored = await this.findStored();
-    if (!stored?.attributes.internal) {
-      return {};
-    }
-    const { defaultRounding, roundingSchedule } = stored.attributes.internal;
-
-    const defaultResult = defaultRoundingSchema.optional().safeParse(defaultRounding);
-    if (!defaultResult.success) {
-      this.logger.warn('Invalid stored default SLI index rounding');
-    }
-
-    const scheduleResult = roundingScheduleSchema.optional().safeParse(roundingSchedule);
-    if (!scheduleResult.success) {
-      this.logger.warn('Invalid stored SLI index rounding schedule');
-    }
-
-    return {
-      defaultRounding: defaultResult.success ? defaultResult.data : undefined,
-      schedule: scheduleResult.success ? scheduleResult.data : undefined,
-    };
+    return { settings: this.parseSettings(stored), internal: this.parseInternal(stored) };
   }
 
   /** Returns the requested rounding, the installer state and the saved object version; throws when they are invalid. */
@@ -177,6 +155,43 @@ export class DefaultSLOGlobalSettingsRepository implements SLOGlobalSettingsRepo
       { internal },
       { version }
     );
+  }
+
+  private parseSettings(stored: StoredSavedObject | undefined): SLOGlobalSettings {
+    if (!stored) {
+      return {};
+    }
+
+    const result = sloGlobalSettingsSchema.safeParse(stored.attributes);
+    if (!result.success) {
+      this.logger.warn(`Invalid stored global SLO settings: ${result.error.message}`);
+      return {};
+    }
+
+    return result.data;
+  }
+
+  // Each invalid value is left out with a warning, so the API still answers.
+  private parseInternal(stored: StoredSavedObject | undefined): InternalRoundingState {
+    if (!stored?.attributes.internal) {
+      return {};
+    }
+    const { defaultRounding, roundingSchedule } = stored.attributes.internal;
+
+    const defaultResult = defaultRoundingSchema.optional().safeParse(defaultRounding);
+    if (!defaultResult.success) {
+      this.logger.warn('Invalid stored default SLI index rounding');
+    }
+
+    const scheduleResult = roundingScheduleSchema.optional().safeParse(roundingSchedule);
+    if (!scheduleResult.success) {
+      this.logger.warn('Invalid stored SLI index rounding schedule');
+    }
+
+    return {
+      defaultRounding: defaultResult.success ? defaultResult.data : undefined,
+      roundingSchedule: scheduleResult.success ? scheduleResult.data : undefined,
+    };
   }
 
   private async findStored(): Promise<StoredSavedObject | undefined> {

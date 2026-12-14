@@ -7,7 +7,11 @@
 import { z, lazySchema } from '@kbn/zod';
 
 import { dateType } from '../../schema/common';
-import { sliIndexRoundingSchema, sliRetentionSchema } from '../../schema/global_settings';
+import {
+  SLI_INDEX_ROUNDINGS,
+  sliIndexRoundingSchema,
+  sliRetentionSchema,
+} from '../../schema/global_settings';
 
 const putSLOGlobalSettingsParamsSchema = lazySchema(() =>
   z.object({
@@ -86,7 +90,7 @@ const sloGlobalSettingsResponseSchema = lazySchema(() =>
                   )
                   .nullable(),
                 rounding: z
-                  .enum(['legacy', 'monthly', 'weekly', 'daily'])
+                  .enum(['legacy', ...SLI_INDEX_ROUNDINGS])
                   .describe(
                     'The period covered by each dated SLI index. `legacy` keeps the rounding each SLO resources version used before the schedule: monthly before 3.6, daily for 3.6, monthly after.'
                   ),

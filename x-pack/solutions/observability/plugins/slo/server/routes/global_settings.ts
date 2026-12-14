@@ -44,11 +44,8 @@ export const getSLOGlobalSettingsRoute = createSloServerRoute({
     await assertSloGlobalAdmin({ authz: plugins.security.setup.authz, request });
     const { globalSettingsRepository } = await getScopedClients({ request, logger });
 
-    return toGlobalSettingsResponse({
-      stored: await globalSettingsRepository.get(),
-      override: config.sliRetention,
-      ...(await globalSettingsRepository.getInstalledRounding()),
-    });
+    const { settings, internal } = await globalSettingsRepository.getWithInternal();
+    return toGlobalSettingsResponse({ stored: settings, override: config.sliRetention, internal });
   },
 });
 

@@ -15,7 +15,7 @@ import { RESOURCES_RECONCILE_TASK_ID } from '../tasks/resources_reconcile_task/r
 import { toGlobalSettingsResponse } from './to_global_settings_response';
 
 interface Params {
-  repository: Pick<SLOGlobalSettingsRepository, 'get' | 'getInstalledRounding' | 'save'>;
+  repository: Pick<SLOGlobalSettingsRepository, 'getWithInternal' | 'save'>;
   taskManager: Pick<TaskManagerStartContract, 'runSoon'>;
   logger: Logger;
   override?: SliRetention;
@@ -50,7 +50,11 @@ export const updateGlobalSettings = async ({
   override,
   settings,
 }: Params): Promise<PutSLOGlobalSettingsResponse> => {
-  const [current, saved] = await Promise.all([repository.get(), repository.save(settings)]);
+  // The save leaves the installer state untouched: it is read along with the current settings.
+  const [{ settings: current, internal }, saved] = await Promise.all([
+    repository.getWithInternal(),
+    repository.save(settings),
+  ]);
   if (settings.sliIndexRounding !== undefined) {
     await requestRoundingScheduleUpdate({ taskManager, logger });
   }
@@ -58,6 +62,6 @@ export const updateGlobalSettings = async ({
   return toGlobalSettingsResponse({
     stored: { ...current, ...saved },
     override,
-    ...(await repository.getInstalledRounding()),
+    internal,
   });
 };

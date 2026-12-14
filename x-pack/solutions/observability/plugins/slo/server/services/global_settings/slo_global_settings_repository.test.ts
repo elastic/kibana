@@ -109,21 +109,25 @@ describe('DefaultSLOGlobalSettingsRepository', () => {
     });
   });
 
-  describe('getInstalledRounding', () => {
+  describe('getWithInternal', () => {
     const roundingSchedule = [
       { from: null, rounding: 'legacy' },
       { from: '2027-01-01T00:00:00.000Z', rounding: 'M' },
     ];
 
-    it('returns the stored default rounding and rounding schedule', async () => {
+    it('returns the stored settings, default rounding and rounding schedule from one read', async () => {
       soClient.get.mockResolvedValueOnce(
-        aSavedObject({ internal: { defaultRounding: 'w', roundingSchedule } })
+        aSavedObject({
+          sliIndexRounding: { rounding: 'daily', updatedAt: UPDATED_AT },
+          internal: { defaultRounding: 'w', roundingSchedule },
+        })
       );
 
-      await expect(repository.getInstalledRounding()).resolves.toEqual({
-        defaultRounding: 'w',
-        schedule: roundingSchedule,
+      await expect(repository.getWithInternal()).resolves.toEqual({
+        settings: { sliIndexRounding: { rounding: 'daily', updatedAt: new Date(UPDATED_AT) } },
+        internal: { defaultRounding: 'w', roundingSchedule },
       });
+      expect(soClient.get).toHaveBeenCalledTimes(1);
     });
 
     it('returns nothing when the saved object does not exist', async () => {
@@ -134,7 +138,7 @@ describe('DefaultSLOGlobalSettingsRepository', () => {
         )
       );
 
-      await expect(repository.getInstalledRounding()).resolves.toEqual({});
+      await expect(repository.getWithInternal()).resolves.toEqual({ settings: {}, internal: {} });
     });
 
     it('returns no schedule and logs a warning when the stored schedule is invalid', async () => {
@@ -144,9 +148,9 @@ describe('DefaultSLOGlobalSettingsRepository', () => {
         })
       );
 
-      await expect(repository.getInstalledRounding()).resolves.toEqual({
-        defaultRounding: 'd',
-        schedule: undefined,
+      await expect(repository.getWithInternal()).resolves.toEqual({
+        settings: {},
+        internal: { defaultRounding: 'd', roundingSchedule: undefined },
       });
       expect(logger.warn).toHaveBeenCalledWith(
         expect.stringContaining('Invalid stored SLI index rounding schedule')
@@ -158,9 +162,9 @@ describe('DefaultSLOGlobalSettingsRepository', () => {
         aSavedObject({ internal: { defaultRounding: 'y', roundingSchedule } })
       );
 
-      await expect(repository.getInstalledRounding()).resolves.toEqual({
-        defaultRounding: undefined,
-        schedule: roundingSchedule,
+      await expect(repository.getWithInternal()).resolves.toEqual({
+        settings: {},
+        internal: { defaultRounding: undefined, roundingSchedule },
       });
       expect(logger.warn).toHaveBeenCalledWith(
         expect.stringContaining('Invalid stored default SLI index rounding')
