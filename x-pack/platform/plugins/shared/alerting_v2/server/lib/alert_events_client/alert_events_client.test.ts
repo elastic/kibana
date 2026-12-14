@@ -13,7 +13,7 @@ import type { QueryServiceContract } from '../services/query_service/query_servi
 import { createMockResourceManager } from '../services/resource_service/resource_manager.mock';
 import { createLoggerService } from '../services/logger_service/logger_service.mock';
 import { createMockAlertStatusChangedEventPublisher } from '../events/alert_status_changed_event_publisher/alert_status_changed_event_publisher.mock';
-import { ALERTING_LOG_CODES } from '../errors/error_codes';
+import { ALERTING_ERROR_CODES, ALERTING_LOG_CODES } from '../errors/error_codes';
 import {
   ALERT_EVENTS_RESOURCE_KEY,
   alertEpisodeStatus,
@@ -142,6 +142,7 @@ const createClient = (
   };
 
   const resourceManager = createMockResourceManager();
+  resourceManager.isReady.mockReturnValue(true);
   const publisher = createMockAlertStatusChangedEventPublisher();
   const { loggerService, mockLogger } = createLoggerService();
 
@@ -158,24 +159,75 @@ const createClient = (
 };
 
 describe('AlertEventsClient.createAlertEvent episode lifecycle', () => {
-  it('waits for the rule events data stream to be ready before writing', async () => {
+  it('checks that the rule events data stream is ready without waiting for it', async () => {
     const { client, storageService, resourceManager } = createClient([]);
 
     await client.createAlertEvent({ source: 'datadog', fingerprint: 'ready-fp' });
 
-    expect(resourceManager.ensureResourceReady).toHaveBeenCalledWith(ALERT_EVENTS_RESOURCE_KEY);
-    expect(resourceManager.ensureResourceReady.mock.invocationCallOrder[0]).toBeLessThan(
-      storageService.bulkIndexDocs.mock.invocationCallOrder[0]
-    );
+    expect(resourceManager.isReady).toHaveBeenCalledWith(ALERT_EVENTS_RESOURCE_KEY);
+    expect(resourceManager.ensureResourceReady).not.toHaveBeenCalled();
+    expect(storageService.bulkIndexDocs).toHaveBeenCalledTimes(1);
   });
 
-  it('does not write when the data stream fails to initialize', async () => {
-    const { client, storageService, resourceManager } = createClient([]);
-    resourceManager.ensureResourceReady.mockRejectedValue(new Error('init failed'));
+  it('fails at once with a retryable 503 when the data stream is not ready', async () => {
+    const { client, storageService, queryService, resourceManager } = createClient([]);
+    resourceManager.isReady.mockReturnValue(false);
 
     await expect(
       client.createAlertEvent({ source: 'datadog', fingerprint: 'ready-fp' })
-    ).rejects.toThrow('init failed');
+    ).rejects.toMatchObject({
+      output: { statusCode: 503 },
+      data: { code: ALERTING_ERROR_CODES.ALERTING_NOT_READY },
+    });
+    expect(queryService.executeQuery).not.toHaveBeenCalled();
+    expect(storageService.bulkIndexDocs).not.toHaveBeenCalled();
+  });
+
+  it('fails with the initialization error when the data stream failed', async () => {
+    const { client, storageService, resourceManager } = createClient([]);
+    const initializationError = new Error('invalid mapping');
+    resourceManager.isReady.mockReturnValue(false);
+    resourceManager.getInitializationError.mockReturnValue(initializationError);
+
+    await expect(
+      client.createAlertEvent({ source: 'datadog', fingerprint: 'ready-fp' })
+    ).rejects.toBe(initializationError);
+    expect(storageService.bulkIndexDocs).not.toHaveBeenCalled();
+  });
+
+  it('waits for the data stream when the caller passes an abort signal', async () => {
+    const { client, storageService, resourceManager } = createClient([]);
+    resourceManager.waitForResources.mockResolvedValue(undefined);
+    const { signal } = new AbortController();
+
+    await client.createAlertEvent(
+      { source: 'datadog', fingerprint: 'ready-fp' },
+      { abortSignal: signal }
+    );
+
+    expect(resourceManager.waitForResources).toHaveBeenCalledWith([ALERT_EVENTS_RESOURCE_KEY], {
+      signal,
+    });
+    expect(resourceManager.isReady).not.toHaveBeenCalled();
+    expect(storageService.bulkIndexDocs).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not write when the wait for the data stream is aborted', async () => {
+    const { client, queryService, storageService, resourceManager } = createClient([]);
+    const controller = new AbortController();
+    const reason = new Error('step cancelled');
+    resourceManager.waitForResources.mockImplementation(async () => {
+      controller.abort(reason);
+      throw controller.signal.reason;
+    });
+
+    await expect(
+      client.createAlertEvent(
+        { source: 'datadog', fingerprint: 'ready-fp' },
+        { abortSignal: controller.signal }
+      )
+    ).rejects.toBe(reason);
+    expect(queryService.executeQuery).not.toHaveBeenCalled();
     expect(storageService.bulkIndexDocs).not.toHaveBeenCalled();
   });
 
@@ -471,7 +523,7 @@ describe('AlertEventsClient.createSignalEvent', () => {
     const result = await client.createSignalEvent({ source: 'datadog' });
 
     expect(result).toEqual({ group_hash: sha256('default:datadog') });
-    expect(resourceManager.ensureResourceReady).toHaveBeenCalledWith(ALERT_EVENTS_RESOURCE_KEY);
+    expect(resourceManager.isReady).toHaveBeenCalledWith(ALERT_EVENTS_RESOURCE_KEY);
 
     const [{ docs }] = storageService.bulkIndexDocs.mock.calls[0];
     expect(docs).toHaveLength(1);
@@ -489,6 +541,31 @@ describe('AlertEventsClient.createSignalEvent', () => {
     expect(docs[0]).not.toHaveProperty('rule');
     expect(queryService.executeQuery).not.toHaveBeenCalled();
     expect(publisher.publishAlertStatusChanges).not.toHaveBeenCalled();
+  });
+
+  it('fails at once with a retryable 503 when the data stream is not ready', async () => {
+    const { client, storageService, resourceManager } = createClient([]);
+    resourceManager.isReady.mockReturnValue(false);
+
+    await expect(client.createSignalEvent({ source: 'datadog' })).rejects.toMatchObject({
+      output: { statusCode: 503 },
+      data: { code: ALERTING_ERROR_CODES.ALERTING_NOT_READY },
+    });
+    expect(storageService.bulkIndexDocs).not.toHaveBeenCalled();
+  });
+
+  it('waits for the data stream when the caller passes an abort signal', async () => {
+    const { client, storageService, resourceManager } = createClient([]);
+    resourceManager.waitForResources.mockResolvedValue(undefined);
+    const { signal } = new AbortController();
+
+    await client.createSignalEvent({ source: 'datadog' }, { abortSignal: signal });
+
+    expect(resourceManager.waitForResources).toHaveBeenCalledWith([ALERT_EVENTS_RESOURCE_KEY], {
+      signal,
+    });
+    expect(resourceManager.isReady).not.toHaveBeenCalled();
+    expect(storageService.bulkIndexDocs).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the data payload, event timestamp and severity', async () => {
