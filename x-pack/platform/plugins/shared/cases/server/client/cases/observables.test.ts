@@ -38,6 +38,7 @@ import {
   MAX_OBSERVABLE_DESCRIPTION_LENGTH,
   MAX_OBSERVABLE_VALUE_LENGTH,
   MAX_OBSERVABLES_PER_CASE,
+  MAX_OBSERVABLES_PER_EVENT,
   OBSERVABILITY_OWNER,
 } from '../../../common/constants';
 import type { ObservablePost } from '../../../common/types/api';
@@ -2870,13 +2871,13 @@ describe('observables in either store', () => {
       expect(mockObservableGetter.getForCase).not.toHaveBeenCalled();
     });
 
-    it(`rejects more than ${MAX_OBSERVABLES_PER_CASE} ids`, async () => {
+    it(`rejects more than ${MAX_OBSERVABLES_PER_EVENT} ids`, async () => {
       await expect(
         bulkGetObservables(
           {
             caseId: caseSO.id,
             observableIds: Array.from(
-              { length: MAX_OBSERVABLES_PER_CASE + 1 },
+              { length: MAX_OBSERVABLES_PER_EVENT + 1 },
               (_, i) => `id-${i}`
             ),
           },

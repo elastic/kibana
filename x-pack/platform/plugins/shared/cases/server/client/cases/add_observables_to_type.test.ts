@@ -9,6 +9,7 @@ import Boom from '@hapi/boom';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import {
   CASE_SAVED_OBJECT,
+  MAX_OBSERVABLES_PER_EVENT,
   MAX_OBSERVABLES_PER_WRITE_CHUNK,
   MAX_STORED_OBSERVABLES_PER_CASE,
   OBSERVABILITY_OWNER,
@@ -256,10 +257,10 @@ describe('adding observables to dedicated storage', () => {
     const saved = createdIds().slice(0, MAX_OBSERVABLES_PER_WRITE_CHUNK + 55);
     expect(caseService.patchCase).toHaveBeenCalledTimes(1);
     expectOneAddAction(saved.length);
-    // A retry skips these as repeats, so the failed request announces them, 50 to an event.
+    // A retry skips these as repeats, so the failed request announces them, in full events.
     expect(announcedIds()).toEqual(saved);
     expect(clientArgs.casesEventBus.emitObservablesAdded).toHaveBeenCalledTimes(
-      Math.ceil(saved.length / 50)
+      Math.ceil(saved.length / MAX_OBSERVABLES_PER_EVENT)
     );
   });
 
