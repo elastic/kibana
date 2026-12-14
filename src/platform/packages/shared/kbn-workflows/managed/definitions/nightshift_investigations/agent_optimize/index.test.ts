@@ -8,7 +8,6 @@
  */
 
 import { parse } from 'yaml';
-import { evaluateKql, parseKqlTemplate } from '@kbn/eval-kql';
 import { NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW, NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID } from '.';
 import { createWorkflowLiquidEngine } from '../../../../common/utils/create_workflow_liquid_engine/create_workflow_liquid_engine';
 import { convertToWorkflowGraph } from '../../../../graph/build_execution_graph/build_execution_graph';
@@ -56,12 +55,11 @@ describe('nightshift agent optimize workflow', () => {
     expect(gate.type).toBe('if');
     expect(gate.steps?.[0].type).toBe('workflow.output');
     if (!gate.condition) throw new Error('Onboarding gate condition is missing');
-    const condition = parseKqlTemplate(gate.condition);
-    expect(evaluateKql(condition, { inputs: { conversation_id: conversationId } })).toBe(true);
-    expect(evaluateKql(condition, { inputs: { conversation_id: 'ordinary-conversation' } })).toBe(
-      false
-    );
-    expect(evaluateKql(condition, { inputs: {} })).toBe(false);
+    // `@kbn/eval-kql` depends on this package, so match the KQL prefix wildcard directly.
+    const [, prefix] = gate.condition.match(/^inputs\.conversation_id: (\S+)\*$/) ?? [];
+    if (!prefix) throw new Error('Onboarding gate must be a conversation ID prefix match');
+    expect(conversationId.startsWith(prefix)).toBe(true);
+    expect('ordinary-conversation'.startsWith(prefix)).toBe(false);
   });
 
   // The schema is strict, so any after-execution input Agent Builder sends must be declared here.

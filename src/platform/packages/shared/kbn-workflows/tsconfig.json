@@ -21,8 +21,7 @@
     "@kbn/repo-packages",
     "@kbn/crypto",
     "@kbn/oxfmt",
-    "@kbn/liquid-engine",
-    "@kbn/eval-kql"
+    "@kbn/liquid-engine"
   ],
   "exclude": ["target/**/*"]
 }
