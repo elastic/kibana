@@ -5,11 +5,15 @@
  * 2.0.
  */
 
-import { parse, YAMLParseError } from 'yaml';
+import { parse } from 'yaml';
 import { dataParseYamlStepCommonDefinition } from '../../../common/steps/data';
 import { createServerStepDefinition } from '../../step_registry/types';
 
 const MAX_SOURCE_LENGTH = 1024 * 1024; // 1 MB
+
+// .inf, .nan and overflowing numbers would otherwise be persisted as null.
+const stringifyNonFiniteNumbers = (_key: unknown, value: unknown): unknown =>
+  typeof value === 'number' && !Number.isFinite(value) ? String(value) : value;
 
 export const dataParseYamlStepDefinition = createServerStepDefinition({
   ...dataParseYamlStepCommonDefinition,
@@ -35,15 +39,15 @@ export const dataParseYamlStepDefinition = createServerStepDefinition({
       }
 
       // Tags such as !!set and !!omap would otherwise produce a Set or Map, which step outputs cannot persist.
-      const parsed: unknown = parse(source, { resolveKnownTags: false, logLevel: 'error' });
+      const parsed: unknown = parse(source, stringifyNonFiniteNumbers, {
+        resolveKnownTags: false,
+        logLevel: 'error',
+      });
       context.logger.debug(`Parsed YAML successfully (type: ${typeof parsed})`);
       return { output: parsed };
     } catch (error) {
-      if (error instanceof YAMLParseError) {
-        return { error: new Error(`Invalid YAML: ${error.message}`) };
-      }
       return {
-        error: new Error(error instanceof Error ? error.message : 'Failed to parse YAML'),
+        error: new Error(`Invalid YAML: ${error instanceof Error ? error.message : String(error)}`),
       };
     }
   },

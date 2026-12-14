@@ -62,6 +62,23 @@ describe('dataParseYamlStepDefinition', () => {
     });
   });
 
+  it('returns non-finite numbers as strings', async () => {
+    const context = createMockContext({ source: 'a: .inf\nb: -.inf\nc: .nan\nd: [1e400]\n' });
+    const result = await dataParseYamlStepDefinition.handler(context);
+
+    expect(result.output).toEqual({ a: 'Infinity', b: '-Infinity', c: 'NaN', d: ['Infinity'] });
+  });
+
+  it('returns an invalid YAML error for an alias bomb', async () => {
+    const context = createMockContext({
+      source:
+        'a: &a [x, x, x, x, x, x, x, x, x, x]\nb: &b [*a, *a, *a, *a, *a, *a, *a, *a, *a, *a]\nc: [*b, *b, *b, *b, *b, *b, *b, *b, *b, *b]\n',
+    });
+    const result = await dataParseYamlStepDefinition.handler(context);
+
+    expect(result.error?.message).toContain('Invalid YAML: Excessive alias count');
+  });
+
   it('returns a non-string source as-is', async () => {
     const source = { name: 'Alice' };
     const context = createMockContext({ source });
