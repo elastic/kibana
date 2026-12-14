@@ -68,7 +68,9 @@ describe('createAlertAttachEvaluator', () => {
       },
       results: [{ type: ToolResultType.other, data: {} }],
     };
-    expect(getAlertAttachCalls({ steps: [step] })).toEqual([{ indices: [BACKING_INDEX] }]);
+    expect(getAlertAttachCalls({ steps: [step] })).toEqual([
+      { indices: [BACKING_INDEX], missingIndex: 0 },
+    ]);
     expect(await score([step])).toBe(1);
   });
 
@@ -90,9 +92,19 @@ describe('createAlertAttachEvaluator', () => {
       results: [{ type: ToolResultType.error, data: { message: 'index is required' } }],
     };
     expect(getAlertAttachCalls({ steps: [noIndexStep] })).toEqual([
-      { indices: [], error: 'index is required' },
+      { indices: [], missingIndex: 1, error: 'index is required' },
     ]);
     expect(await score([addAlertsStep(BACKING_INDEX), noIndexStep])).toBe(0);
+  });
+
+  it('scores 0 when a successful attach call sent an alert without an index', async () => {
+    const step = {
+      type: 'tool_call',
+      tool_id: platformCoreCasesTools.manageAttachments,
+      params: { mode: 'add_alerts', case_id: 'case-1', alerts: [{ alertId: 'alert-1' }] },
+      results: [{ type: ToolResultType.other, data: { case: { id: 'case-1' } } }],
+    };
+    expect(await score([step])).toBe(0);
   });
 });
 

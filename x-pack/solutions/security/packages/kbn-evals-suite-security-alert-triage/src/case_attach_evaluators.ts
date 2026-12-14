@@ -18,6 +18,8 @@ interface RawToolStep {
 /** One manage_attachments call that links alerts to a case, with the index of every alert it sent. */
 export interface AlertAttachCall {
   indices: string[];
+  /** Alert items the call sent without an index. */
+  missingIndex: number;
   error?: string;
 }
 
@@ -70,10 +72,14 @@ export const getAlertAttachCalls = (output: unknown): AlertAttachCall[] => {
     )
     .map(({ params, results }) => ({ items: getAlertItems(params), results }))
     .filter(({ items }) => items.length > 0)
-    .map(({ items, results }) => ({
-      indices: items.flatMap((item) => readIndex(item) ?? []),
-      error: getErrorMessage(results),
-    }));
+    .map(({ items, results }) => {
+      const indices = items.flatMap((item) => readIndex(item) ?? []);
+      return {
+        indices,
+        missingIndex: items.length - indices.length,
+        error: getErrorMessage(results),
+      };
+    });
 };
 
 /** Same rule as the Cases server: these reach more than one index, so it rejects them. */
@@ -82,7 +88,7 @@ export const isIndexPattern = (index: string): boolean =>
 
 /**
  * CODE evaluator: 1 when the agent linked the alert to a case, and every attach call it made
- * succeeded and named an exact index rather than a pattern. The Cases server rejects a pattern with
+ * succeeded and named an exact index, not a pattern or no index at all. The Cases server rejects a pattern with
  * a 400, so a pattern call fails the run even when a later call succeeds.
  */
 export const createAlertAttachEvaluator = (log: ToolingLog) => ({
@@ -94,15 +100,20 @@ export const createAlertAttachEvaluator = (log: ToolingLog) => ({
     const indices = calls.flatMap((call) => call.indices);
     const patternIndices = indices.filter(isIndexPattern);
     const errors = calls.flatMap(({ error }) => (error === undefined ? [] : [error]));
+    const missingIndex = calls.reduce((total, call) => total + call.missingIndex, 0);
     log.info(
       `Alert attach calls: ${calls.length}, indices: [${indices.join(
         ', '
-      )}], errors: [${errors.join(' | ')}]`
+      )}], without index: ${missingIndex}, errors: [${errors.join(' | ')}]`
     );
-    const passed = calls.length > 0 && patternIndices.length === 0 && errors.length === 0;
+    const passed =
+      calls.length > 0 &&
+      patternIndices.length === 0 &&
+      missingIndex === 0 &&
+      errors.length === 0;
     return {
       score: passed ? 1 : 0,
-      metadata: { calls: calls.length, indices, patternIndices, errors },
+      metadata: { calls: calls.length, indices, patternIndices, missingIndex, errors },
     };
   },
 });
