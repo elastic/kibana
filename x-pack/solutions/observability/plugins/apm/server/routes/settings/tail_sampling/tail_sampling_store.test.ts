@@ -87,19 +87,29 @@ describe('SavedObjectTailSamplingStore', () => {
       const saved = await store.save(doc);
       expect(client.create).toHaveBeenCalledWith(TYPE, attributes, {
         id: ID,
-        overwrite: true,
+        overwrite: false,
         version: undefined,
       });
       expect(saved).toEqual({ ...doc, version: 'WzIsMV0=', updatedAt: '2026-12-03T10:00:00.000Z' });
     });
 
-    it('passes the version so a stale write is rejected', async () => {
+    it('does not overwrite an existing document on a first save, which then conflicts', async () => {
+      client.create.mockRejectedValue(SavedObjectsErrorHelpers.createConflictError(TYPE, ID));
+      await expect(store.save(doc)).rejects.toBeInstanceOf(TailSamplingVersionConflictError);
+      expect(client.create).toHaveBeenCalledWith(
+        TYPE,
+        attributes,
+        expect.objectContaining({ overwrite: false })
+      );
+    });
+
+    it('passes the version and allows overwriting so a stale write is rejected', async () => {
       client.create.mockResolvedValue(savedObject());
       await store.save(doc, 'WzEsMV0=');
       expect(client.create).toHaveBeenCalledWith(
         TYPE,
         attributes,
-        expect.objectContaining({ version: 'WzEsMV0=' })
+        expect.objectContaining({ overwrite: true, version: 'WzEsMV0=' })
       );
     });
 

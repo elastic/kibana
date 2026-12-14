@@ -317,6 +317,16 @@ describe('tail sampling routes', () => {
       expect(await store.get()).toEqual(second);
     });
 
+    it('returns 409 when a first save (no version) finds a config that already exists', async () => {
+      // The real store creates without overwriting when there is no version, so it conflicts.
+      store.save.mockRejectedValueOnce(new TailSamplingVersionConflictError());
+      const apply = jest.spyOn(getControlApi(), 'apply');
+      await expect(
+        route.handler(getSaveResources({ body: saveBody() }))
+      ).rejects.toMatchObject({ output: { statusCode: 409 } });
+      expect(apply).not.toHaveBeenCalled();
+    });
+
     it('still saves when the control API call fails, marks it failed and logs a warning', async () => {
       jest.spyOn(getControlApi(), 'apply').mockRejectedValue(new Error('unreachable'));
       const resources = getSaveResources({ body: saveBody() });

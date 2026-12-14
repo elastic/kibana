@@ -85,10 +85,13 @@ export class SavedObjectTailSamplingStore implements TailSamplingStore {
     const { config, ...rest } = doc;
     const attributes: StoredAttributes = { ...rest, configJson: JSON.stringify(config) };
     try {
+      // A version means "replace the document I read": only then is overwriting allowed, and Kibana
+      // checks the version. Without one this is a first save, and a document that already exists
+      // must not be replaced silently, so the create fails with a conflict.
       const so = await this.client.create<StoredAttributes>(
         TAIL_SAMPLING_CONFIG_SAVED_OBJECT_TYPE,
         attributes,
-        { id: TAIL_SAMPLING_CONFIG_SAVED_OBJECT_ID, overwrite: true, version }
+        { id: TAIL_SAMPLING_CONFIG_SAVED_OBJECT_ID, overwrite: version !== undefined, version }
       );
       return toStored({ ...so, attributes });
     } catch (error) {
