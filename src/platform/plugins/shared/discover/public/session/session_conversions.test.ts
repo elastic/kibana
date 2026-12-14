@@ -536,13 +536,8 @@ describe('Discover session conversion and UI preparation', () => {
     expect(apiTab.data_source).toStrictEqual({ ...inlineApiDataView, id: 'runtime-inline-id' });
     expect(filters[0].data_view_id).toBe('runtime-inline-id');
     expect(filters[1].data_view_id).toBe('foreign-data-view-id');
-    // Pinned conditions become app filters, while their Data View references stay unchanged.
+    // Pinned conditions are omitted while app filter Data View references stay unchanged.
     expect(filters.slice(2)).toStrictEqual([
-      {
-        type: 'condition',
-        condition: { field: 'service.name', operator: 'is', value: 'checkout' },
-        data_view_id: 'runtime-inline-id',
-      },
       {
         type: 'group',
         data_view_id: 'runtime-inline-id',
@@ -622,7 +617,7 @@ describe('Discover session conversion and UI preparation', () => {
     }
   );
 
-  it('round-trips pinned conditions as app filters without changing the local pin', () => {
+  it('omits pinned conditions on save without changing the local pin', () => {
     const session = fromDiscoverSessionApiResponse(response);
     const pinnedFilter = {
       meta: {
@@ -643,20 +638,10 @@ describe('Discover session conversion and UI preparation', () => {
     const apiTab = data.tabs[0];
     const filters = 'filters' in apiTab ? apiTab.filters : undefined;
 
-    expect(filters).toStrictEqual([
-      {
-        type: 'condition',
-        condition: { field: 'service.name', operator: 'is', value: 'checkout', negate: true },
-        data_view_id: 'logs-data-view',
-        disabled: true,
-        negate: true,
-        label: 'Saved condition',
-      },
-    ]);
+    expect(filters).toStrictEqual([]);
     const loadedSession = fromDiscoverSessionApiResponse({ ...response, data });
     const loadedFilters = loadedSession.tabs[0].serializedSearchSource.filter;
-    expect(loadedFilters).toHaveLength(1);
-    expect(loadedFilters?.[0].$state).toBeUndefined();
+    expect(loadedFilters).toHaveLength(0);
     const reserializedTab = toDiscoverSessionApiData(loadedSession).tabs[0];
     expect('filters' in reserializedTab ? reserializedTab.filters : undefined).toStrictEqual(
       filters
@@ -664,7 +649,7 @@ describe('Discover session conversion and UI preparation', () => {
     expect(session).toStrictEqual(beforeSave);
   });
 
-  it('builds references for all explicit filter targets, including inline views', () => {
+  it('builds references only for app filter targets, including inline views', () => {
     const session = assignSessionDataViewIds(fromDiscoverSessionApiResponse(response), []);
     const inlineTab = session.tabs[1];
     inlineTab.serializedSearchSource.filter = [
@@ -688,19 +673,14 @@ describe('Discover session conversion and UI preparation', () => {
         name: 'tab_classic-ref.kibanaSavedObjectMeta.searchSourceJSON.index',
       },
       {
-        id: 'pinned-data-view',
+        id: 'runtime-inline-id',
         type: 'index-pattern',
         name: 'tab_classic-inline.kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index',
       },
       {
-        id: 'runtime-inline-id',
-        type: 'index-pattern',
-        name: 'tab_classic-inline.kibanaSavedObjectMeta.searchSourceJSON.filter[1].meta.index',
-      },
-      {
         id: 'foreign-data-view-id',
         type: 'index-pattern',
-        name: 'tab_classic-inline.kibanaSavedObjectMeta.searchSourceJSON.filter[2].meta.index',
+        name: 'tab_classic-inline.kibanaSavedObjectMeta.searchSourceJSON.filter[1].meta.index',
       },
     ]);
   });

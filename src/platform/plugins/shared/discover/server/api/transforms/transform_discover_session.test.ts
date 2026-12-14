@@ -1101,7 +1101,7 @@ describe('discover session API transforms', () => {
       expect(sessionState.tabs[0]).toHaveProperty('query', query);
     });
 
-    it('round-trips legacy pinned filters as app filters', () => {
+    it('migrates legacy pinned filters to app filters on read', () => {
       const pinnedFilter = {
         meta: {
           index: 'logs-data-view',
@@ -1130,7 +1130,7 @@ describe('discover session API transforms', () => {
         attributes: { ...classicTab.attributes, kibanaSavedObjectMeta: { searchSourceJSON } },
       };
 
-      // The session API keeps both conditions, without exposing the pin marker.
+      // Both conditions remain available, without exposing the legacy pin marker.
       const { sessionState, warnings } = transformDiscoverSessionOut({
         ...discoverSessionAttributes,
         tabs: [storedTab],
@@ -1153,6 +1153,11 @@ describe('discover session API transforms', () => {
 
       expect(warnings).toEqual([]);
       expect(sessionState.tabs[0]).toMatchObject({ filters: expectedApiFilters });
+      const internalSession = transformInternalDiscoverSessionOut({
+        ...discoverSessionAttributes,
+        tabs: [storedTab],
+      }).sessionState;
+      expect(internalSession.tabs[0]).toMatchObject({ filters: expectedApiFilters });
       expect(discoverSessionApiDataSchema.parse(sessionState)).toEqual(sessionState);
 
       const { attributes, references } = transformDiscoverSessionIn(sessionState);
@@ -1173,8 +1178,7 @@ describe('discover session API transforms', () => {
         sessionState
       );
 
-      // Reading the session changes neither the source document nor the by-value panel conversion,
-      // which still drops pinned filters.
+      // Reading the session does not change the source document.
       expect(storedTab.attributes.kibanaSavedObjectMeta.searchSourceJSON).toBe(searchSourceJSON);
       const [panelTab] = fromStoredSearchEmbeddableByValue(
         toByValuePanelState(storedTab.attributes)

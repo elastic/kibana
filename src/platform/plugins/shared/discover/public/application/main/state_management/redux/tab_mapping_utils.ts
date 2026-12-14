@@ -12,7 +12,7 @@ import type { ISearchSource } from '@kbn/data-plugin/common';
 import type { DiscoverSession, DiscoverSessionTab } from '@kbn/saved-search-plugin/common';
 import type { SavedSearch, SortOrder } from '@kbn/saved-search-plugin/public';
 import type { DiscoverTabType } from '@kbn/discover-session-constants';
-import { isOfAggregateQueryType } from '@kbn/es-query';
+import { isFilterPinned, isOfAggregateQueryType } from '@kbn/es-query';
 import { isEqual, isObject, isUndefined, omitBy } from 'lodash';
 import { createDataSource } from '../../../../../common/data_sources';
 import type { ProfileStateRegistry } from '../../../../../common/context_awareness';
@@ -217,7 +217,7 @@ export const fromTabStateToSavedObjectTab = ({
 
   // Only use createSearchSource when we have an actual DataView object (for initialized tabs)
   // When currentDataView is undefined, fall back to the existing serialized search source
-  const serializedSearchSource = currentDataView
+  const searchSource = currentDataView
     ? createSearchSource({
         dataView: currentDataView,
         appState: tab.appState,
@@ -226,6 +226,12 @@ export const fromTabStateToSavedObjectTab = ({
       }).getSerializedFields()
     : (tab.initialInternalState?.serializedSearchSource ?? {});
 
+  const serializedSearchSource = {
+    ...searchSource,
+    ...(Array.isArray(searchSource.filter) && {
+      filter: searchSource.filter.filter((filter) => !isFilterPinned(filter)),
+    }),
+  };
   const usesAdHocDataView = isObject(serializedSearchSource.index);
 
   const isTextBasedQuery = isOfAggregateQueryType(tab.appState.query);
