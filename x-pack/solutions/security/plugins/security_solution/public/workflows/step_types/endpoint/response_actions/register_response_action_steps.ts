@@ -26,7 +26,7 @@ export const registerResponseActionWorkflowSteps = (
     return;
   }
 
-  // One loader for both steps: each `import()` adds chunk-loading code to the page load bundle, and both
+  // One loader for all steps: each `import()` adds chunk-loading code to the page load bundle, and both
   // steps are gated on the same product feature.
   workflowsExtensions.registerStepDefinitions(async () => {
     await deps.getStartServices();
@@ -40,6 +40,7 @@ export const registerResponseActionWorkflowSteps = (
     return import('./steps').then((m) => [
       m.isolateHostStepDefinition,
       m.releaseHostStepDefinition,
+      m.killProcessStepDefinition,
     ]);
   });
 };

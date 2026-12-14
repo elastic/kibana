@@ -86,7 +86,9 @@ describe('register_response_action_steps (public)', () => {
 
       registerResponseActionWorkflowSteps(extensions, deps);
       expect((await resolveAll(extensions)).map((definition) => definition.id)).toEqual([
-        ISOLATE, RELEASE, KILL,
+        ISOLATE,
+        RELEASE,
+        KILL,
       ]);
 
       expect(has).toHaveBeenCalledTimes(1);
