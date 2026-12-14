@@ -18,10 +18,9 @@ export interface AlertStatusChangedPayload {
   readonly status: WorkflowStatus;
   readonly previousStatuses: PreviousStatus[];
   readonly truncated: boolean;
-  /** Number of alerts that Elasticsearch did not update because the alert version changed. */
+  /** Number of alerts that Elasticsearch did not update because the alert version changed.
+   * Elasticsearch counts a conflict only when the request sets `conflicts` to `proceed`. */
   readonly versionConflicts?: number;
-  /** Number of alerts that Elasticsearch did not update because it did not accept the write. */
-  readonly failedUpdates?: number;
 }
 
 export interface AlertTagsChangedPayload {
@@ -36,10 +35,9 @@ export interface AlertAssigneesChangedPayload {
   readonly assigneesAdded: string[];
   readonly assigneesRemoved: string[];
   readonly truncated: boolean;
-  /** Number of alerts that Elasticsearch did not update because the alert version changed. */
+  /** Number of alerts that Elasticsearch did not update because the alert version changed.
+   * Elasticsearch counts a conflict only when the request sets `conflicts` to `proceed`. */
   readonly versionConflicts?: number;
-  /** Number of alerts that Elasticsearch did not update because it did not accept the write. */
-  readonly failedUpdates?: number;
 }
 
 export interface AttackStatusChangedPayload {

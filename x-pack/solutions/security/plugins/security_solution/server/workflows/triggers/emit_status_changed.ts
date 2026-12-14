@@ -56,9 +56,7 @@ export const emitAlertStatusChangedWithCap = (
   alertIds: readonly string[],
   previousStatuses: readonly PreviousStatus[],
   logger?: Logger,
-  // One object for the two counts. A separate parameter for each count makes three
-  // optional parameters at the end.
-  updateCounts?: { versionConflicts?: number; failedUpdates?: number }
+  updateCounts?: { versionConflicts?: number }
 ): void => {
   if (alertIds.length === 0) return;
   const { capped, filteredPrev, truncated } = capAndFilter(alertIds, previousStatuses);
@@ -69,7 +67,6 @@ export const emitAlertStatusChangedWithCap = (
       previousStatuses: filteredPrev,
       truncated,
       versionConflicts: updateCounts?.versionConflicts,
-      failedUpdates: updateCounts?.failedUpdates,
     });
     logger?.debug(
       `[workflow-trigger] alertStatusChanged fired: count=${capped.length} truncated=${truncated}`

@@ -213,7 +213,6 @@ export const setAlertAssigneesRoute = (
                 operationTruncated ||
                 prefetchTruncated,
               versionConflicts: result.version_conflicts,
-              failedUpdates: result.failures?.length,
             });
           }
           return result;

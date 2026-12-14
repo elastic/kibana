@@ -176,10 +176,7 @@ export const setSignalsStatusRoute = (
                 changingIds,
                 changingStatuses,
                 logger,
-                {
-                  versionConflicts: body.version_conflicts,
-                  failedUpdates: body.failures?.length,
-                }
+                { versionConflicts: body.version_conflicts }
               );
             }
 
@@ -275,7 +272,6 @@ export const setSignalsStatusRoute = (
                 previousStatuses: changingStatuses,
                 truncated,
                 versionConflicts: body.version_conflicts,
-                failedUpdates: body.failures?.length,
               });
             }
 

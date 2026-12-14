@@ -405,55 +405,6 @@ describe('setAlertAssigneesRoute', () => {
       );
     });
 
-    test('reports the version conflicts of a partial update', async () => {
-      // Elasticsearch changed some alerts and skipped others. The list of IDs is not correct.
-      // The count is the only signal of this for a workflow.
-      context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
-        ...getSuccessfulSignalUpdateResponse(),
-        updated: 1,
-        version_conflicts: 2,
-      });
-      request = requestMock.create({
-        method: 'post',
-        path: DETECTION_ENGINE_ALERT_ASSIGNEES_URL,
-        body: getSetAlertAssigneesRequestMock(['user-1'], [], ['alert-1']),
-      });
-      await server.inject(request, requestContextMock.convertContext(context));
-      await new Promise((r) => setTimeout(r, 0));
-      expect(mockEventBus.emitAlertAssigneesChanged).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ versionConflicts: 2 })
-      );
-    });
-
-    test('reports the failed updates of a partial update', async () => {
-      // A failure is not a version conflict. Elasticsearch did not accept the write. Both
-      // results make the list of IDs incorrect, so the event has a count of each.
-      context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
-        ...getSuccessfulSignalUpdateResponse(),
-        updated: 1,
-        failures: [
-          {
-            index: '.alerts-security.alerts-default-default',
-            id: 'alert-2',
-            status: 409,
-            cause: { type: 'version_conflict_engine_exception', reason: 'conflict' },
-          },
-        ],
-      });
-      request = requestMock.create({
-        method: 'post',
-        path: DETECTION_ENGINE_ALERT_ASSIGNEES_URL,
-        body: getSetAlertAssigneesRequestMock(['user-1'], [], ['alert-1']),
-      });
-      await server.inject(request, requestContextMock.convertContext(context));
-      await new Promise((r) => setTimeout(r, 0));
-      expect(mockEventBus.emitAlertAssigneesChanged).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ failedUpdates: 1 })
-      );
-    });
-
     test('does not emit when validation fails', async () => {
       request = requestMock.create({
         method: 'post',
@@ -591,6 +542,25 @@ describe('setAlertAssigneesRoute', () => {
             assigneesRemoved: [],
             truncated: false,
           })
+        );
+      });
+
+      test('reports the version conflicts of a partial update', async () => {
+        // The query path sends `conflicts: proceed`, so Elasticsearch skips an alert whose
+        // version changed and still answers with a success. The list of IDs is then not
+        // correct, and the count is the only signal of this for a workflow.
+        context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
+          ...getSuccessfulSignalUpdateResponse(),
+          updated: 1,
+          version_conflicts: 2,
+        });
+
+        await server.inject(postQuery(), requestContextMock.convertContext(context));
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockEventBus.emitAlertAssigneesChanged).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ versionConflicts: 2 })
         );
       });
 
