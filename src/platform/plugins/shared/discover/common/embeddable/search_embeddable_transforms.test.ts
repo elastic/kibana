@@ -81,7 +81,10 @@ describe('searchEmbeddableTransforms', () => {
           selected_tab_id: 'tab-2',
           overrides: { column_order: ['message'], rows_per_page: 50 },
         };
-        expect(transformOut(state, [sessionReference])).toEqual({ ...state, ref_id: 'session-456' });
+        expect(transformOut(state, [sessionReference])).toEqual({
+          ...state,
+          ref_id: 'session-456',
+        });
       });
 
       it('keeps the selected tab when the stored panel omits empty overrides', () => {
@@ -131,7 +134,9 @@ describe('searchEmbeddableTransforms', () => {
           filters: [...tab.filters, filter],
         };
         expect(transformOut({ tabs: [inlineTab] }, [filterReference])).toEqual({
-          tabs: [{ ...inlineTab, filters: [{ ...filter, data_view_id: 'imported-hosts' }, filter] }],
+          tabs: [
+            { ...inlineTab, filters: [{ ...filter, data_view_id: 'imported-hosts' }, filter] },
+          ],
         });
       });
 
