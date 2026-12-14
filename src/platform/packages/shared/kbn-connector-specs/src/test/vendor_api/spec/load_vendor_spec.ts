@@ -10,6 +10,7 @@
 import type { OpenApiDocument } from '@kbn/connector-emulate';
 import {
   convertDiscovery,
+  convertHtmlReference,
   convertSmithy,
   convertSwagger2,
   isDiscoveryDocument,
@@ -19,7 +20,7 @@ import { bundleSpec } from './bundle_spec';
 import { isJsonObject } from '../json_pointer';
 import { loadMarkdownReference } from './load_markdown_reference';
 import type { ManifestSource } from '../manifest';
-import { isMarkdownFormat } from '../manifest';
+import { isHtmlFormat, isMarkdownFormat } from '../manifest';
 import { parseSpecText } from './parse_spec_text';
 
 export interface LoadedVendorSpec {
@@ -42,9 +43,16 @@ const apiVersionOf = ({ info }: OpenApiDocument): { apiVersion?: string } => {
   return typeof version === 'string' ? { apiVersion: version } : {};
 };
 
+/** The version in the page's file name (`…_v6.16.0.html`), not elsewhere in its URL. */
+const htmlVersionOf = (url: string): string | undefined => {
+  const { pathname } = new URL(url);
+  const fileName = pathname.slice(pathname.lastIndexOf('/') + 1);
+  return /[_-]v(\d+(?:\.\d+)+)/.exec(fileName)?.[1];
+};
+
 /**
  * Fetches a vendor spec and turns it into one OpenAPI 3.x document: Google Discovery, Smithy,
- * Swagger 2.0 and Markdown references are converted, external `$ref`s are bundled.
+ * Swagger 2.0, Markdown and HTML references are converted, external `$ref`s are bundled.
  */
 export const loadVendorSpec = async (
   url: string,
@@ -55,6 +63,19 @@ export const loadVendorSpec = async (
     return {
       format: declaredFormat,
       document: await loadMarkdownReference({ format: declaredFormat, url, pages, fetchText }),
+    };
+  }
+  if (isHtmlFormat(declaredFormat)) {
+    // Vendors that version their page put the version in the file's name (`…_v6.16.0.html`).
+    const apiVersion = htmlVersionOf(url);
+    return {
+      format: declaredFormat,
+      ...(apiVersion ? { apiVersion } : {}),
+      document: convertHtmlReference({
+        format: declaredFormat,
+        html: await fetchText(url),
+        version: apiVersion,
+      }),
     };
   }
   const parsed = parseSpecText(await fetchText(url)) as OpenApiDocument;

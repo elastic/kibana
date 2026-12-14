@@ -132,14 +132,17 @@ export interface State {
   cloneJob?: DeepReadonly<DataFrameAnalyticsConfig>;
 }
 
-export const getInitialState = (): State => ({
+/**
+ * Returns the initial wizard state; the destination data view is only created by default if the user can create one.
+ */
+export const getInitialState = (canCreateDataView: boolean = true): State => ({
   advancedEditorMessages: [],
   advancedEditorRawString: '',
   disableSwitchToForm: false,
   form: {
     alpha: undefined,
     computeFeatureInfluence: true,
-    createDataView: true,
+    createDataView: canCreateDataView,
     classAssignmentObjective: undefined,
     dependentVariable: '',
     description: '',

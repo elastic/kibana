@@ -113,6 +113,7 @@ const renderPanel = (props: ReturnType<typeof aiIndexWith>, isLoading: boolean =
     dreaming: props.dreaming,
     workflowIds: props.dreaming?.enabled ? ['wf-dreaming'] : [],
     isLoading,
+    isError: false,
   });
   return render(panel(props));
 };
@@ -166,6 +167,7 @@ describe('DreamingPanel', () => {
   it('discards setup edits when Discard changes is clicked and toggling on again starts pristine', async () => {
     renderPanel(aiIndexWith(undefined));
     fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetUpToggle'));
+    fireEvent.click(await screen.findByTestId('contextDreamingTemplateOption-customer_support'));
     await waitFor(() =>
       expect(screen.getByTestId('contextAiIndexDreamingSetupSummary')).toBeInTheDocument()
     );
@@ -176,14 +178,16 @@ describe('DreamingPanel', () => {
     fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetupDiscard'));
     fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetUpToggle'));
 
-    await waitFor(() =>
-      expect(screen.getByTestId('contextAiIndexDreamingSetupSummary')).toHaveValue('Support.')
-    );
+    expect(
+      await screen.findByTestId('contextDreamingTemplateOption-customer_support')
+    ).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByTestId('contextAiIndexDreamingSetupSummary')).toBeNull();
   });
 
   it('calls applyTemplate with the setup config when save is clicked', async () => {
     renderPanel(aiIndexWith(undefined));
     fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetUpToggle'));
+    fireEvent.click(await screen.findByTestId('contextDreamingTemplateOption-customer_support'));
     await waitFor(() =>
       expect(screen.getByTestId('contextAiIndexDreamingSetupSave')).toBeInTheDocument()
     );

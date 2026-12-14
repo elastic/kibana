@@ -13,14 +13,16 @@ import type { ConnectorCatalogStorage, StoredCatalogDefinition } from './types';
 
 const definition: StoredCatalogDefinition = {
   connectorId: '.catalog-test',
-  version: '1.0.0',
+  version: '1.0',
   yaml: 'id: .catalog-test',
   contentHash: 'sha256:abc',
   catalogVersion: '2026.11.1',
 };
 
 const manifest = {
-  raw: JSON.stringify({ connectors: [{ id: '.catalog-test', version: '1.0.0' }] }),
+  raw: JSON.stringify({ connectors: [{ id: '.catalog-test', version: '1.0' }] }),
+  seqNo: 0,
+  primaryTerm: 1,
 };
 
 describe('startConnectorCatalog', () => {
@@ -147,7 +149,7 @@ describe('startConnectorCatalog', () => {
       jest.useFakeTimers();
       let resolveManifest: (value: typeof manifest) => void = () => {};
       storage.getManifest.mockReturnValue(
-        new Promise((resolve) => {
+        new Promise<typeof manifest>((resolve) => {
           resolveManifest = resolve;
         })
       );

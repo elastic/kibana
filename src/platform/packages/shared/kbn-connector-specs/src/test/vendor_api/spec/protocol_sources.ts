@@ -56,8 +56,8 @@ const rootTypeOf = (schema: GraphQLSchema, operation: RootOperation) =>
   operation === 'query'
     ? schema.getQueryType()
     : operation === 'mutation'
-    ? schema.getMutationType()
-    : schema.getSubscriptionType();
+      ? schema.getMutationType()
+      : schema.getSubscriptionType();
 
 // Vendor schemas apply directives they don't always define; only `@deprecated` matters here.
 const normalizeSdl = (sdl: string): string =>
@@ -119,6 +119,13 @@ export const loadProtocolSpec = async ({
   const sdl = text.trimStart().startsWith('{') ? introspectionToSdl(text) : text;
   return { format, sdl: normalizeSdl(sdl), endpoints };
 };
+
+/**
+ * A snapshot's schema. Vendor schemas apply directives they don't define, so SDL is built without
+ * validating it, as `normalizeSdl` does.
+ */
+export const buildSnapshotSchema = (sdl: string): GraphQLSchema =>
+  buildSchema(sdl, { assumeValidSDL: true });
 
 /** The spec a committed snapshot holds. */
 export const parseProtocolSnapshot = (
@@ -464,23 +471,19 @@ const diffGraphQL = (base: string, current: string): SpecChange[] => {
     const [, enumName] = ENUM_VALUE_ADDED.exec(description) ?? [];
     return enumName === undefined || outputEnums.has(enumName);
   };
-  const changes = findSchemaChanges(before, after).map(
-    (change): SpecChange => ({
-      kind: isBreaking(change) ? 'breaking' : 'non-breaking',
-      id: change.type,
-      text: change.description,
-    })
-  );
+  const changes = findSchemaChanges(before, after).map((change): SpecChange => ({
+    kind: isBreaking(change) ? 'breaking' : 'non-breaking',
+    id: change.type,
+    text: change.description,
+  }));
   const wasDeprecated = deprecationsOf(before);
   const deprecations = [...deprecationsOf(after)]
     .filter(([name]) => !wasDeprecated.has(name))
-    .map(
-      ([name, reason]): SpecChange => ({
-        kind: 'deprecation',
-        id: 'DEPRECATION_ADDED',
-        text: `${name} is deprecated: ${reason}`,
-      })
-    );
+    .map(([name, reason]): SpecChange => ({
+      kind: 'deprecation',
+      id: 'DEPRECATION_ADDED',
+      text: `${name} is deprecated: ${reason}`,
+    }));
   return [...changes, ...deprecations];
 };
 

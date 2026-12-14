@@ -18,9 +18,6 @@ import type {
   IndexEndpointHostsCyTaskOptions,
   LoadUserAndRoleCyTaskOptions,
   CreateUserAndRoleCyTaskOptions,
-  UninstallAgentFromHostTaskOptions,
-  IsAgentAndEndpointUninstalledFromHostTaskOptions,
-  LogItTaskOptions,
   CaptureHostVmAgentDiagnosticsOptions,
 } from './types';
 import type {
@@ -193,24 +190,6 @@ declare global {
         arg: CreateUserAndRoleCyTaskOptions,
         options?: Partial<Loggable & Timeoutable>
       ): Chainable<LoadedRoleAndUser>;
-
-      task(
-        name: 'uninstallAgentFromHost',
-        arg: UninstallAgentFromHostTaskOptions,
-        options?: Partial<Loggable & Timeoutable>
-      ): Chainable<string>;
-
-      task(
-        name: 'isAgentAndEndpointUninstalledFromHost',
-        arg: IsAgentAndEndpointUninstalledFromHostTaskOptions,
-        options?: Partial<Loggable & Timeoutable>
-      ): Chainable<boolean>;
-
-      task(
-        name: 'logIt',
-        arg: LogItTaskOptions,
-        options?: Partial<Loggable & Timeoutable>
-      ): Chainable<null>;
 
       task(
         name: 'captureHostVmAgentDiagnostics',

@@ -24,6 +24,31 @@ import {
 const WINDOW = { changedFrom: '2026-11-10T10:00:00.000Z', changedTo: '2026-11-10T10:01:00.000Z' };
 const REBUILD = { changedTo: WINDOW.changedTo, rebuildFrom: '2026-11-09T10:00:00.000Z' };
 
+describe('browserSessionEvents', () => {
+  const REPLAY_EVENTS = '(event_name IS NULL OR event_name != "elastic.replay.event")';
+
+  it('leaves out the replay events, of which a recording has far more than its session has telemetry', () => {
+    expect(browserSessionEvents('from', 'to')).toContain(REPLAY_EVENTS);
+  });
+
+  it('keeps the spans, which have no event name, and the replay start records', () => {
+    const events = browserSessionEvents('from', 'to');
+
+    // A bare `!=` would drop the events without a name, and a COALESCE couldn't be pushed down.
+    expect(events).toContain('event_name IS NULL OR');
+    expect(events).not.toContain('COALESCE');
+    expect(events).not.toContain('elastic.replay.start');
+  });
+
+  it('is what the changed sessions and the summaries are read from', () => {
+    expect(changedSessionsCountQuery(WINDOW, browserSessionEvents).query).toContain(REPLAY_EVENTS);
+    expect(changedSessionIdsQuery(WINDOW, FULL_HASH_RANGE, browserSessionEvents).query).toContain(
+      REPLAY_EVENTS
+    );
+    expect(sessionSummaryQuery(REBUILD, ['a']).query).toContain(REPLAY_EVENTS);
+  });
+});
+
 describe('changedSessionsCountQuery', () => {
   it('counts the browser sessions with an event in the window', () => {
     const { query, params } = changedSessionsCountQuery(WINDOW, browserSessionEvents);
@@ -123,9 +148,7 @@ describe('sessionSummaryQuery', () => {
       'BY service = resource.attributes.service.name, session = attributes.session.id)'
     );
     // On the source fields, so that Lucene applies the filter.
-    expect(query).toContain(
-      '(WHERE event_name IN ("documentLoad", "browser.navigation") OR name IN ("documentLoad", "browser.navigation")'
-    );
+    expect(query).toContain('(WHERE event_name IN ("browser.navigation")\n');
     expect(query).toContain(
       'BY service = resource.attributes.service.name, session = attributes.session.id, page_url = attributes.url.full)'
     );
@@ -141,18 +164,37 @@ describe('sessionSummaryQuery', () => {
     );
   });
 
+  it('counts a page load once, from its navigation log rather than also its documentLoad span', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+
+    expect(query).toContain('is_page_view = event IN ("browser.navigation"),');
+    expect(query).toContain('page_view_count = COUNT(*) WHERE is_page_view');
+    expect(query).not.toContain('documentLoad');
+  });
+
+  it('counts the replay start records apart, and leaves them out of the counts and times of the session', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+
+    expect(query).toContain('is_replay_start = event == "elastic.replay.start"');
+    expect(query).toContain('start_time = MIN(@timestamp) WHERE NOT is_replay_start');
+    expect(query).toContain('end_time = MAX(@timestamp) WHERE NOT is_replay_start');
+    expect(query).toContain('event_count = COUNT(*) WHERE NOT is_replay_start');
+    expect(query).toContain('replay_start_count = COUNT(*) WHERE is_replay_start');
+    expect(query).toContain('replay_start_count = MAX(replay_start_count)');
+  });
+
   it('takes the load time in a branch of its own, from the page loads that have a load event', () => {
     const { query } = sessionSummaryQuery(REBUILD, ['a']);
     const loadTimeBranch = query.indexOf('(WHERE event_name == "browser.navigation_timing"');
 
-    // On the source fields, so that Lucene applies the filter.
-    expect(query).toContain(
-      '(WHERE event_name == "browser.navigation_timing" AND attributes.browser.navigation_timing.load_event_end IS NOT NULL'
-    );
+    // On the source field, so that Lucene applies the filter; load_event_end is checked after
+    // TO_DOUBLE so a long/float mapping conflict across backing indices does not fail the query.
+    expect(query).toContain('(WHERE event_name == "browser.navigation_timing"\n');
     expect(query.slice(0, loadTimeBranch)).not.toContain('load_time');
     expect(query.slice(loadTimeBranch)).toContain(
-      'EVAL load_time = TO_DOUBLE(attributes.browser.navigation_timing.load_event_end)'
+      'EVAL load_time = TO_DOUBLE(attributes.browser.navigation_timing.load_event_end)\n        | WHERE load_time IS NOT NULL'
     );
+    expect(query).not.toContain('attributes.browser.navigation_timing.load_event_end IS NOT NULL');
     expect(query).toContain('load_time_p75 = PERCENTILE(load_time, 75)');
     expect(query).toContain('load_time_p75 = MAX(load_time_p75)');
     // A session without a timed page load has no row in that branch.
@@ -163,19 +205,50 @@ describe('sessionSummaryQuery', () => {
     const { query } = sessionSummaryQuery(REBUILD, ['a']);
 
     expect(query).toContain(
-      'rage_click_count = COUNT(*) WHERE event == "browser.frustration.rage_click"'
+      'rage_click_count = COUNT(*) WHERE event == "elastic.frustration.rage_click"'
     );
     expect(query).toContain(
-      'dead_click_count = COUNT(*) WHERE event == "browser.frustration.dead_click"'
+      'dead_click_count = COUNT(*) WHERE event == "elastic.frustration.dead_click"'
     );
     expect(query).toContain(
-      'error_click_count = COUNT(*) WHERE event == "browser.frustration.error_click"'
+      'error_click_count = COUNT(*) WHERE event == "elastic.frustration.error_click"'
     );
     expect(query).toContain('frustration_count = COUNT(*) WHERE is_frustration');
     expect(query).toContain(
-      'is_frustration = event IN ("browser.frustration.rage_click", "browser.frustration.dead_click", "browser.frustration.error_click")'
+      'is_frustration = event IN ("elastic.frustration.rage_click", "elastic.frustration.dead_click", "elastic.frustration.error_click")'
     );
     expect(query).toContain('frustration_count = MAX(frustration_count)');
+  });
+
+  it('adds up the duration of the HTTP requests that report one, for the average latency', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+
+    expect(query).toContain('http_request_duration_sum = SUM(duration) WHERE is_http_request');
+    expect(query).toContain('http_timed_request_count = COUNT(duration) WHERE is_http_request');
+    expect(query).toContain('http_request_duration_sum = MAX(http_request_duration_sum)');
+    expect(query).toContain('http_timed_request_count = MAX(http_timed_request_count)');
+  });
+
+  it('keeps the sampling rate of the session, which its events without one read as 1', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+
+    expect(query).toContain(
+      'session_rate = CASE(TO_DOUBLE(attributes.session.sampling_rate) > 0 AND TO_DOUBLE(attributes.session.sampling_rate) <= 1, TO_DOUBLE(attributes.session.sampling_rate), 1.0)'
+    );
+    expect(query).toContain('sampling_rate = MIN(session_rate)');
+    expect(query).toContain('sampling_rate = MAX(sampling_rate)');
+  });
+
+  it('keeps the latest load times and web vital samples of a session, whole, for its histograms', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+
+    expect(query).toContain(
+      'load_time_values = TOP(@timestamp, 50, "desc", load_time) WHERE load_time IS NOT NULL'
+    );
+    expect(query).toContain('lcp_values = TOP(@timestamp, 50, "desc", lcp) WHERE lcp IS NOT NULL');
+    // MAX would keep only the highest sample.
+    expect(query).toContain('load_time_values = TOP(load_time_values, 50, "asc")');
+    expect(query).toContain('cls_values = TOP(cls_values, 50, "asc")');
   });
 
   it('counts the signals of each frustrated selector and URL in their own branches, and keeps the most signaled', () => {
@@ -206,6 +279,7 @@ describe('sessionSummaryQuery', () => {
         .flatMap((attribute) => SESSION_ATTRIBUTE_FIELDS[attribute])
         .forEach((field) => {
           const raw = `raw_${field.replace(/\./g, '_')}`;
+          expect(query).toContain(`TO_STRING(${field}) IS NOT NULL`);
           expect(query).toContain(`${raw} = LAST(TO_STRING(${field}), seen_${group})`);
           expect(query).toContain(`${raw} = MAX(${raw})`);
         });
@@ -252,17 +326,19 @@ describe('sessionSummaryQuery', () => {
 
   it('aggregates the web vitals in a branch of their own, which reads only web vital events', () => {
     const { query } = sessionSummaryQuery(REBUILD, ['a']);
-    const vitalsBranch = query.indexOf('(WHERE (event_name == "browser.web_vital"');
+    const vitalsBranch = query.indexOf('(WHERE event_name == "browser.web_vital"');
 
-    // On the source fields, so that Lucene applies the filter.
+    // On the source fields, so that Lucene applies the filter; web_vital.value is checked after
+    // TO_DOUBLE so a long/float mapping conflict across backing indices does not fail the query.
     expect(query).toContain(
-      '(WHERE (event_name == "browser.web_vital" OR name == "browser.web_vital") AND attributes.browser.web_vital.value IS NOT NULL'
+      '(WHERE event_name == "browser.web_vital" OR name == "browser.web_vital"\n'
     );
     expect(query.slice(0, vitalsBranch)).not.toContain('PERCENTILE(');
     expect(query.slice(0, vitalsBranch)).not.toContain('vital_value');
     expect(query.slice(vitalsBranch)).toContain(
-      'EVAL vital = TO_LOWER(attributes.browser.web_vital.name), vital_value = attributes.browser.web_vital.value'
+      'EVAL vital = TO_LOWER(TO_STRING(attributes.browser.web_vital.name)), vital_value = TO_DOUBLE(attributes.browser.web_vital.value)\n        | WHERE vital_value IS NOT NULL'
     );
+    expect(query).not.toContain('attributes.browser.web_vital.value IS NOT NULL');
   });
 
   it('counts no web vitals, rather than none known, for a session without any', () => {

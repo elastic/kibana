@@ -9,13 +9,14 @@ import {
   DREAMING_TYPE_PATTERN,
   ENTITY_TYPE_PREFIX,
   FACT_TYPE_PREFIX,
+  MAX_DREAMING_CHANGE_SET_ITEMS,
   dreamingTypesOf,
   type AiIndexDreamingConfig,
 } from '../../common/dreaming';
 import type { AccessPattern, DreamChangeSet } from '../../common/step_types/apply_dream_changes';
 import { baseContent } from './access_patterns';
 import { citedMemoryIds, kindOf, type DreamedKi, type DreamedKiKind } from './dreamed_ki';
-import { batchKeyOf, entityId, EXTERNAL_MEMORY_ID_PREFIXES, factId } from './ids';
+import { batchKeyOf, entityId, EXTERNAL_MEMORY_ID_PREFIXES, factId, runFactId } from './ids';
 import { audienceKeyOf, type KiPermissions } from './permissions';
 
 const NEW_REF_PREFIX = 'new:';
@@ -24,9 +25,9 @@ const FACT_ID_PREFIX = 'fact-';
 const shownIdOf = (id: string, shown: ReadonlySet<string>): string =>
   shown.has(id)
     ? id
-    : EXTERNAL_MEMORY_ID_PREFIXES.map((prefix) => `${prefix}${id}`).find((prefixed) =>
+    : (EXTERNAL_MEMORY_ID_PREFIXES.map((prefix) => `${prefix}${id}`).find((prefixed) =>
         shown.has(prefixed)
-      ) ?? id;
+      ) ?? id);
 
 /** The fact and entity types the model may write. */
 export interface DreamingVocabulary {
@@ -93,9 +94,22 @@ export interface ResolvedChangeSet {
   rejected: Array<{ item: string; reason: string }>;
 }
 
+const isNewRef = ({ ref }: { ref: string }): boolean => ref.startsWith(NEW_REF_PREFIX);
+
+/** Splits a list of a change set into the items applied and those past the limit, keeping changes to existing items first. */
+const withinLimit = <Item extends { ref: string }>(
+  items: readonly Item[]
+): { applied: Item[]; over: Item[] } => {
+  const byPriority = [...items.filter((item) => !isNewRef(item)), ...items.filter(isNewRef)];
+  const over = new Set(byPriority.slice(MAX_DREAMING_CHANGE_SET_ITEMS));
+  return { applied: items.filter((item) => !over.has(item)), over: [...over] };
+};
+
 /** The ids of the existing KIs a change set refers to. */
 export const referencedIds = ({ entities, facts }: DreamChangeSet): string[] => {
-  const refs = [...entities, ...facts].map(({ ref }) => ref);
+  const refs = [...withinLimit(entities).applied, ...withinLimit(facts).applied].map(
+    ({ ref }) => ref
+  );
   return [...new Set(refs.filter((ref) => !ref.startsWith(NEW_REF_PREFIX)))];
 };
 
@@ -116,6 +130,7 @@ export const resolveChangeSet = (
   const operations: DreamingOperation[] = [];
   const rejected: ResolvedChangeSet['rejected'] = [];
   const batchKey = batchKeyOf(memories.keys());
+  const newFactIds = new Set<string>();
 
   const attempt = (item: string, run: () => void) => {
     try {
@@ -158,7 +173,23 @@ export const resolveChangeSet = (
     return ki;
   };
 
-  for (const entity of changeSet.entities) {
+  const newFactIdOf = (
+    ref: string,
+    type: string,
+    title: string,
+    sourceMemoryIds: readonly string[]
+  ): string => {
+    const audience = audienceKeyOf(sourceMemoryIds.map((id) => memoryPermissions.get(id)));
+    const id = runFactId(executionId, type, title, audience);
+    if (newFactIds.has(id)) {
+      return factId(executionId, batchKey, ref);
+    }
+    newFactIds.add(id);
+    return id;
+  };
+
+  const entities = withinLimit(changeSet.entities);
+  for (const entity of entities.applied) {
     attempt(`entity ${entity.ref}`, () => {
       if (vocabulary.entityTypes.size === 0) {
         reject('this AI index does not build entities');
@@ -214,7 +245,15 @@ export const resolveChangeSet = (
     });
   }
 
-  for (const fact of changeSet.facts) {
+  for (const { ref } of entities.over) {
+    rejected.push({
+      item: `entity ${ref}`,
+      reason: `over the limit of ${MAX_DREAMING_CHANGE_SET_ITEMS} entities a change set`,
+    });
+  }
+
+  const facts = withinLimit(changeSet.facts);
+  for (const fact of facts.applied) {
     attempt(`fact ${fact.ref}`, () => {
       if (vocabulary.factTypes.size === 0) {
         reject('this AI index does not build facts');
@@ -243,7 +282,7 @@ export const resolveChangeSet = (
       const sourceMemoryIds = resolveSources(fact.source_memory_ids, current);
       operations.push({
         op: 'upsert_fact',
-        id: current?.id ?? factId(executionId, batchKey, fact.ref),
+        id: current?.id ?? newFactIdOf(fact.ref, type, title, sourceMemoryIds),
         type,
         title,
         content,
@@ -251,6 +290,12 @@ export const resolveChangeSet = (
         sourceMemoryIds,
         ...lastSeenAtOf(sourceMemoryIds),
       });
+    });
+  }
+  for (const { ref } of facts.over) {
+    rejected.push({
+      item: `fact ${ref}`,
+      reason: `over the limit of ${MAX_DREAMING_CHANGE_SET_ITEMS} facts a change set`,
     });
   }
 

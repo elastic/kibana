@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { NO_CONCLUSION_ERROR } from '@kbn/nightshift-investigation-evaluators';
 import { setTimeout } from 'timers/promises';
 import type { HttpHandler } from '@kbn/core/public';
 import { ConversationRoundStatus } from '@kbn/agent-builder-common';
@@ -15,7 +16,7 @@ import type { StartInvestigationResponse } from '@kbn/nightshift-investigations-
 import type { Investigation } from '@kbn/agentic-investigations-plugin/common';
 import { extractAccessedDecisionTrees } from './decision_tree_evidence';
 import { extractFinalResponse, extractToolCallTrajectory } from './tool_call_trajectory';
-import { countToolCalls, extractUsage } from './usage';
+import { countSandboxEgressDenials, countToolCalls, extractUsage } from './usage';
 import type {
   InvestigationExample,
   InvestigationReport,
@@ -26,7 +27,7 @@ import type {
 /** Matches the investigation workflow's `investigate` step timeout. */
 export const INVESTIGATION_TIMEOUT_MS = 30 * 60_000;
 /** The execution error of a run that ended without a `verdict`; judges still grade its hypotheses. */
-export const NO_CONCLUSION_ERROR = 'Investigation finished without recording a conclusion';
+export { NO_CONCLUSION_ERROR };
 /** Starts the execution error of an investigation that outlived its timeout. */
 export const STILL_IN_PROGRESS_ERROR_PREFIX = 'Investigation was still in progress after ';
 /** Starts the execution error of a round the agent failed. */
@@ -151,8 +152,8 @@ const roundInterruptionError = (rounds: ConversationRound[]): string | undefined
 const isPersisted = (conversation: { rounds: ConversationRound[] } | undefined): boolean =>
   Boolean(
     conversation &&
-      conversation.rounds.length > 0 &&
-      conversation.rounds.every(({ status }) => status !== ConversationRoundStatus.inProgress)
+    conversation.rounds.length > 0 &&
+    conversation.rounds.every(({ status }) => status !== ConversationRoundStatus.inProgress)
   );
 
 /**
@@ -190,6 +191,19 @@ const readFinishedConversation = async (
     throw new Error('Investigation conversation has no persisted rounds');
   }
   return conversation;
+};
+
+/** Reads the investigation again; a transient failure or a 404 keeps the snapshot already read. */
+const rereadInvestigation = async (
+  fetch: HttpHandler,
+  current: Investigation
+): Promise<Investigation> => {
+  try {
+    return (await readInvestigation(fetch, current.id)) ?? current;
+  } catch (error) {
+    if (isTransientReadError(error)) return current;
+    throw error;
+  }
 };
 
 /** What the investigation recorded, in the shape the judges read. */
@@ -288,8 +302,8 @@ export const runInvestigation = async (
       }
     };
     investigation = await readSnapshot();
-    // A pending proposal ends `in_progress` while the agent's round is still running, so the run is
-    // only over once that round has finished too. A transient conversation read is retried on its
+    // `in_progress` can end before the agent's round is persisted, so the run is only over once that
+    // round has finished too. A transient conversation read is retried on its
     // own; an unfinished round goes back to the investigation, whose verdict may have landed.
     while (!investigation || investigation.in_progress || !isPersisted(conversation)) {
       output.workflow_status = 'running';
@@ -302,8 +316,8 @@ export const runInvestigation = async (
         const waited = !investigation
           ? `Investigation was not created within ${minutes} minutes`
           : agentStillWorking
-          ? `${STILL_IN_PROGRESS_ERROR_PREFIX}${minutes} minutes`
-          : `${MISSING_CONVERSATION_ERROR_PREFIX}${minutes} minutes`;
+            ? `${STILL_IN_PROGRESS_ERROR_PREFIX}${minutes} minutes`
+            : `${MISSING_CONVERSATION_ERROR_PREFIX}${minutes} minutes`;
         throw new Error(
           lastTransient ? `${waited}. Last read failed: ${errorMessage(lastTransient)}` : waited
         );
@@ -342,9 +356,21 @@ export const runInvestigation = async (
     }
     if (!conversation) throw new Error('Investigation conversation has no persisted rounds');
     // The timeout's missing-conversation error stood only until a round could be read: the rounds
-    // now say whether the agent failed, ended without a conclusion, or finished.
+    // now say whether the agent failed, ended without a conclusion, or finished. The snapshot that
+    // error came from predates the deadline, so recovery re-reads it. Nightshift investigations stay
+    // in progress while their workflow runs (#308851), and with findings_recorder off the conclusion
+    // comes from the round's final reply that recovery already read. The useful catch is when
+    // InProgressResolver swallows a failed workflow lookup and reports finished while the run is
+    // still going: seeing in_progress again keeps the run a timeout past its deadline.
     if (output.execution_error?.startsWith(MISSING_CONVERSATION_ERROR_PREFIX)) {
-      delete output.execution_error;
+      investigation = await rereadInvestigation(fetch, investigation);
+      output.structured_report = toInvestigationReport(investigation);
+      if (investigation.in_progress) {
+        output.workflow_status = 'running';
+        output.execution_error = `${STILL_IN_PROGRESS_ERROR_PREFIX}${timeoutMs / 60_000} minutes`;
+      } else {
+        delete output.execution_error;
+      }
     }
     if (!investigation.in_progress && !isPersisted(conversation)) {
       output.execution_error = UNPERSISTED_CONVERSATION_ERROR;
@@ -371,8 +397,11 @@ export const runInvestigation = async (
     output.conversation_round_count = conversation.rounds.length;
     output.usage = extractUsage(conversation.rounds);
     output.tool_call_count = countToolCalls(conversation.rounds);
+    output.sandbox_egress_denied_count = countSandboxEgressDenials(conversation.rounds);
     output.traceId = conversation.rounds
-      .flatMap(({ trace_id: traceId }) => (typeof traceId === 'string' ? [traceId] : traceId ?? []))
+      .flatMap(({ trace_id: traceId }) =>
+        typeof traceId === 'string' ? [traceId] : (traceId ?? [])
+      )
       .filter(Boolean)
       .at(-1);
     const accessedTrees = extractAccessedDecisionTrees(conversation.rounds);

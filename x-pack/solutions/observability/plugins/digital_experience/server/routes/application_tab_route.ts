@@ -7,13 +7,15 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import { lazySchema, z } from '@kbn/zod/v4';
-import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import type { estypes } from '@elastic/elasticsearch';
+import { getRequestAbortedSignal } from './get_request_aborted_signal';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../common/feature';
 import type { OverviewSearchParams, OverviewFilters } from '../../common/overview_filters';
+import type { DigitalExperienceIndices } from '../../common/indices';
 import { readOverviewFilters } from '../../common/overview_filters_param';
 import { createDigitalExperienceTracedEsClient } from '../lib/create_digital_experience_traced_es_client';
+import { getIndices } from '../lib/helpers/get_indices';
 import { kueryToQuery } from '../lib/helpers/kuery';
 import type { DigitalExperienceRouteHandlerResources } from './create_digital_experience_server_route';
 import {
@@ -37,6 +39,8 @@ export interface ApplicationSearchParams {
   filters?: OverviewFilters;
   /** Only the documents this query (the Overview's KQL, as a query) matches. */
   kuery?: estypes.QueryDslQueryContainer;
+  /** The index expressions the searches read: this cluster's and the selected remote clusters'. */
+  indices: DigitalExperienceIndices;
 }
 
 /** A tab's search params and the client that runs its searches. */
@@ -99,7 +103,9 @@ export const toApplicationSearch = async ({
   request: Pick<KibanaRequest, 'events'>;
 }): Promise<ApplicationSearch> => {
   const { elasticsearch } = await context.core;
+  const indices = await getIndices(context.core, logger);
   return {
+    indices,
     serviceName,
     start: Date.parse(start),
     end: Date.parse(end),

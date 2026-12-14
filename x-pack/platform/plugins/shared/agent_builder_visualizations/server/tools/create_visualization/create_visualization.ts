@@ -16,6 +16,7 @@ import {
   VISUALIZATION_ATTACHMENT_TYPE,
   getEffectiveRenderer,
   isCustomContentVisualization,
+  isEditableVisualization,
   readAttachmentQueries,
   type VisualizationAttachmentData,
   type VisualizationRenderer,
@@ -89,7 +90,7 @@ const dataQueriesField = lazySchema(() =>
   customContentDataQueriesSchema
     .optional()
     .describe(
-      '(custom content only) The panel\'s queries by position, for a panel that shows live data: one entry per query. A new panel needs this or "removeAllQueries". Each entry describes what ONE query returns, in words (not the layout, which stays in "query"), or gives one ready to use; the template reads the first as rows and the n-th as queries[n].rows. On an update an entry with a description regenerates the query at its position, one with esql replaces it, {} keeps it, and an entry past the current queries adds one; queries not listed are kept. Omit it to keep every query. Never pass an ES|QL query you wrote yourself.'
+      '(custom content only) The panel\'s queries by position, for a panel that shows live data: one entry per query. A new panel needs this or "removeAllQueries". Each entry describes what ONE query returns, in words (not the layout, which stays in "query"), or gives one ready to use; the template reads the first as rows and the n-th as queries[n].rows. On an update an entry with a description regenerates the query at its position, one with esql replaces it, {} keeps it, {"remove": true} removes it (the later queries move up and the template follows), and an entry past the current queries adds one; queries not listed are kept, and positions refer to the current queries. Omit it to keep every query. Never pass an ES|QL query you wrote yourself.'
     )
 );
 
@@ -334,6 +335,11 @@ Ground first: make sure the target index exists and every field you reference is
           }
 
           existingData = latestVersion.data as VisualizationAttachmentData;
+          if (!isEditableVisualization(existingData)) {
+            throw new Error(
+              `Visualization attachment "${attachmentId}" is not backed by ES|QL, so it cannot be edited. Ask the user before recreating it as a new ES|QL visualization with the change applied.`
+            );
+          }
           logger.debug(`Loaded existing visualization from attachment ${attachmentId}`);
         }
 
@@ -341,7 +347,7 @@ Ground first: make sure the target index exists and every field you reference is
         // otherwise the target type names it.
         const renderer: VisualizationRenderer = existingData
           ? getEffectiveRenderer(existingData)
-          : requestedRenderer ?? 'lens';
+          : (requestedRenderer ?? 'lens');
 
         if ((dataQueries || removeAllQueries) && renderer !== 'custom_content') {
           throw new Error(
@@ -390,7 +396,7 @@ Ground first: make sure the target index exists and every field you reference is
               esqlQueries: readAttachmentQueries(existingData),
               template: existingTemplate,
             },
-            timeRange: requestedTimeRange,
+            timeRange: requestedTimeRange ?? existingData?.time_range,
             modelProvider,
             logger,
             events,
@@ -534,7 +540,7 @@ Ground first: make sure the target index exists and every field you reference is
           : {
               renderer: visualizationData.renderer,
               visualization: visualizationData.visualization,
-              esql: visualizationData.esql,
+              esql: visualizationData.esql ?? '',
               ...(selectedChartTypeForResult && { chart_type: selectedChartTypeForResult }),
               ...(visualizationData.time_range && { time_range: visualizationData.time_range }),
               ...attachmentRef,

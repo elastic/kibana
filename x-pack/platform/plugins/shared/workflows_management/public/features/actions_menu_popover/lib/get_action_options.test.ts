@@ -121,6 +121,23 @@ describe('getActionOptions', () => {
     }
   });
 
+  it('should add the page trigger with includePageTrigger', () => {
+    const result = getActionOptions(mockEuiTheme, mockWorkflowsExtensions, {
+      includePageTrigger: true,
+    });
+    const triggersGroup = result.find((group) => group.id === 'triggers');
+
+    expect(triggersGroup && isActionGroup(triggersGroup)).toBe(true);
+    if (triggersGroup && isActionGroup(triggersGroup)) {
+      expect(triggersGroup.options.map((opt) => opt.id)).toEqual([
+        'manual',
+        'alert',
+        'scheduled',
+        'page',
+      ]);
+    }
+  });
+
   it('should set stability tech_preview for registered event-driven trigger options', () => {
     (triggerSchemas.getTriggerDefinitions as jest.Mock).mockReturnValueOnce([
       {

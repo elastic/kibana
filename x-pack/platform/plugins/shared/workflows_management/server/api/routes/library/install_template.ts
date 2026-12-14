@@ -36,7 +36,7 @@ const bodySchema = schema.object({
 });
 
 export function registerInstallTemplateRoute(
-  { router, api, spaces, audit }: RouteDependencies,
+  { router, api, audit }: RouteDependencies,
   libraryService: LibraryService
 ) {
   router.versioned
@@ -56,7 +56,7 @@ export function registerInstallTemplateRoute(
       withAvailabilityCheck(async (context, request, response) => {
         // Filled in once the template is read from the catalog, so a failure
         // before that never reports the slug from the URL.
-        const installDetails: TemplateInstallDetails = { origin: 'install' };
+        const installDetails: TemplateInstallDetails = { origin: 'catalog' };
         try {
           const { uiSettings } = await context.core;
           const enabled = await uiSettings.globalClient.get<boolean>(
@@ -69,7 +69,7 @@ export function registerInstallTemplateRoute(
           const templateOrigin: TemplateOriginFields = {
             templateSlug: slug,
             templateVersion: version,
-            templateOrigin: 'install',
+            templateOrigin: 'catalog',
           };
           installDetails.storedOrigin = templateOrigin;
           installDetails.installForm = install?.form ?? [];
@@ -81,7 +81,7 @@ export function registerInstallTemplateRoute(
           // schema validation, space scoping, and authz apply identically.
           // The template origin is stored next to it, since the YAML no
           // longer carries the template metadata.
-          const spaceId = spaces.getSpaceId(request);
+          const spaceId = request.spaceId;
           let createdWorkflow;
           try {
             createdWorkflow = await api.createWorkflow({ yaml }, spaceId, request, {

@@ -17,7 +17,7 @@ import {
 } from '../edot_shared/proposed_signals';
 import { between, pick, randomHex } from '../edot_shared/random';
 import { MOBILE_PLATFORM, type MobilePlatform } from './device_profiles';
-import type { EdotReactNativeClient } from './edot_react_native_client';
+import type { EdotReactNativeClient, FreezeOptions } from './edot_react_native_client';
 import { MOBILE_SPAN_KIND, type EdotReactNativeSpanDocument } from './edot_react_native_span';
 import type { MobileHealthProfile } from './health_profiles';
 
@@ -64,6 +64,13 @@ export interface EdotReactNativeCrashTemplate {
   message: string;
 }
 
+/** Where a freeze blocked the main thread, as `FreezeOptions.frames`. */
+export interface EdotReactNativeFreezeTemplate {
+  frames: readonly string[];
+  /** The screen whose code blocks the main thread; any screen when unset. */
+  screen?: string;
+}
+
 export interface EdotReactNativeAppModel {
   /** The first screen is the one the app opens on. */
   screens: readonly EdotReactNativeScreen[];
@@ -73,6 +80,14 @@ export interface EdotReactNativeAppModel {
   crashes?: Partial<Record<MobilePlatform, readonly EdotReactNativeCrashTemplate[]>>;
   /** Exceptions the app catches and reports per platform, on top of common ones. */
   handledErrors?: Partial<Record<MobilePlatform, readonly EdotReactNativeCrashTemplate[]>>;
+  /** Where this app blocks its main thread per platform, on top of common ones. */
+  freezes?: Partial<Record<MobilePlatform, readonly EdotReactNativeFreezeTemplate[]>>;
+  /**
+   * The hang threshold EDOT iOS is configured with, in milliseconds; `DEFAULT_HANG_THRESHOLD_MS`
+   * when unset. A lower one reports shorter hangs; how often they happen is the health profile's
+   * `hangRate`, which must be raised separately to report more of them.
+   */
+  hangThresholdMs?: number;
 }
 
 /** Spans the app creates itself, as the SDKs don't record launches or React Native screens. */
@@ -101,6 +116,11 @@ export type EdotReactNativeSessionOptions = SessionAnchor & {
    * spans, freezes, backend spans, and crashes reported on the next launch on both platforms.
    */
   proposedSignals?: boolean;
+  /**
+   * Writes an `elastic.app.start` per launch, as the SDKs will through the native layer; always on
+   * with `proposedSignals`.
+   */
+  appStartEvents?: boolean;
   /** The previous session of the installation, written as `session.previous_id`. */
   previousSessionId?: string;
   random?: () => number;
@@ -119,11 +139,11 @@ const MIN_DWELL_MS = 1_000;
 // A return to the app takes much less than a cold launch
 const WARM_LAUNCH_FACTOR = 0.25;
 const MAX_TAPS_PER_SCREEN = 2;
-// How long the main thread stays blocked: Android reports an ANR after 5 seconds
-const FREEZE_DURATION_MS: Readonly<Record<MobilePlatform, { min: number; max: number }>> = {
-  [MOBILE_PLATFORM.ANDROID]: { min: 5_000, max: 12_000 },
-  [MOBILE_PLATFORM.IOS]: { min: 2_000, max: 6_000 },
-};
+// Android reports an ANR after its 5-second input timeout
+const ANR_THRESHOLD_MS = 5_000;
+const DEFAULT_HANG_THRESHOLD_MS = 2_000;
+// How far past its threshold the main thread stays blocked, as a share of the threshold
+const FREEZE_OVERRUN: Distribution = { median: 0.6, sigma: 0.8, max: 9 };
 const JAVASCRIPT_EXCEPTION = 'com.facebook.react.common.JavascriptException';
 const DEFAULT_FAILURE_STATUS_CODES = [500, 502, 503, 504] as const;
 // How often the SDKs' batch processors export what has ended since, in milliseconds. A crash loses
@@ -177,6 +197,54 @@ const COMMON_CRASHES: Readonly<Record<MobilePlatform, readonly EdotReactNativeCr
   ],
 };
 
+const COMMON_FREEZES: Readonly<Record<MobilePlatform, readonly EdotReactNativeFreezeTemplate[]>> = {
+  android: [
+    {
+      frames: [
+        'android.app.SharedPreferencesImpl$EditorImpl.commit(SharedPreferencesImpl.java:604)',
+        'com.example.settings.SettingsStore.save(SettingsStore.kt:42)',
+      ],
+    },
+    {
+      frames: [
+        'android.database.sqlite.SQLiteConnection.nativeExecuteForCursorWindow(Native Method)',
+        'android.database.sqlite.SQLiteQuery.fill(SQLiteQuery.java:67)',
+        'com.example.data.HistoryDao.loadAll(HistoryDao.kt:31)',
+      ],
+    },
+  ],
+  ios: [
+    { frames: ['JSONDecoder.decode<A>(_:from:)', 'FeedStore.loadCachedFeed()'] },
+    { frames: ['NSManagedObjectContext.fetch(_:)', 'HistoryStore.allEntries()'] },
+  ],
+};
+
+/**
+ * The freeze of a screen view, as `FreezeOptions` for the platform's SDK. It happens on the screen
+ * the user sees, so an ANR is user-perceived, and the session goes on after it, so it isn't fatal.
+ */
+const describeFreeze = (
+  { client, app, random }: SessionContext,
+  screenName: string
+): FreezeOptions => {
+  const isAndroid = client.platform === MOBILE_PLATFORM.ANDROID;
+  const thresholdMs = isAndroid
+    ? ANR_THRESHOLD_MS
+    : (app.hangThresholdMs ?? DEFAULT_HANG_THRESHOLD_MS);
+  const { frames } = pick(
+    random,
+    [...(app.freezes?.[client.platform] ?? []), ...COMMON_FREEZES[client.platform]].filter(
+      ({ screen }) => screen === undefined || screen === screenName
+    )
+  );
+  return {
+    durationMs: thresholdMs * (1 + sample(FREEZE_OVERRUN, random)),
+    thresholdMs,
+    ...(isAndroid ? { userPerceived: true } : {}),
+    frames,
+  };
+};
+
 interface TransportError {
   type: string;
   message: string;
@@ -226,6 +294,9 @@ const TRANSPORT_ERRORS: Readonly<Record<MobilePlatform, readonly TransportError[
  * freezes, handled errors, and backend spans. It stamps the screen's name on what it writes, and
  * both platforms report a crash on the next launch, with the crash time.
  *
+ * With `appStartEvents` alone, it writes the app starts only. They draw nothing from `random`, so
+ * the rest of the session stays the same.
+ *
  * Planning and simulation draw from the same `random` source, so a seed reproduces a session.
  */
 
@@ -235,6 +306,7 @@ interface SessionContext {
   health: MobileHealthProfile;
   manualSpans: ManualSpanOptions;
   proposedSignals: boolean;
+  appStartEvents: boolean;
   random: () => number;
 }
 
@@ -389,10 +461,10 @@ const sendRequest = (
   const statusCode = isNetworkError
     ? undefined
     : random() < failureRate
-    ? pick(random, failureStatusCodes.length ? failureStatusCodes : DEFAULT_FAILURE_STATUS_CODES)
-    : method === 'POST'
-    ? 201
-    : 200;
+      ? pick(random, failureStatusCodes.length ? failureStatusCodes : DEFAULT_FAILURE_STATUS_CODES)
+      : method === 'POST'
+        ? 201
+        : 200;
   const transportError = isNetworkError
     ? pick(random, TRANSPORT_ERRORS[client.platform])
     : undefined;
@@ -656,10 +728,9 @@ const viewScreen = (
 
     const freezeRate =
       (client.platform === MOBILE_PLATFORM.ANDROID ? health.anrRate : health.hangRate) ?? 0;
-    if (random() < freezeRate) {
-      const { min, max } = FREEZE_DURATION_MS[client.platform];
+    if (random() < freezeRate * client.freezeFactor) {
       const time = Math.round(between(random, appeared, lastForegroundTime));
-      events.push(client.freeze({ durationMs: between(random, min, max) }).timestamp(time));
+      events.push(client.freeze(describeFreeze(ctx, screen.name)).timestamp(time));
     }
 
     if (random() < (health.handledErrorRate ?? 0)) {
@@ -690,7 +761,7 @@ const simulateVisit = (
   visit: VisitPlan,
   pendingCrash?: PendingCrash
 ): { events: EdotReactNativeEvent[]; crash?: PendingCrash } => {
-  const { client, manualSpans, proposedSignals, random } = ctx;
+  const { client, manualSpans, proposedSignals, appStartEvents, random } = ctx;
   const { start, cold, launched, screenViews, end, crashedAt } = visit;
   const events: EdotReactNativeEvent[] = [];
 
@@ -706,7 +777,7 @@ const simulateVisit = (
     events.push(crashLog);
   }
 
-  if (proposedSignals) {
+  if (appStartEvents) {
     events.push(
       client
         .appStart({
@@ -787,13 +858,22 @@ export const session = (options: EdotReactNativeSessionOptions): EdotReactNative
     dwell = DEFAULT_DWELL,
     manualSpans = {},
     proposedSignals = false,
+    appStartEvents = false,
     previousSessionId,
     random = Math.random,
   } = options;
   if (app.screens.length === 0) {
     throw new Error('An app must have at least one screen to simulate a session');
   }
-  const ctx: SessionContext = { client, app, health, manualSpans, proposedSignals, random };
+  const ctx: SessionContext = {
+    client,
+    app,
+    health,
+    manualSpans,
+    proposedSignals,
+    appStartEvents: appStartEvents || proposedSignals,
+    random,
+  };
   const plans = planVisits(ctx, { screenViews: Math.max(screenViews, 1), visits, dwell });
 
   // A crash at the end of the session is reported when the user relaunches the app
