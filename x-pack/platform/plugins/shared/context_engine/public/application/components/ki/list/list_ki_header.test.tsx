@@ -38,6 +38,19 @@ const renderHeader = ({
   );
 
 describe('ListKiHeader', () => {
+  it('titles the panel with the count beside it, and puts Discover next to the toggle', () => {
+    renderHeader();
+
+    expect(
+      screen.getByRole('heading', { name: 'Knowledge documents 12 documents' })
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('contextListKiHeaderCount')).toHaveTextContent('12');
+    const discover = screen.getByTestId('contextListKiHeaderDiscoverLink');
+    const toggle = screen.getByTestId('contextListKiViewMode');
+    // Both sit in the right-hand group.
+    expect(discover.closest('div')).toContainElement(toggle);
+  });
+
   it('shows a skeleton instead of the count on the first load', () => {
     renderHeader({ isLoading: true });
 

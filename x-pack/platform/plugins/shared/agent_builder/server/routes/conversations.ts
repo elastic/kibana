@@ -16,7 +16,6 @@ import {
   CONVERSATION_TITLE_MAX_LENGTH,
   ConversationAccessControlMode,
   ConversationAccessControlRole,
-  isThread,
   agentBuilderDefaultAgentId,
   agentIdMaxLength,
   isAgentNotFoundError,
@@ -24,10 +23,7 @@ import {
   isConversationAlreadyExistsError,
 } from '@kbn/agent-builder-common';
 import { createConversationPublicClient } from '../services/conversation/conversation_public_client';
-import {
-  THREADS_PER_LIST_ROW_MAX,
-  threadWithoutParentHistory,
-} from '../services/conversation/client/threads';
+import { THREADS_PER_LIST_ROW_MAX } from '../services/conversation/client/threads';
 import type { RouteDependencies } from './types';
 import { getHandlerWrapper } from './wrap_handler';
 import type {
@@ -283,10 +279,10 @@ export function registerConversationRoutes({
         const { conversation_id: conversationId } = request.params;
 
         const client = await conversationsService.getScopedClient({ request });
-        const conversation = await client.get(conversationId);
+        const conversation = await client.get(conversationId, { excludeThreadParentHistory: true });
 
         return response.ok<GetConversationResponse>({
-          body: isThread(conversation) ? threadWithoutParentHistory(conversation) : conversation,
+          body: conversation,
         });
       })
     );
