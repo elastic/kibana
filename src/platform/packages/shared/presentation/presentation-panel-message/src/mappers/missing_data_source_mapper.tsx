@@ -10,8 +10,10 @@
 import React, { useState } from 'react';
 import { EuiCodeBlock, EuiLink, EuiPopover } from '@elastic/eui';
 import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
-import { getDataSourceNotFoundMessage } from './data_source_not_found_message';
+import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
 import { VIEW_DETAILS_LABEL } from '../panel_message';
+import { DataSourceNames } from './data_source_names';
 import type { PanelMessageMapper } from './types';
 
 const DATA_VIEW_SAVED_OBJECT_TYPE = 'index-pattern';
@@ -52,25 +54,33 @@ const ViewDetailsPopover = ({ details }: { readonly details: string }) => {
   );
 };
 
-/** Shows a missing data view as the "Data not found" message */
+/** Shows a missing data view as the "Data view not found" message */
 export const mapMissingDataSource: PanelMessageMapper = (error) => {
   if (!(error instanceof SavedObjectNotFound)) return undefined;
   if (error.savedObjectType !== DATA_VIEW_SAVED_OBJECT_TYPE) return undefined;
 
   const { savedObjectId } = error;
   const cause = error.cause instanceof Error ? error.cause : error;
-  const message = getDataSourceNotFoundMessage(
-    savedObjectId ? savedObjectId.split(ID_SEPARATOR) : []
-  );
+  const names = savedObjectId ? savedObjectId.split(ID_SEPARATOR) : [];
   return {
-    ...message,
+    severity: 'warning',
+    title: i18n.translate('presentationPanelMessage.dataViewNotFound.title', {
+      defaultMessage: 'Data view not found',
+    }),
+    // Data views are installed together with their dashboards, so a missing one is never
+    // waiting on data to arrive; the copy therefore does not suggest waiting.
     body: (
       <>
-        {message.body}{' '}
+        <FormattedMessage
+          id="presentationPanelMessage.dataViewNotFound.body"
+          defaultMessage="{count, plural, one {This panel expects data from the {names} data view. Check that this data view looks correct, then try again.} other {This panel expects data from the {names} data views. Check that these data views look correct, then try again.}}"
+          values={{ count: names.length, names: <DataSourceNames names={names} /> }}
+        />{' '}
         <ViewDetailsPopover
           details={(cause ? cause.stack : error.stack) ?? `${error.name}: ${error.message}`}
         />
       </>
     ),
+    'data-test-subj': 'dataSourceNotFoundMessage',
   };
 };

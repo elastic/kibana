@@ -23,7 +23,7 @@ describe('mapMissingDataSource', () => {
     ).toBeUndefined();
   });
 
-  it('names the missing data views with the shared "Data not found" copy', () => {
+  it('names the missing data views in the "Data view not found" copy', () => {
     const panelMessage = mapMissingDataSource(
       new SavedObjectNotFound({
         type: 'index-pattern',
@@ -41,9 +41,12 @@ describe('mapMissingDataSource', () => {
       </I18nProvider>
     );
 
-    expect(screen.getByRole('heading', { name: 'Data not found' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Data view not found' })).toBeInTheDocument();
     expect(screen.getByTestId('dataSourceNotFoundMessage-body')).toHaveTextContent(
-      'This panel expects data from the id-a, id-b data sources.'
+      'This panel expects data from the id-a, id-b data views. Check that these data views look correct, then try again.'
+    );
+    expect(screen.getByTestId('dataSourceNotFoundMessage-body')).not.toHaveTextContent(
+      'receive data'
     );
   });
 });

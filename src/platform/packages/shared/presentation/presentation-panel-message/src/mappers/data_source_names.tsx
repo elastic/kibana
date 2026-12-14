@@ -10,9 +10,7 @@
 import React from 'react';
 import { css } from '@emotion/react';
 import { EuiToolTip } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { PanelMessageProps } from '../panel_message';
 
 const MAX_VISIBLE_NAMES = 2;
 
@@ -21,7 +19,7 @@ const styles = {
 };
 
 /** Lists the first names and hides the rest behind an "N more" tooltip */
-const DataSourceNames = ({ names }: { readonly names: readonly string[] }) => {
+export const DataSourceNames = ({ names }: { readonly names: readonly string[] }) => {
   if (names.length <= MAX_VISIBLE_NAMES) return <>{names.join(', ')}</>;
 
   const hiddenNames = names.slice(MAX_VISIBLE_NAMES);
@@ -47,22 +45,3 @@ const DataSourceNames = ({ names }: { readonly names: readonly string[] }) => {
     />
   );
 };
-
-/**
- * The "Data not found" message shown when the data sources a panel expects do not exist;
- * shared between MissingDataSource and UnknownIndex errors because they share exact copy
- */
-export const getDataSourceNotFoundMessage = (names: readonly string[]): PanelMessageProps => ({
-  severity: 'warning',
-  title: i18n.translate('presentationPanelMessage.dataSourceNotFound.title', {
-    defaultMessage: 'Data not found',
-  }),
-  body: (
-    <FormattedMessage
-      id="presentationPanelMessage.dataSourceNotFound.body"
-      defaultMessage="{count, plural, one {This panel expects data from the {names} data source. Check that this data source looks correct, or wait for it to receive data, then try again.} other {This panel expects data from the {names} data sources. Check that these data sources look correct, or wait for them to receive data, then try again.}}"
-      values={{ count: names.length, names: <DataSourceNames names={names} /> }}
-    />
-  ),
-  'data-test-subj': 'dataSourceNotFoundMessage',
-});

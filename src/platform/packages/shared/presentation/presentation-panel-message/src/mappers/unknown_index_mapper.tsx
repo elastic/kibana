@@ -7,8 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import React from 'react';
+import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
 import { UnknownIndexError } from '@kbn/search-errors';
-import { getDataSourceNotFoundMessage } from './data_source_not_found_message';
+import { DataSourceNames } from './data_source_names';
 import type { PanelMessageMapper } from './types';
 
 /** Shows a search over missing data sources as the "Data not found" message */
@@ -17,7 +20,18 @@ export const mapUnknownIndex: PanelMessageMapper = (error) => {
 
   const { indexNames: names } = error;
   return {
-    ...getDataSourceNotFoundMessage(names),
+    severity: 'warning',
+    title: i18n.translate('presentationPanelMessage.dataSourceNotFound.title', {
+      defaultMessage: 'Data not found',
+    }),
+    body: (
+      <FormattedMessage
+        id="presentationPanelMessage.dataSourceNotFound.body"
+        defaultMessage="{count, plural, one {This panel expects data from the {names} data source. Check that this data source looks correct, or wait for it to receive data, then try again.} other {This panel expects data from the {names} data sources. Check that these data sources look correct, or wait for them to receive data, then try again.}}"
+        values={{ count: names.length, names: <DataSourceNames names={names} /> }}
+      />
+    ),
+    'data-test-subj': 'dataSourceNotFoundMessage',
     onViewDetails: error.openInInspector,
   };
 };
