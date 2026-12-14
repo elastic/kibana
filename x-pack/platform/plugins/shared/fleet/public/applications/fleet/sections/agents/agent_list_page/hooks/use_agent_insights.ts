@@ -8,10 +8,8 @@
 import { useMemo } from 'react';
 import { useQuery } from '@kbn/react-query';
 
-import { sendGetAgentsForRq, sendGetAllFleetServerAgents } from '../../../../hooks';
-import { buildPolicyBaseIdsWithFallbackKuery } from '../../../../../../../common/services';
+import { sendGetAgentsForRq } from '../../../../hooks';
 import { removeVersionSuffixFromPolicyId } from '../../../../../../../common/services/version_specific_policies_utils';
-import { AGENTS_PREFIX } from '../../../../constants';
 import type { AgentPolicy } from '../../../../types';
 import { countAgentsBehind, combineKuery } from '../utils/group_agent_versions';
 import type { InsightCounts } from '../utils/insight_signals';
@@ -101,35 +99,6 @@ export function useAgentInsights({
     }
   );
 
-  // The Fleet Servers do not follow the filters of the list: their health is the one of the fleet
-  const fleetServerQuery = useQuery(
-    ['agent-insights-fleet-server'],
-    async () => {
-      const { allFleetServerAgents } = await sendGetAllFleetServerAgents();
-      const agents = allFleetServerAgents ?? [];
-      const policyIds = [
-        ...new Set(
-          agents.flatMap((agent) =>
-            agent.policy_id ? [removeVersionSuffixFromPolicyId(agent.policy_id)] : []
-          )
-        ),
-      ];
-      return {
-        total: agents.length,
-        online: agents.filter((agent) => agent.status === 'online').length,
-        kuery:
-          policyIds.length > 0
-            ? buildPolicyBaseIdsWithFallbackKuery(
-                policyIds,
-                `${AGENTS_PREFIX}.policy_base_id`,
-                `${AGENTS_PREFIX}.policy_id`
-              )
-            : '',
-      };
-    },
-    { enabled, refetchInterval: REFRESH_INTERVAL_MS }
-  );
-
   const { groups } = versionSummary;
   const counts: InsightCounts | undefined = useMemo(() => {
     if (!countsQuery.data) {
@@ -139,7 +108,10 @@ export function useAgentInsights({
     return {
       ...countsQuery.data,
       outOfSyncKuery,
-      // Error and degraded agents, from the status counts of the version summary
+      // From the status counts of the version summary: online agents are the healthy ones
+      healthy: groups.reduce((sum, group) => sum + group.statusSummary.online, 0),
+      totalAgents: versionSummary.totalAgents,
+      // Error and degraded agents
       unhealthy: groups.reduce(
         (sum, group) => sum + group.statusSummary.error + group.statusSummary.degraded,
         0
@@ -147,9 +119,8 @@ export function useAgentInsights({
       behindAgents: countAgentsBehind(groups),
       behindVersions: behindGroups.length,
       oldestBehindVersion: behindGroups[behindGroups.length - 1]?.label,
-      fleetServer: fleetServerQuery.data,
     };
-  }, [countsQuery.data, groups, outOfSyncKuery, fleetServerQuery.data]);
+  }, [countsQuery.data, groups, outOfSyncKuery, versionSummary.totalAgents]);
 
   const tiles = useMemo(() => (counts ? buildInsightTiles(counts) : []), [counts]);
 

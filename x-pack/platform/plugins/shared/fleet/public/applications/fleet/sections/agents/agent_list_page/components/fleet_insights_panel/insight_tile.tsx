@@ -19,13 +19,35 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage, FormattedRelative } from '@kbn/i18n-react';
 
 import { LONG_OFFLINE_DAYS } from '../../utils/insight_signals';
-import type { InsightTile as InsightTileModel } from '../../utils/insight_signals';
+import type { InsightTile as InsightTileModel, InsightTileId } from '../../utils/insight_signals';
+
+/**
+ * The colour of each tile, which means something: green for what is fine, yellow for what needs a
+ * look, red for what failed, blue for what can be done. The icon of the tile and the badge of the
+ * collapsed panel both use it.
+ */
+export const INSIGHT_TILE_COLOR = {
+  healthy: 'success',
+  unhealthy: 'warning',
+  upgradeProblems: 'danger',
+  upgradeAvailable: 'primary',
+  outOfSync: 'warning',
+  offline: 'warning',
+} as const satisfies Record<InsightTileId, 'success' | 'warning' | 'danger' | 'primary'>;
 
 export const getInsightTileLabel = (tile: InsightTileModel): string => {
   switch (tile.id) {
-    case 'issues':
-      return i18n.translate('xpack.fleet.agentList.insights.issuesLabel', {
-        defaultMessage: 'Issues',
+    case 'healthy':
+      return i18n.translate('xpack.fleet.agentList.insights.healthyLabel', {
+        defaultMessage: 'Healthy',
+      });
+    case 'unhealthy':
+      return i18n.translate('xpack.fleet.agentList.insights.unhealthyLabel', {
+        defaultMessage: 'Unhealthy',
+      });
+    case 'upgradeProblems':
+      return i18n.translate('xpack.fleet.agentList.insights.upgradeProblemsLabel', {
+        defaultMessage: 'Upgrade problems',
       });
     case 'upgradeAvailable':
       return i18n.translate('xpack.fleet.agentList.insights.upgradeAvailableLabel', {
@@ -40,25 +62,39 @@ export const getInsightTileLabel = (tile: InsightTileModel): string => {
         defaultMessage: 'Offline over {days} days',
         values: { days: LONG_OFFLINE_DAYS },
       });
-    case 'fleetServer':
-      return i18n.translate('xpack.fleet.agentList.insights.fleetServerLabel', {
-        defaultMessage: 'Fleet Server',
-      });
   }
+};
+
+/** Share of the agents, in percent. A few agents among many show as under 1, not as 0. */
+const formatPercent = (count: number, total: number): string => {
+  if (total <= 0) return '0';
+  const percent = (count / total) * 100;
+  return percent > 0 && percent < 1 ? '<1' : String(Math.round(percent));
 };
 
 const TileSubtext: React.FC<{ tile: InsightTileModel }> = ({ tile }) => {
   switch (tile.id) {
-    case 'issues': {
+    case 'healthy':
+      return (
+        <FormattedMessage
+          id="xpack.fleet.agentList.insights.healthySubtext"
+          defaultMessage="{percent}% of the agents"
+          values={{ percent: formatPercent(tile.count, tile.total) }}
+        />
+      );
+    case 'unhealthy':
+      return (
+        <FormattedMessage
+          id="xpack.fleet.agentList.insights.unhealthySubtext"
+          defaultMessage="{percent}% of the agents · error or degraded"
+          values={{ percent: formatPercent(tile.count, tile.total) }}
+        />
+      );
+    case 'upgradeProblems': {
       const parts = [
-        tile.unhealthy > 0 &&
-          i18n.translate('xpack.fleet.agentList.insights.unhealthyCount', {
-            defaultMessage: '{count} unhealthy',
-            values: { count: tile.unhealthy },
-          }),
         tile.failedUpgrades > 0 &&
           i18n.translate('xpack.fleet.agentList.insights.failedUpgradesCount', {
-            defaultMessage: '{count, plural, one {# failed upgrade} other {# failed upgrades}}',
+            defaultMessage: '{count} failed',
             values: { count: tile.failedUpgrades },
           }),
         tile.stuckUpgrades > 0 &&
@@ -92,14 +128,6 @@ const TileSubtext: React.FC<{ tile: InsightTileModel }> = ({ tile }) => {
           defaultMessage="not on the latest policy revision"
         />
       );
-    case 'fleetServer':
-      return (
-        <FormattedMessage
-          id="xpack.fleet.agentList.insights.fleetServerSubtext"
-          defaultMessage="{online} of {total} online"
-          values={{ online: tile.online, total: tile.total }}
-        />
-      );
     case 'offline':
       return tile.oldestCheckin ? (
         <FormattedMessage
@@ -125,20 +153,21 @@ export const InsightTile: React.FC<{
   const { euiTheme } = useEuiTheme();
   const label = getInsightTileLabel(tile);
 
-  const appearance = {
-    issues: { icon: 'warning', background: euiTheme.colors.backgroundLightDanger },
-    upgradeAvailable: { icon: 'refresh', background: euiTheme.colors.backgroundLightWarning },
-    outOfSync: { icon: 'merge', background: euiTheme.colors.backgroundLightSuccess },
-    offline: { icon: 'clock', background: euiTheme.colors.backgroundLightPrimary },
-    fleetServer: {
-      icon: 'server',
-      // No Fleet Server online means no agent can check in
-      background:
-        tile.id === 'fleetServer' && tile.online === 0
-          ? euiTheme.colors.backgroundLightDanger
-          : euiTheme.colors.backgroundLightWarning,
-    },
+  const background = {
+    success: euiTheme.colors.backgroundLightSuccess,
+    warning: euiTheme.colors.backgroundLightWarning,
+    danger: euiTheme.colors.backgroundLightDanger,
+    primary: euiTheme.colors.backgroundLightPrimary,
+  }[INSIGHT_TILE_COLOR[tile.id]];
+  const icon = {
+    healthy: 'checkCircle',
+    unhealthy: 'warning',
+    upgradeProblems: 'error',
+    upgradeAvailable: 'refresh',
+    outOfSync: 'merge',
+    offline: 'clock',
   }[tile.id];
+  const appearance = { icon, background };
 
   return (
     <EuiPanel

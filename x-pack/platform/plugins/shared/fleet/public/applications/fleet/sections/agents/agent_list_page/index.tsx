@@ -652,6 +652,8 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
             isCollapsed={insightsCollapsed}
             onToggleCollapsed={() => setInsightsCollapsed(!insightsCollapsed)}
             onAction={onInsightAction}
+            isUsingFilter={isUsingFilter}
+            onResetFilters={clearFilters}
           />
           <EuiSpacer size="l" />
         </>

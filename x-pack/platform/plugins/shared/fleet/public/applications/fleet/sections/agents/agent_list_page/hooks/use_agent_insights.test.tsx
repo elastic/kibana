@@ -10,7 +10,7 @@ import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 
-import { sendGetAgentsForRq, sendGetAllFleetServerAgents } from '../../../../hooks';
+import { sendGetAgentsForRq } from '../../../../hooks';
 import { groupAgentVersions } from '../utils/group_agent_versions';
 import {
   FAILED_UPGRADES_KUERY,
@@ -25,7 +25,6 @@ jest.mock('../../../../hooks');
 jest.mock('./use_agent_version_summary');
 
 const mockedSendGetAgentsForRq = jest.mocked(sendGetAgentsForRq);
-const mockedSendGetAllFleetServerAgents = jest.mocked(sendGetAllFleetServerAgents);
 const mockedUseAgentVersionSummary = jest.mocked(useAgentVersionSummary);
 
 const statusSummary = {
@@ -81,7 +80,6 @@ describe('useAgentInsights', () => {
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     );
     mockVersionSummary();
-    mockedSendGetAllFleetServerAgents.mockResolvedValue({ allFleetServerAgents: [] });
     mockedSendGetAgentsForRq.mockImplementation(async (query: any) => {
       const kuery: string = query.kuery ?? '';
       if (query.perPage === 1) {
@@ -112,13 +110,15 @@ describe('useAgentInsights', () => {
   it('builds the tiles from the version summary and the counts of agents', async () => {
     const { result } = renderInsights();
 
-    await waitFor(() => expect(result.current.tiles).toHaveLength(4));
+    await waitFor(() => expect(result.current.tiles).toHaveLength(6));
 
     expect(result.current.tiles).toEqual([
+      // The online agents of the version summary, out of all its agents
+      expect.objectContaining({ id: 'healthy', count: 14, total: 19 }),
+      expect.objectContaining({ id: 'unhealthy', count: 3 }),
       expect.objectContaining({
-        id: 'issues',
-        count: 3 + 3 + 4,
-        unhealthy: 3,
+        id: 'upgradeProblems',
+        count: 3 + 4,
         failedUpgrades: 3,
         stuckUpgrades: 4,
       }),
@@ -209,53 +209,6 @@ describe('useAgentInsights', () => {
 
     const kueries = mockedSendGetAgentsForRq.mock.calls.map(([query]) => query.kuery ?? '');
     expect(kueries.some((kuery) => kuery.includes('policy_revision_idx'))).toBe(false);
-  });
-
-  describe('Fleet Server', () => {
-    it('shows the Fleet Servers that are not online, whatever the filters of the list', async () => {
-      mockedSendGetAllFleetServerAgents.mockResolvedValue({
-        allFleetServerAgents: [
-          { id: 'fs-1', status: 'online', policy_id: 'fleet-server-policy' },
-          { id: 'fs-2', status: 'offline', policy_id: 'fleet-server-policy' },
-          { id: 'fs-3', status: 'online', policy_id: 'fleet-server-policy#9.2' },
-        ],
-      } as any);
-
-      const { result } = renderInsights();
-
-      await waitFor(() =>
-        expect(result.current.tiles.map((tile) => tile.id)).toContain('fleetServer')
-      );
-
-      const tile = result.current.tiles.find((item) => item.id === 'fleetServer');
-      expect(tile).toMatchObject({ count: 1, online: 2, total: 3 });
-      expect(tile?.action).toEqual({
-        type: 'kuery',
-        kuery: expect.stringContaining('fleet-server-policy'),
-      });
-      expect(mockedSendGetAllFleetServerAgents).toHaveBeenCalledWith();
-    });
-
-    it('has no tile when every Fleet Server is online', async () => {
-      mockedSendGetAllFleetServerAgents.mockResolvedValue({
-        allFleetServerAgents: [{ id: 'fs-1', status: 'online', policy_id: 'fleet-server-policy' }],
-      } as any);
-
-      const { result } = renderInsights();
-
-      await waitFor(() => expect(result.current.tiles.length).toBeGreaterThan(0));
-      await waitFor(() => expect(mockedSendGetAllFleetServerAgents).toHaveBeenCalled());
-
-      expect(result.current.tiles.map((tile) => tile.id)).not.toContain('fleetServer');
-    });
-
-    it('has no tile when there is no Fleet Server', async () => {
-      const { result } = renderInsights();
-
-      await waitFor(() => expect(result.current.tiles.length).toBeGreaterThan(0));
-
-      expect(result.current.tiles.map((tile) => tile.id)).not.toContain('fleetServer');
-    });
   });
 
   it('has no tile while loading and reports errors', async () => {

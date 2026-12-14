@@ -25,6 +25,9 @@ export const STUCK_UPGRADE_HOURS = 2;
  */
 export const STUCK_UPGRADES_KUERY = `${AGENTS_PREFIX}.upgrade_started_at < now-${STUCK_UPGRADE_HOURS}h and not ${AGENTS_PREFIX}.upgraded_at : * and not ${AGENTS_PREFIX}.upgrade_details.state : "UPG_FAILED"`;
 
+/** Agents whose upgrade failed or got stuck. Wrapped, so it can be added to a search with `and`. */
+export const UPGRADE_PROBLEMS_KUERY = `((${FAILED_UPGRADES_KUERY}) or (${STUCK_UPGRADES_KUERY}))`;
+
 /** Days without a check-in after which an agent counts as offline for good. */
 export const LONG_OFFLINE_DAYS = 7;
 
@@ -96,7 +99,13 @@ export type InsightAction =
   /** Open the "By version" view, listing only the versions behind the latest one. */
   | { type: 'byVersion'; behindLatestOnly: boolean };
 
-export type InsightTileId = 'issues' | 'upgradeAvailable' | 'outOfSync' | 'offline' | 'fleetServer';
+export type InsightTileId =
+  | 'healthy'
+  | 'unhealthy'
+  | 'upgradeProblems'
+  | 'upgradeAvailable'
+  | 'outOfSync'
+  | 'offline';
 
 interface BaseInsightTile {
   id: InsightTileId;
@@ -104,9 +113,20 @@ interface BaseInsightTile {
   action: InsightAction;
 }
 
-export interface IssuesInsightTile extends BaseInsightTile {
-  id: 'issues';
-  unhealthy: number;
+export interface HealthyInsightTile extends BaseInsightTile {
+  id: 'healthy';
+  /** All the agents the percentage is taken of. */
+  total: number;
+}
+
+export interface UnhealthyInsightTile extends BaseInsightTile {
+  id: 'unhealthy';
+  /** All the agents the percentage is taken of. */
+  total: number;
+}
+
+export interface UpgradeProblemsInsightTile extends BaseInsightTile {
+  id: 'upgradeProblems';
   failedUpgrades: number;
   stuckUpgrades: number;
 }
@@ -129,20 +149,19 @@ export interface OfflineInsightTile extends BaseInsightTile {
   oldestCheckin?: string;
 }
 
-export interface FleetServerInsightTile extends BaseInsightTile {
-  id: 'fleetServer';
-  online: number;
-  total: number;
-}
-
 export type InsightTile =
-  | IssuesInsightTile
+  | HealthyInsightTile
+  | UnhealthyInsightTile
+  | UpgradeProblemsInsightTile
   | UpgradeAvailableInsightTile
   | OutOfSyncInsightTile
-  | OfflineInsightTile
-  | FleetServerInsightTile;
+  | OfflineInsightTile;
 
 export interface InsightCounts {
+  /** Agents that are online. */
+  healthy: number;
+  /** All the agents of the list. */
+  totalAgents: number;
   unhealthy: number;
   failedUpgrades: number;
   stuckUpgrades: number;
@@ -155,37 +174,43 @@ export interface InsightCounts {
   behindAgents: number;
   behindVersions: number;
   oldestBehindVersion?: string;
-  /**
-   * The Fleet Server agents. There are none on deployments where Elastic runs Fleet Server, and
-   * the count does not follow the filters of the list.
-   */
-  fleetServer?: { online: number; total: number; kuery: string };
 }
 
 /**
- * The tiles of the insights panel, most severe first. A tile with nothing to show is left out, so
- * the panel only lists what needs attention.
+ * The tiles of the insights panel: the healthy agents first, then what needs attention, most severe
+ * first. A tile with nothing to show is left out.
  */
 export const buildInsightTiles = (counts: InsightCounts): InsightTile[] => {
   const tiles: InsightTile[] = [];
 
-  const issues = counts.failedUpgrades + counts.unhealthy + counts.stuckUpgrades;
-  if (issues > 0) {
-    // Listing the issues starts with the most severe kind there is
-    const action: InsightAction =
-      counts.failedUpgrades > 0
-        ? { type: 'kuery', kuery: FAILED_UPGRADES_KUERY }
-        : counts.unhealthy > 0
-          ? { type: 'status', status: 'unhealthy' }
-          : { type: 'kuery', kuery: STUCK_UPGRADES_KUERY };
-
+  // Not a problem: the first tile, to put the others in proportion
+  if (counts.healthy > 0) {
     tiles.push({
-      id: 'issues',
-      count: issues,
-      unhealthy: counts.unhealthy,
+      id: 'healthy',
+      count: counts.healthy,
+      total: counts.totalAgents,
+      action: { type: 'status', status: 'healthy' },
+    });
+  }
+
+  if (counts.unhealthy > 0) {
+    tiles.push({
+      id: 'unhealthy',
+      count: counts.unhealthy,
+      total: counts.totalAgents,
+      action: { type: 'status', status: 'unhealthy' },
+    });
+  }
+
+  // A failed upgrade is not counted as stuck, so the number is the number of agents listed
+  const upgradeProblems = counts.failedUpgrades + counts.stuckUpgrades;
+  if (upgradeProblems > 0) {
+    tiles.push({
+      id: 'upgradeProblems',
+      count: upgradeProblems,
       failedUpgrades: counts.failedUpgrades,
       stuckUpgrades: counts.stuckUpgrades,
-      action,
+      action: { type: 'kuery', kuery: UPGRADE_PROBLEMS_KUERY },
     });
   }
 
@@ -213,18 +238,6 @@ export const buildInsightTiles = (counts: InsightCounts): InsightTile[] => {
       count: counts.offline,
       oldestCheckin: counts.oldestOfflineCheckin,
       action: { type: 'kuery', kuery: LONG_OFFLINE_KUERY },
-    });
-  }
-
-  const { fleetServer } = counts;
-  if (fleetServer && fleetServer.total > 0 && fleetServer.online < fleetServer.total) {
-    tiles.push({
-      id: 'fleetServer',
-      // The Fleet Servers that are not online
-      count: fleetServer.total - fleetServer.online,
-      online: fleetServer.online,
-      total: fleetServer.total,
-      action: { type: 'kuery', kuery: fleetServer.kuery },
     });
   }
 

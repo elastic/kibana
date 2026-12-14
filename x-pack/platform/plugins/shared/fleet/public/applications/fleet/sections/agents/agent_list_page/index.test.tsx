@@ -279,10 +279,9 @@ describe('agent_list_page', () => {
       mockedUseAgentInsights.mockReturnValue({
         tiles: [
           {
-            id: 'issues',
+            id: 'upgradeProblems',
             count: 5,
-            unhealthy: 2,
-            failedUpgrades: 3,
+            failedUpgrades: 5,
             stuckUpgrades: 0,
             action: { type: 'kuery', kuery: FAILED_UPGRADES_KUERY },
           },
@@ -334,7 +333,7 @@ describe('agent_list_page', () => {
       await waitFor(() => {
         expect(utils.getByTestId('fleetInsightsPanel')).toBeInTheDocument();
       });
-      expect(utils.getByTestId('fleetInsightTileCount-issues')).toHaveTextContent('5');
+      expect(utils.getByTestId('fleetInsightTileCount-upgradeProblems')).toHaveTextContent('5');
     });
 
     it('lists the agents of a tile that has a query, within the search of the list', async () => {
@@ -345,11 +344,11 @@ describe('agent_list_page', () => {
         ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
       });
       await waitFor(() => {
-        expect(utils.getByTestId('fleetInsightTile-issues')).toBeInTheDocument();
+        expect(utils.getByTestId('fleetInsightTile-upgradeProblems')).toBeInTheDocument();
       });
 
       await act(async () => {
-        fireEvent.click(utils.getByTestId('fleetInsightTile-issues'));
+        fireEvent.click(utils.getByTestId('fleetInsightTile-upgradeProblems'));
       });
 
       expect(mockUpdateTableState).toHaveBeenCalledWith({
@@ -367,11 +366,11 @@ describe('agent_list_page', () => {
         ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
       });
       await waitFor(() => {
-        expect(utils.getByTestId('fleetInsightTile-issues')).toBeInTheDocument();
+        expect(utils.getByTestId('fleetInsightTile-upgradeProblems')).toBeInTheDocument();
       });
 
       await act(async () => {
-        fireEvent.click(utils.getByTestId('fleetInsightTile-issues'));
+        fireEvent.click(utils.getByTestId('fleetInsightTile-upgradeProblems'));
       });
 
       expect(mockUpdateTableState).toHaveBeenCalledWith(

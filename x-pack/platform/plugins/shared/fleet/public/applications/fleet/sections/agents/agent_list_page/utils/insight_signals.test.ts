@@ -14,9 +14,12 @@ import {
   MAX_OUT_OF_SYNC_KUERY_LENGTH,
   MAX_OUT_OF_SYNC_POLICIES,
   STUCK_UPGRADES_KUERY,
+  UPGRADE_PROBLEMS_KUERY,
 } from './insight_signals';
 
 const noCounts: InsightCounts = {
+  healthy: 0,
+  totalAgents: 0,
   unhealthy: 0,
   failedUpgrades: 0,
   stuckUpgrades: 0,
@@ -40,6 +43,14 @@ describe('insight queries', () => {
       'fleet-agents.upgrade_started_at < now-2h and not fleet-agents.upgraded_at : * and not fleet-agents.upgrade_details.state : "UPG_FAILED"'
     );
     expect(LONG_OFFLINE_KUERY).toBe('fleet-agents.last_checkin < now-7d');
+  });
+});
+
+describe('UPGRADE_PROBLEMS_KUERY', () => {
+  it('matches the failed or the stuck upgrades, wrapped to be added with `and`', () => {
+    expect(UPGRADE_PROBLEMS_KUERY).toBe(
+      `((${FAILED_UPGRADES_KUERY}) or (${STUCK_UPGRADES_KUERY}))`
+    );
   });
 });
 
@@ -134,41 +145,62 @@ describe('buildInsightTiles', () => {
     expect(buildInsightTiles(noCounts)).toEqual([]);
   });
 
-  it('adds up the issues and lists them, most severe tile first', () => {
-    const [tile] = buildInsightTiles({
-      ...noCounts,
-      unhealthy: 20,
-      failedUpgrades: 3,
-      stuckUpgrades: 4,
-      behindAgents: 100,
-    });
+  it('has a first tile for the healthy agents, that lists them by status', () => {
+    const tiles = buildInsightTiles({ ...noCounts, healthy: 100, totalAgents: 283, unhealthy: 5 });
 
-    expect(tile).toMatchObject({
-      id: 'issues',
-      count: 27,
-      unhealthy: 20,
-      failedUpgrades: 3,
-      stuckUpgrades: 4,
+    expect(tiles.map((tile) => tile.id)).toEqual(['healthy', 'unhealthy']);
+    expect(tiles[1]).toMatchObject({ id: 'unhealthy', count: 5, total: 283 });
+    expect(tiles[0]).toEqual({
+      id: 'healthy',
+      count: 100,
+      total: 283,
+      action: { type: 'status', status: 'healthy' },
     });
   });
 
-  it.each([
-    [
-      { failedUpgrades: 1, unhealthy: 5, stuckUpgrades: 2 },
-      { type: 'kuery', kuery: FAILED_UPGRADES_KUERY },
-    ],
-    [
-      { failedUpgrades: 0, unhealthy: 5, stuckUpgrades: 2 },
-      { type: 'status', status: 'unhealthy' },
-    ],
-    [
-      { failedUpgrades: 0, unhealthy: 0, stuckUpgrades: 2 },
-      { type: 'kuery', kuery: STUCK_UPGRADES_KUERY },
-    ],
-  ])('lists the most severe issue of the issues tile: %j', (issues, action) => {
-    const [tile] = buildInsightTiles({ ...noCounts, ...issues });
+  it('has no healthy tile when no agent is healthy', () => {
+    expect(buildInsightTiles({ ...noCounts, unhealthy: 5 }).map((tile) => tile.id)).toEqual([
+      'unhealthy',
+    ]);
+  });
 
-    expect(tile.action).toEqual(action);
+  it('has a tile for the unhealthy agents that lists them by status', () => {
+    const [tile] = buildInsightTiles({ ...noCounts, unhealthy: 72, behindAgents: 100 });
+
+    expect(tile).toEqual({
+      id: 'unhealthy',
+      count: 72,
+      total: 0,
+      action: { type: 'status', status: 'unhealthy' },
+    });
+  });
+
+  it('has a separate tile for the failed and stuck upgrades, which lists both', () => {
+    const tiles = buildInsightTiles({
+      ...noCounts,
+      unhealthy: 72,
+      failedUpgrades: 5,
+      stuckUpgrades: 4,
+    });
+
+    expect(tiles.map((tile) => tile.id)).toEqual(['unhealthy', 'upgradeProblems']);
+    expect(tiles[1]).toEqual({
+      id: 'upgradeProblems',
+      // Failed and stuck upgrades are different agents: the number is the number listed
+      count: 9,
+      failedUpgrades: 5,
+      stuckUpgrades: 4,
+      action: { type: 'kuery', kuery: UPGRADE_PROBLEMS_KUERY },
+    });
+  });
+
+  it('does not mix the unhealthy agents with the upgrade problems', () => {
+    expect(buildInsightTiles({ ...noCounts, failedUpgrades: 2 }).map((tile) => tile.id)).toEqual([
+      'upgradeProblems',
+    ]);
+    expect(buildInsightTiles({ ...noCounts, unhealthy: 2 }).map((tile) => tile.id)).toEqual([
+      'unhealthy',
+    ]);
   });
 
   it('leaves out the tiles that count nothing', () => {
@@ -213,42 +245,10 @@ describe('buildInsightTiles', () => {
     });
   });
 
-  describe('Fleet Server tile', () => {
-    const fleetServer = (online: number, total: number) => ({
-      ...noCounts,
-      fleetServer: { online, total, kuery: '(fleet server policies)' },
-    });
-
-    it('shows how many Fleet Servers are not online', () => {
-      const [tile] = buildInsightTiles(fleetServer(2, 3));
-
-      expect(tile).toEqual({
-        id: 'fleetServer',
-        count: 1,
-        online: 2,
-        total: 3,
-        action: { type: 'kuery', kuery: '(fleet server policies)' },
-      });
-    });
-
-    it('is left out when every Fleet Server is online', () => {
-      expect(buildInsightTiles(fleetServer(3, 3))).toEqual([]);
-    });
-
-    it('is left out when there is no Fleet Server, or it is not known yet', () => {
-      expect(buildInsightTiles(fleetServer(0, 0))).toEqual([]);
-      expect(buildInsightTiles(noCounts)).toEqual([]);
-    });
-
-    it('comes last', () => {
-      const tiles = buildInsightTiles({ ...fleetServer(0, 2), offline: 4 });
-
-      expect(tiles.map((tile) => tile.id)).toEqual(['offline', 'fleetServer']);
-    });
-  });
-
   it('orders the tiles from the most severe', () => {
     const tiles = buildInsightTiles({
+      healthy: 1,
+      totalAgents: 8,
       unhealthy: 1,
       failedUpgrades: 0,
       stuckUpgrades: 0,
@@ -260,7 +260,8 @@ describe('buildInsightTiles', () => {
     });
 
     expect(tiles.map((tile) => tile.id)).toEqual([
-      'issues',
+      'healthy',
+      'unhealthy',
       'upgradeAvailable',
       'outOfSync',
       'offline',
