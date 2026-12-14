@@ -70,14 +70,14 @@ A request can have a maximum of 100 field names. Kibana rejects a request with m
         'Use this field when the query uses a field that the alerts index does not map, for example a data view runtime field with a Painless script.\nKibana sends `type`, `script.source` and `format` to Elasticsearch as `runtime_mappings` on the assignees query. Elasticsearch runs the script at query time.\nIf the entry has a script, Kibana sets `on_script_error` to `continue`. If the script fails on one alert, the field has no value for that alert. The update continues.\nA request can have a maximum of 100 field names. Kibana rejects a request with more.'
       ),
     /**
-     * How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues.
+     * How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues. This route uses `proceed` as the default. The alert status route uses `abort`.
      */
     conflicts: z
       .enum(['abort', 'proceed'])
       .optional()
       .default('proceed')
       .describe(
-        'How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues.'
+        'How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues. This route uses `proceed` as the default. The alert status route uses `abort`.'
       ),
   })
 );

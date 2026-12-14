@@ -212,6 +212,8 @@ export const setAlertAssigneesRoute = (
                 changedAlertIds.length > MAX_ALERTS_PER_TRIGGER ||
                 operationTruncated ||
                 prefetchTruncated,
+              versionConflicts: result.version_conflicts,
+              failedUpdates: result.failures?.length,
             });
           }
           return result;

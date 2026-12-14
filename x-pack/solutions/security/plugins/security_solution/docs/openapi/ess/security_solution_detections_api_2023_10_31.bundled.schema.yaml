@@ -10644,7 +10644,8 @@ components:
         conflicts:
           default: proceed
           description: How to handle version conflicts. `abort` stops at the first
-            conflict. `proceed` counts the conflict and continues.
+            conflict. `proceed` counts the conflict and continues. This route
+            uses `proceed` as the default. The alert status route uses `abort`.
           enum:
             - abort
             - proceed

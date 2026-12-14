@@ -16,6 +16,8 @@ import {
 import {
   ALERT_ASSIGNEES_CHANGED_SCHEMA_ALERT_IDS_DESCRIPTION,
   ALERT_ASSIGNEES_CHANGED_SCHEMA_TRUNCATED_DESCRIPTION,
+  ALERT_ASSIGNEES_CHANGED_SCHEMA_FAILED_UPDATES_DESCRIPTION,
+  ALERT_ASSIGNEES_CHANGED_SCHEMA_VERSION_CONFLICTS_DESCRIPTION,
   ALERT_ASSIGNEES_CHANGED_TRIGGER_DESCRIPTION,
   ALERT_ASSIGNEES_CHANGED_TRIGGER_DOCUMENTATION_DETAILS,
   ALERT_ASSIGNEES_CHANGED_TRIGGER_TITLE,
@@ -50,6 +52,18 @@ const alertAssigneesChangedEventSchema = lazySchema(() =>
     truncated: z
       .boolean()
       .meta({ description: ALERT_ASSIGNEES_CHANGED_SCHEMA_TRUNCATED_DESCRIPTION }),
+    versionConflicts: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .meta({ description: ALERT_ASSIGNEES_CHANGED_SCHEMA_VERSION_CONFLICTS_DESCRIPTION }),
+    failedUpdates: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .meta({ description: ALERT_ASSIGNEES_CHANGED_SCHEMA_FAILED_UPDATES_DESCRIPTION }),
   })
 );
 

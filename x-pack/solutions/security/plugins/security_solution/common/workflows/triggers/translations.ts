@@ -56,6 +56,22 @@ export const ALERT_STATUS_CHANGED_SCHEMA_TRUNCATED_DESCRIPTION = i18n.translate(
   { defaultMessage: 'True if the number of affected alerts exceeded the capture limit.' }
 );
 
+export const ALERT_STATUS_CHANGED_SCHEMA_VERSION_CONFLICTS_DESCRIPTION = i18n.translate(
+  'xpack.securitySolution.workflows.triggers.alertStatusChanged.schema.versionConflicts',
+  {
+    defaultMessage:
+      'Number of alerts that Elasticsearch did not update because the alert version changed. If this number is more than 0, the list of alert IDs can include an alert that did not change.',
+  }
+);
+
+export const ALERT_STATUS_CHANGED_SCHEMA_FAILED_UPDATES_DESCRIPTION = i18n.translate(
+  'xpack.securitySolution.workflows.triggers.alertStatusChanged.schema.failedUpdates',
+  {
+    defaultMessage:
+      'Number of alerts that Elasticsearch did not update because it did not accept the write. If this number is more than 0, the list of alert IDs can include an alert that did not change.',
+  }
+);
+
 // Alert tags changed
 
 export const ALERT_TAGS_CHANGED_SCHEMA_ALERT_IDS_DESCRIPTION = i18n.translate(
@@ -83,6 +99,22 @@ export const ALERT_ASSIGNEES_CHANGED_SCHEMA_TRUNCATED_DESCRIPTION = i18n.transla
   {
     defaultMessage:
       'True if any payload field was capped: the number of affected alerts exceeded the capture limit, the number of assignees in the request exceeded the per-operation limit, or an assignee UID exceeded the maximum allowed length.',
+  }
+);
+
+export const ALERT_ASSIGNEES_CHANGED_SCHEMA_VERSION_CONFLICTS_DESCRIPTION = i18n.translate(
+  'xpack.securitySolution.workflows.triggers.alertAssigneesChanged.schema.versionConflicts',
+  {
+    defaultMessage:
+      'Number of alerts that Elasticsearch did not update because the alert version changed. If this number is more than 0, the list of alert IDs can include an alert that did not change.',
+  }
+);
+
+export const ALERT_ASSIGNEES_CHANGED_SCHEMA_FAILED_UPDATES_DESCRIPTION = i18n.translate(
+  'xpack.securitySolution.workflows.triggers.alertAssigneesChanged.schema.failedUpdates',
+  {
+    defaultMessage:
+      'Number of alerts that Elasticsearch did not update because it did not accept the write. If this number is more than 0, the list of alert IDs can include an alert that did not change.',
   }
 );
 
@@ -191,7 +223,7 @@ export const ALERT_STATUS_CHANGED_TRIGGER_DOCUMENTATION_DETAILS = i18n.translate
   'xpack.securitySolution.workflows.triggers.alertStatusChanged.documentation.details',
   {
     defaultMessage:
-      'Emitted after a batch of detection alerts has their workflow status updated. The payload includes event.alertIds, event.status (new status), event.previousStatuses, and event.truncated (true when more than 10,000 alerts were affected).',
+      'Emitted after a batch of detection alerts has their workflow status updated. The payload includes event.alertIds, event.status (new status), event.previousStatuses, and event.truncated (true when more than 10,000 alerts were affected). It also includes event.versionConflicts, the number of alerts that Elasticsearch did not update because the alert version changed, and event.failedUpdates, the number of alerts that Elasticsearch did not accept the write for.',
   }
 );
 
@@ -231,7 +263,7 @@ export const ALERT_ASSIGNEES_CHANGED_TRIGGER_DOCUMENTATION_DETAILS = i18n.transl
   'xpack.securitySolution.workflows.triggers.alertAssigneesChanged.documentation.details',
   {
     defaultMessage:
-      'Emitted after assignees are added or removed from a batch of detection alerts. The payload includes event.alertIds, event.assigneesAdded, event.assigneesRemoved, and event.truncated (true when the payload was capped: more than 10,000 alerts were affected, more than the per-operation assignee limit was supplied, or an assignee UID exceeded the maximum allowed length).',
+      'Emitted after assignees are added or removed from a batch of detection alerts. The payload includes event.alertIds, event.assigneesAdded, event.assigneesRemoved, and event.truncated (true when the payload was capped: more than 10,000 alerts were affected, more than the per-operation assignee limit was supplied, or an assignee UID exceeded the maximum allowed length). It also includes event.versionConflicts, the number of alerts that Elasticsearch did not update because the alert version changed, and event.failedUpdates, the number of alerts that Elasticsearch did not accept the write for.',
   }
 );
 

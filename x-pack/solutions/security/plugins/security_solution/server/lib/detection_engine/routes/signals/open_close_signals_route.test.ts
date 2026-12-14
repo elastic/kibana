@@ -545,6 +545,51 @@ describe('set signal status', () => {
         expect(mockEventBus.emitAlertStatusChanged).not.toHaveBeenCalled();
       });
 
+      test('reports the version conflicts of a partial update on the ids path', async () => {
+        context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
+          ...getSuccessfulSignalUpdateResponse(),
+          updated: 1,
+          version_conflicts: 2,
+        });
+
+        await server.inject(
+          getSetSignalStatusByIdsRequest(),
+          requestContextMock.convertContext(context)
+        );
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockEventBus.emitAlertStatusChanged).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ versionConflicts: 2 })
+        );
+      });
+
+      test('reports the failed updates of a partial update on the ids path', async () => {
+        context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
+          ...getSuccessfulSignalUpdateResponse(),
+          updated: 1,
+          failures: [
+            {
+              index: '.siem-signals-default',
+              id: 'somefakeid1',
+              status: 409,
+              cause: { type: 'version_conflict_engine_exception', reason: 'conflict' },
+            },
+          ],
+        });
+
+        await server.inject(
+          getSetSignalStatusByIdsRequest(),
+          requestContextMock.convertContext(context)
+        );
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockEventBus.emitAlertStatusChanged).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ failedUpdates: 1 })
+        );
+      });
+
       test('emits alertStatusChanged with the updated ids and status', async () => {
         await server.inject(
           getSetSignalStatusByIdsRequest(),
@@ -628,6 +673,51 @@ describe('set signal status', () => {
         await new Promise((r) => setTimeout(r, 0));
 
         expect(mockEventBus.emitAlertStatusChanged).not.toHaveBeenCalled();
+      });
+
+      test('reports the version conflicts of a partial update on the query path', async () => {
+        context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
+          ...getSuccessfulSignalUpdateResponse(),
+          updated: 1,
+          version_conflicts: 3,
+        });
+
+        await server.inject(
+          getSetSignalStatusByQueryRequest(),
+          requestContextMock.convertContext(context)
+        );
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockEventBus.emitAlertStatusChanged).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ versionConflicts: 3 })
+        );
+      });
+
+      test('reports the failed updates of a partial update on the query path', async () => {
+        context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
+          ...getSuccessfulSignalUpdateResponse(),
+          updated: 1,
+          failures: [
+            {
+              index: '.siem-signals-default',
+              id: 'somefakeid1',
+              status: 409,
+              cause: { type: 'version_conflict_engine_exception', reason: 'conflict' },
+            },
+          ],
+        });
+
+        await server.inject(
+          getSetSignalStatusByQueryRequest(),
+          requestContextMock.convertContext(context)
+        );
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockEventBus.emitAlertStatusChanged).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ failedUpdates: 1 })
+        );
       });
 
       test('emits alertStatusChanged with prefetched alert ids', async () => {
