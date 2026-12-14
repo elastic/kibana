@@ -139,6 +139,7 @@
     "@kbn/core-application-browser-mocks",
     "@kbn/alerts-ui-shared",
     "@kbn/response-ops-rule-form",
+    "@kbn/triggers-actions-ui-plugin",
     "@kbn/es-types",
     "@kbn/resizable-layout",
     "@kbn/app-header",
