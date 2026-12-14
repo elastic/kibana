@@ -256,5 +256,18 @@ describe('KiViewer', () => {
       );
       expect(history.location.search).toBe('');
     });
+
+    it('asks before the Graph mode opens while editing', () => {
+      const { history, services } = renderViewer({}, 'backing-1', { canWrite: true });
+      fireEvent.click(screen.getByTestId('contextViewKiEditButton'));
+
+      history.push('/ai_index/sample-ki/knowledge_documents?mode=graph');
+
+      expect(services.overlays.openConfirm).toHaveBeenCalledWith(
+        'Your edits to this Knowledge document will be lost.',
+        expect.objectContaining({ title: 'Discard unsaved changes?' })
+      );
+      expect(history.location.search).toBe('');
+    });
   });
 });

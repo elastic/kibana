@@ -1,0 +1,81 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { useState } from 'react';
+import { EuiPanel, EuiSpacer } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import { KbnDangerCallout } from '@kbn/ui-callout';
+import { SearchApiExample } from './search_api_example';
+import { SearchForm } from './search_form';
+import { SearchResults } from './search_results';
+import type { SearchOption } from './search_utils';
+import { getSearchRequestBody } from './search_utils';
+import { useIndexSearch } from '../../../hooks/use_index_search';
+
+const SEARCH_ERROR_TITLE = i18n.translate(
+  'xpack.elasticsearchHome.uploadFileSearch.searchErrorTitle',
+  { defaultMessage: 'The search failed' }
+);
+
+interface SearchTabProps {
+  index: string;
+  option: SearchOption;
+  queryText: string;
+  onQueryTextChange: (queryText: string) => void;
+  documentCount: number;
+}
+
+export const SearchTab = ({
+  index,
+  option,
+  queryText,
+  onQueryTextChange,
+  documentCount,
+}: SearchTabProps): JSX.Element => {
+  const { fields } = option;
+  const [field, setField] = useState(fields[0]);
+  const { isSearching, response, searchedField, error, runSearch } = useIndexSearch(index);
+
+  const requestBody = getSearchRequestBody(option, field, queryText);
+
+  return (
+    <>
+      <SearchForm
+        fields={fields}
+        field={field}
+        onFieldChange={setField}
+        queryText={queryText}
+        onQueryTextChange={onQueryTextChange}
+        isSearching={isSearching}
+        onSearch={() => runSearch(requestBody, field)}
+      />
+      <EuiSpacer size="m" />
+      <EuiPanel hasBorder hasShadow={false} paddingSize="none">
+        <SearchApiExample index={index} requestBody={requestBody} />
+        {error !== null && (
+          <EuiPanel hasBorder={false} borderRadius="none" paddingSize="m">
+            <KbnDangerCallout
+              announceOnMount
+              size="s"
+              title={SEARCH_ERROR_TITLE}
+              text={error}
+              data-test-subj="elasticsearchHomeUploadFileSearchError"
+            />
+          </EuiPanel>
+        )}
+        {response !== null && searchedField !== undefined && (
+          <SearchResults
+            response={response}
+            field={searchedField}
+            sourceField={option.sourceFields[searchedField]}
+            documentCount={documentCount}
+          />
+        )}
+      </EuiPanel>
+    </>
+  );
+};
