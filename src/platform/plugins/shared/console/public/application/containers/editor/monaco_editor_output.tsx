@@ -205,9 +205,9 @@ export const MonacoEditorOutput: FunctionComponent = () => {
     const statusCode = data?.length === 1 ? data[0].response.statusCode : undefined;
     const isFiltered = Boolean(
       data &&
-        statusCode !== undefined &&
-        isFilterableStatusCode(statusCode) &&
-        filterState.expression
+      statusCode !== undefined &&
+      isFilterableStatusCode(statusCode) &&
+      filterState.expression
     );
     const filter = (text: string) =>
       applyResponseFilter({ text, contentType: data![0].response.contentType, state: filterState });
