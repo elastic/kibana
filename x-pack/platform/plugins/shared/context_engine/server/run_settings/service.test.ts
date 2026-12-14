@@ -238,6 +238,23 @@ describe('createRunSettingsService', () => {
       expect(overwrites.map(({ knob }) => knob)).toContain('learn_every');
     });
 
+    it('says why a tier is blocked by the signal window of feedback analysis, before anything is confirmed', async () => {
+      stored = {
+        ...stored,
+        feedback_analysis: {
+          enabled: true,
+          schedule: { interval: '1h' },
+          signal_time_range: { type: 'relative', from: 'now-1d' },
+        },
+      };
+
+      const light = await create().dryRun({ ...params, body: { budget: 'light' } });
+      const normal = await create().dryRun({ ...params, body: { budget: 'normal' } });
+
+      expect(light.blocked_reason).toMatch(/signal time range/);
+      expect(normal.blocked_reason).toBeUndefined();
+    });
+
     it('needs a tier', async () => {
       await expect(create().dryRun({ ...params, body: { budget: 'custom' } })).rejects.toThrow(
         RunSettingsValidationError

@@ -13,6 +13,7 @@ import {
   type AiIndexDreamingConfig,
   type DreamingMaintenanceConfig,
 } from '../../common/dreaming';
+import { DEFAULT_FEEDBACK_ANALYSIS_INTERVAL } from '../../common/constants';
 import type { AiIndexFeedbackAnalysis, AiIndexItem } from '../../common/http_api/ai_indices';
 import type { PutRunSettingsRequest } from '../../common/http_api/run_settings';
 import {
@@ -23,6 +24,7 @@ import {
   matchTier,
   overwritesOfTier,
   type AiIndexRunAutomations,
+  sameInterval,
   type BudgetTier,
   type ManagedAutomationKind,
   type OverwriteRow,
@@ -76,6 +78,12 @@ export const applyTierToDreaming = (
 
 const withoutBasedOn = ({
   based_on: _basedOn,
+  feedback_interval_kept: _kept,
+  ...rest
+}: AiIndexRunAutomations): AiIndexRunAutomations => rest;
+
+const withoutBasedOnKept = ({
+  feedback_interval_kept: _kept,
   ...rest
 }: AiIndexRunAutomations): AiIndexRunAutomations => rest;
 
@@ -104,7 +112,29 @@ export const overwritesOf = (
   const withDreaming: OverwriteRow[] = dreamingOff
     ? [{ knob: 'dreaming', now: 'Off', after: 'On' }, ...rows]
     : rows;
+  const feedback = aiIndex.feedback_analysis;
+  if (!dreamingSetUp && feedback?.enabled) {
+    return overwritesOfTier(tier, knobValuesOf(aiIndex)).filter(
+      ({ knob }) => knob === 'analyze_feedback_every'
+    );
+  }
   return withDreaming;
+};
+
+/**
+ * Why a tier cannot be applied as it is, or `undefined`: feedback analysis whose signal window
+ * does not cover the interval the tier sets.
+ */
+export const tierBlockedReason = (aiIndex: AiIndexItem, tier: BudgetTier): string | undefined => {
+  if (!aiIndex.feedback_analysis?.enabled) {
+    return undefined;
+  }
+  try {
+    assertFeedbackWindowCovers(aiIndex.feedback_analysis, TIER_PRESETS[tier].analyzeFeedbackEvery);
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 };
 
 const canDreamOf = (dreaming: AiIndexDreamingConfig | undefined): boolean =>
@@ -144,6 +174,25 @@ export const planRunSettings = (
   const dreamingSetUp = isDreamingConfigured(current.dreaming);
   const feedback = current.feedback_analysis;
 
+  if (body.budget_only === true && budget !== undefined && budget !== 'custom') {
+    const preset = TIER_PRESETS[budget].analyzeFeedbackEvery;
+    const keeps =
+      !dreamingSetUp &&
+      feedback?.enabled === true &&
+      !sameInterval(feedback.schedule?.interval ?? DEFAULT_FEEDBACK_ANALYSIS_INTERVAL, preset);
+    return {
+      patch: {
+        run_automations: {
+          ...withoutBasedOn(runAutomations),
+          budget,
+          ...(keeps && { feedback_interval_kept: true }),
+        },
+      },
+      mode: 'preserve',
+      intervalOverrides: {},
+    };
+  }
+
   if (budget !== undefined && budget !== 'custom' && knobs === undefined) {
     const patch: RunSettingsIntentPatch = {
       run_automations: { ...withoutBasedOn(runAutomations), budget },
@@ -157,9 +206,7 @@ export const planRunSettings = (
         link_relationships: TIER_PRESETS[budget].linkRelationships,
       };
     }
-    // Before dreaming is set up a tier stores only the budget, so setting dreaming up never moves
-    // another automation.
-    if (dreamingSetUp && feedback?.enabled) {
+    if (feedback?.enabled) {
       const interval = TIER_PRESETS[budget].analyzeFeedbackEvery;
       assertFeedbackWindowCovers(feedback, interval);
       patch.feedback_analysis = { ...feedback, schedule: { interval } };
@@ -233,6 +280,7 @@ export const planRunSettings = (
       throw new RunSettingsValidationError(`Analyze feedback every: ${error}`);
     }
     assertFeedbackWindowCovers(feedback, knobs.analyze_feedback_every);
+    nextRunAutomations = withoutBasedOnKept(nextRunAutomations);
     nextFeedback = { ...feedback, schedule: { interval: knobs.analyze_feedback_every } };
     overrides.feedback_analysis = knobs.analyze_feedback_every;
   }

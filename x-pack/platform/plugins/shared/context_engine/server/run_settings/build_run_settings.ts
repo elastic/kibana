@@ -97,8 +97,13 @@ export const buildRunSettings = ({
   const edited = rows.some((row) => row.edited);
   const dreamingOff = dreamingSetUp && !dreamingOn;
   const deviates = edited || partlyPaused.length > 0 || dreamingOff;
+  // An interval of feedback analysis that dreaming was set up beside, and left alone, is not a
+  // change from the tier.
+  const comparedValues: KnobValues = runAutomations?.feedback_interval_kept
+    ? { ...values, analyzeFeedbackEvery: undefined }
+    : values;
   const { budget, basedOn } = dreamingSetUp
-    ? budgetOf({ stored: runAutomations, values, deviates })
+    ? budgetOf({ stored: runAutomations, values: comparedValues, deviates })
     : { budget: runAutomations?.budget ?? ('normal' as const), basedOn: runAutomations?.based_on };
 
   const availability = (

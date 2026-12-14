@@ -32,6 +32,7 @@ import {
   assertFeedbackWindowCovers,
   overwritesOf,
   planRunSettings,
+  tierBlockedReason,
   type RunSettingsPlan,
 } from './translate';
 import {
@@ -299,10 +300,12 @@ export const createRunSettingsService = ({
         throw new RunSettingsValidationError('A dry run needs a budget tier.');
       }
       const hasFeedbackWorkflow = observations.some(({ kind }) => kind === 'feedback_analysis');
+      const blocked = tierBlockedReason(aiIndex, budget);
       return {
         overwrites: overwritesOf(aiIndex, budget, mixedLearnEveryText(observations)).filter(
           ({ knob }) => knob !== 'analyze_feedback_every' || hasFeedbackWorkflow
         ),
+        ...(blocked !== undefined && { blocked_reason: blocked }),
       };
     },
 

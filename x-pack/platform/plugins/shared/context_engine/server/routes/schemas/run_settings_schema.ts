@@ -32,6 +32,7 @@ export const putRunSettingsQuerySchema = schema.object({
 
 export const putRunSettingsBodySchema = schema.object(
   {
+    budget_only: schema.maybe(schema.boolean()),
     budget: schema.maybe(schema.oneOf([tierSchema, schema.literal('custom')])),
     based_on: schema.maybe(tierSchema),
     knobs: schema.maybe(

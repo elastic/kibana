@@ -10,6 +10,7 @@ import {
   applyBudgetOnFirstSetup,
   applyTierToDreaming,
   overwritesOf,
+  tierBlockedReason,
   planRunSettings,
 } from './translate';
 import { aiIndexOf, normalDreaming } from './test_helpers';
@@ -42,14 +43,77 @@ describe('planRunSettings', () => {
       expect(patch.feedback_analysis).toMatchObject({ schedule: { interval: '12h' } });
     });
 
-    it('leaves feedback analysis alone when it only stores the budget before dreaming is set up', () => {
+    it('sets the feedback analysis interval on an explicit tier choice before dreaming is set up', () => {
       const notSetUp = aiIndexOf({
         feedback_analysis: { enabled: true, schedule: { interval: '6h' } },
       });
 
       const { patch } = planRunSettings(notSetUp, { budget: 'normal' });
 
-      expect(patch).toEqual({ run_automations: { budget: 'normal' } });
+      expect(patch.feedback_analysis).toMatchObject({ schedule: { interval: '24h' } });
+      expect(patch.dreaming).toBeUndefined();
+      expect(patch.run_automations).toEqual({ budget: 'normal' });
+    });
+
+    it('lists the feedback interval for such a tier choice in the confirm list', () => {
+      const notSetUp = aiIndexOf({
+        feedback_analysis: { enabled: true, schedule: { interval: '6h' } },
+      });
+
+      expect(overwritesOf(notSetUp, 'normal', undefined)).toEqual([
+        { knob: 'analyze_feedback_every', now: '6h', after: '24h' },
+      ]);
+    });
+
+    it('only stores the budget for the automatic write of the first dreaming save', () => {
+      const notSetUp = aiIndexOf({
+        feedback_analysis: { enabled: true, schedule: { interval: '6h' } },
+      });
+
+      const { patch } = planRunSettings(notSetUp, { budget: 'normal', budget_only: true });
+
+      expect(patch).toEqual({
+        run_automations: { budget: 'normal', feedback_interval_kept: true },
+      });
+    });
+
+    it("does not mark an interval as kept when it already is the tier's", () => {
+      const notSetUp = aiIndexOf({
+        feedback_analysis: { enabled: true, schedule: { interval: '24h' } },
+      });
+
+      expect(planRunSettings(notSetUp, { budget: 'normal', budget_only: true }).patch).toEqual({
+        run_automations: { budget: 'normal' },
+      });
+    });
+
+    it('clears the kept interval on an explicit tier choice and on a feedback interval write', () => {
+      const kept = {
+        ...configured,
+        run_automations: { budget: 'normal' as const, feedback_interval_kept: true },
+      };
+
+      expect(planRunSettings(kept, { budget: 'light' }).patch.run_automations).not.toHaveProperty(
+        'feedback_interval_kept'
+      );
+      expect(
+        planRunSettings(kept, { knobs: { analyze_feedback_every: '12h' } }).patch.run_automations
+      ).not.toHaveProperty('feedback_interval_kept');
+    });
+
+    it('reports why a tier is blocked by the signal window of feedback analysis', () => {
+      const shortWindow = {
+        ...configured,
+        feedback_analysis: {
+          enabled: true,
+          schedule: { interval: '1h' },
+          signal_time_range: { type: 'relative' as const, from: 'now-1d' },
+        },
+      };
+
+      expect(tierBlockedReason(shortWindow, 'light')).toMatch(/signal time range/);
+      expect(tierBlockedReason(shortWindow, 'normal')).toBeUndefined();
+      expect(tierBlockedReason(aiIndexOf(), 'light')).toBeUndefined();
     });
 
     it('rejects a tier that would stretch the schedule of feedback analysis past its signal window', () => {

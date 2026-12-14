@@ -83,6 +83,11 @@ export const holdNewAutomationsWhilePaused = async ({
   if (aiIndex.run_automations?.paused !== true) {
     return [];
   }
+  // Deliberate: a caller who may write the AI index but not update workflows can still attach an
+  // automation, and it then runs although the index is paused. Holding it means disabling its
+  // workflow, which is an update this caller may not make, and refusing the attach would make the
+  // AI index API depend on a privilege it never needed. The automation is neither disabled nor
+  // recorded in the snapshot.
   if (canUpdate && !(await canUpdate())) {
     return [];
   }

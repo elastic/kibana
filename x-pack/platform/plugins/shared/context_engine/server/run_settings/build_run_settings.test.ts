@@ -134,6 +134,34 @@ describe('buildRunSettings', () => {
     expect(settings.knobs.tidy_up.available).toBe('disabled');
   });
 
+  it('does not read Custom because of a feedback interval that dreaming was set up beside', () => {
+    const feedbackAt6h = {
+      ...normalIndex,
+      feedback_analysis: { enabled: true, schedule: { interval: '6h' } },
+    };
+    const observations = [
+      managedObservation('dreaming'),
+      managedObservation('transcript_dreaming'),
+      managedObservation('relationships'),
+      managedObservation('tidy_up'),
+      managedObservation('feedback_analysis', { intervalMinutes: 360 }),
+    ];
+
+    const without = buildRunSettings({ aiIndex: feedbackAt6h, observations, memoryEnabled: true });
+    const kept = buildRunSettings({
+      aiIndex: {
+        ...feedbackAt6h,
+        run_automations: { budget: 'normal', feedback_interval_kept: true },
+      },
+      observations,
+      memoryEnabled: true,
+    });
+
+    expect(without.budget).toBe('custom');
+    expect(kept.budget).toBe('normal');
+    expect(kept.knobs.analyze_feedback_every.value).toBe('6h');
+  });
+
   describe('knob availability', () => {
     it('hides the memory knobs while memory is off', () => {
       const { knobs } = buildRunSettings({

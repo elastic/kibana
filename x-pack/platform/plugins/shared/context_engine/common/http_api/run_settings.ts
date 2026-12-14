@@ -122,6 +122,11 @@ export interface PutRunSettingsKnobs {
  * make the budget Custom, based on the tier it was on.
  */
 export interface PutRunSettingsRequest {
+  /**
+   * Only store the budget, and change nothing else: the automatic write of the first dreaming
+   * save, which must not move an automation that already runs at its own interval.
+   */
+  budget_only?: boolean;
   budget?: Budget;
   based_on?: BudgetTier;
   knobs?: PutRunSettingsKnobs;
@@ -135,6 +140,8 @@ export interface PutRunSettingsResponse extends RunSettingsResponse {
 /** Response of `PUT .../run_settings?dry_run=true`: what the budget would overwrite. */
 export interface DryRunRunSettingsResponse {
   overwrites: OverwriteRow[];
+  /** Why the tier cannot be applied as it is, for example a signal window too short for it. */
+  blocked_reason?: string;
 }
 
 export interface PutRunSettingsWorkflowRequest {
