@@ -5,9 +5,7 @@
  * 2.0.
  */
 
-import type { EvaluationContext } from '@kbn/core-feature-flags-server';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
-import type { LDClient, LDMultiKindContext } from '@launchdarkly/node-server-sdk';
 
 export interface Usage {
   initialized: boolean;
@@ -15,14 +13,11 @@ export interface Usage {
   flagNames: string[];
 }
 
-export type LaunchDarklyEntitiesGetter = () => {
-  launchDarklyClient?: LDClient;
-  currentContext: EvaluationContext;
-};
+export type AllFlagsGetter = () => Promise<Record<string, unknown> | undefined>;
 
 export function registerUsageCollector(
   usageCollection: UsageCollectionSetup,
-  getLaunchDarklyEntities: LaunchDarklyEntitiesGetter
+  getAllFlagsFromProvider: AllFlagsGetter
 ) {
   usageCollection.registerCollector(
     usageCollection.makeUsageCollector<Usage>({
@@ -52,23 +47,14 @@ export function registerUsageCollector(
         },
       },
       fetch: async () => {
-        const { launchDarklyClient, currentContext } = getLaunchDarklyEntities();
-        if (!launchDarklyClient) return { initialized: false, flagNames: [], flags: {} };
-        return await getAllFlags(launchDarklyClient, currentContext);
+        const maybeFlags = await getAllFlagsFromProvider();
+        const flags = maybeFlags ?? {};
+        return {
+          initialized: typeof maybeFlags === 'object',
+          flagNames: Object.keys(flags),
+          flags,
+        };
       },
     })
   );
-}
-
-export async function getAllFlags(
-  launchDarklyClient: LDClient,
-  currentContext: EvaluationContext
-): Promise<Usage> {
-  const flagsState = await launchDarklyClient.allFlagsState(currentContext as LDMultiKindContext);
-  const flags = flagsState.allValues();
-  return {
-    initialized: flagsState.valid,
-    flags,
-    flagNames: Object.keys(flags),
-  };
 }

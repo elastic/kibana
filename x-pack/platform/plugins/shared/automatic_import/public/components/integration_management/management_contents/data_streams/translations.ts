@@ -78,13 +78,6 @@ export const LOGS_SECTION_DESCRIPTION = i18n.translate(
   }
 );
 
-export const LOG_SAMPLE_REQUIRED_FOR_ANALYSIS = i18n.translate(
-  'xpack.automaticImport.dataStreams.logSampleRequiredForAnalysis',
-  {
-    defaultMessage: 'Log sample is required for analysis',
-  }
-);
-
 export const AI_ANALYSIS_CALLOUT = i18n.translate(
   'xpack.automaticImport.dataStreams.aiAnalysisCallout',
   {

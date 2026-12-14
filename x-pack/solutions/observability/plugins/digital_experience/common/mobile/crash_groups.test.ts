@@ -22,8 +22,12 @@ const SESSION = { serviceName: 'ride-ios', sessionId: 'abc-session' };
 describe('crashEventsInDiscoverRange', () => {
   const { query, params } = crashEventsInDiscoverRange({
     serviceName: 'ride-ios',
-    osName: 'iOS',
-    release: '8.5.0',
+    filters: {
+      os: [{ value: 'iOS', exclude: false }],
+      release: [{ value: '8.5.0', exclude: false }],
+      osVersion: [{ value: 'iOS 17', exclude: false }],
+      network: [{ value: 'wifi', exclude: true }],
+    },
   }).toRequest();
 
   it('reads the crash events of the logs indices only', () => {
@@ -46,18 +50,25 @@ describe('crashEventsInDiscoverRange', () => {
       'EVAL crash_time = LEAST(@timestamp, CASE(TO_DATETIME(observed_timestamp) + 24 hours >= @timestamp, TO_DATETIME(observed_timestamp), @timestamp))'
     );
     expect(query).toContain('AND crash_time >= ?_tstart');
-    expect(params).toEqual([
-      { service_name: 'ride-ios' },
-      { os_name: 'iOS' },
-      { release: '8.5.0' },
-    ]);
+    expect(params).toEqual([{ service_name: 'ride-ios' }]);
   });
 
-  it("filters by the release that crashed, and reads the OS that crashed: an iOS report's own, else the resource's", () => {
+  it("filters by the release and OS version that crashed: an iOS report's own, else the resource's", () => {
     expect(query).toContain(
-      '| EVAL crash_release = CASE(`attributes.exception.stacktrace` LIKE "Incident Identifier:*", REPLACE(`attributes.exception.stacktrace`, "(?s)^(?:.*?\\\\nVersion: +(\\\\S+))?.*$", "$1"), NULL), crash_os_version = CASE(`attributes.exception.stacktrace` LIKE "Incident Identifier:*", REPLACE(`attributes.exception.stacktrace`, "(?s)^(?:.*?\\\\nOS Version: +[^0-9\\\\n]*([0-9][0-9.]*).*|.*)$", "$1"), NULL) | EVAL crash_release = COALESCE(CASE(crash_release != "", crash_release, NULL), CASE(`service.version` != "", `service.version`, NULL)), crash_os_version = COALESCE(CASE(crash_os_version != "", crash_os_version, NULL), CASE(`resource.attributes.os.version` != "", `resource.attributes.os.version`, NULL)) | WHERE crash_release == ?release'
+      '| EVAL crash_release = CASE(`attributes.exception.stacktrace` LIKE "Incident Identifier:*", REPLACE(`attributes.exception.stacktrace`, "(?s)^(?:.*?\\\\nVersion: +(\\\\S+))?.*$", "$1"), NULL), crash_os_version = CASE(`attributes.exception.stacktrace` LIKE "Incident Identifier:*", REPLACE(`attributes.exception.stacktrace`, "(?s)^(?:.*?\\\\nOS Version: +[^0-9\\\\n]*([0-9][0-9.]*).*|.*)$", "$1"), NULL) | EVAL crash_release = COALESCE(CASE(crash_release != "", crash_release, NULL), CASE(`service.version` != "", `service.version`, NULL)), crash_os_version = COALESCE(CASE(crash_os_version != "", crash_os_version, NULL), CASE(`resource.attributes.os.version` != "", `resource.attributes.os.version`, NULL)) | WHERE crash_release IN ("8.5.0")'
     );
-    expect(query).not.toContain('WHERE `service.version` ==');
+    expect(query).toContain('MV_FIRST(SPLIT(crash_os_version, "."))');
+    expect(query).not.toContain('`service.version` IN');
+  });
+
+  it('filters by the other filters on the crash itself, before it is dated', () => {
+    expect(query).toContain('WHERE `resource.attributes.os.name` IN ("iOS")');
+    expect(query).toContain(
+      'WHERE `attributes.network.connection.type` IS NULL OR NOT (`attributes.network.connection.type` IN ("wifi"))'
+    );
+    expect(query.indexOf('`resource.attributes.os.name` IN')).toBeLessThan(
+      query.indexOf('EVAL crash_time')
+    );
   });
 
   it('lets the timestamp filter reach a day past the range, for crashes sent on the next launch', () => {
@@ -66,7 +77,7 @@ describe('crashEventsInDiscoverRange', () => {
 
   it('reads the freezes when asked, dated when they were sent, as none is sent late', () => {
     const freezes = crashEventsInDiscoverRange(
-      { serviceName: 'ride-ios', release: '8.5.0' },
+      { serviceName: 'ride-ios', filters: { release: [{ value: '8.5.0', exclude: false }] } },
       'freezes'
     ).print('basic');
 
@@ -77,7 +88,7 @@ describe('crashEventsInDiscoverRange', () => {
     expect(freezes).not.toContain('event_name IN');
     expect(freezes).not.toContain('observed_timestamp');
     // Filtered by release as the crashes are
-    expect(freezes).toContain('WHERE crash_release == ?release');
+    expect(freezes).toContain('WHERE crash_release IN ("8.5.0")');
   });
 });
 

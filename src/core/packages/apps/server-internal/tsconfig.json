@@ -14,6 +14,7 @@
   "kbn_references": [
     "@kbn/config",
     "@kbn/config-schema",
+    "@kbn/config-mocks",
     "@kbn/ui-shared-deps-npm",
     "@kbn/ui-shared-deps-src",
     "@kbn/logging",

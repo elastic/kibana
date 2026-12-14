@@ -1,5 +1,6 @@
 **Third-party search**
 
+- [Amazon DynamoDB](/reference/connectors-kibana/amazon-dynamodb-action-type.md): List tables, describe schemas, and query or scan items in Amazon DynamoDB.
 - [Amazon EKS](/reference/connectors-kibana/aws-eks-action-type.md): Discover EKS clusters and node groups, scale node groups, manage cluster access entries, and mint Kubernetes tokens.
 - [Amazon S3](/reference/connectors-kibana/amazon-s3-action-type.md): List and download content from AWS S3 buckets.
 - [Ansible Control Server](/reference/connectors-kibana/ansible-controller-action-type.md): Launch and monitor Ansible Automation Controller / AWX jobs.
@@ -71,6 +72,7 @@
 - [Slack (v2)](/reference/connectors-kibana/slack-v2-action-type.md): Search and send messages in Slack, and start a workflow from Slack events.
 - [Snowflake](/reference/connectors-kibana/snowflake-action-type.md): Query Snowflake, discover databases, schemas, tables, and views, and run semantic searches through Cortex Search.
 - [SolarWinds Platform](/reference/connectors-kibana/solarwinds-platform-action-type.md): Run SWQL queries, list, read, and acknowledge active alerts, and look up nodes.
+- [Supabase](/reference/connectors-kibana/supabase-action-type.md): Explore Supabase projects and database schemas, run SQL, check security and performance issues, query project logs, and start workflows on row changes.
 - [Tavily](/reference/connectors-kibana/tavily-action-type.md): Search the web and extract content from web pages.
 - [Trello](/reference/connectors-kibana/trello-action-type.md): Search boards, lists, and cards, create and update cards, and post comments in Trello.
 - [UniFi](/reference/connectors-kibana/unifi-action-type.md): Inventory UniFi Network sites, devices, clients, and networks, inspect UniFi Protect cameras and sensors, and restart devices or authorize guests.
@@ -115,6 +117,7 @@
 - [Cisco ISE](/reference/connectors-kibana/cisco-ise-action-type.md): Look up network sessions, quarantine endpoints with ANC policies, disconnect or re-authenticate sessions, and read endpoints, groups, and network devices in Cisco Identity Services Engine.
 - [Fortinet FortiGate](/reference/connectors-kibana/fortigate-action-type.md): Block addresses, domains and URLs, quarantine hosts, and read firewall addresses, groups and policies on a FortiGate unit.
 - [Zscaler Internet Access](/reference/connectors-kibana/zscaler-action-type.md): Block or allow URLs and IP addresses, edit custom URL categories, and look up URL classifications in Zscaler Internet Access.
+- [Netskope](/reference/connectors-kibana/netskope-action-type.md): Search alerts, incidents, and events, update incidents, and manage URL lists and SCIM group membership.
 
 **Threat intelligence**
 

@@ -22,7 +22,10 @@ export const hasOverflowed = (row: Element | null): boolean => {
     return false;
   }
   const rowEnd = row.getBoundingClientRect().right;
-  return Array.from(row.children).some((child) => child.getBoundingClientRect().right > rowEnd + 1);
+  return Array.from(row.children).some(
+    (child) =>
+      child.getBoundingClientRect().right > rowEnd + 1 || child.scrollWidth > child.clientWidth + 1
+  );
 };
 
 /**
@@ -40,10 +43,13 @@ export const hasOverflowed = (row: Element | null): boolean => {
 export const useFittingCount = ({
   total,
   min = 0,
+  wrapBelow = min,
   resetKey = '',
 }: {
   total: number;
   min?: number;
+  /** Prefer a second row to hiding the most useful quick filters. */
+  wrapBelow?: number;
   /** A value that changes when the items of the row change, e.g. what the filters select. */
   resetKey?: string;
 }): { count: number; isWrapped: boolean; containerRef: RefObject<HTMLDivElement> } => {
@@ -58,7 +64,7 @@ export const useFittingCount = ({
     hasGivenUp: false,
   });
   const [generation, setGeneration] = useState(0);
-  const floor = Math.max(min, 0);
+  const floor = Math.max(min, isWrapped ? 0 : wrapBelow);
 
   // A wider or narrower row, or last item, starts the fitting over. The last item is watched too as
   // its width is not the items' to change: a longer label of the date picker takes room from them,
@@ -92,7 +98,7 @@ export const useFittingCount = ({
       isWrapped: false,
       hasGivenUp: false,
     }));
-  }, [total, resetKey, generation]);
+  }, [total, resetKey, generation, wrapBelow]);
 
   useLayoutEffect(() => {
     const row = containerRef.current?.firstElementChild ?? null;
@@ -103,15 +109,15 @@ export const useFittingCount = ({
       if (current.count > floor) {
         return { ...current, count: current.count - 1 };
       }
-      // Still too much at the fewest: the items are not what is in the way.
+      // Once the dedicated row overflows, keep the required controls reachable.
       return isWrapped
-        ? { ...current, count: total, hasGivenUp: true }
+        ? { ...current, count: wrapBelow > min ? min : total, hasGivenUp: true }
         : { ...current, count: total, isWrapped: true };
     });
-  }, [count, token, isWrapped, hasGivenUp, floor, total]);
+  }, [count, token, isWrapped, hasGivenUp, floor, total, wrapBelow, min]);
 
   return {
-    count: hasGivenUp ? total : Math.min(Math.max(count, min), total),
+    count: Math.min(Math.max(count, min), total),
     isWrapped,
     containerRef,
   };
