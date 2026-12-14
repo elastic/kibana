@@ -13,6 +13,7 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { omit, sortBy, sortedLastIndex } from 'lodash';
 import pLimit from 'p-limit';
 import {
+  getLegacySliRounding,
   getSLIIndexNamePrefix,
   SLI_ROUTING_PIPELINE_NAME,
   SLO_RESOURCES_VERSION_MAJOR,
@@ -54,7 +55,12 @@ export const parseMigrationState = (state: Record<string, unknown>): MigrationSt
 
 type MigrationSelection =
   | { type: 'candidate'; version: number; processorIndex: number }
-  | { type: 'prefix_mismatch'; version: number; prefix: string | undefined }
+  | {
+      type: 'mismatch';
+      version: number;
+      field: 'index_name_prefix' | 'date_rounding';
+      value: string | undefined;
+    }
   | { type: 'not_applicable' };
 
 interface Dependencies {
@@ -88,9 +94,14 @@ export const selectMigrationCandidate = (pipeline: IngestPipeline): MigrationSel
     return { type: 'not_applicable' };
   }
 
-  const prefix = processors[processorIndex]?.date_index_name?.index_name_prefix;
+  // A pipeline writing elsewhere than its version did would have its legacy data moved by the routing pipeline.
+  const { index_name_prefix: prefix, date_rounding: rounding } =
+    processors[processorIndex]?.date_index_name ?? {};
   if (prefix !== getSLIIndexNamePrefix(version)) {
-    return { type: 'prefix_mismatch', version, prefix };
+    return { type: 'mismatch', version, field: 'index_name_prefix', value: prefix };
+  }
+  if (rounding !== getLegacySliRounding(version)) {
+    return { type: 'mismatch', version, field: 'date_rounding', value: rounding };
   }
 
   return { type: 'candidate', version, processorIndex };
@@ -193,9 +204,9 @@ const listCandidates = async ({ esClient, logger, signal }: Dependencies): Promi
     const selection = selectMigrationCandidate(pipeline);
     if (selection.type === 'candidate') {
       candidates.push({ id, version: selection.version });
-    } else if (selection.type === 'prefix_mismatch') {
+    } else if (selection.type === 'mismatch') {
       logger.warn(
-        `Skipping SLI pipeline [${id}] migration: index prefix [${selection.prefix}] does not match its version [${selection.version}]`
+        `Skipping SLI pipeline [${id}] migration: ${selection.field} [${selection.value}] does not match its version [${selection.version}]`
       );
     }
   }

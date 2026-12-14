@@ -43,11 +43,9 @@ apiTest.describe(
       originalRounding = { rounding: response.body.sliIndexRounding.rounding };
     });
 
-    // The resources reconcile task creates and converges the schedule in the background.
-    const waitForSchedule = async (
-      apiClient: ApiClientFixture,
-      onPending?: () => Promise<unknown>
-    ): Promise<RoundingSegment[]> => {
+    // The resources reconcile task creates and converges the schedule in the background. A run already in
+    // progress ignores the request to run soon: the saved rounding is requested again until the schedule follows.
+    const waitForSchedule = async (apiClient: ApiClientFixture): Promise<RoundingSegment[]> => {
       let segments: RoundingSegment[] = [];
       await pollUntilTrue(
         async () => {
@@ -61,8 +59,12 @@ apiTest.describe(
             (source === 'default' || schedule[schedule.length - 1].rounding === rounding);
           if (converged) {
             segments = schedule;
-          } else {
-            await onPending?.();
+          } else if (source === 'settings') {
+            await apiClient.put(GLOBAL_SETTINGS_PATH, {
+              headers,
+              body: { sliIndexRounding: { rounding } },
+              responseType: 'json',
+            });
           }
           return converged;
         },
@@ -158,18 +160,14 @@ apiTest.describe(
         const target = ['monthly', 'weekly', 'daily'].find(
           (rounding) => !excluded.includes(rounding)
         );
-        const put = () =>
-          apiClient.put(GLOBAL_SETTINGS_PATH, {
-            headers,
-            body: { sliIndexRounding: { rounding: target } },
-            responseType: 'json',
-          });
-
-        const updateResponse = await put();
+        const updateResponse = await apiClient.put(GLOBAL_SETTINGS_PATH, {
+          headers,
+          body: { sliIndexRounding: { rounding: target } },
+          responseType: 'json',
+        });
         expect(updateResponse).toHaveStatusCode(200);
 
-        // A run already in progress ignores the request to run soon: ask again until the schedule follows.
-        const schedule = await waitForSchedule(apiClient, put);
+        const schedule = await waitForSchedule(apiClient);
         const { from, rounding } = schedule[schedule.length - 1];
         expect(rounding).toBe(target);
         expect(from !== null && Date.parse(from) > Date.now()).toBe(true);

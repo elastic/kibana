@@ -30,7 +30,8 @@ const CUSTOM_PROCESSOR: IngestProcessorContainer = {
 
 const sliPipeline = (
   version: unknown,
-  prefix = typeof version === 'number' ? getSLIIndexNamePrefix(version) : 'irrelevant'
+  prefix = typeof version === 'number' ? getSLIIndexNamePrefix(version) : 'irrelevant',
+  rounding = version === 3.6 ? 'd' : 'M'
 ): IngestPipeline => ({
   description: 'Ingest pipeline for SLO rollup data',
   processors: [
@@ -39,7 +40,7 @@ const sliPipeline = (
       date_index_name: {
         field: '@timestamp',
         index_name_prefix: prefix,
-        date_rounding: version === 3.6 ? 'd' : 'M',
+        date_rounding: rounding,
         date_formats: ['UNIX_MS', 'ISO8601', "yyyy-MM-dd'T'HH:mm:ss.SSSXX"],
       },
     },
@@ -66,11 +67,24 @@ describe('selectMigrationCandidate', () => {
 
   it('reports a pipeline whose prefix does not match its version', () => {
     expect(selectMigrationCandidate(sliPipeline(3.6, '.custom-prefix.'))).toEqual({
-      type: 'prefix_mismatch',
+      type: 'mismatch',
       version: 3.6,
-      prefix: '.custom-prefix.',
+      field: 'index_name_prefix',
+      value: '.custom-prefix.',
     });
   });
+
+  it.each([
+    [3.6, 'M'],
+    [3.5, 'd'],
+  ])(
+    'reports a v%s pipeline whose rounding [%s] does not match its version',
+    (version, rounding) => {
+      expect(
+        selectMigrationCandidate(sliPipeline(version, getSLIIndexNamePrefix(version), rounding))
+      ).toEqual({ type: 'mismatch', version, field: 'date_rounding', value: rounding });
+    }
+  );
 
   it.each([
     ['an already routed pipeline', routedPipeline(3.6)],
