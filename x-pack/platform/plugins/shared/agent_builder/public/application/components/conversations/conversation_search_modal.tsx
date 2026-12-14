@@ -70,11 +70,10 @@ export const ConversationSearchModal: React.FC<ConversationSearchModalProps> = (
 
   const isThreadsEnabled = useIsThreadsEnabled();
 
-  // Consume both the pinned and unpinned caches — opening the modal costs no
-  // extra network request since ConversationList and PinnedConversationList
-  // have already populated these keys in the sidebar. This is the default
-  // (empty-query) view only; a non-empty query switches to server-side search
-  // below the caches would otherwise be scoped to whatever pages are cached.
+  // Consume both the pinned and unpinned caches. Passing `includeThreads` matches
+  // the sidebar's query keys so opening the modal costs no extra network request.
+  // Top-level `results` still contains only parent conversations (threads are nested
+  // under each item and ignored here), and server-side search below excludes threads.
   const { conversations: unpinnedConversations = [], isLoading: isLoadingUnpinned } =
     useConversationList({ agentId, pinned: false, includeThreads: isThreadsEnabled });
   const { conversations: pinnedConversations = [], isLoading: isLoadingPinned } =

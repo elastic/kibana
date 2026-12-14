@@ -79,7 +79,7 @@ describe('useSubmitMessage', () => {
 
     expect(create).toHaveBeenCalledWith({ agentId: 'agent-1' });
     expect(queryClient.getQueryData(queryKeys.conversations.byId('conv-1'))).toEqual(created);
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.list });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.lists });
     expect(sendMessage).toHaveBeenCalledWith({ message: 'hello', conversationId: 'conv-1' });
     expect(navigateToAgentBuilderUrl).toHaveBeenCalledWith(
       expect.stringContaining('/agents/agent-1/conversations/conv-1')

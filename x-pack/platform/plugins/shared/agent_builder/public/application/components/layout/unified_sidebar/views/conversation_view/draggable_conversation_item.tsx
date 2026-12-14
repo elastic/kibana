@@ -15,6 +15,32 @@ import { useStreamingContext } from '../../../../../context/streaming/streaming_
 import { useIsThreadsEnabled } from '../../../../../hooks/threads/use_is_threads_enabled';
 import { ConversationListItemRow } from './conversation_list_item_row';
 import { deriveDisplayStatus, deriveRolledUpDisplayStatus } from './derive_display_status';
+import { ThreadListItemRow } from './thread_list_item_row';
+
+const getActiveTargetId = ({
+  hasThreads,
+  hasActiveThread,
+  isActive,
+  routeConversationId,
+  conversationId,
+}: {
+  hasThreads: boolean;
+  hasActiveThread: boolean;
+  isActive: boolean;
+  routeConversationId: string | undefined;
+  conversationId: string;
+}): string | undefined => {
+  if (!hasThreads) {
+    return undefined;
+  }
+  if (hasActiveThread) {
+    return routeConversationId;
+  }
+  if (isActive) {
+    return conversationId;
+  }
+  return undefined;
+};
 
 const conversationGroupStyles = ({ euiTheme }: UseEuiTheme) => css`
   display: flex;
@@ -51,13 +77,13 @@ export const DraggableConversationItem: React.FC<DraggableConversationItemProps>
   const threads = isThreadsEnabled ? (conversation.threads?.results ?? []) : [];
   const hasThreads = threads.length > 0;
   const hasActiveThread = threads.some((thread) => thread.id === routeConversationId);
-  const activeTargetId = !hasThreads
-    ? undefined
-    : hasActiveThread
-      ? routeConversationId
-      : isActive
-        ? conversation.id
-        : undefined;
+  const activeTargetId = getActiveTargetId({
+    hasThreads,
+    hasActiveThread,
+    isActive,
+    routeConversationId,
+    conversationId: conversation.id,
+  });
 
   const [isExpanded, setIsExpanded] = useState(activeTargetId !== undefined);
   const prevActiveTargetIdRef = useRef(activeTargetId);
@@ -125,7 +151,7 @@ export const DraggableConversationItem: React.FC<DraggableConversationItemProps>
                 const isThreadStreaming = activeStreams.has(thread.id);
 
                 return (
-                  <ConversationListItemRow
+                  <ThreadListItemRow
                     key={thread.id}
                     agentId={agentId}
                     conversationId={thread.id}
@@ -142,7 +168,6 @@ export const DraggableConversationItem: React.FC<DraggableConversationItemProps>
                       update_access_control: false,
                       feedback: false,
                     }}
-                    isThread={true}
                     isLastThread={threadIndex === threads.length - 1}
                   />
                 );

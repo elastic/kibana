@@ -151,7 +151,7 @@ describe('useConversationList', () => {
       expect(withThreads.result.current.conversations[0].id).toBe('conv-with-threads');
     });
 
-    it('uses listWithThreads and all cache keys separately when agentId is omitted', async () => {
+    it('uses separate list cache keys when agentId is omitted', async () => {
       const queryClient = new QueryClient({
         defaultOptions: { queries: { retry: false } },
       });
@@ -195,8 +195,12 @@ describe('useConversationList', () => {
       });
       expect(withoutThreads.result.current.conversations[0].id).toBe('all-without-threads');
       expect(withThreads.result.current.conversations[0].id).toBe('all-with-threads');
-      expect(queryClient.getQueryData(queryKeys.conversations.all)).toBeDefined();
-      expect(queryClient.getQueryData(queryKeys.conversations.listWithThreads)).toBeDefined();
+      expect(
+        queryClient.getQueryData(queryKeys.conversations.list({ includeThreads: false }))
+      ).toBeDefined();
+      expect(
+        queryClient.getQueryData(queryKeys.conversations.list({ includeThreads: true }))
+      ).toBeDefined();
     });
   });
 

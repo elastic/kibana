@@ -51,7 +51,7 @@ describe('createConversationActions execution lifecycle', () => {
     actions.onExecutionStarted();
 
     expect(get).not.toHaveBeenCalled();
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.list });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.lists });
     expect(invalidate).toHaveBeenCalledTimes(1);
   });
 
@@ -62,7 +62,7 @@ describe('createConversationActions execution lifecycle', () => {
     actions.onExecutionTerminated();
 
     expect(get).not.toHaveBeenCalled();
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.list });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.lists });
     expect(invalidate).toHaveBeenCalledTimes(1);
   });
 
@@ -133,7 +133,8 @@ describe('createConversationActions execution lifecycle', () => {
       activeConversationId: 'thread-1',
       onDeleteConversation,
     });
-    const listKey = queryKeys.conversations.byAgent('agent-1', {
+    const listKey = queryKeys.conversations.list({
+      agentId: 'agent-1',
       pinned: false,
       includeThreads: true,
     });
@@ -192,7 +193,8 @@ describe('createConversationActions execution lifecycle', () => {
 
   it('renameConversation patches the nested thread title in cached list queries', async () => {
     const { queryClient, actions } = buildActions({ activeConversationId: 'thread-1' });
-    const listKey = queryKeys.conversations.byAgent('agent-1', {
+    const listKey = queryKeys.conversations.list({
+      agentId: 'agent-1',
       pinned: false,
       includeThreads: true,
     });

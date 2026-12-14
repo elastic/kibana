@@ -87,7 +87,7 @@ export const useConversationListMutations = ({
   const rollbackConversationCaches = useCallback(
     (conversationId: string) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.conversations.byId(conversationId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.list });
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.lists });
     },
     [queryClient]
   );

@@ -61,7 +61,7 @@ export const createConversationActions = ({
     });
   };
   const refreshConversationList = () => {
-    queryClient.invalidateQueries({ queryKey: queryKeys.conversations.list });
+    queryClient.invalidateQueries({ queryKey: queryKeys.conversations.lists });
   };
   const refreshParentThreads = () => {
     invalidateParentThreads(queryClient, queryClient.getQueryData<Conversation>(queryKey));

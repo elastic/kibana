@@ -54,7 +54,7 @@ export const patchConversationList = ({
   values: Partial<ListConversationsResponseItem>;
 }) => {
   queryClient.setQueriesData<ConversationListCache>(
-    { queryKey: queryKeys.conversations.list },
+    { queryKey: queryKeys.conversations.lists },
     (prev) => {
       if (!prev) return prev;
       return produce(prev, (draft) => {
@@ -92,7 +92,7 @@ export const collectCachedThreadIds = (
   const threadIds = new Set<string>();
 
   const listEntries = queryClient.getQueriesData<ConversationListCache>({
-    queryKey: queryKeys.conversations.list,
+    queryKey: queryKeys.conversations.lists,
   });
   listEntries.forEach(([, listCache]) => {
     listCache?.pages.forEach((page) => {
@@ -144,11 +144,13 @@ const movePinnedConversationForVariant = ({
   pinned: boolean;
   includeThreads: boolean;
 }) => {
-  const sourceKey = queryKeys.conversations.byAgent(agentId, {
+  const sourceKey = queryKeys.conversations.list({
+    agentId,
     pinned: !pinned,
     includeThreads,
   });
-  const targetKey = queryKeys.conversations.byAgent(agentId, {
+  const targetKey = queryKeys.conversations.list({
+    agentId,
     pinned,
     includeThreads,
   });

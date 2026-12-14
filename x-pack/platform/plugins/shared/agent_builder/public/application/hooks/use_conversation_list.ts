@@ -81,11 +81,7 @@ export const useConversationList = ({
   }, [isError, searchIsLoading, error, services.notifications.toasts]);
 
   // --- list mode ---------------------------------------------------------
-  const listQueryKey = agentId
-    ? queryKeys.conversations.byAgent(agentId, { pinned, includeThreads })
-    : includeThreads
-      ? queryKeys.conversations.listWithThreads
-      : queryKeys.conversations.all;
+  const listQueryKey = queryKeys.conversations.list({ agentId, pinned, includeThreads });
 
   const {
     data: listData,

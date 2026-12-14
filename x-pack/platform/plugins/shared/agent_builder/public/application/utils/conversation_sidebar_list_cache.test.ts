@@ -77,8 +77,8 @@ const buildCache = (...pages: ListConversationsResponse[]): ConversationListCach
 
 describe('conversation_sidebar_list_cache', () => {
   const agentId = 'ag';
-  const unpinnedKey = queryKeys.conversations.byAgent(agentId, { pinned: false });
-  const pinnedKey = queryKeys.conversations.byAgent(agentId, { pinned: true });
+  const unpinnedKey = queryKeys.conversations.list({ agentId, pinned: false });
+  const pinnedKey = queryKeys.conversations.list({ agentId, pinned: true });
 
   // -------------------------------------------------------------------------
   describe('patchConversationList', () => {
@@ -149,7 +149,8 @@ describe('conversation_sidebar_list_cache', () => {
 
     it('patches a nested thread inside results[].threads without modifying sibling threads', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const threadsKey = queryKeys.conversations.byAgent(agentId, {
+      const threadsKey = queryKeys.conversations.list({
+        agentId,
         pinned: false,
         includeThreads: true,
       });
@@ -187,7 +188,8 @@ describe('conversation_sidebar_list_cache', () => {
 
     it('preserves cache reference when patching a nested thread with unchanged values', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const threadsKey = queryKeys.conversations.byAgent(agentId, {
+      const threadsKey = queryKeys.conversations.list({
+        agentId,
         pinned: false,
         includeThreads: true,
       });
@@ -214,6 +216,36 @@ describe('conversation_sidebar_list_cache', () => {
       });
 
       expect(queryClient.getQueryData<ConversationListCache>(threadsKey)).toBe(before);
+    });
+
+    it('patches agent-less list caches with and without threads', () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const agentlessWithoutThreadsKey = queryKeys.conversations.list({ includeThreads: false });
+      const agentlessWithThreadsKey = queryKeys.conversations.list({ includeThreads: true });
+
+      queryClient.setQueryData<ConversationListCache>(
+        agentlessWithoutThreadsKey,
+        buildCache(buildPage([buildItem('A', agentId, 'Old title')]))
+      );
+      queryClient.setQueryData<ConversationListCache>(
+        agentlessWithThreadsKey,
+        buildCache(buildPage([buildItem('A', agentId, 'Old title')]))
+      );
+
+      patchConversationList({
+        queryClient,
+        conversationId: 'A',
+        values: { title: 'Updated title' },
+      });
+
+      expect(
+        queryClient.getQueryData<ConversationListCache>(agentlessWithoutThreadsKey)?.pages[0]
+          .results[0].title
+      ).toBe('Updated title');
+      expect(
+        queryClient.getQueryData<ConversationListCache>(agentlessWithThreadsKey)?.pages[0]
+          .results[0].title
+      ).toBe('Updated title');
     });
   });
 
@@ -423,11 +455,13 @@ describe('conversation_sidebar_list_cache', () => {
 
     it('moves a parent row with its threads intact in includeThreads list caches', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const unpinnedWithThreadsKey = queryKeys.conversations.byAgent(agentId, {
+      const unpinnedWithThreadsKey = queryKeys.conversations.list({
+        agentId,
         pinned: false,
         includeThreads: true,
       });
-      const pinnedWithThreadsKey = queryKeys.conversations.byAgent(agentId, {
+      const pinnedWithThreadsKey = queryKeys.conversations.list({
+        agentId,
         pinned: true,
         includeThreads: true,
       });
@@ -468,7 +502,8 @@ describe('conversation_sidebar_list_cache', () => {
   describe('collectCachedThreadIds', () => {
     it('collects thread IDs from both list caches and single-conversation caches', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const threadsKey = queryKeys.conversations.byAgent(agentId, {
+      const threadsKey = queryKeys.conversations.list({
+        agentId,
         pinned: false,
         includeThreads: true,
       });

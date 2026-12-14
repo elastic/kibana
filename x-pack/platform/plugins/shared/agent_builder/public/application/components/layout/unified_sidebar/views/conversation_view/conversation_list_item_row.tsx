@@ -21,7 +21,6 @@ import {
   EuiTextTruncate,
   EuiToolTip,
   useEuiTheme,
-  type UseEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -75,9 +74,6 @@ const labels = {
   newChat: i18n.translate('xpack.agentBuilder.sidebar.conversationList.newChat', {
     defaultMessage: 'New chat',
   }),
-  newThread: i18n.translate('xpack.agentBuilder.sidebar.conversationList.newThread', {
-    defaultMessage: 'New thread',
-  }),
   expandThreads: i18n.translate('xpack.agentBuilder.sidebar.conversationList.expandThreads', {
     defaultMessage: 'Expand threads',
   }),
@@ -86,35 +82,8 @@ const labels = {
   }),
 };
 
-const threadItemWrapperStyles =
-  (isLastThread: boolean) =>
-  ({ euiTheme }: UseEuiTheme) =>
-    css`
-      position: relative;
-      padding-inline-start: ${euiTheme.size.l};
-
-      &::before {
-        content: '';
-        position: absolute;
-        inset-inline-start: ${euiTheme.size.m};
-        top: -${euiTheme.size.xs};
-        bottom: ${isLastThread ? '50%' : '0'};
-        inline-size: 1px;
-        background-color: ${euiTheme.colors.borderBaseSubdued};
-        pointer-events: none;
-      }
-
-      &::after {
-        content: '';
-        position: absolute;
-        inset-inline-start: ${euiTheme.size.m};
-        top: 50%;
-        inline-size: ${euiTheme.size.xs};
-        block-size: 1px;
-        background-color: ${euiTheme.colors.borderBaseSubdued};
-        pointer-events: none;
-      }
-    `;
+const getDisplayTitle = (title: string, untitledLabel: string): string =>
+  !title || title === DEFAULT_CONVERSATION_TITLE ? untitledLabel : title;
 
 export interface ConversationListItemRowProps {
   agentId: string;
@@ -127,9 +96,9 @@ export interface ConversationListItemRowProps {
   status?: ConversationDisplayStatus;
   read?: boolean;
   isPinned?: boolean;
+  canPin?: boolean;
+  untitledLabel?: string;
   permissions: ConversationPermissions;
-  isThread?: boolean;
-  isLastThread?: boolean;
   isThreadsExpanded?: boolean;
   onToggleThreads?: () => void;
 }
@@ -145,14 +114,14 @@ export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = (
   status,
   read,
   isPinned = false,
+  canPin = true,
+  untitledLabel = labels.newChat,
   permissions,
-  isThread = false,
-  isLastThread = false,
   isThreadsExpanded = false,
   onToggleThreads,
 }) => {
   const canRename = permissions.rename;
-  const canDelete = !isThread && permissions.delete;
+  const canDelete = permissions.delete;
   const { euiTheme } = useEuiTheme();
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
@@ -258,7 +227,7 @@ export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = (
 
   const menuItems = useMemo(
     () => [
-      ...(!isThread
+      ...(canPin
         ? [
             <EuiContextMenuItem
               key="pin"
@@ -347,12 +316,12 @@ export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = (
     ],
     [
       canDelete,
+      canPin,
       canRename,
       closePopover,
       conversationId,
       euiTheme.colors.danger,
       isPinned,
-      isThread,
       menuSeparatorStyles,
       isUnread,
       markAsPinned,
@@ -384,8 +353,7 @@ export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = (
     </EuiToolTip>
   );
 
-  const emptyTitleLabel = isThread ? labels.newThread : labels.newChat;
-  const displayTitle = !title || title === DEFAULT_CONVERSATION_TITLE ? emptyTitleLabel : title;
+  const displayTitle = getDisplayTitle(title, untitledLabel);
   const toggleThreadsLabel = isThreadsExpanded ? labels.collapseThreads : labels.expandThreads;
 
   const rowContent = (
@@ -484,7 +452,7 @@ export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = (
 
   return (
     <>
-      {isThread ? <div css={threadItemWrapperStyles(isLastThread)}>{rowContent}</div> : rowContent}
+      {rowContent}
 
       {isRenameModalOpen ? (
         <BaseRenameConversationModal

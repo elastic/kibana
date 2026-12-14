@@ -35,8 +35,8 @@ const renderRow = (
     openMenu = true,
     showActionsMenu,
     title = 'My conversation',
-    isThread = false,
-    isLastThread = false,
+    canPin,
+    untitledLabel,
     isThreadsExpanded = false,
     onToggleThreads,
   }: {
@@ -45,8 +45,8 @@ const renderRow = (
     openMenu?: boolean;
     showActionsMenu?: boolean;
     title?: string;
-    isThread?: boolean;
-    isLastThread?: boolean;
+    canPin?: boolean;
+    untitledLabel?: string;
     isThreadsExpanded?: boolean;
     onToggleThreads?: () => void;
   } = {}
@@ -64,8 +64,8 @@ const renderRow = (
             status={status}
             read={read}
             showActionsMenu={showActionsMenu}
-            isThread={isThread}
-            isLastThread={isLastThread}
+            canPin={canPin}
+            untitledLabel={untitledLabel}
             isThreadsExpanded={isThreadsExpanded}
             onToggleThreads={onToggleThreads}
             permissions={{
@@ -214,8 +214,8 @@ describe('ConversationListItemRow', () => {
       expect(iconOf('Mark as unread')).toBe('eyeSlash');
     });
 
-    it('omits Pin and Delete from thread row menus while keeping Rename and read status', () => {
-      renderRow({ rename: true, delete: true }, { isThread: true, read: false });
+    it('omits Pin when canPin is false while keeping permitted actions', () => {
+      renderRow({ rename: true, delete: false }, { canPin: false, read: false });
 
       expect(screen.queryByText('Pin')).not.toBeInTheDocument();
       expect(screen.queryByText('Unpin')).not.toBeInTheDocument();
@@ -228,10 +228,10 @@ describe('ConversationListItemRow', () => {
     });
   });
 
-  it('shows "New thread" for an untitled thread row', () => {
-    renderRow({}, { isThread: true, title: '', openMenu: false });
+  it('uses a custom untitledLabel when the title is empty', () => {
+    renderRow({}, { untitledLabel: 'Custom untitled', title: '', openMenu: false });
 
-    expect(screen.getByText('New thread')).toBeInTheDocument();
+    expect(screen.getByText('Custom untitled')).toBeInTheDocument();
   });
 
   it('renders a threads toggle button for a parent with threads and calls onToggleThreads', () => {

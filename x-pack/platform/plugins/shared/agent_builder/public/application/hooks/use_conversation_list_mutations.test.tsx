@@ -108,7 +108,8 @@ describe('useConversationListMutations', () => {
   describe('deleteConversation', () => {
     it('removes cached queries for the parent and all of its threads, and navigates to root when viewing a child thread', async () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const listKey = queryKeys.conversations.byAgent(agentId, {
+      const listKey = queryKeys.conversations.list({
+        agentId,
         pinned: false,
         includeThreads: true,
       });
@@ -187,7 +188,8 @@ describe('useConversationListMutations', () => {
   describe('renameConversation', () => {
     it('optimistically updates a nested thread title in both byId and list caches', async () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const listKey = queryKeys.conversations.byAgent(agentId, {
+      const listKey = queryKeys.conversations.list({
+        agentId,
         pinned: false,
         includeThreads: true,
       });

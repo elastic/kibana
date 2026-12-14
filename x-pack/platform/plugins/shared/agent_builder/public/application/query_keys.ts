@@ -13,17 +13,25 @@ import type { SmlSearchFilters, SmlSearchConstraints } from '@kbn/agent-builder-
 export const queryKeys = {
   conversations: {
     all: ['conversations'] as const,
-    list: ['conversations', 'list'] as const,
-    listWithThreads: ['conversations', 'list', { includeThreads: true }] as const,
-    byAgent: (agentId: string, opts: { pinned?: boolean; includeThreads?: boolean } = {}) => [
-      'conversations',
-      'list',
-      {
-        agentId,
-        pinned: opts.pinned ?? null,
-        includeThreads: Boolean(opts.includeThreads),
-      },
-    ],
+    lists: ['conversations', 'list'] as const,
+    list: ({
+      agentId,
+      pinned,
+      includeThreads,
+    }: {
+      agentId?: string;
+      pinned?: boolean;
+      includeThreads?: boolean;
+    } = {}) =>
+      [
+        'conversations',
+        'list',
+        {
+          agentId: agentId ?? null,
+          pinned: pinned ?? null,
+          includeThreads: Boolean(includeThreads),
+        },
+      ] as const,
     search: (query: string, opts: { agentId?: string } = {}) =>
       ['conversations', 'search', { query, agentId: opts.agentId ?? null }] as const,
     byId: (conversationId: string) => ['conversations', conversationId],
