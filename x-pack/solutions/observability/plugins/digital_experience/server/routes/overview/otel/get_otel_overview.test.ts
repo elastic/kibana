@@ -402,9 +402,12 @@ describe('getOtelOverview', () => {
         filters: { browser: [{ value: 'Firefox', exclude: false }] },
       };
 
-      const withTrend = (raw: ReturnType<typeof trendBucket>[] = [], incoming = 1, width = DAY) => {
+      const withTrend = (
+        raw: ReturnType<typeof trendBucket>[] = [],
+        { incoming = 1, width = DAY, vitals = sessionsResult(300) } = {}
+      ) => {
         const esClient = setup({ logs: logsAggregations({ trend: raw }) });
-        esClient.search.mockResolvedValueOnce(sessionsResult(300) as never);
+        esClient.search.mockResolvedValueOnce(vitals as never);
         esClient.search.mockResolvedValueOnce({
           aggregations: {
             before: { weight: { value: incoming } },
@@ -446,6 +449,35 @@ describe('getOtelOverview', () => {
         },
       };
 
+      it('starts vitals, trend and picker searches together before reading events', async () => {
+        const esClient = withTrend();
+        const response = getOtelOverview({ esClient, ...history });
+        const started = esClient.search.mock.calls.map(([request]) => request?.index);
+        await response;
+
+        expect(started).toEqual([
+          LOCAL_INDICES.browserSessions,
+          LOCAL_INDICES.browserSessions,
+          LOCAL_INDICES.browserSessions,
+        ]);
+      });
+
+      it('reads the full trend from events when crossing sessions invalidate the vitals', async () => {
+        const esClient = withTrend([trendBucket(start, 5, 400)], {
+          vitals: sessionsResult(300, 3),
+        });
+        const { overview } = await getOtelOverview({ esClient, ...history });
+
+        expect(overview.trendFromSummaries).toBeUndefined();
+        expect(overview.trend).toEqual([
+          { timestamp: start, pageLoads: 5, loadTimePercentileMs: 400 },
+        ]);
+        const [logsRequest] = esClient.search.mock.calls[3];
+        const metrics = logsRequest?.aggs?.inEnvironment?.aggs;
+        expect(metrics).toHaveProperty('lcp');
+        expect(JSON.stringify(metrics?.pageLoads?.filter)).not.toContain('@timestamp');
+      });
+
       it('uses retained picker options alongside page URLs from events', async () => {
         const esClient = withTrend();
         esClient.search.mockResolvedValueOnce(pickerResponse as never);
@@ -469,7 +501,7 @@ describe('getOtelOverview', () => {
           trendBucket(start + DAY, 96, 600),
           trendBucket(start + 3 * DAY, 4, 500),
         ]);
-        const { overview, summariesQuery } = await getOtelOverview({
+        const { overview } = await getOtelOverview({
           esClient,
           ...history,
           percentile: 95,
@@ -483,8 +515,6 @@ describe('getOtelOverview', () => {
         expect(overview.pageLoads.count).toBe(1200);
         expect(overview.trendFromSummaries).toBe(true);
         expect(overview.loadTime.percentileMs).toBe(700);
-        expect(JSON.stringify(summariesQuery)).toContain('Firefox');
-        expect(JSON.stringify(summariesQuery)).not.toContain('start_time');
         const [[vitalsRequest], [sessionsRequest], [pickerRequest], [logsRequest]] =
           esClient.search.mock.calls;
         expect(pickerRequest?.index).toBe(LOCAL_INDICES.browserSessions);
@@ -533,7 +563,7 @@ describe('getOtelOverview', () => {
       });
 
       it('includes sessions already open at the start when bounding incoming page loads', async () => {
-        const esClient = withTrend([trendBucket(start, 105, 610)], 6);
+        const esClient = withTrend([trendBucket(start, 105, 610)], { incoming: 6 });
         const { overview } = await getOtelOverview({ esClient, ...history });
         expect(overview.trend[0]).toMatchObject({ pageLoads: 105, loadTimePercentileMs: 610 });
       });
@@ -548,7 +578,7 @@ describe('getOtelOverview', () => {
 
       it('accepts 12-hour buckets and reads the unsummarized tail from events', async () => {
         const width = 12 * HOUR;
-        const esClient = withTrend([trendBucket(start + 2 * width, 1010, 200)], 1, width);
+        const esClient = withTrend([trendBucket(start + 2 * width, 1010, 200)], { width });
         const { overview } = await getOtelOverview({
           esClient,
           ...history,
@@ -572,11 +602,14 @@ describe('getOtelOverview', () => {
         expect(esClient.esql.query).not.toHaveBeenCalled();
         expect(esClient.search).toHaveBeenCalledTimes(1);
         expect(esClient.search.mock.calls[0][0]?.index).toBe(LOCAL_INDICES.logs);
-        expect(result.summariesQuery).toBeUndefined();
+        expect(result.overview.trendFromSummaries).toBeUndefined();
       });
 
-      it('keeps both trends on events but still offers other browsers when the selected one has no sessions', async () => {
+      it('still offers other browsers when the selected one has no sessions', async () => {
         const esClient = setupWithSessions(sessionsResult(0));
+        esClient.search.mockResolvedValueOnce({
+          aggregations: { started: { doc_count: 0 } },
+        } as never);
         esClient.search.mockResolvedValueOnce(pickerResponse as never);
         const result = await getOtelOverview({
           esClient,
@@ -587,10 +620,11 @@ describe('getOtelOverview', () => {
         expect(esClient.search.mock.calls.map(([request]) => request?.index)).toEqual([
           LOCAL_INDICES.browserSessions,
           LOCAL_INDICES.browserSessions,
+          LOCAL_INDICES.browserSessions,
           LOCAL_INDICES.logs,
         ]);
         expect(result.filters.browser).toEqual([{ key: 'Safari', count: 42 }]);
-        expect(result.summariesQuery).toBeUndefined();
+        expect(result.overview.trendFromSummaries).toBeUndefined();
       });
     });
 

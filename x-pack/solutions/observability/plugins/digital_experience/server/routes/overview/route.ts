@@ -8,12 +8,14 @@
 import { lazySchema, z } from '@kbn/zod/v4';
 import { getRequestAbortedSignal } from '../get_request_aborted_signal';
 import { getIndices } from '../../lib/helpers/get_indices';
+import { supportsSessionTrends } from '../../../common/histogram';
 import { OVERVIEW_PERCENTILES } from '../../../common/overview_filters';
 import { readOverviewFilters } from '../../../common/overview_filters_param';
 import type {
   ApplicationEntryPagesResponse,
   ApplicationOverviewKpisResponse,
   ApplicationOverviewResponse,
+  ApplicationTrendSourceResponse,
 } from '../../../common/types/overview';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { kueryToQuery } from '../../lib/helpers/kuery';
@@ -37,9 +39,14 @@ import {
 import { getEntryPages } from './otel/get_entry_pages';
 import { getOtelOverview } from './otel/get_otel_overview';
 import { getOtelOverviewKpis } from './otel/get_otel_overview_kpis';
+import { getTrendSource } from './otel/get_trend_source';
+import { canReadSummaries } from './otel/summary_filters';
 
 export const APPLICATION_OVERVIEW_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/overview';
+
+export const APPLICATION_TREND_SOURCE_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/trend-source';
 
 export const APPLICATION_ENTRY_PAGES_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/overview/entry-pages';
@@ -108,6 +115,31 @@ const overviewRoute = createDigitalExperienceServerRoute({
       summaries,
       indices,
     });
+  },
+});
+
+const trendSourceRoute = createDigitalExperienceServerRoute({
+  endpoint: APPLICATION_TREND_SOURCE_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: filteredApplicationTabRouteParams,
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+    getSessionsServices,
+  }): Promise<ApplicationTrendSourceResponse> => {
+    const search = await toApplicationSearch({ params, context, request, logger });
+    const { start, end, filters, kuery, indices } = search;
+    if (
+      !supportsSessionTrends(getHistogramInterval(start, end)) ||
+      !canReadSummaries(filters ?? {}, kuery)
+    ) {
+      return { summariesQuery: null };
+    }
+    const summaries = await getSummariesReachFor({ indices, getSessionsServices, logger });
+    return getTrendSource(search, summaries);
   },
 });
 
@@ -181,6 +213,7 @@ const entryPagesRoute = createDigitalExperienceServerRoute({
 /** The Overview's routes, keyed by their endpoints; `plugin.ts` registers them. */
 export const overviewRouteRepository = {
   ...overviewRoute,
+  ...trendSourceRoute,
   ...overviewKpisRoute,
   ...entryPagesRoute,
 };

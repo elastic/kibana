@@ -8,13 +8,10 @@
 import React, { useMemo } from 'react';
 import { EuiSpacer, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { getDateRange } from '@kbn/timerange';
-import { getHistogramInterval, supportsSessionTrends } from '../../../../../common/histogram';
 import {
   sessionsTrendQuery,
   sessionsTrendSummariesQuery,
 } from '../../../../../common/sessions_trend_esql';
-import type { ApplicationOverviewResponse } from '../../../../../common/types/overview';
 import { useEnvironment } from '../../../../hooks/use_environment';
 import { useIndices } from '../../../../hooks/use_indices';
 import { useProjectRouting } from '../../../../hooks/use_project_routing';
@@ -22,6 +19,7 @@ import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { useOverviewFilters } from '../../../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../../../hooks/use_overview_search';
 import { useTimeRange } from '../../../../hooks/use_time_range';
+import type { TrendChartProps } from '../hooks/use_trend_source';
 import { sessionsTrendAttributes, sessionsTrendConfig } from '../utils/sessions_trend_lens';
 import { TrendRow } from './overview_trends';
 
@@ -68,18 +66,7 @@ const ESTIMATED_CHART_TITLE = i18n.translate(
  * environment, filters, KQL query and range, and has Lens's actions (Inspect, Open in Discover, Add
  * to dashboard). None where Lens is disabled.
  */
-export function SessionsTrend({
-  serviceName,
-  summariesQuery,
-  isSourceLoading,
-  lastReloadRequestTime,
-}: {
-  serviceName: string;
-  summariesQuery?: ApplicationOverviewResponse['summariesQuery'];
-  isSourceLoading?: boolean;
-  /** When the Overview's Refresh was last clicked, as the range doesn't change for a relative one. */
-  lastReloadRequestTime?: number;
-}) {
+export function SessionsTrend({ serviceName, source, lastReloadRequestTime }: TrendChartProps) {
   const { lens } = useKibanaServices();
   const projectRouting = useProjectRouting();
   const { indices, isLoading: isIndicesLoading } = useIndices();
@@ -92,12 +79,7 @@ export function SessionsTrend({
   } = useTimeRange();
 
   const timeRange = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo]);
-  const wideBuckets = useMemo(() => {
-    const { startDate, endDate } = getDateRange(timeRange);
-    return supportsSessionTrends(getHistogramInterval(startDate, endDate));
-  }, [timeRange]);
-  const canUseSummaries = wideBuckets && !kuery;
-  const scope = canUseSummaries ? summariesQuery : undefined;
+  const scope = source?.summariesQuery ?? undefined;
   const attributes = useMemo(
     () =>
       sessionsTrendAttributes(
@@ -127,7 +109,7 @@ export function SessionsTrend({
         label={scope ? ESTIMATED_TITLE : TITLE}
         hint={scope ? ESTIMATED_HINT : HINT}
         discoverHref={undefined}
-        isLoading={isIndicesLoading || (canUseSummaries && Boolean(isSourceLoading))}
+        isLoading={isIndicesLoading || !source}
         hasData
         emptyMessage={NO_SESSIONS}
       >

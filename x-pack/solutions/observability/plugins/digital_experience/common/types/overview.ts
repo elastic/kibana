@@ -43,10 +43,13 @@ export interface ApplicationOverview {
   trendHistogram: HistogramBuckets;
 }
 
+export interface ApplicationTrendSourceResponse {
+  /** Lens supplies the time range. A null scope selects events instead of session summaries. */
+  summariesQuery: estypes.QueryDslQueryContainer | null;
+}
+
 export interface ApplicationOverviewResponse {
   overview: ApplicationOverview;
-  /** The time-independent scope for the Web Vital trend when Lens can read the summaries. */
-  summariesQuery?: estypes.QueryDslQueryContainer;
   /**
    * The environments this application reported in the time range, whatever the `environment`
    * filter, for the picker. Each environment field (`service.environment` and

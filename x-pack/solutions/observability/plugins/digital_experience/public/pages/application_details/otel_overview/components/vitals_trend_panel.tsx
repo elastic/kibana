@@ -18,11 +18,8 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { getDateRange } from '@kbn/timerange';
 import { CORE_WEB_VITAL, CORE_WEB_VITALS } from '../../../../../common/core_web_vitals';
 import type { CoreWebVital } from '../../../../../common/core_web_vitals';
-import { getHistogramInterval, supportsSessionTrends } from '../../../../../common/histogram';
-import type { ApplicationOverviewResponse } from '../../../../../common/types/overview';
 import { vitalTrendQuery, vitalTrendSummariesQuery } from '../../../../../common/vitals_trend_esql';
 import { useEnvironment } from '../../../../hooks/use_environment';
 import { useIndices } from '../../../../hooks/use_indices';
@@ -33,6 +30,7 @@ import { useOverviewKuery } from '../../../../hooks/use_overview_search';
 import { usePersistedChoice } from '../../../../hooks/use_persisted_choice';
 import { useTimeRange } from '../../../../hooks/use_time_range';
 import { VITAL_LABELS } from '../../../../utils/web_vitals';
+import type { TrendChartProps } from '../hooks/use_trend_source';
 import { vitalTrendAttributes, vitalTrendConfig } from '../utils/vital_trend_lens';
 
 const VITAL_STORAGE_KEY = 'xpack.digitalExperience.overview.vitalTrend';
@@ -73,21 +71,7 @@ const CHART_HEIGHT = 220;
  * the Overview's application, environment, filters, KQL query and range, and has Lens's actions
  * (Inspect, Open in Discover, Add to dashboard). None where Lens is disabled.
  */
-export function VitalsTrendPanel({
-  serviceName,
-  summariesQuery,
-  isSourceLoading,
-  lastReloadRequestTime,
-}: {
-  serviceName: string;
-  summariesQuery?: ApplicationOverviewResponse['summariesQuery'];
-  isSourceLoading?: boolean;
-  /**
-   * When the Overview's Refresh was last clicked: a relative range like `now-24h` stays the same
-   * strings, so without it the chart would keep its data while the other panels reload.
-   */
-  lastReloadRequestTime?: number;
-}) {
+export function VitalsTrendPanel({ serviceName, source, lastReloadRequestTime }: TrendChartProps) {
   const { lens } = useKibanaServices();
   const projectRouting = useProjectRouting();
   const { indices, isLoading: isIndicesLoading } = useIndices();
@@ -105,12 +89,7 @@ export function VitalsTrendPanel({
   );
 
   const timeRange = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo]);
-  const wideBuckets = useMemo(() => {
-    const { startDate, endDate } = getDateRange(timeRange);
-    return supportsSessionTrends(getHistogramInterval(startDate, endDate));
-  }, [timeRange]);
-  const canUseSummaries = wideBuckets && !kuery;
-  const scope = canUseSummaries ? summariesQuery : undefined;
+  const scope = source?.summariesQuery ?? undefined;
   const attributes = useMemo(
     () =>
       vitalTrendAttributes(
@@ -162,7 +141,7 @@ export function VitalsTrendPanel({
         </EuiFlexGroup>
         <EuiSpacer size="s" />
         {/* Mounted anew for another vital: the embeddable keeps the title it was mounted with. */}
-        {isIndicesLoading || (isSourceLoading && canUseSummaries) ? (
+        {isIndicesLoading || !source ? (
           <EuiLoadingChart size="l" />
         ) : (
           <EmbeddableComponent

@@ -25,7 +25,7 @@ import type { OverviewLogsAggregations } from './search_responses';
 import { getSessionPickers } from './session_pickers';
 import { getSessionsTrend } from './sessions_trend';
 import { getSessionsWebVitals } from './sessions_web_vitals';
-import { canReadSummaries, summariesFiltersQuery } from './summary_filters';
+import { canReadSummaries } from './summary_filters';
 import { toOverview } from './to_overview';
 
 interface GetOtelOverviewParams extends Omit<
@@ -54,17 +54,19 @@ const searchOtelOverview = async (
   const reach = wideBuckets ? retainedSummaries(summaries) : summaries;
   const useSummaries =
     canReadSummaries(filters ?? {}, kuery) && summariesCoverPeriod(start, end, reach);
-  const webVitals = useSummaries
-    ? await getSessionsWebVitals(esClient, searchParams, signal)
-    : undefined;
+  const [webVitals, trend, pickers] = useSummaries
+    ? await Promise.all([
+        getSessionsWebVitals(esClient, searchParams, signal),
+        wideBuckets && reach
+          ? getSessionsTrend(esClient, searchParams, reach.until, signal)
+          : undefined,
+        wideBuckets
+          ? getSessionPickers({ client: esClient }, searchParams, true, signal)
+          : undefined,
+      ])
+    : [];
   // A picker excludes its own filter, so it can still have options when the selection has no data.
-  const [sessions, pickers] =
-    wideBuckets && useSummaries && reach
-      ? await Promise.all([
-          webVitals ? getSessionsTrend(esClient, searchParams, reach.until, signal) : undefined,
-          getSessionPickers({ client: esClient }, searchParams, true, signal),
-        ])
-      : [];
+  const sessions = webVitals ? trend : undefined;
   const { aggregations: logs } = await esClient.search<never, OverviewLogsAggregations>(
     logsSearch({
       ...searchParams,
@@ -77,7 +79,6 @@ const searchOtelOverview = async (
 
   const eventOptions = toFilterOptions(logs);
   return {
-    ...(sessions ? { summariesQuery: summariesFiltersQuery(searchParams) } : {}),
     overview: toOverview(
       searchParams.serviceName,
       searchParams.percentile ?? DEFAULT_OVERVIEW_PERCENTILE,

@@ -9,6 +9,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
+import type { ApplicationTrendSourceResponse } from '../../../../../common/types/overview';
 import { useEnvironment } from '../../../../hooks/use_environment';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { useOverviewFilters } from '../../../../hooks/use_overview_filters';
@@ -48,7 +49,11 @@ const lastProps = (): EmbeddableProps => {
 const renderPanel = (lastReloadRequestTime?: number) =>
   render(
     <EuiProvider>
-      <SessionsTrend serviceName="shop" lastReloadRequestTime={lastReloadRequestTime} />
+      <SessionsTrend
+        serviceName="shop"
+        source={{ summariesQuery: null }}
+        lastReloadRequestTime={lastReloadRequestTime}
+      />
     </EuiProvider>
   );
 
@@ -82,7 +87,7 @@ describe('SessionsTrend', () => {
       isTimeRangeInUrl: true,
       setTimeRange: jest.fn(),
     });
-    const summariesQuery: React.ComponentProps<typeof SessionsTrend>['summariesQuery'] = {
+    const summariesQuery: ApplicationTrendSourceResponse['summariesQuery'] = {
       bool: {
         filter: [
           { term: { 'service.name': 'shop' } },
@@ -91,15 +96,15 @@ describe('SessionsTrend', () => {
         ],
       },
     };
-    const panel = (pending: boolean, scope?: typeof summariesQuery) => (
+    const panel = (source?: ApplicationTrendSourceResponse) => (
       <EuiProvider>
-        <SessionsTrend serviceName="shop" isSourceLoading={pending} summariesQuery={scope} />
+        <SessionsTrend serviceName="shop" source={source} />
       </EuiProvider>
     );
-    const { rerender } = render(panel(true));
+    const { rerender } = render(panel());
     expect(EmbeddableComponent).not.toHaveBeenCalled();
 
-    rerender(panel(false, summariesQuery));
+    rerender(panel({ summariesQuery }));
     const { attributes, timeRange } = lastProps();
     expect(timeRange).toEqual({ from: 'now-90d', to: 'now' });
     const [layer] = Object.values(attributes.state.datasourceStates.textBased?.layers ?? {});
@@ -108,7 +113,7 @@ describe('SessionsTrend', () => {
     expect(JSON.stringify(attributes.state.filters)).toContain(JSON.stringify(summariesQuery));
     expect(screen.getByText('Sessions (estimated)')).toBeInTheDocument();
 
-    rerender(panel(false));
+    rerender(panel({ summariesQuery: null }));
     const raw = lastProps().attributes.state;
     expect(JSON.stringify(raw)).toContain(`FROM ${LOCAL_INDICES.telemetryLogs}`);
     expect(raw.filters).toEqual([]);
@@ -125,11 +130,7 @@ describe('SessionsTrend', () => {
       isTimeRangeInUrl: true,
       setTimeRange: jest.fn(),
     });
-    render(
-      <EuiProvider>
-        <SessionsTrend serviceName="shop" isSourceLoading />
-      </EuiProvider>
-    );
+    renderPanel();
     expect(JSON.stringify(lastProps().attributes.state)).toContain(
       `FROM ${LOCAL_INDICES.telemetryLogs}`
     );
