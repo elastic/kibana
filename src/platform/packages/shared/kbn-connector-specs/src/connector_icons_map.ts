@@ -631,4 +631,8 @@ export const ConnectorIconsMap: Map<
     '.cisa_kev',
     lazy(() => import(/* webpackChunkName: "connectorIconCisaKev" */ './specs/cisa_kev/icon')),
   ],
+  [
+    '.netskope',
+    lazy(() => import(/* webpackChunkName: "connectorIconnetskope" */ './specs/netskope/icon')),
+  ],
 ]);
