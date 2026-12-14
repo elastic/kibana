@@ -26,6 +26,13 @@ jest.mock('../../../../hooks/use_saved_views', () => ({
 const SAFARI: SavedView = { id: 'a', name: 'Safari', description: 'Safari page loads' };
 const ERRORS: SavedView = { id: 'd', name: 'Failures', tab: 'errors' };
 const NETWORK: SavedView = { id: 'e', name: 'Requests', tab: 'network' };
+const MOBILE_OVERVIEW: SavedView = { id: 'f', name: 'Devices', tab: 'mobileOverview' };
+const MOBILE_CRASHES: SavedView = {
+  id: 'g',
+  name: 'Freezes',
+  tab: 'mobileCrashes',
+  crashKind: 'freezes',
+};
 const REPLAYS: SavedView = {
   id: 'c',
   name: 'Replays',
@@ -89,8 +96,18 @@ describe('SavedViewsMenu', () => {
   it.each([
     { tab: 'errors', button: 'digitalExperienceErrorsSavedViews', view: ERRORS },
     { tab: 'network', button: 'digitalExperienceNetworkSavedViews', view: NETWORK },
-  ] as const)('only lists and saves $tab views', async ({ tab, button, view }) => {
-    mockViews({ views: [SAFARI, REPLAYS, ERRORS, NETWORK] });
+    {
+      tab: 'mobileOverview',
+      button: 'digitalExperienceMobileOverviewSavedViews',
+      view: MOBILE_OVERVIEW,
+    },
+    {
+      tab: 'mobileCrashes',
+      button: 'digitalExperienceMobileCrashesSavedViews',
+      view: MOBILE_CRASHES,
+    },
+  ] as const)('only lists, saves and applies $tab views', async ({ tab, button, view }) => {
+    mockViews({ views: [SAFARI, REPLAYS, ERRORS, NETWORK, MOBILE_OVERVIEW, MOBILE_CRASHES] });
     jest.mocked(useCurrentView).mockReturnValue({ ...CURRENT, state: { tab } });
     render(<SavedViewsMenu tab={tab} />, { wrapper: EuiProvider });
     fireEvent.click(screen.getByTestId(button));
@@ -106,6 +123,11 @@ describe('SavedViewsMenu', () => {
       expect(screen.getByTestId('digitalExperienceSavedViewName')).toHaveValue('')
     );
     expect(create).toHaveBeenCalledWith({ name: 'All', tab });
+    fireEvent.click(screen.getByTestId(`digitalExperienceSavedViewApply-${view.name}`));
+    expect(applyView).toHaveBeenCalledWith(view);
+    await waitFor(() =>
+      expect(screen.queryByTestId('digitalExperienceSavedViewsPanel')).not.toBeInTheDocument()
+    );
   });
 
   it('only offers views from the current tab', async () => {

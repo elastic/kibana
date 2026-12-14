@@ -7,6 +7,9 @@
 
 import { schema } from '@kbn/config-schema';
 import type { SavedObjectsType } from '@kbn/core/server';
+import { FILTERS_PARAM_MAX_LENGTH } from '../../common/filters_param';
+import { translateKuery } from '../../common/kuery';
+import { mobileFiltersParam } from '../../common/mobile/mobile_filters';
 import { OVERVIEW_KUERY_MAX_LENGTH, OVERVIEW_PERCENTILES } from '../../common/overview_filters';
 import { OVERVIEW_FILTERS_PARAM_MAX_LENGTH } from '../../common/overview_filters_param';
 import {
@@ -15,6 +18,7 @@ import {
   SAVED_VIEW_RANGE_MAX_LENGTH,
   SAVED_VIEW_TYPE,
   hasValidViewScope,
+  isMobileViewTab,
 } from '../../common/saved_views';
 import { decodeSessionView, SESSION_VIEW_MAX_LENGTH } from '../../common/session_view';
 import { TAB_FACETS_MAX_LENGTH } from '../../common/tab_facets';
@@ -44,7 +48,22 @@ const viewAttributesV1 = schema.object({
 
 const viewAttributesV2 = viewAttributesV1.extends(
   {
-    tab: schema.maybe(schema.oneOf([schema.literal('errors'), schema.literal('network')])),
+    tab: schema.maybe(
+      schema.oneOf([
+        schema.literal('errors'),
+        schema.literal('network'),
+        schema.literal('mobileOverview'),
+        schema.literal('mobileCrashes'),
+      ])
+    ),
+    mobileFilters: schema.maybe(
+      schema.string({
+        minLength: 1,
+        maxLength: FILTERS_PARAM_MAX_LENGTH,
+        validate: mobileFiltersParam.issue,
+      })
+    ),
+    crashKind: schema.maybe(schema.literal('freezes')),
     errorFacets: schema.maybe(schema.string({ maxLength: TAB_FACETS_MAX_LENGTH })),
     networkFacets: schema.maybe(schema.string({ maxLength: TAB_FACETS_MAX_LENGTH })),
     sessions: schema.maybe(
@@ -55,8 +74,22 @@ const viewAttributesV2 = viewAttributesV1.extends(
     ),
   },
   {
-    validate: (view) =>
-      hasValidViewScope(view) ? undefined : 'Invalid filters for this view’s tab',
+    validate: (view) => {
+      if (!hasValidViewScope(view)) {
+        return 'Invalid filters for this view’s tab';
+      }
+      if (!isMobileViewTab(view.tab)) {
+        return undefined;
+      }
+      const { kuery, rangeFrom, rangeTo } = view;
+      if ((rangeFrom !== undefined || rangeTo !== undefined) && !(rangeFrom && rangeTo)) {
+        return '`rangeFrom` and `rangeTo` come together';
+      }
+      if (kuery === '' || (kuery?.trim() && 'issue' in translateKuery(kuery))) {
+        return 'Invalid mobile view query';
+      }
+      return undefined;
+    },
   }
 );
 

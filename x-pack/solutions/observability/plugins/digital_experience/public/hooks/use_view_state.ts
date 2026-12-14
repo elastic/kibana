@@ -14,13 +14,17 @@ import {
   overviewFiltersParamIssue,
   readOverviewFilters,
 } from '../../common/overview_filters_param';
-import { SAVED_VIEW_FILTER_NAMES, type SavedViewAttributes } from '../../common/saved_views';
+import {
+  isMobileViewTab,
+  SAVED_VIEW_FILTER_NAMES,
+  type SavedViewAttributes,
+  type ViewTab,
+} from '../../common/saved_views';
 import {
   decodeSessionView,
   encodeSessionView,
   sessionViewFilterKeys,
 } from '../../common/session_view';
-import type { FilterTab } from '../../common/tab_facets';
 import type { SessionsListState } from '../pages/sessions/hooks/use_sessions_list_query';
 import { useDigitalExperienceParams } from './use_digital_experience_params';
 import { useOverviewPercentile, useOverviewSearchParams } from './use_overview_search';
@@ -35,11 +39,13 @@ export interface CurrentView {
   timeRange: Required<Pick<SavedViewAttributes, 'rangeFrom' | 'rangeTo'>>;
 }
 
-export const useCurrentView = (source?: SessionsListState | FilterTab): CurrentView => {
+export const useCurrentView = (source?: SessionsListState | ViewTab): CurrentView => {
   const { filters, kuery } = useOverviewSearchParams();
   const { percentileParam } = useOverviewPercentile();
   const { query } = useDigitalExperienceParams(
-    typeof source === 'string' ? `/{serviceName}/${source}` : '/'
+    typeof source === 'string' && !isMobileViewTab(source)
+      ? `/{serviceName}/${source}`
+      : '/{serviceName}'
   );
   const {
     timeRange: { rangeFrom, rangeTo },
@@ -48,6 +54,14 @@ export const useCurrentView = (source?: SessionsListState | FilterTab): CurrentV
   return useMemo(() => {
     const timeRange = { rangeFrom, rangeTo };
     if (typeof source === 'string') {
+      if (isMobileViewTab(source)) {
+        const { mobileFilters, crashesKuery, crashKind } = query;
+        const state: ViewState =
+          source === 'mobileCrashes'
+            ? { tab: source, mobileFilters, kuery: crashesKuery, crashKind }
+            : { tab: source, mobileFilters, kuery };
+        return { state, timeRange };
+      }
       const selected = encodeOverviewFilters(
         pick(readOverviewFilters(filters), SAVED_VIEW_FILTER_NAMES[source])
       );
@@ -77,6 +91,8 @@ export const useApplyView = () => {
       tab,
       errorFacets,
       networkFacets,
+      mobileFilters,
+      crashKind,
       filters,
       kuery,
       percentile,
@@ -84,6 +100,14 @@ export const useApplyView = () => {
       rangeTo,
     }: SavedViewAttributes): string | undefined => {
       const timeRange = rangeFrom && rangeTo ? { rangeFrom, rangeTo } : {};
+      if (isMobileViewTab(tab)) {
+        updateUrlQuery(
+          tab === 'mobileCrashes'
+            ? { mobileFilters, crashesKuery: kuery, crashKind, crashGroup: undefined, ...timeRange }
+            : { mobileFilters, kuery, ...timeRange }
+        );
+        return;
+      }
       if (tab) {
         const merged = encodeOverviewFilters({
           ...omit(readOverviewFilters(currentFilters), SAVED_VIEW_FILTER_NAMES[tab]),

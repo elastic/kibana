@@ -150,6 +150,10 @@ export const MOBILE_APPLICATION_EBT_ELEMENTS = {
   DEVICE_FILTER: 'mobileDeviceFilter',
   COUNTRY_FILTER: 'mobileCountryFilter',
   RETRY: 'mobileRetry',
+  ALL_FILTERS: 'mobileAllFilters',
+  ALL_FILTERS_APPLY: 'mobileAllFiltersApply',
+  ALL_FILTERS_CANCEL: 'mobileAllFiltersCancel',
+  ALL_FILTERS_RESET: 'mobileAllFiltersReset',
   CLEAR_FILTERS: 'mobileClearFilters',
   COMPARE_TOGGLE: 'mobileCompareToggle',
 } as const;

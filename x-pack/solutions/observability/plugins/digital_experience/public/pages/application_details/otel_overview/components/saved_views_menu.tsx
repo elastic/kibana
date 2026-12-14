@@ -36,8 +36,8 @@ import {
   savedViewScope,
   type SavedView,
   type SavedViewScope,
+  type ViewTab,
 } from '../../../../../common/saved_views';
-import type { FilterTab } from '../../../../../common/tab_facets';
 import { canSaveViews } from '../../../../capabilities';
 import {
   APPLICATION_OVERVIEW_EBT_ELEMENTS,
@@ -73,6 +73,14 @@ const SUBTITLES = {
   network: i18n.translate('xpack.digitalExperience.savedViews.networkSubtitle', {
     defaultMessage: 'A view keeps the network filters. Everyone who uses this space sees it.',
   }),
+  mobileOverview: i18n.translate('xpack.digitalExperience.savedViews.mobileOverviewSubtitle', {
+    defaultMessage:
+      'A view keeps the mobile filters and session query. Everyone who uses this space sees it.',
+  }),
+  mobileCrashes: i18n.translate('xpack.digitalExperience.savedViews.mobileCrashesSubtitle', {
+    defaultMessage:
+      'A view keeps the mobile filters, query and choice of crashes or freezes. Everyone who uses this space sees it.',
+  }),
 };
 
 const BUTTON_TEST_SUBJECTS = {
@@ -80,6 +88,8 @@ const BUTTON_TEST_SUBJECTS = {
   sessions: 'digitalExperienceSessionsSavedViews',
   errors: 'digitalExperienceErrorsSavedViews',
   network: 'digitalExperienceNetworkSavedViews',
+  mobileOverview: 'digitalExperienceMobileOverviewSavedViews',
+  mobileCrashes: 'digitalExperienceMobileCrashesSavedViews',
 };
 
 const EMPTY = i18n.translate('xpack.digitalExperience.savedViews.empty', {
@@ -156,14 +166,14 @@ type Confirmation = keyof typeof CONFIRMATIONS;
 
 type SavedViewsMenuProps =
   | { sessions?: SessionsListState; tab?: never }
-  | { sessions?: never; tab: FilterTab };
+  | { sessions?: never; tab: ViewTab };
 
 function SavedViewsPanel({
   source,
   scope,
   onApplied,
 }: {
-  source?: SessionsListState | FilterTab;
+  source?: SessionsListState | ViewTab;
   scope: SavedViewScope;
   onApplied: () => void;
 }) {

@@ -171,18 +171,14 @@ export function OverviewSearchBar({
       css={{
         minBlockSize: BAR_BLOCK_SIZE,
         inlineSize: '100%',
-        // Only the web toolbar shares the search row with quick filters.
-        '&:focus-within':
-          source === OTEL_SOURCE
-            ? {
-                position: 'absolute',
-                insetBlockStart: 0,
-                insetInlineStart: 0,
-                zIndex: Number(euiTheme.levels.content) + 1,
-                backgroundColor: euiTheme.colors.backgroundBasePlain,
-                boxShadow: `0 0 0 ${euiTheme.size.xs} ${euiTheme.colors.backgroundBasePlain}`,
-              }
-            : undefined,
+        '&:focus-within': {
+          position: 'absolute',
+          insetBlockStart: 0,
+          insetInlineStart: 0,
+          zIndex: Number(euiTheme.levels.content) + 1,
+          backgroundColor: euiTheme.colors.backgroundBasePlain,
+          boxShadow: `0 0 0 ${euiTheme.size.xs} ${euiTheme.colors.backgroundBasePlain}`,
+        },
       }}
       data-test-subj="digitalExperienceOverviewSearch"
     >

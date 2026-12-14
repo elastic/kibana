@@ -27,8 +27,35 @@ import type { FilterValue } from '../../common/filter_values';
 import type { FacetBucket } from '../../common/sessions';
 import type { Formatters } from '../hooks/use_formatters';
 import { usePersistedChoice } from '../hooks/use_persisted_choice';
-import { facetRows, NO_VALUES } from './multi_facet_filter';
 import { FacetOptionRow } from './facet_option_row';
+
+const NO_VALUES = i18n.translate('xpack.digitalExperience.multiFacetFilter.noValues', {
+  defaultMessage: 'No values',
+});
+
+/** The empty list of a country filter: the collector only reports a country with GeoIP. */
+export const NO_COUNTRY_VALUES = i18n.translate(
+  'xpack.digitalExperience.multiFacetFilter.noCountryValues',
+  {
+    defaultMessage:
+      'No countries in the selected time range. The country needs GeoIP processing at ingest.',
+  }
+);
+
+interface FacetRow {
+  value: string;
+  /** A selection outside the top buckets has an unknown count, not necessarily zero. */
+  count?: number;
+}
+
+/** The facet's values with their counts, and the selected values that are not among them first. */
+export const facetRows = (buckets: FacetBucket[], selected: readonly FilterValue[]): FacetRow[] => {
+  const listed = new Set(buckets.map(({ key }) => key));
+  return [
+    ...selected.filter(({ value }) => !listed.has(value)).map(({ value }) => ({ value })),
+    ...buckets.map(({ key, count }) => ({ value: key, count })),
+  ];
+};
 
 const sortOptions = [
   {
@@ -56,7 +83,17 @@ const sortOptions = [
 
 const sortValues = sortOptions.map(({ value }) => value);
 
-const compactFacets = new Set(['browser', 'country', 'os', 'device', 'method', 'statusCode']);
+const compactFacets = new Set([
+  'browser',
+  'country',
+  'os',
+  'device',
+  'method',
+  'statusCode',
+  'network',
+  'osVersion',
+  'release',
+]);
 // Leave room for the checkbox, count and exclude action in a half-width row.
 const MAX_COMPACT_LABEL_LENGTH = 14;
 

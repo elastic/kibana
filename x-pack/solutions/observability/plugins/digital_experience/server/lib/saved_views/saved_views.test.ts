@@ -47,6 +47,23 @@ beforeEach(() => {
 });
 
 describe('listSavedViews', () => {
+  it('skips invalid mobile views without losing valid views', async () => {
+    const freezes = { name: 'Freezes', tab: 'mobileCrashes', crashKind: 'freezes' } as const;
+    client.find.mockResolvedValue({
+      saved_objects: [
+        { ...savedObject('a', freezes), score: 0 },
+        { ...savedObject('b', { ...freezes, mobileFilters: 'invalid' }), score: 0 },
+        { ...savedObject('c', { ...freezes, tab: 'mobileOverview' }), score: 0 },
+      ],
+      total: 3,
+      per_page: SAVED_VIEWS_MAX,
+      page: 1,
+    });
+    await expect(listSavedViews(client)).resolves.toEqual([
+      { id: 'a', ...freezes, updatedAt: UPDATED_AT },
+    ]);
+  });
+
   it('keeps Sessions views and skips malformed ones instead of listing them as Overview', async () => {
     client.find.mockResolvedValue({
       saved_objects: [
@@ -165,25 +182,32 @@ describe('listSavedViews', () => {
 });
 
 describe('createSavedView', () => {
-  it('allows duplicate names across tabs but not within a tab or when overwriting another tab', async () => {
-    const errors = { name: 'Safari', tab: 'errors' } as const;
-    const network = { name: 'Safari', tab: 'network' } as const;
-    client.find.mockResolvedValue({
-      saved_objects: [{ ...savedObject('a', errors), score: 0 }],
-      total: 1,
-      per_page: SAVED_VIEWS_MAX,
-      page: 1,
-    });
-    client.create.mockResolvedValue(savedObject('b', network));
-    await expect(createSavedView(client, network)).resolves.toMatchObject(network);
-    await expect(createSavedView(client, errors)).rejects.toMatchObject({
-      output: { statusCode: 409 },
-    });
-    await expect(updateSavedView(client, 'a', network)).rejects.toMatchObject({
-      output: { statusCode: 409 },
-    });
-    expect(client.create).toHaveBeenCalledTimes(1);
-  });
+  it.each([
+    ['errors', 'network'],
+    ['mobileOverview', 'mobileCrashes'],
+    ['mobileCrashes', 'errors'],
+  ] as const)(
+    'allows the same name on %s and %s but not duplicates or cross-tab overwrites',
+    async (tab, otherTab) => {
+      const current = { name: 'Safari', tab };
+      const other = { name: 'Safari', tab: otherTab };
+      client.find.mockResolvedValue({
+        saved_objects: [{ ...savedObject('a', current), score: 0 }],
+        total: 1,
+        per_page: SAVED_VIEWS_MAX,
+        page: 1,
+      });
+      client.create.mockResolvedValue(savedObject('b', other));
+      await expect(createSavedView(client, other)).resolves.toMatchObject(other);
+      await expect(createSavedView(client, current)).rejects.toMatchObject({
+        output: { statusCode: 409 },
+      });
+      await expect(updateSavedView(client, 'a', other)).rejects.toMatchObject({
+        output: { statusCode: 409 },
+      });
+      expect(client.create).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('allows a Sessions view to use a name from Overview', async () => {
     existing(['a', 'Safari']);

@@ -41,8 +41,7 @@ import type { Formatters } from '../hooks/use_formatters';
 import { ApplicationFilterGroup } from './application_tab_toolbar';
 import { countSelectedValues, type FacetProps, type FacetValues } from './facet_controls';
 import { FilterLimitNote } from './filter_limit_note';
-import { FacetOptions } from './facet_options';
-import { facetRows, NO_COUNTRY_VALUES } from './multi_facet_filter';
+import { FacetOptions, facetRows, NO_COUNTRY_VALUES } from './facet_options';
 import { TextValueInput } from './text_value_input';
 
 const DEFAULT_FLYOUT_WIDTHS = { overlay: 560, push: 360 } as const;

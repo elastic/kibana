@@ -16,6 +16,7 @@ import type {
 import {
   MOBILE_FILTERS_URL_PARAM,
   mobileFiltersParam,
+  type MobileFilterName,
   type MobileFilters,
 } from '../../../../../common/mobile/mobile_filters';
 import { TIME_RANGE } from '../../../common/fixtures/constants';
@@ -32,9 +33,6 @@ type OverviewFilterName =
   | 'appVersion'
   | 'pageUrl'
   | 'pageContains';
-
-/** A mobile filter's name in its test subjects, e.g. `OsVersion`. */
-type MobileFilterSubject = 'Os' | 'OsVersion' | 'Release' | 'Device' | 'Network' | 'Country';
 
 /** The KPIs of the mobile page's row. */
 type MobileKpi =
@@ -145,10 +143,15 @@ export class DigitalExperiencePage {
   public readonly mobileColdStartChart: Locator;
   public readonly mobileWarmStartChart: Locator;
   public readonly mobilePagePlatforms: Locator;
-  public readonly mobileOsFilter: Locator;
-  public readonly mobileReleaseFilterPicker: Locator;
-  /** The button below the mobile pills that clears every filter and the environment. */
+  public readonly mobileAllFilters: Locator;
+  public readonly mobileFiltersFlyout: Locator;
+  public readonly mobileFiltersAutoApply: Locator;
+  public readonly mobileFiltersOverlay: Locator;
+  public readonly mobileFiltersSearch: Locator;
+  public readonly mobileFiltersApply: Locator;
   public readonly mobileClearFilters: Locator;
+  public readonly mobileOverviewSavedViews: Locator;
+  public readonly mobileCrashesSavedViews: Locator;
   public readonly mobileCompareToggle: Locator;
   public readonly mobileOpenInDiscover: Locator;
   public readonly mobileOverviewTab: Locator;
@@ -293,9 +296,21 @@ export class DigitalExperiencePage {
     this.mobileWarmStartChart = page.getByTestId('digitalExperienceMobileWarmStartChart');
     // The header's badges, one per platform the application reported on.
     this.mobilePagePlatforms = page.getByTestId(/^digitalExperienceMobilePlatformBadge-/);
-    this.mobileOsFilter = page.getByTestId('digitalExperienceMobileOsFilter');
-    this.mobileReleaseFilterPicker = page.getByTestId('digitalExperienceMobileReleaseFilter');
+    this.mobileAllFilters = page.getByTestId('digitalExperienceMobileToolbarAllFilters');
+    this.mobileFiltersFlyout = page.getByTestId('digitalExperienceMobileToolbarFiltersFlyout');
+    this.mobileFiltersAutoApply = page.getByTestId(
+      'digitalExperienceMobileToolbarFiltersAutoApply'
+    );
+    this.mobileFiltersOverlay = page.getByTestId(
+      'digitalExperienceMobileToolbarFiltersFlyoutOverlay'
+    );
+    this.mobileFiltersSearch = page.getByTestId(
+      'digitalExperienceMobileToolbarFiltersFlyoutSearch'
+    );
+    this.mobileFiltersApply = page.getByTestId('digitalExperienceMobileToolbarFiltersApply');
     this.mobileClearFilters = page.getByTestId('digitalExperienceMobileToolbarClearFilters');
+    this.mobileOverviewSavedViews = page.getByTestId('digitalExperienceMobileOverviewSavedViews');
+    this.mobileCrashesSavedViews = page.getByTestId('digitalExperienceMobileCrashesSavedViews');
     this.mobileCompareToggle = page.getByTestId('digitalExperienceMobileCompareToggle');
     this.mobileOpenInDiscover = page.getByTestId('digitalExperienceMobileOpenInDiscover');
     this.mobileOverviewTab = page.getByTestId('digitalExperienceTab-overview');
@@ -334,24 +349,33 @@ export class DigitalExperiencePage {
     return chart.locator(`[data-ech-series-name="${name}"]`);
   }
 
-  /** A mobile filter's button, e.g. `OsVersion`, which opens its popover. */
-  mobileFilter(filter: MobileFilterSubject): Locator {
-    return this.page.getByTestId(`digitalExperienceMobile${filter}Filter`);
+  mobileFilter(name: MobileFilterName): Locator {
+    return this.page.getByTestId(`digitalExperienceMobileFilter-${name}`);
   }
 
-  /**
-   * The option of a value in a mobile filter's popover, e.g. `('Release', '2.0.0')`; open it first.
-   * A click includes the value, a second excludes it, and a third takes it off.
-   */
-  mobileFilterOption(filter: MobileFilterSubject, value: string): Locator {
-    return this.page.getByTestId(`digitalExperienceMobile${filter}FilterOption-${value}`);
+  mobileFilterOption(name: MobileFilterName, value: string): Locator {
+    return this.page.getByTestId(`digitalExperienceMobileFilter-${name}Option-${value}`);
   }
 
-  /** Includes `value` in a mobile filter from its popover, and closes it, which applies it. */
-  async selectMobileFilterValue(filter: MobileFilterSubject, value: string): Promise<void> {
-    await this.mobileFilter(filter).click();
-    await this.mobileFilterOption(filter, value).click();
-    await this.page.keyboard.press('Escape');
+  mobileFilterExclude(name: MobileFilterName, value: string): Locator {
+    return this.page.getByTestId(`digitalExperienceMobileFilter-${name}Option-${value}-exclude`);
+  }
+
+  mobilePill(name: MobileFilterName, { exclude = false }: { exclude?: boolean } = {}): Locator {
+    return this.page.getByTestId(
+      `digitalExperienceMobileToolbarPill-${name}${exclude ? '-excluded' : ''}`
+    );
+  }
+
+  mobileFlyoutOption(name: MobileFilterName, value: string): Locator {
+    return this.mobileFiltersFlyout.getByTestId(
+      `digitalExperienceMobileToolbarFiltersFlyout-${name}Option-${value}`
+    );
+  }
+
+  async applyMobileCrashesView(name: string): Promise<void> {
+    await this.mobileCrashesSavedViews.click();
+    await this.page.getByTestId(`digitalExperienceSavedViewApply-${name}`).click();
   }
 
   /** The mobile page's filters in the URL, read as the page reads them. */
@@ -389,16 +413,6 @@ export class DigitalExperiencePage {
   /** A mobile KPI's value in the previous period, shown with Compare on. */
   mobileKpiPrevious(kpi: MobileKpi): Locator {
     return this.page.getByTestId(`digitalExperienceMobileKpi${kpi}Previous`);
-  }
-
-  /**
-   * Narrows the mobile page to one OS, e.g. `iPadOS`, by its value: its option's label also has its
-   * sessions, as the Sessions list's facets. Closes the popover, which applies it.
-   */
-  async selectMobileOs(osName: string): Promise<void> {
-    await this.mobileOsFilter.click();
-    await this.page.getByTestId(`digitalExperienceMobileOsFilterOption-${osName}`).click();
-    await this.page.keyboard.press('Escape');
   }
 
   /** Turns Compare on or off from the mobile page's Health summary. */

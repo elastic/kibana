@@ -7,8 +7,10 @@
 
 import { renderHook } from '@testing-library/react';
 import { encode, safeDecode } from '@kbn/rison';
+import { mobileFiltersParam } from '../../common/mobile/mobile_filters';
 import { encodeOverviewFilters, readOverviewFilters } from '../../common/overview_filters_param';
 import { sessionsListStateOf } from '../pages/sessions/hooks/use_sessions_list_query';
+import { overviewQueryProps } from '../utils/overview_filters_query';
 import { useDigitalExperienceParams } from './use_digital_experience_params';
 import { useOverviewPercentile, useOverviewSearchParams } from './use_overview_search';
 import { useTimeRange } from './use_time_range';
@@ -65,6 +67,39 @@ describe('useCurrentView', () => {
       setTimeRange: jest.fn(),
     });
   });
+
+  it.each(['mobileOverview', 'mobileCrashes'] as const)(
+    'round-trips only the applied filters and query for %s',
+    (tab) => {
+      const mobileFilters = mobileFiltersParam.encode({ os: [{ value: 'iOS', exclude: true }] });
+      const crashesKuery = 'error.type: timeout';
+      if (!overviewQueryProps.kuery.is(crashesKuery)) {
+        throw new Error('Invalid Crashes query fixture');
+      }
+      const crashKind = 'freezes';
+      jest.mocked(useDigitalExperienceParams).mockReturnValue({
+        path: { serviceName: 'shop' },
+        query: { source: 'otel', mobileFilters, crashesKuery, crashKind, compare: 'true' },
+      });
+
+      const { state, timeRange: savedRange } = renderHook(() => useCurrentView(tab)).result.current;
+      expect(jest.mocked(useDigitalExperienceParams).mock.calls).toEqual([['/{serviceName}']]);
+      expect(state).toStrictEqual(
+        tab === 'mobileCrashes'
+          ? { tab, mobileFilters, kuery: crashesKuery, crashKind }
+          : { tab, mobileFilters, kuery: 'a: b' }
+      );
+      expect(savedRange).toEqual(timeRange);
+
+      renderHook(() => useApplyView()).result.current({ name: 'Saved', ...state, ...savedRange });
+      expect(updateUrlQuery).toHaveBeenCalledTimes(1);
+      expect(updateUrlQuery.mock.calls[0]).toStrictEqual([
+        tab === 'mobileCrashes'
+          ? { mobileFilters, crashesKuery, crashKind, crashGroup: undefined, ...timeRange }
+          : { mobileFilters, kuery: 'a: b', ...timeRange },
+      ]);
+    }
+  );
 
   it('keeps Errors filters and query without the URL text or percentile', () => {
     jest
@@ -126,6 +161,22 @@ describe('useApplyView', () => {
     renderHook(() => useApplyView()).result.current(view);
     return updateUrlQuery.mock.calls[0][0];
   };
+
+  it('clears missing mobile Overview selections without changing Crashes or the time range', () => {
+    expect(apply({ name: 'All', tab: 'mobileOverview' })).toStrictEqual({
+      mobileFilters: undefined,
+      kuery: undefined,
+    });
+  });
+
+  it('returns to crashes and clears the open group without changing Overview or the time range', () => {
+    expect(apply({ name: 'All', tab: 'mobileCrashes' })).toStrictEqual({
+      mobileFilters: undefined,
+      crashesKuery: undefined,
+      crashKind: undefined,
+      crashGroup: undefined,
+    });
+  });
 
   it('applies Errors as one change, retaining only the unrelated URL text filter', () => {
     const patch = apply({

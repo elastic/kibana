@@ -7,6 +7,7 @@
 
 import { lazySchema, savedObjectId, z } from '@kbn/zod/v4';
 import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
+import { mobileFiltersParam } from '../../../common/mobile/mobile_filters';
 import { OVERVIEW_PERCENTILE_PARAMS } from '../../../common/overview_filters';
 import {
   SAVED_VIEW_DESCRIPTION_MAX_LENGTH,
@@ -28,7 +29,7 @@ import {
   updateSavedView,
 } from '../../lib/saved_views/saved_views';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
-import { overviewFiltersShape } from '../params';
+import { filtersParam, overviewFiltersShape } from '../params';
 
 export const SAVED_VIEWS_LIST_ENDPOINT = 'GET /internal/digital_experience/views';
 export const SAVED_VIEWS_CREATE_ENDPOINT = 'POST /internal/digital_experience/views';
@@ -52,7 +53,9 @@ const viewBody = () =>
     .object({
       name: z.string().trim().min(1).max(SAVED_VIEW_NAME_MAX_LENGTH),
       description: z.string().max(SAVED_VIEW_DESCRIPTION_MAX_LENGTH).optional(),
-      tab: z.enum(['errors', 'network']).optional(),
+      tab: z.enum(['errors', 'network', 'mobileOverview', 'mobileCrashes']).optional(),
+      mobileFilters: filtersParam(mobileFiltersParam),
+      crashKind: z.literal('freezes').optional(),
       errorFacets: z.string().max(TAB_FACETS_MAX_LENGTH).optional(),
       networkFacets: z.string().max(TAB_FACETS_MAX_LENGTH).optional(),
       sessions: z

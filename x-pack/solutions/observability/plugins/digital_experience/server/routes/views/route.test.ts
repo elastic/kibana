@@ -8,6 +8,8 @@
 import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { encode } from '@kbn/rison';
+import { FILTERS_PARAM_MAX_LENGTH } from '../../../common/filters_param';
+import { mobileFiltersParam } from '../../../common/mobile/mobile_filters';
 import { encodeOverviewFilters } from '../../../common/overview_filters_param';
 import type { SavedView } from '../../../common/saved_views';
 import {
@@ -94,19 +96,22 @@ describe('the saved views routes', () => {
     expect(deleteSavedView).toHaveBeenCalledWith(savedObjectsClient, 'a');
   });
 
-  it('answer a query that does not parse with a 400, and save nothing', async () => {
-    const body = { name: 'broken', kuery: 'user_agent.name: (Chrome' };
+  it.each([undefined, 'mobileOverview', 'mobileCrashes'])(
+    'rejects invalid KQL on %s with a 400 and saves nothing',
+    async (tab) => {
+      const body = { name: 'broken', tab, kuery: 'user_agent.name: (Chrome' };
 
-    await expect(runHandler(SAVED_VIEWS_CREATE_ENDPOINT, { body })).rejects.toMatchObject({
-      isBoom: true,
-      output: { statusCode: 400 },
-    });
-    await expect(
-      runHandler(SAVED_VIEW_UPDATE_ENDPOINT, { path: { id: 'a' }, body })
-    ).rejects.toMatchObject({ output: { statusCode: 400 } });
-    expect(createSavedView).not.toHaveBeenCalled();
-    expect(updateSavedView).not.toHaveBeenCalled();
-  });
+      await expect(runHandler(SAVED_VIEWS_CREATE_ENDPOINT, { body })).rejects.toMatchObject({
+        isBoom: true,
+        output: { statusCode: 400 },
+      });
+      await expect(
+        runHandler(SAVED_VIEW_UPDATE_ENDPOINT, { path: { id: 'a' }, body })
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      expect(createSavedView).not.toHaveBeenCalled();
+      expect(updateSavedView).not.toHaveBeenCalled();
+    }
+  );
 
   it('are internal, and need the read privilege to list and the manage one to change', () => {
     const endpoints: Endpoint[] = [
@@ -140,12 +145,18 @@ describe('the body of a view', () => {
   const errorFacets = encode({ errorType: [{ value: 'TypeError', exclude: true }] });
   const networkFacets = encode({ method: [{ value: 'POST', exclude: false }] });
   const page = encodeOverviewFilters({ pageUrl: [{ value: '/cart', exclude: false }] });
+  const mobileFilters = mobileFiltersParam.encode({ release: [{ value: '1.2', exclude: true }] });
 
   it.each([
     { tab: 'errors', filters: page, kuery: 'a: b', errorFacets },
     { tab: 'network', filters, networkFacets },
     { tab: 'errors' },
     { tab: 'network' },
+    { tab: 'mobileOverview' },
+    { tab: 'mobileCrashes' },
+    { name: 'Freezes', tab: 'mobileCrashes', crashKind: 'freezes' },
+    { tab: 'mobileOverview', mobileFilters, kuery: 'a: b' },
+    { tab: 'mobileCrashes', mobileFilters, kuery: 'a: b', rangeFrom: 'now-1h', rangeTo: 'now' },
   ])('preserves $tab views on create and update #%#', (state) => {
     const view = { name: 'a', ...state };
     for (const endpoint of [SAVED_VIEWS_CREATE_ENDPOINT, SAVED_VIEW_UPDATE_ENDPOINT] as const) {
@@ -155,6 +166,25 @@ describe('the body of a view', () => {
 
   it.each([
     { tab: 'other' },
+    { mobileFilters },
+    { sessions: encode({ version: 1 }), mobileFilters },
+    { tab: 'network', mobileFilters },
+    { tab: 'errors', crashKind: 'freezes' },
+    { tab: 'mobileOverview', crashKind: 'freezes' },
+    { tab: 'mobileOverview', filters },
+    { tab: 'mobileOverview', errorFacets },
+    { tab: 'mobileCrashes', networkFacets },
+    { tab: 'mobileOverview', sessions: encode({ version: 1 }) },
+    { tab: 'mobileCrashes', percentile: '95' },
+    { tab: 'mobileCrashes', crashKind: 'crashes' },
+    { tab: 'mobileCrashes', rangeFrom: 'now-1h' },
+    { tab: 'mobileCrashes', mobileFilters: filters },
+    { tab: 'mobileOverview', mobileFilters: 'broken' },
+    { tab: 'mobileOverview', mobileFilters: 'x'.repeat(FILTERS_PARAM_MAX_LENGTH + 1) },
+    {
+      tab: 'mobileOverview',
+      mobileFilters: mobileFiltersParam.encode({ osVersion: [{ value: 'iOS', exclude: false }] }),
+    },
     { errorFacets },
     { networkFacets },
     { tab: 'errors', networkFacets },

@@ -6,6 +6,8 @@
  */
 
 import { encode } from '@kbn/rison';
+import { FILTERS_PARAM_MAX_LENGTH } from '../../common/filters_param';
+import { mobileFiltersParam } from '../../common/mobile/mobile_filters';
 import { SAVED_VIEW_TYPE } from '../../common/saved_views';
 import { savedViewSavedObjectType } from './saved_view';
 
@@ -83,6 +85,41 @@ describe('the saved view saved object type', () => {
       expect(() => schema.validate({ ...network, kuery: 'a: b' })).toThrow();
       expect(() => schema.validate({ ...network, errorFacets })).toThrow();
       expect(() => schema.validate({ ...network, tab: 'other' })).toThrow();
+    }
+  });
+
+  it('keeps mobile scope and filters in v2 only, ignoring future fields on read', () => {
+    const freezes = { name: 'Freezes', tab: 'mobileCrashes', crashKind: 'freezes' };
+    const overview = {
+      name: 'Android',
+      tab: 'mobileOverview',
+      mobileFilters: mobileFiltersParam.encode({ os: [{ value: 'Android', exclude: false }] }),
+      kuery: 'a: b',
+      rangeFrom: 'now-1h',
+      rangeTo: 'now',
+    };
+    expect(modelVersions[1].schemas.forwardCompatibility.validate(freezes)).toEqual({
+      name: 'Freezes',
+    });
+    for (const view of [freezes, overview]) {
+      expect(createSchema().validate(view)).toEqual(view);
+      expect(forwardSchema().validate({ ...view, future: true })).toEqual(view);
+    }
+  });
+
+  it.each([
+    { tab: 'mobileOverview', crashKind: 'freezes' },
+    { tab: 'mobileOverview', filters: encode([]) },
+    { tab: 'mobileCrashes', crashKind: 'crashes' },
+    { tab: 'mobileCrashes', mobileFilters: 'broken' },
+    { tab: 'mobileOverview', mobileFilters: 'x'.repeat(FILTERS_PARAM_MAX_LENGTH + 1) },
+    { tab: 'mobileOverview', rangeTo: 'now' },
+    { tab: 'mobileCrashes', kuery: 'a: (' },
+    { tab: 'network', mobileFilters: encode([]) },
+    { crashKind: 'freezes' },
+  ])('rejects invalid mobile fields on v2 writes and reads #%#', (state) => {
+    for (const schema of [createSchema(), forwardSchema()]) {
+      expect(() => schema.validate({ name: 'a', ...state })).toThrow();
     }
   });
 

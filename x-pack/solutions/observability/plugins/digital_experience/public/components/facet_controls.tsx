@@ -14,7 +14,7 @@ import type { FacetBucket } from '../../common/sessions';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../ebt_constants';
 import type { Formatters } from '../hooks/use_formatters';
 import { FilterPills } from './filter_pills';
-import { QuickFacetFilter } from './quick_facet_filter';
+import { MultiFacetFilter } from './multi_facet_filter';
 
 export type FacetValues<Name extends string> = Partial<Record<Name, FilterValue[]>>;
 
@@ -96,7 +96,7 @@ export function FacetButtons<Name extends string>({
     <>
       {children}
       {names.map((name) => (
-        <QuickFacetFilter
+        <MultiFacetFilter
           key={name}
           name={name}
           data-test-subj={`${config.buttonPrefix}-${name}`}

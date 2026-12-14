@@ -129,9 +129,10 @@ on serverless and stateful.
   (`use_mobile_kpis.ts`) for the header's badges and the Overview, and remounts per application, so
   none shows another's badges, options or KPIs while loading. Any other tab's URL is replaced by
   the Overview's.
-- **Mobile Overview and Crashes:** `ApplicationTabToolbar` puts the KQL bar and date picker on
-  the first row, and the environment and mobile filters on the second. Each option shows its
-  session count (see **Filters** under the mobile summaries).
+- **Mobile Overview and Crashes:** the responsive web toolbar prioritizes active filters as space
+  narrows. **All filters** opens a single panel with all six mobile filters. Counts reflect
+  sessions on Overview and the selected event type on Crashes.
+  In push mode, Environment and Views move into the panel, which stays open across tabs and reloads.
 - **Mobile KQL:** the bar (the web Overview's `OverviewSearchBar`, with a `KuerySource`) queries the
   summaries the tab reads: the session summaries on the Overview, the crash and freeze group
   summaries on the Crashes tab, and suggests their fields through an ad hoc data view. As the two
@@ -143,13 +144,11 @@ on serverless and stateful.
   environments, platforms or crash history. Neither Open in Discover, which reads the events
   rather than the summaries, nor Create alert applies the query: Discover's tooltip says so, and
   the alert flyout warns about the tab's own query, which `toMobileAlertScope` passes to it.
-- **Mobile filters:** a `MultiFacetFilter` lists its values in an `EuiSelectable` with
-  exclusions: the picks apply when the list closes. The buttons are as wide
-  as their labels, count the values they select and list them in their tooltip;
-  every filter shows from the start, Country too, whose list says it needs GeoIP at ingest when no
-  session has a country, so the row does not move as the options load. **Clear filters** follows
-  the filters, disabled while none is set, and removes the mobile filters and keeps the
-  environment and the KQL query. The empty state's **Clear filters**
+- **Mobile filters:** quick filters apply inclusions and exclusions immediately. The panel offers
+  search, sorting and selected-only mode. Push mode supports auto-apply; overlay requires Apply.
+  Country explains the GeoIP requirement when no session has a country. Remove individual
+  selections (including Environment) using the pills. **Clear filters** keeps the environment
+  and the KQL query. The empty state's **Clear filters**
   removes all three. The filters are in the URL, so a
   reload or a shared link keeps them; the router drops a `mobileFilters` param the mobile routes
   reject (`filtersParamRt` in `public/utils/filters_param_rt.ts`, with `mobileFiltersParam`).
@@ -675,7 +674,10 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   can read the app sees the views of the space and applies them. Saving, saving again and deleting
   need `all` (the `manage` API and `save` UI privileges, and the saved object privilege for the
   `digital-experience-view` type). A view belongs to the space, not to an application, and the space
-  holds up to 100 across Overview, Sessions, Errors and Network. Names are unique within each tab.
+  holds up to 100 across web Overview, Sessions, Errors, Network, mobile Overview and mobile Crashes.
+  Names are unique within each tab. Mobile views restore the shared mobile filters, the current
+  tab's KQL and optionally the time range, leaving Environment and the other tab's query untouched.
+  Crashes views also restore Crashes versus Freezes and close any open group.
   The routes are `GET`, `POST`, `PUT` and `DELETE`
   `/internal/digital_experience/views`.
 - **Sharing:** the **Share** action in an application's header opens Kibana's Share modal on the

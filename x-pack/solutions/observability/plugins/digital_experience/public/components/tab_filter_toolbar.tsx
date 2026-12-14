@@ -9,6 +9,7 @@ import React, { useState } from 'react';
 import { omit } from 'lodash';
 import { EuiText } from '@elastic/eui';
 import type { FilterValue } from '../../common/filter_values';
+import type { ViewTab } from '../../common/saved_views';
 import {
   encodeOverviewFilters,
   OVERVIEW_FILTERS_PARAM_MAX_LENGTH,
@@ -40,33 +41,19 @@ import { FacetFlyout } from './facet_flyout';
 
 type TabFilterName = ErrorFilterName | NetworkFilterName;
 
-export function TabFilterToolbar<Name extends TabFilterName>({
-  tab,
-  environments,
-  onRefresh,
-  leading,
-  ...facets
-}: FacetProps<Name> & {
-  tab: FilterTab;
+interface ToolbarProps {
   environments?: string[];
   onRefresh: () => void;
   leading?: React.ReactNode;
-}) {
-  const { filters, config, options, isLoading } = facets;
-  const { environment } = useEnvironment();
+}
+
+export function TabFilterToolbar<Name extends TabFilterName>(
+  props: ToolbarProps & FacetProps<Name> & { tab: FilterTab }
+) {
+  const { tab, config, filters } = props;
   const { filters: overview } = useOverviewFilters();
   const update = useUpdateUrlQuery();
-  const formatters = useFormatters();
-  const flyout = useFilterFlyout();
   const [tooLong, setTooLong] = useState(false);
-  const visible = config.pinned.filter(
-    (name) => !options || options[name].length || filters[name]?.length
-  );
-  const { containerRef, count, isWrapped } = useFittingCount({
-    total: flyout.showQuickFilters ? visible.length : 0,
-    wrapBelow: 2,
-    resetKey: JSON.stringify([environment, visible, filters]),
-  });
 
   // Leave unsupported filters in the URL for the return to Overview, even on Clear.
   const patchOf = (next: FacetValues<TabFilterName>) => {
@@ -85,7 +72,59 @@ export function TabFilterToolbar<Name extends TabFilterName>({
     setTooLong(!patch);
     if (patch) update(patch);
   };
-  const setFilter = (name: Name, values: FilterValue[]) => apply({ ...filters, [name]: values });
+  return (
+    <>
+      <FacetToolbar<Name>
+        {...props}
+        setFilter={(name, values) => apply({ ...filters, [name]: values })}
+        onClear={() => apply({})}
+        onApply={apply}
+        isValid={(next) => Boolean(patchOf(next))}
+        onOpen={() => setTooLong(false)}
+      />
+      {tooLong && (
+        <EuiText size="s" color="danger" role="alert">
+          {FILTERS_TOO_LONG}
+        </EuiText>
+      )}
+    </>
+  );
+}
+
+export function FacetToolbar<Name extends string>({
+  tab,
+  environments,
+  onRefresh,
+  leading,
+  setFilter,
+  onClear,
+  onApply,
+  isValid,
+  onOpen,
+  children,
+  ...facets
+}: ToolbarProps &
+  FacetProps<Name> & {
+    tab: ViewTab;
+    setFilter: (name: Name, values: FilterValue[]) => void;
+    onClear: () => void;
+    onApply: (filters: FacetValues<Name>) => void;
+    isValid: (filters: FacetValues<Name>) => boolean;
+    onOpen?: () => void;
+    children?: React.ReactNode;
+  }) {
+  const { filters, config, options, isLoading } = facets;
+  const { environment } = useEnvironment();
+  const formatters = useFormatters();
+  const flyout = useFilterFlyout();
+  const visible = config.pinned.filter(
+    (name) => !options || options[name].length || filters[name]?.length
+  );
+  const { containerRef, count, isWrapped } = useFittingCount({
+    total: flyout.showQuickFilters ? visible.length : 0,
+    wrapBelow: 2,
+    resetKey: JSON.stringify([environment, visible, filters]),
+  });
   const views = <SavedViewsMenu tab={tab} />;
 
   return (
@@ -106,7 +145,7 @@ export function TabFilterToolbar<Name extends TabFilterName>({
               formatters={formatters}
               setFilter={setFilter}
               onOpenAllFilters={() => {
-                setTooLong(false);
+                onOpen?.();
                 flyout.open();
               }}
             />
@@ -114,32 +153,30 @@ export function TabFilterToolbar<Name extends TabFilterName>({
           </>
         }
       >
-        {Object.keys(filters).length > 0 && (
-          <FacetPills {...facets} setFilter={setFilter} onClear={() => apply({})} />
+        {(Object.keys(filters).length > 0 || children) && (
+          <FacetPills {...facets} setFilter={setFilter} onClear={onClear}>
+            {children}
+          </FacetPills>
         )}
       </ApplicationTabToolbar>
-      {tooLong && (
-        <EuiText size="s" color="danger" role="alert">
-          {FILTERS_TOO_LONG}
-        </EuiText>
-      )}
       {flyout.isOpen && (
         <TabFilterDraft
+          key={tab}
           {...facets}
           tab={tab}
           flyout={flyout}
           environments={environments}
           views={views}
           formatters={formatters}
-          onApply={apply}
-          isValid={(next) => Boolean(patchOf(next))}
+          onApply={onApply}
+          isValid={isValid}
         />
       )}
     </>
   );
 }
 
-function TabFilterDraft<Name extends TabFilterName>({
+function TabFilterDraft<Name extends string>({
   isValid,
   ...props
 }: Omit<React.ComponentProps<typeof FacetFlyout<Name>>, 'draft' | 'setDraft'> & {

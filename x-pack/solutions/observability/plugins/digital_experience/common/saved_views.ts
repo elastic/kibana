@@ -24,16 +24,23 @@ export const SAVED_VIEW_RANGE_MAX_LENGTH = 128;
 /** The most views a space holds. The list is read whole, so it is bounded. */
 export const SAVED_VIEWS_MAX = 100;
 
+export type MobileViewTab = 'mobileOverview' | 'mobileCrashes';
+export type ViewTab = FilterTab | MobileViewTab;
+
+export const isMobileViewTab = (tab: ViewTab | undefined): tab is MobileViewTab =>
+  tab === 'mobileOverview' || tab === 'mobileCrashes';
+
 /** A view belongs to the space, not to an application. */
 export interface SavedViewAttributes {
   name: string;
   description?: string;
   /** Versioned Sessions filters as Rison. */
   sessions?: string;
-  /** Errors and Network share Overview filters, even when no tab-specific facets are selected. */
-  tab?: FilterTab;
+  tab?: ViewTab;
   errorFacets?: string;
   networkFacets?: string;
+  mobileFilters?: string;
+  crashKind?: 'freezes';
   filters?: string;
   kuery?: string;
   percentile?: OverviewPercentileParam;
@@ -42,7 +49,7 @@ export interface SavedViewAttributes {
   rangeTo?: string;
 }
 
-export type SavedViewScope = 'overview' | 'sessions' | FilterTab;
+export type SavedViewScope = 'overview' | 'sessions' | ViewTab;
 
 export const savedViewScope = ({
   sessions,
@@ -70,10 +77,25 @@ export const hasValidViewScope = ({
   tab,
   errorFacets,
   networkFacets,
+  mobileFilters,
+  crashKind,
   filters,
   kuery,
   percentile,
 }: Omit<SavedViewAttributes, 'name' | 'percentile'> & { percentile?: string }): boolean => {
+  if (isMobileViewTab(tab)) {
+    return (
+      sessions === undefined &&
+      filters === undefined &&
+      percentile === undefined &&
+      errorFacets === undefined &&
+      networkFacets === undefined &&
+      (tab === 'mobileCrashes' || crashKind === undefined)
+    );
+  }
+  if (mobileFilters !== undefined || crashKind !== undefined) {
+    return false;
+  }
   if (!tab) {
     return (
       errorFacets === undefined &&
