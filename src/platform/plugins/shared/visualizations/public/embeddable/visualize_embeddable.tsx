@@ -13,10 +13,7 @@ import type { DataView } from '@kbn/data-views-plugin/public';
 import type { EmbeddablePublicDefinition } from '@kbn/embeddable-plugin/public';
 import type { AggregateQuery } from '@kbn/es-query';
 import type { ExpressionRendererParams } from '@kbn/expressions-plugin/public';
-import {
-  createDefaultInspectorAdapters,
-  useExpressionRenderer,
-} from '@kbn/expressions-plugin/public';
+import { useExpressionRenderer } from '@kbn/expressions-plugin/public';
 import { i18n } from '@kbn/i18n';
 import type { Adapters } from '@kbn/inspector-plugin/public';
 import {
@@ -71,6 +68,7 @@ import { deserializeState, serializeState } from './state';
 import type { VisualizeApi } from './types';
 import { initializeEditApi } from './initialize_edit_api';
 import { hasLibraryItemWithTitle } from '../utils/saved_objects_utils';
+import { getVisTypeInspectorAdapters } from '../utils/get_vis_type_inspector_adapters';
 
 export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
   VisualizeEmbeddableState,
@@ -199,7 +197,9 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
       ? parentApi.executionContext
       : undefined;
 
-    const inspectorAdapters$ = new BehaviorSubject<Adapters>(createDefaultInspectorAdapters());
+    const inspectorAdapters$ = new BehaviorSubject<Adapters>(
+      getVisTypeInspectorAdapters(initialVisInstance.type)
+    );
 
     const dataLoading$ = new BehaviorSubject<boolean | undefined>(true);
 
