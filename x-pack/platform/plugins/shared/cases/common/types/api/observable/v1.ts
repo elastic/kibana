@@ -13,7 +13,6 @@ import {
   MAX_OBSERVABLES_CURSOR_LENGTH,
   MAX_OBSERVABLES_FIND_PER_PAGE,
   MAX_OBSERVABLES_FIND_TYPE_KEYS,
-  MAX_OBSERVABLES_PER_CASE,
   MAX_OBSERVABLES_PER_EVENT,
   MIN_BULK_DELETE_OBSERVABLE_IDS,
   OBSERVABLE_ID_MAX_LENGTH,
@@ -90,15 +89,17 @@ const BoundedObservableIdSchema = limitedStringSchema({
   max: OBSERVABLE_ID_MAX_LENGTH,
 });
 
-export const BulkDeleteObservablesRequestSchema = z.object({
-  caseId: z.string(),
-  observableIds: limitedArraySchema({
-    codec: BoundedObservableIdSchema,
-    min: MIN_BULK_DELETE_OBSERVABLE_IDS,
-    max: MAX_OBSERVABLES_PER_CASE,
-    fieldName: 'observableIds',
-  }),
-});
+export const BulkDeleteObservablesRequestSchema = lazySchema(() =>
+  z.object({
+    caseId: z.string(),
+    observableIds: limitedArraySchema({
+      codec: BoundedObservableIdSchema,
+      min: MIN_BULK_DELETE_OBSERVABLE_IDS,
+      max: MAX_OBSERVABLES_PER_EVENT,
+      fieldName: 'observableIds',
+    }),
+  })
+);
 
 export const BulkGetObservablesRequestSchema = lazySchema(() =>
   z.object({

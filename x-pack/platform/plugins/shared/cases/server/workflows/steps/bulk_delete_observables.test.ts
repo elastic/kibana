@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { MAX_OBSERVABLES_PER_CASE, OBSERVABLE_ID_MAX_LENGTH } from '../../../common/constants';
+import { MAX_OBSERVABLES_PER_EVENT, OBSERVABLE_ID_MAX_LENGTH } from '../../../common/constants';
 import type { CasesClient } from '../../client';
 import { bulkDeleteObservablesStepDefinition } from './bulk_delete_observables';
 import { createStepHandlerContext } from './test_utils';
@@ -64,13 +64,19 @@ describe('bulkDeleteObservablesStepDefinition', () => {
     ).toBe(false);
   });
 
-  it('rejects an observable_ids array longer than MAX_OBSERVABLES_PER_CASE', () => {
+  it('accepts as many observable_ids as one event carries, and no more', () => {
     const definition = bulkDeleteObservablesStepDefinition(jest.fn());
 
     expect(
       definition.inputSchema.safeParse({
         case_id: 'case-1',
-        observable_ids: new Array(MAX_OBSERVABLES_PER_CASE + 1).fill('obs-id'),
+        observable_ids: new Array(MAX_OBSERVABLES_PER_EVENT).fill('obs-id'),
+      }).success
+    ).toBe(true);
+    expect(
+      definition.inputSchema.safeParse({
+        case_id: 'case-1',
+        observable_ids: new Array(MAX_OBSERVABLES_PER_EVENT + 1).fill('obs-id'),
       }).success
     ).toBe(false);
   });
