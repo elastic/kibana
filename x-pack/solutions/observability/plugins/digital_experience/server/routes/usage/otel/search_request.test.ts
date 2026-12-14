@@ -197,8 +197,8 @@ describe('usageSearch', () => {
           },
         },
         pages: {
-          // The page the filter reads, so a page's query strings and routes are one row
-          terms: { field: 'digital_experience_filter_pageUrl', size: 30 },
+          // The URL without its query string, so a page's query strings are one row
+          terms: { field: 'digital_experience_page_path', size: 30 },
           aggs: { byType, sessions },
         },
       },
@@ -224,6 +224,7 @@ describe('usageSearch with filters', () => {
       'digital_experience_filter_country',
       'digital_experience_filter_appVersion',
       'digital_experience_filter_pageUrl',
+      'digital_experience_page_path',
     ]);
   });
 

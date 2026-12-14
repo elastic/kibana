@@ -25,6 +25,8 @@ import {
 import {
   documentFilters,
   filterFieldOf,
+  PAGE_PATH_FIELD,
+  pagePathRuntimeMapping,
   filterRuntimeMappings,
   pageLoadFilters,
 } from '../../../lib/otel/overview_filters';
@@ -97,7 +99,7 @@ export const usageSearch = ({
 }: ApplicationSearchParams & UsageSearchOptions) => {
   return {
     ...otelSearchDefaults(indices.logs),
-    runtime_mappings: filterRuntimeMappings(),
+    runtime_mappings: { ...filterRuntimeMappings(), ...pagePathRuntimeMapping() },
     query: {
       bool: {
         filter: [
@@ -210,9 +212,9 @@ export const usageSearch = ({
               },
             },
             pages: {
-              // The page the filter and the page list read, so a page spread over many query
-              // strings or routes' URLs is ranked as one.
-              terms: { field: filterFieldOf('pageUrl'), size: TOP_ROWS * PAGE_CANDIDATES_PER_ROW },
+              // The URL without its query string, so a page spread over many query strings is
+              // ranked as one.
+              terms: { field: PAGE_PATH_FIELD, size: TOP_ROWS * PAGE_CANDIDATES_PER_ROW },
               aggs: frustrationAggs,
             },
           },

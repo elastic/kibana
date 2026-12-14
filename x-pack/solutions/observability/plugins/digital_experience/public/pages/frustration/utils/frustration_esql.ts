@@ -30,6 +30,7 @@ import {
   SOURCE_SERVICE_NAME_FIELD,
   SOURCE_SESSION_ID_FIELD,
   SOURCE_URL_FIELD,
+  SOURCE_URL_TEMPLATE_FIELD,
 } from '../../../../common/otel_source_fields';
 import { esqlEnvironmentCondition, TIME_BUCKETS } from '../../../../common/esql_values';
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../../common/session_attribute_fields';
@@ -273,7 +274,8 @@ const TYPE_LABEL = `CASE(${TYPE_COLUMNS.map(
 /**
  * The elements with the most signals of the given types, by type and page, with their sessions and
  * their signals per click on the element, which can pass 1 as a click can have several. The clicks
- * are the element's on the page, whatever the type of the signal.
+ * are the element's on the page, whatever the type of the signal. A click event may carry only the
+ * route of its page, not its URL, so the page is matched by route, else by the path of the URL.
  */
 export const topActionsQuery = (
   params: FrustrationQueryParams,
@@ -281,8 +283,9 @@ export const topActionsQuery = (
 ): string =>
   `${applicationEvents(params)}
   AND ${SOURCE_EVENT_NAME_FIELD} IN (${eventsList([...events, ...CLICK_EVENTS])})
-| EVAL ${PAGE_EVAL}, element = ${SOURCE_CSS_SELECTOR_FIELD}
-| INLINE STATS clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clickList}) BY page, element
+| EVAL ${PAGE_EVAL}, element = ${SOURCE_CSS_SELECTOR_FIELD},
+       click_page = COALESCE(TO_STRING(${SOURCE_URL_TEMPLATE_FIELD}), page)
+| INLINE STATS clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clickList}) BY click_page, element
 | WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${eventsList(events)})
 | STATS signals = COUNT(*),
         sessions = COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}) WHERE ${NON_EMPTY_SESSION},

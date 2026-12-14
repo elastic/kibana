@@ -383,7 +383,7 @@ describe('frustration ES|QL', () => {
       const query = topActionsQuery(params);
       const clicks = CLICK_EVENTS.map((event) => `"${event}"`).join(', ');
       expect(query).toContain(
-        `| INLINE STATS clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clicks}) BY page, element\n| WHERE ${SOURCE_EVENT_NAME_FIELD} IN ("${FRUSTRATION_EVENTS.join(
+        `| INLINE STATS clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clicks}) BY click_page, element\n| WHERE ${SOURCE_EVENT_NAME_FIELD} IN ("${FRUSTRATION_EVENTS.join(
           '", "'
         )}")`
       );
