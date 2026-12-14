@@ -131,8 +131,6 @@ export const createMockEndpointAppContextService = (
       savedObjects: { createInternalScopedSoClient: () => savedObjectsClientMock.create() },
       createLogger: () => loggingSystemMock.create().get(),
       isCcsEnabled: jest.fn().mockResolvedValue(false),
-      resetCcsCache: jest.fn(),
-      requestMetadataTransformsCheck: jest.fn(),
     } as unknown as EndpointAppContextService,
     DEFAULT_SPACE_ID
   );
