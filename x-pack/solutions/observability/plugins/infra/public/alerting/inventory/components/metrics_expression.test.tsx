@@ -45,7 +45,12 @@ describe('MetricExpression', () => {
 
   it('does not show error text when the metric is valid', async () => {
     renderExpression({
-      customMetric: { type: 'custom', field: 'system.cpu.total.pct', aggregation: 'avg' },
+      customMetric: {
+        type: 'custom',
+        id: 'custom-metric-1',
+        field: 'system.cpu.total.pct',
+        aggregation: 'avg',
+      },
     });
 
     await userEvent.click(screen.getByRole('button', { name: /When/ }));

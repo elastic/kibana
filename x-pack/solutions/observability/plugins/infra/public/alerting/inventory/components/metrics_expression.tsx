@@ -188,7 +188,12 @@ export const MetricExpression = ({
     [metric?.value, metrics, metricsToRemove]
   );
 
-  const hasMetricErrors = Boolean(errors.metric?.length);
+  const metricErrors = useMemo(() => {
+    const { metric: metricError } = errors;
+    if (typeof metricError === 'string') return [metricError];
+    return Array.isArray(metricError) ? metricError : [];
+  }, [errors]);
+  const hasMetricErrors = metricErrors.length > 0;
 
   return (
     <EuiPopover
@@ -240,7 +245,7 @@ export const MetricExpression = ({
         <EuiSpacer size="m" />
         {customMetricTabOpen ? (
           <>
-            <EuiFormRow fullWidth isInvalid={hasMetricErrors} error={errors.metric}>
+            <EuiFormRow fullWidth isInvalid={hasMetricErrors} error={metricErrors}>
               <EuiFlexGroup alignItems="center" gutterSize="s">
                 <EuiFlexItem grow={false}>
                   <EuiSelect
@@ -311,7 +316,7 @@ export const MetricExpression = ({
             </EuiFormRow>
           </>
         ) : (
-          <EuiFormRow fullWidth isInvalid={hasMetricErrors} error={errors.metric}>
+          <EuiFormRow fullWidth isInvalid={hasMetricErrors} error={metricErrors}>
             <EuiFlexGroup direction="column" gutterSize="s">
               {nodeType === 'host' && (
                 <EuiFlexItem>
