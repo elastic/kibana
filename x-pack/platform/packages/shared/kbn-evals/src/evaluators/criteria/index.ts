@@ -23,6 +23,39 @@ export interface EvaluationCriterionStructured {
 
 export type EvaluationCriterion = EvaluationCriterionStructured | EvaluationCriterionText;
 
+const toStructuredCriteria = (criteria: EvaluationCriterion[]) => {
+  const table = new ShortIdTable();
+  return criteria.map((criterion) => {
+    if (typeof criterion === 'string') {
+      return {
+        id: table.take(criterion),
+        text: criterion,
+        score: 1,
+      };
+    }
+
+    return {
+      id: criterion.id,
+      text: criterion.text,
+      score: criterion.score ?? 1,
+    };
+  });
+};
+
+/** The example's own criteria, `output.rubrics`, for a judge created without any. */
+const readRubrics = (expected: unknown): string[] => {
+  const rubrics = (expected as { rubrics?: unknown } | null | undefined)?.rubrics;
+  return Array.isArray(rubrics)
+    ? rubrics.filter(
+        (rubric): rubric is string => typeof rubric === 'string' && rubric.trim() !== ''
+      )
+    : [];
+};
+
+/**
+ * Judges the output against criteria. A judge created without criteria reads each example's
+ * `output.rubrics` instead.
+ */
 export function createCriteriaEvaluator({
   inferenceClient,
   criteria,
@@ -32,29 +65,22 @@ export function createCriteriaEvaluator({
   criteria?: EvaluationCriterion[];
   log: ToolingLog;
 }): Evaluator {
-  const table = new ShortIdTable();
-
-  const structuredCriteria =
-    criteria?.map((criterion) => {
-      if (typeof criterion === 'string') {
-        return {
-          id: table.take(criterion),
-          text: criterion,
-          score: 1,
-        };
-      }
-
-      return {
-        id: criterion.id,
-        text: criterion.text,
-        score: criterion.score ?? 1,
-      };
-    }) ?? [];
-
-  const criteriaById = new Map(structuredCriteria.map((criterion) => [criterion.id, criterion]));
+  const fixedCriteria = criteria?.length ? toStructuredCriteria(criteria) : undefined;
 
   return {
-    evaluate: async ({ input, output, metadata }) => {
+    evaluate: async ({ input, output, expected, metadata }) => {
+      const structuredCriteria = fixedCriteria ?? toStructuredCriteria(readRubrics(expected));
+      if (structuredCriteria.length === 0) {
+        return {
+          score: null,
+          label: 'unavailable',
+          explanation: 'No criteria were given and the example has no rubrics',
+        };
+      }
+      const criteriaById = new Map(
+        structuredCriteria.map((criterion) => [criterion.id, criterion])
+      );
+
       function toScores(
         evaluatedCriteria: Array<{ id: string; result: 'PASS' | 'FAIL' | 'N/A'; reason?: string }>
       ) {

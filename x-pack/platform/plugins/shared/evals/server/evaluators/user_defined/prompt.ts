@@ -22,13 +22,24 @@ export const JUDGE_TOOL_NAME = 'evaluate';
  * The variables a judge template is rendered with: the evidence it declared,
  * plus each reference-data key under its own name.
  */
+/** Renders conversation turns in order, one user message and agent reply per turn. */
+export const formatTranscript = (rounds: EvidenceRound[]): string =>
+  rounds
+    .map(
+      ({ input, response }, index) =>
+        `Turn ${index + 1}\nUser: ${input.message}\nAgent: ${response.message}`
+    )
+    .join('\n\n');
+
 export const buildJudgeInput = ({
   judge,
   round,
+  conversation,
   referenceData,
 }: {
   judge: LlmJudgeConfig;
   round: EvidenceRound;
+  conversation?: EvidenceRound[];
   referenceData?: Record<string, unknown>;
 }): Record<string, string> => {
   const input: Record<string, string> = {};
@@ -41,6 +52,9 @@ export const buildJudgeInput = ({
   }
   if (judge.evidence.includes('steps')) {
     input[JUDGE_EVIDENCE_TEMPLATE_VARIABLES.steps] = JSON.stringify(round.steps);
+  }
+  if (judge.evidence.includes('transcript')) {
+    input[JUDGE_EVIDENCE_TEMPLATE_VARIABLES.transcript] = formatTranscript(conversation ?? [round]);
   }
 
   for (const key of judge.reference_data_keys ?? []) {

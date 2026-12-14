@@ -323,6 +323,11 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
                           transcriptEvaluatorTraceId ??= getCurrentTraceId();
                           return evaluator.evaluate(params);
                         }),
+                      runInSpan: (fn) =>
+                        withEvaluatorSpan(evaluator.name, {}, async () => {
+                          transcriptEvaluatorTraceId ??= getCurrentTraceId();
+                          return fn();
+                        }),
                     });
                     this.options.log.info(
                       `✅ Evaluator "${scoped.name}" on run (exampleIndex=${exampleIndex}, repetition=${rep}) completed`

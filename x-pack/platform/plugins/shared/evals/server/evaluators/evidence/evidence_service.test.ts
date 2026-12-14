@@ -1085,3 +1085,85 @@ describe('hasRootSpan', () => {
     await expect(hasRootSpan(traceAccessor)).resolves.toBe(false);
   });
 });
+
+describe('the current question of a follow-up turn', () => {
+  const traceId = '0af7651916cd43dd8448eb211c80319c';
+  const genAiMessages = [
+    { role: 'system', parts: [{ type: 'text', content: 'You are helpful.' }] },
+    { role: 'user', parts: [{ type: 'text', content: 'What is Elasticsearch?' }] },
+    { role: 'assistant', parts: [{ type: 'text', content: 'A search engine.' }] },
+    { role: 'user', parts: [{ type: 'text', content: 'Who makes it?' }] },
+  ];
+
+  const readQuestion = async (
+    profile: Parameters<typeof getInstrumentationProfile>[0],
+    userDocuments: Array<Record<string, unknown>>
+  ) => {
+    const searchMock = jest
+      .fn()
+      .mockResolvedValueOnce({ hits: { hits: userDocuments.map((_source) => ({ _source })) } })
+      .mockResolvedValueOnce({ hits: { hits: [] } })
+      .mockResolvedValueOnce({ hits: { hits: [] } });
+    const traceAccessor = createTraceAccessor({
+      traceId,
+      esClient: { search: searchMock } as unknown as ElasticsearchClient,
+    });
+    const { round } = await extractEvidence(traceAccessor, getInstrumentationProfile(profile));
+    return round.input.message;
+  };
+
+  it.each(['elastic-inference', 'otel-genai-attributes'] as const)(
+    'reads the last user message of the first model call (%s)',
+    async (profile) => {
+      expect(
+        await readQuestion(profile, [
+          { span_id: 'llm-1', attributes: { 'gen_ai.input.messages': genAiMessages } },
+          {
+            span_id: 'llm-2',
+            attributes: {
+              'gen_ai.input.messages': [
+                ...genAiMessages,
+                { role: 'tool', parts: [{ type: 'text', content: 'tool output' }] },
+              ],
+            },
+          },
+        ])
+      ).toBe('Who makes it?');
+    }
+  );
+
+  it('reads the last user message event of the first model call (otel-genai-events)', async () => {
+    const event = (spanId: string, content: string) => ({
+      span_id: spanId,
+      body: { structured: { content } },
+    });
+
+    expect(
+      await readQuestion('otel-genai-events', [
+        event('llm-1', 'What is Elasticsearch?'),
+        event('llm-1', 'Who makes it?'),
+        event('llm-2', 'What is Elasticsearch?'),
+        event('llm-2', 'Who makes it?'),
+      ])
+    ).toBe('Who makes it?');
+  });
+
+  it('reads the prompt of the turn (claude-code)', async () => {
+    expect(
+      await readQuestion('claude-code', [
+        { span_id: 'interaction-2', attributes: { prompt: 'Now add tests.' } },
+      ])
+    ).toBe('Now add tests.');
+  });
+
+  it('keeps reading the only question of a single-turn trace', async () => {
+    expect(
+      await readQuestion('elastic-inference', [
+        {
+          span_id: 'llm-1',
+          attributes: { 'gen_ai.input.messages': genAiMessages.slice(0, 2) },
+        },
+      ])
+    ).toBe('What is Elasticsearch?');
+  });
+});

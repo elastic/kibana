@@ -9,21 +9,21 @@ import { isValidTraceId } from '@opentelemetry/api';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
 import type { EvaluationSubject, EvaluateResponse, Model } from '@kbn/evals-common';
 import type { BoundInferenceClient, InferenceCallbacks } from '@kbn/inference-common';
-import { isResponseError } from '@kbn/es-errors';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { Logger } from '@kbn/logging';
 import { z } from '@kbn/zod/v4';
 import { mapWithConcurrency } from '@kbn/evals-runner';
 import { withEvaluatorNameBaggage } from '../evaluators/evaluator_tracing_context';
 import { formatEvidenceSchemaIssues } from '../evaluators/evidence/schema_issues';
-import { createTraceAccessor, type TraceAccessorWithSearch } from '../evaluators/trace_accessor';
-import { awaitTraceReady, TraceReadinessError } from '../evaluators/trace_readiness';
+import { createTraceAccessor } from '../evaluators/trace_accessor';
 import type { EvidenceRound } from '../evaluators/evidence/types';
 import type { EvaluatorDefinition, TraceAccessor } from '../evaluators/types';
 import { resolveConnectorModel } from '../lib/resolve_connector_model';
 import { withEvalsJudgeChildSpan } from '../task_providers/tracing';
 import { EvaluationExecutionError } from './evaluation_execution_error';
 import { createModelUsageTally, MAX_ERROR_MESSAGE_LENGTH } from './model_usage_tally';
+import { executeMultiTurnEvaluators } from './execute_multi_turn';
+import { readRoundFromTrace } from './read_round_from_trace';
 
 /** Max evaluators graded in parallel for one trace; bounds concurrent judge-model calls. */
 export const EVALUATOR_CONCURRENCY = 4;
@@ -97,78 +97,32 @@ interface InMemoryEvidenceOptions extends ExecuteEvaluatorsBaseOptions {
 
 export type ExecuteEvaluatorsOptions = TraceSubjectOptions | InMemoryEvidenceOptions;
 
-const readRoundFromTrace = async ({
-  traceAccessor,
-  subject,
+export type EvaluateResult = EvaluateResponse['results'][number];
+
+export interface RunEvaluatorParams extends ResolvedEvaluator {
+  round: EvidenceRound;
+  conversation?: EvidenceRound[];
+  traceAccessor?: TraceAccessor;
+  referenceData?: Record<string, unknown>;
+}
+
+export interface EvaluatorRunner {
+  runEvaluator(params: RunEvaluatorParams): Promise<EvaluateResult>;
+  describeEvaluator(
+    definition: EvaluatorDefinition,
+    connectorId?: string
+  ): Promise<EvaluateResult['evaluator']>;
+}
+
+/**
+ * Runs evaluators against evidence, sharing the inference start contract and resolved judge
+ * models across every evaluator and turn of one request.
+ */
+const createEvaluatorRunner = ({
+  request,
   logger,
-}: {
-  traceAccessor: TraceAccessorWithSearch;
-  subject: EvaluationSubject;
-  logger: Logger;
-}): Promise<EvidenceRound> => {
-  const profile = subject.instrumentation?.profile ?? 'elastic-inference';
-  try {
-    const { round } = await awaitTraceReady(traceAccessor, { mode: 'complete', profile }, logger);
-    return round;
-  } catch (error) {
-    if (error instanceof TraceReadinessError) {
-      throw new EvaluationExecutionError(error.message, 'notFound');
-    }
-    if (isResponseError(error) && error.statusCode === 403) {
-      throw new EvaluationExecutionError(
-        'Insufficient Elasticsearch privileges to read the trace. Grant read access to traces-* and logs-*.',
-        'forbidden'
-      );
-    }
-    throw error;
-  }
-};
-
-export const executeEvaluators = async (
-  options: ExecuteEvaluatorsOptions
-): Promise<EvaluateResponse['results']> => {
-  const { request, evaluators, logger, getInferenceStart } = options;
-  if (options.subject?.mode === 'multi-turn') {
-    throw new EvaluationExecutionError('multi-turn evaluation is not yet supported', 'badRequest');
-  }
-
-  for (const { definition, connectorId } of evaluators) {
-    if (definition.kind === 'llm' && !connectorId) {
-      throw new EvaluationExecutionError(
-        `connector_id is required for llm evaluator "${definition.name}"`,
-        'badRequest'
-      );
-    }
-  }
-
-  let referenceData: Record<string, unknown> | undefined;
-  // Deferred so every input is validated before a trace is polled, which can take seconds.
-  let readRound: () => Promise<{ round: EvidenceRound; traceAccessor?: TraceAccessor }>;
-  if (options.evidence) {
-    const { round } = options.evidence;
-    ({ referenceData } = options.evidence);
-    readRound = async () => ({ round });
-  } else {
-    const { subject, traceReader } = options;
-    const [{ trace_id: traceId, reference_data: traceReferenceData }] = subject.traces;
-    if (!isValidTraceId(traceId)) {
-      throw new EvaluationExecutionError(
-        'Invalid trace_id: must be a 32-character hex string',
-        'badRequest'
-      );
-    }
-    referenceData = traceReferenceData;
-    const traceAccessor = createTraceAccessor({ traceId, esClient: traceReader });
-    readRound = async () => ({
-      round: await readRoundFromTrace({ traceAccessor, subject, logger }),
-      traceAccessor,
-    });
-  }
-
-  const parsedReferenceData = parseReferenceData(evaluators, referenceData);
-
-  const { round, traceAccessor } = await readRound();
-
+  getInferenceStart,
+}: ExecuteEvaluatorsBaseOptions): EvaluatorRunner => {
   let inferenceStartPromise: Promise<InferenceServerStart> | undefined;
   const getInference = (): Promise<InferenceServerStart> | undefined => {
     if (!getInferenceStart) {
@@ -210,7 +164,7 @@ export const executeEvaluators = async (
   const describeEvaluator = async (
     definition: EvaluatorDefinition,
     connectorId?: string
-  ): Promise<EvaluateResponse['results'][number]['evaluator']> => {
+  ): Promise<EvaluateResult['evaluator']> => {
     const base = {
       name: definition.name,
       version: definition.version,
@@ -227,7 +181,11 @@ export const executeEvaluators = async (
   const runEvaluator = async ({
     definition,
     connectorId,
-  }: ResolvedEvaluator): Promise<EvaluateResponse['results'][number]> => {
+    round,
+    conversation,
+    traceAccessor,
+    referenceData,
+  }: RunEvaluatorParams): Promise<EvaluateResult> => {
     if (definition.evidenceSchema) {
       const evidenceParsed = definition.evidenceSchema.safeParse(round);
       if (!evidenceParsed.success) {
@@ -245,7 +203,7 @@ export const executeEvaluators = async (
     }
 
     const usageTally = createModelUsageTally();
-    const withUsage = (result: EvaluateResponse['results'][number]) => {
+    const withUsage = (result: EvaluateResult) => {
       const usage = usageTally.getUsage();
       return usage ? { ...result, usage } : result;
     };
@@ -259,7 +217,8 @@ export const executeEvaluators = async (
         definition.evaluate({
           trace: traceAccessor,
           round,
-          referenceData: parsedReferenceData.get(definition),
+          ...(conversation ? { conversation } : {}),
+          referenceData,
           inferenceClient,
           log: logger,
         });
@@ -301,5 +260,76 @@ export const executeEvaluators = async (
     }
   };
 
-  return mapWithConcurrency(evaluators, runEvaluator, { concurrency: EVALUATOR_CONCURRENCY });
+  return { runEvaluator, describeEvaluator };
+};
+
+export const executeEvaluators = async (
+  options: ExecuteEvaluatorsOptions
+): Promise<EvaluateResponse['results']> => {
+  const { evaluators, logger } = options;
+
+  for (const { definition, connectorId } of evaluators) {
+    if (definition.kind === 'llm' && !connectorId) {
+      throw new EvaluationExecutionError(
+        `connector_id is required for llm evaluator "${definition.name}"`,
+        'badRequest'
+      );
+    }
+  }
+
+  if (options.subject?.mode === 'multi-turn' && options.traceReader) {
+    return executeMultiTurnEvaluators({
+      subject: options.subject,
+      evaluators,
+      traceReader: options.traceReader,
+      logger,
+      runner: createEvaluatorRunner(options),
+    });
+  }
+
+  let referenceData: Record<string, unknown> | undefined;
+  // Deferred so every input is validated before a trace is polled, which can take seconds.
+  let readRound: () => Promise<{ round: EvidenceRound; traceAccessor?: TraceAccessor }>;
+  if (options.evidence) {
+    const { round } = options.evidence;
+    ({ referenceData } = options.evidence);
+    readRound = async () => ({ round });
+  } else {
+    const { subject, traceReader } = options;
+    if (subject.mode === 'multi-turn') {
+      throw new EvaluationExecutionError('A multi-turn subject needs a trace reader', 'badRequest');
+    }
+    const [{ trace_id: traceId, reference_data: traceReferenceData }] = subject.traces;
+    if (!isValidTraceId(traceId)) {
+      throw new EvaluationExecutionError(
+        'Invalid trace_id: must be a 32-character hex string',
+        'badRequest'
+      );
+    }
+    referenceData = traceReferenceData;
+    const traceAccessor = createTraceAccessor({ traceId, esClient: traceReader });
+    const profile = subject.instrumentation?.profile ?? 'elastic-inference';
+    readRound = async () => ({
+      round: await readRoundFromTrace({ traceAccessor, profile, logger }),
+      traceAccessor,
+    });
+  }
+
+  const parsedReferenceData = parseReferenceData(evaluators, referenceData);
+
+  const { round, traceAccessor } = await readRound();
+  const runner = createEvaluatorRunner(options);
+
+  return mapWithConcurrency(
+    evaluators,
+    ({ definition, connectorId }) =>
+      runner.runEvaluator({
+        definition,
+        connectorId,
+        round,
+        traceAccessor,
+        referenceData: parsedReferenceData.get(definition),
+      }),
+    { concurrency: EVALUATOR_CONCURRENCY }
+  );
 };

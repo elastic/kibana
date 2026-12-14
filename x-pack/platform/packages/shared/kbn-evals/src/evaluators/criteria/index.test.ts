@@ -122,4 +122,44 @@ describe('createCriteriaEvaluator', () => {
 
     await expect(runEvaluation()).rejects.toThrow('Missing scores for fail-me');
   });
+  describe('rubrics', () => {
+    it('reads the example rubrics when created without criteria', async () => {
+      executeUntilValidMock.mockImplementation(async (options) => {
+        const criteriaIds = (options.input as { criteria: string[] }).criteria.map((line) =>
+          line.slice(0, line.indexOf(':'))
+        );
+        const arguments_ = {
+          criteria: criteriaIds.map((id) => ({ id, result: 'PASS', reason: 'ok' })),
+        };
+        return {
+          content: '',
+          toolCalls: [{ function: { name: 'score', arguments: arguments_ } }],
+        } as unknown as Awaited<ReturnType<typeof executeUntilValid>>;
+      });
+
+      const result = await createCriteriaEvaluator({ inferenceClient, log }).evaluate({
+        input: {},
+        output: {},
+        expected: { expected: 'Ana', rubrics: ['Uses the name the user gave'] },
+        metadata: null,
+      });
+
+      expect(
+        (executeUntilValidMock.mock.calls[0][0].input as { criteria: string[] }).criteria
+      ).toEqual([expect.stringContaining('Uses the name the user gave')]);
+      expect(result.score).toBe(1);
+    });
+
+    it('reports examples without criteria or rubrics as unavailable', async () => {
+      const result = await createCriteriaEvaluator({ inferenceClient, log }).evaluate({
+        input: {},
+        output: {},
+        expected: { expected: 'Ana' },
+        metadata: null,
+      });
+
+      expect(result).toMatchObject({ score: null, label: 'unavailable' });
+      expect(executeUntilValidMock).not.toHaveBeenCalled();
+    });
+  });
 });

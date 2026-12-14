@@ -7,6 +7,7 @@
 
 import expect from '@kbn/expect';
 import {
+  EVALS_EVALUATE_URL,
   EVALS_EVALUATORS_URL,
   EVALS_EVALUATOR_URL,
   EVALS_TEST_EVALUATOR_URL,
@@ -14,6 +15,8 @@ import {
   EVALS_VALIDATE_URL,
   type CreateEvaluatorResponse,
   type DeleteEvaluatorResponse,
+  type EvaluateResponse,
+  type ValidateResponse,
   type GetEvaluatorResponse,
   type GetTraceEvidenceResponse,
   type ListEvaluatorsResponse,
@@ -161,6 +164,148 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
 
         expect(result).not.to.have.property('best_effort');
         expect(result.profile).to.be('elastic-inference');
+      });
+    });
+
+    describe('multi-turn evaluation', () => {
+      const firstTraceId = uniqueTraceId();
+      const secondTraceId = uniqueTraceId();
+      const traceIndex = `traces-evals-multi-turn-ftr-${suffix}`;
+      const message = (role: string, content: string) => ({
+        role,
+        parts: [{ type: 'text', content }],
+      });
+      const turnSpan = (
+        question: string,
+        history: object[],
+        answer: string,
+        durationNanos: number
+      ) => ({
+        spanId: 'llm',
+        name: 'chat',
+        timestamp: '2024-01-01T00:00:00.000Z',
+        durationNanos,
+        attributes: {
+          'elastic.inference.span.kind': 'LLM',
+          'gen_ai.input.messages': JSON.stringify([...history, message('user', question)]),
+          'gen_ai.output.messages': JSON.stringify([message('assistant', answer)]),
+        },
+      });
+      const subject = (scope?: Record<string, unknown>) => ({
+        mode: 'multi-turn',
+        turns: [
+          { turn_id: 't1', conversation_id: 'default', trace_ids: [firstTraceId] },
+          {
+            turn_id: 't2',
+            conversation_id: 'default',
+            trace_ids: [secondTraceId],
+            reference_data: { expected: 'Elastic.' },
+          },
+        ],
+        ...(scope ? { scope } : {}),
+      });
+
+      before(async () => {
+        await seedTrace(es, traceIndex, firstTraceId, [
+          turnSpan('What is Elasticsearch?', [], 'A search engine.', 2_000_000_000),
+        ]);
+        await es.bulk({
+          index: traceIndex,
+          refresh: 'wait_for',
+          operations: [
+            { index: {} },
+            {
+              trace_id: secondTraceId,
+              trace: { id: secondTraceId },
+              span_id: 'llm',
+              name: 'chat',
+              '@timestamp': '2024-01-01T00:01:00.000Z',
+              duration: 3_000_000_000,
+              attributes: turnSpan(
+                'Who makes it?',
+                [
+                  message('user', 'What is Elasticsearch?'),
+                  message('assistant', 'A search engine.'),
+                ],
+                'Elastic.',
+                3_000_000_000
+              ).attributes,
+            },
+          ],
+        });
+      });
+
+      after(async () => {
+        await es.indices.delete({ index: traceIndex }).catch(() => {
+          // best-effort cleanup
+        });
+      });
+
+      it('reads the current question of a follow-up turn', async () => {
+        const { body } = await adminClient
+          .get(traceEvidencePath(secondTraceId))
+          .query({ profile: 'elastic-inference' })
+          .expect(200);
+
+        const result = body as GetTraceEvidenceResponse;
+        if (result.status !== 'resolved') {
+          throw new Error(`Expected resolved evidence, received ${result.status}`);
+        }
+        expect(result.evidence.input).to.eql({ message: 'Who makes it?' });
+      });
+
+      it('names a changed scope and reports each turn it could not read', async () => {
+        // `_evaluate` reads traces as the Kibana system user, which the regular index this
+        // suite seeds is not visible to, so every turn reports its trace as not ready
+        // without failing the request.
+        const { body } = await adminClient
+          .post(EVALS_EVALUATE_URL)
+          .send({
+            subject: subject({ scope: 'turn', combine: 'min' }),
+            evaluators: [{ name: 'latency' }],
+          })
+          .expect(200);
+
+        const [result] = (body as EvaluateResponse).results;
+        expect(result.scope).to.eql({
+          scope: 'turn',
+          combine: 'min',
+          name: 'latency (per turn, lowest)',
+        });
+        expect(
+          result.turns?.map(({ turn_id: turnId, turn_index: turnIndex, error }) => [
+            turnId,
+            turnIndex,
+            error?.code,
+          ])
+        ).to.eql([
+          ['t1', 0, 'trace_not_ready'],
+          ['t2', 1, 'trace_not_ready'],
+        ]);
+      });
+
+      it('validates evidence on every graded turn', async () => {
+        const { body } = await adminClient
+          .post(EVALS_VALIDATE_URL)
+          .send({ subject: subject({ scope: 'turn' }), evaluators: [{ name: 'correctness' }] })
+          .expect(200);
+
+        expect((body as ValidateResponse).evaluators[0]).to.eql({
+          name: 'correctness',
+          version: (body as ValidateResponse).evaluators[0].version,
+          ready: true,
+          unmet: [],
+        });
+      });
+
+      it('refuses multi-turn subjects that send traces', async () => {
+        await adminClient
+          .post(EVALS_EVALUATE_URL)
+          .send({
+            subject: { mode: 'multi-turn', traces: [{ trace_id: firstTraceId }] },
+            evaluators: [{ name: 'latency' }],
+          })
+          .expect(400);
       });
     });
 

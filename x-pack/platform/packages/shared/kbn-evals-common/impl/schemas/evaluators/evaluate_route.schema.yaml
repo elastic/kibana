@@ -79,6 +79,72 @@ components:
           $ref: '#/components/schemas/EvaluateResultError'
         usage:
           $ref: '#/components/schemas/EvaluateResultUsage'
+        scope:
+          $ref: '#/components/schemas/EvaluateResultScope'
+        turns:
+          type: array
+          description: >-
+            For a multi-turn subject graded per turn or summed over turns, each
+            graded turn's result. `scores` then holds the combined values.
+          items:
+            $ref: '#/components/schemas/EvaluateResultTurn'
+    EvaluateResultScope:
+      type: object
+      description: >-
+        What a multi-turn subject was graded at, and the name its scores are
+        stored under. Absent for single-turn subjects.
+      required:
+        - scope
+        - name
+      properties:
+        scope:
+          $ref: '../multi_turn/multi_turn_attributes.schema.yaml#/components/schemas/EvaluatorScope'
+        combine:
+          type: string
+          enum:
+            - mean
+            - min
+            - sum
+        turn_ids:
+          type: array
+          maxItems: 200
+          items:
+            type: string
+            maxLength: 256
+        name:
+          type: string
+          maxLength: 512
+          description: >-
+            The evaluator name with the scope applied, such as `groundedness (per
+            turn)`. Scores are stored as `<name>` or `<name>.<score>`.
+    EvaluateResultTurn:
+      type: object
+      required:
+        - turn_id
+        - conversation_id
+        - turn_index
+        - status
+      properties:
+        turn_id:
+          type: string
+          maxLength: 256
+        conversation_id:
+          type: string
+          maxLength: 256
+        turn_index:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum:
+            - ok
+            - error
+        scores:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvaluateResultScore'
+        error:
+          $ref: '#/components/schemas/EvaluateResultError'
     EvaluateResultUsage:
       type: object
       description: >-
@@ -237,10 +303,15 @@ components:
           enum:
             - evidence_unmet
             - not_applicable
+            - reference_data_invalid
+            - trace_not_ready
           description: >-
             `evidence_unmet`: the round lacks the evidence the evaluator requires.
             `not_applicable`: the evaluator read the round and reported that it
-            does not apply.
+            does not apply. For a turn of a multi-turn subject,
+            `reference_data_invalid`: the turn's reference data doesn't match what
+            the evaluator reads, and `trace_not_ready`: the turn's trace could not
+            be read.
         message:
           type: string
           maxLength: 8192
