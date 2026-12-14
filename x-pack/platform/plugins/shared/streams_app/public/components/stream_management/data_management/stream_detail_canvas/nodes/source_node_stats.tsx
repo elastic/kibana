@@ -7,17 +7,21 @@
 
 import React from 'react';
 import { css } from '@emotion/react';
-import { EuiHealth, EuiText, useEuiTheme } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
+import { EuiText, useEuiTheme } from '@elastic/eui';
 import { formatEventsRate } from '../../../../../services/unit_stats_client/format_stats';
+import { STATS_STATUS } from '../../../../../services/unit_stats_client/types';
 import { useSourceStats } from '../../../../unit_stats/state_management/use_stats_manager';
 import {
   getSourceAuthFailure,
   hasSourceAuthFailures,
 } from '../../../../streams_layout/sources/source_failures';
+import { ACTIVITY_LINE_VARIANT, ActivityStatusLine } from '../activity/activity_status_line';
+import { COMPONENT_WITH_ACTIVITY_KIND } from '../activity/component_with_activity_kind';
+import { NoDataRate } from '../activity/no_data_rate';
+import { getNodeActivityState } from '../activity/node_activity_state';
+import { useNodeActivity } from '../activity/use_node_activity';
 import { AuthFailuresBadge } from './auth_failures_badge';
 import { getStatNumberStyles } from './node_card_styles';
-import { getSourceFlowStatus } from './source_stats_status';
 import { StatsProblemIcon } from './stats_problem_icon';
 
 interface SourceNodeStatsProps {
@@ -25,22 +29,29 @@ interface SourceNodeStatsProps {
 }
 
 /**
- * The footer of a source node: `Live` and the rate of the items it accepts, or `Waiting for
- * data...` when it has none, and an auth failures badge when requests fail authentication or
- * authorization. It is its own component, so a stats update re-renders only this row, and never the
- * node or the graph. It always reserves its row, so the card does not change size when the first
- * result arrives. Until then, and when the stats could not be loaded, it shows no status, so a load
- * or a failure never claims that the source is waiting.
+ * The footer of a source node: the rate of the items it accepts, or `0/s` when it has none, and
+ * Loading, Waiting or Something went wrong in place of the rate. A source that accepts nothing but
+ * gets requests that fail authentication or authorization is not idle: it shows `0/s` with a badge
+ * for the failures, and never Waiting. It is its own component, so a stats update re-renders only
+ * this row, and never the node or the graph. It always reserves its row, so the card does not
+ * change size when the first result arrives. The status of a source does not depend on the health
+ * of the unit: the ingest collector counts it, apart from the unit.
  */
 export function SourceNodeStats({ sourceId }: SourceNodeStatsProps) {
   const { euiTheme } = useEuiTheme();
   const entry = useSourceStats(sourceId);
-  const status = getSourceFlowStatus(entry);
+  const activity = getNodeActivityState(entry, ({ acceptedRate, requests }) => ({
+    rate: acceptedRate,
+    isRejecting: hasSourceAuthFailures(requests.failed),
+  }));
+  const { status, error, isRunning, isNoData } = useNodeActivity({
+    componentKind: COMPONENT_WITH_ACTIVITY_KIND.source,
+    id: sourceId,
+    activity,
+  });
   const failed = entry?.stats?.requests.failed;
   const hasFailures =
-    (status === 'live' || status === 'rejecting') &&
-    failed !== undefined &&
-    hasSourceAuthFailures(failed);
+    (isRunning || isNoData) && failed !== undefined && hasSourceAuthFailures(failed);
 
   return (
     <div
@@ -54,47 +65,32 @@ export function SourceNodeStats({ sourceId }: SourceNodeStatsProps) {
         min-height: ${euiTheme.size.l};
       `}
     >
-      {status === 'live' && (
-        <>
-          <EuiHealth color="success" textSize="xs" data-test-subj="streamsCanvasSourceLive">
-            {i18n.translate('xpack.streams.canvas.sourceNode.liveStatus', {
-              defaultMessage: 'Live',
-            })}
-          </EuiHealth>
-          <EuiText
-            size="xs"
-            color="subdued"
-            css={getStatNumberStyles(euiTheme)}
-            data-test-subj="streamsCanvasSourceRate"
-          >
-            {formatEventsRate(entry?.stats?.acceptedRate ?? null)}
-          </EuiText>
-        </>
+      {isRunning && (
+        <EuiText
+          size="xs"
+          css={getStatNumberStyles(euiTheme)}
+          data-test-subj="streamsCanvasSourceRate"
+        >
+          {formatEventsRate(entry?.stats?.acceptedRate ?? null)}
+        </EuiText>
       )}
-      {status === 'waiting' && (
-        <EuiHealth color="subdued" textSize="xs" data-test-subj="streamsCanvasSourceWaiting">
-          {i18n.translate('xpack.streams.canvas.sourceNode.waitingStatus', {
-            defaultMessage: 'Waiting for data...',
-          })}
-        </EuiHealth>
-      )}
+      {isNoData && <NoDataRate dataTestSubj="streamsCanvasSourceRate" emphasized />}
+      <ActivityStatusLine
+        status={status}
+        variant={ACTIVITY_LINE_VARIANT.dot}
+        error={error}
+        dataTestSubj="streamsCanvasSourceStatus"
+      />
       {hasFailures && (
         <AuthFailuresBadge
           failure={getSourceAuthFailure(failed)}
           dataTestSubj="streamsCanvasSourceFailures"
         />
       )}
-      {entry?.status === 'stale' && entry.stats !== undefined && (
+      {entry?.status === STATS_STATUS.stale && (
         <StatsProblemIcon problem="stale" dataTestSubj="streamsCanvasSourceStale" />
       )}
-      {entry?.status === 'error' && entry.error && (
-        <StatsProblemIcon
-          problem="error"
-          reason={entry.error.reason}
-          dataTestSubj="streamsCanvasSourceError"
-        />
-      )}
-      {entry?.status === 'ready' && entry.error && (
+      {entry?.status === STATS_STATUS.ready && entry.error && (
         <StatsProblemIcon
           problem="partial"
           reason={entry.error.reason}

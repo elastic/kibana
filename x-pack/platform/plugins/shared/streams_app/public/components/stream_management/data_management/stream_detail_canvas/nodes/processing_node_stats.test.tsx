@@ -6,18 +6,34 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ProcessingNodeRef } from '../../../../../services/unit_graph';
 import type { Unit } from '../../../../../services/unit_repository';
+import { STATS_BATCH_DEBOUNCE_MS } from '../../../../unit_stats/state_management/constants';
 import type { SlotStats } from '../../../../unit_stats/state_management/get_slot_stats';
+import {
+  LIVENESS_STATE,
+  type UnitHealth,
+} from '../../../../unit_stats/unit_health/unit_health_stream';
+import { COMPONENT_WITH_ACTIVITY_KIND } from '../activity/component_with_activity_kind';
 import { ProcessingNodeStats } from './processing_node_stats';
 
 const mockUseSlotStats = jest.fn();
+const mockUseUnitHealth = jest.fn();
+const mockUseIsAwaitingActivity = jest.fn();
 const mockUnit: { current: Unit } = { current: undefined as unknown as Unit };
 const mockStagedUnit: { current: Unit } = { current: undefined as unknown as Unit };
 
 jest.mock('../../../../unit_stats/state_management/use_stats_manager', () => ({
   useSlotStats: (args: unknown) => mockUseSlotStats(args),
+}));
+
+jest.mock('../../../../unit_stats/unit_health/unit_health_provider', () => ({
+  useUnitHealth: () => mockUseUnitHealth(),
+}));
+
+jest.mock('../activity/use_is_awaiting_activity', () => ({
+  useIsAwaitingActivity: (kind: string, key: string) => mockUseIsAwaitingActivity(kind, key),
 }));
 
 jest.mock('../state_management', () => ({
@@ -46,24 +62,45 @@ const UNIT: Unit = {
 const PIPELINE_SLOT: ProcessingNodeRef = { kind: 'pipeline', pipelineId: 'main' };
 const ROUTE_SLOT: ProcessingNodeRef = { kind: 'route', pipelineId: 'main', routeIndex: 0 };
 
-const renderRow = (slot: ProcessingNodeRef, stats: SlotStats) => {
+interface Options {
+  health?: UnitHealth;
+  isAwaitingActivity?: boolean;
+}
+
+const renderRow = (
+  slot: ProcessingNodeRef,
+  stats: SlotStats,
+  { health = LIVENESS_STATE.up, isAwaitingActivity = false }: Options = {}
+) => {
   mockUseSlotStats.mockReturnValue(stats);
+  mockUseUnitHealth.mockReturnValue(health);
+  mockUseIsAwaitingActivity.mockReturnValue(isAwaitingActivity);
   return render(<ProcessingNodeStats slot={slot} />);
 };
 
 const text = (testId: string) => screen.getByTestId(testId).textContent;
 const isShown = (testId: string) => screen.queryByTestId(testId) !== null;
 
+const UNKNOWN: SlotStats = { status: 'unknown', eventsRate: null, durationAverage: null };
+const READY: SlotStats = { status: 'ready', eventsRate: 3700, durationAverage: 0.008 };
+const FAILED: SlotStats = {
+  status: 'error',
+  eventsRate: null,
+  durationAverage: null,
+  errorCode: 'unavailable',
+  errorReason: 'Elasticsearch is unavailable',
+};
+
 beforeEach(() => {
   mockUseSlotStats.mockReset();
+  mockUseUnitHealth.mockReset();
+  mockUseIsAwaitingActivity.mockReset();
   mockUnit.current = UNIT;
   mockStagedUnit.current = UNIT;
 });
 
 describe('ProcessingNodeStats', () => {
   describe('what it asks the stats for', () => {
-    const UNKNOWN: SlotStats = { status: 'unknown', eventsRate: null, durationAverage: null };
-
     it('passes the processors of a pipeline slot, in order', () => {
       renderRow(PIPELINE_SLOT, UNKNOWN);
 
@@ -135,97 +172,138 @@ describe('ProcessingNodeStats', () => {
         processorIds: [],
       });
     });
+
+    it('asks whether the slot is new, by its node id', () => {
+      renderRow(ROUTE_SLOT, UNKNOWN);
+
+      expect(mockUseIsAwaitingActivity).toHaveBeenCalledWith(
+        COMPONENT_WITH_ACTIVITY_KIND.processing,
+        expect.stringContaining('main')
+      );
+    });
   });
 
-  describe('what it shows', () => {
-    it('shows the rate and the time once the numbers are known', () => {
-      renderRow(ROUTE_SLOT, { status: 'ready', eventsRate: 3700, durationAverage: 0.008 });
+  describe('a slot with no saved processors', () => {
+    it('keeps its row and shows no status, even when the unit is down', () => {
+      renderRow({ kind: 'pipeline', pipelineId: 'missing' }, UNKNOWN, {
+        health: LIVENESS_STATE.down,
+      });
+
+      expect(isShown('streamsCanvasProcessingNodeStats')).toBe(true);
+      expect(isShown('streamsCanvasProcessingNodeStatus')).toBe(false);
+      expect(isShown('streamsCanvasProcessingNodeRate')).toBe(false);
+    });
+  });
+
+  describe('running: a slot that processes records', () => {
+    it('shows the rate and the time, and no status', () => {
+      renderRow(ROUTE_SLOT, READY);
 
       expect(text('streamsCanvasProcessingNodeRate')).toBe('3.7k/s');
       expect(text('streamsCanvasProcessingNodeDuration')).toBe('8ms');
+      expect(isShown('streamsCanvasProcessingNodeStatus')).toBe(false);
+      expect(isShown('streamsCanvasProcessingNodeStale')).toBe(false);
     });
 
     it('shows the last numbers with a stale mark when a refresh has failed', () => {
-      renderRow(ROUTE_SLOT, { status: 'stale', eventsRate: 3700, durationAverage: 0.008 });
+      renderRow(ROUTE_SLOT, { ...READY, status: 'stale' });
 
       expect(text('streamsCanvasProcessingNodeRate')).toBe('3.7k/s');
       expect(text('streamsCanvasProcessingNodeDuration')).toBe('8ms');
       expect(isShown('streamsCanvasProcessingNodeStale')).toBe(true);
     });
 
-    it('shows no stale mark for numbers that are current', () => {
-      renderRow(ROUTE_SLOT, { status: 'ready', eventsRate: 3700, durationAverage: 0.008 });
-
-      expect(isShown('streamsCanvasProcessingNodeStale')).toBe(false);
-    });
-
-    it('shows No data, and no numbers, when neither the rate nor the time is known', () => {
-      renderRow(ROUTE_SLOT, { status: 'ready', eventsRate: null, durationAverage: null });
-
-      expect(text('streamsCanvasProcessingNodeNoData')).toBe('No data');
-      expect(isShown('streamsCanvasProcessingNodeRate')).toBe(false);
-      expect(isShown('streamsCanvasProcessingNodeDuration')).toBe(false);
-      expect(isShown('streamsCanvasProcessingNodeStale')).toBe(false);
-    });
-
-    it('shows No data with a stale mark when a refresh has failed and nothing is known', () => {
-      renderRow(ROUTE_SLOT, { status: 'stale', eventsRate: null, durationAverage: null });
-
-      expect(text('streamsCanvasProcessingNodeNoData')).toBe('No data');
-      expect(isShown('streamsCanvasProcessingNodeStale')).toBe(true);
-    });
-
-    it('shows a time without a rate when only the rate is missing', () => {
-      renderRow(ROUTE_SLOT, { status: 'ready', eventsRate: null, durationAverage: 0.008 });
-
-      expect(text('streamsCanvasProcessingNodeRate')).toBe('-');
-      expect(text('streamsCanvasProcessingNodeDuration')).toBe('8ms');
-      expect(isShown('streamsCanvasProcessingNodeNoData')).toBe(false);
-    });
-
-    it('shows a rate without a time when only the time is missing', () => {
-      renderRow(ROUTE_SLOT, { status: 'ready', eventsRate: 3700, durationAverage: null });
+    it('shows a dash for a time that is missing', () => {
+      renderRow(ROUTE_SLOT, { ...READY, durationAverage: null });
 
       expect(text('streamsCanvasProcessingNodeRate')).toBe('3.7k/s');
       expect(text('streamsCanvasProcessingNodeDuration')).toBe('-');
-      expect(isShown('streamsCanvasProcessingNodeNoData')).toBe(false);
+    });
+  });
+
+  describe('no data: a slot that has processed no records', () => {
+    it.each<[string, SlotStats]>([
+      ['no rate and no time', { status: 'ready', eventsRate: null, durationAverage: null }],
+      ['a rate of exactly 0', { status: 'ready', eventsRate: 0, durationAverage: null }],
+      ['a time and no rate', { status: 'ready', eventsRate: null, durationAverage: 0.008 }],
+    ])('shows 0/s, and no time and no status, for %s', (_description, stats) => {
+      renderRow(ROUTE_SLOT, stats);
+
+      expect(text('streamsCanvasProcessingNodeRate')).toBe('0/s');
+      expect(isShown('streamsCanvasProcessingNodeDuration')).toBe(false);
+      expect(isShown('streamsCanvasProcessingNodeStatus')).toBe(false);
     });
 
-    it('marks the node with a warning, and shows no numbers, when the stats could not be loaded', () => {
-      renderRow(ROUTE_SLOT, {
-        status: 'error',
-        eventsRate: null,
-        durationAverage: null,
-        errorReason: 'Elasticsearch is unavailable',
-      });
+    it('marks a stale no-data value as stale', () => {
+      renderRow(ROUTE_SLOT, { status: 'stale', eventsRate: null, durationAverage: null });
+
+      expect(text('streamsCanvasProcessingNodeRate')).toBe('0/s');
+      expect(isShown('streamsCanvasProcessingNodeStale')).toBe(true);
+    });
+
+    it('shows Waiting, and no rate, for a slot that is new', () => {
+      renderRow(
+        ROUTE_SLOT,
+        { status: 'ready', eventsRate: null, durationAverage: null },
+        { isAwaitingActivity: true }
+      );
+
+      expect(text('streamsCanvasProcessingNodeStatus')).toBe('Waiting');
+      expect(isShown('streamsCanvasProcessingNodeRate')).toBe(false);
+    });
+  });
+
+  describe('loading: nothing is known yet', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('keeps its row, and shows Loading only after the delay', () => {
+      renderRow(ROUTE_SLOT, UNKNOWN);
 
       expect(isShown('streamsCanvasProcessingNodeStats')).toBe(true);
-      expect(isShown('streamsCanvasProcessingNodeError')).toBe(true);
+      expect(isShown('streamsCanvasProcessingNodeStatus')).toBe(false);
+
+      act(() => {
+        jest.advanceTimersByTime(STATS_BATCH_DEBOUNCE_MS);
+      });
+
+      expect(text('streamsCanvasProcessingNodeStatus')).toBe('Loading');
+      expect(isShown('streamsCanvasProcessingNodeRate')).toBe(false);
+    });
+  });
+
+  describe('something went wrong: the stats could not be loaded', () => {
+    it('shows Failed in place of the numbers', () => {
+      renderRow(ROUTE_SLOT, FAILED);
+
+      expect(text('streamsCanvasProcessingNodeStatus')).toBe('Failed');
       expect(isShown('streamsCanvasProcessingNodeRate')).toBe(false);
       expect(isShown('streamsCanvasProcessingNodeDuration')).toBe(false);
     });
 
-    it('explains why in the tooltip of the warning', async () => {
-      renderRow(ROUTE_SLOT, {
-        status: 'error',
-        eventsRate: null,
-        durationAverage: null,
-        errorReason: 'Elasticsearch is unavailable',
-      });
+    it('explains why, with the code, in a tooltip', async () => {
+      renderRow(ROUTE_SLOT, FAILED);
 
-      fireEvent.mouseOver(screen.getByTestId('streamsCanvasProcessingNodeError'));
+      fireEvent.mouseOver(screen.getByTestId('streamsCanvasProcessingNodeStatus'));
 
-      expect(await screen.findByText(/Could not load stats\./)).toBeTruthy();
-      expect(await screen.findByText(/Elasticsearch is unavailable/)).toBeTruthy();
+      expect(await screen.findByText('Elasticsearch is unavailable (unavailable)')).toBeTruthy();
     });
+  });
 
-    it('keeps its row and shows no numbers while nothing is known', () => {
-      renderRow(ROUTE_SLOT, { status: 'unknown', eventsRate: null, durationAverage: null });
+  describe('something went wrong: the unit is down', () => {
+    it.each<[string, SlotStats]>([
+      ['data', READY],
+      ['no data', { status: 'ready', eventsRate: null, durationAverage: null }],
+    ])('replaces the numbers when there is %s', (_description, stats) => {
+      renderRow(ROUTE_SLOT, stats, { health: LIVENESS_STATE.down });
 
-      expect(isShown('streamsCanvasProcessingNodeStats')).toBe(true);
+      expect(text('streamsCanvasProcessingNodeStatus')).toBe('Failed');
       expect(isShown('streamsCanvasProcessingNodeRate')).toBe(false);
-      expect(isShown('streamsCanvasProcessingNodeDuration')).toBe(false);
-      expect(isShown('streamsCanvasProcessingNodeNoData')).toBe(false);
     });
   });
 });
