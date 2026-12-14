@@ -361,7 +361,14 @@ export function InfraHomePageProvider({ getService, getPageObjects }: FtrProvide
         // New DateRangePicker: open custom range panel and set the start date,
         // leaving the existing end date untouched.
         await testSubjects.click('dateRangePickerControlButton');
-        await testSubjects.click('dateRangePickerCustomRangeNavItem');
+        // The picker reopens on the Custom range panel when it was last closed there
+        const shown = await testSubjects.waitForFirst(
+          ['dateRangePickerCustomRangePanel', 'dateRangePickerCustomRangeNavItem'],
+          { timeout: 5000 }
+        );
+        if (shown !== 'dateRangePickerCustomRangePanel') {
+          await testSubjects.click('dateRangePickerCustomRangeNavItem');
+        }
         await testSubjects.existOrFail('dateRangePickerCustomRangePanel', { timeout: 5000 });
         await testSubjects.click('dateRangePickerStartAbsoluteTab');
         const startInput = await testSubjects.find('dateRangePickerStartAbsoluteInput');
