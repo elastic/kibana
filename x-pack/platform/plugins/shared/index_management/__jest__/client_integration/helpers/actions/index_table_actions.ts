@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
 import { EuiSuperSelectTestHarness, EuiTableTestHarness } from '@kbn/test-eui-helpers';
 
 /**
