@@ -26,6 +26,9 @@ export interface OverviewCardProps {
   description: string;
   /** Right slot: a count, status text or badge. */
   append?: React.ReactNode;
+  /** Lets a text append wrap within half of the card instead of pushing the title aside. */
+  appendWidth?: 'auto' | 'half';
+  alignItems?: 'center' | 'flexStart';
   onClick?: () => void;
   ebtProps?: ReturnType<typeof getEbtProps>;
   isDisabled?: boolean;
@@ -42,6 +45,8 @@ export const OverviewCard: React.FC<OverviewCardProps> = ({
   title,
   description,
   append,
+  appendWidth = 'auto',
+  alignItems = 'center',
   onClick,
   ebtProps,
   isDisabled = false,
@@ -50,8 +55,9 @@ export const OverviewCard: React.FC<OverviewCardProps> = ({
 }) => {
   const { euiTheme } = useEuiTheme();
   const disabledStyles = isDisabled ? css({ color: euiTheme.colors.textDisabled }) : undefined;
+  const appendStyles = appendWidth === 'half' ? css({ maxInlineSize: '50%' }) : undefined;
   const content = (
-    <EuiFlexGroup alignItems="center" gutterSize="l" responsive={false} css={disabledStyles}>
+    <EuiFlexGroup alignItems={alignItems} gutterSize="l" responsive={false} css={disabledStyles}>
       <EuiFlexItem>
         <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
           <EuiFlexItem grow={false}>
@@ -78,7 +84,11 @@ export const OverviewCard: React.FC<OverviewCardProps> = ({
           <p>{description}</p>
         </EuiText>
       </EuiFlexItem>
-      {append !== undefined && <EuiFlexItem grow={false}>{append}</EuiFlexItem>}
+      {append !== undefined && (
+        <EuiFlexItem grow={false} css={appendStyles}>
+          {append}
+        </EuiFlexItem>
+      )}
     </EuiFlexGroup>
   );
 

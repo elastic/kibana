@@ -30,8 +30,8 @@ import { isWorkflowsUiEnabled } from '../../../utils/is_workflows_ui_enabled';
 import { AgentHeader } from './agent_header';
 import { CapabilitiesSection } from './capabilities_section';
 import { ContextSection } from './context_section';
+import { CustomizationsSection } from './customizations_section';
 import { EditDetailsFlyout } from './edit_details_flyout';
-import { SettingsSection } from './settings_section';
 import { PageWrapper } from '../common/page_wrapper';
 import { AccessFlyout } from '../access/access_flyout';
 import { AccessSummaryCard } from '../access/access_summary_card';
@@ -174,7 +174,7 @@ export const AgentOverview: React.FC = () => {
 
         <EuiSpacer size="xl" />
 
-        <SettingsSection
+        <CustomizationsSection
           currentInstructions={agent.configuration?.instructions ?? ''}
           showWorkflowSection={showWorkflowSection}
           workflowIds={agent.configuration?.workflow_ids ?? []}

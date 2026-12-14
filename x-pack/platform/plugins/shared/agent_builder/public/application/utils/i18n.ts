@@ -2715,31 +2715,6 @@ export const labels = {
         defaultMessage: 'Shape how the agent responds to questions and tasks.',
       }
     ),
-    addInstructionsLink: i18n.translate(
-      'xpack.agentBuilder.overview.customizations.addInstructionsLink',
-      {
-        defaultMessage: 'Add instructions',
-      }
-    ),
-    agentSettingsCardTitle: i18n.translate(
-      'xpack.agentBuilder.overview.customizations.agentSettingsTitle',
-      {
-        defaultMessage: 'Agent settings',
-      }
-    ),
-    agentSettingsCardSubtitle: i18n.translate(
-      'xpack.agentBuilder.overview.customizations.agentSettingsSubtitle',
-      {
-        defaultMessage: 'Control how your agent behaves.',
-      }
-    ),
-    autoIncludeInfoTooltip: i18n.translate(
-      'xpack.agentBuilder.overview.customizations.autoIncludeInfoTooltip',
-      {
-        defaultMessage:
-          'Automatically include all current and future Elastic-built skills, plugins, and tools. Turn off to manage them manually.',
-      }
-    ),
     enabledBadge: i18n.translate('xpack.agentBuilder.overview.customizations.enabledBadge', {
       defaultMessage: 'Enabled',
     }),
@@ -2756,9 +2731,21 @@ export const labels = {
       'xpack.agentBuilder.overview.context.aiIndicesCardDescription',
       { defaultMessage: 'Data prepared ahead of time so the agent can answer from it.' }
     ),
+    noInstructionsSet: i18n.translate(
+      'xpack.agentBuilder.overview.customizations.noInstructionsSet',
+      { defaultMessage: 'No custom instructions are set' }
+    ),
     preExecutionWorkflowTitle: i18n.translate(
       'xpack.agentBuilder.overview.customizations.preExecutionWorkflowTitle',
       { defaultMessage: 'Pre-execution workflows' }
+    ),
+    preExecutionWorkflowDescription: i18n.translate(
+      'xpack.agentBuilder.overview.customizations.preExecutionWorkflowDescription',
+      { defaultMessage: 'Runs when the agent starts, to prepare context.' }
+    ),
+    postExecutionWorkflowDescription: i18n.translate(
+      'xpack.agentBuilder.overview.customizations.postExecutionWorkflowDescription',
+      { defaultMessage: "Runs after the agent responds. Can't change the response." }
     ),
     postExecutionWorkflowTitle: i18n.translate(
       'xpack.agentBuilder.overview.customizations.postExecutionWorkflowTitle',
