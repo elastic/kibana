@@ -53,7 +53,7 @@ const DreamingContent = ({ aiIndexId, dreaming, isSetUp, shownTier }: DreamingCo
     isSetUp,
     ...(shownTier && canUpdateWorkflow && { budgetOnFirstSave: shownTier }),
   });
-  useSaveBarSection({
+  const { isSaving } = useSaveBarSection({
     id: 'dreaming',
     order: 1,
     dirtyCount: editor.dirtyCount,
@@ -80,7 +80,7 @@ const DreamingContent = ({ aiIndexId, dreaming, isSetUp, shownTier }: DreamingCo
                 templates={editor.templates}
                 value={editor.startingPoint}
                 isLoading={editor.isLoadingTemplates}
-                isDisabled={editor.isSaving}
+                isDisabled={editor.isSaving || isSaving}
                 onChange={editor.pickStartingPoint}
               />
             )}
@@ -104,13 +104,13 @@ const DreamingContent = ({ aiIndexId, dreaming, isSetUp, shownTier }: DreamingCo
       <DreamingInstructionsRow
         value={editor.instructions}
         onChange={editor.setInstructions}
-        isDisabled={editor.isSaving}
+        isDisabled={editor.isSaving || isSaving}
       />
       <EuiHorizontalRule margin="m" />
       <DreamingLearnsRows
         draft={editor.draft}
         onChange={editor.setDraft}
-        isDisabled={editor.isSaving}
+        isDisabled={editor.isSaving || isSaving}
         {...(editor.suggestedEntities && { suggestedEntities: editor.suggestedEntities })}
       />
     </>

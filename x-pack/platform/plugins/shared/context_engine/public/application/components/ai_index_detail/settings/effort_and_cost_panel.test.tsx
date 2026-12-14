@@ -323,6 +323,93 @@ describe('EffortAndCostPanel', () => {
       );
     });
 
+    it('explains before confirming that a tier cannot be applied, and does not allow it', async () => {
+      mockActions.dryRun.mockResolvedValue({
+        overwrites: [],
+        blocked_reason: 'The signal time range (now-1d) must cover at least one schedule interval.',
+      });
+      renderPanel();
+
+      chooseBudget(0);
+
+      const modal = await screen.findByTestId('contextRunSettingsSwitchModal');
+      expect(within(modal).getByTestId('contextRunSettingsSwitchBlocked')).toHaveTextContent(
+        'The signal time range (now-1d)'
+      );
+      expect(within(modal).getByRole('button', { name: 'Switch to Light' })).toBeDisabled();
+      await userEvent.click(within(modal).getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByTestId('contextRunSettingsBudgetBadge')).toHaveTextContent('Normal');
+      expect(screen.queryByTestId('contextAiIndexSettingsSaveBar')).not.toBeInTheDocument();
+    });
+
+    it('counts a tier carried into Custom once, and only what is changed after it on top', async () => {
+      renderPanel(
+        normalRunSettings({
+          budget: 'light',
+          knobs: {
+            ...normalRunSettings().knobs,
+            learn_every: { value: '48h', available: 'available' },
+            link_relationships: { value: false, available: 'available' },
+            tidy_up: {
+              value: { enabled: false, every: '24h', mode: 'report' },
+              available: 'available',
+            },
+            analyze_feedback_every: { value: '7d', available: 'available' },
+          },
+        })
+      );
+
+      chooseBudget(2);
+      await waitFor(() =>
+        expect(screen.getByTestId('contextRunSettingsBudgetBadge')).toHaveTextContent('Heavy')
+      );
+      chooseBudget(3);
+      await screen.findByTestId('contextRunSettingsKnobs');
+
+      expect(screen.getByTestId('contextAiIndexSettingsSaveBarCount')).toHaveTextContent(
+        '1 unsaved change'
+      );
+      await userEvent.selectOptions(screen.getByTestId('contextRunSettingsLearnEvery'), '3h');
+      expect(screen.getByTestId('contextAiIndexSettingsSaveBarCount')).toHaveTextContent(
+        '2 unsaved changes'
+      );
+    });
+
+    it('starts Custom from the picked tier with its values while Dreaming is off', async () => {
+      mockActions.dryRun.mockResolvedValue({
+        overwrites: [{ knob: 'dreaming', now: 'Off', after: 'On' }],
+      });
+      const reason = 'Dreaming is off.';
+      renderPanel(
+        normalRunSettings({
+          budget: 'custom',
+          based_on: 'light',
+          knobs: {
+            ...normalRunSettings().knobs,
+            dreaming: { value: false, available: 'available' },
+            learn_every: { value: '48h', available: 'disabled', reason },
+            link_relationships: { value: false, available: 'disabled', reason },
+            tidy_up: {
+              value: { enabled: false, every: '24h', mode: 'report' },
+              available: 'disabled',
+              reason,
+            },
+          },
+        })
+      );
+
+      chooseBudget(2);
+      const modal = await screen.findByTestId('contextRunSettingsSwitchModal');
+      await userEvent.click(within(modal).getByRole('button', { name: 'Switch to Heavy' }));
+      chooseBudget(3);
+
+      await screen.findByTestId('contextRunSettingsKnobs');
+      expect(screen.getByTestId('contextRunSettingsDreamingSwitch')).toBeChecked();
+      expect(screen.getByTestId('contextRunSettingsLearnEvery')).toHaveValue('6h');
+      expect(screen.getByTestId('contextRunSettingsLearnEvery')).not.toBeDisabled();
+      expect(screen.getByTestId('contextRunSettingsTidyUpSwitch')).toBeChecked();
+    });
+
     it('sends Tidy up as one setting, with only what changed', async () => {
       renderPanel();
       chooseBudget(3);

@@ -115,7 +115,11 @@ export const useDreamingContentEditor = (
   }, []);
 
   const save = useCallback(async (): Promise<boolean> => {
-    if (!isSetUp && budgetOnFirstSave && !(await saveRunSettings({ budget: budgetOnFirstSave }))) {
+    if (
+      !isSetUp &&
+      budgetOnFirstSave &&
+      !(await saveRunSettings({ budget: budgetOnFirstSave, budget_only: true }))
+    ) {
       return false;
     }
     const { instructions: _savedInstructions, ...rest } = dreaming;

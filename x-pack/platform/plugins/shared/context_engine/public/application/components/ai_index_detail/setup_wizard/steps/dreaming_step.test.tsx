@@ -233,7 +233,7 @@ describe('dreamingStep', () => {
       fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
       await (layout.onContinue as jest.Mock).mock.calls[0][0]();
 
-      expect(mockSaveRunSettings).toHaveBeenCalledWith({ budget: 'normal' });
+      expect(mockSaveRunSettings).toHaveBeenCalledWith({ budget: 'normal', budget_only: true });
     });
 
     it('does not save the content and stays on the step when the budget fails to save', async () => {

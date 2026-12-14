@@ -38,6 +38,8 @@ export interface DraftKnobs {
 export interface BudgetSwitch {
   tier: BudgetTier;
   overwrites: OverwriteRow[];
+  /** Why the tier cannot be applied as it is. */
+  blocked?: string;
 }
 
 export interface RunSettingsDraft {
@@ -64,6 +66,8 @@ interface Edits {
   /** The user chose Custom, with or without a setting changed yet. */
   customChosen?: boolean;
   basedOn?: BudgetTier;
+  /** What a picked, unsaved tier put into the settings, which is not a change of the user's. */
+  preset?: PutRunSettingsKnobs;
   knobs: PutRunSettingsKnobs;
 }
 
@@ -75,8 +79,11 @@ const presetKnobs = (
   saved: RunSettingsResponse['knobs']
 ): PutRunSettingsKnobs => {
   const preset = TIER_PRESETS[tier];
+  // Turning Dreaming on makes the settings that need it available, so they start from the tier too.
+  const dreamingComesOn = saved.dreaming.available === 'available' && !saved.dreaming.value;
   const canSet = (knob: keyof RunSettingsResponse['knobs']) =>
-    saved[knob].available === 'available';
+    saved[knob].available === 'available' ||
+    (saved[knob].available === 'disabled' && dreamingComesOn && knob !== 'dreaming');
   return {
     ...(canSet('dreaming') && !saved.dreaming.value && { dreaming: true }),
     ...(canSet('learn_every') && { learn_every: preset.learnEvery }),
@@ -154,15 +161,28 @@ export const useRunSettingsDraft = (
         if (budget !== 'custom') {
           // A tier picked and not saved is what Custom starts from, so the settings show its
           // values and not the saved ones.
+          const preset = edits.tier ? presetKnobs(edits.tier, saved) : undefined;
           setEdits({
             customChosen: true,
             basedOn: edits.tier ?? savedTier,
-            knobs: edits.tier ? presetKnobs(edits.tier, saved) : {},
+            ...(preset && { preset }),
+            knobs: preset ?? {},
           });
         }
         return;
       }
+      // The server says what the tier would overwrite, and whether it cannot be applied at all.
+      setIsCheckingSwitch(true);
+      const result = await dryRun({ budget: target });
+      setIsCheckingSwitch(false);
+      if (!result) {
+        return;
+      }
       if (budget !== 'custom') {
+        if (result.blocked_reason !== undefined) {
+          setPendingSwitch({ tier: target, overwrites: [], blocked: result.blocked_reason });
+          return;
+        }
         applyTier(target);
         return;
       }
@@ -180,19 +200,17 @@ export const useRunSettingsDraft = (
           }),
         });
       } else {
-        setIsCheckingSwitch(true);
-        const result = await dryRun({ budget: target });
-        setIsCheckingSwitch(false);
-        overwrites = result?.overwrites;
+        overwrites = result.overwrites;
       }
-      if (overwrites === undefined) {
-        return;
-      }
-      if (overwrites.length === 0) {
+      if (overwrites.length === 0 && result.blocked_reason === undefined) {
         applyTier(target);
         return;
       }
-      setPendingSwitch({ tier: target, overwrites });
+      setPendingSwitch({
+        tier: target,
+        overwrites,
+        ...(result.blocked_reason !== undefined && { blocked: result.blocked_reason }),
+      });
     },
     [applyTier, budget, dryRun, edits.knobs, edits.tier, knobs, saved, savedTier]
   );
@@ -225,8 +243,18 @@ export const useRunSettingsDraft = (
     return edits.tier ? { budget: edits.tier } : undefined;
   }, [basedOn, edits.knobs, edits.tier, isEditingKnobs]);
 
+  // A tier carried into Custom counts once, and only what the user then changed counts on top.
+  const changedFromPreset = edits.preset
+    ? Object.keys({ ...edits.preset, ...edits.knobs }).filter(
+        (key) =>
+          JSON.stringify(edits.knobs[key as keyof PutRunSettingsKnobs]) !==
+          JSON.stringify(edits.preset?.[key as keyof PutRunSettingsKnobs])
+      ).length
+    : undefined;
   const dirtyCount = isEditingKnobs
-    ? Math.max(1, Object.keys(edits.knobs).length)
+    ? changedFromPreset !== undefined
+      ? 1 + changedFromPreset
+      : Math.max(1, Object.keys(edits.knobs).length)
     : edits.tier
       ? 1
       : 0;
@@ -238,7 +266,8 @@ export const useRunSettingsDraft = (
     dirtyCount,
     pendingSwitch,
     chooseBudget,
-    confirmSwitch: () => pendingSwitch && applyTier(pendingSwitch.tier),
+    confirmSwitch: () =>
+      pendingSwitch && pendingSwitch.blocked === undefined && applyTier(pendingSwitch.tier),
     cancelSwitch: () => setPendingSwitch(undefined),
     setKnobs,
     request,

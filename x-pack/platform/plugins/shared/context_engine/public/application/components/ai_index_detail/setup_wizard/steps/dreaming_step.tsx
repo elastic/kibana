@@ -157,7 +157,9 @@ const DreamingForm = ({ aiIndex, layout, dreaming, isSetUp }: DreamingFormProps)
     // Before dreaming is set up the budget is stored first, so the first save lands on it.
     const needsBudget = canUpdateWorkflow && (isTierChanged || (!isSetUp && hasContent));
     const storeBudget = async () =>
-      !needsBudget || (await saveRunSettings({ budget: tier })) !== undefined;
+      !needsBudget ||
+      (await saveRunSettings({ budget: tier, ...(!isTierChanged && { budget_only: true }) })) !==
+        undefined;
     const storeContent = async () => !hasContent || (await editor.save());
     const isSaved = isSetUp
       ? (await storeContent()) && (await storeBudget())

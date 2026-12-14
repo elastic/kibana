@@ -176,7 +176,10 @@ const Knobs = ({ runSettings, draft, isDisabled }: KnobProps) => {
   const mixedSources = server.learn_every.mixed_sources ?? [];
   const tierBase = draft.basedOn ?? 'normal';
   const reset = TIER_PRESETS[tierBase].learnEvery;
-  const isOff = (knob: keyof typeof server) => server[knob].available === 'disabled';
+  // A setting that waits for Dreaming is open once the draft turns Dreaming on.
+  const dreamingComesOn = server.dreaming.available === 'available' && knobs.dreaming;
+  const isOff = (knob: keyof typeof server) =>
+    server[knob].available === 'disabled' && !(knob !== 'dreaming' && dreamingComesOn);
   const reasonOf = (knob: keyof typeof server) => server[knob].reason;
   const shown = (knob: keyof typeof server) => server[knob].available !== 'hidden';
   const learnEveryDisabled = isDisabled || isOff('learn_every') || !knobs.dreaming;
@@ -478,41 +481,62 @@ const SwitchModal = ({ draft }: { draft: RunSettingsDraft }) => {
         defaultMessage: 'Switch to {tier}',
         values: { tier: label },
       })}
-      defaultFocusedButton="confirm"
+      defaultFocusedButton={pendingSwitch.blocked === undefined ? 'confirm' : 'cancel'}
+      confirmButtonDisabled={pendingSwitch.blocked !== undefined}
       data-test-subj="contextRunSettingsSwitchModal"
     >
-      <p>
-        {i18n.translate('xpack.contextEngine.runSettings.switchModal.body', {
-          defaultMessage: 'These settings were changed by hand and will be overwritten:',
-        })}
-      </p>
-      <EuiSpacer size="s" />
-      <EuiBasicTable
-        tableCaption={i18n.translate('xpack.contextEngine.runSettings.switchModal.caption', {
-          defaultMessage: 'Settings that change',
-        })}
-        items={pendingSwitch.overwrites.map((row) => ({ ...row, setting: knobTitles[row.knob] }))}
-        columns={[
-          {
-            field: 'setting',
-            name: i18n.translate('xpack.contextEngine.runSettings.switchModal.setting', {
-              defaultMessage: 'Setting',
-            }),
-          },
-          {
-            field: 'now',
-            name: i18n.translate('xpack.contextEngine.runSettings.switchModal.now', {
-              defaultMessage: 'Now',
-            }),
-          },
-          {
-            field: 'after',
-            name: i18n.translate('xpack.contextEngine.runSettings.switchModal.after', {
-              defaultMessage: 'After',
-            }),
-          },
-        ]}
-      />
+      {pendingSwitch.blocked !== undefined && (
+        <>
+          <KbnDangerCallout
+            size="s"
+            title={i18n.translate('xpack.contextEngine.runSettings.switchModal.blockedTitle', {
+              defaultMessage: 'This budget cannot be applied',
+            })}
+            text={<p>{pendingSwitch.blocked}</p>}
+            data-test-subj="contextRunSettingsSwitchBlocked"
+          />
+          <EuiSpacer size="s" />
+        </>
+      )}
+      {pendingSwitch.overwrites.length > 0 && (
+        <>
+          <p>
+            {i18n.translate('xpack.contextEngine.runSettings.switchModal.body', {
+              defaultMessage: 'These settings were changed by hand and will be overwritten:',
+            })}
+          </p>
+          <EuiSpacer size="s" />
+          <EuiBasicTable
+            tableCaption={i18n.translate('xpack.contextEngine.runSettings.switchModal.caption', {
+              defaultMessage: 'Settings that change',
+            })}
+            items={pendingSwitch.overwrites.map((row) => ({
+              ...row,
+              setting: knobTitles[row.knob],
+            }))}
+            columns={[
+              {
+                field: 'setting',
+                name: i18n.translate('xpack.contextEngine.runSettings.switchModal.setting', {
+                  defaultMessage: 'Setting',
+                }),
+              },
+              {
+                field: 'now',
+                name: i18n.translate('xpack.contextEngine.runSettings.switchModal.now', {
+                  defaultMessage: 'Now',
+                }),
+              },
+              {
+                field: 'after',
+                name: i18n.translate('xpack.contextEngine.runSettings.switchModal.after', {
+                  defaultMessage: 'After',
+                }),
+              },
+            ]}
+          />
+        </>
+      )}
     </EuiConfirmModal>
   );
 };

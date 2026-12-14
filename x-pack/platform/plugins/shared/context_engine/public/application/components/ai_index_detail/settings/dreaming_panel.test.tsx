@@ -505,7 +505,7 @@ describe('DreamingPanel', () => {
       await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
 
       await waitFor(() => expect(calls).toEqual(['budget', 'content']));
-      expect(mockSaveRunSettings).toHaveBeenCalledWith({ budget: 'normal' });
+      expect(mockSaveRunSettings).toHaveBeenCalledWith({ budget: 'normal', budget_only: true });
     });
 
     it('sets dreaming up on its defaults, and says so, without the Workflows update privilege', async () => {
@@ -536,6 +536,23 @@ describe('DreamingPanel', () => {
 
       await waitFor(() => expect(mockSaveRunSettings).toHaveBeenCalled());
       expect(saveConfig).not.toHaveBeenCalled();
+    });
+
+    it('holds the instructions and types still while a save is under way', async () => {
+      let finish: (value: boolean) => void = () => {};
+      saveConfig.mockReturnValue(new Promise<boolean>((resolve) => (finish = resolve)));
+      renderPanel(factsOnly);
+      await userEvent.type(screen.getByTestId('contextAiIndexDreamingInstructions'), '!');
+
+      await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
+
+      await waitFor(() =>
+        expect(screen.getByTestId('contextAiIndexDreamingInstructions')).toBeDisabled()
+      );
+      finish(true);
+      await waitFor(() =>
+        expect(screen.getByTestId('contextAiIndexDreamingInstructions')).not.toBeDisabled()
+      );
     });
 
     it('does not store a budget when saving content of dreaming that is set up', async () => {
