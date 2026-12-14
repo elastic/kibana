@@ -1227,7 +1227,7 @@ steps:
                 {% if gcp_user != blank -%}
                 - gcp principal: {{ gcp_user | escape }}
                 {% endif -%}
-                {% comment %}── ES|QL columns (named by the rule's query, capped per column, in count and in total) ─{% endcomment %}
+                {% comment %}── ES|QL columns (named by the rule's query, capped per column, in count and in total) ─{% endcomment -%}
                 {% if a.Esql -%}
                 {% assign esql_budget = 4000 -%}
                 {% assign esql_shown = 0 -%}
@@ -1247,7 +1247,11 @@ steps:
                 - Esql.{{ esql_name }}: {{ cell }}
                 {% assign esql_shown = esql_shown | plus: 1 -%}
                 {% endfor -%}
-                {% assign esql_hidden = a.Esql.size | minus: esql_shown -%}
+                {% assign esql_total = 0 -%}
+                {% for column in a.Esql -%}
+                {% assign esql_total = esql_total | plus: 1 -%}
+                {% endfor -%}
+                {% assign esql_hidden = esql_total | minus: esql_shown -%}
                 {% if esql_hidden > 0 -%}
                 - Esql: {{ esql_hidden }} more columns not shown
                 {% endif -%}

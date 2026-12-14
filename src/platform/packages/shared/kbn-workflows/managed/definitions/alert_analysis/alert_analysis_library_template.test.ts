@@ -247,6 +247,7 @@ describe('alert analysis workflow library template', () => {
       expect(failsFor(consts)).toBe(fails);
     });
   });
+
   describe('ES|QL columns in the prompt', () => {
     const engine = createWorkflowLiquidEngine();
 
@@ -383,6 +384,38 @@ describe('alert analysis workflow library template', () => {
 
       expect((loaded.length - bare.length) / 50).toBeLessThan(4500);
       expect(loaded).toContain('more columns not shown');
+    });
+
+    it('counts a column named size as a column, not as the number of columns', () => {
+      const columns = Object.fromEntries(
+        Array.from({ length: 30 }, (_, index) => [`col_${String(index).padStart(2, '0')}`, 'v'])
+      );
+
+      expect(render({ ...columns, size: [3] })).toContain('- Esql: 6 more columns not shown');
+    });
+
+    it('says exactly how many columns the total budget cut off', () => {
+      const wide = Object.fromEntries(
+        Array.from({ length: 25 }, (_, index) => [
+          `col_${String(index).padStart(2, '0')}`,
+          'W'.repeat(500),
+        ])
+      );
+
+      expect(render(wide)).toContain('- Esql: 18 more columns not shown');
+    });
+
+    it('adds nothing to the prompt of an alert without ES|QL columns', () => {
+      const template = getMessageTemplate();
+      const start = template.indexOf('{% comment %}── ES|QL columns');
+      const end = template.indexOf('{% comment %}── Related alerts');
+      const withoutBlock = template.slice(0, start) + template.slice(end);
+      const context = makeContext([esqlAlert(undefined)]);
+
+      expect(start).toBeGreaterThan(-1);
+      expect(engine.parseAndRenderSync(template, context)).toBe(
+        engine.parseAndRenderSync(withoutBlock, context)
+      );
     });
 
     it('renders nothing for an alert without ES|QL columns', () => {
