@@ -1845,6 +1845,47 @@ describe('provisioningCallbackService', () => {
         });
       });
 
+      it('marks the identity up to date once the stack runs the template', async () => {
+        mockRecord(UPDATE_ATTRS, CONNECTOR);
+
+        await provisioningCallbackService.receive(soClient, 'cb-1', {
+          token: TOKEN,
+          payload: PAYLOAD,
+        });
+
+        expect(soClient.update).toHaveBeenCalledWith(CLOUD_CONNECTOR_SAVED_OBJECT_TYPE, 'cc-1', {
+          iac_upgrade_status: 'up_to_date',
+        });
+      });
+
+      it('still finishes the record when the identity could not be marked up to date', async () => {
+        // The template is on record; the daily task settles the status.
+        mockRecord(UPDATE_ATTRS, CONNECTOR);
+        const finishUpdate = soClient.update.getMockImplementation();
+        soClient.update.mockImplementation(async (type, id, attributes, options) => {
+          if (type === CLOUD_CONNECTOR_SAVED_OBJECT_TYPE) {
+            throw new Error('boom');
+          }
+          return finishUpdate!(type, id, attributes, options);
+        });
+
+        const result = await provisioningCallbackService.receive(soClient, 'cb-1', {
+          token: TOKEN,
+          payload: PAYLOAD,
+        });
+
+        expect(result).toMatchObject({ outcome: 'received' });
+        expect(logger.warn).toHaveBeenCalledWith(
+          'Could not mark cloud connector cc-1 up to date after its stack update: boom'
+        );
+        expect(soClient.update).toHaveBeenLastCalledWith(
+          PROVISIONING_CALLBACK_SAVED_OBJECT_TYPE,
+          'cb-1',
+          expect.objectContaining({ status: 'received', cloud_connector_id: 'cc-1' }),
+          { version: 'v2' }
+        );
+      });
+
       it('records the stack on an identity that had none', async () => {
         mockRecord(UPDATE_ATTRS, { ...CONNECTOR, iac_deployment_id: undefined });
 

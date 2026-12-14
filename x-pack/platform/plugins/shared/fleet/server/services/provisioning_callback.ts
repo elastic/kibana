@@ -1168,6 +1168,19 @@ class ProvisioningCallbackService {
       iac.iac_deployment_id = reported.iac_deployment_id;
     }
     const updated = await cloudConnectorService.update(spaceClient, id, iac);
+    // The stored upgrade status was judged against the key before the update: the stack now runs
+    // the template rendered for the launch, so the status is settled here rather than left to
+    // the next verify or to the daily task, which re-judges it against the saved policies anyway.
+    // The template is on record either way, so a failed status write is logged and left to them.
+    try {
+      await spaceClient.update<CloudConnectorSOAttributes>(CLOUD_CONNECTOR_SAVED_OBJECT_TYPE, id, {
+        iac_upgrade_status: 'up_to_date',
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Could not mark cloud connector ${id} up to date after its stack update: ${error.message}`
+      );
+    }
     return { id: updated.id, name: updated.name };
   }
 
