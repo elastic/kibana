@@ -17,6 +17,8 @@ export type {
   SessionEventRecallResult,
   RecallResult,
   RecallJsonResponse,
+  RecallYamlResponse,
+  RecallResponse,
 } from './recall';
 export type {
   ForgetSessionMemoryResult,

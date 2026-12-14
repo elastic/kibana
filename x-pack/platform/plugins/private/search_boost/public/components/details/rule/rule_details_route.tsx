@@ -17,10 +17,12 @@ import { useSearchBoostServices } from '../../../services_context';
 import { withStorageSizes } from '../../usage';
 import { RULES_PATH, getProfilePath, getRulePath } from '../../../links';
 import type { IndexManagementServices, LinkProps } from '../../../types';
-import { DEFAULT_RULE_BADGE, RULES_TAB_LABEL } from '../../../translations';
+import { DEFAULT_RULE_BADGE, EDIT_RULE_LABEL, RULES_TAB_LABEL } from '../../../translations';
 import type { DeleteTarget } from '../../delete/delete_confirmation';
 import { DeleteConfirmation } from '../../delete/delete_confirmation';
-import { DetailsLayout, getDeleteHeaderAction } from '../details_layout';
+import type { SaveTarget } from '../../save/save_flyout';
+import { SaveFlyout } from '../../save/save_flyout';
+import { DetailsLayout, getDeleteHeaderAction, getEditHeaderAction } from '../details_layout';
 import { useLeaveAfterAction } from '../use_leave_after_action';
 import { RuleDetailsPage } from './rule_details_page';
 
@@ -51,6 +53,7 @@ export const RuleDetailsRoute = ({
   const history = useHistory();
   const [flyoutDataStreamName, setFlyoutDataStreamName] = useState<string>();
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>();
+  const [saveTarget, setSaveTarget] = useState<SaveTarget>();
   const goToRules = useLeaveAfterAction(RULES_PATH);
 
   const { http } = useSearchBoostServices();
@@ -74,17 +77,29 @@ export const RuleDetailsRoute = ({
       },
     [listedRule, simulation]
   );
+  const editableRule = canEdit && rule && !isDefaultRule(rule) ? rule : undefined;
   const headerActions = useMemo(
     () =>
-      canEdit && rule && !isDefaultRule(rule)
+      editableRule
         ? [
             getDeleteHeaderAction({
-              run: () => setDeleteTarget({ kind: 'rule', rule }),
+              run: () => setDeleteTarget({ kind: 'rule', rule: editableRule }),
               testId: 'searchBoostDetailsDeleteRule',
             }),
           ]
         : undefined,
-    [canEdit, rule]
+    [editableRule]
+  );
+  const editAction = useMemo(
+    () =>
+      editableRule
+        ? getEditHeaderAction({
+            label: EDIT_RULE_LABEL,
+            run: () => setSaveTarget({ kind: 'rule', rule: editableRule }),
+            testId: 'searchBoostDetailsEditRule',
+          })
+        : undefined,
+    [editableRule]
   );
   const profile = rule && lists?.profiles.find(({ name }) => name === rule.boost_profile);
 
@@ -113,6 +128,7 @@ export const RuleDetailsRoute = ({
         type={rule?.type}
         statusBadge={rule && isDefaultRule(rule) ? DEFAULT_RULE_BADGE : undefined}
         actions={headerActions}
+        primaryAction={editAction}
       >
         <RuleDetailsPage
           rule={rule}
@@ -143,6 +159,13 @@ export const RuleDetailsRoute = ({
           target={deleteTarget}
           onClose={() => setDeleteTarget(undefined)}
           onDone={goToRules}
+        />
+      )}
+      {saveTarget && (
+        <SaveFlyout
+          target={saveTarget}
+          onOpen={setSaveTarget}
+          onClose={() => setSaveTarget(undefined)}
         />
       )}
     </>

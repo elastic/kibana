@@ -58,7 +58,7 @@ dependsOn:
   - '@kbn/ui-callout'
   - '@kbn/zod-helpers'
   - '@kbn/core-saved-objects-api-server-mocks'
-  - '@kbn/apm-utils'
+  - '@kbn/tracing-utils'
   - '@kbn/default-tracer'
   - '@kbn/core-user-profile-common'
   - '@kbn/core-user-profile-server-mocks'
@@ -176,6 +176,8 @@ tags:
   - prod
   - group-platform
   - shared
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
   - scout-tests

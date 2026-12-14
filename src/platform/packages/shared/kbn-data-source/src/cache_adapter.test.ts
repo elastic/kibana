@@ -7,8 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { HttpStart } from '@kbn/core/public';
 import type { DatatableColumn } from '@kbn/expressions-plugin/common';
 import { ESQL_TYPE } from '@kbn/data-view-utils';
+import { TIMEFIELD_ROUTE } from '@kbn/esql-types';
 import { KBN_FIELD_TYPES } from '@kbn/field-types';
 import { getESQLAdHocDataviewId } from '@kbn/esql-utils';
 import {
@@ -196,6 +198,22 @@ describe('registerEsqlSourceInDataViewsCache', () => {
     });
 
     expect(await registerEsqlSourceInDataViewsCache(dataViews, source)).toBe(legacy);
+  });
+
+  it('has the fields of the dataset, without http, when the source resolved its own time field', async () => {
+    const dataViews = createMockDataViewsService();
+    const http = {
+      post: jest.fn(async (path: string) =>
+        path === TIMEFIELD_ROUTE
+          ? { timeField: '@timestamp' }
+          : { columns: ['@timestamp', 'extension'].map((name) => ({ name, esType: 'keyword' })) }
+      ),
+    } as unknown as HttpStart;
+    const source = await EsqlSource.create({ query: 'FROM own-time-field-*', http });
+
+    const dataView = await registerEsqlSourceInDataViewsCache(dataViews, source);
+
+    expect(fieldNames(dataView)).toEqual(['@timestamp', 'extension']);
   });
 
   it('retries the dataset schema when it could not be resolved', async () => {

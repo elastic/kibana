@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Reference } from '@kbn/content-management-utils';
+import type { SavedObjectReference } from '@kbn/core/server';
 import { toStoredDataView as toDataViewSpec } from '@kbn/as-code-data-views-transforms';
 import type { StoredRefreshInterval } from '../../server/saved_objects/types';
 import type { MapAttributes, StoredMapAttributes } from '../../server';
@@ -47,7 +47,7 @@ function convertLayerToCamelCase(layer: unknown) {
 
 export function transformMapAttributesIn(mapState: MapAttributes): {
   attributes: StoredMapAttributes;
-  references: Reference[];
+  references: SavedObjectReference[];
 } {
   const storedMapAttributes: StoredMapAttributes = {
     title: mapState.title,

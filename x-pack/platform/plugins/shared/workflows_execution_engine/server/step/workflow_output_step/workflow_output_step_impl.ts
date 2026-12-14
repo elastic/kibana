@@ -110,16 +110,14 @@ export class WorkflowOutputStepImpl implements NodeImplementation {
       let executionStatus: ExecutionStatus;
       let outcome: 'success' | 'failure' | 'unknown';
 
-      // Store outputs in workflow execution context and persist them
-      // This ensures outputs are saved before the workflow terminates
-      this.workflowExecutionRuntime.setWorkflowOutputs(outputValues);
-
       switch (stepStatus) {
         case 'completed':
           executionStatus = ExecutionStatus.COMPLETED;
           outcome = 'success';
-          // Complete the step successfully with the output values
+          // Complete the step before persisting workflow outputs so an uncheckable payload fails
+          // the step without writing to the workflow execution document.
           this.stepExecutionRuntime.finishStep(outputValues);
+          this.workflowExecutionRuntime.setWorkflowOutputs(outputValues);
           break;
         case 'cancelled': {
           executionStatus = ExecutionStatus.CANCELLED;
@@ -130,8 +128,9 @@ export class WorkflowOutputStepImpl implements NodeImplementation {
             (typeof outputValues.reason === 'string' && outputValues.reason) ||
             (typeof outputValues.message === 'string' && outputValues.message) ||
             `Cancelled by step '${stepName}'`;
-          this.workflowExecutionRuntime.setWorkflowCancelled(cancellationReason);
           this.stepExecutionRuntime.finishStep(outputValues);
+          this.workflowExecutionRuntime.setWorkflowOutputs(outputValues);
+          this.workflowExecutionRuntime.setWorkflowCancelled(cancellationReason);
           break;
         }
         case 'failed': {
@@ -161,6 +160,7 @@ export class WorkflowOutputStepImpl implements NodeImplementation {
           // The step itself completes successfully (it did its job),
           // but the workflow is marked as failed via setWorkflowError
           this.stepExecutionRuntime.finishStep(outputValues);
+          this.workflowExecutionRuntime.setWorkflowOutputs(outputValues);
           this.workflowExecutionRuntime.setWorkflowError(failureError);
           break;
         }
@@ -168,6 +168,7 @@ export class WorkflowOutputStepImpl implements NodeImplementation {
           executionStatus = ExecutionStatus.COMPLETED;
           outcome = 'success';
           this.stepExecutionRuntime.finishStep(outputValues);
+          this.workflowExecutionRuntime.setWorkflowOutputs(outputValues);
       }
 
       this.workflowLogger.logInfo(`Workflow terminated with status: ${stepStatus}`, {
