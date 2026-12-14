@@ -55,6 +55,7 @@ import {
   setNightshiftSearchQueryParam,
   setNightshiftSeverityParam,
 } from '../../common/url_params';
+import { DefaultConnectorOnlyBanner } from './default_connector_only_banner';
 import { DetectionSetupBanner } from './detection_setup_banner';
 import { NightshiftHeader } from './header';
 import { useDetectionSetupBanner } from './use_detection_setup_banner';
@@ -454,6 +455,8 @@ export function NightshiftApp({
         padding-bottom: calc(${euiTheme.size.xxl} * 1.5);
       `}
     >
+      <DefaultConnectorOnlyBanner />
+
       <NightshiftHeader
         isLoading={
           isOpenInitialLoading || (activeInvestigationCount === 0 && areSeverityCountsLoading)
