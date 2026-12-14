@@ -141,8 +141,9 @@ describe('AttributeFilter', () => {
 
       renderAttributeFilter(selectedValues(MAX_FILTER_VALUES));
       await openList();
+      await userEvent.type(screen.getByPlaceholderText('Search'), 'aws');
 
-      expect(screen.getByRole('option', { name: 'aws' })).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('option', { name: /^aws/ })).toHaveAttribute('aria-disabled', 'true');
     });
 
     it('leaves the options enabled below that', async () => {
@@ -150,8 +151,9 @@ describe('AttributeFilter', () => {
 
       renderAttributeFilter(selectedValues(MAX_FILTER_VALUES - 1));
       await openList();
+      await userEvent.type(screen.getByPlaceholderText('Search'), 'aws');
 
-      expect(screen.getByRole('option', { name: 'aws' })).not.toHaveAttribute(
+      expect(screen.getByRole('option', { name: /^aws/ })).not.toHaveAttribute(
         'aria-disabled',
         'true'
       );
