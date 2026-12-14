@@ -274,6 +274,7 @@ A space counts as set up when its entry point is installed, enabled and bound to
 - The entry point calls the global `system-nightshift-investigation` with `run-as-mode: inherit`. A change to the investigation YAML updates that one global copy on the next boot.
 - `_ensure` rejects any run that does not execute as the agent account. Anyone allowed to run workflows can start the global investigation directly, but such a run executes as them and fails before it touches an investigation.
 - The Slack thread workflow is installed per space, bound to the agent account (`system-nightshift-slack-thread-bound-<space>`), and no longer globally. It only runs when a `slack2.message` event starts it.
+- The Slack `/investigate` workflow is installed the same way (`system-nightshift-slack-command-bound-<space>`), with no global copy. It only runs when a `slack2.slash_command` event starts it. A space set up before it existed gets it the next time an admin runs setup.
 
 ### Automations
 
@@ -367,6 +368,16 @@ With `create`, the route creates the investigation as the identity that runs the
 The subject's summary is the message that started the thread, as plain text, not the automation's name. Its `slack.permalink` opens the thread in Slack's web client (`https://app.slack.com/client/<T>/<C>/thread/<C>-<ts>`), since Slack's documented message link needs the workspace domain, which events don't carry. A thread recorded without a link gets one on its next `_slack_thread` call.
 
 The Slack connector delivers each event at least once. The workflow passes Slack's event id as `event_id` and its own execution id as `execution_id`, and the route records both on the thread's subject in `slack.seen_events` (the latest 50). An event another execution already recorded is answered with `duplicate: true`, and the workflow skips it; the same execution asking again, for example on a retried step, is not a duplicate. A run whose investigation failed calls the route again with `release_event: true`, which removes the event as recorded for that execution, so a redelivery of the event is handled. The workflow runs one call per thread at a time, so two deliveries of one event cannot race each other.
+
+### Slack `/investigate`
+
+`/investigate <what to look into>` in a Slack channel connected to the space starts a manual investigation. The Relay answers the command in Slack (a usage hint for empty text, connect guidance for an unbound channel) and forwards it to the inbound hub, which emits `slack2.slash_command`. The space's bound `/investigate` workflow then calls `nightshift.triggerInvestigation` with:
+
+- `subject_type: manual` and no subject id, so every command opens a new investigation, charged to the global daily quota. A denied start posts the limit notice to the channel.
+- The command's text as the subject summary, and a prompt that names the Slack user.
+- A Slack destination with only the channel. The started notification is a new message in the channel, and the investigation claims its thread, so a reply there continues the investigation through the Slack thread workflow.
+
+The run records `entry_point: slack`. When the start fails, the workflow posts that to the channel, naming the user. The workflow fails any run that `slack2.slash_command` did not start.
 
 ## Sandbox connectors
 

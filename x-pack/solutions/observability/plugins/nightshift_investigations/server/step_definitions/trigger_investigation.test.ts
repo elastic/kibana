@@ -303,17 +303,25 @@ describe('triggerInvestigationStepDefinition', () => {
         message: 'Review',
         slack_thread: { workspace: 'T1', channel: 'C1', thread_ts: '1.1' },
       },
+      'scheduled',
     ],
-    ['automation', { subject_type: 'significant_event', subject_id: 'event-1' }],
-    ['automation', { subject_type: 'manual', message: 'Review errors.' }],
-  ])('starts with entry point %s for %j', async (entryPoint, input) => {
-    const start = jest.fn().mockResolvedValue({ investigation_id: 'investigation-1' });
-    const { definition } = createDefinition(start);
+    ['automation', { subject_type: 'significant_event', subject_id: 'event-1' }, 'scheduled'],
+    ['automation', { subject_type: 'manual', message: 'Review errors.' }, 'scheduled'],
+    ['slack', { subject_type: 'manual', message: 'Review errors.' }, 'slack2.slash_command'],
+  ])(
+    'starts with entry point %s for %j when %s started it',
+    async (entryPoint, input, triggeredBy) => {
+      const start = jest.fn().mockResolvedValue({ investigation_id: 'investigation-1' });
+      const { definition } = createDefinition(start);
 
-    await definition.handler(createContext(input));
+      await definition.handler(createContext(input, triggeredBy));
 
-    expect(start).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ entryPoint }));
-  });
+      expect(start).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ entryPoint })
+      );
+    }
+  );
 
   it('starts without a title, which Agent Builder generates', async () => {
     const start = jest.fn().mockResolvedValue({ investigation_id: 'investigation-1' });

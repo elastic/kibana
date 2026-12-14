@@ -1,0 +1,70 @@
+version: '1'
+name: Nightshift Slack Investigate Command
+description: >
+  Starts a Nightshift investigation when someone runs /investigate in a Slack channel connected to
+  this space. The investigation posts its progress in the channel, and a reply in that post's
+  thread continues it.
+enabled: true
+settings:
+  run_as: __SERVICE_ACCOUNT_ID__
+  timeout: '5m'
+tags:
+  - observability
+  - investigation
+  - nightshift
+
+triggers:
+  # The Relay answers an empty /investigate with a usage hint, but a connector that receives
+  # commands straight from Slack does not.
+  - type: slack2.slash_command
+    connector-id: elastic-apps-slack
+    on:
+      condition: 'event.command:"/investigate" and event.text:*'
+
+steps:
+  # Only a Slack slash command event may start this workflow. The workflow run API takes the
+  # trigger event from the caller's inputs, so a direct run could otherwise start investigations
+  # with made-up text and post to any channel, as the Nightshift service account. An event run's
+  # `triggeredBy` is its trigger id, which only server code sets.
+  - name: refuse_direct_runs
+    type: if
+    condition: 'not execution.triggeredBy : "slack2.slash_command"'
+    steps:
+      - name: refuse
+        type: workflow.fail
+        with:
+          message: >-
+            This workflow starts Nightshift investigations from the Slack /investigate command.
+            Only a Slack slash command event may start it. This run was started by
+            {{ execution.triggeredBy }}.
+
+  # A manual subject without an id opens a new investigation on every command. The channel-only
+  # destination makes the started notification a new channel message, whose thread the
+  # investigation then claims, so a reply there continues it. A start denied by the daily quota
+  # posts its notice to the same channel.
+  - name: start_investigation
+    type: nightshift.triggerInvestigation
+    with:
+      subject_type: manual
+      trigger_type: manual
+      summary: '{{ event.text }}'
+      # ai.agent has no input for the round's author, so the Slack author goes in the text.
+      message: |
+        Slack user <@{{ event.user }}> asked, with /investigate in <#{{ event.channel }}>:
+
+        {{ event.text }}
+      notificationDestinations:
+        - type: slack
+          connector_id: elastic-apps-slack
+          params:
+            channel: '{{ event.channel }}'
+    on-failure:
+      continue: true
+
+  - name: report_failure
+    type: slack2.sendMessage
+    if: '${{ steps.start_investigation.error != null }}'
+    connector-id: elastic-apps-slack
+    with:
+      channel: '{{ event.channel }}'
+      text: "Couldn't start the investigation <@{{ event.user }}> asked for with /investigate. An admin can find the error in this space's workflow executions in Kibana."

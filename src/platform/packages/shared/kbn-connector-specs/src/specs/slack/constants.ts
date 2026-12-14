@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { slack2Message } from '@kbn/connector-topics';
+import { slack2Message, slack2SlashCommand } from '@kbn/connector-topics';
 
 export const SLACK_CONNECTOR_TYPE_ID = '.slack2' as const;
 
@@ -22,6 +22,8 @@ export const SLACK_CHANNEL_CREATED_EVENT_KEY = 'channel_created' as const;
 export const SLACK_TEAM_JOIN_EVENT_KEY = 'team_join' as const;
 export const SLACK_MEMBER_JOINED_CHANNEL_EVENT_KEY = 'member_joined_channel' as const;
 export const SLACK_SLASH_COMMAND_EVENT_KEY = 'slash_command' as const;
+/** Public event id for a Slack slash command. Same string as the `slack2.slash_command` topic name. */
+export const SLACK_SLASH_COMMAND_EVENT_ID = slack2SlashCommand.name;
 
 /**
  * HITL interactive resume (block_actions). Keep action_id strings in sync with

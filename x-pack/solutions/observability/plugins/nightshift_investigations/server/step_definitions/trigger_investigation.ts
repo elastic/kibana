@@ -12,7 +12,11 @@ import {
   SIGNIFICANT_EVENTS_ALERT_SOURCE,
 } from '@kbn/significant-events-schema';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
-import { SLACK_MESSAGE_EVENT_ID, toSlackPlainText } from '@kbn/connector-specs';
+import {
+  SLACK_MESSAGE_EVENT_ID,
+  SLACK_SLASH_COMMAND_EVENT_ID,
+  toSlackPlainText,
+} from '@kbn/connector-specs';
 import { isBoom, serverUnavailable } from '@hapi/boom';
 import pRetry, { AbortError } from 'p-retry';
 import type { KibanaRequest } from '@kbn/core/server';
@@ -250,8 +254,13 @@ export const triggerInvestigationStepDefinition = (
             automationBudget,
             automationId: input.automation_id,
             automationName,
-            // A Slack thread subject means a Slack message started the run.
-            entryPoint: input.subject_type === 'slack_thread' ? 'slack' : 'automation',
+            // A Slack thread subject means a Slack message started the run. A run started by a
+            // slash command is Slack's too, whatever its subject.
+            entryPoint:
+              input.subject_type === 'slack_thread' ||
+              execution.triggeredBy === SLACK_SLASH_COMMAND_EVENT_ID
+                ? 'slack'
+                : 'automation',
           }
         );
         return { output: result };

@@ -106,6 +106,7 @@ import { NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW } from './nightshift_investigat
 import { NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW } from './nightshift_investigations/onboarding_suggestions';
 import { NIGHTSHIFT_ONLINE_EVALS_WORKFLOW } from './nightshift_investigations/online_evals';
 import { NIGHTSHIFT_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW } from './nightshift_investigations/sandbox_materialize_workspace';
+import { NIGHTSHIFT_BOUND_SLACK_COMMAND_WORKFLOW } from './nightshift_investigations/slack_command';
 import { NIGHTSHIFT_SLACK_THREAD_WORKFLOW } from './nightshift_investigations/slack_thread';
 import { NIGHTSHIFT_BOUND_SLACK_THREAD_WORKFLOW } from './nightshift_investigations/slack_thread/bound_slack_thread';
 import { CREATE_PROPOSAL_WORKFLOW, RESOLVE_PROPOSAL_WORKFLOW } from './proposals';
@@ -226,6 +227,7 @@ export {
   type NightshiftBoundSlackThreadTemplateValues,
 } from './nightshift_investigations/slack_thread/bound_slack_thread';
 export { NIGHTSHIFT_SLACK_THREAD_WORKFLOW_ID } from './nightshift_investigations/slack_thread';
+export { NIGHTSHIFT_BOUND_SLACK_COMMAND_WORKFLOW_ID } from './nightshift_investigations/slack_command';
 export {
   getNightshiftBoundHookWorkflowId,
   NIGHTSHIFT_BOUND_AGENT_OPTIMIZE_WORKFLOW_ID,
@@ -395,6 +397,7 @@ export const managedWorkflowDefinitions = [
   NIGHTSHIFT_SLACK_THREAD_WORKFLOW,
   NIGHTSHIFT_BOUND_SLACK_THREAD_WORKFLOW,
   NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW,
+  NIGHTSHIFT_BOUND_SLACK_COMMAND_WORKFLOW,
   NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW,
   NIGHTSHIFT_ONLINE_EVALS_WORKFLOW,
   SIGNIFICANT_EVENTS_SCHEDULED_DETECTION_WORKFLOW,
