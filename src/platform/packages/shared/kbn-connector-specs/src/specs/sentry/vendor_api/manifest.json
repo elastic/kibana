@@ -1,5 +1,22 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "link"
+        },
+        "path": "/organizations/{organization_id_or_slug}/projects/",
+        "source": "v0"
+      }
+    ],
     "assignIssue": [
       {
         "method": "put",

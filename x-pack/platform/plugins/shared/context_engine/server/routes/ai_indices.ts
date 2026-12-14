@@ -17,7 +17,6 @@ import type {
 } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
 import { isResponseError } from '@kbn/es-errors';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { WorkflowsManagementApiActions } from '@kbn/workflows';
 import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import type { DeleteWorkflowsApi } from '../types';
@@ -274,7 +273,6 @@ export const registerAiIndexRoutes = ({
   getAgentBuilder,
   getWorkflowsManagementApi,
   getDreamingScheduleService,
-  getSpaces,
   analyticsService,
 }: {
   router: IRouter;
@@ -291,7 +289,6 @@ export const registerAiIndexRoutes = ({
   getAgentBuilder: () => Promise<AgentBuilderPluginStart | undefined>;
   getWorkflowsManagementApi: () => Promise<DeleteWorkflowsApi | undefined>;
   getDreamingScheduleService: () => DreamingScheduleService;
-  getSpaces: () => Promise<SpacesPluginStart | undefined>;
   analyticsService: ContextEngineAnalyticsService;
 }) => {
   const notifySaved = async ({
@@ -398,7 +395,7 @@ export const registerAiIndexRoutes = ({
             agents: (await getAgentBuilder())?.agents,
             request,
           });
-          const spaceId = resolveSpaceId(await getSpaces(), request);
+          const spaceId = resolveSpaceId(request);
           await getAiIndexService().create(id, spaceId, properties);
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.CREATE, id }));
           const warnings = await notifySaved({
@@ -483,7 +480,7 @@ export const registerAiIndexRoutes = ({
         const auditLogger = security.audit.logger;
         const { aiIndexId } = request.params;
         try {
-          const spaceId = resolveSpaceId(await getSpaces(), request);
+          const spaceId = resolveSpaceId(request);
           const aiIndexService = getAiIndexService();
           const previous = await findAiIndex(aiIndexService, aiIndexId, spaceId);
           const properties = request.body;
@@ -561,7 +558,7 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId } = request.params;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         try {
           const body: GetAiIndexResponse = toPublicAiIndex(
             await getAiIndexService().get(aiIndexId, spaceId)
@@ -798,7 +795,7 @@ export const registerAiIndexRoutes = ({
         } = request.query;
         const statuses = status !== undefined ? [status].flat() : undefined;
         const excludeTypes = excludeType !== undefined ? [excludeType].flat() : undefined;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         try {
           const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
           const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
@@ -863,7 +860,7 @@ export const registerAiIndexRoutes = ({
         const { types: typePatterns, status, query } = request.query;
         const types = typePatterns !== undefined ? [typePatterns].flat() : undefined;
         const statuses = status !== undefined ? [status].flat() : undefined;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         try {
           const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
           const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
@@ -905,7 +902,7 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId } = request.params;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         try {
           const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
           const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
@@ -945,7 +942,7 @@ export const registerAiIndexRoutes = ({
         const { aiIndexId, kiId } = request.params;
         const { index, lifecycle_status: lifecycleStatus } = request.query;
         const lifecycleStatuses = lifecycleStatus ? [lifecycleStatus].flat() : undefined;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         try {
           const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
           const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
@@ -1005,7 +1002,7 @@ export const registerAiIndexRoutes = ({
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId, kiId } = request.params;
         const { index: backingIndex } = request.query;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         try {
           const { output } = await withKiWriteTelemetry({
             action: 'update',
@@ -1079,7 +1076,7 @@ export const registerAiIndexRoutes = ({
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId, kiId } = request.params;
         const { index: backingIndex } = request.query;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         try {
           const { output } = await withKiWriteTelemetry({
             action: 'delete',
@@ -1157,7 +1154,7 @@ export const registerAiIndexRoutes = ({
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId, kiId } = request.params;
         const { index: backingIndex } = request.query;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         try {
           const { output } = await withKiWriteTelemetry({
             action: 'restore',
@@ -1219,7 +1216,7 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId } = request.params;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         try {
           const aiIndexService = getAiIndexService();
           const previous = await findAiIndex(aiIndexService, aiIndexId, spaceId);
@@ -1292,7 +1289,7 @@ export const registerAiIndexRoutes = ({
           return response.notFound({ body: { message: MEMORY_DISABLED_MESSAGE } });
         }
         const { aiIndexId } = request.params;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         try {
           const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
           const dreaming = aiIndex.dreaming ?? DREAMING_DISABLED;
@@ -1333,7 +1330,7 @@ export const registerAiIndexRoutes = ({
         }
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId } = request.params;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         try {
           const aiIndexService = getAiIndexService();
           const previous = await findAiIndex(aiIndexService, aiIndexId, spaceId);
@@ -1387,7 +1384,7 @@ export const registerAiIndexRoutes = ({
         }
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId } = request.params;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         try {
           const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
           const body: RunAiIndexDreamingResponse = await getDreamingScheduleService().run({
@@ -1458,7 +1455,7 @@ export const registerAiIndexRoutes = ({
         const core = await ctx.core;
         const auditLogger = core.security.audit.logger;
         const { aiIndexId } = request.params;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         const {
           delete_knowledge_indicators: deleteKnowledgeIndicators,
           delete_automations: deleteAutomations,

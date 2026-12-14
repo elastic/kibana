@@ -10,13 +10,17 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 
 import { isBeatsOutput } from '../../../common/services/output_helpers';
 import {
+  getOtlpExporterEndpoints,
+  sendsToManagedOtlpHost,
+} from '../../../common/services/otlp_auth';
+import {
   kafkaAuthType,
   kafkaKerberosAuthType,
   kafkaOAuth2GrantType,
   outputType,
 } from '../../../common/constants';
 import { SERVERLESS_DEFAULT_OUTPUT_ID, SERVERLESS_PRIVATE_OUTPUT_ID } from '../../constants';
-import type { NewBeatsOutput, UpdateTypedOutput } from '../../../common/types';
+import type { NewBeatsOutput, OtlpExporterConfig, UpdateTypedOutput } from '../../../common/types';
 import type { NewOutput } from '../../../common';
 import type { Output } from '../../types';
 import type { KafkaAuthMethod } from './kafka_auth';
@@ -161,6 +165,28 @@ export const validateOtlpTlsCertificatesHaveNoPrivateKey = (
       );
     }
   });
+};
+
+/**
+ * Rejects an OTLP exporter that sends data to the managed OTLP endpoint, for any signal. A user
+ * created output can only authenticate to it with a broad API key that the user supplies, which
+ * would have to be migrated once Fleet issues scoped keys for the managed endpoint itself
+ * (elastic/ingest-dev#10857). Remove this check when that support lands. The callers skip it for
+ * the outputs that Fleet preconfiguration creates, as the agentless ones target the managed
+ * endpoint, but not for an output that only has `is_preconfigured` set, which a request can do.
+ */
+export const validateOtlpExporterDoesNotUseManagedEndpoint = (
+  exporter: Partial<OtlpExporterConfig> | null | undefined
+): void => {
+  if (appContextService.getConfig()?.internal?.allowOtlpManagedEndpoint) {
+    return;
+  }
+  const managedOtlpUrl = appContextService.getCloud()?.managedOtlp?.url;
+  if (sendsToManagedOtlpHost(getOtlpExporterEndpoints(exporter), managedOtlpUrl)) {
+    throw new OutputInvalidError(
+      'The managed OTLP endpoint is currently unsupported for OTLP outputs: set an endpoint of your own OTLP receiver in otlp_exporter.endpoint, and in the signal endpoints if they are set'
+    );
+  }
 };
 
 export const validateOutputServerless = async (
