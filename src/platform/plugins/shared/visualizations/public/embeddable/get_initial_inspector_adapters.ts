@@ -17,8 +17,9 @@ import type { Vis } from '../vis';
  * falling back to the default expression adapters when the type defines none.
  */
 export const getInitialInspectorAdapters = (visType: Vis['type']): Adapters => {
-  const { inspectorAdapters } = visType;
   const adapters =
-    typeof inspectorAdapters === 'function' ? inspectorAdapters() : inspectorAdapters;
+    typeof visType.inspectorAdapters === 'function'
+      ? visType.inspectorAdapters()
+      : visType.inspectorAdapters;
   return adapters ?? createDefaultInspectorAdapters();
 };
