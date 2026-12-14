@@ -35,14 +35,13 @@ describe('useDisabledIdentityFederationProviders', () => {
     mockUseStartServices.mockReturnValue({ featureFlags: { getBooleanValue$ } } as any);
   });
 
-  // TEMP: the Azure fallback is true only for the QA test of elastic/kibana#311040.
-  it('subscribes with an enabled fallback for AWS and Azure', () => {
+  it('subscribes with an enabled fallback for AWS and a disabled fallback for Azure', () => {
     renderHook(() => useDisabledIdentityFederationProviders());
     expect(getBooleanValue$).toHaveBeenCalledWith(AWS_IDENTITY_FEDERATION_ENABLED_FLAG, true);
-    expect(getBooleanValue$).toHaveBeenCalledWith(AZURE_IDENTITY_FEDERATION_ENABLED_FLAG, true);
+    expect(getBooleanValue$).toHaveBeenCalledWith(AZURE_IDENTITY_FEDERATION_ENABLED_FLAG, false);
   });
 
-  it('enables azure until the Azure flag emits', () => {
+  it('disables azure until the Azure flag emits', () => {
     const pendingAzureFlag$ = new Subject<boolean>();
     getBooleanValue$.mockImplementation((flag: string) =>
       (flag === AZURE_IDENTITY_FEDERATION_ENABLED_FLAG
@@ -51,10 +50,10 @@ describe('useDisabledIdentityFederationProviders', () => {
       ).asObservable()
     );
     const { result } = renderHook(() => useDisabledIdentityFederationProviders());
-    expect(result.current).toEqual([]);
-
-    act(() => pendingAzureFlag$.next(false));
     expect(result.current).toEqual(['azure']);
+
+    act(() => pendingAzureFlag$.next(true));
+    expect(result.current).toEqual([]);
   });
 
   it('disables nothing while the flags are on', () => {
