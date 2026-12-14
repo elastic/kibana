@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { chunk } from 'lodash';
+
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 
 import { securityMock } from '@kbn/security-plugin/server/mocks';
@@ -555,11 +557,13 @@ describe('isPackageUsingRemoteElasticsearchOutput', () => {
 
   const setup = ({
     outputs,
+    outputsPerPage = outputs.length,
     defaultDataOutputId = 'es-default',
     packagePolicies = [],
     agentPolicies = [],
   }: {
     outputs: FakeOutput[];
+    outputsPerPage?: number;
     defaultDataOutputId?: string;
     packagePolicies?: Array<{ output_id?: string; policy_ids: string[] }>;
     agentPolicies?: Array<{ id: string; data_output_id?: string }>;
@@ -567,17 +571,29 @@ describe('isPackageUsingRemoteElasticsearchOutput', () => {
     mockedOutputService.getDefaultDataOutputId.mockResolvedValue(defaultDataOutputId);
 
     const soClient = savedObjectsClientMock.create();
+    soClient.openPointInTimeForType.mockResolvedValue({ id: 'pit-1' });
+    for (const [pageIndex, page] of chunk(outputs, outputsPerPage).entries()) {
+      soClient.find.mockResolvedValueOnce({
+        saved_objects: page.map(({ soId, type, outputId }, index) => ({
+          id: soId,
+          type: OUTPUT_SAVED_OBJECT_TYPE,
+          attributes: outputId ? { type, output_id: outputId } : { type },
+          references: [],
+          score: 0,
+          sort: [pageIndex, index],
+        })),
+        total: outputs.length,
+        per_page: outputsPerPage,
+        page: 1,
+        pit_id: 'pit-1',
+      });
+    }
     soClient.find.mockResolvedValue({
-      saved_objects: outputs.map(({ soId, type, outputId }) => ({
-        id: soId,
-        type: OUTPUT_SAVED_OBJECT_TYPE,
-        attributes: outputId ? { type, output_id: outputId } : { type },
-        references: [],
-        score: 0,
-      })),
+      saved_objects: [],
       total: outputs.length,
-      per_page: outputs.length,
+      per_page: outputsPerPage,
       page: 1,
+      pit_id: 'pit-1',
     });
     mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(soClient);
 
@@ -612,6 +628,16 @@ describe('isPackageUsingRemoteElasticsearchOutput', () => {
     );
     expect(fetchAllItems).not.toHaveBeenCalled();
     expect(mockedOutputService.getDefaultDataOutputId).not.toHaveBeenCalled();
+  });
+
+  it('should find a remote output past the first page of outputs', async () => {
+    setup({
+      outputs: [esDefault, output('es-2', outputType.Elasticsearch), remote],
+      outputsPerPage: 2,
+      packagePolicies: [{ output_id: 'remote-1', policy_ids: ['ap-1'] }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(true);
   });
 
   it('should look up outputs without listing (decrypting) them', async () => {

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SavedObjectsClientContract } from '@kbn/core/server';
+import type { SavedObjectsClientContract, SavedObjectsFindResult } from '@kbn/core/server';
 import { escapeQuotes } from '@kbn/es-query';
 
 import {
@@ -25,7 +25,6 @@ import {
   AGENTLESS_MANAGED_BULK_OUTPUT_IDS,
   PACKAGE_POLICY_SAVED_OBJECT_TYPE,
   OUTPUT_SAVED_OBJECT_TYPE,
-  SO_SEARCH_LIMIT,
   outputType,
 } from '../../../common/constants';
 import { policyHasFleetServer, policyHasSyntheticsIntegration } from '../../../common/services';
@@ -34,6 +33,7 @@ import { outputService } from '../output';
 import { agentPolicyService, getAgentPolicySavedObjectType } from '../agent_policy';
 import { packagePolicyService } from '../package_policy';
 import { auditLoggingService } from '../audit_logging';
+import { createSoFindIterable } from '../utils/create_so_find_iterable';
 import { OutputInvalidError, OutputLicenceError, OutputNotFoundError } from '../../errors';
 
 /**
@@ -198,25 +198,33 @@ export async function isPackageUsingRemoteElasticsearchOutput(
 ): Promise<boolean> {
   const soClient = appContextService.getInternalUserSOClientWithoutSpaceExtension();
 
-  // Raw find to avoid decrypting outputs; policies may reference an output by its SO id or `output_id`
-  const { saved_objects: outputs } = await soClient.find<OutputSOAttributes>({
-    type: OUTPUT_SAVED_OBJECT_TYPE,
-    perPage: SO_SEARCH_LIMIT,
-    fields: ['output_id', 'type'],
-  });
+  // Raw find to avoid decrypting outputs; policies may reference an output by its SO id or `output_id`.
+  // Every page is read: an output left out would read as not remote and strip the remote sources.
+  const outputPages: AsyncIterable<Array<SavedObjectsFindResult<OutputSOAttributes>>> =
+    createSoFindIterable<OutputSOAttributes>({
+      soClient,
+      findRequest: {
+        type: OUTPUT_SAVED_OBJECT_TYPE,
+        sortField: 'created_at',
+        fields: ['output_id', 'type'],
+      },
+      resultsMapper: ({ saved_objects: savedObjects }) => savedObjects,
+    });
   const outputIds = new Set<string>();
   const remoteOutputIds = new Set<string>();
-  for (const { id, attributes } of outputs) {
-    auditLoggingService.writeCustomSoAuditLog({
-      action: 'find',
-      id,
-      savedObjectType: OUTPUT_SAVED_OBJECT_TYPE,
-    });
-    const refIds = attributes.output_id ? [id, attributes.output_id] : [id];
-    for (const refId of refIds) {
-      outputIds.add(refId);
-      if (attributes.type === outputType.RemoteElasticsearch) {
-        remoteOutputIds.add(refId);
+  for await (const outputs of outputPages) {
+    for (const { id, attributes } of outputs) {
+      auditLoggingService.writeCustomSoAuditLog({
+        action: 'find',
+        id,
+        savedObjectType: OUTPUT_SAVED_OBJECT_TYPE,
+      });
+      const refIds = attributes.output_id ? [id, attributes.output_id] : [id];
+      for (const refId of refIds) {
+        outputIds.add(refId);
+        if (attributes.type === outputType.RemoteElasticsearch) {
+          remoteOutputIds.add(refId);
+        }
       }
     }
   }
