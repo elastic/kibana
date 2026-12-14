@@ -47,8 +47,17 @@ const hasAtMostEntries = (value: Record<string, unknown>): boolean =>
 
 const entryLimitMessage = { message: `Must have at most ${MAX_MAP_ENTRIES} entries` };
 
+// DynamoDB's names: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.NamingRulesDataTypes.html
+const NAME_PATTERN = /^[a-zA-Z0-9_.-]+$/;
+const nameMessage = {
+  message: 'Use only letters, digits, underscores (_), hyphens (-) and dots (.)',
+};
+
+// Table name inputs also take a table ARN, which DynamoDB accepts wherever it takes a table name.
 const tableName = () => z.string().min(3).max(255);
-const indexName = () => z.string().min(3).max(255);
+// The pagination key and index names are names only.
+const plainTableName = () => z.string().min(3).max(255).regex(NAME_PATTERN, nameMessage);
+const indexName = () => z.string().min(3).max(255).regex(NAME_PATTERN, nameMessage);
 const expression = () => z.string().max(MAX_EXPRESSION_LENGTH);
 const attributeName = () => z.string().max(MAX_ATTRIBUTE_NAME_LENGTH);
 
@@ -79,7 +88,7 @@ export const ListTablesInputSchema = lazySchema(() =>
       .optional()
       .default(20)
       .describe('Maximum number of table names to return per page (1–100, default 20).'),
-    exclusiveStartTableName: tableName()
+    exclusiveStartTableName: plainTableName()
       .optional()
       .describe(
         'The table name to start pagination from. Pass the value of lastEvaluatedTableName from a previous response to get the next page of results.'

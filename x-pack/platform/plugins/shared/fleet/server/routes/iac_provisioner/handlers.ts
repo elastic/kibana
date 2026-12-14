@@ -20,6 +20,7 @@ import { isIacProvisionerEnabled } from '../../services/utils/iac_provisioner';
 import { isAwsIdentityFederationEnabled } from '../../services/utils/aws_identity_federation';
 import { getProvisioningCallbackAvailability } from '../../services/utils/provisioning_callback_availability';
 import {
+  reportIacProvisionerCallbackUnavailable,
   reportIacProvisionerRenderCompleted,
   reportIacProvisionerRenderRequested,
 } from '../../services/telemetry/iac_provisioner_telemetry';
@@ -222,7 +223,10 @@ export const getProvisioningCallbackAvailabilityHandler: FleetRequestHandler = a
   if (!(await isAwsIdentityFederationEnabled(context))) {
     return response.notFound(AWS_IDENTITY_FEDERATION_DISABLED);
   }
-  const { available, kibanaUrl, reason } = getProvisioningCallbackAvailability();
+  const { available, kibanaUrl, reasonCode, reason } = getProvisioningCallbackAvailability();
+  if (!available && reasonCode) {
+    reportIacProvisionerCallbackUnavailable({ reason: reasonCode });
+  }
   return response.ok({
     body: {
       available,
@@ -252,12 +256,12 @@ export const createProvisioningCallbackHandler: FleetRequestHandler<
   }
   const { spaceId } = await context.fleet;
   const user = appContextService.getSecurityCore().authc.getCurrentUser(request) || undefined;
-  const { provider, ...identity } = request.body;
+  const { provider, surface, ...identity } = request.body;
 
   // The type is space-agnostic, hence the internal saved objects client.
   const { item, token } = await provisioningCallbackService.create(
     appContextService.getInternalUserSOClientWithoutSpaceExtension(),
-    { provider, createdBy: user?.username, spaceId, identity }
+    { provider, createdBy: user?.username, spaceId, identity, ...(surface ? { surface } : {}) }
   );
 
   return response.ok({ body: { item, token } });

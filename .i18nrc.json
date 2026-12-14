@@ -284,8 +284,31 @@
     "indexEditor": "x-pack/platform/packages/private/kbn-index-editor",
     "palettes": "src/platform/packages/shared/kbn-palettes"
   },
-  "exclude": [
-    "packages/kbn-mock-idp-plugin"
-  ],
+  "pathOverrides": {
+    "packages/kbn-mock-idp-plugin": {
+      "untrackedCheck": "skip",
+      "reason": "devOnly mock identity provider for local development, not shipped"
+    },
+    "src/platform/packages/private/kbn-dev-comments": {
+      "extraction": "skip",
+      "reason": "devOnly package, not shipped"
+    },
+    "src/platform/packages/shared/kbn-design-tools": {
+      "extraction": "skip",
+      "reason": "devOnly package, not shipped"
+    },
+    "src/platform/plugins/private/developer_toolbar_profilers": {
+      "extraction": "skip",
+      "reason": "devOnly package, not shipped"
+    },
+    "src/platform/plugins/private/inspect_component": {
+      "extraction": "skip",
+      "reason": "devOnly package, not shipped"
+    },
+    "src/platform/plugins/shared/developer_toolbar": {
+      "extraction": "skip",
+      "reason": "devOnly package, not shipped"
+    }
+  },
   "translations": []
 }

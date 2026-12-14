@@ -489,10 +489,10 @@ describe('mapRuleToComposeFormValues', () => {
     expect(result.schedule).toEqual({ every: '5m', lookback: '2m' });
   });
 
-  it('defaults lookback to 1m when absent', () => {
+  it('defaults an omitted lookback to the execution interval', () => {
     const rule = { ...baseRuleResponse, schedule: { every: '10m' } } as RuleResponse;
     const result = mapRuleToComposeFormValues(rule);
-    expect(result.schedule.lookback).toBe('1m');
+    expect(result.schedule.lookback).toBe('10m');
   });
 
   it('maps the query from the rule response', () => {
