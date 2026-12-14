@@ -9,9 +9,11 @@ import React, { useState } from 'react';
 import { css } from '@emotion/react';
 import {
   EuiButtonEmpty,
+  EuiButtonIcon,
   EuiNotificationBadge,
   EuiPopover,
   EuiSelectable,
+  EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { EuiSelectableOption } from '@elastic/eui';
@@ -36,14 +38,39 @@ export function ColumnSelector<TColumnId extends string>({
   visibleColumns,
   onChange,
   ebtElement = APPLICATIONS_LIST_EBT_ELEMENTS.COLUMN_SELECTOR,
+  variant = 'button',
+  totalColumns = columns.length,
+  isOpen: controlledIsOpen,
+  onOpenChange,
 }: {
   columns: ReadonlyArray<{ id: TColumnId; label: string }>;
   visibleColumns: ReadonlySet<TColumnId>;
   onChange: (visibleColumnIds: TColumnId[]) => void;
   /** Names the table's selector in click telemetry. */
   ebtElement?: string;
+  /** An icon button for a table's header, with the count in its tooltip. */
+  variant?: 'button' | 'icon';
+  /** The count the icon's tooltip gives: all of the table's columns, those that can't be hidden too. */
+  totalColumns?: number;
+  /**
+   * Keeps the popover open as the caller says, for a selector that remounts when the columns do,
+   * which would close it after each pick.
+   */
+  isOpen?: boolean;
+  onOpenChange?: (isOpen: boolean) => void;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [ownIsOpen, setOwnIsOpen] = useState(false);
+  const isOpen = controlledIsOpen ?? ownIsOpen;
+  const setIsOpen = (next: boolean | ((open: boolean) => boolean)) => {
+    const value = typeof next === 'function' ? next(isOpen) : next;
+    setOwnIsOpen(value);
+    onOpenChange?.(value);
+  };
+  const shownColumns = totalColumns - columns.length + visibleColumns.size;
+  const iconLabel = i18n.translate('xpack.digitalExperience.columnSelector.iconLabel', {
+    defaultMessage: 'Columns, {shown} of {total} shown',
+    values: { shown: shownColumns, total: totalColumns },
+  });
   const popoverId = useGeneratedHtmlId({ prefix: 'digitalExperienceColumnSelector' });
 
   const options: Array<EuiSelectableOption<ColumnOptionData<TColumnId>>> = columns.map(
@@ -65,22 +92,40 @@ export function ColumnSelector<TColumnId extends string>({
       panelPaddingSize="none"
       anchorPosition="downRight"
       button={
-        <EuiButtonEmpty
-          data-test-subj="digitalExperienceColumnSelector"
-          {...getEbtProps({
-            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_COLUMNS,
-            element: ebtElement,
-          })}
-          size="s"
-          color="text"
-          iconType="table"
-          onClick={() => setIsOpen((open) => !open)}
-        >
-          {COLUMNS_LABEL}{' '}
-          <EuiNotificationBadge color="subdued">
-            {`${visibleColumns.size}/${columns.length}`}
-          </EuiNotificationBadge>
-        </EuiButtonEmpty>
+        variant === 'icon' ? (
+          <EuiToolTip content={iconLabel} disableScreenReaderOutput>
+            <EuiButtonIcon
+              data-test-subj="digitalExperienceColumnSelector"
+              {...getEbtProps({
+                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_COLUMNS,
+                element: ebtElement,
+              })}
+              size="xs"
+              color="text"
+              iconType="table"
+              aria-label={iconLabel}
+              aria-expanded={isOpen}
+              onClick={() => setIsOpen((open) => !open)}
+            />
+          </EuiToolTip>
+        ) : (
+          <EuiButtonEmpty
+            data-test-subj="digitalExperienceColumnSelector"
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_COLUMNS,
+              element: ebtElement,
+            })}
+            size="s"
+            color="text"
+            iconType="table"
+            onClick={() => setIsOpen((open) => !open)}
+          >
+            {COLUMNS_LABEL}{' '}
+            <EuiNotificationBadge color="subdued">
+              {`${visibleColumns.size}/${columns.length}`}
+            </EuiNotificationBadge>
+          </EuiButtonEmpty>
+        )
       }
     >
       <EuiSelectable<ColumnOptionData<TColumnId>>

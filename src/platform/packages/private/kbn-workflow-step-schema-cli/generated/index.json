@@ -85,6 +85,7 @@
     ".monday_com",
     ".mongodb",
     ".mysql",
+    ".netskope",
     ".new_relic",
     ".notion",
     ".okta",
@@ -119,6 +120,7 @@
     ".solarwinds_platform",
     ".sophos_central",
     ".sublime_security",
+    ".supabase",
     ".swimlane",
     ".tavily_mcp",
     ".teams",
@@ -1246,6 +1248,17 @@
     "mysql.listTables",
     "mysql.query",
     "mysql.searchRows",
+    "netskope.appendToUrlList",
+    "netskope.deleteUrlList",
+    "netskope.deployUrlLists",
+    "netskope.listAlerts",
+    "netskope.listEvents",
+    "netskope.listIncidents",
+    "netskope.listScimUsers",
+    "netskope.listUrlLists",
+    "netskope.updateIncident",
+    "netskope.updateScimGroupMembership",
+    "netskope.updateUrlList",
     "new_relic.acknowledgeIssue",
     "new_relic.createAlertPolicy",
     "new_relic.createDeploymentMarker",
@@ -1673,6 +1686,19 @@
     "sublime_security.restoreMessageGroups",
     "sublime_security.searchMessageGroups",
     "sublime_security.trashMessageGroups",
+    "supabase.callTool",
+    "supabase.executeSql",
+    "supabase.getEdgeFunction",
+    "supabase.getIssues",
+    "supabase.getProject",
+    "supabase.listEdgeFunctions",
+    "supabase.listMigrations",
+    "supabase.listOrganizations",
+    "supabase.listProjects",
+    "supabase.listTables",
+    "supabase.listTools",
+    "supabase.queryLogs",
+    "supabase.searchDocs",
     "swimlane.pushToService",
     "switch",
     "tavily_mcp.callTool",
@@ -1938,16 +1964,19 @@
     "slack2.reaction_added",
     "slack2.slash_command",
     "slack2.team_join",
+    "supabase.row_deleted",
+    "supabase.row_inserted",
+    "supabase.row_updated",
     "workflows.failed"
   ],
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "2833555fe91b19c1cffebf6a06d32170aec8d3ac341585023bbd5db36f9c1f6a"
+      "sha256": "85c06597f525a61044f944f3de2a86d498b5c7ffe06ac7e798be5ba948af067c"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "c9c8a838791130d5ac578682b0a7cb98e35dd6790917d5623f8a091728f3cf88"
+      "sha256": "d5c870b57ee7ec4a93e0d9780a3462ff39795d61b3872faaf037043298b08df7"
     }
   }
 }
