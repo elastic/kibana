@@ -67,7 +67,7 @@ describe('CreateAlertProvider', () => {
     } as never);
   });
 
-  it('passes a complete web rule with the card filters and space-aware link to the shared form', async () => {
+  it('passes editable web defaults with the card filters and space-aware link to the shared form', async () => {
     const { initialRule } = await open({
       serviceName: 'otel-shop',
       templateId: 'web_vital',
@@ -76,6 +76,9 @@ describe('CreateAlertProvider', () => {
       filters: { pageUrl: [{ value: '/checkout', exclude: false }] },
       groupBy: ['page'],
     });
+    expect(initialRule).not.toHaveProperty('id');
+    expect(initialRule).not.toHaveProperty('enabled');
+    expect(initialRule).not.toHaveProperty('metadata.builder');
     expect(initialRule).toMatchObject({
       metadata: {
         name: expect.stringContaining('otel-shop'),
@@ -130,6 +133,17 @@ describe('CreateAlertProvider', () => {
     expect(initialRule?.query.base).toContain('Android');
     expect(initialRule?.query.base).not.toContain(ENVIRONMENT_ALL_VALUE);
     expect(addWarning).not.toHaveBeenCalled();
+  });
+
+  it('prefills the exact ANR fraction in the breach condition', async () => {
+    const { initialRule } = await open({
+      serviceName: 'shop-mobile',
+      templateId: 'mobile_freeze_rate',
+      freezeKind: 'anr',
+    });
+    expect(initialRule?.query.breach).toMatchObject({
+      segment: expect.stringContaining('value > 0.0047 |'),
+    });
   });
 
   it('warns when the mobile tab has its own KQL query', async () => {

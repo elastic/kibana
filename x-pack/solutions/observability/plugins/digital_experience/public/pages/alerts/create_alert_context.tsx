@@ -8,7 +8,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useHistory } from 'react-router-dom';
-import type { CreateRuleData } from '@kbn/alerting-v2-schemas';
+import type { CreateRuleOptionsFlyoutProps } from '@kbn/alerting-v2-plugin/public';
 import { hasAlertingV2Capability, isAlertingV2Enabled } from '@kbn/alerting-v2-utils';
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import { getSpaceIdFromPath } from '@kbn/core-spaces-common';
@@ -20,6 +20,7 @@ import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { useOverviewKuery } from '../../hooks/use_overview_search';
 
 export type CreateAlertPrefill = CreateAlertRuleInput & {
+  enabled?: never;
   /** The view is also narrowed by filters that alert rules can't apply. */
   hasUnsupportedFilters?: boolean;
   /** A mobile view's KQL query, which alert rules can't apply; a web view's is the URL's `kuery`. */
@@ -69,7 +70,7 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
     available && !!alertingVTwo && hasAlertingV2Capability(services, 'rules', 'all');
   const canReadAlerts = canReadRules && hasAlertingV2Capability(services, 'alerts', 'read');
   const [isStatusLoading, setIsStatusLoading] = useState(alertingV2Enabled);
-  const [initialRule, setInitialRule] = useState<CreateRuleData>();
+  const [initialRule, setInitialRule] = useState<CreateRuleOptionsFlyoutProps['initialRule']>();
   const [rulesRevision, setRulesRevision] = useState(0);
 
   useEffect(() => {
@@ -108,10 +109,13 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
       if (hasUnsupportedFilters) {
         notifications.toasts.addWarning(
           isMobile
-            ? i18n.translate('xpack.digitalExperience.alerts.menu.unsupportedMobileFiltersWarning', {
-                defaultMessage:
-                  'Mobile rules can only apply a single OS and release. Check the ES|QL query before saving.',
-              })
+            ? i18n.translate(
+                'xpack.digitalExperience.alerts.menu.unsupportedMobileFiltersWarning',
+                {
+                  defaultMessage:
+                    'Mobile rules can only apply a single OS and release. Check the ES|QL query before saving.',
+                }
+              )
             : i18n.translate('xpack.digitalExperience.alerts.menu.unsupportedFiltersWarning', {
                 defaultMessage:
                   'Some session filters don’t apply to this rule. Check the ES|QL query before saving.',
@@ -127,15 +131,19 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
       }
       const { basePath } = http;
       const { spaceId } = getSpaceIdFromPath(basePath.get(), basePath.serverBasePath);
-      setInitialRule(
-        buildAlertRuleData(
-          {
-            ...input,
-            environment: environment === ENVIRONMENT_ALL_VALUE ? undefined : environment,
-          },
-          { spaceId, publicBaseUrl: basePath.publicBaseUrl }
-        )
+      const {
+        id,
+        enabled,
+        metadata: { builder, ...metadata },
+        ...defaults
+      } = buildAlertRuleData(
+        {
+          ...input,
+          environment: environment === ENVIRONMENT_ALL_VALUE ? undefined : environment,
+        },
+        { spaceId, publicBaseUrl: basePath.publicBaseUrl }
       );
+      setInitialRule({ ...defaults, metadata });
     },
     [canManageRules, http, overviewKuery, notifications]
   );
