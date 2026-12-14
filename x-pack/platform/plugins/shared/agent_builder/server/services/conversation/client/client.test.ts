@@ -1019,7 +1019,15 @@ describe('ConversationClient', () => {
 
             return {
               hits: {
-                hits: (childIdsByParent[parentConversationId] ?? []).map((_id) => ({ _id })),
+                hits: (childIdsByParent[parentConversationId] ?? []).map((_id) => ({
+                  _id,
+                  _source: {
+                    parent_conversation: {
+                      id: parentConversationId,
+                      relation: ConversationParentRelation.thread,
+                    },
+                  },
+                })),
               },
             };
           }
@@ -1055,6 +1063,20 @@ describe('ConversationClient', () => {
 
         expect(mockEsClient.delete).toHaveBeenCalledWith({ id: THREAD_ID });
         expect(mockEsClient.delete).toHaveBeenCalledWith({ id: PARENT_ID });
+      });
+
+      it('deletes the threads of a parent without reading them', async () => {
+        serveDocuments(
+          threadDocument(),
+          parentDocument({ userId: 'user-1', username: 'test-user' })
+        );
+        serveChildren({ [PARENT_ID]: [THREAD_ID] });
+
+        await client.delete(PARENT_ID);
+
+        expect(mockRawEsClient.get).toHaveBeenCalledTimes(1);
+        expect(mockEsClient.search).toHaveBeenCalledTimes(1);
+        expect(mockEsClient.delete).toHaveBeenCalledWith({ id: THREAD_ID });
       });
     });
 
@@ -3275,6 +3297,16 @@ describe('ConversationClient', () => {
       expect(mockEsClient.delete).not.toHaveBeenCalled();
     });
 
+    it('reads the conversation once', async () => {
+      serveDocuments(createConversationDocument());
+      mockEsClient.search.mockResolvedValue({ hits: { hits: [] } });
+      mockEsClient.delete.mockResolvedValue({ result: 'deleted' });
+
+      await client.delete('conversation-1');
+
+      expect(mockRawEsClient.get).toHaveBeenCalledTimes(1);
+    });
+
     it('returns true when the document was already deleted (404)', async () => {
       mockGetDocumentResponse(createConversationDocument());
       mockEsClient.search.mockResolvedValue({ hits: { hits: [] } });
@@ -3316,7 +3348,9 @@ describe('ConversationClient', () => {
       await expect(client.delete('conversation-1')).resolves.toBe(true);
 
       expect(mockEsClient.search).toHaveBeenCalledWith(
-        expect.objectContaining({ _source: ['parent_conversation.id'] })
+        expect.objectContaining({
+          _source: ['parent_conversation.id', 'parent_conversation.relation'],
+        })
       );
       expect(mockEsClient.delete.mock.calls).toEqual([
         [{ id: 'conversation-child' }],

@@ -1602,10 +1602,6 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   async delete(conversationId: string): Promise<boolean> {
-    const { document } = await this.getDocumentWithAccess({ conversationId, access: 'delete' });
-
-    assertIsNotThread(fromEsWithoutRounds(document, this.getUser()));
-
     return this.deleteWithCascade(conversationId, new Set<string>());
   }
 
@@ -1616,24 +1612,35 @@ class ConversationClientImpl implements ConversationClient {
     }
     visited.add(conversationId);
 
-    await this.getDocumentWithAccess({ conversationId, access: 'delete' });
+    const { document } = await this.getDocumentWithAccess({ conversationId, access: 'delete' });
 
-    // Cascade — find children (persistent sub-agent conversations), delete them
+    assertIsNotThread(fromEsWithoutRounds(document, this.getUser()));
+
+    // Cascade — find children (persistent sub-agent conversations and threads), delete them
     // concurrently (best-effort per child; the `visited` guard is race-free
     // because its has/add pair runs synchronously with no `await` between).
-    const childIds = (await this.findChildConversationIds(conversationId)).filter(
-      (id) => id !== conversationId && !visited.has(id)
+    // A thread has no children and its access is its parent's, so it is deleted directly.
+    const children = (await this.findChildConversations(conversationId)).filter(
+      ({ id }) => id !== conversationId && !visited.has(id)
     );
     await Promise.all(
-      childIds.map((childId) =>
-        this.deleteWithCascade(childId, visited).catch((err) => {
+      children.map(async (child) => {
+        const { id: childId } = child;
+
+        try {
+          if (isThread(child)) {
+            return await this.deleteDocument(childId);
+          }
+
+          return await this.deleteWithCascade(childId, visited);
+        } catch (err) {
           this.logger.warn(
             `Failed to cascade-delete child conversation ${childId} of ${conversationId}: ${
               (err as Error)?.message ?? String(err)
             }`
           );
-        })
-      )
+        }
+      })
     );
 
     return this.deleteDocument(conversationId);
@@ -2100,17 +2107,19 @@ class ConversationClientImpl implements ConversationClient {
     });
   }
 
-  private async findChildConversationIds(parentId: string): Promise<string[]> {
+  private async findChildConversations(
+    parentId: string
+  ): Promise<Array<Pick<Conversation, 'id' | 'parent_conversation'>>> {
     // Paginate through all children
     const PAGE_SIZE = 500;
-    const ids: string[] = [];
+    const children: Array<Pick<Conversation, 'id' | 'parent_conversation'>> = [];
     let searchAfter: SortResults | undefined;
 
     while (true) {
       const response = await this.storage.getClient().search({
         size: PAGE_SIZE,
         track_total_hits: false,
-        _source: ['parent_conversation.id'],
+        _source: ['parent_conversation.id', 'parent_conversation.relation'],
         // `_doc` sort is the cheapest ES sort — no scoring, no field access and stable for search_after paging.
         sort: ['_doc'],
         ...(searchAfter ? { search_after: searchAfter } : {}),
@@ -2126,14 +2135,32 @@ class ConversationClientImpl implements ConversationClient {
 
       const hits = response.hits.hits;
       for (const hit of hits) {
-        if (hit._id) ids.push(hit._id);
+        const { _id: id, _source: source } = hit;
+
+        if (!id) {
+          continue;
+        }
+
+        const parentConversation = source?.parent_conversation;
+
+        children.push({
+          id,
+          ...(parentConversation
+            ? {
+                parent_conversation: {
+                  id: parentConversation.id,
+                  relation: parentConversation.relation as ConversationParentRelation,
+                },
+              }
+            : {}),
+        });
       }
 
       if (hits.length < PAGE_SIZE) break;
       searchAfter = hits[hits.length - 1].sort;
     }
 
-    return ids;
+    return children;
   }
 
   /**
