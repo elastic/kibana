@@ -379,6 +379,54 @@ describe('frustrationSectionConfigs', () => {
   });
 });
 
+describe('top actions drilldowns', () => {
+  const drilldownOf = (id: string) => configsById()[id].drilldowns?.[0];
+
+  it('open the sessions of the app with frustration on the clicked row, in the time range', () => {
+    expect(drilldownOf('frustration-top-actions')).toEqual({
+      type: 'url_drilldown',
+      trigger: 'on_click_row',
+      label: 'Open sessions with frustration on the element',
+      url: '{{kibanaUrl}}/app/digital_experience/media-portal-web/sessions?source=otel&withFrustration=true&frustrationTarget={{encodeURIComponent event.values.[1]}}&frustrationPage={{encodeURIComponent event.values.[2]}}&rangeFrom={{context.panel.timeRange.from}}&rangeTo={{context.panel.timeRange.to}}',
+      encode_url: false,
+      open_in_new_tab: true,
+    });
+  });
+
+  it('read the element and the page from the columns of the table', () => {
+    // The Overview's table has the type first; a type's own table has the page first
+    expect(drilldownOf('frustration-rage-top-actions')?.url).toContain(
+      'frustrationTarget={{encodeURIComponent event.values.[1]}}&frustrationPage={{encodeURIComponent event.values.[0]}}'
+    );
+  });
+
+  it('encode the name of the app in the path', () => {
+    const [{ panels }] = frustrationSectionConfigs({ ...params, serviceName: 'shop & co' }, colors);
+    expect(
+      panels.find(({ id }) => id === 'frustration-top-actions')?.drilldowns?.[0].url
+    ).toContain('/app/digital_experience/shop%20%26%20co/sessions');
+  });
+
+  it('are on the tables of the elements only', () => {
+    const withDrilldowns = allPanels(colors)
+      .filter(({ drilldowns }) => drilldowns)
+      .map(({ id }) => id);
+    expect(withDrilldowns).toEqual([
+      'frustration-top-actions',
+      'frustration-rage-top-actions',
+      'frustration-dead-top-actions',
+      'frustration-error-top-actions',
+    ]);
+  });
+
+  it('go through to the panels of the dashboard', () => {
+    const panel = buildFrustrationPanels(params, colors)
+      .flatMap(({ panels }) => panels)
+      .find(({ id }) => id === 'frustration-top-actions');
+    expect(panel?.config).toMatchObject({ drilldowns: [{ type: 'url_drilldown' }] });
+  });
+});
+
 describe('buildFrustrationPanels', () => {
   afterEach(() => {
     jest.restoreAllMocks();

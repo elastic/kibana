@@ -21,6 +21,7 @@ import {
   EVENT_ERROR_CLICK,
   EVENT_RAGE_CLICK,
 } from '../../../../common/otel_data';
+import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../common/feature';
 import { SESSIONS_LABEL } from '../../../labels';
 import { FRUSTRATION_DEFINITIONS } from '../../../utils/frustration_definitions';
 import {
@@ -57,6 +58,18 @@ export interface FrustrationPanelConfig {
   /** The position in the section, below its text. */
   grid: FrustrationPanelGrid;
   config: FrustrationLensConfig;
+  /** What clicking a row of a table opens. */
+  drilldowns?: [SessionsDrilldown];
+}
+
+/** Clicking a row opens the Sessions with the frustration on the row's element and page. */
+export interface SessionsDrilldown {
+  type: 'url_drilldown';
+  trigger: 'on_click_row';
+  label: string;
+  url: string;
+  encode_url: boolean;
+  open_in_new_tab: boolean;
 }
 
 export interface FrustrationSectionConfig {
@@ -365,6 +378,34 @@ const distributionPanel = (
 
 const textRow = (column: string, label: string) => ({ column, label });
 
+const OPEN_SESSIONS_LABEL = i18n.translate(
+  'xpack.digitalExperience.frustrationDashboard.topActions.openSessions',
+  { defaultMessage: 'Open sessions with frustration on the element' }
+);
+
+/**
+ * The drilldown of a table row to the application's Sessions, narrowed to the sessions with
+ * frustration on the row's element and page, in the dashboard's time range. A row's cell values
+ * are in the order of the table's columns, so the indices are those of its element and page.
+ */
+const sessionsDrilldown = (
+  serviceName: string,
+  { element, page }: { element: number; page: number }
+): SessionsDrilldown => ({
+  type: 'url_drilldown',
+  trigger: 'on_click_row',
+  label: OPEN_SESSIONS_LABEL,
+  url: [
+    `{{kibanaUrl}}/app/${DIGITAL_EXPERIENCE_FEATURE_ID}/${encodeURIComponent(serviceName)}/sessions`,
+    `?source=otel&withFrustration=true`,
+    `&frustrationTarget={{encodeURIComponent event.values.[${element}]}}&frustrationPage={{encodeURIComponent event.values.[${page}]}}`,
+    `&rangeFrom={{context.panel.timeRange.from}}&rangeTo={{context.panel.timeRange.to}}`,
+  ].join(''),
+  // The values are encoded by the template: encoding the URL would leave a `#` of a selector in it
+  encode_url: false,
+  open_in_new_tab: true,
+});
+
 /**
  * The elements with the most signals, with a bar for their signals and their signals per view of
  * the page. The Overview's table names the type of each row; a type's own table is of that type.
@@ -378,7 +419,8 @@ const topActionsPanel = (
     signalsLabel = SIGNALS_LABEL,
     showType,
     color,
-  }: { signalsLabel?: string; showType: boolean; color?: string }
+    serviceName,
+  }: { signalsLabel?: string; showType: boolean; color?: string; serviceName: string }
 ): FrustrationPanelConfig => {
   const page = textRow(
     'page',
@@ -406,6 +448,9 @@ const topActionsPanel = (
     id,
     title,
     grid: { ...grid, h: GRID_TABLE_HEIGHT },
+    drilldowns: [
+      sessionsDrilldown(serviceName, showType ? { element: 1, page: 2 } : { element: 1, page: 0 }),
+    ],
     config: {
       type: 'data_table',
       title,
@@ -549,7 +594,7 @@ const overviewSection = (
       }),
       topActionsQuery(params),
       { x: 0, y: GRID_ROW_HEIGHT + GRID_CHART_HEIGHT, w: GRID_COLUMNS },
-      { showType: true }
+      { showType: true, serviceName: params.serviceName }
     ),
   ],
 });
@@ -595,7 +640,12 @@ const typeSection = (
       topActionsTitle,
       topActionsQuery(params, [event]),
       { x: 12, y: 0, w: 36 },
-      { signalsLabel: title, showType: false, color: colors?.[type] }
+      {
+        signalsLabel: title,
+        showType: false,
+        color: colors?.[type],
+        serviceName: params.serviceName,
+      }
     ),
     ...(type === 'error' ? [exceptionsPanel(errorClicksQuery(params), GRID_TABLE_HEIGHT)] : []),
   ],
@@ -719,13 +769,21 @@ export const buildFrustrationPanels = (
         panels: [
           ...(text ? [textPanel(`${id}-text`, text)] : []),
           ...panels.map(
-            ({ id: panelId, title: panelTitle, description, grid, config }): DashboardPanel => ({
+            ({
+              id: panelId,
+              title: panelTitle,
+              description,
+              grid,
+              config,
+              drilldowns,
+            }): DashboardPanel => ({
               type: 'lens',
               grid: { ...grid, y: grid.y + top },
               id: panelId,
               config: {
                 title: panelTitle,
                 ...(description ? { description } : {}),
+                ...(drilldowns ? { drilldowns } : {}),
                 attributes: keepPartialTimeBuckets(builder.fromAPIFormat(config)),
               },
             })
