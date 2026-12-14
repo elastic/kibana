@@ -46,7 +46,8 @@ echo "--- Upload Build Artifacts"
 version="$(jq -r '.version' package.json)"
 cd "$KIBANA_DIR/target"
 ln -f "kibana-$version-SNAPSHOT-linux-x86_64.tar.zst" kibana-default.tar.zst ||
-  mv "kibana-$version-SNAPSHOT-linux-x86_64.tar.zst" kibana-default.tar.zst
+  cp "kibana-$version-SNAPSHOT-linux-x86_64.tar.zst" kibana-default.tar.zst
+rm "kibana-$version-SNAPSHOT-linux-x86_64.tar.zst" || true
 
 upload_tmp_artifact "$KIBANA_DIR/target/kibana-default.tar.zst" kibana-default.tar.zst "$BUILDKITE_BUILD_ID" &
 GCS_UPLOAD_PID=$!
