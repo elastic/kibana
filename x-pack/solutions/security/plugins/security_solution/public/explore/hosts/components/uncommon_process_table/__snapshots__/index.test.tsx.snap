@@ -6,7 +6,7 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
 }
 
 .c1 .siemSubtitle__item {
-  color: #98A8C3;
+  color: #8E9FBC;
   font-size: 12px;
   line-height: 1.5;
 }
@@ -340,7 +340,7 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 class="euiTableCellContent emotion-euiTableCellContent-wrapText"
               >
                 <span
-                  class="css-c6a0f4"
+                  class="css-1gdaxap"
                 >
                   —
                 </span>
@@ -354,7 +354,7 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 class="euiTableCellContent emotion-euiTableCellContent-wrapText"
               >
                 <span
-                  class="css-c6a0f4"
+                  class="css-1gdaxap"
                 >
                   —
                 </span>
@@ -455,7 +455,7 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 class="euiTableCellContent emotion-euiTableCellContent-wrapText"
               >
                 <span
-                  class="css-c6a0f4"
+                  class="css-1gdaxap"
                 >
                   —
                 </span>
@@ -576,7 +576,7 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 class="euiTableCellContent emotion-euiTableCellContent-wrapText"
               >
                 <span
-                  class="css-c6a0f4"
+                  class="css-1gdaxap"
                 >
                   —
                 </span>
@@ -647,7 +647,7 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 class="euiTableCellContent emotion-euiTableCellContent-wrapText"
               >
                 <span
-                  class="css-c6a0f4"
+                  class="css-1gdaxap"
                 >
                   —
                 </span>
@@ -661,7 +661,7 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 class="euiTableCellContent emotion-euiTableCellContent-wrapText"
               >
                 <span
-                  class="css-c6a0f4"
+                  class="css-1gdaxap"
                 >
                   —
                 </span>
@@ -782,7 +782,7 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 class="euiTableCellContent emotion-euiTableCellContent-wrapText"
               >
                 <span
-                  class="css-c6a0f4"
+                  class="css-1gdaxap"
                 >
                   —
                 </span>
