@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { conflictSettingsOf, type MaintenanceConflictOverrides } from '../../common/dreaming';
 import type { MaintenanceChangeSet } from '../../common/step_types/apply_maintenance_changes';
 import type {
   MaintenanceBatch,
@@ -80,6 +81,7 @@ const resolve = (
     links = {},
     relationships = [],
     plannedIds,
+    conflictOverrides,
   }: {
     neighbors?: string[];
     items?: string[];
@@ -87,6 +89,7 @@ const resolve = (
     links?: Record<string, DreamedKi[]>;
     relationships?: MaintenanceBatch['relationships'];
     plannedIds?: ReadonlySet<string>;
+    conflictOverrides?: MaintenanceConflictOverrides;
   } = {}
 ): ResolvedMaintenance => {
   const byId = new Map(kis.map((ki) => [ki.id, ki]));
@@ -107,6 +110,9 @@ const resolve = (
     links: new Map(Object.entries(links)),
     spaceId: 'default',
     plannedIds,
+    ...(conflictOverrides && {
+      conflictSettings: conflictSettingsOf(undefined, conflictOverrides),
+    }),
   });
 };
 
@@ -221,7 +227,14 @@ describe('resolveMaintenanceChanges', () => {
             { survivor: 'e-1', absorbed: ['e-2'], title: 'Bob', reason: 'Same' },
             { survivor: 'e-3', absorbed: ['e-4'], title: 'Alex', reason: 'Same' },
           ],
-          contradictions: [{ ids: ['f-old', 'f-new'], label: 'conflict', reason: 'Both claim' }],
+          contradictions: [
+            {
+              ids: ['f-old', 'f-new'],
+              label: 'conflict',
+              confidence: 'high',
+              reason: 'Both claim',
+            },
+          ],
         },
         {
           items: ['e-1', 'e-2', 'e-3', 'e-4', 'f-old', 'f-new'],
@@ -371,7 +384,9 @@ describe('resolveMaintenanceChanges', () => {
         kis,
         {
           merges: [{ survivor: 'e-2', absorbed: ['e-3'], reason: 'r' }],
-          contradictions: [{ ids: ['f-1', 'f-2'], label: 'conflict', reason: 'r' }],
+          contradictions: [
+            { ids: ['f-1', 'f-2'], label: 'conflict', confidence: 'high', reason: 'r' },
+          ],
         },
         { neighbors: ['e-2', 'e-3', 'f-1', 'f-2'] }
       );
@@ -406,6 +421,7 @@ describe('resolveMaintenanceChanges', () => {
           {
             ids: ['f-old', 'f-new'],
             label: 'changed',
+            confidence: 'high',
             content: 'Plan is Pro as of May 2026, up from Basic in February 2026.',
             reason: 'Upgraded',
           },
@@ -433,6 +449,7 @@ describe('resolveMaintenanceChanges', () => {
           {
             ids: ['f-old', 'f-new'],
             label: 'changed',
+            confidence: 'high',
             content: 'Plan is Pro as of May 2026, up from Basic in February 2026.',
             reason: 'Upgraded',
           },
@@ -445,7 +462,9 @@ describe('resolveMaintenanceChanges', () => {
 
     it('rejects a value that changed without what the newer fact now says', () => {
       const resolved = resolve([older, newer], {
-        contradictions: [{ ids: ['f-old', 'f-new'], label: 'changed', reason: 'Upgraded' }],
+        contradictions: [
+          { ids: ['f-old', 'f-new'], label: 'changed', confidence: 'high', reason: 'Upgraded' },
+        ],
       });
 
       expect(resolved.groups).toEqual([]);
@@ -459,7 +478,9 @@ describe('resolveMaintenanceChanges', () => {
 
     it('keeps the fact seen last in a conflict, with only its own text and sources', () => {
       const resolved = resolve([older, newer], {
-        contradictions: [{ ids: ['f-new', 'f-old'], label: 'conflict', reason: 'Both claim' }],
+        contradictions: [
+          { ids: ['f-new', 'f-old'], label: 'conflict', confidence: 'high', reason: 'Both claim' },
+        ],
       });
 
       expect(resolved.groups[0].tombstones).toEqual(['f-old']);
@@ -478,7 +499,9 @@ describe('resolveMaintenanceChanges', () => {
       const edited = { ...older, attributes: { ...older.attributes, ...personEdited } };
 
       const resolved = resolve([edited, newer], {
-        contradictions: [{ ids: ['f-old', 'f-new'], label: 'conflict', reason: 'Both claim' }],
+        contradictions: [
+          { ids: ['f-old', 'f-new'], label: 'conflict', confidence: 'high', reason: 'Both claim' },
+        ],
       });
 
       expect(resolved.groups).toEqual([]);
@@ -488,7 +511,16 @@ describe('resolveMaintenanceChanges', () => {
     it('leaves the pair for review when a relationship that belongs to one user links the older fact', () => {
       const resolved = resolve(
         [older, newer],
-        { contradictions: [{ ids: ['f-old', 'f-new'], label: 'conflict', reason: 'Both claim' }] },
+        {
+          contradictions: [
+            {
+              ids: ['f-old', 'f-new'],
+              label: 'conflict',
+              confidence: 'high',
+              reason: 'Both claim',
+            },
+          ],
+        },
         { links: { 'f-old': [{ ...link('f-old', 'about', 'e-9'), user_id: 'u-1' }] } }
       );
 
@@ -498,7 +530,9 @@ describe('resolveMaintenanceChanges', () => {
 
     it('only settles contradictions between facts', () => {
       const resolved = resolve([entity('e-1'), entity('e-2')], {
-        contradictions: [{ ids: ['e-1', 'e-2'], label: 'conflict', reason: 'r' }],
+        contradictions: [
+          { ids: ['e-1', 'e-2'], label: 'conflict', confidence: 'high', reason: 'r' },
+        ],
       });
 
       expect(resolved.rejected).toEqual([
@@ -507,6 +541,316 @@ describe('resolveMaintenanceChanges', () => {
           reason: 'only facts can contradict each other',
         },
       ]);
+    });
+
+    it('holds changed and conflict pairs in reviewItems with proposed resolutions at review_all', () => {
+      const resolved = resolve(
+        [older, newer],
+        {
+          contradictions: [
+            {
+              ids: ['f-old', 'f-new'],
+              label: 'changed',
+              confidence: 'high',
+              content: 'Plan is Pro as of May 2026, up from Basic in February 2026.',
+              reason: 'Upgraded',
+            },
+          ],
+        },
+        { conflictOverrides: { conflict_resolution: 'review_all' } }
+      );
+
+      expect(resolved.groups).toEqual([]);
+      expect(resolved.needsReview.map(({ id }) => id)).toEqual(['f-old', 'f-new']);
+      expect(resolved.reviewItems).toEqual([
+        {
+          kind: 'changed',
+          ids: ['f-old', 'f-new'],
+          trigger: 'policy',
+          confidence: 'high',
+          reason: 'The value changed, and conflict resolution is set to review changes: Upgraded',
+          proposed: {
+            winner_id: 'f-new',
+            loser_ids: ['f-old'],
+          },
+        },
+      ]);
+    });
+
+    it('settles high-confidence changed pairs by recency and holds conflicts and lower-confidence changes at conservative', () => {
+      const changedOk = resolve(
+        [older, newer],
+        {
+          contradictions: [
+            {
+              ids: ['f-old', 'f-new'],
+              label: 'changed',
+              confidence: 'high',
+              content: 'Plan is Pro as of May 2026.',
+              reason: 'Upgraded',
+            },
+          ],
+        },
+        { conflictOverrides: { conflict_resolution: 'conservative' } }
+      );
+      expect(changedOk.groups[0].tombstones).toEqual(['f-old']);
+
+      const mediumChangedHeld = resolve(
+        [older, newer],
+        {
+          contradictions: [
+            {
+              ids: ['f-old', 'f-new'],
+              label: 'changed',
+              confidence: 'medium',
+              content: 'Plan is Pro as of May 2026.',
+              reason: 'Maybe upgraded',
+            },
+          ],
+        },
+        { conflictOverrides: { conflict_resolution: 'conservative' } }
+      );
+      expect(mediumChangedHeld.groups).toEqual([]);
+      expect(mediumChangedHeld.reviewItems[0]).toMatchObject({
+        kind: 'changed',
+        trigger: 'low_confidence',
+      });
+
+      const conflictHeld = resolve(
+        [older, newer],
+        {
+          contradictions: [
+            { ids: ['f-old', 'f-new'], label: 'conflict', confidence: 'high', reason: 'Differs' },
+          ],
+        },
+        { conflictOverrides: { conflict_resolution: 'conservative' } }
+      );
+      expect(conflictHeld.groups).toEqual([]);
+      expect(conflictHeld.reviewItems[0]).toMatchObject({
+        kind: 'conflict',
+        trigger: 'policy',
+        proposed: { winner_id: 'f-new', loser_ids: ['f-old'] },
+      });
+    });
+
+    it('gates contradictions below min_confidence to reviewItems with trigger confidence', () => {
+      const resolved = resolve(
+        [older, newer],
+        {
+          contradictions: [
+            { ids: ['f-old', 'f-new'], label: 'conflict', confidence: 'medium', reason: 'Hedged' },
+          ],
+        },
+        { conflictOverrides: { conflict_resolution: 'balanced' } }
+      );
+
+      expect(resolved.groups).toEqual([]);
+      expect(resolved.reviewItems[0]).toMatchObject({
+        kind: 'conflict',
+        ids: ['f-old', 'f-new'],
+        trigger: 'low_confidence',
+        confidence: 'medium',
+      });
+    });
+
+    it('holds exact ties at balanced and breaks them deterministically at auto regardless of array order', () => {
+      const tieA = fact('f-tie-a', {
+        attributes: {
+          'memory.number_of_occurrences': 2,
+          'memory.last_seen_at': '2026-05-01T00:00:00.000Z',
+        },
+      });
+      const tieB = fact('f-tie-b', {
+        attributes: {
+          'memory.number_of_occurrences': 2,
+          'memory.last_seen_at': '2026-05-01T00:00:00.000Z',
+        },
+      });
+
+      const held = resolve(
+        [tieA, tieB],
+        {
+          contradictions: [
+            { ids: ['f-tie-a', 'f-tie-b'], label: 'conflict', confidence: 'high', reason: 'Tied' },
+          ],
+        },
+        { conflictOverrides: { conflict_resolution: 'balanced' } }
+      );
+      expect(held.groups).toEqual([]);
+      expect(held.reviewItems[0]).toMatchObject({ trigger: 'tie' });
+
+      const autoForward = resolve(
+        [tieA, tieB],
+        {
+          contradictions: [
+            { ids: ['f-tie-a', 'f-tie-b'], label: 'conflict', confidence: 'low', reason: 'Tied' },
+          ],
+        },
+        { conflictOverrides: { conflict_resolution: 'auto' } }
+      );
+      const autoReverse = resolve(
+        [tieA, tieB],
+        {
+          contradictions: [
+            { ids: ['f-tie-b', 'f-tie-a'], label: 'conflict', confidence: 'low', reason: 'Tied' },
+          ],
+        },
+        { conflictOverrides: { conflict_resolution: 'auto' } }
+      );
+      expect(autoForward.groups[0].writes[0].id).toBe('f-tie-a');
+      expect(autoReverse.groups[0].writes[0].id).toBe('f-tie-a');
+    });
+
+    it.each([
+      ['conflict', undefined, 'Conflicts with f-old: Differs'],
+      [
+        'changed',
+        'Plan was Basic, now Pro.',
+        'Replaced by f-old, which a person edited later: Differs',
+      ],
+    ] as const)(
+      'lets a person-edited fact win a %s pair when its edit is later than the last sighting of the other, without rewriting its text',
+      (label, content, changeReason) => {
+        const editedOlder = {
+          ...older,
+          attributes: {
+            ...older.attributes,
+            ...personEdited,
+            'memory.edited_at': '2026-06-01T00:00:00.000Z',
+          },
+        };
+
+        const resolved = resolve([editedOlder, newer], {
+          contradictions: [
+            { ids: ['f-old', 'f-new'], label, confidence: 'low', content, reason: 'Differs' },
+          ],
+        });
+
+        expect(resolved.needsReview).toEqual([]);
+        expect(resolved.groups[0].tombstones).toEqual(['f-new']);
+        expect(resolved.groups[0].changes).toEqual([
+          { id: 'f-new', change: 'superseded', reason: changeReason },
+        ]);
+        expect(build(resolved, [editedOlder, newer])).toEqual(
+          expect.objectContaining({
+            id: 'f-old',
+            content: 'Plan is Basic.',
+            references: [...derivedFrom('m-f-old'), { uri: 'ki://f-new', relation: 'supersedes' }],
+          })
+        );
+      }
+    );
+
+    it('lets a person-edited newer fact replace the older one of a value that changed, without taking in its history, when its edit is later', () => {
+      const editedNewer = {
+        ...newer,
+        attributes: {
+          ...newer.attributes,
+          ...personEdited,
+          'memory.edited_at': '2026-06-01T00:00:00.000Z',
+        },
+      };
+
+      const resolved = resolve([older, editedNewer], {
+        contradictions: [
+          {
+            ids: ['f-old', 'f-new'],
+            label: 'changed',
+            confidence: 'high',
+            content: 'Plan was Basic, now Pro.',
+            reason: 'Upgraded',
+          },
+        ],
+      });
+
+      expect(resolved.needsReview).toEqual([]);
+      expect(resolved.groups[0].tombstones).toEqual(['f-old']);
+      expect(build(resolved, [older, editedNewer])).toEqual(
+        expect.objectContaining({
+          id: 'f-new',
+          content: 'Plan is Pro.',
+          references: [...derivedFrom('m-f-new'), { uri: 'ki://f-old', relation: 'supersedes' }],
+        })
+      );
+    });
+
+    it.each([
+      ['the other fact was seen after the edit', '2026-04-01T00:00:00.000Z', {}],
+      ['both facts are person-edited', '2026-06-01T00:00:00.000Z', personEdited],
+    ])(
+      'leaves a conflict with a person-edited older fact for review when %s',
+      (_, editedAt, newerEdit) => {
+        const editedOlder = {
+          ...older,
+          attributes: { ...older.attributes, ...personEdited, 'memory.edited_at': editedAt },
+        };
+        const other = { ...newer, attributes: { ...newer.attributes, ...newerEdit } };
+
+        const resolved = resolve([editedOlder, other], {
+          contradictions: [
+            { ids: ['f-old', 'f-new'], label: 'conflict', confidence: 'high', reason: 'Differs' },
+          ],
+        });
+
+        expect(resolved.groups).toEqual([]);
+        expect(resolved.reviewItems[0]).toMatchObject({
+          trigger: 'person_edited',
+          proposed: { winner_id: 'f-new', loser_ids: ['f-old'] },
+        });
+      }
+    );
+
+    it('still holds a conflict a person-edited fact would win when the slider reviews conflicts', () => {
+      const editedOlder = {
+        ...older,
+        attributes: {
+          ...older.attributes,
+          ...personEdited,
+          'memory.edited_at': '2026-06-01T00:00:00.000Z',
+        },
+      };
+
+      const resolved = resolve(
+        [editedOlder, newer],
+        {
+          contradictions: [
+            { ids: ['f-old', 'f-new'], label: 'conflict', confidence: 'high', reason: 'Differs' },
+          ],
+        },
+        { conflictOverrides: { conflict_resolution: 'conservative' } }
+      );
+
+      expect(resolved.groups).toEqual([]);
+      expect(resolved.reviewItems[0]).toMatchObject({
+        trigger: 'policy',
+        proposed: { winner_id: 'f-old', loser_ids: ['f-new'] },
+      });
+    });
+
+    it('leaves a value that changed for review when the newer fact was seen after a person edited the older one', () => {
+      const editedOlder = {
+        ...older,
+        attributes: {
+          ...older.attributes,
+          ...personEdited,
+          'memory.edited_at': '2026-04-01T00:00:00.000Z',
+        },
+      };
+
+      const resolved = resolve([editedOlder, newer], {
+        contradictions: [
+          {
+            ids: ['f-old', 'f-new'],
+            label: 'changed',
+            confidence: 'high',
+            content: 'Plan was Basic, now Pro.',
+            reason: 'Upgraded',
+          },
+        ],
+      });
+
+      expect(resolved.groups).toEqual([]);
+      expect(resolved.reviewItems[0]).toMatchObject({ kind: 'changed', trigger: 'person_edited' });
     });
   });
 
@@ -539,7 +883,9 @@ describe('resolveMaintenanceChanges', () => {
       kis,
       {
         merges: [{ survivor: 'f-2', absorbed: ['f-1'], content: 'Both.', reason: 'Same plan' }],
-        contradictions: [{ ids: ['f-1', 'f-3'], label: 'conflict', reason: 'Different plans' }],
+        contradictions: [
+          { ids: ['f-1', 'f-3'], label: 'conflict', confidence: 'high', reason: 'Different plans' },
+        ],
         rewrites: [{ id: 'f-1', content: 'From m-2 only.', reason: 'm-1 deleted' }],
       },
       { extra: { 'f-1': { lost_source_ids: ['m-1'] } } }
@@ -817,8 +1163,8 @@ describe('withoutRepeats', () => {
         { survivor: 'f-1', absorbed: ['f-3'], reason: 'New item' },
       ],
       contradictions: [
-        { ids: ['f-1', 'f-2'], label: 'conflict', reason: 'Repeat' },
-        { ids: ['f-1', 'f-4'], label: 'conflict', reason: 'New item' },
+        { ids: ['f-1', 'f-2'], label: 'conflict', confidence: 'high', reason: 'Repeat' },
+        { ids: ['f-1', 'f-4'], label: 'conflict', confidence: 'high', reason: 'New item' },
       ],
       rewrites: [{ id: 'f-1', content: 'Fact f-1.', reason: 'Left for resolving' }],
       relationships: [
@@ -844,8 +1190,13 @@ describe('splitByPlanned', () => {
         { survivor: 'f-4', absorbed: ['f-5'], reason: 'New items' },
       ],
       contradictions: [
-        { ids: ['f-3', 'f-1'], label: 'conflict', reason: 'Names a planned item' },
-        { ids: ['f-4', 'f-6'], label: 'conflict', reason: 'New items' },
+        {
+          ids: ['f-3', 'f-1'],
+          label: 'conflict',
+          confidence: 'high',
+          reason: 'Names a planned item',
+        },
+        { ids: ['f-4', 'f-6'], label: 'conflict', confidence: 'high', reason: 'New items' },
       ],
       rewrites: [
         { id: 'f-1', content: 'Fact f-1.', reason: 'Planned' },
