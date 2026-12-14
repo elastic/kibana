@@ -16,6 +16,7 @@ import type {
   TestFramework,
 } from '@kbn/scout-reporting';
 import { redactSensitiveGithubFailureText } from '../failed_tests_reporter/report_failure';
+import { testHistoryUrl } from '../failed_tests_reporter/test_history_dashboard';
 
 /** Markdown building blocks of the flaky suite issue body. */
 
@@ -38,6 +39,13 @@ export const CATEGORY_LABELS: Record<string, string> = {
 export const NBSP = '&nbsp;';
 
 export const KIBANA_BLOB_URL = 'https://github.com/elastic/kibana/blob/main';
+/** A button with the Kibana logo; GitHub strips the HTML that could style a link as one. */
+const DASHBOARD_BUTTON_IMAGE_URL =
+  'https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white';
+
+/** The Kibana logo button that opens the test's history dashboard. */
+export const dashboardButton = (testId: string): string =>
+  `[![Dashboard](${DASHBOARD_BUTTON_IMAGE_URL})](${testHistoryUrl(testId)})`;
 /** Forbids a line break between two emoji, which browsers otherwise allow. */
 const WORD_JOINER = '\u2060';
 

@@ -262,15 +262,16 @@ describe('renderFlakySuiteIssueBody', () => {
       })
     );
 
-  /** The row of numbers under the suite's tests: the cells of its header and of its values. */
-  const headlineOf = (body: string): [header: string[], values: string[]] | undefined => {
-    const match = body.match(/\n\n(\| [^\n]*)\n\|[-|]+\n(\| [^\n]*)\n\n/);
-    const cells = (row: string) =>
-      row
-        .split('|')
-        .slice(1, -1)
-        .map((cell) => cell.trim());
-    return match ? [cells(match[1]), cells(match[2])] : undefined;
+  /**
+   * The table of the suite's tests, without the buttons of its first column: the cells of its
+   * header, then those of each test.
+   */
+  const testsOf = (body: string): string[][] => {
+    const start = body.indexOf('|  | Test |');
+    const lines = start === -1 ? [] : body.slice(start).split('\n\n')[0].split('\n');
+    return lines
+      .filter((_, index) => index !== 1)
+      .map((line) => line.slice(2, -2).split(' | ').slice(1));
   };
 
   /** The first cell of each row of the table whose first header is `header`. */
@@ -280,136 +281,228 @@ describe('renderFlakySuiteIssueBody', () => {
     return rows.map((row) => row.split(' | ')[0].slice(2));
   };
 
-  it('opens with the test, or lists the tests, under no heading', () => {
+  it('opens with the tests of the suite in a table, under no heading', () => {
     const { suite, report } = singleTestReport();
-    expect(renderFlakySuiteIssueBody(suite, { report })).toMatch(
-      new RegExp(
-        '^\\*\\*`creates default alert, triggers on down status, and recovers`\\*\\* in ' +
-          `\\[\`Default status alert\`\\]\\(https://github.com/elastic/kibana/blob/main/${SUITE_PATH}\\)` +
-          '\n\n\\| Rank on `main` \\|'
+    expect(
+      renderFlakySuiteIssueBody(suite, { report }).startsWith(
+        `1 flaky test in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}):\n\n` +
+          '|  | Test | Rank on `main` | Days failed | Failed builds on `main` |\n' +
+          '|---|---|---|---|---|\n' +
+          // a button to the history of the test
+          '| [![Dashboard](https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white)]' +
+          `(${testHistoryUrl(suite.tests[0].testId)}) | ` +
+          '`creates default alert, triggers on down status, and recovers` | **Top 1** | ' +
+          '**5** of 7 | 🔴 **49** of 509 (10%) · `kibana-on-merge` |\n\n**Owners** '
       )
-    );
+    ).toBe(true);
 
     const multi = multiTestReport();
     const body = renderFlakySuiteIssueBody(multi.suite, { report: multi.report });
     expect(
       body.startsWith(
-        `3 flaky tests in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}):\n\n` +
-          `- **\`does not keep a hidden histogram after visiting Dashboard\`** · [failure history](${testHistoryUrl(
-            'a'
-          )})\n`
+        `3 flaky tests in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}):\n\n|  | Test |`
       )
     ).toBe(true);
-    expect(body).toContain(`[failure history](${testHistoryUrl('c')})\n\n| Rank on \`main\` |`);
+    expect(body).toContain(`(${testHistoryUrl('c')}) | \`persists hide/show of the histogram`);
   });
 
-  it('leads with the numbers to read first: its rank on main, the builds and the pull requests it failed', () => {
-    const { suite, report } = singleTestReport();
-    // the pull request pipeline of the fixture records no days, so the days are left out
-    expect(headlineOf(renderFlakySuiteIssueBody(suite, { report }))).toEqual([
-      ['Rank on `main`', 'Failed builds on `main`', 'Failed pull requests'],
-      ['**Top 1** flaky test', '🔴 **49** of 509 (10%)', '**1**'],
-    ]);
-
-    // the builds of the worst test on `main`; 4 pull requests over the errors
-    const multi = multiTestReport();
-    expect(headlineOf(renderFlakySuiteIssueBody(multi.suite, { report: multi.report }))).toEqual([
-      ['Rank on `main`', 'Failed builds on `main`', 'Failed pull requests'],
-      ['**Top 1** flaky test', '🔴 **49** of 509 (10%)', '**4**'],
+  it('gives each test its own numbers: its rank on main, the days it failed on and the builds it failed', () => {
+    const { suite, report } = multiTestReport();
+    expect(testsOf(renderFlakySuiteIssueBody(suite, { report }))).toEqual([
+      ['Test', 'Rank on `main`', 'Days failed', 'Failed builds on `main`'],
+      // 22 tests failed more builds on `main`, and its branches record no days
+      [
+        '`does not keep a hidden histogram after visiting Dashboard`',
+        '-',
+        '-',
+        '**20** of 200 (10%) · `kibana-on-merge`',
+      ],
+      [
+        '`reverts breakdown, interval, and visibility on a saved session`',
+        '**Top 1**',
+        '**5** of 7',
+        '🔴 **49** of 509 (10%) · `kibana-on-merge`',
+      ],
+      // its errors were seen on pull requests only: no pipeline of the report scope to name
+      [
+        '`persists hide/show of the histogram on a saved session`',
+        '**Top 1**',
+        '**5** of 7',
+        '🔴 **49** of 509 (10%)',
+      ],
     ]);
   });
 
-  it('ranks the suite among the flaky tests by failed builds on main, and leaves a low rank out', () => {
+  it('ranks a test among the flaky tests by failed builds on main, and leaves a low rank out', () => {
     const rendered = (count: number) => {
       const report = flakyReport([...others(count, 50), flakyTest()]);
       const suite = groupIntoSuites(report.flaky).find(
         (candidate) => candidate.filePath === SUITE_PATH
       )!;
-      return headlineOf(renderFlakySuiteIssueBody(suite, { report }));
+      return testsOf(renderFlakySuiteIssueBody(suite, { report }));
     };
     expect(rendered(4)).toEqual([
-      ['Rank on `main`', 'Days it failed', 'Failed builds on `main`', 'Failed pull requests'],
-      ['**Top 5** flaky test', '**5** of the last 7', '🔴 **49** of 509 (10%)', '**1**'],
+      ['Test', 'Rank on `main`', 'Days failed', 'Failed builds on `main`'],
+      [
+        '`creates default alert, triggers on down status, and recovers`',
+        '**Top 5**',
+        '**5** of 7',
+        '🔴 **49** of 509 (10%) · `kibana-on-merge`',
+      ],
     ]);
-    expect(rendered(10)?.[0]).toEqual([
-      'Days it failed',
-      'Failed builds on `main`',
-      'Failed pull requests',
-    ]);
+    expect(rendered(10)[0]).toEqual(['Test', 'Days failed', 'Failed builds on `main`']);
   });
 
-  it('counts the failed builds on the branch that makes it high impact, else on main, else where it failed most', () => {
+  describe('the builds a test failed', () => {
     const [main] = flakyTest().byBranch;
-    const branch = (name: string, failedBuilds: number, builds = 509) => ({
+    const branch = (name: string, failedBuilds: number, builds = 509, pipeline?: string) => ({
       ...main,
       branch: name,
       builds,
       failedBuilds,
       buildFailRate: failedBuilds / builds,
+      ...(pipeline ? { pipeline } : {}),
     });
-    const failedBuildsOf = (byBranch: Array<ReturnType<typeof branch>>) => {
-      const report = flakyReport([flakyTest({ byBranch })]);
-      const [header, values] = headlineOf(
-        renderFlakySuiteIssueBody(groupIntoSuites(report.flaky)[0], { report })
-      )!;
-      const at = header.findIndex((cell) => cell.startsWith('Failed builds on '));
-      return [header[at], values[at]];
+    const failedBuildsOf = (...tests: Array<Array<ReturnType<typeof branch>>>) => {
+      const report = flakyReport(
+        tests.map((byBranch, index) =>
+          flakyTest({ testId: `t${index}`, title: `test ${index}`, byBranch })
+        )
+      );
+      return testsOf(renderFlakySuiteIssueBody(groupIntoSuites(report.flaky)[0], { report })).map(
+        (cells) => cells.at(-1)
+      );
     };
 
-    // 40 failed builds make it high impact: marked, and ahead of `main`
-    expect(failedBuildsOf([branch('main', 9), branch('9.6', 40)])).toEqual([
-      'Failed builds on `9.6`',
-      '🔴 **40** of 509 (8%)',
-    ]);
-    // so does a fifth of 50 builds or more
-    expect(failedBuildsOf([branch('main', 9), branch('9.6', 10, 50)])).toEqual([
-      'Failed builds on `9.6`',
-      '🔴 **10** of 50 (20%)',
-    ]);
-    expect(failedBuildsOf([branch('main', 9), branch('9.6', 30)])).toEqual([
-      'Failed builds on `main`',
-      '**9** of 509 (2%)',
-    ]);
-    expect(failedBuildsOf([branch('main', 0), branch('9.6', 7), branch('9.5', 30)])).toEqual([
-      'Failed builds on `9.5`',
-      '**30** of 509 (6%)',
-    ]);
-  });
+    it('are counted on the branch that makes the suite high impact, and marked', () => {
+      // 40 failed builds, ahead of `main`
+      expect(failedBuildsOf([branch('main', 9), branch('9.6', 40)])).toEqual([
+        'Failed builds on `9.6`',
+        '🔴 **40** of 509 (8%) · `kibana-on-merge`',
+      ]);
+      // or a fifth of 50 builds or more
+      expect(failedBuildsOf([branch('main', 9), branch('9.6', 10, 50)])).toEqual([
+        'Failed builds on `9.6`',
+        '🔴 **10** of 50 (20%) · `kibana-on-merge`',
+      ]);
+    });
 
-  it('marks the pull requests it failed in when they make it high impact', () => {
-    const pullRequests = (count: number) => {
-      const report = flakyReport([
+    it('are else counted on a branch the test is flaky on, `main` first, else where it failed most', () => {
+      // 1 failed build is under the thresholds of the report
+      expect(failedBuildsOf([branch('main', 1), branch('9.6', 30)])).toEqual([
+        'Failed builds on `9.6`',
+        '**30** of 509 (6%) · `kibana-on-merge`',
+      ]);
+      expect(failedBuildsOf([branch('main', 16), branch('9.6', 30)])).toEqual([
+        'Failed builds on `main`',
+        '**16** of 509 (3%) · `kibana-on-merge`',
+      ]);
+      expect(failedBuildsOf([branch('main', 0), branch('9.6', 1), branch('9.5', 2, 5)])).toEqual([
+        'Failed builds on `9.5`',
+        '**2** of 5 (40%) · `kibana-on-merge`',
+      ]);
+    });
+
+    it('name the pipeline judged on its own they are of', () => {
+      expect(failedBuildsOf([branch('main', 1), branch('main', 4, 14, 'kibana-fips')])).toEqual([
+        'Failed builds on `main` with FIPS',
+        '**4** of 14 (29%) · `kibana-fips`',
+      ]);
+    });
+
+    it('name the branch in each cell when the tests are not counted on the same one', () => {
+      expect(failedBuildsOf([branch('main', 16)], [branch('9.6', 30)])).toEqual([
+        'Failed builds',
+        '**16** of 509 (3%) on `main` · `kibana-on-merge`',
+        '**30** of 509 (6%) on `9.6` · `kibana-on-merge`',
+      ]);
+    });
+
+    it('name the pipelines judged together the test failed on, the one it failed the most builds on first', () => {
+      const [error] = flakyTest().errors;
+      const base = flakyReport([
         flakyTest({
           errors: [
             {
-              ...flakyTest().errors[0],
-              branches: Array.from({ length: count }, (_, index) => `someone:branch-${index}`),
+              ...error,
+              byPipeline: [
+                { pipeline: 'kibana-on-merge', buildsCount: 2, buildIds: buildIds('merge', 2) },
+                {
+                  pipeline: 'kibana-batch-testing',
+                  buildsCount: 3,
+                  buildIds: buildIds('batch', 3),
+                },
+                { pipeline: 'kibana-fips', buildsCount: 9, buildIds: buildIds('fips', 9) },
+              ],
+            },
+            // builds the first error counts already
+            {
+              ...error,
+              key: 'other',
+              byPipeline: [
+                { pipeline: 'kibana-on-merge', buildsCount: 2, buildIds: buildIds('merge', 2) },
+              ],
             },
           ],
         }),
       ]);
-      return headlineOf(
-        renderFlakySuiteIssueBody(groupIntoSuites(report.flaky)[0], { report })
-      )?.[1].at(-1);
-    };
-    expect(pullRequests(99)).toBe('**99**');
-    expect(pullRequests(100)).toBe('🔴 **100**');
+      const report = {
+        ...base,
+        scope: {
+          ...base.scope,
+          pipelines: ['kibana-on-merge', 'kibana-batch-testing', 'kibana-fips'],
+          judgedTogether: ['kibana-on-merge', 'kibana-batch-testing'],
+        },
+      };
+      expect(
+        testsOf(renderFlakySuiteIssueBody(groupIntoSuites(report.flaky)[0], { report }))[1].at(-1)
+      ).toBe('🔴 **49** of 509 (10%) · `kibana-batch-testing`, `kibana-on-merge`');
+    });
   });
 
-  it('says on how many days of the window it failed, when the report records them', () => {
+  it('marks the pull requests it failed in when they make it high impact', () => {
+    const pullRequests = (count: number) => {
+      const names = Array.from({ length: count }, (_, index) => `someone:branch-${index}`);
+      const report = flakyReport(
+        [flakyTest({ errors: [{ ...flakyTest().errors[0], branches: names }] })],
+        [
+          {
+            filePath: SUITE_PATH,
+            framework: 'playwright',
+            testIds: [flakyTest().testId],
+            byPipeline: [
+              pipelineStats({
+                pipeline: 'kibana-pull-request',
+                failedBranches: count,
+                failedBranchNames: names,
+              }),
+            ],
+          },
+        ]
+      );
+      const body = renderFlakySuiteIssueBody(groupIntoSuites(report.flaky, report.files)[0], {
+        report,
+      });
+      return placesOf(body, 'Branch')[0];
+    };
+    expect(pullRequests(99)).toBe('Pull requests · 99 PRs');
+    expect(pullRequests(100)).toBe('🔴 Pull requests · 100 PRs');
+  });
+
+  it('says on how many days of the window a test failed, when the report records them', () => {
     const [main] = flakyTest().byBranch;
-    const daysOf = (failedDaysAgo: number[] | undefined) => {
-      const report = flakyReport([flakyTest({ byBranch: [{ ...main, failedDaysAgo }] })]);
-      const [header, values] = headlineOf(
+    const daysOf = (days: { failedDaysAgo?: number[]; ranDaysAgo?: number[] }) => {
+      const report = flakyReport([flakyTest({ byBranch: [{ ...main, ...days }] })]);
+      const [header, values] = testsOf(
         renderFlakySuiteIssueBody(groupIntoSuites(report.flaky)[0], { report })
-      )!;
-      const at = header.indexOf('Days it failed');
+      );
+      const at = header.indexOf('Days failed');
       return at === -1 ? undefined : values[at];
     };
-    expect(daysOf([0, 1, 2, 3, 4, 5, 6])).toBe('**7** of the last 7');
-    expect(daysOf([0, 3])).toBe('**2** of the last 7');
+    expect(daysOf({ failedDaysAgo: [0, 1, 2, 3, 4, 5, 6] })).toBe('**7** of 7');
+    expect(daysOf({ failedDaysAgo: [0, 3] })).toBe('**2** of 7');
     // a report written before the days were recorded
-    expect(daysOf(undefined)).toBeUndefined();
+    expect(daysOf({ failedDaysAgo: undefined, ranDaysAgo: undefined })).toBeUndefined();
   });
 
   it('lists at most as many tests as a comment does, then counts the rest', () => {
@@ -418,9 +511,10 @@ describe('renderFlakySuiteIssueBody', () => {
     );
     const report = flakyReport(tests);
     const body = renderFlakySuiteIssueBody(groupIntoSuites(report.flaky)[0], { report });
-    expect(body).toContain('- **`test 14`**');
-    expect(body).not.toContain('- **`test 15`**');
-    expect(body).toContain('and 1 more flaky test in this file.');
+    expect(testsOf(body)).toHaveLength(16);
+    expect(body).toContain('| `test 14` |');
+    expect(body).not.toContain('| `test 15` |');
+    expect(body).toContain(' |\n\nand 1 more flaky test in this file.\n\n**Owners**');
   });
 
   it('shows where it failed in tables: by branch, by environment, then the other pipelines collapsed', () => {
@@ -682,10 +776,11 @@ describe('renderFlakySuiteIssueBody', () => {
       '| `kibana-elasticsearch-serverless-verify-and-promote` | ' +
         `${strip(Array.from({ length: 7 }, () => '🟩'))} | 0&nbsp;of&nbsp;65 | - |`
     );
-    // every place it failed on records its days: `main` on 5 of them, the pull requests on one more
-    expect(headlineOf(body)).toEqual([
-      ['Rank on `main`', 'Days it failed', 'Failed builds on `main`', 'Failed pull requests'],
-      ['**Top 1** flaky test', '**6** of the last 7', '🔴 **49** of 509 (10%)', '**1**'],
+    // the days of the test are those of its branches: the pull requests are the file's
+    expect(testsOf(body)[1].slice(1)).toEqual([
+      '**Top 1**',
+      '**5** of 7',
+      '🔴 **49** of 509 (10%) · `kibana-on-merge`',
     ]);
   });
 
@@ -817,12 +912,10 @@ describe('renderFlakySuiteIssueBody', () => {
     );
   });
 
-  it('names the owners and links the history of a single test', () => {
+  it('names the owners under the tests', () => {
     const { suite, report } = singleTestReport();
     expect(renderFlakySuiteIssueBody(suite, { report })).toContain(
-      `\n\n**Owners** \`elastic/obs-signals-logs-team\` · [Failure history](${testHistoryUrl(
-        suite.tests[0].testId
-      )})\n\n### By branch`
+      ' |\n\n**Owners** `elastic/obs-signals-logs-team`\n\n### By branch'
     );
 
     const multi = multiTestReport();
@@ -842,7 +935,7 @@ describe('renderFlakySuiteIssueBody', () => {
     expect(renderFlakySuiteIssueBody(suite, { report, relatedIssues: [7, 8] })).toMatchSnapshot();
   });
 
-  it('lists the issues it replaces at the end of the line under the summary', () => {
+  it('lists the issues it replaces at the end of the line under the tests', () => {
     const { suite, report } = multiTestReport();
     const body = renderFlakySuiteIssueBody(suite, {
       report,
@@ -888,13 +981,13 @@ describe('renderFlakySuiteIssueBody', () => {
     expect(readFlakySuiteIssueMetadata('no metadata here')).toBeUndefined();
   });
 
-  it('names the suite and its numbers, shows where it failed and its errors, then what happens next', () => {
+  it('lists the tests with their numbers, shows where they failed and their errors, then what happens next', () => {
     const { suite, report } = singleTestReport();
     const body = renderFlakySuiteIssueBody(suite, { report });
 
     expect(body.match(/^### .*/gm)).toEqual(['### By branch', '### By environment', '### Errors']);
-    // the numbers and the owners come before the first heading
-    expect(body.indexOf('| Rank on `main` |')).toBeLessThan(body.indexOf('**Owners**'));
+    // the tests and the owners come before the first heading
+    expect(body.indexOf('|  | Test |')).toBeLessThan(body.indexOf('**Owners**'));
     expect(body.indexOf('**Owners**')).toBeLessThan(body.indexOf('### By branch'));
     expect(body).toMatch(/\n\n### Errors\n\n\*\*100% of failed runs\*\*/);
     expect(body).toContain(
@@ -1384,10 +1477,11 @@ describe('a suite flaky only in a pipeline judged on its own', () => {
   it('names the pipeline where it is flaky, and records only the branch for /skip', () => {
     const body = renderFlakySuiteIssueBody(suite, { report });
 
-    // 4 of 14 builds is under both bars of a high impact suite, so `main` leads
+    // the branch the test is flaky on, not `main`, where it failed once
     expect(body).toContain(
-      '| **Top 1** flaky test | **5** of the last 7 | **1** of 509 (<1%) | **1** |'
+      '|  | Test | Rank on `main` | Days failed | Failed builds on `main` with FIPS |'
     );
+    expect(body).toContain(' | **Top 1** | **5** of 7 | **4** of 14 (29%) · `kibana-fips` |');
     expect(body).toMatch(
       /\n\| `main` with FIPS \| [^|]+ \| \*\*4\*\*&nbsp;of&nbsp;14&nbsp;\(29%\) \|/
     );

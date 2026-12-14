@@ -131,27 +131,29 @@ runs and where the `failed-test-label` triage script reads them from. The owners
 recorded, on the branch each test failed on, are only used for a file without an owner on `main`.
 The body leads with numbers and tables to scan, in words that need no knowledge of the pipelines.
 
-It opens, under no heading, with the test and a link to the suite's file (or a list of the tests,
-each with its
-[Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history)),
-then a row of the numbers to read first, a cell each:
+It opens, under no heading, with a link to the suite's file and a table of its tests, a row each
+with the test's own numbers:
 
-| Rank on `main`       | Days it failed      | Failed builds on `main` | Failed pull requests |
-| -------------------- | ------------------- | ----------------------- | -------------------- |
-| **Top 5** flaky test | **6** of the last 7 | 🔴 **49** of 509 (10%)  | **183**              |
+|          | Test              | Rank on `main` | Days failed | Failed builds on `main`                    |
+| -------- | ----------------- | -------------- | ----------- | ------------------------------------------ |
+| (button) | `sorts by status` | **Top 5**      | **6** of 7  | 🔴 **49** of 509 (10%) · `kibana-on-merge` |
+| (button) | `filters by tag`  | -              | **2** of 7  | **12** of 509 (2%) · `kibana-on-merge`     |
 
-- the rank of its worst test among the report's flaky tests by failed builds on `main`, when in the
-  top 10;
-- the days of the window it failed on, on a branch of the report scope or a pull request. Left out
-  when a place it failed on records none;
-- the builds its worst test failed on one branch: the one that makes the suite high impact
-  (below), else `main`, else the one it failed the most builds on;
-- the pull requests its tests failed in.
+- a button to its
+  [Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history);
+- its rank among the report's flaky tests by failed builds on `main`, when in the top 10;
+- the days of the window it failed on, on a branch of the report scope. Pull requests are left
+  out: the report records their days per file, not per test;
+- the builds it failed on one branch: the one that makes the suite high impact (below), else one
+  the test is flaky on, else any it failed on, `main` first. The branch is in the header when the
+  tests share it, else in each cell ("**30** of 509 (6%) on `9.6`"). The pipelines behind those
+  builds follow: the pipeline judged on its own, else those judged together the test's errors were
+  seen on, the one with the most failed builds first.
 
-A number that is zero, or that the report doesn't have, has no cell. 🔴 marks the builds and the
-pull requests that make the suite [high impact](#high-impact-suites). Under the row, on one line,
-come the owners, the test's failure history and the issues it replaces ("Previously tracked in
-#N").
+A number no test has gets no column. 🔴 marks the builds that make the suite
+[high impact](#high-impact-suites); the pull requests that do are marked on their row of "By
+branch". At most 15 tests are listed, the rest counted. Under the table, on one line, come the
+owners and the issues it replaces ("Previously tracked in #N").
 
 Two tables follow, with the runs the suite failed in and its latest failing build on each row:
 
@@ -203,7 +205,8 @@ label alone notifies nobody.
 A refresh that adds it says why at the end of its comment, with the numbers that got it the
 label: "Adding the `impact:high` label because, in the past 7 days, a test failed 42 builds on
 `main` (threshold: 40) and the suite failed in 107 pull requests (threshold: 100)." A new issue
-marks the numbers that make it high impact with 🔴, in the row at its top.
+marks the numbers that make it high impact with 🔴: the builds in its tests table, the pull
+requests on their row of "By branch".
 
 The label is added once (`report.highImpactAt` in the metadata records the report that did). It is
 not removed when the suite fails less, and not added again when someone removes it.

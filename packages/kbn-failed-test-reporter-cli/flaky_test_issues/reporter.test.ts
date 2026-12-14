@@ -638,9 +638,11 @@ describe('reportFlakySuiteIssues', () => {
 
       expect(github.createIssue).not.toHaveBeenCalled();
       expect(github.closeAsDuplicate).toHaveBeenCalledWith(43, 1042);
-      // the body lists it at the end of its summary, the comment of this refresh names it
+      // the body lists it at the end of the line under its tests, the comment of this refresh names it
       const [[, { body }]] = github.editIssue.mock.calls;
-      expect(body).toContain(') · Previously tracked in #43.\n\n### By branch\n\n');
+      expect(body).toContain(
+        '\n\n**Owners** `elastic/obs-signals-logs-team` · Previously tracked in #43.\n\n### By branch\n\n'
+      );
       expect(previousIssuesOf(body)).toEqual([43]);
       expect(github.addIssueComment.mock.calls).toEqual([
         [42, expect.stringMatching(/\n\nPreviously tracked in #43\.$/)],
@@ -669,12 +671,12 @@ describe('reportFlakySuiteIssues', () => {
       await run(github, { report: flakyReport([trackedTest()]), ...replacing });
 
       const [[, { body }]] = github.editIssue.mock.calls;
-      expect(body).toContain(') · Previously tracked in #40, #43.\n\n### By branch\n\n');
+      expect(body).toContain('` · Previously tracked in #40, #43.\n\n### By branch\n\n');
       expect(body.match(/Previously tracked in/g)).toHaveLength(1);
       expect(previousIssuesOf(body)).toEqual([40, 43]);
     });
 
-    it('lists them in a paragraph of their own in a summary without a line of owners', async () => {
+    it('lists them in a paragraph of their own under tests without a line of owners', async () => {
       const filed = suiteIssue(42);
       const github = createGithubApi([
         { ...filed, body: filed.body.replace(/\n\n\*\*Owners\*\*[^\n]*/, '') },
@@ -684,8 +686,10 @@ describe('reportFlakySuiteIssues', () => {
       await run(github, { report: flakyReport([trackedTest()]), ...replacing });
 
       const [[, { body }]] = github.editIssue.mock.calls;
-      // after the row of its numbers, which a line cannot join
-      expect(body).toContain(' | **1** |\n\nPreviously tracked in #43.\n\n### By branch\n\n');
+      // after the table of its tests, which a line cannot join
+      expect(body).toContain(
+        '· `kibana-on-merge` |\n\nPreviously tracked in #43.\n\n### By branch\n\n'
+      );
     });
 
     it('names a per-test issue it replaces in a comment right away, even when none is due', async () => {
