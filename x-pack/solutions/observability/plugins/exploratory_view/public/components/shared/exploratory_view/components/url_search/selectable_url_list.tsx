@@ -187,7 +187,7 @@ export function SelectableUrlList({
           panelPaddingSize="none"
           isOpen={popoverIsOpen}
           display={'block'}
-          button={search}
+          button={<>{search}</>}
           closePopover={closePopover}
           style={{ minWidth: 400 }}
           anchorPosition="downLeft"

@@ -117,6 +117,7 @@ export const JourneyScreenshotPreview: React.FC<StepImagePopoverProps> = ({
         />
       ) : null}
       <EuiPopover
+        closePopover={() => setIsImagePopoverOpen(false)}
         anchorPosition="leftDown"
         button={renderScreenshotImage(size)}
         isOpen={isImagePopoverOpen}

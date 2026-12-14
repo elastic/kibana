@@ -21,13 +21,14 @@ type AppMenuUser = ReturnType<typeof userEvent.setup>;
 const createUser = (): AppMenuUser => userEvent.setup({ pointerEventsCheck: 0, delay: null });
 
 /**
- * Opens the app menu overflow popover when present. Items rendered inline are already queryable.
+ * Opens the app menu overflow popover when present and not already open. Items rendered inline are
+ * already queryable.
  * Defaults to a fresh `userEvent` instance; pass your own when the test already has one.
  */
 export const openAppMenuOverflow = async (user: AppMenuUser = createUser()): Promise<void> => {
   await screen.findByTestId(APP_MENU_TEST_SUBJECTS.root);
   const overflowButton = screen.queryByTestId(APP_MENU_TEST_SUBJECTS.overflowButton);
-  if (overflowButton) {
+  if (overflowButton && !screen.queryByTestId(APP_MENU_TEST_SUBJECTS.popover)) {
     await user.click(overflowButton);
   }
 };

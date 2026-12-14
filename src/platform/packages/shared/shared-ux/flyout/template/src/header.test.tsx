@@ -432,7 +432,7 @@ describe('FlyoutTemplate header blocks', () => {
 
     rerender(ui(true));
 
-    await waitFor(() => expect(panel).not.toHaveAttribute('data-popover-open', 'true'));
+    expect(screen.queryByTestId('flyoutHeaderBadgeOverflowPanel')).not.toBeInTheDocument();
   });
 
   it('places the blocks inside the collapsible region', () => {

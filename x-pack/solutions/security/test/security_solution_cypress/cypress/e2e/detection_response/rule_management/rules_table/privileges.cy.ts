@@ -220,7 +220,6 @@ describe('Rules table - privileges', { tags: ['@ess'] }, () => {
 
     it(`should see enabled bulk actions from context menu`, () => {
       selectRulesByName([testRuleName]);
-      cy.get(BULK_ACTIONS_BTN).click();
 
       const bulkActionButtonsWhenEnabled = getBulkActionsButtonConfiguration([
         DISABLE_RULE_BULK_BTN,
@@ -311,7 +310,6 @@ describe('Rules table - privileges', { tags: ['@ess'] }, () => {
 
     it(`should see manual run and fill gaps bulk actions in a disabled state from context menu`, () => {
       selectRulesByName([testRuleName]);
-      cy.get(BULK_ACTIONS_BTN).click();
 
       const bulkActionButtonsWhenEnabled = getBulkActionsButtonConfiguration([
         DISABLE_RULE_BULK_BTN,

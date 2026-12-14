@@ -19,6 +19,7 @@ import {
   EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui';
+import type { EuiPopoverRef } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { isNonLocalIndexName } from '@kbn/es-query';
@@ -116,7 +117,7 @@ export const Assignees = memo(({ hit, onAttackUpdated }: AssigneesProps) => {
   // the user list then scrolls the page, and the option moves out from under the pointer between
   // mousedown and mouseup, so the click never selects it. Re-fit the popover whenever its content
   // resizes.
-  const popoverRef = useRef<EuiPopover>(null);
+  const popoverRef = useRef<EuiPopoverRef>(null);
   const repositionPopover = useCallback(() => popoverRef.current?.positionPopoverFluid(), []);
 
   const attacksWithAssignees = useMemo(

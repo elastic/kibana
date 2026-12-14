@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen, waitForElementToBeRemoved } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   StackAlertActionsCell,
@@ -35,6 +35,6 @@ describe('StackAlertActionsCell', () => {
     await userEvent.click(removeButton);
 
     expect(onRemoveFromCase).toHaveBeenCalledWith('alert-1');
-    await waitForElementToBeRemoved(removeButton);
+    expect(screen.queryByTestId(REMOVE_STACK_ALERT_FROM_CASE_TEST_ID)).not.toBeInTheDocument();
   });
 });

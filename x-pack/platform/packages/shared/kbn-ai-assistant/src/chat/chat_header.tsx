@@ -224,6 +224,7 @@ export function ChatHeader({
                 <>
                   <EuiFlexItem grow={false}>
                     <EuiPopover
+                      closePopover={() => {}}
                       aria-label={
                         flyoutPositionMode === 'overlay'
                           ? i18n.translate(
@@ -267,6 +268,7 @@ export function ChatHeader({
                   {navigateToConversation ? (
                     <EuiFlexItem grow={false}>
                       <EuiPopover
+                        closePopover={() => {}}
                         aria-label={i18n.translate(
                           'xpack.aiAssistant.chatHeader.euiToolTip.navigateToConversationsLabel',
                           { defaultMessage: 'Navigate to conversations' }

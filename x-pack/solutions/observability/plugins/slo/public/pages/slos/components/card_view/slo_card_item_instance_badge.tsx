@@ -27,6 +27,7 @@ export function SLOCardItemInstanceBadge({ slo }: Props) {
   return (
     <EuiFlexItem grow={false}>
       <EuiPopover
+        closePopover={() => setIsPopoverOpen(false)}
         aria-label={i18n.translate('xpack.slo.sloCardItemInstanceBadge.popoverAriaLabel', {
           defaultMessage: 'All instance IDs',
         })}

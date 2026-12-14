@@ -212,6 +212,7 @@ export function ChatFlyout({
           {!hideConversationList ? (
             <EuiFlexItem className={breakpoint === 'xs' ? hideClassName : sidebarClass}>
               <EuiPopover
+                closePopover={() => {}}
                 aria-label={i18n.translate(
                   'xpack.aiAssistant.chatFlyout.conversationListPopoverAriaLabel',
                   { defaultMessage: 'Conversation list' }
@@ -263,6 +264,7 @@ export function ChatFlyout({
                 />
               ) : (
                 <EuiPopover
+                  closePopover={() => {}}
                   aria-label={i18n.translate(
                     'xpack.aiAssistant.chatFlyout.newConversationPopoverAriaLabel',
                     { defaultMessage: 'New conversation' }
