@@ -1,0 +1,11 @@
+{
+  "request": {
+    "input": {
+      "apiVersion": "v1.0",
+      "method": "GET",
+      "path": "/users/$count",
+      "headers": { "ConsistencyLevel": "eventual" },
+      "query": { "$filter": "accountEnabled eq true" }
+    }
+  }
+}

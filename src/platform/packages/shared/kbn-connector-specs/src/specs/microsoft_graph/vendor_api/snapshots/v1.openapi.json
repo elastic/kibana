@@ -1,0 +1,176 @@
+{
+  "components": {
+    "parameters": {
+      "filter": {
+        "explode": false,
+        "in": "query",
+        "name": "$filter",
+        "schema": {
+          "type": "string"
+        },
+        "style": "form"
+      },
+      "search": {
+        "explode": false,
+        "in": "query",
+        "name": "$search",
+        "schema": {
+          "type": "string"
+        },
+        "style": "form"
+      }
+    },
+    "responses": {
+      "ODataCountResponse": {
+        "content": {
+          "text/plain": {
+            "schema": {
+              "$ref": "#/components/schemas/ODataCountResponse"
+            }
+          }
+        }
+      },
+      "error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/microsoft.graph.ODataErrors.ODataError"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ODataCountResponse": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "microsoft.graph.ODataErrors.ErrorDetails": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "target": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "microsoft.graph.ODataErrors.InnerError": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "client-request-id": {
+            "nullable": true,
+            "type": "string"
+          },
+          "date": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "request-id": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "InnerError",
+        "type": "object"
+      },
+      "microsoft.graph.ODataErrors.MainError": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.ODataErrors.ErrorDetails"
+            },
+            "type": "array"
+          },
+          "innerError": {
+            "$ref": "#/components/schemas/microsoft.graph.ODataErrors.InnerError"
+          },
+          "message": {
+            "type": "string"
+          },
+          "target": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "microsoft.graph.ODataErrors.ODataError": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/microsoft.graph.ODataErrors.MainError"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "OData Service for namespace microsoft.graph"
+  },
+  "openapi": "3.0.4",
+  "paths": {
+    "/users/$count": {
+      "get": {
+        "operationId": "users.GetCount-ee47",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "ConsistencyLevel",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/search"
+          },
+          {
+            "$ref": "#/components/parameters/filter"
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "$ref": "#/components/responses/ODataCountResponse"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://graph.microsoft.com/v1.0"
+    }
+  ]
+}

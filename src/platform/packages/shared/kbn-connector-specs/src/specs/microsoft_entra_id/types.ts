@@ -340,7 +340,7 @@ const CREDENTIAL_BODY_KEYS = new Set([
 ]);
 
 /** True when a JSON value holds a password-type key at any depth. */
-const hasCredentialKey = (value: unknown): boolean => {
+export const hasCredentialKey = (value: unknown): boolean => {
   if (Array.isArray(value)) return value.some(hasCredentialKey);
   if (typeof value !== 'object' || value === null) return false;
   return Object.entries(value).some(

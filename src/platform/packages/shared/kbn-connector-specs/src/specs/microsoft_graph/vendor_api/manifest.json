@@ -1,0 +1,20 @@
+{
+  "operations": {
+    "_test": [],
+    "request": [
+      {
+        "method": "get",
+        "path": "/users/$count",
+        "source": "v1"
+      }
+    ]
+  },
+  "sources": {
+    "v1": {
+      "apiVersion": "v1.0",
+      "fetchedAt": "2026-12-14T09:59:06.464Z",
+      "format": "openapi",
+      "url": "https://raw.githubusercontent.com/microsoftgraph/msgraph-metadata/master/openapi/v1.0/openapi.yaml"
+    }
+  }
+}
