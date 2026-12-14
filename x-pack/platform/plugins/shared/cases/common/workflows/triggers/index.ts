@@ -488,7 +488,7 @@ export const observablesAddedTriggerCommonDefinition: CommonTriggerDefinition = 
 - event.observableIds — IDs of the newly-persisted observables, in insertion order. An event carries at most 50 IDs; a request that adds more emits one event for each group of 50, in order.
 - event.observableTypeKeys — type keys for the newly-persisted observables, one entry per observable, index-aligned with event.observableIds (e.g. "{ipv4Key}", "{fileHashKey}"). A type key repeats when several observables of the same type are added in one request. Custom observable types use a UUID key. Use this field in trigger conditions — KQL matches on any element.
 
-**Observable values are not included in the payload.** Pass event.caseId and event.observableIds to a cases.getObservables step to read the values after the trigger fires. A cases.getCase step lists at most 50 observables of a case, so it can leave out the new ones. Both steps need read access to the case, which preserves the invariant that users without Cases read access cannot observe case data through workflow triggers.
+**Observable values are not included in the payload.** This preserves the invariant that users without Cases read access cannot observe case data through workflow triggers. To read the values after the trigger fires, pass event.caseId and event.observableIds to a cases.getObservables step. A cases.getCase step lists at most 50 observables of a case, so it can leave out the new ones.
 
 **Filtering**
 Use event.observableTypeKeys for type-scoped conditions: event.observableTypeKeys: "{ipv4Key}"
@@ -544,7 +544,7 @@ steps:
           values: {
             triggerId: ObservablesAddedTriggerId,
             ipv4Key: OBSERVABLE_TYPE_IPV4.key,
-            liqCaseId: '{{ event.caseId }}',
+            liqCaseId: '${{ event.caseId }}',
             liqObservableIds: '${{ event.observableIds }}',
           },
         }
