@@ -74056,6 +74056,52 @@ paths:
       x-metaTags:
         - content: Kibana
           name: product_name
+  /api/note/alerts/_bulk_create:
+    post:
+      description: |
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb post">post</span>&nbsp;<span class="operation-path">/s/{space_id}/api/note/alerts/_bulk_create</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Creates one independent note on each listed alert. Each `notes` entry adds its note to its own alerts, so different alerts can get different notes.
+        An alert may appear in only one `notes` entry, and all entries together may list at most 2000 alerts.
+        Alerts that do not exist in the current space, or that the user cannot read, get no note and are reported in `errors` with status code 404.
+        A failure on one alert does not fail the request.
+
+        Requires the **Timeline and Notes** write privilege (`notes_write`).
+      operationId: BulkCreateAlertNotes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                notes:
+                  description: The notes to create, each with the alerts it goes on.
+                  items:
+                    $ref: '#/components/schemas/Security_Timeline_API_BulkCreateAlertNotesEntry'
+                  maxItems: 2000
+                  minItems: 1
+                  type: array
+              required:
+                - notes
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Security_Timeline_API_BulkCreateAlertNotesResult'
+          description: The created notes and the alerts that failed.
+      summary: Add notes to many alerts
+      tags:
+        - Security Timeline API
+      x-state: Technical Preview; added in 9.7.0
+      x-metaTags:
+        - content: Kibana
+          name: product_name
   /api/observability_ai_assistant/chat/complete:
     post:
       description: |
@@ -227941,6 +227987,66 @@ components:
           required:
             - eventId
             - timelineId
+    Security_Timeline_API_BulkCreateAlertNoteCreated:
+      description: A created note. The note text is not repeated per alert.
+      type: object
+      properties:
+        alert_id:
+          type: string
+        note_id:
+          type: string
+      required:
+        - alert_id
+        - note_id
+    Security_Timeline_API_BulkCreateAlertNoteError:
+      type: object
+      properties:
+        alert_id:
+          type: string
+        message:
+          type: string
+        status_code:
+          type: integer
+      required:
+        - alert_id
+        - message
+        - status_code
+    Security_Timeline_API_BulkCreateAlertNotesEntry:
+      type: object
+      properties:
+        alert_ids:
+          description: Elasticsearch `_id`s of the alerts to add the note to.
+          items:
+            format: nonempty
+            maxLength: 256
+            minLength: 1
+            type: string
+          maxItems: 2000
+          minItems: 1
+          type: array
+        note:
+          description: The text of the note.
+          format: nonempty
+          maxLength: 60000
+          minLength: 1
+          type: string
+      required:
+        - alert_ids
+        - note
+    Security_Timeline_API_BulkCreateAlertNotesResult:
+      type: object
+      properties:
+        created:
+          items:
+            $ref: '#/components/schemas/Security_Timeline_API_BulkCreateAlertNoteCreated'
+          type: array
+        errors:
+          items:
+            $ref: '#/components/schemas/Security_Timeline_API_BulkCreateAlertNoteError'
+          type: array
+      required:
+        - created
+        - errors
     Security_Timeline_API_ColumnHeaderResult:
       type: object
       properties:
