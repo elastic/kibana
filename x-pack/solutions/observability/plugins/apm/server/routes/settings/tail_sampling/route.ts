@@ -26,6 +26,7 @@ import {
   type TailSamplingPolicyState,
   type TailSamplingStore,
 } from './tail_sampling_store';
+import { assertDeploymentWideTailSamplingWrite } from './tail_sampling_authz';
 
 async function throwNotFoundIfUnavailable({
   context,
@@ -124,6 +125,7 @@ const saveTailSamplingRoute = createApmServerRoute({
   security: { authz: { requiredPrivileges: ['apm', 'apm_settings_write'] } },
   handler: async (resources): Promise<TailSamplingResponse> => {
     await throwNotFoundIfUnavailable(resources);
+    await assertDeploymentWideTailSamplingWrite(resources);
     const { processor, config, version } = resources.params.body;
     const controlApi = getTailSamplingControlApi(resources.logger);
 
@@ -171,6 +173,7 @@ const disableTailSamplingRoute = createApmServerRoute({
   security: { authz: { requiredPrivileges: ['apm', 'apm_settings_write'] } },
   handler: async (resources): Promise<TailSamplingResponse> => {
     await throwNotFoundIfUnavailable(resources);
+    await assertDeploymentWideTailSamplingWrite(resources);
     const store = await getTailSamplingStore(resources);
     const stored = await store.get();
     if (!stored?.enabled) {

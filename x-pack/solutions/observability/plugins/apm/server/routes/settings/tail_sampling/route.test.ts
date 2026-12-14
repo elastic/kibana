@@ -70,11 +70,19 @@ const stored: TailSamplingToStore = {
 };
 
 function getResources(
-  overrides: { flag?: boolean; isDev?: boolean; body?: unknown } = {}
+  overrides: { flag?: boolean; isDev?: boolean; allSpacesWrite?: boolean; body?: unknown } = {}
 ): APMRouteHandlerResources {
-  const { flag = true, isDev = true, body } = overrides;
+  const { flag = true, isDev = true, allSpacesWrite = true, body } = overrides;
+  const authz = {
+    mode: { useRbacForRequest: () => true },
+    actions: { api: { get: (operation: string) => `api:${operation}` } },
+    checkPrivilegesWithRequest: () => ({
+      globally: async () => ({ hasAllRequested: allSpacesWrite }),
+    }),
+  };
   return {
     isDev,
+    plugins: { security: { start: async () => ({ authz }) } },
     context: { core: Promise.resolve({ featureFlags: { getBooleanValue: () => flag } }) },
     logger: loggingSystemMock.createLogger(),
     params: { body },
@@ -187,8 +195,11 @@ describe('tail sampling routes', () => {
   describe('PUT /internal/tail_sampling', () => {
     const route = tailSamplingRouteRepository['PUT /internal/tail_sampling'];
     type SaveResources = Parameters<typeof route.handler>[0];
-    const getSaveResources = (overrides: { flag?: boolean; body: unknown }) =>
-      getResources(overrides) as SaveResources;
+    const getSaveResources = (overrides: {
+      flag?: boolean;
+      allSpacesWrite?: boolean;
+      body: unknown;
+    }) => getResources(overrides) as SaveResources;
 
     const validHash = getPoliciesHash(policies);
     const saveBody = (extra: Record<string, unknown> = {}) => ({
@@ -202,6 +213,15 @@ describe('tail sampling routes', () => {
       await expect(
         route.handler(getSaveResources({ flag: false, body: saveBody() }))
       ).rejects.toMatchObject({ output: { statusCode: 404 } });
+    });
+
+    it('returns 403 and writes nothing without APM settings write access in all spaces', async () => {
+      const apply = jest.spyOn(getControlApi(), 'apply');
+      await expect(
+        route.handler(getSaveResources({ allSpacesWrite: false, body: saveBody() }))
+      ).rejects.toMatchObject({ output: { statusCode: 403 } });
+      expect(store.save).not.toHaveBeenCalled();
+      expect(apply).not.toHaveBeenCalled();
     });
 
     it('saves the config as enabled and returns it', async () => {
@@ -315,6 +335,17 @@ describe('tail sampling routes', () => {
       await expect(route.handler(getResources({ flag: false }))).rejects.toMatchObject({
         output: { statusCode: 404 },
       });
+    });
+
+    it('returns 403 and changes nothing without APM settings write access in all spaces', async () => {
+      await store.save(stored);
+      store.save.mockClear();
+      const deactivate = jest.spyOn(getControlApi(), 'deactivate');
+      await expect(route.handler(getResources({ allSpacesWrite: false }))).rejects.toMatchObject({
+        output: { statusCode: 403 },
+      });
+      expect(store.save).not.toHaveBeenCalled();
+      expect(deactivate).not.toHaveBeenCalled();
     });
 
     it('returns the empty state and does nothing when nothing is saved', async () => {
