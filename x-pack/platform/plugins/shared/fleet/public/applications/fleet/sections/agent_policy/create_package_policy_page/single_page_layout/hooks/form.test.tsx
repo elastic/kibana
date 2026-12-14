@@ -347,8 +347,9 @@ describe('useOnSubmit', () => {
 
     beforeEach(() => {
       jest.mocked(useConfirmForceInstall).mockReturnValue(confirmForceInstall);
-      jest.mocked(sendCreateAgentPolicy).mockClear();
-      jest.mocked(sendCreatePackagePolicyForRq).mockClear();
+      // mockReset, not mockClear: queued ...Once implementations must not carry over between tests
+      jest.mocked(sendCreateAgentPolicy).mockReset();
+      jest.mocked(sendCreatePackagePolicyForRq).mockReset();
       jest.mocked(sendCreateAgentPolicy).mockResolvedValue({
         data: { item: { id: 'new-policy', name: 'test' } as AgentPolicy },
         error: null,
@@ -363,6 +364,12 @@ describe('useOnSubmit', () => {
 
     afterEach(() => {
       confirmForceInstall.mockReset();
+      jest.mocked(sendCreateAgentPolicy).mockReset();
+      // Restore the module mock's default for the tests after this block
+      jest
+        .mocked(sendCreatePackagePolicyForRq)
+        .mockReset()
+        .mockRejectedValue(new Error('mocked package policy api'));
     });
 
     it('retries with force on the agent policy created by the first attempt once confirmed', async () => {
@@ -403,6 +410,10 @@ describe('useOnSubmit', () => {
       await renderAndSubmit({ skipPostSaveModals: true, onSaved });
 
       await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+      // Saved through the force-install retry, not the first attempt
+      expect(confirmForceInstall).toHaveBeenCalled();
+      expect(sendCreatePackagePolicyForRq).toHaveBeenCalledTimes(2);
+      expect(sendCreateAgentPolicy).toHaveBeenCalledTimes(1);
       expect(onSaved).toHaveBeenCalledWith(
         expect.objectContaining({
           createdAgentPolicy: expect.objectContaining({ id: 'new-policy' }),
