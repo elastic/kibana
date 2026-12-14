@@ -7,20 +7,9 @@
 
 import * as t from 'io-ts';
 import { OVERVIEW_KUERY_MAX_LENGTH, OVERVIEW_PERCENTILES } from '../../common/overview_filters';
-import { overviewFiltersParamIssue } from '../../common/overview_filters_param';
+import { overviewFiltersParam } from '../../common/overview_filters_param';
+import { filtersParamRt } from './filters_param_rt';
 import { filterValueRt } from './sessions_list_query';
-
-/** The `filters` param, when `overview_filters_param.ts` takes it as it is. */
-const filtersParamRt = new t.Type<string, string, unknown>(
-  'OverviewFiltersParam',
-  (input): input is string =>
-    typeof input === 'string' && input !== '' && overviewFiltersParamIssue(input) === undefined,
-  (input, context) =>
-    typeof input === 'string' && input !== '' && overviewFiltersParamIssue(input) === undefined
-      ? t.success(input)
-      : t.failure(input, context),
-  t.identity
-);
 
 /** The percentiles as the URL holds them, e.g. `percentile=95`. */
 const percentileRt = t.keyof(
@@ -37,7 +26,7 @@ const percentileRt = t.keyof(
  * router removes an invalid value, e.g. an empty or too long one (see `routes.tsx`).
  */
 export const overviewQueryProps = {
-  filters: filtersParamRt,
+  filters: filtersParamRt('OverviewFiltersParam', overviewFiltersParam),
   percentile: percentileRt,
   kuery: filterValueRt(OVERVIEW_KUERY_MAX_LENGTH),
 };

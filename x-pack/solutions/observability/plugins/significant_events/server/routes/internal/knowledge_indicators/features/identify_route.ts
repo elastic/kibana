@@ -8,7 +8,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { Logger } from '@kbn/logging';
 import { z, lazySchema } from '@kbn/zod/v4';
-import { isRequestAbortedError } from '@kbn/agent-builder-common';
 import { resolveNightshiftModelForRequest, type InferenceDocument } from '@kbn/nightshift-ai';
 import { MAX_ID_LENGTH } from '@kbn/significant-events-schema';
 import { isInferenceProviderError } from '@kbn/inference-common';
@@ -21,6 +20,8 @@ import { formatInferenceProviderError } from '../../../utils/create_connector_ss
 import {
   MS_PER_DAY,
   buildTelemetry,
+  isFeatureIdentificationCanceled,
+  toFeatureIdentificationFailureCode,
   identifyInferredFeatures,
   identifyComputedFeatures,
   MAX_INFERENCE_DOCUMENTS_BYTES,
@@ -293,6 +294,8 @@ const identifyInferredFeaturesRoute = createServerRoute({
       });
     }
 
+    const signal = getRequestAbortSignal(request);
+
     try {
       const result = await identifyInferredFeatures({
         esClient: scopedClusterClient.asCurrentUser,
@@ -301,7 +304,7 @@ const identifyInferredFeaturesRoute = createServerRoute({
         request,
         connectorId,
         logger: routeLogger,
-        signal: getRequestAbortSignal(request),
+        signal,
         sourceId: source.id,
         runId: resolvedRunId,
         documents,
@@ -337,7 +340,7 @@ const identifyInferredFeaturesRoute = createServerRoute({
 
       return { ...result, connectorId };
     } catch (error) {
-      const canceled = isRequestAbortedError(error);
+      const canceled = isFeatureIdentificationCanceled(error, signal);
 
       if (canceled) {
         routeLogger.debug(`Inferred feature identification canceled for source [${sourceId}]`);
@@ -364,7 +367,9 @@ const identifyInferredFeaturesRoute = createServerRoute({
                 has_filtered_documents: hasFilteredDocuments,
               },
               Date.now() - now,
-              { state: canceled ? 'canceled' : 'failure' }
+              canceled
+                ? { state: 'canceled' }
+                : { state: 'failure', errorCode: toFeatureIdentificationFailureCode(error) }
             ),
             request
           ),
