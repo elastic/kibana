@@ -128,12 +128,14 @@ first and at most `--max-new-issues` per run (default 10). The issue is titled
 `elastic/kibana` only). The teams are the file's owners in CODEOWNERS on `main`, where the report
 runs and where the `failed-test-label` triage script reads them from. The owners the report
 recorded, on the branch each test failed on, are only used for a file without an owner on `main`.
-The body has three sections. **Summary** opens with a short note on how badly the suite hurts:
-the rank of its worst test among the report's flaky tests by failed builds on `main` (when in the
-top 10), the pull requests its tests failed in and the branch builds they failed, naming the
-branch with the most. It names the test and links the suite's file (or lists the tests, each with
-its [Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history)),
-the owners, and how to skip the test.
+The body has three sections. **Summary** names the test and links the suite's file (or lists the
+tests, each with its
+[Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history)),
+with the rank of its worst test among the report's flaky tests by failed builds on `main` (when in
+the top 10), the pull requests its tests failed in and the branch builds they failed, naming the
+branch with the most: "We identified **`sorts by status`** in `Default status alert` as the
+**top 5 flaky test on `main`**. It failed in 183 pull requests and 61 branch builds, most of them on
+`main` (42)." Then come the owners and how to skip the test.
 
 **Where it failed** is a table with a row per branch (and per pipeline judged on its own) the
 report looked at, then a row per pipeline outside the report scope the file failed on, pull
@@ -166,7 +168,7 @@ label alone notifies nobody.
 A refresh that adds it says why at the end of its comment, with the numbers that got it the
 label: "Adding the `impact:high` label because, in the past 7 days, a test failed 42 builds on
 `main` (threshold: 40) and the suite failed in 107 pull requests (threshold: 100)." A new issue
-says how many pull requests and builds it failed in, in its opening note.
+says how many pull requests and builds it failed in, in its summary.
 
 The label is added once (`report.highImpactAt` in the metadata records the report that did). It is
 not removed when the suite fails less, and not added again when someone removes it.

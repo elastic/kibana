@@ -3,10 +3,7 @@
 exports[`renderFlakySuiteIssueBody renders a multi-test suite with distinct failures, a skipped note and related issues 1`] = `
 "### Summary
 
-> [!IMPORTANT]
-> **Top 1 flaky test on \`main\`: failed in 4 pull requests and 52 branch builds, most of them on \`main\` (49).**
-
-We identified 3 tests in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts) as flaky:
+We identified 3 tests in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts) as flaky, one of them the **top 1 flaky test on \`main\`**. They failed in 4 pull requests and 52 branch builds, most of them on \`main\` (49).
 
 - **\`does not keep a hidden histogram after visiting Dashboard\`** · [failure history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22a%22')))
 - **\`reverts breakdown, interval, and visibility on a saved session\`** · [failure history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22b%22')))
@@ -70,10 +67,7 @@ Possibly related: #7, #8.
 exports[`renderFlakySuiteIssueBody renders a single-test suite 1`] = `
 "### Summary
 
-> [!IMPORTANT]
-> **Top 1 flaky test on \`main\`: failed in 1 pull request and 49 builds on \`main\`.**
-
-We identified **\`creates default alert, triggers on down status, and recovers\`** in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts) as flaky.
+We identified **\`creates default alert, triggers on down status, and recovers\`** in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts) as the **top 1 flaky test on \`main\`**. It failed in 1 pull request and 49 builds on \`main\`.
 
 **Owners** \`elastic/obs-signals-logs-team\` · [Failure history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22playwright%3Adefault_status_alert%3Acreates%20default%20alert%22')))
 

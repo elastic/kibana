@@ -262,17 +262,28 @@ describe('renderFlakySuiteIssueBody', () => {
       })
     );
 
-  it('leads with how badly the suite hurts: its rank on main, the pull requests and the branch builds it failed in', () => {
+  it('sums the suite up: its tests, their rank on main, the pull requests and the branch builds they failed in', () => {
     const { suite, report } = singleTestReport();
-    expect(renderFlakySuiteIssueBody(suite, { report })).toMatch(
-      /^### Summary\n\n> \[!IMPORTANT\]\n> \*\*Top 1 flaky test on `main`: failed in 1 pull request and 49 builds on `main`\.\*\*\n\n/
+    const single = renderFlakySuiteIssueBody(suite, { report });
+    expect(single).toMatch(/^### Summary\n\nWe identified [^\n]+\n\n\*\*Owners\*\*/);
+    expect(single).toContain(
+      '\n\nWe identified **`creates default alert, triggers on down status, and recovers`** in ' +
+        `[\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}) as the ` +
+        '**top 1 flaky test on `main`**. It failed in 1 pull request and 49 builds on `main`.\n\n'
     );
 
     const multi = multiTestReport();
+    const body = renderFlakySuiteIssueBody(multi.suite, { report: multi.report });
     // 49 builds on `main` and 3 on `9.2`, of the worst test on each; 4 pull requests over the errors
-    expect(renderFlakySuiteIssueBody(multi.suite, { report: multi.report })).toMatch(
-      /^### Summary\n\n> \[!IMPORTANT\]\n> \*\*Top 1 flaky test on `main`: failed in 4 pull requests and 52 branch builds, most of them on `main` \(49\)\.\*\*\n\n/
+    expect(body).toContain(
+      `We identified 3 tests in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}) ` +
+        'as flaky, one of them the **top 1 flaky test on `main`**. They failed in 4 pull requests and 52 branch ' +
+        'builds, most of them on `main` (49).\n\n' +
+        `- **\`does not keep a hidden histogram after visiting Dashboard\`** · [failure history](${testHistoryUrl(
+          'a'
+        )})\n`
     );
+    expect(body).toContain(`[failure history](${testHistoryUrl('c')})\n\n**Owners**`);
   });
 
   it('ranks the suite among the flaky tests by failed builds on main, and leaves a low rank out', () => {
@@ -283,26 +294,8 @@ describe('renderFlakySuiteIssueBody', () => {
       )!;
       return renderFlakySuiteIssueBody(suite, { report });
     };
-    expect(rendered(4)).toContain('> **Top 5 flaky test on `main`: failed in');
-    expect(rendered(10)).toContain('> **Flaky test: failed in');
-  });
-
-  it('names the test and its suite, or lists the tests of a suite with several', () => {
-    const { suite, report } = singleTestReport();
-    expect(renderFlakySuiteIssueBody(suite, { report })).toContain(
-      '\n\nWe identified **`creates default alert, triggers on down status, and recovers`** in ' +
-        `[\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}) as flaky.\n\n**Owners**`
-    );
-
-    const multi = multiTestReport();
-    const body = renderFlakySuiteIssueBody(multi.suite, { report: multi.report });
-    expect(body).toContain(
-      `We identified 3 tests in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}) as flaky:\n\n` +
-        `- **\`does not keep a hidden histogram after visiting Dashboard\`** · [failure history](${testHistoryUrl(
-          'a'
-        )})\n`
-    );
-    expect(body).toContain(`[failure history](${testHistoryUrl('c')})\n\n**Owners**`);
+    expect(rendered(4)).toContain(') as the **top 5 flaky test on `main`**. It failed in');
+    expect(rendered(10)).toContain(') as flaky. It failed in');
   });
 
   it('lists at most as many tests as a comment does, then counts the rest', () => {
@@ -1014,7 +1007,7 @@ describe('a suite flaky only in a pipeline judged on its own', () => {
     const body = renderFlakySuiteIssueBody(suite, { report });
 
     expect(body).toContain(
-      'failed in 1 pull request and 5 branch builds, most of them on `main` in `kibana-fips` (4).**'
+      'It failed in 1 pull request and 5 branch builds, most of them on `main` in `kibana-fips` (4).'
     );
     expect(body).toMatch(
       /\n\| `kibana-fips` · `main` \| [^|]+ \| \*\*4\*\*&nbsp;of&nbsp;14&nbsp;\(29%\) \|/

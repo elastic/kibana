@@ -439,7 +439,7 @@ const branchSkips = (suite: FlakySuite): Map<string, BranchSkip> => {
   );
 };
 
-/** The headline ranks a suite only this high up the report's flaky tests on `main`. */
+/** The summary ranks a suite only this high up the report's flaky tests on `main`. */
 const MAX_HEADLINE_RANK = 10;
 
 /** Failed builds of a test on `main`, over the pipelines judged together. */
@@ -466,18 +466,26 @@ const branchRows = (suite: FlakySuite) =>
   );
 
 /**
- * `**Top 5 flaky test on \`main\`: failed in 183 pull requests and 61 branch builds, most of them
- * on \`main\` (42).**`: how badly the suite hurts, in one line. The rank is left out below
- * `MAX_HEADLINE_RANK`.
+ * `We identified **\`sorts by status\`** in [\`Default status alert\`](…) as the **top 5 flaky test
+ * on \`main\`**. It failed in 183 pull requests and 61 branch builds, most of them on \`main\` (42).`:
+ * the suite's tests, listed one per line when there are several, and how badly they hurt. The rank
+ * is left out below `MAX_HEADLINE_RANK`.
  */
-const headline = (suite: FlakySuite, report: FlakyTestReport): string => {
+const summary = (suite: FlakySuite, report: FlakyTestReport): string => {
+  const subject = suite.suiteTitle ?? Path.basename(suite.filePath);
+  const link = `[${inlineCode(subject)}](${KIBANA_BLOB_URL}/${suite.filePath})`;
+  const single = suite.tests.length === 1;
   const rank = rankOnMain(suite, report);
-  const lead =
+  const top =
     rank !== undefined && rank <= MAX_HEADLINE_RANK
-      ? `Top ${rank} flaky test on ${inlineCode('main')}`
-      : suite.tests.length === 1
-        ? 'Flaky test'
-        : 'Flaky tests';
+      ? `**top ${rank} flaky test on ${inlineCode('main')}**`
+      : undefined;
+  const identified = single
+    ? `We identified **${inlineCode(suite.tests[0].title)}** in ${link} as ${top ? `the ${top}` : 'flaky'}.`
+    : `We identified ${suite.tests.length} tests in ${link} as flaky${
+        top ? `, one of them the ${top}` : ''
+      }.`;
+
   const failing = branchRows(suite)
     .map(({ worst }) => worst)
     .filter(({ failedBuilds }) => failedBuilds > 0)
@@ -495,22 +503,13 @@ const headline = (suite: FlakySuite, report: FlakyTestReport): string => {
           ]
         : []),
   ];
-  return `> [!IMPORTANT]\n> **${lead}${parts.length > 0 ? `: failed in ${andList(parts)}` : ''}.**`;
-};
-
-/**
- * `We identified **\`sorts by status\`** in [\`Default status alert\`](…) as flaky.`, the suite's
- * tests listed one per line when there are several.
- */
-const intro = (suite: FlakySuite): string => {
-  const subject = suite.suiteTitle ?? Path.basename(suite.filePath);
-  const link = `[${inlineCode(subject)}](${KIBANA_BLOB_URL}/${suite.filePath})`;
-  if (suite.tests.length === 1) {
-    return `We identified **${inlineCode(suite.tests[0].title)}** in ${link} as flaky.`;
+  const impact = parts.length > 0 ? ` ${single ? 'It' : 'They'} failed in ${andList(parts)}.` : '';
+  if (single) {
+    return `${identified}${impact}`;
   }
   const rest = suite.tests.length - MAX_TEST_ROWS;
   return [
-    `We identified ${suite.tests.length} tests in ${link} as flaky:`,
+    `${identified}${impact}`,
     suite.tests
       .slice(0, MAX_TEST_ROWS)
       .map(
@@ -834,12 +833,7 @@ export const renderFlakySuiteIssueBody = (
   const previous = previousIssueNumbers(suite, ctx);
   return updateIssueMetadata(
     joinSections([
-      headedSection('Summary', [
-        headline(suite, ctx.report),
-        intro(suite),
-        ownersLine(suite),
-        SKIP_TIP,
-      ]),
+      headedSection('Summary', [summary(suite, ctx.report), ownersLine(suite), SKIP_TIP]),
       headedSection('Where it failed', [skippedNote(suite), whereItFailed(suite, ctx.report)]),
       headedSection('Errors', [errorsSection(suite)]),
       previous.length > 0 ? previouslyTrackedIn(previous) : undefined,
