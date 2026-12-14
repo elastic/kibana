@@ -13,6 +13,7 @@ import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks'
 import {
   WEB_CRAWLS_PATH,
   WEB_CRAWL_CANCEL_PATH,
+  WEB_CRAWL_INDICES_PATH,
   WEB_CRAWL_INFERENCE_ENDPOINTS_PATH,
   WEB_CRAWL_PATH,
 } from '../common/constants';
@@ -54,6 +55,7 @@ describe('WebCrawlerPlugin', () => {
       WEB_CRAWLS_PATH,
       WEB_CRAWL_PATH,
       WEB_CRAWL_INFERENCE_ENDPOINTS_PATH,
+      WEB_CRAWL_INDICES_PATH,
     ]);
     expect(getPaths(jest.mocked(router.delete).mock.calls)).toEqual([WEB_CRAWL_PATH]);
     expect(features.registerElasticsearchFeature).toHaveBeenCalledWith({

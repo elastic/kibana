@@ -10,7 +10,6 @@ import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import {
   EuiAccordion,
   EuiComboBox,
-  EuiFieldText,
   EuiFormRow,
   EuiLink,
   EuiSelect,
@@ -19,6 +18,7 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import {
   WEB_CRAWL_FILE_EXTENSIONS,
   WEB_CRAWL_MAX_INDEX_NAME_LENGTH,
@@ -27,7 +27,7 @@ import {
 } from '../../common/constants';
 import type { WebCrawlInferenceEndpoint, WebCrawlStartRequest } from '../../common/types';
 import { getCrawlIndexName, isValidCrawlIndexName } from '../../common/crawl_index_name';
-import { areUrlsValid, isCrawlableUrl, parseUrlList } from '../validation';
+import { areUrlsValid, isCrawlableUrl, parseUrlList, toCrawlUrl } from '../validation';
 
 const INDEX_NAME_LABEL = i18n.translate('xpack.webCrawler.targets.indexName', {
   defaultMessage: 'Index',
@@ -49,6 +49,7 @@ const FILE_EXTENSION_OPTIONS: EuiComboBoxOptionOption[] = WEB_CRAWL_FILE_EXTENSI
 );
 
 const NO_INFERENCE_ENDPOINTS: WebCrawlInferenceEndpoint[] = [];
+const NO_INDICES: string[] = [];
 
 type CrawlTargets = Pick<
   WebCrawlStartRequest,
@@ -85,8 +86,8 @@ export const useCrawlTargetFields = ({
   inferenceEndpoints = NO_INFERENCE_ENDPOINTS,
 }: CrawlTargetFieldsOptions = {}): CrawlTargetFields => {
   const [typedIndexName, setIndexName] = useState<string>();
-  const trimmedUrl = url.trim();
-  const suggestedIndexName = isCrawlableUrl(trimmedUrl) ? getCrawlIndexName(trimmedUrl) : '';
+  const crawlUrl = toCrawlUrl(url);
+  const suggestedIndexName = isCrawlableUrl(crawlUrl) ? getCrawlIndexName(crawlUrl) : '';
   const indexName = typedIndexName ?? suggestedIndexName;
   const [chosenInferenceId, setInferenceId] = useState<string>();
   const inferenceId = chosenInferenceId ?? inferenceEndpoints[0]?.inferenceId ?? '';
@@ -131,6 +132,7 @@ interface WebCrawlTargetsProps {
   isDisabled?: boolean;
   compressed?: boolean;
   indexManagementUrl?: string;
+  existingIndices?: string[];
 }
 
 export const WebCrawlTargets = ({
@@ -138,9 +140,13 @@ export const WebCrawlTargets = ({
   isDisabled = false,
   compressed = false,
   indexManagementUrl,
+  existingIndices = NO_INDICES,
 }: WebCrawlTargetsProps) => {
   const accordionId = useGeneratedHtmlId({ prefix: 'webCrawlTargets' });
   const [isOpen, setIsOpen] = useState(false);
+  const [indexSearch, setIndexSearch] = useState('');
+  const isExistingIndex =
+    fields.targets.indexName !== undefined && existingIndices.includes(fields.targets.indexName);
   const display = compressed ? 'rowCompressed' : 'row';
 
   return (
@@ -192,18 +198,49 @@ export const WebCrawlTargets = ({
           values: { maxLength: WEB_CRAWL_MAX_INDEX_NAME_LENGTH },
         })}
       >
-        <EuiFieldText
+        <EuiComboBox
           fullWidth
           compressed={compressed}
+          singleSelection={{ asPlainText: true }}
           placeholder="web-crawl-docs"
           aria-label={INDEX_NAME_LABEL}
-          value={fields.indexName}
-          onChange={(event) => fields.setIndexName(event.target.value)}
+          options={existingIndices.map((label) => ({ label }))}
+          selectedOptions={fields.indexName === '' ? [] : [{ label: fields.indexName }]}
+          onChange={([selected]) => fields.setIndexName(selected?.label ?? '')}
+          onCreateOption={fields.setIndexName}
+          onSearchChange={setIndexSearch}
+          // A typed name counts without pressing Enter first
+          onBlur={() => {
+            if (indexSearch.trim() !== '') {
+              fields.setIndexName(indexSearch);
+            }
+          }}
+          customOptionText={i18n.translate('xpack.webCrawler.targets.newIndexOption', {
+            defaultMessage: 'Crawl into a new index named {searchValue}',
+            values: { searchValue: '{searchValue}' },
+          })}
           isInvalid={fields.isIndexNameInvalid}
-          disabled={isDisabled}
+          isDisabled={isDisabled}
           data-test-subj="webCrawlIndexName"
         />
       </EuiFormRow>
+      {isExistingIndex && (
+        <>
+          <EuiSpacer size="s" />
+          <KbnWarningCallout
+            size="s"
+            title={i18n.translate('xpack.webCrawler.targets.existingIndexTitle', {
+              defaultMessage: 'This index already exists',
+            })}
+            data-test-subj="webCrawlExistingIndexWarning"
+          >
+            {i18n.translate('xpack.webCrawler.targets.existingIndexBody', {
+              defaultMessage:
+                "The crawl adds the fields it needs to the index's mappings, and can't start if one of them is already mapped as another type.",
+            })}
+          </KbnWarningCallout>
+        </>
+      )}
       {fields.inferenceEndpoints.length > 0 && (
         <>
           <EuiSpacer size="s" />
@@ -242,7 +279,7 @@ export const WebCrawlTargets = ({
         })}
         isInvalid={fields.areSeedUrlsInvalid}
         error={i18n.translate('xpack.webCrawler.targets.seedUrlsInvalid', {
-          defaultMessage: 'Enter up to {max} URLs that start with http:// or https://',
+          defaultMessage: 'Enter up to {max} valid URLs, one per line.',
           values: { max: WEB_CRAWL_MAX_SEED_URLS },
         })}
       >
@@ -270,7 +307,7 @@ export const WebCrawlTargets = ({
         })}
         isInvalid={fields.areSitemapUrlsInvalid}
         error={i18n.translate('xpack.webCrawler.targets.sitemapUrlsInvalid', {
-          defaultMessage: 'Enter up to {max} URLs that start with http:// or https://',
+          defaultMessage: 'Enter up to {max} valid URLs, one per line.',
           values: { max: WEB_CRAWL_MAX_SITEMAP_URLS },
         })}
       >

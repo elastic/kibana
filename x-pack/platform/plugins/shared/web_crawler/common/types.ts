@@ -62,6 +62,10 @@ export interface WebCrawlInferenceEndpointsResponse {
   endpoints: WebCrawlInferenceEndpoint[];
 }
 
+export interface WebCrawlIndicesResponse {
+  indices: string[];
+}
+
 export interface WebCrawlListResponse {
   crawls: WebCrawl[];
 }

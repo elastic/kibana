@@ -28,6 +28,7 @@ import type { WebCrawlInferenceEndpoint, WebCrawlStartRequest } from '../../comm
 import {
   arePathPrefixesValid,
   isCrawlableUrl,
+  toCrawlUrl,
   isIntegerInRange,
   parsePathPrefixes,
 } from '../validation';
@@ -35,7 +36,7 @@ import { WebCrawlPathRules } from './web_crawl_path_rules';
 import { WebCrawlTargets, useCrawlTargetFields } from './web_crawl_targets';
 
 const INVALID_URL_MESSAGE = i18n.translate('xpack.webCrawler.panel.invalidUrl', {
-  defaultMessage: 'Enter a URL that starts with http:// or https://',
+  defaultMessage: 'Enter a valid URL, such as example.com',
 });
 
 const INVALID_MAX_DEPTH_MESSAGE = i18n.translate('xpack.webCrawler.panel.invalidMaxDepth', {
@@ -58,6 +59,7 @@ interface WebCrawlFormProps {
   errorMessage?: string;
   inferenceEndpoints?: WebCrawlInferenceEndpoint[];
   indexManagementUrl?: string;
+  existingIndices?: string[];
 }
 
 export const WebCrawlForm = ({
@@ -66,6 +68,7 @@ export const WebCrawlForm = ({
   errorMessage,
   inferenceEndpoints,
   indexManagementUrl,
+  existingIndices,
 }: WebCrawlFormProps) => {
   const [url, setUrl] = useState('');
   const [isUrlInvalid, setIsUrlInvalid] = useState(false);
@@ -87,8 +90,8 @@ export const WebCrawlForm = ({
     if (hasNoInferenceEndpoint) {
       return;
     }
-    const trimmedUrl = url.trim();
-    if (!isCrawlableUrl(trimmedUrl)) {
+    const crawlUrl = toCrawlUrl(url);
+    if (!isCrawlableUrl(crawlUrl)) {
       setIsUrlInvalid(true);
       return;
     }
@@ -96,7 +99,7 @@ export const WebCrawlForm = ({
       return;
     }
     onSubmit({
-      url: trimmedUrl,
+      url: crawlUrl,
       maxDepth,
       maxDocuments,
       includePaths: parsePathPrefixes(includePathsText),
@@ -236,6 +239,7 @@ export const WebCrawlForm = ({
         fields={targetFields}
         isDisabled={isStarting}
         indexManagementUrl={indexManagementUrl}
+        existingIndices={existingIndices}
       />
     </form>
   );

@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import {
   WEB_CRAWL_DEFAULT_MAX_DEPTH,
   WEB_CRAWL_DEFAULT_MAX_DOCUMENTS,
@@ -17,7 +17,7 @@ import { renderWithWebCrawlerContext } from '../test_utils';
 import { WebCrawlForm } from './web_crawl_form';
 import { INVALID_PATHS_MESSAGE } from './web_crawl_path_rules';
 
-const INVALID_URL_MESSAGE = 'Enter a URL that starts with http:// or https://';
+const INVALID_URL_MESSAGE = 'Enter a valid URL, such as example.com';
 const INVALID_LIMIT_MESSAGES: Record<string, string> = {
   MaxDepth: `Enter a whole number from 0 to ${WEB_CRAWL_MAX_DEPTH_LIMIT}.`,
   MaxDocuments: `Enter a whole number from 1 to ${WEB_CRAWL_MAX_DOCUMENTS_LIMIT}.`,
@@ -109,7 +109,9 @@ describe('WebCrawlForm', () => {
     type('MaxDocuments', '40');
     type('IncludePaths', '  /docs,/blog   /guide,, /docs ,');
     type('ExcludePaths', '/docs/archive');
-    type('IndexName', '  web-crawl_docs.v2 \t');
+    const indexSearch = within(getInput('IndexName')).getByRole('combobox');
+    fireEvent.change(indexSearch, { target: { value: '  web-crawl_docs.v2 \t' } });
+    fireEvent.blur(indexSearch);
     type('SeedUrls', 'https://a.example/x,y\nhttps://b.example/?ids=1,2\nhttps://a.example/x,y');
     type('SitemapUrls', 'https://example.com/sitemap,1.xml');
 
@@ -133,7 +135,30 @@ describe('WebCrawlForm', () => {
     expect(getInput('IndexName')).not.toBeVisible();
   });
 
-  it.each(['not a url', '   ', 'example.com', 'file:///etc/hosts'])(
+  it('adds https:// to a URL without a scheme', () => {
+    renderForm();
+
+    submitUrl(' example.com/docs ');
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://example.com/docs',
+        indexName: 'web-crawl-example.com',
+      })
+    );
+  });
+
+  it('warns about the mappings of an index that already exists', () => {
+    renderForm({ existingIndices: ['web-crawl-example.com'] });
+
+    type('Url', 'example.org');
+    expect(screen.queryByTestId('webCrawlExistingIndexWarning')).not.toBeInTheDocument();
+
+    type('Url', 'example.com');
+    expect(screen.getByTestId('webCrawlExistingIndexWarning')).toBeInTheDocument();
+  });
+
+  it.each(['not a url', '   ', 'file:///etc/hosts'])(
     'rejects a URL of %p without submitting, until it is edited',
     (url) => {
       renderForm();

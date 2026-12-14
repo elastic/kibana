@@ -29,6 +29,7 @@ import { WebCrawlForm } from './components/web_crawl_form';
 import { WebCrawlNoEndpointCallout } from './components/web_crawl_no_endpoint_callout';
 import { WebCrawlScheduleModal } from './components/web_crawl_schedule_modal';
 import { WebCrawlsTable } from './components/web_crawls_table';
+import { useWebCrawlIndices } from './hooks/use_web_crawl_indices';
 import { useWebCrawlInferenceEndpoints } from './hooks/use_web_crawl_inference_endpoints';
 import { useWebCrawlSchedules } from './hooks/use_web_crawl_schedules';
 import { useWebCrawls } from './hooks/use_web_crawls';
@@ -62,6 +63,7 @@ export const WebCrawlsPage = () => {
   } = useWebCrawlSchedules();
   const { endpoints: inferenceEndpoints, errorMessage: endpointsErrorMessage } =
     useWebCrawlInferenceEndpoints();
+  const existingIndices = useWebCrawlIndices();
   const [scheduleTarget, setScheduleTarget] = useState<WebCrawl | null>(null);
 
   const indexManagementLocator = share.url.locators.get<IndexManagementLocatorParams>(
@@ -104,6 +106,7 @@ export const WebCrawlsPage = () => {
             errorMessage={startErrorMessage}
             inferenceEndpoints={inferenceEndpoints}
             indexManagementUrl={indexManagementUrl}
+            existingIndices={existingIndices}
           />
         </EuiPanel>
         <EuiSpacer size="l" />

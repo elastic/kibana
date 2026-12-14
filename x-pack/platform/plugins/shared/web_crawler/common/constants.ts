@@ -13,6 +13,7 @@ export const WEB_CRAWLS_PATH = '/internal/web_crawler/crawls';
 export const WEB_CRAWL_PATH = '/internal/web_crawler/crawls/{id}';
 export const WEB_CRAWL_CANCEL_PATH = '/internal/web_crawler/crawls/{id}/_cancel';
 export const WEB_CRAWL_INFERENCE_ENDPOINTS_PATH = '/internal/web_crawler/inference_endpoints';
+export const WEB_CRAWL_INDICES_PATH = '/internal/web_crawler/indices';
 /** Lets the crawls page find the workflows it created */
 export const WEB_CRAWL_WORKFLOW_TAG = 'web-crawl';
 export const WORKFLOWS_API_VERSION = '2023-10-31';

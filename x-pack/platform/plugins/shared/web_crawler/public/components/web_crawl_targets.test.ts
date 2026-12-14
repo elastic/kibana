@@ -164,27 +164,26 @@ describe('useCrawlTargetFields', () => {
       ]);
     });
 
-    it.each([
-      'example.com',
-      'https://a.example\nftp://b.example',
-      'https://a.example, example.org',
-    ])('rejects %p, and only that list, until it is corrected', (value) => {
-      const { result } = renderFields();
+    it.each(['file:///etc/hosts', 'https://a.example\nftp://b.example'])(
+      'rejects %p, and only that list, until it is corrected',
+      (value) => {
+        const { result } = renderFields();
 
-      act(() => result.current[setter](value));
+        act(() => result.current[setter](value));
 
-      expect(result.current).toMatchObject({
-        [invalid]: true,
-        [otherInvalid]: false,
-        isIndexNameInvalid: false,
-        isInvalid: true,
-      });
+        expect(result.current).toMatchObject({
+          [invalid]: true,
+          [otherInvalid]: false,
+          isIndexNameInvalid: false,
+          isInvalid: true,
+        });
 
-      act(() => result.current[setter](''));
+        act(() => result.current[setter](''));
 
-      expect(result.current.isInvalid).toBe(false);
-      expect(result.current.targets[list]).toEqual([]);
-    });
+        expect(result.current.isInvalid).toBe(false);
+        expect(result.current.targets[list]).toEqual([]);
+      }
+    );
 
     it('accepts as many distinct URLs as the server does and rejects one more', () => {
       const { result } = renderFields();

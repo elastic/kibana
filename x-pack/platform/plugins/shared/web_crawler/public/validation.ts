@@ -14,6 +14,12 @@ import {
 export const isIntegerInRange = (value: number, min: number, max: number): boolean =>
   Number.isInteger(value) && value >= min && value <= max;
 
+/** Trims the URL and adds https:// when it has no scheme */
+export const toCrawlUrl = (value: string): string => {
+  const url = value.trim();
+  return url === '' || /^[a-z][a-z\d+.-]*:\/\//i.test(url) ? url : `https://${url}`;
+};
+
 export const isCrawlableUrl = (value: string): boolean => {
   try {
     const { protocol } = new URL(value);
@@ -32,7 +38,12 @@ export const arePathPrefixesValid = (paths: string[]): boolean =>
   paths.every((path) => path.startsWith('/') && path.length <= WEB_CRAWL_MAX_PATH_RULE_LENGTH);
 
 export const parseUrlList = (text: string): string[] => [
-  ...new Set(text.split(/\s+/).filter((url) => url !== '')),
+  ...new Set(
+    text
+      .split(/\s+/)
+      .filter((url) => url !== '')
+      .map(toCrawlUrl)
+  ),
 ];
 
 export const areUrlsValid = (urls: string[], maxCount: number): boolean =>

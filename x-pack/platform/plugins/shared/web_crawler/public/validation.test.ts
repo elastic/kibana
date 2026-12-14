@@ -15,6 +15,7 @@ import {
   arePathPrefixesValid,
   areUrlsValid,
   isCrawlableUrl,
+  toCrawlUrl,
   isIntegerInRange,
   parsePathPrefixes,
   parseUrlList,
@@ -32,6 +33,19 @@ describe('isIntegerInRange', () => {
 
   it.each([-1, 6, 1.5, NaN, Infinity])('rejects %p between 0 and 5', (value) => {
     expect(isIntegerInRange(value, 0, 5)).toBe(false);
+  });
+});
+
+describe('toCrawlUrl', () => {
+  it('adds https:// to a URL without a scheme, and trims it', () => {
+    expect(toCrawlUrl(' example.com/docs ')).toBe('https://example.com/docs');
+    expect(toCrawlUrl('localhost:8080')).toBe('https://localhost:8080');
+  });
+
+  it('leaves a URL with a scheme, and a blank one, as they are', () => {
+    expect(toCrawlUrl('http://example.com')).toBe('http://example.com');
+    expect(toCrawlUrl('ftp://example.com')).toBe('ftp://example.com');
+    expect(toCrawlUrl('  ')).toBe('');
   });
 });
 
