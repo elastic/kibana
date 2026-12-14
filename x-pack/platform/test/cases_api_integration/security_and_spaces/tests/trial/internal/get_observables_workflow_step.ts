@@ -38,32 +38,35 @@ const getObservablesOutput = (output?: Record<string, unknown>): Observable[] =>
 
 // Each user creates and runs its own workflow, so the step reads the case as that user. The
 // shared workflow roles can run workflows but not create them, so these roles have all of Workflows.
-const workflowsAllRole = (name: string, casesFeature: string): Role => ({
+const workflowsAllRole = (
+  name: string,
+  casesFeature: string,
+  casesPrivilege: 'all' | 'read' = 'all'
+): Role => ({
   name,
   privileges: {
     elasticsearch: { indices: [{ names: ['*'], privileges: ['all'] }] },
     kibana: [
       {
-        feature: { [casesFeature]: ['all'], workflowsManagement: ['all'] },
+        feature: { [casesFeature]: [casesPrivilege], workflowsManagement: ['all'] },
         spaces: ['space1'],
       },
     ],
   },
 });
+const toUser = ({ name }: Role): User => ({ username: name, password: name, roles: [name] });
 const secWorkflowsRole = workflowsAllRole('sec_all_workflows_all_ftr', 'securitySolutionFixture');
+const secReadWorkflowsRole = workflowsAllRole(
+  'sec_read_workflows_all_ftr',
+  'securitySolutionFixture',
+  'read'
+);
 const obsWorkflowsRole = workflowsAllRole('obs_all_workflows_all_ftr', 'observabilityFixture');
-const secWorkflowsUser: User = {
-  username: secWorkflowsRole.name,
-  password: secWorkflowsRole.name,
-  roles: [secWorkflowsRole.name],
-};
-const obsWorkflowsUser: User = {
-  username: obsWorkflowsRole.name,
-  password: obsWorkflowsRole.name,
-  roles: [obsWorkflowsRole.name],
-};
-const users = [superUser, secWorkflowsUser, obsWorkflowsUser];
-const roles = [secWorkflowsRole, obsWorkflowsRole];
+const secWorkflowsUser = toUser(secWorkflowsRole);
+const secReadWorkflowsUser = toUser(secReadWorkflowsRole);
+const obsWorkflowsUser = toUser(obsWorkflowsRole);
+const users = [superUser, secWorkflowsUser, secReadWorkflowsUser, obsWorkflowsUser];
+const roles = [secWorkflowsRole, secReadWorkflowsRole, obsWorkflowsRole];
 
 export default ({ getService }: FtrProviderContext): void => {
   const es = getService('es');
@@ -159,8 +162,13 @@ steps:
       before(() => createSpaces(getService));
       after(() => deleteSpaces(getService));
 
-      const runGetObservables = async (user: User, caseId: string, observableIds: string[]) => {
-        const auth = { user, space: 'space1' };
+      const runGetObservables = async (
+        user: User,
+        caseId: string,
+        observableIds: string[],
+        space = 'space1'
+      ) => {
+        const auth = { user, space };
         const workflowId = await createTrackedWorkflow(
           `
 name: cases-get-observables-permissions-ftr
@@ -218,6 +226,31 @@ steps:
           '10.0.6.1',
           '10.0.6.2',
         ]);
+      });
+
+      it('returns the observables to a user who can only read the case', async () => {
+        const { caseId, observableIds } = await createSecurityCaseWithObservables();
+
+        const stepExecution = await runGetObservables(secReadWorkflowsUser, caseId, observableIds);
+
+        expect(stepExecution.status).to.be('completed');
+        expect(getObservablesOutput(stepExecution.output).map(({ value }) => value)).to.eql([
+          '10.0.6.1',
+          '10.0.6.2',
+        ]);
+      });
+
+      // The superuser can read the case in space1, so only the space of the run can make this fail.
+      it('fails and returns nothing when the workflow runs in another space than the case', async () => {
+        const { caseId, observableIds } = await createSecurityCaseWithObservables();
+
+        const stepExecution = await runGetObservables(superUser, caseId, observableIds, 'space2');
+
+        expect(stepExecution.status).to.be('failed');
+        expect(getObservablesOutput(stepExecution.output)).to.eql([]);
+        expect(JSON.stringify(stepExecution.error)).to.contain(
+          `Saved object [cases/${caseId}] not found`
+        );
       });
 
       it('fails and returns nothing to a user who cannot read the case', async () => {
