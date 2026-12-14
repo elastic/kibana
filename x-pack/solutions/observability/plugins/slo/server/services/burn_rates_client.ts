@@ -72,16 +72,8 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
       ...commonQuery(slo, instanceId, longestDateRange),
       index,
       aggs: occurrencesBudgetingMethodSchema.is(slo.budgetingMethod)
-        ? toLookbackWindowsAggregationsQuery(
-            longestDateRange.to,
-            sortedLookbackWindows,
-            delayInSeconds
-          )
-        : toLookbackWindowsSlicedAggregationsQuery(
-            longestDateRange.to,
-            sortedLookbackWindows,
-            delayInSeconds
-          ),
+        ? toLookbackWindowsAggregationsQuery(longestDateRange.to, sortedLookbackWindows)
+        : toLookbackWindowsSlicedAggregationsQuery(longestDateRange.to, sortedLookbackWindows),
     });
 
     return handleWindowedResult(result.aggregations, lookbackWindows, slo);
@@ -117,18 +109,10 @@ function commonQuery(
   };
 }
 
-function toLookbackWindowsAggregationsQuery(
-  startedAt: Date,
-  sortedLookbackWindow: LookbackWindow[],
-  delayInSeconds = 0
-) {
+function toLookbackWindowsAggregationsQuery(endAt: Date, sortedLookbackWindow: LookbackWindow[]) {
   return sortedLookbackWindow.reduce<Record<string, AggregationsAggregationContainer>>(
     (acc, lookbackWindow) => {
-      const lookbackDateRange = getLookbackDateRange(
-        startedAt,
-        lookbackWindow.duration,
-        delayInSeconds
-      );
+      const lookbackDateRange = getLookbackDateRange(endAt, lookbackWindow.duration);
 
       return {
         ...acc,
@@ -153,18 +137,10 @@ function toLookbackWindowsAggregationsQuery(
   );
 }
 
-function toLookbackWindowsSlicedAggregationsQuery(
-  startedAt: Date,
-  lookbackWindows: LookbackWindow[],
-  delayInSeconds = 0
-) {
+function toLookbackWindowsSlicedAggregationsQuery(endAt: Date, lookbackWindows: LookbackWindow[]) {
   return lookbackWindows.reduce<Record<string, AggregationsAggregationContainer>>(
     (acc, lookbackWindow) => {
-      const lookbackDateRange = getLookbackDateRange(
-        startedAt,
-        lookbackWindow.duration,
-        delayInSeconds
-      );
+      const lookbackDateRange = getLookbackDateRange(endAt, lookbackWindow.duration);
 
       return {
         ...acc,
