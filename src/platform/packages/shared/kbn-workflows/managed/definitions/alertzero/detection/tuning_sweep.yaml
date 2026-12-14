@@ -114,6 +114,9 @@ steps:
         status: pending
         origin: alertzero
         category: configure
+        # A proposal past its deadline can still read `pending` until its gate settles it as
+        # `expired`. Skip it so the sweep does not close it as `aborted` instead.
+        excludeExpired: true
         size: 100
     on-failure:
       continue: true

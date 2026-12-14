@@ -949,6 +949,13 @@ describe('detection rule workflows', () => {
           (stepName) => tuningSteps.find(({ name }) => name === stepName)!
         );
 
+        // Its gate settles it as `expired`; the sweep would otherwise close it as `aborted`.
+        it('skips proposals past their deadline', () => {
+          const listStep = tuningSteps.find(({ name }) => name === 'list_pending_tuning_proposals');
+
+          expect(listStep?.with?.query).toEqual(expect.objectContaining({ excludeExpired: true }));
+        });
+
         it('checks only exception proposals for staleness, not Rule Coverage proposals', () => {
           const exception = { actionWorkflowId: 'system-alertzero-action-add-rule-exception' };
           const install = { actionWorkflowId: 'system-alertzero-action-install-prebuilt-rule' };
