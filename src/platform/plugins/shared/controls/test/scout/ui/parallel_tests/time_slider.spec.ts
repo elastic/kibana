@@ -19,10 +19,10 @@ import {
 // Has a time slider and a saved search panel on the logstash-* data view
 const SAVED_SEARCH_DASHBOARD_TITLE = 'timeslider and saved search';
 
+let emptyDashboardId = '';
 let rangeSliderDashboardId = '';
 let savedSearchDashboardId = '';
 
-// Focus: adding a time slider, and its time slice filtering the rest of the dashboard
 spaceTest.describe('Controls - time slider', { tag: tags.stateful.classic }, () => {
   spaceTest.beforeAll(async ({ apiServices, scoutSpace }) => {
     const imported = await scoutSpace.savedObjects.load(CONTROLS_DASHBOARD_ARCHIVE);
@@ -37,6 +37,10 @@ spaceTest.describe('Controls - time slider', { tag: tags.stateful.classic }, () 
       timeFieldName: FLIGHTS_TIME_FIELD,
       spaceId: scoutSpace.id,
     });
+    emptyDashboardId = await apiServices.dashboard.create(
+      { title: 'Time slider: empty', time_range: FLIGHTS_TIME_RANGE, panels: [] },
+      scoutSpace.id
+    );
     rangeSliderDashboardId = await apiServices.dashboard.create(
       {
         title: 'Time slider: range slider',
@@ -60,6 +64,16 @@ spaceTest.describe('Controls - time slider', { tag: tags.stateful.classic }, () 
   spaceTest.afterAll(async ({ scoutSpace }) => {
     await scoutSpace.uiSettings.unset('defaultIndex');
     await scoutSpace.savedObjects.cleanStandardList();
+  });
+
+  spaceTest('can add a time slider to a blank dashboard', async ({ pageObjects }) => {
+    const { controls, dashboard } = pageObjects;
+
+    await dashboard.openDashboardWithIdInEditMode(emptyDashboardId);
+    await expect(controls.frames).toHaveCount(0);
+
+    await dashboard.addNewPanel('Time slider');
+    await expect(controls.frames).toHaveCount(1);
   });
 
   spaceTest('a new time slider filters the other controls', async ({ pageObjects }) => {
