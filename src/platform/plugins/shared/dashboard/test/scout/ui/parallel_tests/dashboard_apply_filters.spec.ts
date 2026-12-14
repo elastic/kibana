@@ -17,8 +17,6 @@ const CATS_COUNT = 11;
 
 let dashboardId = '';
 
-// Focus: with "apply filters automatically" turned off, control selections are staged until the
-// Update button is clicked, and resetting the dashboard discards them
 spaceTest.describe('Dashboard apply filters', { tag: tags.stateful.classic }, () => {
   spaceTest.beforeAll(async ({ apiServices, scoutSpace }) => {
     const { data: dataView } = await apiServices.dataViews.create({
@@ -101,5 +99,26 @@ spaceTest.describe('Dashboard apply filters', { tag: tags.stateful.classic }, ()
         await expect.poll(() => controls.optionsList.getSelectionsString(controlId)).toBe('Any');
       }
     );
+  });
+
+  spaceTest('turning on auto-apply publishes staged selections', async ({ page, pageObjects }) => {
+    const { controls, dashboard, queryBar } = pageObjects;
+
+    await dashboard.openDashboardWithIdInEditMode(dashboardId);
+    const controlId = await controls.getOnlyControlId();
+    await expect.poll(() => readMetricValue(page)).toBe(ANIMALS_COUNT);
+
+    await controls.optionsList.openPopover(controlId);
+    await controls.optionsList.selectOption('cat');
+    await controls.optionsList.ensurePopoverIsClosed();
+    await expect(queryBar.submitButton).toHaveText('Update');
+    expect(await readMetricValue(page)).toBe(ANIMALS_COUNT);
+
+    await dashboard.openSettingsFlyout();
+    await dashboard.toggleAutoApplyFilters(true);
+    await dashboard.applyDashboardSettings();
+
+    await expect.poll(() => readMetricValue(page)).toBe(CATS_COUNT);
+    await expect(dashboard.unsavedChangesIndicator).toBeVisible();
   });
 });

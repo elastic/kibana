@@ -232,6 +232,14 @@ export class DashboardApp {
     }
   }
 
+  async toggleAutoApplyFilters(value: boolean) {
+    const targetValue = value ? 'true' : 'false';
+    const toggle = this.page.testSubj.locator('dashboardAutoApplyFiltersCheckbox');
+    if ((await toggle.getAttribute('aria-checked')) !== targetValue) {
+      await toggle.click();
+    }
+  }
+
   async applyDashboardSettings() {
     await this.page.testSubj.click('applyCustomizeDashboardButton');
     await expect(this.getSettingsFlyout()).toBeHidden();
