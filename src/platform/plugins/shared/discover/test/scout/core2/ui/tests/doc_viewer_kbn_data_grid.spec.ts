@@ -127,6 +127,8 @@ test.describe(
       await page.keyboard.press('Enter');
       await expect(details).toBeFocused();
       await page.keyboard.press('Tab');
+      await expect(details.getByRole('button', { name: 'Close cell details' })).toBeFocused();
+      await page.keyboard.press('Tab');
       await expect(details.getByRole('button', { name: 'Filter for value' })).toBeFocused();
       await page.keyboard.press('Enter');
 

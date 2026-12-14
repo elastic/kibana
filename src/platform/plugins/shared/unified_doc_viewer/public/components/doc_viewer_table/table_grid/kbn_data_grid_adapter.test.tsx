@@ -218,10 +218,11 @@ describe('KbnDataGridAdapter', () => {
       // EUI's Jest build renders the details' focus trap as a plain element, which takes no focus.
       await user.click(getDetails());
 
-      // The details' content comes first, then the cell's actions.
+      // The details' content comes first, then Close and the cell's actions.
       for (const [role, name] of [
         ['link', 'Docs for field0'],
         ['link', 'Source of field0'],
+        ['button', 'Close cell details'],
         ['button', 'Copy value'],
       ] as const) {
         await user.tab();

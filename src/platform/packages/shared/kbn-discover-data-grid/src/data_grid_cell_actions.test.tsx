@@ -451,7 +451,7 @@ describe('DataGrid cell actions and details', () => {
   });
 
   describe('details', () => {
-    it('opens on Enter with focus on the dialog, which shows the content and every action', async () => {
+    it('opens on Enter with focus on the dialog, which shows the content, Close, and every action', async () => {
       const { user } = renderGrid();
       const cell = getValueCell(0);
 
@@ -463,7 +463,7 @@ describe('DataGrid cell actions and details', () => {
         within(details)
           .getAllByRole('button')
           .map((button) => button.textContent || button.getAttribute('aria-label'))
-      ).toEqual(['Filter for value', 'Filter out value', 'Copy value']);
+      ).toEqual(['Close cell details', 'Filter for value', 'Filter out value', 'Copy value']);
       expect(within(cell).getByRole('button', { name: 'Expand cell' })).toHaveAttribute(
         'aria-expanded',
         'true'
@@ -513,10 +513,11 @@ describe('DataGrid cell actions and details', () => {
       const getButton = (name: string) => within(getDetails()).getByRole('button', { name });
 
       for (const name of [
+        'Close cell details',
         'Filter for value',
         'Filter out value',
         'Copy value',
-        'Filter for value',
+        'Close cell details',
       ]) {
         await user.tab();
         await waitFor(() => expect(getButton(name)).toHaveFocus());
@@ -540,6 +541,17 @@ describe('DataGrid cell actions and details', () => {
 
       await user.keyboard('{Escape}');
       expect(hostKeys).toEqual(['Escape']);
+    });
+
+    it('closes with Close cell details and returns focus to the cell', async () => {
+      const { user } = renderGrid();
+      const cell = getValueCell(0);
+      await openDetailsWithKeyboard(user, cell);
+
+      await user.click(within(getDetails()).getByRole('button', { name: 'Close cell details' }));
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(cell).toHaveFocus();
     });
 
     it('closes from Expand cell in the toolbar and returns focus to the cell', async () => {
@@ -566,7 +578,9 @@ describe('DataGrid cell actions and details', () => {
       await user.keyboard(navigationKeys);
       await user.tab();
       await waitFor(() =>
-        expect(within(getDetails()).getByRole('button', { name: 'Filter for value' })).toHaveFocus()
+        expect(
+          within(getDetails()).getByRole('button', { name: 'Close cell details' })
+        ).toHaveFocus()
       );
       hostKeys.length = 0;
       await user.keyboard(navigationKeys);
