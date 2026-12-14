@@ -32,6 +32,7 @@ describe('ExternalSourceConnectorService', () => {
       action: {
         actionTypeId: '.datadog',
         name: 'Datadog production',
+        isInboundEventsEnabled: true,
         isOutboundActionsEnabled: false,
         config: {},
         secrets: {},

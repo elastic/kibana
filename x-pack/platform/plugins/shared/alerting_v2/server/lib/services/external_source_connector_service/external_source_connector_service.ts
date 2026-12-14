@@ -46,6 +46,8 @@ export class ExternalSourceConnectorService implements ExternalSourceConnectorSe
         actionTypeId: CONNECTOR_TYPE_IDS[type],
         name,
         // Receive-only: with outbound actions off the connector needs no credentials or config.
+        // A connector that sends and receives needs one direction on, and inbound defaults to off.
+        isInboundEventsEnabled: true,
         isOutboundActionsEnabled: false,
         config: {},
         secrets: {},
