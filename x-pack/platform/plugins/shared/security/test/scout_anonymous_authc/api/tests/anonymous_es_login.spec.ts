@@ -11,8 +11,9 @@ import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 
 // The `anonymous_authc` server config set has Elasticsearch serve anonymous access (the deprecated
 // `elasticsearch_anonymous_user` credentials). The `anonymous_credentials` set covers the rest of the
-// anonymous provider with a username and password, and this smoke test is the one flow whose result differs
-// between the two modes: the authentication type is `anonymous` instead of `realm`.
+// anonymous provider with a username and password, and this smoke test is the one login flow whose result
+// differs between the two modes: the authentication type is `anonymous` instead of `realm`.
+// `anonymous_es_capabilities.spec.ts` covers the capabilities route in this mode.
 apiTest.describe(
   'Anonymous authentication with Elasticsearch anonymous access',
   { tag: ['@local-stateful-classic'] },
