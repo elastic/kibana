@@ -19,7 +19,6 @@ import {
 import {
   LURE_HOST_A,
   LURE_HOST_B,
-  LURE_PARENT_COMMAND,
   LURE_REGSVR_COMMAND,
   LURE_USER,
   TWO_HOST_SAME_LURE_SCENARIO_ID,
@@ -258,7 +257,7 @@ const LURE_HOST: HostWorld = {
       name: 'regsvr32.exe',
       executable: 'C:\\Windows\\System32\\regsvr32.exe',
       commandLine: LURE_REGSVR_COMMAND,
-      parent: LURE_PARENT_COMMAND,
+      parent: 'EXCEL.EXE',
       user: LURE_USER,
     },
   ],

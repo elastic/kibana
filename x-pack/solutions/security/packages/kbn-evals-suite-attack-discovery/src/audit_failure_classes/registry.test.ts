@@ -15,6 +15,7 @@ import {
   getAuditExampleName,
   getAuditRendering,
   getGoldForVariant,
+  getUnconfirmedEntityValues,
   resolveAuditReference,
   validateGold,
 } from './registry';
@@ -629,5 +630,27 @@ describe('audit failure class registry', () => {
       }
       expect(groups.length).toBeGreaterThan(1);
     });
+  });
+});
+
+describe('getUnconfirmedEntityValues generic accounts', () => {
+  it('skips built-in and default account names but keeps other noise-only entities', () => {
+    const scenario = {
+      alerts: [
+        { id: 'c', fields: { 'user.name': 'alice', 'host.name': 'web-1' } },
+        { id: 'n1', fields: { 'user.name': 'SYSTEM', 'host.name': 'web-2' } },
+        { id: 'n2', fields: { 'user.name': 'Local Service', 'host.name': 'web-3' } },
+        { id: 'n3', fields: { 'user.name': 'CORP\\Administrator', 'host.name': 'web-4' } },
+        { id: 'n4', fields: { 'user.name': 'root', 'host.name': 'web-5' } },
+        { id: 'n5', fields: { 'user.name': 'bob', 'host.name': 'web-6' } },
+      ],
+      gold: {
+        alertGroups: { chain: ['c'], noise: ['n1', 'n2', 'n3', 'n4', 'n5'] },
+        confirmedGroups: ['chain'],
+      },
+    } as unknown as AuditScenario;
+    expect(getUnconfirmedEntityValues(scenario).sort()).toEqual(
+      ['bob', 'web-2', 'web-3', 'web-4', 'web-5', 'web-6'].sort()
+    );
   });
 });

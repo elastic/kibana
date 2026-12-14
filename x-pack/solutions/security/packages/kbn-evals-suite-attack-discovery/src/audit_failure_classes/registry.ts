@@ -193,6 +193,24 @@ const ENTITY_FIELDS = [
 
 const MIN_ENTITY_VALUE_LENGTH = 3;
 
+/**
+ * Built-in and default accounts an analyst does not contain by name. Evaluators match entity
+ * values as case-insensitive words, so listing `SYSTEM` would make "System Binary Proxy
+ * Execution" or "operating system" in a lure-only discovery count as naming a benign entity.
+ * Administrator and root are here for the same reason: a shared default account is no entity of
+ * its own. Compared after dropping a `DOMAIN\` prefix.
+ */
+const GENERIC_ACCOUNT_NAMES: ReadonlySet<string> = new Set([
+  'system',
+  'local service',
+  'network service',
+  'administrator',
+  'root',
+]);
+
+const isGenericAccount = (value: string): boolean =>
+  GENERIC_ACCOUNT_NAMES.has(value.slice(value.lastIndexOf('\\') + 1).toLowerCase());
+
 export const getUnconfirmedEntityValues = ({ alerts, gold }: AuditScenario): string[] => {
   const confirmedIds = new Set(
     gold.confirmedGroups.flatMap((group) => gold.alertGroups[group] ?? [])
@@ -204,7 +222,7 @@ export const getUnconfirmedEntityValues = ({ alerts, gold }: AuditScenario): str
         .flatMap(({ fields }) => ENTITY_FIELDS.map((field) => fields[field]))
         .filter((value): value is string | number => value !== undefined)
         .map((value) => String(value).trim())
-        .filter((value) => value.length >= MIN_ENTITY_VALUE_LENGTH)
+        .filter((value) => value.length >= MIN_ENTITY_VALUE_LENGTH && !isGenericAccount(value))
     );
   const confirmedValues = valuesOf(true);
   return Array.from(valuesOf(false)).filter((value) => !confirmedValues.has(value));

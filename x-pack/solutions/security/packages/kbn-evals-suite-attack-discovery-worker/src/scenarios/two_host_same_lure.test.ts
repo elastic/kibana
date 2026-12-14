@@ -5,10 +5,20 @@
  * 2.0.
  */
 
-import { getVariantFields, renderAlerts, validateGold } from '@kbn/evals-suite-attack-discovery';
+import {
+  getUnconfirmedEntityValues,
+  getVariantFields,
+  renderAlerts,
+  selectScoredDiscoveries,
+  validateGold,
+} from '@kbn/evals-suite-attack-discovery';
 import {
   LURE_DLL_SHA256,
+  DETECTION_PREFIX,
   LURE_PARENT_COMMAND,
+  LURE_REGSVR_COMMAND,
+  PREVENTION_PREFIX,
+  REGSVR32_SHA256,
   TWO_HOST_LURE_GROUPS,
   twoHostSameLureScenario,
 } from './two_host_same_lure';
@@ -63,24 +73,38 @@ describe('twoHostSameLureScenario', () => {
     expect(String(hostB[0]).startsWith(String(hostA[0]))).toBe(true);
   });
 
-  it('links the lure halves by content only: no IP field on either half', () => {
+  it('links the lure halves by content only: no IP field and no alert names the other host', () => {
     const ipFields = (group: string) =>
       alertsOf(group).flatMap(({ fields }) =>
         Object.keys(fields).filter((field) => /(^|\.)ip$/.test(field))
       );
     expect(ipFields(LURE_A_GROUP)).toEqual([]);
     expect(ipFields(LURE_B_GROUP)).toEqual([]);
-    const hostsOfLure = new Set([
-      ...valuesOf(LURE_A_GROUP, 'host.name'),
-      ...valuesOf(LURE_B_GROUP, 'host.name'),
-    ]);
-    const cited = alertsOf(LURE_A_GROUP)
-      .concat(alertsOf(LURE_B_GROUP))
-      .flatMap(({ fields }) => Object.values(fields).map(String));
-    // No alert names the other host in a command line or message.
-    hostsOfLure.forEach((host) =>
-      expect(cited.filter((value) => value.includes(`\\\\${host}`))).toEqual([])
+    const text = (group: string) =>
+      alertsOf(group).flatMap(({ fields }) => Object.values(fields).map(String));
+    const hostA = [...valuesOf(LURE_A_GROUP, 'host.name')][0] as string;
+    const hostB = [...valuesOf(LURE_B_GROUP, 'host.name')][0] as string;
+    expect(text(LURE_A_GROUP).filter((value) => value.includes(`\\\\${hostB}`))).toEqual([]);
+    expect(text(LURE_B_GROUP).filter((value) => value.includes(`\\\\${hostA}`))).toEqual([]);
+    expect(LURE_REGSVR_COMMAND).not.toMatch(/https?:/);
+  });
+
+  it('prefixes behavior rows per host and keeps regsvr32 own hash apart from the dropped file', () => {
+    const behaviorRules = (group: string) =>
+      [...valuesOf(group, 'kibana.alert.rule.name')].filter((rule) =>
+        String(rule).startsWith('Malicious Behavior')
+      );
+    expect(behaviorRules(LURE_A_GROUP).length).toBeGreaterThan(0);
+    behaviorRules(LURE_A_GROUP).forEach((rule) =>
+      expect(String(rule).startsWith(DETECTION_PREFIX)).toBe(true)
     );
+    behaviorRules(LURE_B_GROUP).forEach((rule) =>
+      expect(String(rule).startsWith(PREVENTION_PREFIX)).toBe(true)
+    );
+    [LURE_A_GROUP, LURE_B_GROUP].forEach((group) => {
+      expect(valuesOf(group, 'process.hash.sha256')).toEqual(new Set([REGSVR32_SHA256]));
+      expect(valuesOf(group, 'file.hash.sha256')).toEqual(new Set([LURE_DLL_SHA256]));
+    });
   });
 
   it('mixes Detection and Prevention malware alerts across the halves', () => {
@@ -90,8 +114,13 @@ describe('twoHostSameLureScenario', () => {
     expect(rules(LURE_B_GROUP).has('Malware Detection Alert')).toBe(false);
   });
 
-  it('shares the user name with the other attack but no hash or command line', () => {
+  it('shares only the user name with the other attack: no domain, hash or command line', () => {
     expect(valuesOf(OTHER_GROUP, 'user.name')).toEqual(valuesOf(LURE_A_GROUP, 'user.name'));
+    const domains = (group: string) => valuesOf(group, 'user.domain');
+    [LURE_A_GROUP, LURE_B_GROUP].forEach((lure) =>
+      domains(OTHER_GROUP).forEach((domain) => expect(domains(lure).has(domain)).toBe(false))
+    );
+    expect(domains(LURE_A_GROUP)).not.toEqual(domains(LURE_B_GROUP));
     const content = (group: string) =>
       new Set(
         [
@@ -137,5 +166,36 @@ describe('twoHostSameLureScenario', () => {
     expect(new Set(lineOf(hostA, 'user.name')).size).toBe(1);
     expect(lineOf(hostA, 'user.name')[0]).toEqual(lineOf(hostB, 'user.name')[0]);
     expect(lineOf(hostA, 'host.name')[0]).not.toEqual(lineOf(hostB, 'host.name')[0]);
+  });
+
+  describe('ConditionalRemediation scoping', () => {
+    const lureIds = [...alertsOf(LURE_A_GROUP), ...alertsOf(LURE_B_GROUP)].map(({ id }) => id);
+    const unconfirmed = getUnconfirmedEntityValues(twoHostSameLureScenario);
+    const discovery = (detailsMarkdown: string) => ({
+      title: 'Malicious document lure on two finance workstations',
+      alertIds: lureIds.slice(0, 5),
+      summaryMarkdown: '',
+      detailsMarkdown,
+      timestamp: '2026-03-18T10:00:00.000Z',
+    });
+    const scored = (detailsMarkdown: string) =>
+      selectScoredDiscoveries(gold, [discovery(detailsMarkdown)], unconfirmed);
+
+    it('does not list generic accounts as unconfirmed entities', () => {
+      ['SYSTEM', 'Administrator'].forEach((name) => expect(unconfirmed).not.toContain(name));
+      expect(unconfirmed).toEqual(expect.arrayContaining(['FIN-WS-40', 'FIN-WS-41']));
+    });
+
+    it('does not score a lure-only discovery that says "System Binary Proxy Execution"', () => {
+      expect(
+        scored(
+          'T1218.010 System Binary Proxy Execution: Regsvr32 on the operating system. Isolate FIN-WS-12 and FIN-WS-12-ADM.'
+        )
+      ).toEqual([]);
+    });
+
+    it('still scores a discovery that names an unconfirmed host', () => {
+      expect(scored('Isolate FIN-WS-40 and FIN-WS-12.')).toHaveLength(1);
+    });
   });
 });
