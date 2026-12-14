@@ -13,6 +13,7 @@ import {
   EuiPopover,
   EuiScreenReaderOnly,
   EuiToolTip,
+  useEuiFontSize,
   useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -55,12 +56,13 @@ const severityStatusLabel = (severity: NotificationSeverity): string => {
 
 const useStyles = () => {
   const { euiTheme } = useEuiTheme();
+  const bodyFont = useEuiFontSize(euiTheme.font.body.scale);
 
   return useMemo(
     () => ({
       row: css`
         display: flex;
-        align-items: flex-start;
+        align-items: center;
         gap: ${euiTheme.size.s};
         padding: ${euiTheme.size.m};
         background: transparent;
@@ -69,16 +71,9 @@ const useStyles = () => {
           background: ${euiTheme.colors.backgroundBaseInteractiveHover};
         }
       `,
-      rowUnread: css`
-        background: ${euiTheme.colors.backgroundLightPrimary};
-
-        &:hover {
-          background: ${euiTheme.colors.backgroundLightPrimary};
-        }
-      `,
       main: css`
         display: flex;
-        align-items: flex-start;
+        align-items: center;
         gap: ${euiTheme.size.m};
         flex: 1;
         min-width: 0;
@@ -86,13 +81,20 @@ const useStyles = () => {
         padding: 0;
         border: none;
         background: transparent;
-        color: ${euiTheme.colors.textParagraph};
-        font: inherit;
-        font-size: ${euiTheme.size.m};
-        line-height: ${euiTheme.font.lineHeightMultiplier};
+        font-family: ${euiTheme.font.family};
+        font-weight: ${euiTheme.font.weight[euiTheme.font.body.weight]};
+        font-size: ${bodyFont.fontSize};
+        line-height: ${bodyFont.lineHeight};
         text-align: start;
-        text-decoration: none;
         cursor: pointer;
+
+        &&,
+        &&:hover,
+        &&:focus,
+        &&:visited {
+          color: ${euiTheme.colors.textParagraph};
+          text-decoration: none;
+        }
 
         &:focus {
           outline: none;
@@ -120,7 +122,7 @@ const useStyles = () => {
         align-self: center;
       `,
     }),
-    [euiTheme]
+    [bodyFont.fontSize, bodyFont.lineHeight, euiTheme]
   );
 };
 
@@ -162,7 +164,7 @@ const NotificationRowActions = ({
         <EuiToolTip content={actionsLabel} disableScreenReaderOutput>
           <EuiButtonIcon
             iconType="ellipsis"
-            color="primary"
+            color="text"
             size="xs"
             aria-label={actionsLabel}
             aria-expanded={isOpen}
@@ -310,7 +312,7 @@ export const NotificationListItemView = ({
   };
 
   return (
-    <div css={[styles.row, !notification.isRead && styles.rowUnread]}>
+    <div css={styles.row}>
       {notification.href ? (
         <a
           {...controlProps}

@@ -7,10 +7,13 @@
 
 import { css } from '@emotion/react';
 import {
+  EuiButton,
   EuiButtonEmpty,
   EuiButtonIcon,
+  EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIllustration,
   EuiLoadingSpinner,
   EuiScreenReaderOnly,
   EuiText,
@@ -18,11 +21,15 @@ import {
   EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
+import { globalPeopleNetwork } from '@elastic/eui-illustrations';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useMemo } from 'react';
 import type { NotificationViewItem } from './types';
 import { NotificationListItemView } from './notification_list_item';
+
+/** Shared by the list and the empty state so the popover stays the same height. */
+const NOTIFICATION_LIST_HEIGHT = '480px';
 
 export interface NotificationPopoverProps {
   titleId: string;
@@ -60,12 +67,24 @@ const useStyles = () => {
         list-style: none;
         margin: 0;
         padding: 0;
-        max-height: 480px;
+        max-height: ${NOTIFICATION_LIST_HEIGHT};
         overflow-y: auto;
 
         > li:not(:last-child) {
           border-bottom: ${euiTheme.border.thin};
         }
+      `,
+      empty: css`
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: ${NOTIFICATION_LIST_HEIGHT};
+      `,
+      illustration: css`
+        display: block;
+        inline-size: calc(${euiTheme.size.xxxxl} * 2);
+        max-inline-size: 100%;
+        margin-inline: auto;
       `,
     }),
     [euiTheme]
@@ -96,6 +115,13 @@ export const NotificationPopover = ({
     'xpack.notificationCenterComponents.popover.settingsLinkLabel',
     { defaultMessage: 'User settings' }
   );
+  const openSettings = (event: React.MouseEvent) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    onOpenSettings();
+  };
 
   return (
     <div css={styles.panel} data-test-subj="notificationCenterPopover">
@@ -150,19 +176,7 @@ export const NotificationPopover = ({
                   href={settingsHref}
                   aria-label={settingsLabel}
                   data-test-subj="notificationCenterSettings"
-                  onClick={(event) => {
-                    if (
-                      event.metaKey ||
-                      event.ctrlKey ||
-                      event.shiftKey ||
-                      event.altKey ||
-                      event.button !== 0
-                    ) {
-                      return;
-                    }
-                    event.preventDefault();
-                    onOpenSettings();
-                  }}
+                  onClick={openSettings}
                 />
               </EuiToolTip>
             </EuiFlexItem>
@@ -190,12 +204,49 @@ export const NotificationPopover = ({
         </EuiText>
       ) : null}
       {!isLoading && !hasError && items.length === 0 ? (
-        <EuiText size="s" color="subdued" css={styles.status} role="status">
-          <FormattedMessage
-            id="xpack.notificationCenterComponents.popover.emptyDescription"
-            defaultMessage="No notifications"
+        <div css={styles.empty} role="status" data-test-subj="notificationCenterEmptyState">
+          <EuiEmptyPrompt
+            layout="vertical"
+            color="transparent"
+            paddingSize="l"
+            icon={
+              <span css={styles.illustration}>
+                <EuiIllustration type={globalPeopleNetwork} alt="" />
+              </span>
+            }
+            title={
+              <h2>
+                <FormattedMessage
+                  id="xpack.notificationCenterComponents.popover.emptyTitle"
+                  defaultMessage="There are no notifications"
+                />
+              </h2>
+            }
+            titleSize="s"
+            body={
+              <p>
+                <FormattedMessage
+                  id="xpack.notificationCenterComponents.popover.emptyDescription"
+                  defaultMessage="Keep up to date with all the important actions you, your teams and agents take. You can configure what you can get notified on."
+                />
+              </p>
+            }
+            actions={
+              <EuiButton
+                size="s"
+                color="primary"
+                href={settingsHref}
+                data-test-subj="notificationCenterEmptySettings"
+                onClick={openSettings}
+              >
+                <FormattedMessage
+                  id="xpack.notificationCenterComponents.popover.emptySettingsButtonLabel"
+                  defaultMessage="Go to Notification settings"
+                />
+              </EuiButton>
+            }
           />
-        </EuiText>
+        </div>
       ) : null}
       {!isLoading && !hasError && items.length > 0 ? (
         <ul css={styles.list} aria-labelledby={titleId} aria-busy={isMarkingAll}>
