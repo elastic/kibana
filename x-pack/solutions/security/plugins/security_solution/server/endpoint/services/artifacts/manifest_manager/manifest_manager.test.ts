@@ -79,6 +79,13 @@ const mockedGetIsEndpointExceptionsPerPolicyEnabled =
 const getArtifactObject = (artifact: InternalArtifactSchema) =>
   JSON.parse(Buffer.from(artifact.body!, 'base64').toString());
 
+const disableCustomYaraSignaturesFF = (context: ManifestManagerContext) => {
+  context.experimentalFeatures = {
+    ...context.experimentalFeatures,
+    customYaraSignaturesEnabled: false,
+  };
+};
+
 describe('ManifestManager', () => {
   const TEST_POLICY_ID_1 = 'c6d16e42-c32d-4dce-8a88-113cfe276ad1';
   const TEST_POLICY_ID_2 = '93c46720-c217-11ea-9906-b5b8a21b268e';
@@ -446,6 +453,7 @@ describe('ManifestManager', () => {
 
     test(`Builds fully new manifest if no baseline parameter passed and no exception list items`, async () => {
       const context = buildManifestManagerContextMock({});
+      disableCustomYaraSignaturesFF(context);
       const manifestManager = new ManifestManager(context);
 
       context.exceptionListClient.findExceptionListItem = mockFindExceptionListItemResponses({});
@@ -492,6 +500,7 @@ describe('ManifestManager', () => {
         tags: [GLOBAL_ARTIFACT_TAG],
       });
       const context = buildManifestManagerContextMock({});
+      disableCustomYaraSignaturesFF(context);
       const manifestManager = new ManifestManager(context);
 
       context.exceptionListClient.findExceptionListItem = mockFindExceptionListItemResponses({
@@ -576,6 +585,7 @@ describe('ManifestManager', () => {
         tags: [GLOBAL_ARTIFACT_TAG],
       });
       const context = buildManifestManagerContextMock({});
+      disableCustomYaraSignaturesFF(context);
       const manifestManager = new ManifestManager(context);
 
       context.exceptionListClient.findExceptionListItem = mockFindExceptionListItemResponses({
@@ -644,6 +654,56 @@ describe('ManifestManager', () => {
       }
     });
 
+    test(`Produces the same artifacts when items sharing created_at are returned in different order`, async () => {
+      const createdAt = '2024-01-01T00:00:00.000Z';
+      const itemA = getExceptionListItemSchemaMock({
+        id: 'item-a',
+        item_id: 'item-a',
+        tie_breaker_id: 'tie-a',
+        created_at: createdAt,
+        os_types: ['windows'],
+        entries: [{ field: 'process.name', operator: 'included', type: 'match', value: 'a.exe' }],
+      });
+      const itemB = getExceptionListItemSchemaMock({
+        id: 'item-b',
+        item_id: 'item-b',
+        tie_breaker_id: 'tie-b',
+        created_at: createdAt,
+        os_types: ['windows'],
+        entries: [{ field: 'process.name', operator: 'included', type: 'match', value: 'b.exe' }],
+      });
+      const context = buildManifestManagerContextMock({});
+      disableCustomYaraSignaturesFF(context);
+      const manifestManager = new ManifestManager(context);
+      context.packagePolicyService.fetchAllItemIds = getMockPolicyFetchAllItemIds([
+        TEST_POLICY_ID_1,
+      ]);
+
+      context.exceptionListClient.findExceptionListItem = mockFindExceptionListItemResponses({
+        [ENDPOINT_ARTIFACT_LISTS.endpointExceptions.id]: { windows: [itemA, itemB] },
+      });
+      const oldManifest = await manifestManager.buildNewManifest();
+
+      context.exceptionListClient.findExceptionListItem = mockFindExceptionListItemResponses({
+        [ENDPOINT_ARTIFACT_LISTS.endpointExceptions.id]: { windows: [itemB, itemA] },
+      });
+      const manifest = await manifestManager.buildNewManifest(oldManifest);
+
+      const getWindowsExceptions = (m: typeof manifest) =>
+        m
+          .getAllArtifacts()
+          .find(({ identifier }) => identifier === ARTIFACT_NAME_EXCEPTIONS_WINDOWS);
+
+      const oldWindowsExceptions = getWindowsExceptions(oldManifest);
+      expect(oldWindowsExceptions).toBeDefined();
+      expect(getWindowsExceptions(manifest)?.decodedSha256).toBe(
+        oldWindowsExceptions?.decodedSha256
+      );
+      const { additions, removals } = manifest.diff(oldManifest);
+      expect(additions).toEqual([]);
+      expect(removals).toEqual([]);
+    });
+
     test(`Builds fully new manifest with single entries when they are duplicated`, async () => {
       const exceptionListItem = getExceptionListItemSchemaMock({ os_types: ['macos'] });
       const trustedAppListItem = getExceptionListItemSchemaMock({
@@ -663,6 +723,7 @@ describe('ManifestManager', () => {
         tags: [GLOBAL_ARTIFACT_TAG],
       });
       const context = buildManifestManagerContextMock({});
+      disableCustomYaraSignaturesFF(context);
       const manifestManager = new ManifestManager(context);
 
       const duplicatedEventFilterInDifferentPolicy = {
@@ -799,6 +860,7 @@ describe('ManifestManager', () => {
         tags: [buildPerPolicyTag(TEST_POLICY_ID_2)],
       });
       const context = buildManifestManagerContextMock({});
+      disableCustomYaraSignaturesFF(context);
       const manifestManager = new ManifestManager(context);
 
       context.exceptionListClient.findExceptionListItem = mockFindExceptionListItemResponses({
@@ -904,6 +966,7 @@ describe('ManifestManager', () => {
       const context = buildManifestManagerContextMock({}, [
         ProductFeatureKey.endpointArtifactManagement,
       ]);
+      disableCustomYaraSignaturesFF(context);
       const manifestManager = new ManifestManager(context);
 
       context.exceptionListClient.findExceptionListItem = mockFindExceptionListItemResponses({
@@ -985,6 +1048,7 @@ describe('ManifestManager', () => {
         ProductFeatureKey.endpointArtifactManagement,
         ProductFeatureKey.endpointHostIsolationExceptions,
       ]);
+      disableCustomYaraSignaturesFF(context);
       const manifestManager = new ManifestManager(context);
 
       context.exceptionListClient.findExceptionListItem = mockFindExceptionListItemResponses({
@@ -1069,6 +1133,7 @@ describe('ManifestManager', () => {
         tags: [GLOBAL_ARTIFACT_TAG],
       });
       const context = buildManifestManagerContextMock({}, []);
+      disableCustomYaraSignaturesFF(context);
       const manifestManager = new ManifestManager(context);
 
       context.exceptionListClient.findExceptionListItem = mockFindExceptionListItemResponses({
@@ -1148,6 +1213,7 @@ describe('ManifestManager', () => {
 
     test('builds manifest with trusted devices', async () => {
       const context = buildManifestManagerContextMock({});
+      disableCustomYaraSignaturesFF(context);
       const manifestManager = new ManifestManager(context);
 
       context.exceptionListClient.findExceptionListItem = mockFindExceptionListItemResponses({});
@@ -1198,6 +1264,7 @@ describe('ManifestManager', () => {
       });
 
       const context = buildManifestManagerContextMock({});
+      disableCustomYaraSignaturesFF(context);
       const manifestManager = new ManifestManager(context);
 
       context.exceptionListClient.findExceptionListItem = mockFindExceptionListItemResponses({
@@ -1274,6 +1341,7 @@ describe('ManifestManager', () => {
 
     test('does not build custom YARA signature artifacts when the feature flag is disabled', async () => {
       const context = buildManifestManagerContextMock({});
+      disableCustomYaraSignaturesFF(context);
       const manifestManager = new ManifestManager(context);
 
       context.exceptionListClient.findExceptionListItem = mockFindExceptionListItemResponses({});
@@ -1767,6 +1835,7 @@ describe('ManifestManager', () => {
 
     beforeEach(() => {
       context = buildManifestManagerContextMock({});
+      disableCustomYaraSignaturesFF(context);
 
       globalEndpointException = getExceptionListItemSchemaMock({
         os_types: ['windows'],
@@ -3181,6 +3250,7 @@ describe('ManifestManager', () => {
     describe('when customYaraSignaturesEnabled feature flag is disabled', () => {
       beforeEach(() => {
         context = buildManifestManagerContextMock({});
+        disableCustomYaraSignaturesFF(context);
         context.licenseService = createLicenseServiceMock();
         manifestManager = new ManifestManager(context);
       });

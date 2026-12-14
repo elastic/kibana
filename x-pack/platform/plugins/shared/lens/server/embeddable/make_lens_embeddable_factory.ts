@@ -7,8 +7,8 @@
 
 import type { SerializableRecord } from '@kbn/utility-types';
 import type { SavedObject } from '@kbn/core-saved-objects-server';
-import type { MigrateFunctionsObject } from '@kbn/kibana-utils-plugin/common';
-import { mergeMigrationFunctionMaps } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunctionsObject } from '@kbn/kibana-utils-common';
+import { mergeMigrationFunctionMaps } from '@kbn/kibana-utils-common';
 
 import { inject, extract } from './references';
 import { DOC_TYPE } from '../../common/constants';

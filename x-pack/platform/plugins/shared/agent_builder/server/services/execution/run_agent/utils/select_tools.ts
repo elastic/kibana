@@ -8,10 +8,7 @@
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { defaultAgentToolIds } from '@kbn/agent-builder-common';
 import { ToolOrigin, ToolType, filterToolsBySelection } from '@kbn/agent-builder-common';
-import {
-  contextEngineAiIndexTools,
-  contextEngineMemoryTools,
-} from '@kbn/agent-builder-common/tools';
+import { contextEngineMemoryTools } from '@kbn/agent-builder-common/tools';
 import type {
   ToolProvider,
   ExecutableTool,
@@ -23,11 +20,10 @@ import type { InternalSkillDefinition } from '@kbn/agent-builder-server/skills';
 import type { AttachmentsService, SkillsService } from '@kbn/agent-builder-server/runner';
 import type { ExecutableToolWithOrigin } from '@kbn/agent-builder-server/runner/tool_manager';
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
-import type { Attachment } from '@kbn/agent-builder-common/attachments';
-import { getLatestVersion } from '@kbn/agent-builder-common/attachments';
+import { getLatestVersion, toAttachment } from '@kbn/agent-builder-common/attachments';
 import type { AttachmentFormatContext } from '@kbn/agent-builder-server/attachments';
 import { createAttachmentTools } from '../../../tools/builtin/attachments';
-import type { AiIndexCatalogEntry } from '../types';
+import type { ResolvedCapabilities } from '../types';
 import type { ProcessedConversation } from './prepare_conversation';
 
 export interface SelectToolsResult {
@@ -43,8 +39,7 @@ export const selectTools = async ({
   request,
   toolProvider,
   agentConfiguration,
-  aiIndexCatalog,
-  aiIndicesEnabled,
+  capabilities,
   attachmentsService,
   spaceId,
   runner,
@@ -57,8 +52,7 @@ export const selectTools = async ({
   toolProvider: ToolProvider;
   attachmentsService: AttachmentsService;
   agentConfiguration: AgentConfiguration;
-  aiIndexCatalog?: AiIndexCatalogEntry[];
-  aiIndicesEnabled: boolean;
+  capabilities: ResolvedCapabilities;
   spaceId: string;
   runner: ScopedRunner;
 }): Promise<SelectToolsResult> => {
@@ -77,19 +71,11 @@ export const selectTools = async ({
     formatContext,
   });
 
-  const versionedAttachmentTools = createVersionedAttachmentTools({
-    attachmentStateManager: conversation.attachmentStateManager,
-    attachmentsService,
-    formatContext,
-    runner,
-  });
-
-  const hasMemoryEnabledAiIndex =
-    aiIndexCatalog?.some(({ memoryEnabled }) => memoryEnabled) ?? false;
-  const aiIndexToolIds = [
-    ...Object.values(contextEngineAiIndexTools),
-    ...(hasMemoryEnabledAiIndex ? Object.values(contextEngineMemoryTools) : []),
-  ];
+  // Only the five generic attachment tools are gated. Tools an attachment type declares
+  // (getTools) or binds to one attachment (getBoundedTools) are selected separately and stay.
+  const versionedAttachmentTools = capabilities.attachmentTools
+    ? createVersionedAttachmentTools({ attachmentsService, formatContext, runner })
+    : [];
 
   // pick tools from provider (from agent config and attachment-type tools)
   const staticRegistryTools = await pickTools({
@@ -98,9 +84,6 @@ export const selectTools = async ({
       ...agentConfiguration.tools,
       ...(agentConfiguration.enable_elastic_capabilities
         ? [{ tool_ids: defaultAgentToolIds }]
-        : []),
-      ...(aiIndicesEnabled && (agentConfiguration.ai_indices?.length ?? 0) > 0
-        ? [{ tool_ids: aiIndexToolIds }]
         : []),
     ],
     toolProvider,
@@ -151,21 +134,18 @@ const withOrigin = (tools: ExecutableTool[], origin: ToolOrigin): ExecutableTool
 
 /**
  * Creates executable tools for managing versioned conversation attachments.
- * These tools allow the LLM to add, read, update, delete, restore, list, and diff attachments.
+ * These tools allow the LLM to read, update, add, list, and diff attachments.
  */
 const createVersionedAttachmentTools = ({
-  attachmentStateManager,
   attachmentsService,
   formatContext,
   runner,
 }: {
-  attachmentStateManager: AttachmentStateManager;
   attachmentsService: AttachmentsService;
   formatContext: AttachmentFormatContext;
   runner: ScopedRunner;
 }): ExecutableTool[] => {
   const builtinTools = createAttachmentTools({
-    attachmentManager: attachmentStateManager,
     attachmentsService,
     formatContext,
   });
@@ -236,15 +216,8 @@ const getVersionedAttachmentBoundTools = async ({
       continue;
     }
 
-    const input: Attachment = {
-      id: attachment.id,
-      type: attachment.type,
-      data: latest.data as Attachment['data'],
-      ...(attachment.hidden !== undefined ? { hidden: attachment.hidden } : {}),
-    };
-
     try {
-      const formatted = await definition.format(input, formatContext);
+      const formatted = await definition.format(toAttachment(attachment, latest), formatContext);
       const boundedTools = formatted.getBoundedTools ? await formatted.getBoundedTools() : [];
       for (const tool of boundedTools) {
         tools.push(attachmentsService.convertAttachmentTool(tool));
@@ -274,6 +247,9 @@ const getToolsForAttachmentTypes = (
   return [...tools];
 };
 
+/** For MCP clients only. Agents get the `remember` and `forget` system tools. */
+const contextEngineMemoryToolIds = new Set<string>(Object.values(contextEngineMemoryTools));
+
 export const pickTools = async ({
   toolProvider,
   selection,
@@ -284,5 +260,8 @@ export const pickTools = async ({
   request: KibanaRequest;
 }): Promise<ExecutableTool[]> => {
   const tools = await toolProvider.list({ request });
-  return filterToolsBySelection(tools, selection);
+  return filterToolsBySelection(
+    tools.filter(({ id }) => !contextEngineMemoryToolIds.has(id)),
+    selection
+  );
 };

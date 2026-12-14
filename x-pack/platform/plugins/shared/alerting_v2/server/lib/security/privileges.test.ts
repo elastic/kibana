@@ -50,29 +50,42 @@ describe('registerFeaturePrivileges', () => {
 
     expect(rulesFeature.category).toEqual({
       id: 'alerting',
-      label: 'Alerting V2',
+      label: 'Universal Alerting',
       order: 1000,
-      euiIconType: 'watchesApp',
+      euiIconType: 'warning',
     });
   });
 
-  it('describes access for every experimental feature', () => {
+  it('describes access for every feature', () => {
     expect(getRegisteredFeature(ALERTING_V2_FEATURES.rules.id).description).toBe(
-      'Experimental. Controls access to rules in the experimental alerting system.'
+      'Controls access to rules in the alerting system.'
     );
     expect(getRegisteredFeature(ALERTING_V2_FEATURES.alerts.id).description).toBe(
-      'Experimental. Controls access to alerts in the experimental alerting system.'
+      'Controls access to alerts in the alerting system.'
     );
     expect(getRegisteredFeature(ALERTING_V2_FEATURES.actionPolicies.id).description).toBe(
-      'Experimental. Controls access to action policies in the experimental alerting system.'
+      'Controls access to action policies in the alerting system.'
     );
     expect(getRegisteredFeature(ALERTING_V2_FEATURES.executionHistory.id).description).toBe(
-      'Experimental. Controls access to execution history in the experimental alerting system.'
+      'Controls access to execution history in the alerting system.'
     );
 
     for (const feature of Object.values(ALERTING_V2_FEATURES)) {
       expect(getRegisteredFeature(feature.id).privilegesTooltip).toBeUndefined();
     }
+  });
+
+  it('grants write access to external sources on alerts `all` and read access on alerts `read`', () => {
+    const alertsFeature = getRegisteredFeature(ALERTING_V2_FEATURES.alerts.id);
+
+    expect(alertsFeature.privileges?.all.savedObject).toEqual({
+      all: ['alerting_external_source'],
+      read: [],
+    });
+    expect(alertsFeature.privileges?.read.savedObject).toEqual({
+      all: [],
+      read: ['alerting_external_source'],
+    });
   });
 
   it('forwards the `alerts` privilege to the `all` and `read` privileges of the alerts feature', () => {

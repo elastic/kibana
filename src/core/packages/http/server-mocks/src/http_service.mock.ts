@@ -58,7 +58,7 @@ export type InternalHttpServicePrebootMock = jest.Mocked<
   Omit<InternalHttpServicePreboot, 'basePath' | 'staticAssets'>
 > & { basePath: BasePathMocked; staticAssets: InternalStaticAssetsMocked };
 export type HttpServiceSetupMock<
-  ContextType extends RequestHandlerContextBase = RequestHandlerContextBase
+  ContextType extends RequestHandlerContextBase = RequestHandlerContextBase,
 > = jest.Mocked<Omit<HttpServiceSetup<ContextType>, 'basePath' | 'createRouter'>> & {
   basePath: BasePathMocked;
   staticAssets: StaticAssetsMocked;
@@ -109,6 +109,7 @@ const createInternalStaticAssetsMock = (
     getPluginServerPath: jest.fn((v, _) => v),
     prependServerPath: jest.fn((v) => v),
     prependPublicUrl: jest.fn((v) => v),
+    setCdnEnabled: jest.fn(),
   });
 
 const createAuthMock = () => {
@@ -197,7 +198,7 @@ const createInternalSetupContractMock = () => {
     getDeprecatedRoutes: jest.fn(),
     getRegisteredDeprecatedApis: jest.fn(),
     registerOnPostValidation: jest.fn(),
-    registerAuth: jest.fn(),
+    registerAuth: jest.fn().mockReturnValue(createAuthHeaderStorageMock()),
     registerOnPostAuth: jest.fn(),
     registerRouteHandlerContext: jest.fn(),
     registerOnPreResponse: jest.fn(),
@@ -225,6 +226,7 @@ const createInternalSetupContractMock = () => {
     registerRouterAfterListening: jest.fn(),
     rateLimiter: config.schema.getSchema().extract('rateLimiter').validate({}).value,
     setSelfClientUnauthorizedErrorHandler: jest.fn(),
+    setSelfClientCredentialRefresher: jest.fn(),
   });
 
   mock.authRequestHeaders.get.mockReturnValue({ authorization: 'authorization-header' });
@@ -232,7 +234,7 @@ const createInternalSetupContractMock = () => {
 };
 
 const createSetupContractMock = <
-  ContextType extends RequestHandlerContextBase = RequestHandlerContextBase
+  ContextType extends RequestHandlerContextBase = RequestHandlerContextBase,
 >() => {
   const internalMock = createInternalSetupContractMock();
 
@@ -250,6 +252,7 @@ const createSetupContractMock = <
     registerRouteHandlerContext: jest.fn(),
     getServerInfo: internalMock.getServerInfo,
     setSelfClientUnauthorizedErrorHandler: internalMock.setSelfClientUnauthorizedErrorHandler,
+    setSelfClientCredentialRefresher: internalMock.setSelfClientCredentialRefresher,
     staticAssets: lazyObject({
       getPluginAssetHref: jest.fn().mockImplementation((assetPath: string) => assetPath),
       prependPublicUrl: jest.fn().mockImplementation((pathname: string) => pathname),
@@ -285,6 +288,8 @@ const createInternalStartContractMock = () => {
     isListening: jest.fn(),
     setRedactedSessionIdGetter: jest.fn(),
     setSelfClientUiamAttestationGetter: jest.fn(),
+    setSelfClientOwnClientAuthenticationCheck: jest.fn(),
+    observeCdnFeatureFlag: jest.fn(),
   };
 
   mock.isListening.mockReturnValue(true);

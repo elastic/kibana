@@ -7,7 +7,10 @@
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
-import { SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID } from '@kbn/alertzero-common';
+import {
+  SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID,
+  SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID,
+} from '@kbn/alertzero-common';
 import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import { ALERTZERO_API_PRIVILEGE_WRITE } from '../../../common/constants';
 import type { RouteDependencies } from '../register_routes';
@@ -30,6 +33,7 @@ const setupRoute = (update: jest.Mock) => {
     logger: loggingSystemMock.createLogger(),
     getSpaceId: () => 'default',
     getWorkersService: () => ({ update }),
+    isCpsEnabled: () => false,
   } as unknown as RouteDependencies);
 
   const handler = addVersion.mock.calls[0][1] as (
@@ -45,7 +49,7 @@ describe('registerUpdateWorkerRoute', () => {
   it('requires alertzero_write and checks Workflows managed-update as extended privileges', () => {
     const { router } = setupRoute(jest.fn());
     const [{ security }] = (router.versioned.patch as jest.Mock).mock.calls[0] as [
-      { security: { authz: { requiredPrivileges: string[]; extendedPrivileges: string[] } } }
+      { security: { authz: { requiredPrivileges: string[]; extendedPrivileges: string[] } } },
     ];
 
     expect(security.authz.requiredPrivileges).toEqual([ALERTZERO_API_PRIVILEGE_WRITE]);
@@ -86,17 +90,17 @@ describe('registerUpdateWorkerRoute', () => {
     );
   });
 
-  it('maps a blocked Alert Triage enable to 400 with a message for the reason', async () => {
+  it('maps a template-free reports index block to 400 naming the index', async () => {
     const update = jest
       .fn()
-      .mockResolvedValue({ outcome: 'blocked', reason: 'alertAnalysisRuntimeDisabled' });
+      .mockResolvedValue({ outcome: 'blocked', reason: 'huntSupplyReportsIndexUnmanaged' });
     const { handler } = setupRoute(update);
     const response = httpServerMock.createResponseFactory();
 
     await handler(
       createRouteContextMock(),
       httpServerMock.createKibanaRequest({
-        params: { workerId: TRIAGE },
+        params: { workerId: SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID },
         body: { enabled: true },
         kibanaRequestState: {
           requestId: '123',
@@ -109,9 +113,7 @@ describe('registerUpdateWorkerRoute', () => {
     );
 
     expect(response.badRequest).toHaveBeenCalledWith({
-      body: {
-        message: expect.stringContaining('alert analysis to be turned on for this space'),
-      },
+      body: { message: expect.stringContaining('exists without its template') },
     });
   });
 
@@ -213,5 +215,37 @@ describe('registerUpdateWorkerRoute', () => {
     expect(update).toHaveBeenCalled();
     expect(response.forbidden).not.toHaveBeenCalled();
     expect(response.ok).toHaveBeenCalled();
+  });
+
+  it('hands the service a universe callback that returns the filtered patterns', async () => {
+    const update = jest.fn().mockResolvedValue({
+      outcome: 'updated',
+      response: { worker: { id: TRIAGE } },
+    });
+    const { handler } = setupRoute(update);
+    const base = createRouteContextMock() as { core: Promise<object> };
+    const context = {
+      ...base,
+      core: base.core.then((core) => ({
+        ...core,
+        uiSettings: {
+          client: {
+            get: jest.fn().mockResolvedValue(['logs-*', '.alerts-security.alerts-default']),
+          },
+        },
+      })),
+    };
+
+    await handler(
+      context,
+      httpServerMock.createKibanaRequest({
+        params: { workerId: TRIAGE },
+        body: { settingsRevision: 1, settings: { autonomy: 'manual' } },
+      }),
+      httpServerMock.createResponseFactory()
+    );
+
+    const getHuntUniverse = update.mock.calls[0].at(-1) as () => Promise<string[]>;
+    await expect(getHuntUniverse()).resolves.toEqual(['logs-*']);
   });
 });

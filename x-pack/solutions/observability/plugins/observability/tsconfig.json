@@ -13,6 +13,7 @@
     "test/scout*/**/*"
   ],
   "kbn_references": [
+    "@kbn/entity-inventory-app-plugin",
     "@kbn/rule-data-utils",
     "@kbn/triggers-actions-ui-plugin",
     "@kbn/i18n",
@@ -24,7 +25,6 @@
     "@kbn/data-forge",
     "@kbn/alerting-comparators",
     "@kbn/rison",
-    "@kbn/kibana-utils-plugin",
     "@kbn/spaces-plugin",
     "@kbn/utility-types",
     "@kbn/core-http-server",
@@ -46,6 +46,7 @@
     "@kbn/core-ui-settings-browser-mocks",
     "@kbn/alerts-ui-shared",
     "@kbn/core-notifications-browser",
+    "@kbn/core-rendering-browser-mocks",
     "@kbn/core-ui-settings-browser",
     "@kbn/rule-registry-plugin",
     "@kbn/alerts-grouping",
@@ -106,6 +107,7 @@
     "@kbn/core-ui-settings-server-mocks",
     "@kbn/es-types",
     "@kbn/logging-mocks",
+    "@kbn/core-test-helpers-kbn-server",
     "@kbn/alerting-types",
     "@kbn/response-ops-alerts-table",
     "@kbn/response-ops-alerts-apis",
@@ -161,7 +163,6 @@
     "@kbn/cps",
     "@kbn/cps-utils",
     "@kbn/expressions-plugin",
-    "@kbn/ingest-hub-plugin",
     "@kbn/core-spaces-common",
     "@kbn/app-header",
     "@kbn/core-chrome-app-menu-components",
@@ -169,7 +170,16 @@
     "@kbn/nightshift-investigations-plugin",
     "@kbn/ui-callout",
     "@kbn/alerting-v2-utils",
-    "@kbn/alerting-v2-constants"
+    "@kbn/alerting-v2-constants",
+    "@kbn/agentic-investigations-plugin",
+    "@kbn/shared-ux-ai-components",
+    "@kbn/slo-constants",
+    "@kbn/alerting-v2-schemas",
+    "@kbn/alerting-v2-plugin",
+    "@kbn/alerting-v2-common-queries",
+    "@kbn/alerting-v2-episodes-ui",
+    "@kbn/kibana-utils-common",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": ["target/**/*"]
 }

@@ -33,11 +33,11 @@ import type {
 } from '../../common/types/domain';
 import {
   AttachmentType,
-  ExternalReferenceSOAttachmentPayloadRt,
-  FileAttachmentMetadataRt,
   CaseSeverity,
   CaseStatuses,
   ConnectorTypes,
+  ExternalReferenceSOAttachmentPayloadSchema,
+  FileAttachmentMetadataSchema,
 } from '../../common/types/domain';
 import { isValidOwner } from '../../common/utils/owner';
 import {
@@ -46,6 +46,7 @@ import {
   CASE_VIEW_TAB_PATH,
   FILE_ATTACHMENT_TYPE,
   GENERAL_CASES_OWNER,
+  MAX_OBSERVABLES_PER_CASE,
   OWNER_INFO,
   PERSISTABLE_ATTACHMENT_TYPES,
   UNIFIED_TO_EXTERNAL_REFERENCE_TYPE_MAP,
@@ -70,14 +71,16 @@ import type {
 import {
   isEventAttachmentType,
   isAlertAttachmentType,
+  isAttackAttachmentType,
   isCommentAttachmentType,
   isUnifiedReferenceAttachmentRequest,
   getIndexFromMetadata,
   toStringArray,
 } from '../../common/utils/attachments';
 import { toUnifiedAttributes } from '../services/attachments/operations/utils';
-import { AttachmentTransformedAttributesRt } from './types/attachments_v1';
-import { decodeOrThrow } from './runtime_types';
+import type { CaseWithFieldObservables, ObservablesPreview } from '../services/observables';
+import { AttachmentTransformedAttributesSchema } from './types/attachments_v1';
+import { decodeOrThrowZod } from './runtime_types';
 
 /**
  * Default sort field for querying saved objects.
@@ -168,7 +171,7 @@ export const transformCases = ({
   count_in_progress_cases: countInProgressCases,
   count_closed_cases: countClosedCases,
   // Only add the `mttr` key when a value was passed. The public `find` caller passes nothing, so
-  // the resulting object has no `mttr` key and still satisfies the strict `CasesFindResponseRt`
+  // the resulting object has no `mttr` key and still satisfies the strict `CasesFindResponseSchema`
   // decode. Do NOT change this to `mttr: mttr ?? null` — that would leak `mttr` onto the public
   // `_find` response and break its strict decode / OpenAPI contract.
   ...(mttr !== undefined ? { mttr } : {}),
@@ -195,6 +198,25 @@ export const flattenCaseSavedObject = ({
   totalEvents,
   ...savedObject.attributes,
 });
+
+/**
+ * Lists the case field's observables first, then the case's oldest `cases-observables` objects
+ * while fewer than 50 are listed, and counts both stores in `total_observables`. A field that
+ * holds more than 50, which an import can write, is listed in full.
+ */
+export const mergeObservablesPreview = <T extends CaseWithFieldObservables>(
+  theCase: T,
+  preview: ObservablesPreview | undefined
+): T & { total_observables: number } => {
+  const { observables } = theCase;
+  const room = Math.max(0, MAX_OBSERVABLES_PER_CASE - observables.length);
+
+  return {
+    ...theCase,
+    observables: [...observables, ...(preview?.oldest ?? []).slice(0, room)],
+    total_observables: observables.length + (preview?.count ?? 0),
+  };
+};
 
 export const transformComments = (
   comments: SavedObjectsFindResponse<AttachmentAttributesV2>
@@ -223,7 +245,7 @@ export const flattenAttachmentSavedObject = (
   const transformed = toUnifiedAttributes({ attributes: savedObject.attributes });
   const attributes = transformed.isUnified
     ? transformed.attributes
-    : decodeOrThrow(AttachmentTransformedAttributesRt)(transformed.attributes);
+    : decodeOrThrowZod(AttachmentTransformedAttributesSchema)(transformed.attributes);
 
   return {
     id: savedObject.id,
@@ -307,7 +329,7 @@ const getAndValidateIndexedAttachmentInfo = (
     return [];
   }
 
-  return ids.map((id, index) => ({ id, index: isBroadcastIndex ? indices[0] : indices[index] }));
+  return ids.map((id, index) => ({ id, index: indices[index] }));
 };
 
 /**
@@ -332,6 +354,19 @@ export const getEventInfoFromComments = (
 ): AlertInfo[] =>
   comments.reduce((acc: AlertInfo[], comment) => {
     acc.push(...getAndValidateIndexedAttachmentInfo(comment, isEventAttachmentType, strict));
+    return acc;
+  }, []);
+
+/**
+ * Same as {@link getAlertInfoFromComments}, but for attacks (`security.attack`). Kept separate
+ * from the alert helper so attacks never inflate alert counts or the case alerts table.
+ */
+export const getAttackInfoFromComments = (
+  comments: AttachmentRequestV2[] = [],
+  strict = false
+): AlertInfo[] =>
+  comments.reduce((acc: AlertInfo[], comment) => {
+    acc.push(...getAndValidateIndexedAttachmentInfo(comment, isAttackAttachmentType, strict));
     return acc;
   }, []);
 
@@ -407,9 +442,10 @@ export const isPersistableStateOrExternalReference = (context: AttachmentRequest
 export const isFileAttachmentRequest = (
   context: Partial<AttachmentRequest>
 ): context is FileAttachmentRequest => {
+  const parsed = ExternalReferenceSOAttachmentPayloadSchema.safeParse(context);
   return (
-    ExternalReferenceSOAttachmentPayloadRt.is(context) &&
-    FileAttachmentMetadataRt.is(context.externalReferenceMetadata)
+    parsed.success &&
+    FileAttachmentMetadataSchema.safeParse(parsed.data.externalReferenceMetadata).success
   );
 };
 
@@ -423,7 +459,7 @@ export const isUnifiedFileAttachmentRequest = (
   return (
     isUnifiedReferenceAttachmentRequest(context) &&
     context.type === FILE_ATTACHMENT_TYPE &&
-    FileAttachmentMetadataRt.is(context.metadata)
+    FileAttachmentMetadataSchema.safeParse(context.metadata).success
   );
 };
 
@@ -454,6 +490,25 @@ export function createAlertUpdateStatusRequest({
   closingReason?: string;
 }): UpdateAlertStatusRequest[] {
   return getAlertInfoFromComments([comment]).map((alert) => ({ ...alert, status, closingReason }));
+}
+
+/**
+ * Same as {@link createAlertUpdateStatusRequest}, but for attacks (`security.attack`).
+ */
+export function createAttackUpdateStatusRequest({
+  comment,
+  status,
+  closingReason,
+}: {
+  comment: AttachmentRequestV2;
+  status: CaseStatuses;
+  closingReason?: string;
+}): UpdateAlertStatusRequest[] {
+  return getAttackInfoFromComments([comment]).map((attack) => ({
+    ...attack,
+    status,
+    closingReason,
+  }));
 }
 
 /**

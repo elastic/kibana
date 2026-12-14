@@ -26,17 +26,19 @@ import { recordHasContext } from '../../context_awareness/profiles_manager/recor
 
 export const FLYOUT_WIDTH_KEY = 'discover:flyoutWidth';
 
-export interface DiscoverGridFlyoutProps
-  extends Pick<
-    UnifiedDocViewerFlyoutProps,
-    | 'initialDocViewerState'
-    | 'onInitialDocViewerStateChange'
-    | 'onUpdateSelectedTabId'
-    | 'requestState'
-    | 'requestStateMeta'
-    | 'notice'
-    | 'flyoutMenuTrailingActions'
-  > {
+export interface DiscoverGridFlyoutProps extends Pick<
+  UnifiedDocViewerFlyoutProps,
+  | 'initialDocViewerState'
+  | 'onInitialDocViewerStateChange'
+  | 'onUpdateSelectedTabId'
+  | 'initialShareableState'
+  | 'onShareableStateChange'
+  | 'requestState'
+  | 'requestStateMeta'
+  | 'notice'
+  | 'flyoutMenuTrailingActions'
+  | 'flyoutType'
+> {
   savedSearchId?: string;
   filters?: Filter[];
   query?: Query | AggregateQuery;
@@ -83,11 +85,14 @@ export function DiscoverGridFlyout({
   initialDocViewerState,
   onInitialDocViewerStateChange,
   onUpdateSelectedTabId,
+  initialShareableState,
+  onShareableStateChange,
   hideFilteringOnComputedColumns,
   requestState,
   requestStateMeta,
   notice,
   flyoutMenuTrailingActions,
+  flyoutType,
 }: DiscoverGridFlyoutProps) {
   const services = useDiscoverServices();
   const isEsqlQuery = isOfAggregateQueryType(query);
@@ -133,6 +138,7 @@ export function DiscoverGridFlyout({
       }
       flyoutMenuTrailingActions={flyoutMenuTrailingActions}
       flyoutWidthLocalStorageKey={FLYOUT_WIDTH_KEY}
+      flyoutType={flyoutType}
       services={services}
       docViewsRegistry={docViewer?.docViewsRegistry}
       renderCustomHeader={docViewer?.renderHeader}
@@ -156,6 +162,8 @@ export function DiscoverGridFlyout({
       initialDocViewerState={initialDocViewerState}
       onInitialDocViewerStateChange={onInitialDocViewerStateChange}
       onUpdateSelectedTabId={onUpdateSelectedTabId}
+      initialShareableState={initialShareableState}
+      onShareableStateChange={onShareableStateChange}
       hideFilteringOnComputedColumns={hideFilteringOnComputedColumns}
     />
   );

@@ -22,7 +22,7 @@ import { CONTEXT_ENGINE_ENABLED_SETTING_ID } from '@kbn/management-settings-ids'
 import { from, map, switchMap } from 'rxjs';
 import { CONTEXT_ENGINE_APP_ID, CONTEXT_ENGINE_APP_PATH } from '../common/features';
 import type { ContextEngineAppChromeAdapter } from './app_chrome_adapter';
-import { registerStepDefinitions } from './step_types';
+import { registerContextEngineStepDefinitions } from './step_types';
 import type {
   AgentBuilderIntegration,
   ContextEnginePluginSetup,
@@ -41,15 +41,12 @@ const VISIBLE_LOCATIONS: readonly AppDeepLinkLocations[] = [
   'globalSearch',
 ];
 
-export class ContextEnginePlugin
-  implements
-    Plugin<
-      ContextEnginePluginSetup,
-      ContextEnginePluginStart,
-      ContextEngineSetupDependencies,
-      ContextEngineStartDependencies
-    >
-{
+export class ContextEnginePlugin implements Plugin<
+  ContextEnginePluginSetup,
+  ContextEnginePluginStart,
+  ContextEngineSetupDependencies,
+  ContextEngineStartDependencies
+> {
   private agentBuilderPromise: Promise<AgentBuilderPluginStart | undefined> =
     Promise.resolve(undefined);
   private appChromeAdapter: ContextEngineAppChromeAdapter | undefined;
@@ -63,18 +60,9 @@ export class ContextEnginePlugin
     core: CoreSetup<ContextEngineStartDependencies, ContextEnginePluginStart>,
     setupDeps: ContextEngineSetupDependencies
   ): ContextEnginePluginSetup {
-    setupDeps.workflowsExtensions.registerStepDefinition(() =>
-      import('./step_types/verify_ki_step').then((m) => m.VerifyKiStepDefinition)
-    );
+    registerContextEngineStepDefinitions(setupDeps.workflowsExtensions);
 
     this.setupAgentBuilderStart(core);
-    registerStepDefinitions({
-      workflowsExtensions: setupDeps.workflowsExtensions,
-      isContextEngineEnabled: async () => {
-        const [coreStart] = await core.getStartServices();
-        return coreStart.uiSettings.get<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID, false);
-      },
-    });
 
     const startServices = core.getStartServices();
     const getAgentBuilder = () => this.agentBuilderPromise;
@@ -98,12 +86,9 @@ export class ContextEnginePlugin
       updater$: from(startServices).pipe(
         switchMap(([coreStart]) =>
           coreStart.uiSettings.get$<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID, false).pipe(
-            map(
-              (settingEnabled): AppUpdater =>
-                () => ({
-                  status: settingEnabled ? AppStatus.accessible : AppStatus.inaccessible,
-                })
-            )
+            map((settingEnabled): AppUpdater => () => ({
+              status: settingEnabled ? AppStatus.accessible : AppStatus.inaccessible,
+            }))
           )
         )
       ),

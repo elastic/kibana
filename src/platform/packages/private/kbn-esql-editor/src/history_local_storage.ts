@@ -56,7 +56,7 @@ export const getHistoryItems = (sortDirection: 'desc' | 'asc'): QueryHistoryItem
 const cachedQueries = new Map<string, QueryHistoryItem>();
 
 export const getCachedQueries = (): QueryHistoryItem[] => {
-  return Array.from(cachedQueries, ([name, value]) => ({ ...value }));
+  return Array.from(cachedQueries.values(), (value) => ({ ...value }));
 };
 
 /**

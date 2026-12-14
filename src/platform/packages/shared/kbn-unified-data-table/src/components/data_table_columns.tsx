@@ -21,6 +21,7 @@ import type { DataView } from '@kbn/data-views-plugin/public';
 import type { ToastsStart, IUiSettingsClient } from '@kbn/core/public';
 import type { DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
 import type { DataTableRecord } from '@kbn/discover-utils';
+import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import type { DataSource } from '@kbn/data-source';
 import { getDataViewFieldFromDataSource } from '@kbn/discover-utils';
 import { SOURCE_COLUMN } from '../utils/columns';
@@ -31,7 +32,7 @@ import type {
   UnifiedDataTableSettings,
 } from '../types';
 import type { ValueToStringConverter } from '../types';
-import { buildCellActions } from './default_cell_actions';
+import { buildCellActions, buildSummaryColumnCellActions } from './default_cell_actions';
 import { getSchemaByKbnType } from './data_table_schema';
 import { SelectButton, getSelectAllButton } from './data_table_document_selection';
 import {
@@ -115,7 +116,9 @@ function buildEuiGridColumn({
   dataView,
   isSummaryOnlyColumn,
   isSortEnabled,
+  isResizable,
   toastNotifications,
+  uiActions,
   hasEditDataViewPermission,
   valueToStringConverter,
   rowsCount,
@@ -131,10 +134,10 @@ function buildEuiGridColumn({
   columnDisplay,
   onResize,
   sortedColumns,
-  disableCellActions = false,
   dataGridRef,
   hideFilteringOnComputedColumns,
   documentsDisplayMode,
+  isInteractive,
 }: {
   numberOfColumns: number;
   columnName: string;
@@ -142,7 +145,9 @@ function buildEuiGridColumn({
   dataView: DataView;
   isSummaryOnlyColumn: boolean;
   isSortEnabled: boolean;
+  isResizable: boolean;
   toastNotifications: ToastsStart;
+  uiActions?: UiActionsStart;
   hasEditDataViewPermission: () => boolean;
   valueToStringConverter: ValueToStringConverter;
   rowsCount: number;
@@ -158,16 +163,18 @@ function buildEuiGridColumn({
   columnDisplay?: string;
   onResize: UnifiedDataTableProps['onResize'];
   sortedColumns?: EuiDataGridColumnSortingConfig[];
-  disableCellActions?: boolean;
   dataGridRef?: MutableRefObject<EuiDataGridRefProps | null>;
   hideFilteringOnComputedColumns?: boolean;
   documentsDisplayMode: DocumentsDisplayMode;
+  isInteractive: boolean;
 }) {
   const dataViewField = getDataViewFieldFromDataSource({
     dataView,
     dataSource,
     fieldName: columnName,
   });
+  // A configured time field which doesn't match any field is a regular column, like other missing fields
+  const isTimeFieldColumn = columnName === dataView.timeFieldName && Boolean(dataViewField);
   const editFieldButton =
     editField &&
     dataViewField &&
@@ -203,23 +210,38 @@ function buildEuiGridColumn({
 
   let cellActions: EuiDataGridColumnCellAction[];
 
-  if (disableCellActions) {
+  if (!isInteractive) {
     cellActions = EMPTY_CELL_ACTIONS;
   } else {
     if (columnCellActions?.length && cellActionsHandling === 'replace') {
       cellActions = columnCellActions;
     } else {
-      cellActions = dataViewField
-        ? buildCellActions(
-            dataViewField,
-            toastNotifications,
-            valueToStringConverter,
-            documentsDisplayMode,
-            onFilter,
-            dataGridRef,
-            hideFilteringOnComputedColumns
-          )
-        : EMPTY_CELL_ACTIONS;
+      // The summary column represents the whole document. It is not backed by a data view
+      // field in every data view, e.g. an ES|QL one, so it has its own cell actions.
+      if (columnName === SOURCE_COLUMN) {
+        cellActions = buildSummaryColumnCellActions(
+          toastNotifications,
+          valueToStringConverter,
+          documentsDisplayMode,
+          dataGridRef,
+          uiActions,
+          dataView
+        );
+      } else {
+        cellActions = dataViewField
+          ? buildCellActions(
+              dataViewField,
+              toastNotifications,
+              valueToStringConverter,
+              documentsDisplayMode,
+              onFilter,
+              dataGridRef,
+              hideFilteringOnComputedColumns,
+              uiActions,
+              dataView
+            )
+          : EMPTY_CELL_ACTIONS;
+      }
 
       if (columnCellActions?.length && cellActionsHandling === 'append') {
         cellActions.push(...columnCellActions);
@@ -234,6 +256,7 @@ function buildEuiGridColumn({
   const column: EuiDataGridColumn = {
     id: columnName,
     schema: columnSchema,
+    isResizable,
     isSortable:
       isSortEnabled && isSortable({ dataSource, columnName, columnSchema, dataViewField }),
     display:
@@ -248,39 +271,41 @@ function buildEuiGridColumn({
         />
       ) : undefined,
     displayAsText: columnDisplayName,
-    actions: {
-      showHide:
-        isSummaryOnlyColumn || columnName === dataView.timeFieldName
-          ? false
-          : {
-              label: i18n.translate('unifiedDataTable.removeColumnLabel', {
-                defaultMessage: 'Remove column',
-              }),
-              iconType: 'cross',
-              'data-test-subj': 'unifiedDataTableRemoveColumn',
-            },
-      showMoveLeft: !isSummaryOnlyColumn,
-      showMoveRight: !isSummaryOnlyColumn,
-      additional: [
-        ...(resetWidthButton ? [resetWidthButton] : []),
-        ...(columnName === SOURCE_COLUMN
-          ? []
-          : [
-              buildCopyColumnNameButton({
-                columnDisplayName,
-                toastNotifications,
-              }),
-            ]),
-        buildCopyColumnValuesButton({
-          columnId: columnName,
-          columnDisplayName,
-          toastNotifications,
-          rowsCount,
-          valueToStringConverter,
-        }),
-        ...(editFieldButton ? [editFieldButton] : []),
-      ],
-    },
+    actions: !isInteractive
+      ? false
+      : {
+          showHide:
+            isSummaryOnlyColumn || isTimeFieldColumn
+              ? false
+              : {
+                  label: i18n.translate('unifiedDataTable.removeColumnLabel', {
+                    defaultMessage: 'Remove column',
+                  }),
+                  iconType: 'cross',
+                  'data-test-subj': 'unifiedDataTableRemoveColumn',
+                },
+          showMoveLeft: !isSummaryOnlyColumn,
+          showMoveRight: !isSummaryOnlyColumn,
+          additional: [
+            ...(resetWidthButton ? [resetWidthButton] : []),
+            ...(columnName === SOURCE_COLUMN
+              ? []
+              : [
+                  buildCopyColumnNameButton({
+                    columnDisplayName,
+                    toastNotifications,
+                  }),
+                ]),
+            buildCopyColumnValuesButton({
+              columnId: columnName,
+              columnDisplayName,
+              toastNotifications,
+              rowsCount,
+              valueToStringConverter,
+            }),
+            ...(editFieldButton ? [editFieldButton] : []),
+          ],
+        },
     cellActions,
     visibleCellActions,
     displayHeaderCellProps: { className: 'unifiedDataTable__headerCell' },
@@ -291,8 +316,8 @@ function buildEuiGridColumn({
       <DataTableSourceColumnHeaderMemoized
         columnDisplayName={columnDisplayName}
         headerRowHeight={headerRowHeight}
-        // JSON mode do not display a tooltip, Summary mode sets undefined so the default one is displayed.
-        tooltipContent={documentsDisplayMode === 'json' ? null : undefined}
+        // JSON mode and non-interactive modes (e.g. print) do not display a tooltip, Summary mode sets undefined so the default one is displayed.
+        tooltipContent={documentsDisplayMode === 'json' || !isInteractive ? null : undefined}
       />
     );
     if (documentsDisplayMode === 'json') {
@@ -301,7 +326,7 @@ function buildEuiGridColumn({
     }
   }
 
-  if (column.id === dataView.timeFieldName) {
+  if (isTimeFieldColumn) {
     column.display = (
       <DataTableTimeColumnHeaderMemoized
         dataView={dataView}
@@ -315,7 +340,7 @@ function buildEuiGridColumn({
     }
   }
 
-  if (column.id === SCORE_COLUMN_NAME) {
+  if (column.id === SCORE_COLUMN_NAME && dataSource?.kind !== 'esql') {
     column.display = (
       <DataTableScoreColumnHeaderMemoized
         columnDisplayName={columnDisplayName}
@@ -341,7 +366,7 @@ function buildEuiGridColumn({
     return customGridColumnsConfiguration[column.id]({ column, headerRowHeight });
   }
 
-  if (disableCellActions) {
+  if (!isInteractive) {
     column.isExpandable = false;
   }
 
@@ -365,7 +390,6 @@ export function getEuiGridColumns({
   dataView,
   isSummaryOnlyColumn,
   isSortEnabled,
-  disableCellActions = false,
   services,
   hasEditDataViewPermission,
   valueToStringConverter,
@@ -381,6 +405,7 @@ export function getEuiGridColumns({
   dataGridRef,
   hideFilteringOnComputedColumns,
   documentsDisplayMode,
+  isInteractive = true,
 }: {
   columns: string[];
   columnsCellActions?: EuiDataGridColumnCellAction[][];
@@ -390,10 +415,10 @@ export function getEuiGridColumns({
   dataView: DataView;
   isSummaryOnlyColumn: boolean;
   isSortEnabled: boolean;
-  disableCellActions?: boolean;
   services: {
     uiSettings: IUiSettingsClient;
     toastNotifications: ToastsStart;
+    uiActions?: UiActionsStart;
   };
   hasEditDataViewPermission: () => boolean;
   valueToStringConverter: ValueToStringConverter;
@@ -409,6 +434,7 @@ export function getEuiGridColumns({
   dataGridRef?: MutableRefObject<EuiDataGridRefProps | null>;
   hideFilteringOnComputedColumns?: boolean;
   documentsDisplayMode: DocumentsDisplayMode;
+  isInteractive?: boolean;
 }) {
   const getColWidth = (column: string) => settings?.columns?.[column]?.width ?? 0;
   const headerRowHeight = deserializeHeaderRowHeight(headerRowHeightLines);
@@ -423,8 +449,10 @@ export function getEuiGridColumns({
       columnWidth: getColWidth(column),
       dataView,
       isSummaryOnlyColumn,
-      isSortEnabled,
+      isSortEnabled: isSortEnabled && isInteractive,
+      isResizable: isInteractive,
       toastNotifications: services.toastNotifications,
+      uiActions: services.uiActions,
       hasEditDataViewPermission,
       valueToStringConverter,
       rowsCount,
@@ -438,10 +466,10 @@ export function getEuiGridColumns({
       columnDisplay: settings?.columns?.[column]?.display,
       onResize,
       sortedColumns,
-      disableCellActions,
       dataGridRef,
       hideFilteringOnComputedColumns,
       documentsDisplayMode,
+      isInteractive,
     })
   );
 }

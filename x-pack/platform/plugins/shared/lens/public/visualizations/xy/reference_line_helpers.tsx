@@ -42,7 +42,7 @@ export interface ReferenceLineBase {
  * * what groups are current defined in data layers
  * * what existing reference line are currently defined in reference layers
  */
-export function getGroupsToShow<T extends ReferenceLineBase & { config?: YConfig[] }>(
+function getGroupsToShow<T extends ReferenceLineBase & { config?: YConfig[] }>(
   referenceLayers: T[],
   state: XYVisualizationState | undefined,
   datasourceLayers: DatasourceLayers,
@@ -62,7 +62,7 @@ export function getGroupsToShow<T extends ReferenceLineBase & { config?: YConfig
 /**
  * Returns the reference layers groups to show based on what groups are current defined in data layers.
  */
-export function getGroupsRelatedToData<T extends ReferenceLineBase>(
+function getGroupsRelatedToData<T extends ReferenceLineBase>(
   referenceLayers: T[],
   state: XYVisualizationState | undefined,
   datasourceLayers: DatasourceLayers,
@@ -360,8 +360,8 @@ export const setReferenceDimension: Visualization<XYVisualizationState>['setDime
       groupId === 'xReferenceLine'
         ? 'bottom'
         : groupId === 'yReferenceLineRight'
-        ? 'right'
-        : 'left';
+          ? 'right'
+          : 'left';
 
     newLayer.yConfig = [
       ...(newLayer.yConfig || []),
@@ -451,8 +451,10 @@ export const getReferenceConfiguration = ({
     frame.activeData
   );
   const isHorizontal = isHorizontalChart(state.layers);
-  // ES|QL charts do not expose data views: only static values are supported for reference lines
-  const staticValueOnly = isEsqlChart(frame.datasourceLayers);
+  // Static reference layers reuse the form-based datasource without exposing DSL operations.
+  const staticValueOnly =
+    isEsqlChart(frame.datasourceLayers) &&
+    !frame.datasourceLayers[layer.layerId]?.isTextBasedLanguage();
   return {
     // Each reference lines layer panel will have sections for each available axis
     // (horizontal axis, vertical axis left, vertical axis right).

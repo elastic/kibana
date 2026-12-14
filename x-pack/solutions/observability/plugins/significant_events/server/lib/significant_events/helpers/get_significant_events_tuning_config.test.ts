@@ -16,7 +16,7 @@ import { getSignificantEventsTuningConfig } from './get_significant_events_tunin
 const makeUiSettingsClient = (stored: unknown): jest.Mocked<IUiSettingsClient> =>
   ({
     get: jest.fn().mockResolvedValue(JSON.stringify(stored)),
-  } as unknown as jest.Mocked<IUiSettingsClient>);
+  }) as unknown as jest.Mocked<IUiSettingsClient>;
 
 const makeLogger = (): jest.Mocked<Logger> =>
   ({
@@ -24,7 +24,7 @@ const makeLogger = (): jest.Mocked<Logger> =>
     error: jest.fn(),
     debug: jest.fn(),
     info: jest.fn(),
-  } as unknown as jest.Mocked<Logger>);
+  }) as unknown as jest.Mocked<Logger>;
 
 describe('getSignificantEventsTuningConfig', () => {
   it('returns defaults when uiSettings throws', async () => {
@@ -52,7 +52,10 @@ describe('getSignificantEventsTuningConfig', () => {
   });
 
   it('merges valid stored values over defaults for missing keys', async () => {
-    const stored: Partial<SignificantEventsTuningConfig> = { sample_size: 50, max_iterations: 10 };
+    const stored: Partial<SignificantEventsTuningConfig> = {
+      rrf_rank_constant: 10,
+      feature_ttl_days: 60,
+    };
     const result = await getSignificantEventsTuningConfig(
       makeUiSettingsClient(stored),
       makeLogger()
@@ -60,14 +63,14 @@ describe('getSignificantEventsTuningConfig', () => {
 
     expect(result).toEqual({
       ...DEFAULT_SIGNIFICANT_EVENTS_TUNING_CONFIG,
-      sample_size: 50,
-      max_iterations: 10,
+      rrf_rank_constant: 10,
+      feature_ttl_days: 60,
     });
   });
 
   it('falls back to full defaults when an out-of-bounds field is stored', async () => {
-    // sample_size max is 100; 500 is out of bounds
-    const stored = { sample_size: 500 };
+    // rrf_rank_constant max is 100; 999 is out of bounds
+    const stored = { rrf_rank_constant: 999 };
     const logger = makeLogger();
 
     const result = await getSignificantEventsTuningConfig(makeUiSettingsClient(stored), logger);

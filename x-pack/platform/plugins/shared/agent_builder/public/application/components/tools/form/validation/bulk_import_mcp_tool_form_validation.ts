@@ -84,7 +84,7 @@ export const useBulkImportMcpToolFormValidationSchema = () => {
         .array(
           z.object({
             name: z.string(),
-            description: z.string(),
+            description: z.string().optional(),
           })
         )
         .min(1, { message: bulkImportMcpI18nMessages.tools.requiredError }),
@@ -104,6 +104,7 @@ export const useBulkImportMcpToolFormValidationSchema = () => {
           }
         }),
       labels: z.array(z.string()),
+      includeMetadata: z.boolean(),
     })
     .superRefine(async (data, ctx) => {
       if (data.namespace.length > 0 && data.connectorId.length > 0) {

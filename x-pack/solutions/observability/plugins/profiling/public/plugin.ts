@@ -29,15 +29,12 @@ import type { ProfilingEmbeddablesDependencies } from './embeddables/profiling_e
 export type ProfilingPluginSetup = void;
 export type ProfilingPluginStart = void;
 
-export class ProfilingPlugin
-  implements
-    Plugin<
-      ProfilingPluginSetup,
-      ProfilingPluginStart,
-      ProfilingPluginPublicSetupDeps,
-      ProfilingPluginPublicStartDeps
-    >
-{
+export class ProfilingPlugin implements Plugin<
+  ProfilingPluginSetup,
+  ProfilingPluginStart,
+  ProfilingPluginPublicSetupDeps,
+  ProfilingPluginPublicStartDeps
+> {
   public setup(
     coreSetup: CoreSetup<ProfilingPluginPublicStartDeps>,
     pluginsSetup: ProfilingPluginPublicSetupDeps
@@ -90,7 +87,7 @@ export class ProfilingPlugin
             const sections: NavigationSection[] = [
               {
                 label: i18n.translate('xpack.profiling.navigation.sectionLabel', {
-                  defaultMessage: 'Universal Profiling',
+                  defaultMessage: 'Profiling',
                 }),
                 entries: links.map((link) => {
                   return {
@@ -126,7 +123,7 @@ export class ProfilingPlugin
 
     coreSetup.application.register({
       id: OBLT_PROFILING_APP_ID,
-      title: 'Universal Profiling',
+      title: 'Profiling',
       euiIconType: 'logoObservability',
       appRoute: '/app/profiling',
       category: DEFAULT_APP_CATEGORIES.observability,

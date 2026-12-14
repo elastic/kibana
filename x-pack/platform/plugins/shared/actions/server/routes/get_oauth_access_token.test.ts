@@ -218,4 +218,40 @@ describe('getOAuthAccessToken', () => {
 
     expect(verifyAccessAndContext).toHaveBeenCalledWith(licenseState, expect.any(Function));
   });
+
+  it('only accepts the jwt and client token types', () => {
+    const licenseState = licenseStateMock.create();
+    const router = httpServiceMock.createRouter();
+
+    getOAuthAccessToken(router, licenseState, configurationUtilities);
+
+    const [config] = router.post.mock.calls[0];
+    const { body: bodySchema } = config.validate as {
+      body: { validate: (value: unknown) => unknown };
+    };
+
+    expect(() =>
+      bodySchema.validate({
+        type: 'authorization_code',
+        options: {
+          connectorId: 'connector-1',
+          tokenUrl: 'https://example.com/token',
+          config: { clientId: 'abc', tokenUrl: 'https://example.com/token' },
+          secrets: { clientSecret: 'iamasecret' },
+        },
+      })
+    ).toThrow();
+
+    expect(() =>
+      bodySchema.validate({
+        type: 'client',
+        options: {
+          tokenUrl: 'https://example.com/token',
+          scope: 'test',
+          config: { clientId: 'abc' },
+          secrets: { clientSecret: 'iamasecret' },
+        },
+      })
+    ).not.toThrow();
+  });
 });

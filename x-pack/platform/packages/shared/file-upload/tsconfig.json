@@ -34,6 +34,7 @@
     "@kbn/i18n-react",
     "@kbn/i18n",
     "@kbn/index-management-shared-types",
+    "@kbn/inference-common",
     "@kbn/kibana-react-plugin",
     "@kbn/ml-is-defined",
     "@kbn/react-field",

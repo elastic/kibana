@@ -28,6 +28,7 @@ import { config } from './http_config';
 import { cspConfig } from './csp';
 import { externalUrlConfig, ExternalUrlConfig } from './external_url';
 import { permissionsPolicyConfig } from './permissions_policy';
+import { CDN_ENABLED_FEATURE_FLAG } from './cdn_config';
 
 const logger = loggingSystemMock.create();
 const env = Env.createDefault(REPO_ROOT, getEnvOptions());
@@ -501,4 +502,148 @@ test('passes versioned config to router', async () => {
       },
     })
   );
+});
+
+test('logs, rather than silently unsubscribing, when reloaded config is invalid', async () => {
+  const rawConfig$ = new BehaviorSubject<Record<string, unknown>>({ server: {} });
+  const configService = new ConfigService({ getConfig$: () => rawConfig$ }, env, logger);
+  configService.setSchema(config.path, config.schema);
+  configService.setSchema(cspConfig.path, cspConfig.schema);
+  configService.setSchema(externalUrlConfig.path, externalUrlConfig.schema);
+  configService.setSchema(permissionsPolicyConfig.path, permissionsPolicyConfig.schema);
+
+  mockHttpServer.mockImplementation(() => ({
+    isListening: () => false,
+    setup: jest.fn().mockReturnValue({ server: fakeHapiServer, registerStaticDir: jest.fn() }),
+    start: noop,
+    stop: noop,
+  }));
+
+  const service = new HttpService({ coreId, configService, env, logger });
+  await service.preboot(prebootDeps);
+  await service.setup(setupDeps);
+
+  // A reload that fails schema validation makes the config observable error. Without the error
+  // handler the subscription dies silently and the service stops tracking config for good.
+  rawConfig$.next({ server: { port: 'not-a-port' } });
+
+  expect(loggingSystemMock.collect(logger).error.flat().join(' ')).toContain(
+    'Reloaded HTTP configuration is invalid and was not applied'
+  );
+
+  await service.stop();
+});
+
+describe('self client hooks', () => {
+  const getStartContract = async () => {
+    mockHttpServer.mockImplementationOnce(() => ({
+      isListening: () => false,
+      setup: jest.fn().mockReturnValue({ server: fakeHapiServer, registerStaticDir: jest.fn() }),
+      start: noop,
+      stop: noop,
+    }));
+    mockHttpServer.mockImplementationOnce(() => ({
+      isListening: () => false,
+      setup: jest.fn().mockReturnValue({ server: fakeHapiServer }),
+      start: noop,
+      stop: noop,
+    }));
+
+    const service = new HttpService({ coreId, configService: createConfigService(), env, logger });
+    await service.preboot(prebootDeps);
+    await service.setup(setupDeps);
+    return { service, start: service.getStartContract() };
+  };
+
+  test('throws when the UIAM attestation getter is set twice', async () => {
+    const { service, start } = await getStartContract();
+
+    start.setSelfClientUiamAttestationGetter(jest.fn());
+    expect(() => service.getStartContract().setSelfClientUiamAttestationGetter(jest.fn())).toThrow(
+      'The self client UIAM attestation getter was already set'
+    );
+    await service.stop();
+  });
+
+  test('throws when the own client authentication check is set twice', async () => {
+    const { service, start } = await getStartContract();
+
+    start.setSelfClientOwnClientAuthenticationCheck(jest.fn());
+    expect(() =>
+      service.getStartContract().setSelfClientOwnClientAuthenticationCheck(jest.fn())
+    ).toThrow('The self client own client authentication check was already set');
+    await service.stop();
+  });
+});
+
+describe('#observeCdnFeatureFlag()', () => {
+  const getStartContract = async (configValue: Partial<HttpConfigType> = {}) => {
+    const staticAssets = { setCdnEnabled: jest.fn() };
+    mockHttpServer.mockImplementationOnce(() => ({
+      isListening: () => false,
+      setup: jest.fn().mockReturnValue({ server: fakeHapiServer, registerStaticDir: jest.fn() }),
+      start: noop,
+      stop: noop,
+    }));
+    mockHttpServer.mockImplementationOnce(() => ({
+      isListening: () => false,
+      setup: jest.fn().mockReturnValue({ server: fakeHapiServer, staticAssets }),
+      start: noop,
+      stop: noop,
+    }));
+
+    const configService = createConfigService(configValue);
+    const service = new HttpService({ coreId, configService, env, logger });
+    await service.preboot(prebootDeps);
+    await service.setup(setupDeps);
+    return { service, staticAssets, start: service.getStartContract() };
+  };
+
+  test('evaluates the CDN feature flag with fallback `true` when the CDN is configured', async () => {
+    const { service, start } = await getStartContract({ cdn: { url: 'https://cdn.example.com' } });
+    const getBooleanValue$ = jest.fn().mockReturnValue(new BehaviorSubject(true));
+
+    start.observeCdnFeatureFlag({ getBooleanValue$ });
+
+    expect(getBooleanValue$).toHaveBeenCalledWith(CDN_ENABLED_FEATURE_FLAG, true);
+    await service.stop();
+  });
+
+  test('evaluates the CDN feature flag with fallback `false` when the CDN is not configured', async () => {
+    const { service, start } = await getStartContract();
+    const getBooleanValue$ = jest.fn().mockReturnValue(new BehaviorSubject(false));
+
+    start.observeCdnFeatureFlag({ getBooleanValue$ });
+
+    expect(getBooleanValue$).toHaveBeenCalledWith(CDN_ENABLED_FEATURE_FLAG, false);
+    await service.stop();
+  });
+
+  test('updates the static assets every time the flag changes until stopped', async () => {
+    const { service, start, staticAssets } = await getStartContract({
+      cdn: { url: 'https://cdn.example.com' },
+    });
+    const flag$ = new BehaviorSubject(true);
+
+    start.observeCdnFeatureFlag({ getBooleanValue$: () => flag$ });
+    expect(staticAssets.setCdnEnabled).toHaveBeenLastCalledWith(true);
+
+    flag$.next(false);
+    expect(staticAssets.setCdnEnabled).toHaveBeenLastCalledWith(false);
+
+    await service.stop();
+    flag$.next(true);
+    expect(staticAssets.setCdnEnabled).toHaveBeenCalledTimes(2);
+  });
+
+  test('throws when the CDN feature flag is observed twice', async () => {
+    const { service, start } = await getStartContract();
+    const featureFlags = { getBooleanValue$: () => new BehaviorSubject(true) };
+
+    start.observeCdnFeatureFlag(featureFlags);
+    expect(() => service.getStartContract().observeCdnFeatureFlag(featureFlags)).toThrow(
+      'The CDN feature flag is already being observed'
+    );
+    await service.stop();
+  });
 });

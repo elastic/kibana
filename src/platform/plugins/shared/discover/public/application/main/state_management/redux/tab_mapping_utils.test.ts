@@ -9,7 +9,7 @@
 
 import { omit } from 'lodash';
 import { ESQL_CONTROL } from '@kbn/controls-constants';
-import { METRICS_GRID_SETTINGS_DEFAULTS } from '@kbn/discover-utils';
+import { METRICS_GRID_SETTINGS_DEFAULTS, METRICS_GRID_SORT_DEFAULTS } from '@kbn/discover-utils';
 import { DiscoverTabType } from '@kbn/discover-session-constants';
 import { ESQLVariableType } from '@kbn/esql-types';
 import type { ESQLControlVariable } from '@kbn/esql-types';
@@ -944,7 +944,13 @@ describe('tab mapping utils', () => {
       dimensions: string[]
     ): NonNullable<DiscoverSessionTab['tabTypeState']> => ({
       type: DiscoverTabType.Metrics,
-      ...METRICS_GRID_SETTINGS_DEFAULTS,
+      counterAggregation: METRICS_GRID_SETTINGS_DEFAULTS.counterAggregation,
+      gaugeAggregation: METRICS_GRID_SETTINGS_DEFAULTS.gaugeAggregation,
+      histogramPercentile: METRICS_GRID_SETTINGS_DEFAULTS.histogramPercentile,
+      histogramVisualization: METRICS_GRID_SETTINGS_DEFAULTS.histogramVisualization,
+      searchTerm: METRICS_GRID_SETTINGS_DEFAULTS.searchTerm,
+      gridSortField: METRICS_GRID_SORT_DEFAULTS.sortField,
+      gridSortDirection: METRICS_GRID_SORT_DEFAULTS.sortDirection,
       dimensions,
     });
 
@@ -965,7 +971,12 @@ describe('tab mapping utils', () => {
       expect(tabState.initialInternalState?.tabType).toBe(DiscoverTabType.Metrics);
       expect(tabState.profileState).toEqual({
         metricsState: {
-          ...METRICS_GRID_SETTINGS_DEFAULTS,
+          counterAggregation: METRICS_GRID_SETTINGS_DEFAULTS.counterAggregation,
+          gaugeAggregation: METRICS_GRID_SETTINGS_DEFAULTS.gaugeAggregation,
+          histogramPercentile: METRICS_GRID_SETTINGS_DEFAULTS.histogramPercentile,
+          histogramVisualization: METRICS_GRID_SETTINGS_DEFAULTS.histogramVisualization,
+          searchTerm: METRICS_GRID_SETTINGS_DEFAULTS.searchTerm,
+          ...METRICS_GRID_SORT_DEFAULTS,
           dimensions: ['host.name'],
         },
       });

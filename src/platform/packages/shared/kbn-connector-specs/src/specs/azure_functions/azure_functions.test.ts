@@ -73,10 +73,8 @@ describe('AzureFunctions', () => {
     expect(AzureFunctions.metadata.minimumLicense).toBe('enterprise');
   });
 
-  // A brand-new connector type may only declare 'agentBuilder' until it has
-  // reached Production-NonCanary everywhere.
-  it('declares only the agentBuilder feature on first release', () => {
-    expect(AzureFunctions.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+  it('declares the workflows and agentBuilder features', () => {
+    expect(AzureFunctions.metadata.supportedFeatureIds).toEqual(['workflows', 'agentBuilder']);
   });
 
   it('exposes every action as an agent-discoverable tool with a scope', () => {

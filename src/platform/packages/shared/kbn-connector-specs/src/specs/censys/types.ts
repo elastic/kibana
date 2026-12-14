@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z, lazySchema } from '@kbn/zod/v4';
+import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
 
 // =============================================================================
 // Shared primitives
@@ -57,10 +57,10 @@ export const TRANSPORT_PROTOCOL_SCHEMA = lazySchema(() =>
 );
 
 const RFC3339_TIMESTAMP_SCHEMA = lazySchema(() =>
-  z.string().max(64).datetime({
+  isoDateTime({
     offset: true,
     message: 'Must be an RFC 3339 timestamp (e.g., "2025-01-01T00:00:00Z")',
-  })
+  }).max(64)
 );
 
 // =============================================================================
@@ -161,7 +161,8 @@ export const ScanStatusInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_ID_LENGTH)
-      .describe('Scan ID returned by a prior rescan call'),
+      .guid()
+      .describe('Scan ID (UUID) returned by a prior rescan call'),
   })
 );
 export type ScanStatusInput = z.infer<typeof ScanStatusInputSchema>;
@@ -215,7 +216,8 @@ export const CensEyeJobStatusInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_ID_LENGTH)
-      .describe('Censeye job ID returned by censEyeCreateAnalysisJob'),
+      .guid()
+      .describe('Censeye job ID (UUID) returned by censEyeCreateAnalysisJob'),
   })
 );
 export type CensEyeJobStatusInput = z.infer<typeof CensEyeJobStatusInputSchema>;
@@ -226,8 +228,9 @@ export const CensEyeJobResultInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_ID_LENGTH)
+      .guid()
       .describe(
-        'Censeye job ID whose results to retrieve. Call censEyeJobStatus first to confirm completion.'
+        'Censeye job ID (UUID) whose results to retrieve. Call censEyeJobStatus first to confirm completion.'
       ),
   })
 );

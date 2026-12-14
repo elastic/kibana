@@ -1,0 +1,7 @@
+{
+  "type": "shared-common",
+  "id": "@kbn/context-engine-common",
+  "owner": "@elastic/context-eng",
+  "group": "platform",
+  "visibility": "shared"
+}

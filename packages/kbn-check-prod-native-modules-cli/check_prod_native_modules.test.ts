@@ -60,6 +60,16 @@ jest.mock(
   { virtual: true }
 );
 
+jest.mock(
+  // eslint-disable-next-line @kbn/imports/no_unresolvable_imports
+  '/test/node_modules/oracledb/package.json',
+  () => ({
+    name: 'oracledb',
+    version: '1.0.0',
+  }),
+  { virtual: true }
+);
+
 describe('Check Prod Native Modules', () => {
   let mockLog: jest.Mocked<ToolingLog>;
 
@@ -117,7 +127,7 @@ describe('Check Prod Native Modules', () => {
         .mockResolvedValueOnce([]);
       (existsSync as jest.Mock).mockReturnValue(true);
       jest
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
         .spyOn(require('./check_prod_native_modules'), 'isNativeModule')
         .mockResolvedValueOnce(true);
 
@@ -137,6 +147,25 @@ describe('Check Prod Native Modules', () => {
       ]);
     });
 
+    it('should skip allowed production dependencies without checking them', async () => {
+      const mockProductionDependencies = new Map([['oracledb@1.0.0', true]]);
+      const mockProdNativeModulesFound: Array<{ name: string; version: string; path: string }> = [];
+
+      (fs.readdir as jest.Mock)
+        .mockResolvedValueOnce([{ name: 'oracledb', isDirectory: () => true }])
+        .mockResolvedValue([{ name: 'oracledb.node', isDirectory: () => false }]);
+      (existsSync as jest.Mock).mockImplementation((p: string) => p.endsWith('package.json'));
+
+      await checkDependencies(
+        '/test/node_modules',
+        mockProductionDependencies,
+        mockProdNativeModulesFound,
+        mockLog
+      );
+
+      expect(mockProdNativeModulesFound).toEqual([]);
+    });
+
     it('should handle scoped packages', async () => {
       const mockProductionDependencies = new Map([['@elastic/package@1.0.0', true]]);
       const mockProdNativeModulesFound: Array<{ name: string; version: string; path: string }> = [];
@@ -150,7 +179,7 @@ describe('Check Prod Native Modules', () => {
       (existsSync as jest.Mock).mockReturnValue(true);
       (existsSync as jest.Mock).mockReturnValue(true);
       jest
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
         .spyOn(require('./check_prod_native_modules'), 'isNativeModule')
         .mockResolvedValueOnce(true);
 
@@ -174,7 +203,7 @@ describe('Check Prod Native Modules', () => {
       (readPnpmLock as jest.Mock).mockResolvedValueOnce({});
       (fs.readdir as jest.Mock).mockResolvedValue([]);
       jest
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
         .spyOn(require('./check_prod_native_modules'), 'checkDependencies')
         .mockResolvedValue(undefined);
 
@@ -197,7 +226,7 @@ describe('Check Prod Native Modules', () => {
 
       // Mock loadPackageJson to return a mock package JSON object
       jest
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
         .spyOn(require('./helpers'), 'loadPackageJson')
         .mockImplementation((packageJsonPath: any) => {
           return {
@@ -212,7 +241,7 @@ describe('Check Prod Native Modules', () => {
         // .mockResolvedValueOnce([{ name: 'package.json', isDirectory: () => false }])
         .mockResolvedValueOnce([{ name: 'binding.gyp', isDirectory: () => false }]);
       jest
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
         .spyOn(require('./check_prod_native_modules'), 'checkDependencies')
         .mockImplementationOnce((_, __, prodNativeModulesFound: any) => {
           prodNativeModulesFound.push({

@@ -15,9 +15,6 @@ export const i18nTexts = {
   tableListDescription: i18n.translate('filesManagement.table.description', {
     defaultMessage: 'Manage files stored in Kibana.',
   }),
-  titleColumnName: i18n.translate('filesManagement.table.titleColumnName', {
-    defaultMessage: 'Name',
-  }),
   entityName: i18n.translate('filesManagement.entityName.title', { defaultMessage: 'file' }),
   retry: i18n.translate('filesManagement.button.retry', {
     defaultMessage: 'Retry',
@@ -33,6 +30,12 @@ export const i18nTexts = {
   }),
   size: i18n.translate('filesManagement.table.sizeColumnName', {
     defaultMessage: 'Size',
+  }),
+  sizeSortSmallestFirst: i18n.translate('filesManagement.table.sort.sizeSmallestFirst', {
+    defaultMessage: 'Smallest first',
+  }),
+  sizeSortLargestFirst: i18n.translate('filesManagement.table.sort.sizeLargestFirst', {
+    defaultMessage: 'Largest first',
   }),
   diagnosticsFlyoutTitle: i18n.translate('filesManagement.diagnostics.flyoutTitle', {
     defaultMessage: 'Statistics',

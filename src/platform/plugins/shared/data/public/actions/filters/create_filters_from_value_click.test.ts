@@ -8,29 +8,14 @@
  */
 
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
-import { createStubDataView } from '@kbn/data-views-plugin/common/data_view.stub';
 import { dataPluginMock } from '../../mocks';
-import { setHttp, setIndexPatterns, setSearchService } from '../../services';
-import { getESQLAdHocDataview, getViews } from '@kbn/esql-utils';
-import type { HttpStart } from '@kbn/core/public';
-
-jest.mock('@kbn/esql-utils', () => ({
-  ...jest.requireActual('@kbn/esql-utils'),
-  getESQLAdHocDataview: jest.fn(),
-  getViews: jest.fn(),
-}));
-
-const mockGetESQLAdHocDataview = getESQLAdHocDataview as jest.MockedFunction<
-  typeof getESQLAdHocDataview
->;
-const mockGetViews = getViews as jest.MockedFunction<typeof getViews>;
+import { setIndexPatterns, setSearchService } from '../../services';
+import { EsqlSource } from '@kbn/data-source';
 
 import {
   createFiltersFromValueClickAction,
   appendFilterToESQLQueryFromValueClickAction,
   createFilterESQL,
-  clearKnownEsqlViewSources,
-  clearInjectedEsqlViewFields,
 } from './create_filters_from_value_click';
 import type { FieldFormatsGetConfigFn } from '@kbn/field-formats-plugin/common';
 import { BytesFormat } from '@kbn/field-formats-plugin/common';
@@ -228,19 +213,35 @@ describe('createFiltersFromClickEvent', () => {
 
     describe('raw columns (createFilterFromRawColumnsESQL)', () => {
       const mockFieldByName = jest.fn();
-      const mockDataView = createStubDataView({
-        spec: {
-          id: 'mock-dataview-id',
-          title: 'logs*',
-        },
-      });
+      // the source of the dataset, which is what the filters are built from. It is not a data view
+      const mockToFilterableSource = jest.fn();
+      const mockSource = { toFilterableSource: mockToFilterableSource } as unknown as EsqlSource;
+      let createSourceSpy: jest.SpyInstance;
+      let resolveDatasetSpy: jest.SpyInstance;
 
-      mockDataView.getFieldByName = mockFieldByName;
+      afterEach(() => {
+        createSourceSpy.mockRestore();
+        resolveDatasetSpy.mockRestore();
+      });
 
       beforeEach(() => {
         mockFieldByName.mockReset();
-        mockGetESQLAdHocDataview.mockReset();
-        mockGetESQLAdHocDataview.mockResolvedValue(mockDataView);
+        mockToFilterableSource.mockReset();
+        mockToFilterableSource.mockResolvedValue({
+          kind: 'esql',
+          id: 'mock-dataset-id',
+          title: 'logs*',
+          fields: [],
+          getFieldByName: mockFieldByName,
+          isTimeBased: () => false,
+        });
+        createSourceSpy = jest.spyOn(EsqlSource, 'create').mockResolvedValue(mockSource);
+        resolveDatasetSpy = jest.spyOn(EsqlSource, 'resolveDataset').mockResolvedValue({
+          datasetId: 'mock-dataset-id',
+          title: 'logs*',
+          timeFieldName: undefined,
+          projectRouting: undefined,
+        });
 
         table.columns[0] = {
           name: 'message',
@@ -307,7 +308,7 @@ describe('createFiltersFromClickEvent', () => {
         expect(filter).toEqual([
           {
             meta: {
-              index: 'mock-dataview-id',
+              index: 'mock-dataset-id',
               negate: true,
             },
             query: {
@@ -339,34 +340,97 @@ describe('createFiltersFromClickEvent', () => {
         expect(filter[0].meta.negate).toBeFalsy();
       });
 
-      test('returns no filters when a computed column name matches sourceField and an index field with that name exists', async () => {
+      test('creates an ES|QL filter, not a DSL one, for a computed column named like an index field', async () => {
         table.columns[0].isComputedColumn = true;
-        mockFieldByName.mockReturnValue({
-          name: 'message',
-          filterable: true,
-        });
 
         const filter = await createFilterESQL(table, 0, 0);
 
-        expect(mockFieldByName).toHaveBeenCalledTimes(1);
-        expect(mockFieldByName).toHaveBeenCalledWith('message');
-        expect(filter).toEqual([]);
+        expect(filter).toHaveLength(1);
+        expect(filter[0].meta.kind).toBe('esql');
+        expect(filter[0].query).toEqual({ match_phrase: { message: expect.anything() } });
       });
 
-      test('returns no filters for that same computed column even after it is given a custom Lens label', async () => {
+      test('uses the id of the dataset for the filter of a computed column, without asking for its schema', async () => {
+        table.columns[0].isComputedColumn = true;
+
+        const filter = await createFilterESQL(table, 0, 0);
+
+        expect(filter[0].meta.index).toBe('mock-dataset-id');
+        expect(resolveDatasetSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ query: 'FROM logs*' })
+        );
+        // the schema of the dataset is not needed, so it is not requested
+        expect(createSourceSpy).not.toHaveBeenCalled();
+        expect(mockToFilterableSource).not.toHaveBeenCalled();
+      });
+
+      describe('computed date column', () => {
+        beforeEach(() => {
+          table.columns[0].isComputedColumn = true;
+          table.columns[0].meta!.type = 'date';
+        });
+
+        test('creates an ES|QL filter, with the date as text when the value is the epoch', async () => {
+          table.rows[0][table.columns[0].id] = 1700000000000;
+
+          const filter = await createFilterESQL(table, 0, 0);
+
+          expect(filter).toHaveLength(1);
+          expect(filter[0].meta.kind).toBe('esql');
+          expect(filter[0].query).toEqual({
+            match_phrase: { message: '2023-11-14T22:13:20.000Z' },
+          });
+        });
+
+        test('keeps a date that is already text as it is', async () => {
+          // not in the format of toISOString, so converting it would change it
+          table.rows[0][table.columns[0].id] = '2023-11-14T22:13:20Z';
+
+          const filter = await createFilterESQL(table, 0, 0);
+
+          expect(filter[0].query).toEqual({ match_phrase: { message: '2023-11-14T22:13:20Z' } });
+        });
+
+        test('keeps a number that is not a valid epoch, instead of failing', async () => {
+          table.rows[0][table.columns[0].id] = 1e20;
+
+          const filter = await createFilterESQL(table, 0, 0);
+
+          expect(filter[0].query).toEqual({ match_phrase: { message: 1e20 } });
+        });
+
+        test('writes every date of several values as text', async () => {
+          table.rows[0][table.columns[0].id] = [1700000000000, 1700003600000];
+
+          const filter = await createFilterESQL(table, 0, 0);
+
+          expect(filter[0].meta.params).toEqual([
+            '2023-11-14T22:13:20.000Z',
+            '2023-11-14T23:13:20.000Z',
+          ]);
+        });
+      });
+
+      test('does not change the value of a computed column that is not a date', async () => {
+        table.columns[0].isComputedColumn = true;
+        table.rows[0][table.columns[0].id] = 1700000000000;
+
+        const filter = await createFilterESQL(table, 0, 0);
+
+        expect(filter[0].query).toEqual({ match_phrase: { message: 1700000000000 } });
+      });
+
+      test('targets the query column, not the custom Lens label, for a computed column', async () => {
         // Renaming the dimension via the Appearance section only changes column.name/label; it
         // must not make an EVAL-computed column look like a genuine RENAME of the real field.
         table.columns[0].isComputedColumn = true;
         table.columns[0].name = 'My Custom Label';
-        mockFieldByName.mockReturnValue({
-          name: 'message',
-          filterable: true,
-        });
 
         const filter = await createFilterESQL(table, 0, 0);
 
-        expect(mockFieldByName).toHaveBeenCalledWith('message');
-        expect(filter).toEqual([]);
+        expect(filter).toHaveLength(1);
+        expect(filter[0].meta.kind).toBe('esql');
+        expect(filter[0].query).toEqual({ match_phrase: { message: expect.anything() } });
       });
 
       test('still creates a filter for a genuinely RENAMEd column, even with a custom Lens label', async () => {
@@ -426,193 +490,64 @@ describe('createFiltersFromClickEvent', () => {
         );
       });
 
-      describe('ES|QL views', () => {
-        const viewList = {
-          views: [
-            {
-              name: 'meow',
-              query: 'FROM kibana_sample_data_logs | STATS count = COUNT(*) BY geo.dest',
-            },
-            {
-              name: 'woof',
-              query: 'FROM kibana_sample_data_logs | EVAL foo = geo.dest',
-            },
-            {
-              name: 'bark',
-              query: 'FROM kibana_sample_data_logs | EVAL foo = CONCAT(geo.dest, "x")',
-            },
-          ],
-        };
-
-        const useViewColumn = (indexPattern: string, sourceField: string, value: string) => {
+      describe('ES|QL views and datasets', () => {
+        const useColumnOf = (indexPattern: string, sourceField: string, value: string) => {
           table.columns[0] = {
             name: sourceField,
             id: '1-1',
-            meta: {
-              type: 'string',
-              sourceParams: {
-                indexPattern,
-                sourceField,
-                isSourceFieldFilterable: true,
-              },
-            },
+            meta: { type: 'string', sourceParams: { indexPattern, sourceField } },
           };
           table.rows[0]['1-1'] = value;
         };
 
-        const fieldsAdd = jest.spyOn(mockDataView.fields, 'add');
+        test('takes the source of the dataset from the ES|QL source, not from field caps', async () => {
+          useColumnOf('meow', 'geo.dest', 'US');
+          mockFieldByName.mockReturnValue({ name: 'geo.dest', filterable: true });
 
-        beforeEach(() => {
-          clearKnownEsqlViewSources();
-          clearInjectedEsqlViewFields();
-          setHttp({} as HttpStart);
-          mockGetViews.mockClear();
-          mockGetViews.mockResolvedValue(viewList);
-          mockFieldByName.mockReturnValue(undefined);
-          fieldsAdd.mockClear();
+          await createFilterESQL(table, 0, 0);
+
+          expect(createSourceSpy).toHaveBeenCalledWith(
+            expect.objectContaining({ query: 'FROM meow' })
+          );
+          expect(mockToFilterableSource).toHaveBeenCalledTimes(1);
         });
 
-        test('creates a phrase filter for a STATS grouping field on a view', async () => {
-          useViewColumn('meow', 'geo.dest', 'US');
+        test('creates a phrase filter for any output column of a view', async () => {
+          useColumnOf('meow', 'count', '10');
+          mockFieldByName.mockReturnValue({ name: 'count', filterable: true });
 
           const filter = await createFilterESQL(table, 0, 0);
 
           expect(filter).toEqual([
-            expect.objectContaining({
-              query: { match_phrase: { 'geo.dest': 'US' } },
-            }),
+            expect.objectContaining({ query: { match_phrase: { count: '10' } } }),
           ]);
-          expect(mockGetESQLAdHocDataview).toHaveBeenCalledWith(
-            expect.objectContaining({ query: 'FROM meow' })
-          );
-          expect(
-            mockGetESQLAdHocDataview.mock.calls[0][0].options?.skipFetchFields
-          ).toBeUndefined();
-          expect(fieldsAdd).toHaveBeenCalledWith(
-            expect.objectContaining({
-              name: 'geo.dest',
-              type: 'string',
-              searchable: true,
-              aggregatable: false,
-            })
-          );
         });
 
-        test('does not create a filter for an aggregate column of a view', async () => {
-          useViewColumn('meow', 'count', '10');
-
-          const filter = await createFilterESQL(table, 0, 0);
-
-          expect(filter).toEqual([]);
-          expect(fieldsAdd).not.toHaveBeenCalled();
-        });
-
-        test('creates a phrase filter for a pass-through field and a bare EVAL alias', async () => {
-          useViewColumn('woof', 'geo.dest', 'US');
-          const passThrough = await createFilterESQL(table, 0, 0);
-          expect(passThrough[0]).toEqual(
-            expect.objectContaining({
-              query: { match_phrase: { 'geo.dest': 'US' } },
-            })
-          );
-
-          clearKnownEsqlViewSources();
-          mockGetESQLAdHocDataview.mockClear();
-          useViewColumn('woof', 'foo', 'US');
-          const alias = await createFilterESQL(table, 0, 0);
-          expect(alias[0]).toEqual(
-            expect.objectContaining({
-              query: { match_phrase: { 'geo.dest': 'US' } },
-            })
-          );
-          expect(fieldsAdd).toHaveBeenLastCalledWith(
-            expect.objectContaining({
-              name: 'geo.dest',
-            })
-          );
-        });
-
-        test('does not create a filter for an EVAL expression', async () => {
-          useViewColumn('bark', 'foo', 'USx');
-
-          const filter = await createFilterESQL(table, 0, 0);
-
-          expect(filter).toEqual([]);
-        });
-
-        test('skips field caps on a later click once the pattern is known to be a view', async () => {
-          useViewColumn('meow', 'geo.dest', 'US');
-          await createFilterESQL(table, 0, 0);
-          mockGetESQLAdHocDataview.mockClear();
-
-          await createFilterESQL(table, 0, 0);
-
-          expect(mockGetESQLAdHocDataview).toHaveBeenCalledWith(
-            expect.objectContaining({
-              query: 'FROM meow',
-              options: { skipFetchFields: true },
-            })
-          );
-        });
-
-        test('creates a view filter when field caps rejects the view name', async () => {
-          useViewColumn('meow', 'geo.dest', 'US');
-          mockGetESQLAdHocDataview
-            .mockRejectedValueOnce(new Error('index_not_found'))
-            .mockResolvedValueOnce(mockDataView);
-
-          const filter = await createFilterESQL(table, 0, 0);
-
-          expect(filter[0]).toEqual(
-            expect.objectContaining({
-              query: { match_phrase: { 'geo.dest': 'US' } },
-            })
-          );
-          expect(mockGetESQLAdHocDataview).toHaveBeenLastCalledWith(
-            expect.objectContaining({
-              options: { skipFetchFields: true },
-            })
-          );
-        });
-
-        test('does not filter from an injected field after the view is gone', async () => {
-          useViewColumn('meow', 'geo.dest', 'US');
-          await createFilterESQL(table, 0, 0);
-
-          clearKnownEsqlViewSources();
-          mockGetViews.mockResolvedValue({ views: [] });
-          mockGetViews.mockClear();
-          mockFieldByName.mockReturnValue({ name: 'geo.dest', filterable: true });
-          const fieldsRemove = jest.spyOn(mockDataView.fields, 'remove');
-
-          const filter = await createFilterESQL(table, 0, 0);
-
-          expect(filter).toEqual([]);
-          expect(mockGetViews).toHaveBeenCalled();
-          expect(fieldsRemove).toHaveBeenCalled();
-          fieldsRemove.mockRestore();
-        });
-
-        test('does not fetch views when field caps already resolved a filterable index field', async () => {
-          mockFieldByName.mockReturnValue({ name: 'message', filterable: true });
-          table.columns[0] = {
-            name: 'message',
-            id: '1-1',
-            meta: {
-              type: 'string',
-              sourceParams: {
-                indexPattern: 'logs*',
-                sourceField: 'message',
-              },
-            },
-          };
-          table.rows[0]['1-1'] = 'test message';
+        test('creates an ES|QL filter for a column the query computes on top of a view', async () => {
+          useColumnOf('meow', 'foo', 'USx');
+          table.columns[0].isComputedColumn = true;
+          mockFieldByName.mockReturnValue(undefined);
 
           const filter = await createFilterESQL(table, 0, 0);
 
           expect(filter).toHaveLength(1);
-          expect(mockGetViews).not.toHaveBeenCalled();
-          expect(fieldsAdd).not.toHaveBeenCalled();
+          expect(filter[0].meta.kind).toBe('esql');
+          expect(filter[0].meta.index).toBe('mock-dataset-id');
+          expect(filter[0].query).toEqual({ match_phrase: { foo: 'USx' } });
+          // the view is the FROM target of the dataset
+          expect(resolveDatasetSpy).toHaveBeenCalledWith(
+            expect.objectContaining({ query: 'FROM meow' })
+          );
+          expect(createSourceSpy).not.toHaveBeenCalled();
+        });
+
+        test('does not create a filter for a field the dataset does not have', async () => {
+          useColumnOf('meow', 'unknown', 'x');
+          mockFieldByName.mockReturnValue(undefined);
+
+          const filter = await createFilterESQL(table, 0, 0);
+
+          expect(filter).toEqual([]);
         });
       });
     });
