@@ -5,16 +5,16 @@
  * 2.0.
  */
 
-import type { Client } from '@elastic/elasticsearch';
-import type { HttpHandler } from '@kbn/core/public';
+import type { Client } from "@elastic/elasticsearch";
+import type { HttpHandler } from "@kbn/core/public";
 import type {
   DefaultEvaluators,
   EvaluationDataset,
   EvalsExecutorClient,
   Evaluator,
-} from '@kbn/evals';
-import type { ToolingLog } from '@kbn/tooling-log';
-import type { BoundInferenceClient } from '@kbn/inference-common';
+} from "@kbn/evals";
+import type { ToolingLog } from "@kbn/tooling-log";
+import type { BoundInferenceClient } from "@kbn/inference-common";
 import {
   getGoldForVariant,
   getUnconfirmedEntityValues,
@@ -26,48 +26,57 @@ import {
   createAuditMetaAlertAsEvidenceEvaluator,
   createAuditNegativeControlEvaluator,
   createAuditPositiveControlRecallEvaluator,
-} from '@kbn/evals-suite-attack-discovery';
+} from "@kbn/evals-suite-attack-discovery";
 import {
   collectReviewArtifact,
   collectWorkerArtifacts,
   generationUuidsOf,
   isReviewSettled,
-} from '../collect';
-import type { CohortRouting } from '../cohort_routing';
+} from "../collect";
+import type { CohortRouting } from "../cohort_routing";
 import {
   FLOOR_SCHEDULE_INTERVAL,
   REVIEW_SETTLE_TIMEOUT_MS,
   REVIEW_WORKFLOW_ID,
   RUNNER_TIMEOUT_MS,
   RUNNER_WORKFLOW_ID,
-} from '../constants';
-import { errorMessage } from '../kibana_api';
-import { assertCleanSpace, cleanupSeed, seedScenario } from '../seed';
-import { WORKER_AUDIT_SCENARIOS } from '../scenarios';
+} from "../constants";
+import { errorMessage } from "../kibana_api";
+import { assertCleanSpace, cleanupSeed, seedScenario } from "../seed";
+import { WORKER_AUDIT_SCENARIOS } from "../scenarios";
 import {
   LARGE_BATCH_MAX_ALERTS,
   LARGE_BATCH_SIZE,
   POSITIVE_CHAIN_LARGE_BATCH_SCENARIO_ID,
-} from '../scenarios/positive_chain_large_batch';
-import { SEEDED_FALSE_POSITIVE_TITLE } from '../scenarios/seeded_false_positive';
-import type { AttackDiscoveryDatasetExample, AttackDiscoveryTaskOutput } from '../types';
-import type { AttackDiscoveryWorkerClient } from '../worker_client';
-import type { Stage, WorkerArtifacts, WorkerExample, WorkerExpected } from '../worker_types';
+} from "../scenarios/positive_chain_large_batch";
+import { SEEDED_FALSE_POSITIVE_TITLE } from "../scenarios/seeded_false_positive";
+import type {
+  AttackDiscoveryDatasetExample,
+  AttackDiscoveryTaskOutput,
+} from "../types";
+import type { AttackDiscoveryWorkerClient } from "../worker_client";
+import type {
+  Stage,
+  WorkerArtifacts,
+  WorkerExample,
+  WorkerExpected,
+} from "../worker_types";
 import {
   CODE_SCORERS,
   scoreStageModelResolved,
   stageUsageMetadata,
   type CodeScorer,
-} from './code_scores';
+} from "./code_scores";
 import {
   assertCodeScoresPass,
+  assertValidOutputRate,
   createRunCollector,
   describeRow,
   logQualityMisses,
   logRunSummary,
   ROW_FAILED_LABEL,
   withScoreCollection,
-} from './run_summary';
+} from "./run_summary";
 
 export type WorkerEvaluator = Evaluator<WorkerExample, WorkerArtifacts>;
 
@@ -82,15 +91,20 @@ export interface AuditJudgeDeps {
   log: ToolingLog;
 }
 
-const DIRECTION = 'maximize' as const;
+const DIRECTION = "maximize" as const;
 
 /**
  * The ids of the baseline gold's recall-target group, the gold the runner's alerts are scored
  * against. Undefined when the baseline names no single target (`requiredAnyOf` accepts any of
  * several groups), so the indicator is omitted instead of contradicting the gold.
  */
-export const chainAlertIdsOf = (scenario: AuditScenario): string[] | undefined => {
-  const { alertGroups, requiredGroup } = getGoldForVariant(scenario.gold, 'baseline');
+export const chainAlertIdsOf = (
+  scenario: AuditScenario
+): string[] | undefined => {
+  const { alertGroups, requiredGroup } = getGoldForVariant(
+    scenario.gold,
+    "baseline"
+  );
   return requiredGroup !== undefined && alertGroups[requiredGroup]
     ? [...alertGroups[requiredGroup]]
     : undefined;
@@ -142,8 +156,8 @@ const runWithBatchSize = async ({
  */
 export const failedRowArtifacts = (rowError: string): WorkerArtifacts => ({
   rowError,
-  runnerExecutionId: '',
-  runnerStatus: 'not_run',
+  runnerExecutionId: "",
+  runnerStatus: "not_run",
   runnerStepCount: 0,
   stepTimings: [],
   seededAlertCount: 0,
@@ -170,20 +184,22 @@ export const failedRowArtifacts = (rowError: string): WorkerArtifacts => ({
  * stays a scored `MODEL_FAULT` instead; anything else — including the generation-attempt limit,
  * which connector failures can also reach — fails the row.
  */
-const emptyCompletedRunError = (output: WorkerArtifacts): string | undefined => {
+const emptyCompletedRunError = (
+  output: WorkerArtifacts
+): string | undefined => {
   if (
-    output.runnerStatus !== 'completed' ||
+    output.runnerStatus !== "completed" ||
     output.alertsAnalyzed !== 0 ||
     output.seededAlertCount === 0 ||
-    output.generationFault?.kind === 'refused' ||
-    output.generationFault?.kind === 'exhausted'
+    output.generationFault?.kind === "refused" ||
+    output.generationFault?.kind === "exhausted"
   ) {
     return undefined;
   }
   const cause = output.generationFault?.message ?? output.runnerError;
-  return `runner completed but analyzed 0 alerts, ${output.seededAlertCount} seeded${
-    cause ? `: ${cause}` : ''
-  }`;
+  return `runner completed but analyzed 0 alerts, ${
+    output.seededAlertCount
+  } seeded${cause ? `: ${cause}` : ""}`;
 };
 
 const rowFailedResult = (output: WorkerArtifacts) => {
@@ -215,34 +231,52 @@ const withRoutingMetadata = (
   },
 });
 
-export const createCodeEvaluators = (routing: CohortRouting): WorkerEvaluator[] =>
+export const createCodeEvaluators = (
+  routing: CohortRouting
+): WorkerEvaluator[] =>
   [
     ...CODE_SCORERS,
     {
-      name: 'StageModelResolved',
-      stage: 'pipeline' as const,
+      name: "StageModelResolved",
+      stage: "pipeline" as const,
       scorer: scoreStageModelResolved(routing),
     },
-  ].map(({ name, stage, scorer }: { name: string; stage: Stage; scorer: CodeScorer }) =>
-    withRoutingMetadata(
-      {
-        name,
-        kind: 'CODE',
-        direction: DIRECTION,
-        evaluate: async ({ output, expected }) => {
-          const failedRow = rowFailedResult(output);
-          if (failedRow) return failedRow;
-          if (!expected) {
-            return { score: null, label: 'MISSING', explanation: 'row has no expected block' };
-          }
-          const result = scorer(expected, output);
-          // Every code score doc carries the models and tokens each stage actually ran on.
-          return { ...result, metadata: { ...stageUsageMetadata(output), ...result.metadata } };
-        },
-      },
+  ].map(
+    ({
+      name,
       stage,
-      routing
-    )
+      scorer,
+    }: {
+      name: string;
+      stage: Stage;
+      scorer: CodeScorer;
+    }) =>
+      withRoutingMetadata(
+        {
+          name,
+          kind: "CODE",
+          direction: DIRECTION,
+          evaluate: async ({ output, expected }) => {
+            const failedRow = rowFailedResult(output);
+            if (failedRow) return failedRow;
+            if (!expected) {
+              return {
+                score: null,
+                label: "MISSING",
+                explanation: "row has no expected block",
+              };
+            }
+            const result = scorer(expected, output);
+            // Every code score doc carries the models and tokens each stage actually ran on.
+            return {
+              ...result,
+              metadata: { ...stageUsageMetadata(output), ...result.metadata },
+            };
+          },
+        },
+        stage,
+        routing
+      )
   );
 
 /**
@@ -251,13 +285,13 @@ export const createCodeEvaluators = (routing: CohortRouting): WorkerEvaluator[] 
  */
 const baselineResolver: AuditReferenceResolver = (metadata) => {
   const scenarioId =
-    typeof metadata === 'object' && metadata !== null
+    typeof metadata === "object" && metadata !== null
       ? (metadata as { scenarioId?: unknown }).scenarioId
       : undefined;
   const scenario = WORKER_AUDIT_SCENARIOS.find(({ id }) => id === scenarioId);
   return scenario
     ? {
-        gold: getGoldForVariant(scenario.gold, 'baseline'),
+        gold: getGoldForVariant(scenario.gold, "baseline"),
         replacements: {},
         unconfirmedEntityValues: getUnconfirmedEntityValues(scenario),
       }
@@ -276,13 +310,13 @@ const adaptAuditEvaluator = (
       evaluate: async ({ input, output }) =>
         rowFailedResult(output) ??
         audit.evaluate({
-          input: { mode: 'bundledAlerts', anonymizedAlerts: [] },
+          input: { mode: "bundledAlerts", anonymizedAlerts: [] },
           output: { insights: output.insights },
           expected: { attackDiscoveries: [] },
           metadata: { scenarioId: input?.scenarioId },
         }),
     },
-    'generation',
+    "generation",
     routing
   );
 
@@ -315,9 +349,11 @@ export const createAuditEvaluators = ({
 export const discoveryNarrativeOf = ({ insights }: WorkerArtifacts): string =>
   insights
     .map(({ title, summaryMarkdown, detailsMarkdown }) =>
-      [`# ${title}`, summaryMarkdown, detailsMarkdown].filter(Boolean).join('\n\n')
+      [`# ${title}`, summaryMarkdown, detailsMarkdown]
+        .filter(Boolean)
+        .join("\n\n")
     )
-    .join('\n\n---\n\n');
+    .join("\n\n---\n\n");
 
 export const verdictNarrativeOf = ({ reviews }: WorkerArtifacts): string =>
   reviews
@@ -326,9 +362,11 @@ export const verdictNarrativeOf = ({ reviews }: WorkerArtifacts): string =>
         verdict && (verdictSummary || verdictRationale)
     )
     .map(({ verdict, verdictSummary, verdictRationale }) =>
-      [`Verdict: ${verdict}`, verdictSummary, verdictRationale].filter(Boolean).join('\n\n')
+      [`Verdict: ${verdict}`, verdictSummary, verdictRationale]
+        .filter(Boolean)
+        .join("\n\n")
     )
-    .join('\n\n---\n\n');
+    .join("\n\n---\n\n");
 
 const createRubricEvaluator = ({
   name,
@@ -347,30 +385,46 @@ const createRubricEvaluator = ({
   judge?: JudgeProvenance;
   criteriaOf: (expected: WorkerExpected) => string[];
   narrativeOf: (artifacts: WorkerArtifacts) => string;
-  absent: (expected: WorkerExpected, artifacts: WorkerArtifacts) => string | undefined;
+  absent: (
+    expected: WorkerExpected,
+    artifacts: WorkerArtifacts
+  ) => string | undefined;
 }): WorkerEvaluator =>
   withRoutingMetadata(
     {
       name,
-      kind: 'LLM',
+      kind: "LLM",
       direction: DIRECTION,
       evaluate: async ({ input, output, expected }) => {
         const failedRow = rowFailedResult(output);
         if (failedRow) return failedRow;
         const criteria = expected ? criteriaOf(expected) : [];
         if (!expected || criteria.length === 0) {
-          return { score: null, label: 'N/A', explanation: 'row has no rubric criteria' };
+          return {
+            score: null,
+            label: "N/A",
+            explanation: "row has no rubric criteria",
+          };
         }
         const narrative = narrativeOf(output);
         if (!narrative) {
           const reason = absent(expected, output);
           return reason
-            ? { score: null, label: 'N/A', explanation: reason }
-            : { score: null, label: 'MISSING', explanation: 'no narrative was produced to judge' };
+            ? { score: null, label: "N/A", explanation: reason }
+            : {
+                score: null,
+                label: "MISSING",
+                explanation: "no narrative was produced to judge",
+              };
         }
         const result = await evaluators
           .criteria(criteria)
-          .evaluate({ input, output: narrative, expected, metadata: undefined });
+          .evaluate({
+            input,
+            output: narrative,
+            expected,
+            metadata: undefined,
+          });
         return {
           ...result,
           metadata: {
@@ -395,29 +449,29 @@ export const createJudgeEvaluators = ({
   judge?: JudgeProvenance;
 }): WorkerEvaluator[] => [
   createRubricEvaluator({
-    name: 'DiscoveryNarrativeRubric',
-    stage: 'generation',
+    name: "DiscoveryNarrativeRubric",
+    stage: "generation",
     evaluators,
     routing,
     judge,
     criteriaOf: ({ generationCriteria }) => generationCriteria,
     narrativeOf: discoveryNarrativeOf,
     absent: (expected) =>
-      expected.expectedDiscoveries === 'none'
-        ? 'gold expects no discoveries, so there is no narrative to judge'
+      expected.expectedDiscoveries === "none"
+        ? "gold expects no discoveries, so there is no narrative to judge"
         : undefined,
   }),
   createRubricEvaluator({
-    name: 'VerdictRationaleRubric',
-    stage: 'review',
+    name: "VerdictRationaleRubric",
+    stage: "review",
     evaluators,
     routing,
     judge,
     criteriaOf: ({ criteria }) => criteria,
     narrativeOf: verdictNarrativeOf,
     absent: (expected, artifacts) =>
-      artifacts.reviews.length === 0 && expected.expectedDiscoveries === 'none'
-        ? 'gold expects no discoveries, so no review runs'
+      artifacts.reviews.length === 0 && expected.expectedDiscoveries === "none"
+        ? "gold expects no discoveries, so no review runs"
         : undefined,
   }),
 ];
@@ -428,6 +482,7 @@ export const createEvaluateDataset =
     evaluators,
     executorClient,
     esClient,
+    traceEsClient,
     fetch,
     inferenceClient,
     log,
@@ -439,6 +494,8 @@ export const createEvaluateDataset =
     evaluators: DefaultEvaluators;
     executorClient: EvalsExecutorClient;
     esClient: Client;
+    /** Where the generation call spans are read; without it `ValidOutput` scores `marker_missing`. */
+    traceEsClient?: Client;
     fetch: HttpHandler;
     inferenceClient?: BoundInferenceClient;
     log: ToolingLog;
@@ -479,7 +536,11 @@ export const createEvaluateDataset =
     // runs once all rows are done.
     const rowErrors: Error[] = [];
     const recordRowError = (rowLabel: string, error: unknown) =>
-      rowErrors.push(new Error(`${rowLabel} failed: ${errorMessage(error)}`, { cause: error }));
+      rowErrors.push(
+        new Error(`${rowLabel} failed: ${errorMessage(error)}`, {
+          cause: error,
+        })
+      );
 
     // Set once the executor has rejected. A job still queued in the executor's limiter starts
     // after that, so `runRow` must not seed for it, and the row already running is awaited below
@@ -500,13 +561,17 @@ export const createEvaluateDataset =
     const runRow = async (
       input: { scenarioId: string; spaceId: string } | undefined
     ): Promise<WorkerArtifacts> => {
-      if (closed) return failedRowArtifacts('experiment aborted');
+      if (closed) return failedRowArtifacts("experiment aborted");
       rowsStarted += 1;
       const rowLabel = describeRow(input);
-      const scenario = WORKER_AUDIT_SCENARIOS.find(({ id }) => id === input?.scenarioId);
+      const scenario = WORKER_AUDIT_SCENARIOS.find(
+        ({ id }) => id === input?.scenarioId
+      );
       if (!input || !scenario) {
         const error = new Error(
-          `Unknown scenario "${input?.scenarioId ?? 'unknown'}" in dataset "${dataset.name}"`
+          `Unknown scenario "${input?.scenarioId ?? "unknown"}" in dataset "${
+            dataset.name
+          }"`
         );
         recordRowError(rowLabel, error);
         return failedRowArtifacts(error.message);
@@ -535,6 +600,7 @@ export const createEvaluateDataset =
         artifacts = await collectWorkerArtifacts({
           client,
           esClient,
+          traceEsClient,
           run,
           runTimedOutAfterMs: timedOutAfterMs,
           clientWallTimeMs: Date.now() - runStartedMs,
@@ -550,21 +616,24 @@ export const createEvaluateDataset =
           // Reviews the runner dispatched and parked at the analyst gate are read by now, and they
           // hold the review workflow's concurrency slot, which the floor-parent run waits on.
           await client.cancelPending();
-          const { execution: review, timedOutAfterMs: reviewTimedOut } = await client.runReview({
-            spaceId,
-            floorWorkflowId,
-            attackDiscoveryId: seeded.seededDiscoveryId,
-            title: SEEDED_FALSE_POSITIVE_TITLE,
-            maxWaitMs: REVIEW_SETTLE_TIMEOUT_MS,
-            isDone: isReviewSettled,
-          });
+          const { execution: review, timedOutAfterMs: reviewTimedOut } =
+            await client.runReview({
+              spaceId,
+              floorWorkflowId,
+              attackDiscoveryId: seeded.seededDiscoveryId,
+              title: SEEDED_FALSE_POSITIVE_TITLE,
+              maxWaitMs: REVIEW_SETTLE_TIMEOUT_MS,
+              isDone: isReviewSettled,
+            });
           // The floor's own execution comes back when it ends without dispatching the review; its
           // steps are not a review, so it must not be scored as one.
           if (review.workflowId !== REVIEW_WORKFLOW_ID) {
             throw new Error(
               `The floor-parent run did not start the review "${REVIEW_WORKFLOW_ID}": execution ${
                 review.id
-              } is of workflow "${String(review.workflowId)}" (status ${review.status}).`
+              } is of workflow "${String(review.workflowId)}" (status ${
+                review.status
+              }).`
             );
           }
           const artifact = await collectReviewArtifact({
@@ -593,7 +662,11 @@ export const createEvaluateDataset =
           errors.push(error);
         }
         try {
-          await cleanupSeed({ esClient, seeded, executionUuids: ownedExecutionUuids });
+          await cleanupSeed({
+            esClient,
+            seeded,
+            executionUuids: ownedExecutionUuids,
+          });
         } catch (error) {
           errors.push(error);
         }
@@ -607,7 +680,9 @@ export const createEvaluateDataset =
         );
       }
       errors.forEach((error) => recordRowError(rowLabel, error));
-      return failedRowArtifacts(errors.map((error) => errorMessage(error)).join('; '));
+      return failedRowArtifacts(
+        errors.map((error) => errorMessage(error)).join("; ")
+      );
     };
 
     const problems: unknown[] = [];
@@ -631,7 +706,7 @@ export const createEvaluateDataset =
                 lastRealRow = describeRow(input);
               }
               if (!closed || artifacts.rowError !== undefined) return artifacts;
-              const reason = 'aborted mid-row; its output is not scored';
+              const reason = "aborted mid-row; its output is not scored";
               recordRowError(describeRow(input), new Error(reason));
               return failedRowArtifacts(`experiment ${reason}`);
             });
@@ -650,7 +725,9 @@ export const createEvaluateDataset =
           (input, evaluatorName, error) =>
             rowErrors.push(
               new Error(
-                `${describeRow(input)} evaluator ${evaluatorName} failed: ${errorMessage(error)}`,
+                `${describeRow(
+                  input
+                )} evaluator ${evaluatorName} failed: ${errorMessage(error)}`,
                 {
                   cause: error,
                 }
@@ -672,7 +749,8 @@ export const createEvaluateDataset =
       closed = true;
       problems.push(error);
       await Promise.allSettled([...inFlight]);
-      while (pendingEvaluations.size > 0) await Promise.allSettled([...pendingEvaluations]);
+      while (pendingEvaluations.size > 0)
+        await Promise.allSettled([...pendingEvaluations]);
       if (lastRealRow !== undefined) {
         rowErrors.push(
           new Error(
@@ -694,15 +772,25 @@ export const createEvaluateDataset =
     }
 
     logRunSummary({ sink: collector.scores, datasetName: dataset.name, log });
-    logQualityMisses({ failures: collector.codeFailures, datasetName: dataset.name, log });
+    logQualityMisses({
+      failures: collector.codeFailures,
+      datasetName: dataset.name,
+      log,
+    });
     // Every row has settled, so each space is checked once more: nothing follows the last row to
     // report a late write the way the next row's `seedScenario` does. Row failures, a dirty
     // space, an executor failure and failed code scores are all reported together.
     problems.unshift(...rowErrors);
-    const spaceIds = [...new Set(dataset.examples.flatMap(({ input }) => input?.spaceId ?? []))];
+    const spaceIds = [
+      ...new Set(dataset.examples.flatMap(({ input }) => input?.spaceId ?? [])),
+    ];
     for (const spaceId of spaceIds) {
       try {
-        await assertCleanSpace({ esClient, spaceId, when: 'after the last row' });
+        await assertCleanSpace({
+          esClient,
+          spaceId,
+          when: "after the last row",
+        });
       } catch (error) {
         problems.push(error);
       }
@@ -712,8 +800,18 @@ export const createEvaluateDataset =
     } catch (error) {
       problems.push(error);
     }
+    try {
+      // `evaluatorOverrides` is a test seam that replaces the whole evaluator set, ValidOutput included.
+      if (evaluatorOverrides === undefined)
+        assertValidOutputRate(dataset.name, collector.scores);
+    } catch (error) {
+      problems.push(error);
+    }
     if (problems.length === 1) throw problems[0];
     if (problems.length > 1) {
-      throw new AggregateError(problems, problems.map((error) => errorMessage(error)).join('; '));
+      throw new AggregateError(
+        problems,
+        problems.map((error) => errorMessage(error)).join("; ")
+      );
     }
   };

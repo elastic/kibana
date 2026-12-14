@@ -5,15 +5,19 @@
  * 2.0.
  */
 
-import type { AttackDiscovery } from '@kbn/elastic-assistant-common';
-import type { Example } from '@kbn/evals';
-import type { Cohort } from './cohort_routing';
+import type { AttackDiscovery } from "@kbn/elastic-assistant-common";
+import type { Example } from "@kbn/evals";
+import type { Cohort } from "./cohort_routing";
 
-export type Verdict = 'false_positive' | 'true_positive' | 'inconclusive' | 'failed';
-export type GoldVerdict = Exclude<Verdict, 'failed'>;
+export type Verdict =
+  | "false_positive"
+  | "true_positive"
+  | "inconclusive"
+  | "failed";
+export type GoldVerdict = Exclude<Verdict, "failed">;
 
 /** The stage a score belongs to, so generation and review quality can be read apart. */
-export type Stage = 'generation' | 'review' | 'pipeline';
+export type Stage = "generation" | "review" | "pipeline";
 
 export interface WorkerInput extends Record<string, unknown> {
   scenarioId: string;
@@ -24,7 +28,7 @@ export interface WorkerExpected extends Record<string, unknown> {
   goldVerdict: GoldVerdict;
   /** Other verdicts that are also correct, for rows whose evidence does not separate them. */
   alsoAccepts?: GoldVerdict[];
-  expectedDiscoveries: 'none' | 'atLeastOne';
+  expectedDiscoveries: "none" | "atLeastOne";
   /**
    * Set when the review workflow has no source for this row's evidence (it reads raw events from
    * `logs-endpoint.events.*` only, and cloud alerts carry no host). The row then leaves the
@@ -47,11 +51,15 @@ export interface RoutingMetadata extends Record<string, unknown> {
 export interface WorkerExampleMetadata extends RoutingMetadata {
   Title: string;
   scenarioId: string;
-  inputVariant: 'baseline';
-  provenance: 'authored';
+  inputVariant: "baseline";
+  provenance: "authored";
 }
 
-export type WorkerExample = Example<WorkerInput, WorkerExpected, WorkerExampleMetadata>;
+export type WorkerExample = Example<
+  WorkerInput,
+  WorkerExpected,
+  WorkerExampleMetadata
+>;
 
 /** One runner step execution's timing, read from the workflow engine's step record. */
 export interface StepTiming {
@@ -63,7 +71,7 @@ export interface StepTiming {
 }
 
 /** Where `wallTimeMs` came from: the engine's execution timestamps or the client's own clock. */
-export type WallTimeSource = 'execution' | 'client';
+export type WallTimeSource = "execution" | "client";
 
 export interface StepSnapshot {
   stepId: string;
@@ -130,6 +138,26 @@ export interface ReviewArtifact {
   analysis?: ReviewAnalysisUsage;
 }
 
+/** One generation call's validity marker, read from its `attack_discovery.graph` span. */
+export interface GenerationCallRecord {
+  executionId: string;
+  /** `ok | parse_failed | refused | error | discarded`; absent on a span written before the marker. */
+  outcome?: string;
+  /** Parse errors the call retried through (the graph's `errors_count`). */
+  parseErrors: number;
+}
+
+/**
+ * Per-call validity of a run's generation calls, joined by workflow execution id (never by time
+ * window). `expected` is the runner's `batches_total`; undefined when the runner reported none.
+ */
+export interface GenerationCalls {
+  expected?: number;
+  records: GenerationCallRecord[];
+  /** Why the records could not be read (no trace client, query failed). */
+  unavailable?: string;
+}
+
 export interface WorkerOutcomeEvent {
   stepId: string;
   status: string;
@@ -146,7 +174,7 @@ export interface WorkerOutcomeEvent {
  * reason could not be read), and `empty` means generation succeeded but found no attack.
  */
 export interface GenerationFault {
-  kind: 'refused' | 'exhausted' | 'failed' | 'empty';
+  kind: "refused" | "exhausted" | "failed" | "empty";
   /** The first batch error, when one was readable. */
   message?: string;
 }
@@ -211,4 +239,6 @@ export interface WorkerArtifacts {
   outcomes: WorkerOutcomeEvent[];
   /** Set when the runner reported that no batch produced an attack; see `GenerationFault`. */
   generationFault?: GenerationFault;
+  /** Absent when no trace client was available; `ValidOutput` then scores `marker_missing`. */
+  generationCalls?: GenerationCalls;
 }

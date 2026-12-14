@@ -5,16 +5,16 @@
  * 2.0.
  */
 
-import type { Logger } from '@kbn/core/server';
-import type { CoreStart } from '@kbn/core/server';
-import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
+import type { Logger } from "@kbn/core/server";
+import type { CoreStart } from "@kbn/core/server";
+import { createServerStepDefinition } from "@kbn/workflows-extensions/server";
 
-import { GenerateStepCommonDefinition } from '../../../../common/step_types/generate_step';
-import type { DiscoveriesPluginStartDeps } from '../../../types';
-import { asNonEmpty } from '../../../lib/non_empty_string';
-import { resolveConnectorDetails } from '../../helpers/resolve_connector_details';
-import { invokeGenerationGraph } from './helpers/invoke_generation_graph';
-import { transformDiscoveriesOutput } from './helpers/transform_discoveries_output';
+import { GenerateStepCommonDefinition } from "../../../../common/step_types/generate_step";
+import type { DiscoveriesPluginStartDeps } from "../../../types";
+import { asNonEmpty } from "../../../lib/non_empty_string";
+import { resolveConnectorDetails } from "../../helpers/resolve_connector_details";
+import { invokeGenerationGraph } from "./helpers/invoke_generation_graph";
+import { transformDiscoveriesOutput } from "./helpers/transform_discoveries_output";
 
 /**
  * Server-side implementation of the generate step.
@@ -66,22 +66,26 @@ export const getGenerateStepDefinition = ({
         const request = context.contextManager.getFakeRequest();
         executionUuid = workflowContext.execution.id;
 
-        const actionsClient = await pluginsStart.actions.getActionsClientWithRequest(request);
-        const savedObjectsClient = coreStart.savedObjects.getScopedClient(request);
-        const esClient = coreStart.elasticsearch.client.asScoped(request).asCurrentUser;
+        const actionsClient =
+          await pluginsStart.actions.getActionsClientWithRequest(request);
+        const savedObjectsClient =
+          coreStart.savedObjects.getScopedClient(request);
+        const esClient =
+          coreStart.elasticsearch.client.asScoped(request).asCurrentUser;
         const inferenceClient = pluginsStart.inference?.getClient({ request });
 
         // action_type_id arrives as '' from the UI for EIS connectors; asNonEmpty
         // converts it to undefined so resolveConnectorDetails performs a lookup
         // instead of short-circuiting with an empty value:
-        const { actionTypeId: resolvedActionTypeId } = await resolveConnectorDetails({
-          actionsClient,
-          actionTypeId: asNonEmpty(apiConfig.action_type_id),
-          connectorId: apiConfig.connector_id,
-          inference: pluginsStart.inference,
-          logger,
-          request,
-        });
+        const { actionTypeId: resolvedActionTypeId } =
+          await resolveConnectorDetails({
+            actionsClient,
+            actionTypeId: asNonEmpty(apiConfig.action_type_id),
+            connectorId: apiConfig.connector_id,
+            inference: pluginsStart.inference,
+            logger,
+            request,
+          });
 
         const resolvedApiConfig = {
           action_type_id: resolvedActionTypeId,
@@ -118,20 +122,31 @@ export const getGenerateStepDefinition = ({
           savedObjectsClient,
           size,
           sourceAlerts: alerts,
+          workflowExecutionId: executionUuid,
           // Only a caller that named `plugin_id` tags the model calls; otherwise they stay untagged.
           // The workflow template can hand an unset input over as an empty string.
           ...(pluginId
-            ? { telemetryMetadata: { pluginId, ...(aggregateBy ? { aggregateBy } : {}) } }
+            ? {
+                telemetryMetadata: {
+                  pluginId,
+                  ...(aggregateBy ? { aggregateBy } : {}),
+                },
+              }
             : {}),
         });
 
         context.logger.info(
-          `Attack Discovery generation completed: ${result.discoveries?.length ?? 0} discoveries`
+          `Attack Discovery generation completed: ${
+            result.discoveries?.length ?? 0
+          } discoveries`
         );
 
-        const attackDiscoveriesOutput = transformDiscoveriesOutput(result.discoveries, {
-          executionUuid,
-        });
+        const attackDiscoveriesOutput = transformDiscoveriesOutput(
+          result.discoveries,
+          {
+            executionUuid,
+          }
+        );
 
         return {
           output: {
@@ -142,13 +157,17 @@ export const getGenerateStepDefinition = ({
         };
       } catch (error) {
         context.logger.error(
-          `Generation failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          `Generation failed: ${
+            error instanceof Error ? error.message : "Unknown error"
+          }`,
           error
         );
 
         return {
           error: new Error(
-            error instanceof Error ? error.message : 'Failed to generate discoveries'
+            error instanceof Error
+              ? error.message
+              : "Failed to generate discoveries"
           ),
         };
       }

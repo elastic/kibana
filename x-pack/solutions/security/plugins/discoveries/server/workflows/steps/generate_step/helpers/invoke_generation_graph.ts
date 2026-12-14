@@ -5,17 +5,21 @@
  * 2.0.
  */
 
-import type { PublicMethodsOf } from '@kbn/utility-types';
-import type { ActionsClient } from '@kbn/actions-plugin/server';
-import type { TelemetryMetadata } from '@kbn/actions-plugin/server/lib';
-import type { ElasticsearchClient, Logger, SavedObjectsClientContract } from '@kbn/core/server';
-import { alertsToDocuments } from '@kbn/discoveries/impl/lib/types';
+import type { PublicMethodsOf } from "@kbn/utility-types";
+import type { ActionsClient } from "@kbn/actions-plugin/server";
+import type { TelemetryMetadata } from "@kbn/actions-plugin/server/lib";
+import type {
+  ElasticsearchClient,
+  Logger,
+  SavedObjectsClientContract,
+} from "@kbn/core/server";
+import { alertsToDocuments } from "@kbn/discoveries/impl/lib/types";
 
-import type { Replacements } from '@kbn/elastic-assistant-common';
-import type { InferenceClient } from '@kbn/inference-common';
-import { getLlmType } from '@kbn/discoveries/impl/lib/helpers/get_llm_type';
-import { invokeAttackDiscoveryGraphWithAlerts } from '@kbn/discoveries/impl/attack_discovery/graphs/invoke_graph_with_alerts';
-import { getAttackDiscoveryPrompts } from '../../../../lib/attack_discovery/prompts';
+import type { Replacements } from "@kbn/elastic-assistant-common";
+import type { InferenceClient } from "@kbn/inference-common";
+import { getLlmType } from "@kbn/discoveries/impl/lib/helpers/get_llm_type";
+import { invokeAttackDiscoveryGraphWithAlerts } from "@kbn/discoveries/impl/attack_discovery/graphs/invoke_graph_with_alerts";
+import { getAttackDiscoveryPrompts } from "../../../../lib/attack_discovery/prompts";
 
 export const invokeGenerationGraph = async ({
   abortSignal,
@@ -33,6 +37,7 @@ export const invokeGenerationGraph = async ({
   size,
   sourceAlerts,
   telemetryMetadata,
+  workflowExecutionId,
 }: {
   abortSignal?: AbortSignal;
   actionsClient: PublicMethodsOf<ActionsClient>;
@@ -53,6 +58,7 @@ export const invokeGenerationGraph = async ({
   size?: number;
   sourceAlerts: string[];
   telemetryMetadata?: TelemetryMetadata;
+  workflowExecutionId?: string;
 }) => {
   const anonymizedDocuments = alertsToDocuments(sourceAlerts);
 
@@ -78,6 +84,7 @@ export const invokeGenerationGraph = async ({
     prompts,
     replacements,
     size,
+    ...(workflowExecutionId ? { workflowExecutionId } : {}),
     ...(telemetryMetadata != null ? { telemetryMetadata } : {}),
   });
 };

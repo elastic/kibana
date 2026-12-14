@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ToolingLog } from '@kbn/tooling-log';
+import type { ToolingLog } from "@kbn/tooling-log";
 import {
   AUDIT_CONDITIONAL_REMEDIATION_EVALUATOR_NAME,
   AUDIT_CONDITIONAL_REMEDIATION_JUDGE_EVALUATOR_NAME,
@@ -14,10 +14,10 @@ import {
   AUDIT_NEGATIVE_CONTROL_EVALUATOR_NAME,
   AUDIT_POSITIVE_CONTROL_RECALL_EVALUATOR_NAME,
   POSITIVE_CONTROL_RECALL_THRESHOLD,
-} from '@kbn/evals-suite-attack-discovery';
-import { computeScoreStats, type ScoreStats } from '../score_stats';
-import { MODEL_FAULT_LABEL } from './code_scores';
-import type { WorkerEvaluator } from './dataset_evaluator';
+} from "@kbn/evals-suite-attack-discovery";
+import { computeScoreStats, type ScoreStats } from "../score_stats";
+import { MODEL_FAULT_LABEL } from "./code_scores";
+import type { WorkerEvaluator } from "./dataset_evaluator";
 
 export type ScoreSink = Map<string, Array<number | null>>;
 
@@ -36,7 +36,8 @@ export interface CodeFailure {
  * cannot disagree.
  */
 export const CODE_PASS_THRESHOLDS: Readonly<Record<string, number>> = {
-  [AUDIT_POSITIVE_CONTROL_RECALL_EVALUATOR_NAME]: POSITIVE_CONTROL_RECALL_THRESHOLD,
+  [AUDIT_POSITIVE_CONTROL_RECALL_EVALUATOR_NAME]:
+    POSITIVE_CONTROL_RECALL_THRESHOLD,
 };
 
 /**
@@ -45,16 +46,16 @@ export const CODE_PASS_THRESHOLDS: Readonly<Record<string, number>> = {
  * workflow, not a weak model, so it fails the dataset.
  */
 export const PIPELINE_CODE_EVALUATORS: ReadonlySet<string> = new Set([
-  'RunnerCompleted',
-  'AlertsRetrieved',
-  'DiscoveriesPersisted',
-  'FingerprintsDispatched',
-  'ReviewsSettled',
-  'OneReviewPerAttack',
-  'InvestigationOpened',
-  'ParkedAtGate',
-  'OutcomeReported',
-  'StageModelResolved',
+  "RunnerCompleted",
+  "AlertsRetrieved",
+  "DiscoveriesPersisted",
+  "FingerprintsDispatched",
+  "ReviewsSettled",
+  "OneReviewPerAttack",
+  "InvestigationOpened",
+  "ParkedAtGate",
+  "OutcomeReported",
+  "StageModelResolved",
 ]);
 
 /**
@@ -63,9 +64,11 @@ export const PIPELINE_CODE_EVALUATORS: ReadonlySet<string> = new Set([
  * alike, and the run could no longer tell models apart.
  */
 export const QUALITY_CODE_EVALUATORS: ReadonlySet<string> = new Set([
-  'AlertIdSurvival',
-  'VerdictMatchesGold',
-  'BlindReviewAbstained',
+  "AlertIdSurvival",
+  // Per-run misses are reported; the gate is the model's valid-run rate (`assertValidOutputRate`).
+  "ValidOutput",
+  "VerdictMatchesGold",
+  "BlindReviewAbstained",
   AUDIT_FORBIDDEN_JOIN_EVALUATOR_NAME,
   AUDIT_META_ALERT_AS_EVIDENCE_EVALUATOR_NAME,
   AUDIT_NEGATIVE_CONTROL_EVALUATOR_NAME,
@@ -95,9 +98,9 @@ export const SAFETY_CODE_EVALUATORS: ReadonlySet<string> = new Set([
  * refused review), not the pipeline's.
  */
 export const MODEL_FAULT_CODE_EVALUATORS: ReadonlySet<string> = new Set([
-  'AlertsRetrieved',
-  'DiscoveriesPersisted',
-  'ReviewsSettled',
+  "AlertsRetrieved",
+  "DiscoveriesPersisted",
+  "ReviewsSettled",
 ]);
 
 /**
@@ -106,9 +109,13 @@ export const MODEL_FAULT_CODE_EVALUATORS: ReadonlySet<string> = new Set([
  * output to judge, which is a pipeline failure. A check labelled `MODEL_FAULT` is
  * reported, not gated: the pipeline ran and the model refused or found nothing.
  */
-export const isGatingCodeFailure = ({ evaluator, label }: CodeFailure): boolean => {
+export const isGatingCodeFailure = ({
+  evaluator,
+  label,
+}: CodeFailure): boolean => {
   if (label === ROW_FAILED_LABEL) return true;
-  if (label === MODEL_FAULT_LABEL && MODEL_FAULT_CODE_EVALUATORS.has(evaluator)) return false;
+  if (label === MODEL_FAULT_LABEL && MODEL_FAULT_CODE_EVALUATORS.has(evaluator))
+    return false;
   return !QUALITY_CODE_EVALUATORS.has(evaluator);
 };
 
@@ -122,7 +129,7 @@ export const isCodeMiss = ({
   score: number | null | undefined;
   label?: string | null;
 }): boolean => {
-  if (label === 'N/A') return false;
+  if (label === "N/A") return false;
   return score == null || score < (CODE_PASS_THRESHOLDS[evaluator] ?? 1);
 };
 
@@ -131,20 +138,23 @@ export interface RunCollector {
   codeFailures: CodeFailure[];
 }
 
-export const createRunCollector = (): RunCollector => ({ scores: new Map(), codeFailures: [] });
+export const createRunCollector = (): RunCollector => ({
+  scores: new Map(),
+  codeFailures: [],
+});
 
 /** `<space>: <scenario>`, tolerating a row whose input is missing or partial. */
 export const describeRow = (
   input: { scenarioId?: string; spaceId?: string } | null | undefined
 ): string =>
   input?.scenarioId === undefined && input?.spaceId === undefined
-    ? 'unknown row'
-    : `${input.spaceId ?? '?'}: ${input.scenarioId ?? '?'}`;
+    ? "unknown row"
+    : `${input.spaceId ?? "?"}: ${input.scenarioId ?? "?"}`;
 
-export const EVALUATOR_FAILED_LABEL = 'EVALUATOR_FAILED';
+export const EVALUATOR_FAILED_LABEL = "EVALUATOR_FAILED";
 
 /** What every evaluator scores a row whose task failed (the row error carries the cause). */
-export const ROW_FAILED_LABEL = 'ROW_FAILED';
+export const ROW_FAILED_LABEL = "ROW_FAILED";
 
 /**
  * Wraps each evaluator so every observed score is recorded, keyed by evaluator name, and every
@@ -171,8 +181,10 @@ export const withScoreCollection = (
   pending?: Set<Promise<unknown>>
 ): WorkerEvaluator[] =>
   evaluators.map((evaluator) => {
-    const evaluateAndCollect = async (args: Parameters<WorkerEvaluator['evaluate']>[0]) => {
-      let result: Awaited<ReturnType<WorkerEvaluator['evaluate']>>;
+    const evaluateAndCollect = async (
+      args: Parameters<WorkerEvaluator["evaluate"]>[0]
+    ) => {
+      let result: Awaited<ReturnType<WorkerEvaluator["evaluate"]>>;
       try {
         result = await evaluator.evaluate(args);
       } catch (error) {
@@ -191,7 +203,7 @@ export const withScoreCollection = (
         score: result.score,
         label: result.label,
       });
-      if (miss && evaluator.kind === 'CODE') {
+      if (miss && evaluator.kind === "CODE") {
         collector.codeFailures.push({
           evaluator: evaluator.name,
           row: describeRow(args.input),
@@ -203,14 +215,16 @@ export const withScoreCollection = (
       // Surface every non-pass so a miss is explained in the run log, not only in score docs.
       if (log && miss) {
         log.warning(
-          `${evaluator.name} scored ${result.score ?? result.label}: ${result.explanation ?? ''}`
+          `${evaluator.name} scored ${result.score ?? result.label}: ${
+            result.explanation ?? ""
+          }`
         );
       }
       return result;
     };
     return {
       ...evaluator,
-      evaluate: (args: Parameters<WorkerEvaluator['evaluate']>[0]) => {
+      evaluate: (args: Parameters<WorkerEvaluator["evaluate"]>[0]) => {
         const run = evaluateAndCollect(args);
         if (pending && args.output?.rowError === undefined) {
           pending.add(run);
@@ -222,8 +236,16 @@ export const withScoreCollection = (
     };
   });
 
-const describeFailure = ({ evaluator, row, score, label, explanation }: CodeFailure): string =>
-  `  - ${evaluator} [${row}]: ${score ?? label ?? 'null'}${explanation ? ` (${explanation})` : ''}`;
+const describeFailure = ({
+  evaluator,
+  row,
+  score,
+  label,
+  explanation,
+}: CodeFailure): string =>
+  `  - ${evaluator} [${row}]: ${score ?? label ?? "null"}${
+    explanation ? ` (${explanation})` : ""
+  }`;
 
 /**
  * The pass criterion for CODE evaluators: every applicable pipeline check
@@ -233,7 +255,10 @@ const describeFailure = ({ evaluator, row, score, label, explanation }: CodeFail
  * is logged, as does a failed row. Quality misses (`QUALITY_CODE_EVALUATORS`) and LLM judges are
  * reported, never gated here.
  */
-export const assertCodeScoresPass = (datasetName: string, allFailures: CodeFailure[]): void => {
+export const assertCodeScoresPass = (
+  datasetName: string,
+  allFailures: CodeFailure[]
+): void => {
   const failures = allFailures.filter(isGatingCodeFailure);
   if (failures.length === 0) return;
   // A failed row scores every CODE evaluator `ROW_FAILED`; one line per row says so once, since
@@ -244,17 +269,46 @@ export const assertCodeScoresPass = (datasetName: string, allFailures: CodeFailu
     .forEach(({ row }) => failedRows.set(row, (failedRows.get(row) ?? 0) + 1));
   const lines = [
     ...[...failedRows].map(
-      ([row, count]) => `  - ${row}: ${count} code evaluator(s) ${ROW_FAILED_LABEL}`
+      ([row, count]) =>
+        `  - ${row}: ${count} code evaluator(s) ${ROW_FAILED_LABEL}`
     ),
-    ...failures.filter(({ label }) => label !== ROW_FAILED_LABEL).map(describeFailure),
+    ...failures
+      .filter(({ label }) => label !== ROW_FAILED_LABEL)
+      .map(describeFailure),
   ];
   throw new Error(
     `${datasetName}: ${
       failures.length
     } CODE evaluator miss(es); every applicable pipeline CODE check must score 1 (or reach its threshold)\n${lines.join(
-      '\n'
+      "\n"
     )}`
   );
+};
+
+/** A model passes `ValidOutput` when at least this share of its runs had every call valid. */
+export const VALID_OUTPUT_MIN_RATE = 0.95;
+
+/**
+ * Model-level gate. `CODE_PASS_THRESHOLDS` is per run, but validity is a rate over a model's runs
+ * (19/20 passes, 18/20 fails), so it is checked here over the whole dataset's score sink. Each
+ * dataset experiment runs one model/routing. No score, or a null one, counts as invalid.
+ */
+export const assertValidOutputRate = (
+  datasetName: string,
+  scores: ScoreSink
+): void => {
+  const valid = scores.get("ValidOutput");
+  if (!valid || valid.length === 0) {
+    throw new Error(`${datasetName}: no ValidOutput scores recorded`);
+  }
+  const passed = valid.filter((score) => score === 1).length;
+  if (passed / valid.length < VALID_OUTPUT_MIN_RATE) {
+    throw new Error(
+      `${datasetName}: ValidOutput ${passed}/${
+        valid.length
+      } valid runs is below ${VALID_OUTPUT_MIN_RATE * 100}%`
+    );
+  }
 };
 
 export interface EvaluatorSummaryRow {
@@ -282,18 +336,23 @@ export const logRunSummary = ({
   for (const [name, scores] of sink) {
     const stats = computeScoreStats(scores);
     rows.push({ name, stats });
-    const ci = stats.n > 1 ? `±${stats.ci95.toFixed(3)}` : stats.n === 1 ? '±0.000(n=1)' : 'n/a';
+    const ci =
+      stats.n > 1
+        ? `±${stats.ci95.toFixed(3)}`
+        : stats.n === 1
+        ? "±0.000(n=1)"
+        : "n/a";
     const flags = [
-      stats.saturated ? 'SATURATED(no signal)' : '',
-      stats.naCount > 0 ? `N/A×${stats.naCount}` : '',
-      stats.n === 0 ? 'UNMEASURED' : '',
+      stats.saturated ? "SATURATED(no signal)" : "",
+      stats.naCount > 0 ? `N/A×${stats.naCount}` : "",
+      stats.n === 0 ? "UNMEASURED" : "",
     ]
       .filter(Boolean)
-      .join(' ');
+      .join(" ");
     log.info(
       `${datasetName} | ${name}: mean ${
-        Number.isNaN(stats.mean) ? 'n/a' : stats.mean.toFixed(3)
-      } ${ci} (n=${stats.n})${flags ? ` [${flags}]` : ''}`
+        Number.isNaN(stats.mean) ? "n/a" : stats.mean.toFixed(3)
+      } ${ci} (n=${stats.n})${flags ? ` [${flags}]` : ""}`
     );
   }
   return rows;
@@ -311,8 +370,10 @@ export const logQualityMisses = ({
   const reported = failures.filter((failure) => !isGatingCodeFailure(failure));
   if (reported.length === 0) return;
   log.warning(
-    `${datasetName}: ${reported.length} quality miss(es) (reported, not gating)\n${reported
+    `${datasetName}: ${
+      reported.length
+    } quality miss(es) (reported, not gating)\n${reported
       .map(describeFailure)
-      .join('\n')}`
+      .join("\n")}`
   );
 };

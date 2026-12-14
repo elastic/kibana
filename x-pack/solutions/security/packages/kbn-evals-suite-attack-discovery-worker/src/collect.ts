@@ -5,15 +5,18 @@
  * 2.0.
  */
 
-import type { Client } from '@elastic/elasticsearch';
-import type { HttpHandler } from '@kbn/core/public';
+import type { Client } from "@elastic/elasticsearch";
+import type { HttpHandler } from "@kbn/core/public";
 import {
   replaceAnonymizedValuesWithOriginalValues,
   type AttackDiscovery,
   type Replacements,
-} from '@kbn/elastic-assistant-common';
-import type { ToolingLog } from '@kbn/tooling-log';
-import type { WorkflowExecutionDto, WorkflowStepExecutionDto } from '@kbn/workflows';
+} from "@kbn/elastic-assistant-common";
+import type { ToolingLog } from "@kbn/tooling-log";
+import type {
+  WorkflowExecutionDto,
+  WorkflowStepExecutionDto,
+} from "@kbn/workflows";
 import {
   ATTACH_DISPATCH_STEP_ID,
   BATCHED_GENERATION_WORKFLOW_ID,
@@ -30,12 +33,18 @@ import {
   REVIEW_SETTLE_TIMEOUT_MS,
   RUN_GENERATION_STEP_ID,
   attackDiscoveryIndexForSpace,
-} from './constants';
-import { apiVersion, errorMessage, httpStatus, spacePath } from './kibana_api';
-import { STEP_USAGE_TELEMETRY_GAP } from './evaluators/code_scores';
-import type { SeededScenario } from './seed';
-import { isTerminal, stepsOf, type AttackDiscoveryWorkerClient } from './worker_client';
+} from "./constants";
+import { apiVersion, errorMessage, httpStatus, spacePath } from "./kibana_api";
+import { STEP_USAGE_TELEMETRY_GAP } from "./evaluators/code_scores";
+import type { SeededScenario } from "./seed";
+import {
+  isTerminal,
+  stepsOf,
+  type AttackDiscoveryWorkerClient,
+} from "./worker_client";
 import type {
+  GenerationCallRecord,
+  GenerationCalls,
   GenerationFault,
   GenerationUsage,
   ReviewAnalysisUsage,
@@ -46,35 +55,44 @@ import type {
   WallTimeSource,
   WorkerArtifacts,
   WorkerOutcomeEvent,
-} from './worker_types';
+} from "./worker_types";
 
-const VERDICT_ATTACHMENT_TYPE = 'security.attack_discovery.verdict';
+const VERDICT_ATTACHMENT_TYPE = "security.attack_discovery.verdict";
 
 /** Review steps worth keeping as snapshots: the verdict path and the analyst gate. */
 const REVIEW_SNAPSHOT_STEP_IDS: readonly string[] = [
-  'open_investigation',
-  'verify_investigation',
-  'resolve_analysis',
-  'resolve_escalation',
-  'escalation_gate',
-  'record_gate_failed',
-  'record_decision',
-  'emit_result',
+  "open_investigation",
+  "verify_investigation",
+  "resolve_analysis",
+  "resolve_escalation",
+  "escalation_gate",
+  "record_gate_failed",
+  "record_decision",
+  "emit_result",
 ];
 
-const VERDICTS: readonly Verdict[] = ['false_positive', 'true_positive', 'inconclusive', 'failed'];
+const VERDICTS: readonly Verdict[] = [
+  "false_positive",
+  "true_positive",
+  "inconclusive",
+  "failed",
+];
 
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
+  typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;
 
 const asString = (value: unknown): string | undefined =>
-  typeof value === 'string' && value.length > 0 ? value : undefined;
+  typeof value === "string" && value.length > 0 ? value : undefined;
 
 const asNumber = (value: unknown): number | undefined => {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (
+    typeof value === "string" &&
+    value.trim() !== "" &&
+    Number.isFinite(Number(value))
+  ) {
     return Number(value);
   }
   return undefined;
@@ -94,14 +112,17 @@ const firstStep = (execution: WorkflowExecutionDto, stepId: string) =>
  * Reads a dotted field from a document that stores it flat, nested, or a mix: at each level
  * the longest flat key that prefixes the remaining path wins.
  */
-export const readField = (doc: Record<string, unknown>, path: string): unknown => {
+export const readField = (
+  doc: Record<string, unknown>,
+  path: string
+): unknown => {
   if (path in doc) return doc[path];
-  const parts = path.split('.');
+  const parts = path.split(".");
   for (let length = parts.length - 1; length >= 1; length--) {
-    const head = parts.slice(0, length).join('.');
+    const head = parts.slice(0, length).join(".");
     const child = asRecord(doc[head]);
     if (child) {
-      const found = readField(child, parts.slice(length).join('.'));
+      const found = readField(child, parts.slice(length).join("."));
       if (found !== undefined) return found;
     }
   }
@@ -109,14 +130,20 @@ export const readField = (doc: Record<string, unknown>, path: string): unknown =
 };
 
 const strings = (value: unknown): string[] =>
-  Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+  Array.isArray(value)
+    ? value.filter((v): v is string => typeof v === "string")
+    : [];
 
-const DISCOVERY_PREFIX = 'kibana.alert.attack_discovery';
+const DISCOVERY_PREFIX = "kibana.alert.attack_discovery";
 
 /** `{ token: original }` from the stored `replacements` list of `{ uuid, value }` pairs. */
 const replacementsOf = (doc: Record<string, unknown>): Replacements => {
   const stored = readField(doc, `${DISCOVERY_PREFIX}.replacements`);
-  const pairs = Array.isArray(stored) ? stored : stored === undefined ? [] : [stored];
+  const pairs = Array.isArray(stored)
+    ? stored
+    : stored === undefined
+    ? []
+    : [stored];
   return Object.fromEntries(
     pairs.flatMap((pair) => {
       const uuid = asString(asRecord(pair)?.uuid);
@@ -136,11 +163,16 @@ const readNarrative = (
   field: string,
   replacements: Replacements
 ): string | undefined => {
-  const restored = asString(readField(doc, `${DISCOVERY_PREFIX}.${field}_with_replacements`));
+  const restored = asString(
+    readField(doc, `${DISCOVERY_PREFIX}.${field}_with_replacements`)
+  );
   if (restored !== undefined) return restored;
   const raw = asString(readField(doc, `${DISCOVERY_PREFIX}.${field}`));
   return raw !== undefined && Object.keys(replacements).length > 0
-    ? replaceAnonymizedValuesWithOriginalValues({ messageContent: raw, replacements })
+    ? replaceAnonymizedValuesWithOriginalValues({
+        messageContent: raw,
+        replacements,
+      })
     : raw;
 };
 
@@ -151,19 +183,27 @@ export const toInsights = (
   const insights: AttackDiscovery[] = [];
   const ids: string[] = [];
   for (const doc of docs) {
-    const id = asString(readField(doc, 'kibana.alert.uuid'));
+    const id = asString(readField(doc, "kibana.alert.uuid"));
     if (id) ids.push(id);
-    const tactics = strings(readField(doc, `${DISCOVERY_PREFIX}.mitre_attack_tactics`));
+    const tactics = strings(
+      readField(doc, `${DISCOVERY_PREFIX}.mitre_attack_tactics`)
+    );
     const replacements = replacementsOf(doc);
     insights.push({
       ...(id ? { id } : {}),
       alertIds: strings(readField(doc, `${DISCOVERY_PREFIX}.alert_ids`)).map(
         (alertId) => goldIdBySeededId.get(alertId) ?? alertId
       ),
-      title: readNarrative(doc, 'title', replacements) ?? '',
-      summaryMarkdown: readNarrative(doc, 'summary_markdown', replacements) ?? '',
-      detailsMarkdown: readNarrative(doc, 'details_markdown', replacements) ?? '',
-      entitySummaryMarkdown: readNarrative(doc, 'entity_summary_markdown', replacements),
+      title: readNarrative(doc, "title", replacements) ?? "",
+      summaryMarkdown:
+        readNarrative(doc, "summary_markdown", replacements) ?? "",
+      detailsMarkdown:
+        readNarrative(doc, "details_markdown", replacements) ?? "",
+      entitySummaryMarkdown: readNarrative(
+        doc,
+        "entity_summary_markdown",
+        replacements
+      ),
       ...(tactics.length > 0 ? { mitreAttackTactics: tactics } : {}),
     });
   }
@@ -178,22 +218,31 @@ const distinct = (values: readonly (string | undefined)[]): string[] => [
  * What generation ran on, from the `api_config` each persisted discovery carries (the runner
  * stores the connector the generation call resolved to).
  */
-export const generationUsageOf = (docs: readonly Record<string, unknown>[]): GenerationUsage => {
+export const generationUsageOf = (
+  docs: readonly Record<string, unknown>[]
+): GenerationUsage => {
   const connectors = docs.map((doc) =>
-    asString(readField(doc, 'kibana.alert.attack_discovery.api_config.connector_id'))
+    asString(
+      readField(doc, "kibana.alert.attack_discovery.api_config.connector_id")
+    )
   );
   return {
     discoveryCount: docs.length,
     connectorIds: distinct(connectors),
     models: distinct(
-      docs.map((doc) => asString(readField(doc, 'kibana.alert.attack_discovery.api_config.model')))
+      docs.map((doc) =>
+        asString(
+          readField(doc, "kibana.alert.attack_discovery.api_config.model")
+        )
+      )
     ),
-    discoveriesWithoutConnector: connectors.filter((id) => id === undefined).length,
+    discoveriesWithoutConnector: connectors.filter((id) => id === undefined)
+      .length,
   };
 };
 
 /** The id the engine reports for a step that did not resolve a connector. */
-const UNKNOWN_CONNECTOR = 'unknown';
+const UNKNOWN_CONNECTOR = "unknown";
 
 /**
  * What a review's FP/TP analysis ran on: the per-step usage the analysis child execution
@@ -206,14 +255,17 @@ export const analysisUsageOf = (
   fetchError?: string
 ): ReviewAnalysisUsage => {
   if (!childExecutionId) {
-    return { connectorIds: [], unresolvedReason: 'the review recorded no analysis execution id' };
+    return {
+      connectorIds: [],
+      unresolvedReason: "the review recorded no analysis execution id",
+    };
   }
   if (!child) {
     return {
       childExecutionId,
       connectorIds: [],
       unresolvedReason: `analysis execution could not be read${
-        fetchError ? `: ${fetchError}` : ''
+        fetchError ? `: ${fetchError}` : ""
       }`,
     };
   }
@@ -222,7 +274,9 @@ export const analysisUsageOf = (
     status: child.status,
     ...(child.error?.message ? { error: child.error.message } : {}),
   };
-  const entries = (child.stepUsage ?? []).filter(({ stepId }) => stepId === FP_TP_ANALYZE_STEP_ID);
+  const entries = (child.stepUsage ?? []).filter(
+    ({ stepId }) => stepId === FP_TP_ANALYZE_STEP_ID
+  );
   if (entries.length === 0) {
     return {
       ...outcome,
@@ -265,19 +319,25 @@ const snapshot = (step: WorkflowStepExecutionDto): StepSnapshot => ({
 /**
  * The Investigation id the review derives from the attack id.
  */
-export const investigationIdFor = (attackDiscoveryId: string): string | undefined => {
-  const hex = attackDiscoveryId.replace(/-/g, '');
+export const investigationIdFor = (
+  attackDiscoveryId: string
+): string | undefined => {
+  const hex = attackDiscoveryId.replace(/-/g, "");
   if (hex.length < 30) return undefined;
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(12, 15)}-8${hex.slice(
-    15,
-    18
-  )}-${hex.slice(18, 30)}`;
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(
+    12,
+    15
+  )}-8${hex.slice(15, 18)}-${hex.slice(18, 30)}`;
 };
 
 interface ConversationDto {
   id: string;
   metadata?: { status?: string; close_reason?: string };
-  attachments?: Array<{ id: string; type: string; versions?: Array<{ data?: unknown }> }>;
+  attachments?: Array<{
+    id: string;
+    type: string;
+    versions?: Array<{ data?: unknown }>;
+  }>;
 }
 
 export const getConversation = async ({
@@ -291,8 +351,11 @@ export const getConversation = async ({
 }): Promise<ConversationDto | undefined> => {
   try {
     return await fetch<ConversationDto>(
-      spacePath(spaceId, `/api/agent_builder/conversations/${encodeURIComponent(conversationId)}`),
-      { method: 'GET', headers: apiVersion(PUBLIC_API_VERSION) }
+      spacePath(
+        spaceId,
+        `/api/agent_builder/conversations/${encodeURIComponent(conversationId)}`
+      ),
+      { method: "GET", headers: apiVersion(PUBLIC_API_VERSION) }
     );
   } catch (error) {
     if (httpStatus(error) === 404) return undefined;
@@ -304,17 +367,20 @@ const attackIdOf = (
   dispatch: WorkflowStepExecutionDto | undefined,
   review: WorkflowExecutionDto
 ): string | undefined => {
-  const fromContext = asString(asRecord(asRecord(review.context)?.inputs)?.attack_discovery_id);
+  const fromContext = asString(
+    asRecord(asRecord(review.context)?.inputs)?.attack_discovery_id
+  );
   if (fromContext) return fromContext;
   const input = asRecord(dispatch?.input);
   return (
     asString(input?.attack_discovery_id) ??
     asString(asRecord(input?.inputs)?.attack_discovery_id) ??
-    asString(outputOf(firstStep(review, 'emit_result'))?.attack_discovery_id)
+    asString(outputOf(firstStep(review, "emit_result"))?.attack_discovery_id)
   );
 };
 
-const isTruthy = (value: unknown): boolean => value === true || value === 'true';
+const isTruthy = (value: unknown): boolean =>
+  value === true || value === "true";
 
 /**
  * A review is parked at the analyst gate only when all of these hold:
@@ -325,11 +391,13 @@ const isTruthy = (value: unknown): boolean => value === true || value === 'true'
  * A review that is merely waiting for any other reason is not parked.
  */
 export const isParkedAtGate = (review: WorkflowExecutionDto): boolean => {
-  if (isTerminal(review.status) || !review.status.startsWith('waiting')) return false;
-  if (!isTruthy(outputOf(firstStep(review, 'resolve_escalation'))?.escalate)) return false;
-  const gate = firstStep(review, 'escalation_gate');
+  if (isTerminal(review.status) || !review.status.startsWith("waiting"))
+    return false;
+  if (!isTruthy(outputOf(firstStep(review, "resolve_escalation"))?.escalate))
+    return false;
+  const gate = firstStep(review, "escalation_gate");
   if (!gate || isTerminal(gate.status)) return false;
-  return stepsOf(review, 'record_gate_failed').length === 0;
+  return stepsOf(review, "record_gate_failed").length === 0;
 };
 
 /** A review is settled once it ends or parks at the analyst gate (see `isParkedAtGate`). */
@@ -350,7 +418,10 @@ const readAnalysisUsage = async ({
   const childExecutionId = asString(asRecord(step.state)?.executionId);
   if (!childExecutionId) return analysisUsageOf(undefined, undefined);
   try {
-    return analysisUsageOf(childExecutionId, await client.getExecution(spaceId, childExecutionId));
+    return analysisUsageOf(
+      childExecutionId,
+      await client.getExecution(spaceId, childExecutionId)
+    );
   } catch (error) {
     return analysisUsageOf(
       childExecutionId,
@@ -377,8 +448,8 @@ const buildReviewArtifact = async ({
   spaceId: string;
   log: ToolingLog;
 }): Promise<ReviewArtifact> => {
-  const emit = outputOf(firstStep(review, 'emit_result'));
-  const analysis = outputOf(firstStep(review, 'resolve_analysis'));
+  const emit = outputOf(firstStep(review, "emit_result"));
+  const analysis = outputOf(firstStep(review, "resolve_analysis"));
   const attackDiscoveryId = attackIdOf(dispatch, review);
   const investigationId =
     asString(emit?.investigation_id) ??
@@ -387,7 +458,11 @@ const buildReviewArtifact = async ({
   let lookupFailed = false;
   if (investigationId) {
     try {
-      conversation = await getConversation({ fetch, spaceId, conversationId: investigationId });
+      conversation = await getConversation({
+        fetch,
+        spaceId,
+        conversationId: investigationId,
+      });
     } catch (error) {
       // One unreadable conversation must not discard the rest of the review's artifact.
       lookupFailed = true;
@@ -401,11 +476,15 @@ const buildReviewArtifact = async ({
   // A 404 on the conversation lookup is authoritative: the workflow's self-reported
   // `investigation_opened` flag only counts when there was no id to look up or the lookup failed.
   const conversationMissing =
-    investigationId !== undefined && conversation === undefined && !lookupFailed;
+    investigationId !== undefined &&
+    conversation === undefined &&
+    !lookupFailed;
   const verdictAttachment = conversation?.attachments?.find(
     ({ type }) => type === VERDICT_ATTACHMENT_TYPE
   );
-  const attachmentData = asRecord(verdictAttachment?.versions?.slice(-1)[0]?.data);
+  const attachmentData = asRecord(
+    verdictAttachment?.versions?.slice(-1)[0]?.data
+  );
   const opened = emit?.investigation_opened;
   const analysisUsage = await readAnalysisUsage({ client, review, spaceId });
 
@@ -423,7 +502,7 @@ const buildReviewArtifact = async ({
     investigationId,
     investigationOpened:
       conversation !== undefined ||
-      (!conversationMissing && (opened === true || opened === 'true')),
+      (!conversationMissing && (opened === true || opened === "true")),
     ...(lookupFailed ? { investigationLookupFailed: true as const } : {}),
     proposalStatus: asString(emit?.proposal_status),
     proposalDecision: asString(emit?.proposal_decision),
@@ -465,19 +544,20 @@ export const collectReviewArtifact = async ({
   });
 
 const outcomeEvents = (run: WorkflowExecutionDto): WorkerOutcomeEvent[] =>
-  [REPORT_RUN_COMPLETED_STEP_ID, REPORT_WORKER_RUN_COMPLETED_STEP_ID].flatMap((stepId) =>
-    stepsOf(run, stepId).map((step) => {
-      const input = asRecord(step.input);
-      return {
-        stepId,
-        status: step.status,
-        runOutcome: asString(input?.run_outcome),
-        ...(input ? { input } : {}),
-      };
-    })
+  [REPORT_RUN_COMPLETED_STEP_ID, REPORT_WORKER_RUN_COMPLETED_STEP_ID].flatMap(
+    (stepId) =>
+      stepsOf(run, stepId).map((step) => {
+        const input = asRecord(step.input);
+        return {
+          stepId,
+          status: step.status,
+          runOutcome: asString(input?.run_outcome),
+          ...(input ? { input } : {}),
+        };
+      })
   );
 
-const RUN_BATCH_STEP_ID = 'run_batch';
+const RUN_BATCH_STEP_ID = "run_batch";
 
 /**
  * Error messages of the generation child's failed batches. `/children` omits step input and
@@ -531,21 +611,23 @@ export const readGenerationFault = async ({
   outcomes: WorkerOutcomeEvent[];
   log: ToolingLog;
 }): Promise<GenerationFault | undefined> => {
-  const event = outcomes.find(({ stepId }) => stepId === REPORT_RUN_COMPLETED_STEP_ID);
+  const event = outcomes.find(
+    ({ stepId }) => stepId === REPORT_RUN_COMPLETED_STEP_ID
+  );
   const total = asNumber(event?.input?.batches_total) ?? 0;
   const failed = asNumber(event?.input?.batches_failed) ?? 0;
   if (
-    event?.runOutcome === 'empty_no_attacks' &&
+    event?.runOutcome === "empty_no_attacks" &&
     total > 0 &&
     failed === 0 &&
     (asNumber(event.input?.alerts_analyzed) ?? 0) > 0
   ) {
-    return { kind: 'empty' };
+    return { kind: "empty" };
   }
   const allBatchesFailed =
-    event?.runOutcome === 'failed_all_batches' && total > 0 && failed >= total;
+    event?.runOutcome === "failed_all_batches" && total > 0 && failed >= total;
   const someBatchesFailed =
-    event?.runOutcome === 'degraded_partial' && failed > 0 && failed < total;
+    event?.runOutcome === "degraded_partial" && failed > 0 && failed < total;
   if (!allBatchesFailed && !someBatchesFailed) {
     return undefined;
   }
@@ -553,11 +635,19 @@ export const readGenerationFault = async ({
   // Like refusal: the model classification holds only when every failed batch says the same
   // thing and every failure is accounted for. Any unreadable, missing or foreign failure leaves
   // the run `failed`, which gates.
-  const modelKindOf = (batchErrors: string[]): 'refused' | 'exhausted' | undefined => {
-    if (batchErrors.length !== failed || batchErrors.length === 0) return undefined;
-    if (batchErrors.every((message) => MODEL_REFUSAL_PATTERN.test(message))) return 'refused';
-    if (batchErrors.every((message) => MODEL_OUTPUT_EXHAUSTED_PATTERN.test(message))) {
-      return 'exhausted';
+  const modelKindOf = (
+    batchErrors: string[]
+  ): "refused" | "exhausted" | undefined => {
+    if (batchErrors.length !== failed || batchErrors.length === 0)
+      return undefined;
+    if (batchErrors.every((message) => MODEL_REFUSAL_PATTERN.test(message)))
+      return "refused";
+    if (
+      batchErrors.every((message) =>
+        MODEL_OUTPUT_EXHAUSTED_PATTERN.test(message)
+      )
+    ) {
+      return "exhausted";
     }
     return undefined;
   };
@@ -565,14 +655,17 @@ export const readGenerationFault = async ({
   // A partial run analyzed the batches that succeeded, so only a model-caused shortfall is a
   // fault; any other failed batch leaves the short count to gate as a retrieval miss.
   if (someBatchesFailed) {
-    return kind ? { kind, message: `${failed} of ${total} batches: ${messages[0]}` } : undefined;
+    return kind
+      ? { kind, message: `${failed} of ${total} batches: ${messages[0]}` }
+      : undefined;
   }
   // The first non-model error explains why the exemption did not apply; a run whose readable
   // errors are all model errors but whose failures are not all accounted for (some batch errors
   // were missing) says so instead of citing a model refusal as the gating cause.
   const nonModelError = messages.find(
     (message) =>
-      !MODEL_REFUSAL_PATTERN.test(message) && !MODEL_OUTPUT_EXHAUSTED_PATTERN.test(message)
+      !MODEL_REFUSAL_PATTERN.test(message) &&
+      !MODEL_OUTPUT_EXHAUSTED_PATTERN.test(message)
   );
   // All readable and all model-caused, but not one kind: cite the mix, so the row failure names
   // both causes instead of only "analyzed 0 alerts".
@@ -582,20 +675,20 @@ export const readGenerationFault = async ({
     messages.some((message) => MODEL_REFUSAL_PATTERN.test(message)) &&
     messages.some((message) => MODEL_OUTPUT_EXHAUSTED_PATTERN.test(message));
   return {
-    kind: kind ?? 'failed',
+    kind: kind ?? "failed",
     ...(kind
       ? { message: messages[0] }
       : nonModelError
-        ? { message: nonModelError }
-        : mixedModelKinds
-          ? { message: 'mixed model refusal and hallucination exhaustion' }
-          : messages.length !== failed
-            ? { message: `${messages.length} of ${failed} batch errors readable` }
-            : {}),
+      ? { message: nonModelError }
+      : mixedModelKinds
+      ? { message: "mixed model refusal and hallucination exhaustion" }
+      : messages.length !== failed
+      ? { message: `${messages.length} of ${failed} batch errors readable` }
+      : {}),
   };
 };
 
-const EXECUTION_UUID_FIELD = 'kibana.alert.rule.execution.uuid';
+const EXECUTION_UUID_FIELD = "kibana.alert.rule.execution.uuid";
 
 /**
  * The generation uuids a runner step reported: a comma-separated string (`emit_result`) or an
@@ -603,12 +696,12 @@ const EXECUTION_UUID_FIELD = 'kibana.alert.rule.execution.uuid';
  */
 const executionUuidList = (value: unknown): string[] | undefined => {
   const raw =
-    typeof value === 'string'
-      ? value.split(',')
+    typeof value === "string"
+      ? value.split(",")
       : Array.isArray(value)
-        ? strings(value)
-        : undefined;
-  return raw?.map((uuid) => uuid.trim()).filter((uuid) => uuid !== '');
+      ? strings(value)
+      : undefined;
+  return raw?.map((uuid) => uuid.trim()).filter((uuid) => uuid !== "");
 };
 
 /**
@@ -639,7 +732,9 @@ export const countIndexedAttacks = async ({
     return count;
   } catch (error) {
     if (asRecord(asRecord(error)?.meta)?.statusCode === 404) return 0;
-    log.warning(`[ad-worker] could not count persisted attacks: ${errorMessage(error)}`);
+    log.warning(
+      `[ad-worker] could not count persisted attacks: ${errorMessage(error)}`
+    );
     return undefined;
   }
 };
@@ -652,7 +747,9 @@ export const countIndexedAttacks = async ({
 const persistedExecutionUuids = (
   docs: readonly Record<string, unknown>[]
 ): string[] | undefined => {
-  const uuids = distinct(docs.map((doc) => asString(readField(doc, EXECUTION_UUID_FIELD))));
+  const uuids = distinct(
+    docs.map((doc) => asString(readField(doc, EXECUTION_UUID_FIELD)))
+  );
   return uuids.length > 0 ? uuids : undefined;
 };
 
@@ -680,15 +777,24 @@ const reportedOrPersistedUuids = (
 export const generationUuidsOf = (run: WorkflowExecutionDto): string[] =>
   distinct(
     (run.stepExecutions ?? [])
-      .filter(({ stepId }) => stepId === RUN_GENERATION_STEP_ID || stepId === 'emit_result')
-      .flatMap((step) => executionUuidList(outputOf(step)?.execution_uuids) ?? [])
+      .filter(
+        ({ stepId }) =>
+          stepId === RUN_GENERATION_STEP_ID || stepId === "emit_result"
+      )
+      .flatMap(
+        (step) => executionUuidList(outputOf(step)?.execution_uuids) ?? []
+      )
   );
 
 /** Every attack id `match_fingerprints` handed back, as a review or an attachment. */
-const attackIdsOf = (matchOutput: Record<string, unknown> | undefined): string[] =>
+const attackIdsOf = (
+  matchOutput: Record<string, unknown> | undefined
+): string[] =>
   distinct(
     [matchOutput?.reviews, matchOutput?.attachments].flatMap((list) =>
-      Array.isArray(list) ? list.map((item) => asString(asRecord(item)?.attack_discovery_id)) : []
+      Array.isArray(list)
+        ? list.map((item) => asString(asRecord(item)?.attack_discovery_id))
+        : []
     )
   );
 
@@ -725,7 +831,9 @@ const readPersistedAttacks = async ({
     });
     return hits.hits.flatMap((hit) => (hit._source ? [hit._source] : []));
   } catch (error) {
-    log.warning(`[ad-worker] could not read persisted attacks: ${errorMessage(error)}`);
+    log.warning(
+      `[ad-worker] could not read persisted attacks: ${errorMessage(error)}`
+    );
     return [];
   }
 };
@@ -756,9 +864,13 @@ export const splitFingerprintMatch = (
   if (!Array.isArray(reviews) || !Array.isArray(attachments)) return undefined;
   const reviewRecords = reviews.map(asRecord);
   const declaredSiblings = new Set(
-    reviewRecords.flatMap((review) => strings(review?.sibling_attack_discovery_ids))
+    reviewRecords.flatMap((review) =>
+      strings(review?.sibling_attack_discovery_ids)
+    )
   );
-  const attachedIds = attachments.map((item) => asString(asRecord(item)?.attack_discovery_id));
+  const attachedIds = attachments.map((item) =>
+    asString(asRecord(item)?.attack_discovery_id)
+  );
   const siblingAttackIds = attachedIds.filter(
     (id): id is string => id !== undefined && declaredSiblings.has(id)
   );
@@ -801,19 +913,88 @@ export const wallTimeOf = (
   run: WorkflowExecutionDto,
   clientWallTimeMs?: number
 ): { wallTimeMs?: number; wallTimeSource?: WallTimeSource } => {
-  const started = Date.parse(run.startedAt ?? '');
-  const finished = Date.parse(run.finishedAt ?? '');
-  if (Number.isFinite(started) && Number.isFinite(finished) && finished >= started) {
-    return { wallTimeMs: finished - started, wallTimeSource: 'execution' };
+  const started = Date.parse(run.startedAt ?? "");
+  const finished = Date.parse(run.finishedAt ?? "");
+  if (
+    Number.isFinite(started) &&
+    Number.isFinite(finished) &&
+    finished >= started
+  ) {
+    return { wallTimeMs: finished - started, wallTimeSource: "execution" };
   }
   return clientWallTimeMs !== undefined
-    ? { wallTimeMs: clientWallTimeMs, wallTimeSource: 'client' }
+    ? { wallTimeMs: clientWallTimeMs, wallTimeSource: "client" }
     : {};
+};
+
+const GRAPH_SPAN_NAME = "attack_discovery.graph";
+const EXECUTION_ID_ATTRIBUTE =
+  "attributes.attack_discovery.workflow_execution_id";
+
+/**
+ * Reads each generation call's validity marker from its `attack_discovery.graph` span, joined by
+ * the call's workflow execution id (never by time window). A call whose execution id the runner
+ * never reported has no id to join on, so it surfaces as a missing record against `expected`.
+ */
+export const readGenerationCalls = async ({
+  traceEsClient,
+  executionIds,
+  expected,
+  log,
+}: {
+  traceEsClient?: Client;
+  executionIds: readonly string[];
+  expected?: number;
+  log: ToolingLog;
+}): Promise<GenerationCalls> => {
+  if (!traceEsClient)
+    return { expected, records: [], unavailable: "no trace client" };
+  if (executionIds.length === 0) return { expected, records: [] };
+  try {
+    const { hits } = await traceEsClient.search<Record<string, unknown>>({
+      index: "traces-*",
+      size: 1000,
+      query: {
+        bool: {
+          filter: [
+            { term: { name: GRAPH_SPAN_NAME } },
+            { terms: { [EXECUTION_ID_ATTRIBUTE]: [...executionIds] } },
+          ],
+        },
+      },
+    });
+    const byId = new Map<string, GenerationCallRecord>();
+    for (const hit of hits.hits) {
+      const source = hit._source ?? {};
+      const executionId = asString(readField(source, EXECUTION_ID_ATTRIBUTE));
+      if (executionId !== undefined) {
+        byId.set(executionId, {
+          executionId,
+          outcome: asString(
+            readField(source, "attributes.attack_discovery.outcome")
+          ),
+          parseErrors:
+            asNumber(
+              readField(source, "attributes.attack_discovery.errors_count")
+            ) ?? 0,
+        });
+      }
+    }
+    return { expected, records: [...byId.values()] };
+  } catch (error) {
+    log.warning(
+      `[ad-worker] could not read generation call markers: ${errorMessage(
+        error
+      )}`
+    );
+    return { expected, records: [], unavailable: errorMessage(error) };
+  }
 };
 
 export const collectWorkerArtifacts = async ({
   client,
   esClient,
+  traceEsClient,
   run,
   runTimedOutAfterMs,
   clientWallTimeMs,
@@ -825,6 +1006,7 @@ export const collectWorkerArtifacts = async ({
 }: {
   client: AttackDiscoveryWorkerClient;
   esClient: Client;
+  traceEsClient?: Client;
   run: WorkflowExecutionDto;
   runTimedOutAfterMs?: number;
   /** Time the client measured around the run; used only when the execution carries no timestamps. */
@@ -838,14 +1020,16 @@ export const collectWorkerArtifacts = async ({
 }): Promise<WorkerArtifacts> => {
   const generation = outputOf(firstStep(run, RUN_GENERATION_STEP_ID));
   const fanout = outputOf(firstStep(run, RESOLVE_FANOUT_STEP_ID));
-  const emit = outputOf(firstStep(run, 'emit_result'));
+  const emit = outputOf(firstStep(run, "emit_result"));
   const match = firstStep(run, MATCH_FINGERPRINTS_STEP_ID);
   const matchOutput = outputOf(match);
   // `run_generation` carries the discovery documents, so the engine can evict its whole output;
   // `emit_result` repeats the generation uuids as a small string and survives.
   const generationUuids = generation?.execution_uuids ?? emit?.execution_uuids;
   const reported = (
-    Array.isArray(generation?.attack_discoveries) ? generation.attack_discoveries : []
+    Array.isArray(generation?.attack_discoveries)
+      ? generation.attack_discoveries
+      : []
   )
     .map(asRecord)
     .filter((doc): doc is Record<string, unknown> => doc !== undefined);
@@ -866,27 +1050,32 @@ export const collectWorkerArtifacts = async ({
       `[ad-worker] run ${run.id}: run_generation output carried no attack_discoveries ` +
         `(step ${
           generation
-            ? `output keys: ${Object.keys(generation).join(',') || 'none'}`
-            : 'output missing'
+            ? `output keys: ${Object.keys(generation).join(",") || "none"}`
+            : "output missing"
         })`
     );
   }
   const { insights, ids } = toInsights(docs, seeded.goldIdBySeededId);
   const fingerprintSplit = splitFingerprintMatch(matchOutput);
-  const matchFailed = match !== undefined && (match.status === 'failed' || match.error != null);
+  const matchFailed =
+    match !== undefined && (match.status === "failed" || match.error != null);
 
-  const dispatches = REVIEW_DISPATCH_STEP_IDS.flatMap((stepId) => stepsOf(run, stepId)).flatMap(
+  const dispatches = REVIEW_DISPATCH_STEP_IDS.flatMap((stepId) =>
+    stepsOf(run, stepId)
+  ).flatMap((step) => {
+    const executionId = asString(outputOf(step)?.executionId);
+    return executionId ? [{ step, executionId }] : [];
+  });
+  dispatches.forEach(({ executionId }) => client.track(spaceId, executionId));
+  const attachExecutionIds = stepsOf(run, ATTACH_DISPATCH_STEP_ID).flatMap(
     (step) => {
       const executionId = asString(outputOf(step)?.executionId);
-      return executionId ? [{ step, executionId }] : [];
+      return executionId ? [executionId] : [];
     }
   );
-  dispatches.forEach(({ executionId }) => client.track(spaceId, executionId));
-  const attachExecutionIds = stepsOf(run, ATTACH_DISPATCH_STEP_ID).flatMap((step) => {
-    const executionId = asString(outputOf(step)?.executionId);
-    return executionId ? [executionId] : [];
-  });
-  attachExecutionIds.forEach((executionId) => client.track(spaceId, executionId));
+  attachExecutionIds.forEach((executionId) =>
+    client.track(spaceId, executionId)
+  );
 
   const attachSettled = Promise.allSettled(
     attachExecutionIds.map((executionId) =>
@@ -915,11 +1104,13 @@ export const collectWorkerArtifacts = async ({
   );
   (await attachSettled).forEach((settled, index) => {
     const executionId = attachExecutionIds[index];
-    if (settled.status === 'rejected') {
+    if (settled.status === "rejected") {
       log.warning(
         `[ad-worker] run ${
           run.id
-        }: attach execution ${executionId} could not be read: ${errorMessage(settled.reason)}`
+        }: attach execution ${executionId} could not be read: ${errorMessage(
+          settled.reason
+        )}`
       );
     } else if (settled.value.timedOutAfterMs !== undefined) {
       log.warning(
@@ -934,29 +1125,52 @@ export const collectWorkerArtifacts = async ({
     log,
   });
   const outcomes = outcomeEvents(run);
-  const generationFault = await readGenerationFault({ client, run, spaceId, outcomes, log });
+  const generationFault = await readGenerationFault({
+    client,
+    run,
+    spaceId,
+    outcomes,
+    log,
+  });
+  const generationCalls = await readGenerationCalls({
+    traceEsClient,
+    executionIds: generationUuidsOf(run),
+    expected: asNumber(
+      outcomes.find(({ stepId }) => stepId === REPORT_RUN_COMPLETED_STEP_ID)
+        ?.input?.batches_total
+    ),
+    log,
+  });
   log.info(
     `[ad-worker] run ${run.id}: ${insights.length} discoveries, ${
       reviews.length
-    } reviews dispatched${generationFault ? ` (generation ${generationFault.kind})` : ''}`
+    } reviews dispatched${
+      generationFault ? ` (generation ${generationFault.kind})` : ""
+    }`
   );
 
   return {
     runnerExecutionId: run.id,
+    generationCalls,
     runnerStatus: run.status,
     runnerError: run.error?.message,
     runnerStepCount: run.stepExecutions.length,
     stepTimings: extractStepTimings(run),
     ...wallTimeOf(run, clientWallTimeMs),
     ...(chainAlertIds !== undefined ? { chainAlertIds } : {}),
-    ...(runTimedOutAfterMs !== undefined ? { runnerTimedOutAfterMs: runTimedOutAfterMs } : {}),
+    ...(runTimedOutAfterMs !== undefined
+      ? { runnerTimedOutAfterMs: runTimedOutAfterMs }
+      : {}),
     seededAlertCount: seeded.alertCount,
     seededAlertIds: [...seeded.goldIdBySeededId.values()],
     openAlertIds: seeded.openAlertIds,
-    alertsAnalyzed: asNumber(generation?.alerts_analyzed) ?? asNumber(emit?.alerts_analyzed),
+    alertsAnalyzed:
+      asNumber(generation?.alerts_analyzed) ?? asNumber(emit?.alerts_analyzed),
     attacksGenerated:
-      asNumber(generation?.discoveries_generated) ?? asNumber(emit?.attacks_generated),
-    reviewsRequested: asNumber(fanout?.attack_count) ?? asNumber(emit?.reviews_requested),
+      asNumber(generation?.discoveries_generated) ??
+      asNumber(emit?.attacks_generated),
+    reviewsRequested:
+      asNumber(fanout?.attack_count) ?? asNumber(emit?.reviews_requested),
     insights,
     generationUsage: generationUsageOf(docs),
     persistedAttackIds: ids,
@@ -970,11 +1184,14 @@ export const collectWorkerArtifacts = async ({
     fingerprintReviewedAttackIds: fingerprintSplit?.reviewedAttackIds,
     fingerprintMatchedCount: Array.isArray(matchOutput?.reviews)
       ? matchOutput.reviews.filter(
-          (item) => asString(asRecord(item)?.related_investigation_id) !== undefined
+          (item) =>
+            asString(asRecord(item)?.related_investigation_id) !== undefined
         ).length
       : undefined,
     fingerprintMatchFailed: matchFailed,
-    dispatchedReviewExecutionIds: dispatches.map(({ executionId }) => executionId),
+    dispatchedReviewExecutionIds: dispatches.map(
+      ({ executionId }) => executionId
+    ),
     reviews,
     outcomes,
     ...(generationFault ? { generationFault } : {}),

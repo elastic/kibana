@@ -5,33 +5,42 @@
  * 2.0.
  */
 
-import type { Document } from '@langchain/core/documents';
-import type { PublicMethodsOf } from '@kbn/utility-types';
-import type { ActionsClient } from '@kbn/actions-plugin/server';
-import type { TelemetryMetadata } from '@kbn/actions-plugin/server/lib';
-import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import type { AttackDiscovery, Replacements } from '@kbn/elastic-assistant-common';
-import type { AnonymizationFieldResponse } from '@kbn/elastic-assistant-common/impl/schemas';
-import type { InferenceClient } from '@kbn/inference-common';
-import { ElasticGenAIAttributes, withActiveInferenceSpan } from '@kbn/inference-tracing';
-import { ActionsClientLlm } from '@kbn/langchain/server';
-import { getLangSmithTracer } from '@kbn/langchain/server/tracers/langsmith';
-import type { AttackDiscoveryGraphState } from '../../lib/types';
-import type { CombinedPrompts } from '.';
+import type { Document } from "@langchain/core/documents";
+import type { PublicMethodsOf } from "@kbn/utility-types";
+import type { ActionsClient } from "@kbn/actions-plugin/server";
+import type { TelemetryMetadata } from "@kbn/actions-plugin/server/lib";
+import type { ElasticsearchClient, Logger } from "@kbn/core/server";
+import type {
+  AttackDiscovery,
+  Replacements,
+} from "@kbn/elastic-assistant-common";
+import type { AnonymizationFieldResponse } from "@kbn/elastic-assistant-common/impl/schemas";
+import type { InferenceClient } from "@kbn/inference-common";
+import {
+  ElasticGenAIAttributes,
+  withActiveInferenceSpan,
+} from "@kbn/inference-tracing";
+import { ActionsClientLlm } from "@kbn/langchain/server";
+import { getLangSmithTracer } from "@kbn/langchain/server/tracers/langsmith";
+import type { AttackDiscoveryGraphState } from "../../lib/types";
+import type { CombinedPrompts } from ".";
 import {
   ATTACK_DISCOVERY_GRAPH_RUN_NAME,
   ATTACK_DISCOVERY_TAG,
   getDefaultAttackDiscoveryGraph,
   resolveAttackDiscoveryTemplateCompletion,
-} from '.';
+} from ".";
 import {
   attackDiscoveryTemplateOmissionMessage,
   capAttackDiscoveryTemplateCount,
   takeAttackDiscoveryTemplateAlerts,
-} from './template_completion';
-import { getLlmType } from '../../lib/helpers/get_llm_type';
-import { setGraphCounterAttributes } from '../../lib/langchain/tracing/with_graph_node_span';
-import { throwIfErrorCountsExceeded } from './throw_if_error_counts_exceeded';
+} from "./template_completion";
+import { getLlmType } from "../../lib/helpers/get_llm_type";
+import { setGraphCounterAttributes } from "../../lib/langchain/tracing/with_graph_node_span";
+import { isContentFilterError } from "../../lib/errors/is_content_filter_error";
+import { throwIfErrorCountsExceeded } from "./throw_if_error_counts_exceeded";
+
+const MARKER_PREFIX = "attack_discovery";
 
 export interface InvokeAttackDiscoveryGraphWithAlertsParams {
   abortSignal?: AbortSignal;
@@ -62,7 +71,40 @@ export interface InvokeAttackDiscoveryGraphWithAlertsParams {
    * own cost rollup set it; unset leaves the calls with the default attribution.
    */
   telemetryMetadata?: TelemetryMetadata;
+  /**
+   * Workflow execution that made this generation call. Recorded on the root span so a consumer can
+   * join the call to its run by id rather than by time window.
+   */
+  workflowExecutionId?: string;
 }
+
+/** How one generation call ended; recorded as `attack_discovery.outcome` on the root span. */
+export type GenerationCallOutcome =
+  | "ok"
+  | "parse_failed"
+  | "refused"
+  | "error"
+  | "discarded";
+
+const MODEL_REFUSAL_MESSAGE = /refused to complete the response/i;
+
+const outcomeOfThrown = (error: unknown): GenerationCallOutcome =>
+  error instanceof Error &&
+  (MODEL_REFUSAL_MESSAGE.test(error.message) ||
+    isContentFilterError(error.message))
+    ? "refused"
+    : "error";
+
+const outcomeOfCounts = ({
+  generationAttempts,
+  hallucinationFailures,
+  maxGenerationAttempts,
+  maxHallucinationFailures,
+}: AttackDiscoveryGraphState): GenerationCallOutcome => {
+  if (hallucinationFailures >= maxHallucinationFailures) return "discarded";
+  if (generationAttempts >= maxGenerationAttempts) return "parse_failed";
+  return "ok";
+};
 
 export interface InvokeGraphResult {
   alertsContextCount: number;
@@ -79,7 +121,7 @@ export interface InvokeGraphResult {
  */
 class RetryLimitSpanError extends Error {
   constructor(public readonly fullError: Error) {
-    super(fullError.message.split('\n')[0]);
+    super(fullError.message.split("\n")[0]);
   }
 }
 
@@ -131,11 +173,17 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
   size = 10,
   start,
   telemetryMetadata,
+  workflowExecutionId,
 }: InvokeAttackDiscoveryGraphWithAlertsParams): Promise<InvokeGraphResult> => {
-  const { action_type_id: actionTypeId, connector_id: connectorId, model } = apiConfig;
+  const {
+    action_type_id: actionTypeId,
+    connector_id: connectorId,
+    model,
+  } = apiConfig;
 
   const llmType = getLlmType(actionTypeId);
-  const isInferenceEndpoint = actionTypeId === '.inference' && inferenceClient != null;
+  const isInferenceEndpoint =
+    actionTypeId === ".inference" && inferenceClient != null;
 
   const llm = new ActionsClientLlm({
     actionsClient,
@@ -172,16 +220,22 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
   let sizeForGraph = size;
   if (completeWithTemplate) {
     const requestedSize = sizeForGraph;
-    sizeForGraph = capAttackDiscoveryTemplateCount(sizeForGraph) ?? sizeForGraph;
+    sizeForGraph =
+      capAttackDiscoveryTemplateCount(sizeForGraph) ?? sizeForGraph;
     if (alerts.length > 0) {
       const limited = takeAttackDiscoveryTemplateAlerts(alerts);
       alertsForGraph = limited.alerts;
       if (limited.omitted > 0) {
-        logger.warn(attackDiscoveryTemplateOmissionMessage(limited.omitted, alerts.length));
+        logger.warn(
+          attackDiscoveryTemplateOmissionMessage(limited.omitted, alerts.length)
+        );
       }
     } else if (requestedSize != null && sizeForGraph < requestedSize) {
       logger.warn(
-        attackDiscoveryTemplateOmissionMessage(requestedSize - sizeForGraph, requestedSize)
+        attackDiscoveryTemplateOmissionMessage(
+          requestedSize - sizeForGraph,
+          requestedSize
+        )
       );
     }
   }
@@ -204,11 +258,14 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
     ...(completeWithTemplate ? { completeWithTemplate } : {}),
   });
 
-  logger.debug(() => `Invoking Attack Discovery graph with ${alerts.length} pre-retrieved alerts`);
+  logger.debug(
+    () =>
+      `Invoking Attack Discovery graph with ${alerts.length} pre-retrieved alerts`
+  );
 
   // Check if already aborted before starting graph execution
   if (abortSignal?.aborted) {
-    throw new Error('Graph execution aborted before starting');
+    throw new Error("Graph execution aborted before starting");
   }
 
   const promptWithAdditionalContext =
@@ -218,58 +275,84 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
 
   return withFullRetryLimitError(() =>
     withActiveInferenceSpan(
-      'attack_discovery.graph',
-      { attributes: { [ElasticGenAIAttributes.InferenceSpanKind]: 'CHAIN' } },
+      "attack_discovery.graph",
+      { attributes: { [ElasticGenAIAttributes.InferenceSpanKind]: "CHAIN" } },
       async (span) => {
-        const graphResult: AttackDiscoveryGraphState = await graph.invoke(
-          {
-            anonymizedDocuments: alertsForGraph,
-            ...(promptWithAdditionalContext != null ? { prompt: promptWithAdditionalContext } : {}),
-            replacements,
-          },
-          {
-            callbacks: langSmithProject
-              ? getLangSmithTracer({
-                  apiKey: langSmithApiKey,
-                  logger,
-                  projectName: langSmithProject,
-                })
-              : [],
-            runName: ATTACK_DISCOVERY_GRAPH_RUN_NAME,
-            signal: abortSignal,
-            tags: [ATTACK_DISCOVERY_TAG, llmType, model].filter(Boolean) as string[],
+        if (workflowExecutionId) {
+          span?.setAttributes({
+            [`${MARKER_PREFIX}.workflow_execution_id`]: workflowExecutionId,
+          });
+        }
+        let outcome: GenerationCallOutcome | undefined;
+        try {
+          const graphResult: AttackDiscoveryGraphState = await graph.invoke(
+            {
+              anonymizedDocuments: alertsForGraph,
+              ...(promptWithAdditionalContext != null
+                ? { prompt: promptWithAdditionalContext }
+                : {}),
+              replacements,
+            },
+            {
+              callbacks: langSmithProject
+                ? getLangSmithTracer({
+                    apiKey: langSmithApiKey,
+                    logger,
+                    projectName: langSmithProject,
+                  })
+                : [],
+              runName: ATTACK_DISCOVERY_GRAPH_RUN_NAME,
+              signal: abortSignal,
+              tags: [ATTACK_DISCOVERY_TAG, llmType, model].filter(
+                Boolean
+              ) as string[],
+            }
+          );
+          setGraphCounterAttributes(span, graphResult);
+          outcome = outcomeOfCounts(graphResult);
+          span?.setAttributes({ [`${MARKER_PREFIX}.outcome`]: outcome });
+
+          logger.debug(
+            () =>
+              `Graph execution completed: ${
+                graphResult.insights?.length ?? 0
+              } discoveries`
+          );
+
+          const {
+            errors,
+            generationAttempts,
+            hallucinationFailures,
+            maxGenerationAttempts,
+            maxHallucinationFailures,
+          } = graphResult;
+
+          throwSpanSafeErrorIfCountsExceeded({
+            errors,
+            generationAttempts,
+            hallucinationFailures,
+            logger,
+            maxGenerationAttempts,
+            maxHallucinationFailures,
+          });
+
+          return {
+            alertsContextCount: graphResult.anonymizedDocuments.length,
+            discoveries: graphResult.insights,
+            generationAttempts,
+            hallucinationFailures,
+            replacements: graphResult.replacements,
+          };
+        } catch (error) {
+          // A graph or counts error that set no outcome yet is a refusal or a plain error; the
+          // outcome set after `graph.invoke` (parse_failed, discarded) is kept.
+          if (outcome === undefined) {
+            span?.setAttributes({
+              [`${MARKER_PREFIX}.outcome`]: outcomeOfThrown(error),
+            });
           }
-        );
-        setGraphCounterAttributes(span, graphResult);
-
-        logger.debug(
-          () => `Graph execution completed: ${graphResult.insights?.length ?? 0} discoveries`
-        );
-
-        const {
-          errors,
-          generationAttempts,
-          hallucinationFailures,
-          maxGenerationAttempts,
-          maxHallucinationFailures,
-        } = graphResult;
-
-        throwSpanSafeErrorIfCountsExceeded({
-          errors,
-          generationAttempts,
-          hallucinationFailures,
-          logger,
-          maxGenerationAttempts,
-          maxHallucinationFailures,
-        });
-
-        return {
-          alertsContextCount: graphResult.anonymizedDocuments.length,
-          discoveries: graphResult.insights,
-          generationAttempts,
-          hallucinationFailures,
-          replacements: graphResult.replacements,
-        };
+          throw error;
+        }
       }
     )
   );
