@@ -19,6 +19,7 @@ import { getPrivateLocationsForMonitor } from '../monitor_cruds/add_monitor/util
 import { getMonitorNotFoundResponse } from './service_errors';
 import { MONITOR_RUN_MANUALLY_API } from '../../feature';
 import { validatePermissions } from '../monitor_cruds/edit_monitor';
+import { getKerberosNtlmExecutionError } from '../monitor_cruds/monitor_validation';
 
 export const testNowMonitorRoute: SyntheticsRestApiRouteFactory<TestNowResponse> = () => ({
   method: 'POST',
@@ -74,6 +75,19 @@ export const triggerTestNow = async (
     );
     if (permissionError) {
       return response.forbidden({ body: { message: permissionError } });
+    }
+
+    // `testNowConfigs` runs the monitor even when it is disabled, so the Kerberos/NTLM checks
+    // that `validateMonitor` skips for disabled monitors must still apply here. Only the static
+    // message is returned: callers with just the run-manually privilege cannot read the
+    // monitor's secrets, so the monitor itself must not be echoed back.
+    const executionError = getKerberosNtlmExecutionError(
+      normalizedMonitor.attributes as MonitorFields
+    );
+    if (executionError) {
+      return response.badRequest({
+        body: { message: executionError.reason, attributes: { details: executionError.details } },
+      });
     }
 
     const privateLocations: PrivateLocationAttributes[] = await getPrivateLocationsForMonitor(

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getTeamByGithubHandle } from '@kbn/code-owners';
+import { getOwningTeamsForPath, getTeamByGithubHandle } from '@kbn/code-owners';
 import { rankTests, type FlakyTestReport } from '@kbn/scout-reporting';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
@@ -44,6 +44,7 @@ import {
   listReplacedIssues,
   withPreviouslyTracked,
 } from './replace_per_test_issues';
+import { HIGH_IMPACT_LABEL, highImpactNote, isHighImpact } from './impact';
 import { isPullRequestRef } from './markdown';
 import { isSkippedTest, skippedBranches } from './skipped';
 import { groupIntoSuites, type FlakySuite } from './suites';
@@ -445,12 +446,36 @@ const fetchFailedTestIssues = async (
   return { issues: [...byNumber.values()], open: open.length, closed: closed.length };
 };
 
-/** `failed-test` plus the label of each owning team, the latter only in the Kibana repository. */
-export const issueLabels = (suite: Pick<FlakySuite, 'owners'>, githubRepo: string): string[] => {
+/**
+ * The teams that own the file in this checkout's CODEOWNERS, which is `main` for the daily report.
+ * None when it has no owner here, or its path can't be resolved.
+ */
+const currentOwners = (filePath: string): string[] => {
+  try {
+    return getOwningTeamsForPath(filePath);
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * `failed-test` plus the label of each owning team, the latter only in the Kibana repository.
+ *
+ * The owners are those of the suite's file in this checkout rather than the ones the report
+ * recorded, which are those on the branch each test failed on. The `failed-test-label` triage
+ * script labels the issue from CODEOWNERS on `main` once it is filed, and a team label that
+ * differs from ours gets the issue a second team ping and a second Slack alert. The recorded
+ * owners are used for a file that has no owner here.
+ */
+export const issueLabels = (
+  suite: Pick<FlakySuite, 'filePath' | 'owners'>,
+  githubRepo: string
+): string[] => {
   if (githubRepo !== DEFAULT_GITHUB_REPO) {
     return [FAILED_TEST_LABEL];
   }
-  const teamLabels = suite.owners
+  const owners = currentOwners(suite.filePath);
+  const teamLabels = (owners.length > 0 ? owners : suite.owners)
     .map((owner) => getTeamByGithubHandle(owner)?.github.label)
     .filter((label): label is string => label !== undefined);
   return [...new Set([FAILED_TEST_LABEL, ...teamLabels])];
@@ -596,8 +621,12 @@ export const reportFlakySuiteIssues = async (
         .filter((number) => !previousNumbers.includes(number)),
       previousIssues,
     });
+    const labels = [
+      ...issueLabels(suite, githubRepo),
+      ...(isHighImpact(suite) ? [HIGH_IMPACT_LABEL] : []),
+    ];
     try {
-      const created = await github.createIssue(title, body, issueLabels(suite, githubRepo));
+      const created = await github.createIssue(title, body, labels);
       log.info(
         `created #${created.number} ${created.html_url}: ${describeSuite(suite)}` +
           (previousNumbers.length > 0
@@ -630,6 +659,10 @@ export const reportFlakySuiteIssues = async (
    * per-test issues of the suites refreshed join the body's "Previously tracked in" line, and the
    * comment names them, posted for them even when none is due. They are closed last, in favor of
    * the issue as now open: one left open by a comment that failed is named by the next run.
+   *
+   * A suite found high impact for the first time gets the label, and a comment even when none is
+   * due that ends with the numbers that got it the label, as a label alone notifies nobody. The label goes first: if the edit that
+   * records it then fails, the next run adds it again, which changes nothing.
    */
   const update = async (
     suite: FlakySuite,
@@ -641,26 +674,31 @@ export const reportFlakySuiteIssues = async (
       members.forEach((member) => record(action(suiteRef(member))));
     const replacing = members.map((member) => issuesOf(perTestIssuesOf(member)));
     const replaced = distinctIssues(replacing.flat()).map(({ number }) => number);
-    const comment = due || replaced.length > 0;
+    const label = isHighImpact(suite) && !previous['report.highImpactAt'];
+    const comment = due || replaced.length > 0 || label;
     const body = refreshFlakySuiteIssueMetadata(listReplacedIssues(issue.body, replaced), suite, {
       report,
       previous,
       comment,
     });
     try {
+      if (label) {
+        await github.addIssueLabels(issue.number, [HIGH_IMPACT_LABEL]);
+      }
       await github.editIssue(issue.number, { body, ...(reopen ? { state: 'open' } : {}) });
       if (comment) {
+        const text = withPreviouslyTracked(
+          renderFlakySuiteIssueComment(suite, { report, reopened: reopen, previous }),
+          replaced
+        );
         await github.addIssueComment(
           issue.number,
-          withPreviouslyTracked(
-            renderFlakySuiteIssueComment(suite, { report, reopened: reopen, previous }),
-            replaced
-          )
+          label ? `${text}\n\n${highImpactNote(suite, report)}` : text
         );
       }
       log.info(
-        `${reopen ? 'reopened' : 'updated'} #${issue.number}${comment ? ' with a comment' : ''}: ` +
-          describeSuite(suite)
+        `${reopen ? 'reopened' : 'updated'} #${issue.number}${comment ? ' with a comment' : ''}` +
+          `${label ? `, labelled ${HIGH_IMPACT_LABEL}` : ''}: ${describeSuite(suite)}`
       );
       for (const [position, member] of members.entries()) {
         record({

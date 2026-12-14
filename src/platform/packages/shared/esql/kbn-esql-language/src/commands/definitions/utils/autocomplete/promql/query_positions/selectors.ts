@@ -71,7 +71,7 @@ export const suggestLabelValues = (
 ];
 
 /** Suggests PromQL duration snippets for range selector contexts. */
-export const suggestTimeDurations = (): ISuggestionItem[] => [promqlRangeSelectorItem];
+const suggestTimeDurations = (): ISuggestionItem[] => [promqlRangeSelectorItem];
 
 /** Converts one label matcher definition into an autocomplete suggestion. */
 const buildPromqlLabelMatcherSuggestion = (

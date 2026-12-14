@@ -11,7 +11,7 @@ import React, { useState, useCallback } from 'react';
 
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { makeRegEx } from '@kbn/kibana-utils-plugin/common';
+import { makeRegEx } from '@kbn/kibana-utils-common';
 import { EuiFlexGroup, EuiFlexItem, EuiFieldText, EuiButton } from '@elastic/eui';
 
 interface AddFilterProps {

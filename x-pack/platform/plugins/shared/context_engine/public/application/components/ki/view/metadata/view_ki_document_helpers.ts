@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KiJsonValue } from '@kbn/context-engine-common';
 import {
   isKiJsonObject,
   isKiJsonRecord,
@@ -12,7 +13,6 @@ import {
 } from '../../../../../../common/ki_lifecycle_status';
 import { conversationIdFromUri, kiIdFromUri } from '../../../../../../common/ki_uri';
 import type {
-  KiJsonValue,
   KiDocument,
   KiDocumentReference,
 } from '../../../../../../common/http_api/knowledge_indicators';

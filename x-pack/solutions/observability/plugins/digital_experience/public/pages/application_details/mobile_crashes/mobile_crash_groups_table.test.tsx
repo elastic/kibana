@@ -20,6 +20,7 @@ const group = (overrides: Partial<MobileCrashGroup>): MobileCrashGroup => ({
   fingerprint: 'npe',
   type: 'java.lang.NullPointerException',
   message: 'TrackRecorder is null',
+  topFrame: null,
   users: 184,
   events: 201,
   sessions: 190,
@@ -44,6 +45,13 @@ const GROUPS: MobileCrashGroup[] = [
   }),
   group({}),
 ];
+
+const HANG = group({
+  fingerprint: 'hang',
+  type: 'AppHang',
+  message: 'Main thread blocked for 3.6 seconds',
+  topFrame: 'RideIos PricingCache.recompute()',
+});
 
 const Wrapper = ({ children }: { children: React.ReactNode }) => (
   <I18nProvider>
@@ -85,6 +93,17 @@ describe('MobileCrashGroupsTable', () => {
     expect(row).toHaveTextContent('201');
     expect(row).toHaveTextContent('190');
     expect(row).toHaveTextContent(/4\.2\.0 · /);
+  });
+
+  it('tells a freeze group by its top frame, which stays as new freezes arrive, not by its latest duration', () => {
+    renderTable([HANG]);
+
+    const subtitle = screen.getByTestId('digitalExperienceMobileCrashGroupSubtitle');
+    expect(subtitle).toHaveTextContent('RideIos PricingCache.recompute()');
+    expect(subtitle).toHaveAttribute(
+      'title',
+      'RideIos PricingCache.recompute()\nMain thread blocked for 3.6 seconds'
+    );
   });
 
   it('marks new only the groups the newest release brought, inline in the Crash cell', () => {
@@ -172,5 +191,22 @@ describe('MobileCrashGroupsTable', () => {
     expect(
       screen.getByText(/A crash sent more than 24 hours after it happened is not counted/)
     ).toBeInTheDocument();
+  });
+
+  it('names freeze groups as such, without the late-crash note, as freezes are sent as they happen', () => {
+    render(
+      <MobileCrashGroupsTable
+        crashGroups={GROUPS}
+        isLoading={false}
+        onSelect={jest.fn()}
+        kind="freezes"
+      />,
+      { wrapper: Wrapper }
+    );
+
+    expect(screen.getByText('ANR and hang groups')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: /Freeze/ })).toBeInTheDocument();
+    expect(screen.getByText(/Android ANRs and iOS hangs grouped by type/)).toBeInTheDocument();
+    expect(screen.queryByText(/sent more than 24 hours/)).toBeNull();
   });
 });

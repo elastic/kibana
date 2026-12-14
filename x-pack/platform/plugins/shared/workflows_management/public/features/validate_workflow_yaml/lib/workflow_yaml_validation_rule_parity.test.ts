@@ -13,6 +13,7 @@ import { z } from '@kbn/zod/v4';
 import { getYamlMarkerRuleId } from './get_yaml_marker_rule_id';
 import { validateGraphBuild } from './validate_graph_build';
 import { validateIgnoredFetcherSetting } from './validate_ignored_fetcher_setting';
+import { validateIgnoredTimezoneSetting } from './validate_ignored_timezone_setting';
 import { validateLiquidTemplate } from './validate_liquid_template';
 import { validateStepNameUniqueness } from './validate_step_name_uniqueness';
 import { validateTriggerConditions } from './validate_trigger_conditions';
@@ -98,6 +99,20 @@ const KIBANA_FETCHER_YAML = [
   '      path: /api/status',
   '      fetcher:',
   '        skip_ssl_verification: true',
+].join('\n');
+const SETTINGS_TIMEZONE_YAML = [
+  "version: '1'",
+  'name: settings-timezone',
+  'enabled: true',
+  'settings:',
+  '  timezone: Europe/Rome',
+  'triggers:',
+  '  - type: manual',
+  'steps:',
+  '  - name: hello',
+  '    type: console',
+  '    with:',
+  '      message: hi',
 ].join('\n');
 
 const workflowSchema = getWorkflowZodSchema({}, []);
@@ -211,6 +226,16 @@ const ruleParityCases: RuleParityCase[] = [
       return getClientRuleIds(validateIgnoredFetcherSetting(workflowLookup, yamlLineCounter));
     },
     getServerRuleIds: () => getServerRuleIds(KIBANA_FETCHER_YAML),
+  },
+  {
+    name: 'deprecated settings.timezone',
+    expectedRuleId: 'ignoredTimezoneSetting',
+    getClientRuleIds: () => {
+      const lineCounter = new LineCounter();
+      const yamlDocument = parseDocument(SETTINGS_TIMEZONE_YAML, { lineCounter });
+      return getClientRuleIds(validateIgnoredTimezoneSetting(yamlDocument, lineCounter));
+    },
+    getServerRuleIds: () => getServerRuleIds(SETTINGS_TIMEZONE_YAML),
   },
 ];
 

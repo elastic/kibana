@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, waitFor } from '@testing-library/react';
+import { act, waitFor } from '@testing-library/react';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { ESQLVariableType } from '@kbn/esql-types';
 import { getESQLQueryColumns, getESQLTimeField } from '@kbn/esql-utils';
@@ -15,15 +15,23 @@ import type { XYVisualizationState } from '../../types';
 import type { AnnotationsPanel as AnnotationsPanelType } from './annotations_panel';
 import { AnnotationsPanel } from './annotations_panel';
 import { EsqlAnnotationControls } from './esql_annotation_controls';
+import { renderWithReduxStore } from '../../../../mocks';
+import { setState } from '../../../../state_management';
 
 jest.mock('@kbn/esql-utils', () => ({
+  ...jest.requireActual('@kbn/esql-utils'),
   getESQLQueryColumns: jest.fn().mockResolvedValue([]),
   getESQLTimeField: jest.fn().mockResolvedValue('@timestamp'),
 }));
 
 jest.mock('@kbn/kibana-react-plugin/public', () => ({
+  ...jest.requireActual('@kbn/kibana-react-plugin/public'),
   useKibana: () => ({
-    services: { data: { search: { search: jest.fn() } }, http: {}, uiSettings: {} },
+    services: {
+      data: { search: { search: jest.fn() } },
+      http: {},
+      uiSettings: {},
+    },
   }),
 }));
 
@@ -57,7 +65,7 @@ const esqlVariables: ESQLControlVariable[] = [
   { key: 'service', value: 'api', type: ESQLVariableType.VALUES },
 ];
 
-const renderPanel = (variables?: ESQLControlVariable[]) => {
+const renderPanel = (variables?: ESQLControlVariable[], projectRouting?: string) => {
   const state = {
     layers: [
       {
@@ -83,7 +91,9 @@ const renderPanel = (variables?: ESQLControlVariable[]) => {
     dataViewsService: {},
     esqlVariables: variables,
   } as unknown as React.ComponentProps<typeof AnnotationsPanelType>;
-  return render(<AnnotationsPanel {...props} />);
+  return renderWithReduxStore(<AnnotationsPanel {...props} />, undefined, {
+    preloadedState: { projectRouting },
+  });
 };
 
 const getFetchColumns = () => {
@@ -107,6 +117,54 @@ describe('AnnotationsPanel ES|QL annotations', () => {
       expect(getESQLQueryColumns).toHaveBeenCalledWith(
         expect.objectContaining({ esqlQuery: annotation.query.esql, variables: esqlVariables })
       )
+    );
+  });
+
+  it('resolves the time field with the selected project routing', async () => {
+    renderPanel(undefined, '_alias:project-a');
+
+    await getFetchColumns()(annotation.query, new AbortController().signal);
+
+    expect(getESQLTimeField).toHaveBeenCalledWith(
+      expect.objectContaining({ projectRouting: '_alias:project-a' })
+    );
+  });
+
+  it('loads the columns with the same project routing as the time field', async () => {
+    renderPanel(undefined, '_alias:project-a');
+
+    await getFetchColumns()(annotation.query, new AbortController().signal);
+
+    expect(getESQLTimeField).toHaveBeenCalledWith(
+      expect.objectContaining({ projectRouting: '_alias:project-a' })
+    );
+    expect(getESQLQueryColumns).toHaveBeenCalledWith(
+      expect.objectContaining({ projectRouting: '_alias:project-a' })
+    );
+  });
+
+  it('follows the project routing of the Lens state, and refetches the controls with it', async () => {
+    const { store } = renderPanel(undefined, '_alias:project-a');
+    const [{ fetchColumns: columnsBefore, fetchResults: resultsBefore }] = jest
+      .mocked(EsqlAnnotationControls)
+      .mock.calls.slice(-1)[0];
+
+    act(() => {
+      store.dispatch(setState({ projectRouting: '_alias:project-b' }));
+    });
+
+    // New callbacks make the controls fetch again
+    const [{ fetchColumns, fetchResults }] = jest
+      .mocked(EsqlAnnotationControls)
+      .mock.calls.slice(-1)[0];
+    expect(fetchColumns).not.toBe(columnsBefore);
+    expect(fetchResults).not.toBe(resultsBefore);
+    await fetchColumns(annotation.query, new AbortController().signal);
+    expect(getESQLTimeField).toHaveBeenLastCalledWith(
+      expect.objectContaining({ projectRouting: '_alias:project-b' })
+    );
+    expect(getESQLQueryColumns).toHaveBeenLastCalledWith(
+      expect.objectContaining({ projectRouting: '_alias:project-b' })
     );
   });
 

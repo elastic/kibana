@@ -139,7 +139,7 @@ export default function ApiTest(ftrProviderContext: FtrProviderContext) {
 
       it('has permissions in the agent policy', async () => {
         expect(permissions).to.eql({
-          cluster: ['cluster:monitor/main'],
+          cluster: ['monitor'],
           indices: [
             {
               names: ['traces-*', 'logs-*', 'metrics-*'],

@@ -62,6 +62,14 @@ describe('useFormatters', () => {
     expect(formatKpiPercent(0.5)).toBe('50%');
   });
 
+  it("shows a crash or crash-free share with two decimals, in the user's number locale", () => {
+    expect(renderFormatters().formatPrecisePercent(0.995)).toBe('99.50%');
+    expect(renderFormatters().formatPrecisePercent(0.005)).toBe('0.50%');
+    expect(
+      renderFormatters({ 'format:number:defaultLocale': 'de' }).formatPrecisePercent(0.995)
+    ).toBe('99,50%');
+  });
+
   it("shows an error rate with two decimals, in the user's number locale", () => {
     expect(renderFormatters().formatErrorRate(0.1)).toBe('0.10');
     expect(renderFormatters({ 'format:number:defaultLocale': 'de' }).formatErrorRate(0.1)).toBe(

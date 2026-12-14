@@ -6,6 +6,9 @@
  */
 
 export { createConnectorCatalogStorage } from './connector_catalog_storage';
+export { createAcceptAllCatalogVerifier } from './catalog_verifier';
+export { parseCatalogManifest } from './parse_catalog_manifest';
+export { syncConnectorCatalog } from './sync_connector_catalog';
 export { loadCatalogConnectorTypes } from './load_catalog_connector_types';
 export { startConnectorCatalog } from './start_connector_catalog';
 export type { ConnectorCatalogHandle } from './start_connector_catalog';
@@ -22,8 +25,14 @@ export {
 export type {
   CatalogActionType,
   CatalogDefinitionRef,
+  CatalogManifestAssetEntry,
+  CatalogManifestDefinitionEntry,
   CatalogRequestOptions,
+  CatalogSource,
+  CatalogSyncResult,
+  CatalogVerifier,
   ConnectorCatalogStorage,
+  ParsedCatalogManifest,
   StoredCatalogAsset,
   StoredCatalogDefinition,
   StoredCatalogManifest,

@@ -1,5 +1,5 @@
 {
-  "sha1": "d11d0864b49fc172d6fae5e495b74ec27d50f743",
+  "sha1": "6b15f6297487e594ebd2f1dc75d7eb92b6cbc972",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -112,7 +112,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/v2_privileges.spec.ts",
-        "line": 349,
+        "line": 350,
         "column": 95
       }
     },
@@ -126,7 +126,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/v2_privileges.spec.ts",
-        "line": 394,
+        "line": 395,
         "column": 13
       }
     },
@@ -140,7 +140,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/v2_privileges.spec.ts",
-        "line": 405,
+        "line": 406,
         "column": 4
       }
     },
@@ -154,7 +154,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/v2_privileges.spec.ts",
-        "line": 448,
+        "line": 449,
         "column": 24
       }
     }

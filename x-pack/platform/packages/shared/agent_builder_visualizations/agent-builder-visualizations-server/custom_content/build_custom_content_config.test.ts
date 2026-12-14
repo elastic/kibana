@@ -87,11 +87,12 @@ describe('buildCustomContentConfig', () => {
       expect(result.esqlQueries[0]).toBeUndefined();
     });
 
-    it('passes the time range to the generation', async () => {
+    it('passes the time range to the generation and to the template, which samples over it', async () => {
       const timeRange = { from: 'now-7d', to: 'now' };
       await build({ dataQueries: [{ description: 'Show KPI' }], timeRange });
 
       expect(mockGenerate).toHaveBeenCalledWith(expect.objectContaining({ timeRange }));
+      expect(mockResolveTemplate).toHaveBeenCalledWith(expect.objectContaining({ timeRange }));
     });
 
     it('propagates a generation failure instead of writing a data-free panel', async () => {

@@ -140,7 +140,7 @@ export default function ({ getService }: FtrProviderContext) {
       anonymization: ['all', 'read', 'minimal_all', 'minimal_read'],
       stackAlerts: ['all', 'read', 'minimal_all', 'minimal_read'],
       stackAlertsOnly: ['all', 'read', 'minimal_all', 'minimal_read'],
-      ml: ['all', 'read', 'minimal_all', 'minimal_read'],
+      ml: ['all', 'read', 'minimal_all', 'minimal_read', 'manage_kibana_saved_objects'],
       siem: [
         'all',
         'read',
@@ -425,6 +425,7 @@ export default function ({ getService }: FtrProviderContext) {
         'minimal_read',
         'manage_sessions',
         'url_create',
+        'manage_remote_clusters',
       ],
       discover: [
         'all',
