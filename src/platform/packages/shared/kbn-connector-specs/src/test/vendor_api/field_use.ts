@@ -114,9 +114,14 @@ const join = (path: string, segment: string): string => (path ? `${path}/${segme
 // Whether a field is inside a path, `''` being the whole body.
 const isUnder = (field: string, path: string): boolean => path === '' || within(field, path);
 
+// The length of the deepest of the paths that hold a field, or -1 when none does.
+const deepestHolding = (paths: Iterable<string>, field: string): number =>
+  Math.max(-1, ...[...paths].filter((path) => isUnder(field, path)).map(({ length }) => length));
+
 /**
  * Whether what a handler did with a response passes a field along to its consumers: it returned
- * the field or a value holding it, or copied an object holding it without dropping it.
+ * or copied a value holding the field, and dropped none that is deeper, as a dropped array whose
+ * elements it copied on still passes their fields along.
  */
 export const passesAlong = (
   {
@@ -129,10 +134,10 @@ export const passesAlong = (
     readonly dropped?: Iterable<string>;
   },
   field: string
-): boolean =>
-  [...returned].some((path) => isUnder(field, path)) ||
-  ([...copied].some((path) => isUnder(field, path)) &&
-    ![...dropped].some((path) => isUnder(field, path)));
+): boolean => {
+  const passed = Math.max(deepestHolding(copied, field), deepestHolding(returned, field));
+  return passed >= 0 && passed >= deepestHolding(dropped, field);
+};
 
 /** Adds the fields of a JSON request body to `sent`, array elements as `items`. */
 export const recordSentFields = (body: unknown, use: FieldUse, path = ''): void => {

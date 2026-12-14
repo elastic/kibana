@@ -157,6 +157,15 @@ describe('passesAlong', () => {
     expect(passesAlong(use, 'meta')).toBe(false);
     expect(passesAlong({ copied: [], returned: [''] }, 'data/labels')).toBe(true);
   });
+
+  it('passes along what a copy took from a dropped container', () => {
+    // A list body copied, its array replaced by a filtered one whose elements are copied on.
+    const use = { copied: ['', 'data/items/attributes'], returned: [], dropped: ['data'] };
+
+    expect(passesAlong(use, 'data/items/attributes/name')).toBe(true);
+    expect(passesAlong(use, 'data/items/relationships')).toBe(false);
+    expect(passesAlong(use, 'meta')).toBe(true);
+  });
 });
 
 describe('recordSentFields', () => {
