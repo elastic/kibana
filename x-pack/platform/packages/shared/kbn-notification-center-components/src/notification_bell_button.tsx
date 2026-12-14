@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { EuiHeaderSectionItemButton, EuiIcon, EuiToolTip } from '@elastic/eui';
+import { css } from '@emotion/react';
+import { EuiIcon, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
 
@@ -18,6 +19,8 @@ export interface NotificationBellButtonProps {
   unreadCountCapped?: boolean;
   onClick: () => void;
 }
+
+const BUTTON_SIZE_PX = 32;
 
 const buttonAriaLabel = (
   hasUnread: boolean,
@@ -73,7 +76,10 @@ const tooltipContent = (
   });
 };
 
-/** Header bell. A filled circle marks unread notifications; the count is in the hover tooltip. */
+/**
+ * Header bell. Same bordered 32px control and unread dot as the help button.
+ * The count stays in the hover tooltip.
+ */
 export const NotificationBellButton = ({
   isOpen,
   hasUnread,
@@ -81,7 +87,9 @@ export const NotificationBellButton = ({
   unreadCountCapped = false,
   onClick,
 }: NotificationBellButtonProps) => {
+  const { euiTheme } = useEuiTheme();
   const showDot = typeof unreadCount === 'number' ? unreadCount > 0 : hasUnread;
+  const icon = <EuiIcon type="bell" size="m" color="subdued" aria-hidden={true} />;
 
   return (
     <EuiToolTip
@@ -89,17 +97,68 @@ export const NotificationBellButton = ({
       position="bottom"
       disableScreenReaderOutput
     >
-      <EuiHeaderSectionItemButton
+      <button
+        type="button"
         aria-label={buttonAriaLabel(hasUnread, unreadCount, unreadCountCapped)}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         data-test-subj="notificationCenterBellButton"
-        notification={showDot || undefined}
-        notificationColor="primary"
         onClick={onClick}
+        css={css({
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          boxSizing: 'border-box',
+          width: `${BUTTON_SIZE_PX}px`,
+          height: `${BUTTON_SIZE_PX}px`,
+          padding: 0,
+          background: 'transparent',
+          cursor: 'pointer',
+          border: '1px solid var(--header-btn-border)',
+          '&:hover': { background: 'var(--header-btn-hover)' },
+          '&:focus-visible': {
+            outline: '2px solid var(--header-btn-focus)',
+            outlineOffset: -2,
+          },
+        })}
+        style={
+          {
+            '--header-btn-border': euiTheme.colors.borderBasePlain,
+            '--header-btn-hover': euiTheme.colors.backgroundBaseInteractiveHover,
+            '--header-btn-focus': euiTheme.colors.primary,
+            borderRadius: euiTheme.border.radius.control,
+          } as React.CSSProperties
+        }
       >
-        <EuiIcon type="bell" size="m" aria-hidden={true} />
-      </EuiHeaderSectionItemButton>
+        {showDot ? (
+          <span
+            css={css({
+              position: 'relative',
+              display: 'inline-flex',
+            })}
+          >
+            {icon}
+            <EuiIcon
+              type="dot"
+              size="s"
+              color="primary"
+              aria-hidden
+              data-test-subj="notificationCenterBellDot"
+              css={css({
+                position: 'absolute',
+                top: `-${euiTheme.size.xs}`,
+                right: `-${euiTheme.size.xs}`,
+                pointerEvents: 'none',
+                stroke: euiTheme.colors.emptyShade,
+                strokeWidth: '2px',
+                paintOrder: 'stroke',
+              })}
+            />
+          </span>
+        ) : (
+          icon
+        )}
+      </button>
     </EuiToolTip>
   );
 };

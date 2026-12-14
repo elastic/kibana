@@ -82,7 +82,7 @@ describe('NotificationCenter', () => {
     const button = screen.getByTestId('notificationCenterBellButton');
 
     expect(button).toHaveAccessibleName('Notifications, 2 unread');
-    expect(button.querySelector('.euiHeaderSectionItemButton__notification--dot')).not.toBeNull();
+    expect(screen.getByTestId('notificationCenterBellDot')).toBeInTheDocument();
     expect(button.querySelector('.euiNotificationBadge')).toBeNull();
     expect(button).not.toHaveTextContent('2');
     expect(button).toHaveAttribute('aria-haspopup', 'dialog');
@@ -164,9 +164,8 @@ describe('NotificationCenter', () => {
 
   it('shows a dot without a count before the list has loaded', async () => {
     renderCenter({ unreadCount: undefined, items: [], isOpen: false });
+    expect(screen.getByTestId('notificationCenterBellDot')).toBeInTheDocument();
     const button = screen.getByTestId('notificationCenterBellButton');
-    const dot = button.querySelector('.euiHeaderSectionItemButton__notification--dot');
-    expect(dot).not.toBeNull();
     expect(button.querySelector('.euiNotificationBadge')).toBeNull();
     expect(button).toHaveAccessibleName('Notifications, unread');
 
@@ -174,12 +173,25 @@ describe('NotificationCenter', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('New notifications');
   });
 
-  it('announces an empty list', () => {
-    renderCenter({ items: [], isOpen: true, hasUnread: false, unreadCount: 0 });
-    expect(screen.getByRole('status')).toHaveTextContent('No notifications');
+  it('announces an empty list and opens settings', async () => {
+    const { onOpenSettings } = renderCenter({
+      items: [],
+      isOpen: true,
+      hasUnread: false,
+      unreadCount: 0,
+    });
+    const empty = screen.getByTestId('notificationCenterEmptyState');
+    expect(empty).toHaveTextContent('There are no notifications');
+    expect(empty).toHaveTextContent(
+      'Keep up to date with all the important actions you, your teams and agents take. You can configure what you can get notified on.'
+    );
+    const settings = screen.getByRole('link', { name: 'Go to Notification settings' });
+    expect(settings).toHaveAttribute('href', '/security/account');
+    await user.click(settings);
+    expect(onOpenSettings).toHaveBeenCalled();
     const button = screen.getByTestId('notificationCenterBellButton');
     expect(button).toHaveAccessibleName('Notifications');
-    expect(button.querySelector('.euiHeaderSectionItemButton__notification--dot')).toBeNull();
+    expect(screen.queryByTestId('notificationCenterBellDot')).not.toBeInTheDocument();
   });
 
   it('announces that notifications are loading', () => {
