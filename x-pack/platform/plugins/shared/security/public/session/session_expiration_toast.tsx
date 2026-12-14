@@ -40,11 +40,12 @@ export const SessionExpirationToast: FunctionComponent<SessionExpirationToastPro
       return;
     }
 
+    const { unit, count } = getTimeLeft(reminder);
     notifyScreenReader(
       i18n.translate('xpack.security.sessionExpirationToast.reminder', {
         defaultMessage:
           'Session timeout. You will be logged out in {unit, select, minute {{count, plural, one {# minute} other {# minutes}}} other {{count, plural, one {# second} other {# seconds}}}}. Please save your work and log in again.',
-        values: getTimeLeft(reminder),
+        values: { unit, count },
       }),
       { key: 'sessionExpirationReminder' }
     );

@@ -17,7 +17,7 @@ import {
   EuiModalHeaderTitle,
 } from '@elastic/eui';
 import type { FunctionComponent } from 'react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import useAsyncFn from 'react-use/lib/useAsyncFn';
 import useObservable from 'react-use/lib/useObservable';
 import type { Observable } from 'rxjs';
@@ -27,7 +27,11 @@ import { FormattedMessage, FormattedRelativeTime } from '@kbn/i18n-react';
 import { toMountPoint } from '@kbn/react-kibana-mount';
 
 import type { SessionState } from './session_timeout';
-import { getTimeLeft, useSessionExpirationReminder } from './use_session_expiration_reminder';
+import {
+  getLogoutAt,
+  getTimeLeft,
+  useSessionExpirationReminder,
+} from './use_session_expiration_reminder';
 import type { StartServices } from '..';
 import { SESSION_GRACE_PERIOD_MS } from '../../common/constants';
 
@@ -36,6 +40,57 @@ import { SESSION_GRACE_PERIOD_MS } from '../../common/constants';
  * reads the newly focused button, so we wait for the focus change first, as core does for toasts.
  */
 const OPENING_ANNOUNCEMENT_DELAY_MS = 500;
+
+/**
+ * Returns the seconds before logout to announce, or `undefined` while there is nothing to announce.
+ */
+const useSessionExpirationAnnouncement = (state: SessionState | undefined): number | undefined => {
+  const [secondsLeft, setSecondsLeft] = useState<number>();
+  const reminder = useSessionExpirationReminder(state);
+
+  // Read at announcement time, so later session state updates (e.g. a refresh broadcast from
+  // another tab) do not announce the warning again.
+  const logoutAtRef = useRef(getLogoutAt(state));
+  logoutAtRef.current = getLogoutAt(state);
+
+  // Announces the warning when the modal opens, and again whenever the tab becomes visible, since
+  // screen readers ignore announcements in a hidden tab.
+  useEffect(() => {
+    let timer: number | undefined;
+
+    const scheduleAnnouncement = () => {
+      window.clearTimeout(timer);
+      setSecondsLeft(undefined);
+
+      if (document.visibilityState === 'hidden') {
+        return;
+      }
+
+      timer = window.setTimeout(() => {
+        const logoutAt = logoutAtRef.current;
+        if (logoutAt !== undefined) {
+          setSecondsLeft((logoutAt - Date.now()) / 1000);
+        }
+      }, OPENING_ANNOUNCEMENT_DELAY_MS);
+    };
+
+    scheduleAnnouncement();
+    document.addEventListener('visibilitychange', scheduleAnnouncement);
+
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', scheduleAnnouncement);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (reminder) {
+      setSecondsLeft(reminder);
+    }
+  }, [reminder]);
+
+  return secondsLeft;
+};
 
 export interface SessionExpirationModalProps {
   sessionState$: Observable<SessionState>;
@@ -50,19 +105,18 @@ export const SessionExpirationModal: FunctionComponent<SessionExpirationModalPro
 }) => {
   const state = useObservable(sessionState$);
   const [{ loading }, extend] = useAsyncFn(onExtend);
-  const reminder = useSessionExpirationReminder(state);
-  const [canAnnounce, setCanAnnounce] = useState(false);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setCanAnnounce(true), OPENING_ANNOUNCEMENT_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, []);
+  const announcedSecondsLeft = useSessionExpirationAnnouncement(state);
 
   if (!state || !state.expiresInMs) {
     return null;
   }
 
   const timeoutSeconds = Math.max(state.expiresInMs - SESSION_GRACE_PERIOD_MS, 0) / 1000;
+  const extendButtonLabel = i18n.translate('xpack.security.sessionExpirationModal.extendButton', {
+    defaultMessage: 'Stay logged in',
+  });
+  const announcement =
+    announcedSecondsLeft === undefined ? undefined : getTimeLeft(announcedSecondsLeft);
 
   return (
     <EuiModal
@@ -101,11 +155,11 @@ export const SessionExpirationModal: FunctionComponent<SessionExpirationModalPro
           clearAfterMs={10000}
           data-test-subj="session-expiration-modal-announcement"
         >
-          {canAnnounce || reminder
+          {announcement
             ? i18n.translate('xpack.security.sessionExpirationModal.announcement', {
                 defaultMessage:
-                  'Session timeout. You will be logged out in {unit, select, minute {{count, plural, one {# minute} other {# minutes}}} other {{count, plural, one {# second} other {# seconds}}}}. Select "Stay logged in" to keep working.',
-                values: getTimeLeft(reminder ?? timeoutSeconds),
+                  'Session timeout. You will be logged out in {unit, select, minute {{count, plural, one {# minute} other {# minutes}}} other {{count, plural, one {# second} other {# seconds}}}}. Select "{extendButtonLabel}" to keep working.',
+                values: { unit: announcement.unit, count: announcement.count, extendButtonLabel },
               })
             : ''}
         </EuiLiveAnnouncer>
@@ -120,10 +174,7 @@ export const SessionExpirationModal: FunctionComponent<SessionExpirationModalPro
             data-test-subj="session-expiration-extend-button"
             autoFocus
           >
-            <FormattedMessage
-              id="xpack.security.sessionExpirationModal.extendButton"
-              defaultMessage="Stay logged in"
-            />
+            {extendButtonLabel}
           </EuiButton>
         </EuiFlexGroup>
       </EuiModalFooter>

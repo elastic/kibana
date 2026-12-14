@@ -8,7 +8,7 @@
 import { act, renderHook } from '@testing-library/react';
 
 import type { SessionState } from './session_timeout';
-import { useSessionExpirationReminder } from './use_session_expiration_reminder';
+import { getTimeLeft, useSessionExpirationReminder } from './use_session_expiration_reminder';
 import { SESSION_GRACE_PERIOD_MS } from '../../common/constants';
 
 const createState = (secondsUntilLogout: number): SessionState => ({
@@ -83,5 +83,33 @@ describe('useSessionExpirationReminder', () => {
 
     advanceBySeconds(10);
     expect(result.current).toBeUndefined();
+  });
+
+  it('clears a reminder that already fired when the session is extended', () => {
+    const { result, rerender } = renderHook(
+      ({ state }: { state: SessionState }) => useSessionExpirationReminder(state),
+      { initialProps: { state: createState(70) } }
+    );
+
+    advanceBySeconds(10);
+    expect(result.current).toBe(60);
+
+    rerender({ state: createState(5 * 60) });
+    expect(result.current).toBeUndefined();
+  });
+});
+
+describe('getTimeLeft', () => {
+  it.each([
+    [300, { unit: 'minute', count: 5 }],
+    [298.5, { unit: 'minute', count: 5 }],
+    [149.5, { unit: 'minute', count: 2 }],
+    [120, { unit: 'minute', count: 2 }],
+    [90, { unit: 'second', count: 90 }],
+    [60, { unit: 'minute', count: 1 }],
+    [15, { unit: 'second', count: 15 }],
+    [-1, { unit: 'second', count: 0 }],
+  ])('formats %s seconds', (seconds, expected) => {
+    expect(getTimeLeft(seconds)).toEqual(expected);
   });
 });
