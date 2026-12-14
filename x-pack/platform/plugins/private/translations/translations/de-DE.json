@@ -16140,8 +16140,6 @@
     "xpack.agentBuilder.overview.editDetails.sharedWarningSuffix": "Die Änderungen betreffen alle Nutzer.",
     "xpack.agentBuilder.overview.editDetails.successToast": "Agentendetails aktualisiert",
     "xpack.agentBuilder.overview.editDetails.tagsDescription": "Fügen Sie Etiketten hinzu, um diesen Agenten zu organisieren und schnell zu finden.",
-    "xpack.agentBuilder.overview.editDetails.tagsLabel": "Tag eingeben",
-    "xpack.agentBuilder.overview.editDetails.tagsTitle": "Tags",
     "xpack.agentBuilder.overview.editDetails.title": "Agenteneinstellungen bearbeiten",
     "xpack.agentBuilder.overview.editDetails.workflowAdminOnlyReason": "Nur Administratoren können Workflows vor der Ausführung konfigurieren.",
     "xpack.agentBuilder.overview.editDetails.workflowDescription": "Workflows, die automatisch ausgeführt werden, wenn der Agent startet, und den Kontext vorbereiten, bevor er antwortet.",

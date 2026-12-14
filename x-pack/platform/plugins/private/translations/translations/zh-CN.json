@@ -16162,8 +16162,6 @@
     "xpack.agentBuilder.overview.editDetails.sharedWarningSuffix": "。更改将影响所有用户。",
     "xpack.agentBuilder.overview.editDetails.successToast": "代理详情已更新",
     "xpack.agentBuilder.overview.editDetails.tagsDescription": "添加标签以便整理和快速找到此代理。",
-    "xpack.agentBuilder.overview.editDetails.tagsLabel": "输入标签",
-    "xpack.agentBuilder.overview.editDetails.tagsTitle": "标签",
     "xpack.agentBuilder.overview.editDetails.title": "编辑代理设置",
     "xpack.agentBuilder.overview.editDetails.workflowAdminOnlyReason": "只有管理员可以配置执行前工作流",
     "xpack.agentBuilder.overview.editDetails.workflowDescription": "工作流会在智能体启动时自动运行，并在响应之前准备上下文。",

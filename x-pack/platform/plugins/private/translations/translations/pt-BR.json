@@ -16189,8 +16189,6 @@
     "xpack.agentBuilder.overview.editDetails.sharedWarningSuffix": "As mudanças afetarão todos os usuários.",
     "xpack.agentBuilder.overview.editDetails.successToast": "Detalhes do agente atualizados",
     "xpack.agentBuilder.overview.editDetails.tagsDescription": "Adicione rótulos para organizar e encontrar rapidamente este agente.",
-    "xpack.agentBuilder.overview.editDetails.tagsLabel": "Insira uma tag",
-    "xpack.agentBuilder.overview.editDetails.tagsTitle": "Tags",
     "xpack.agentBuilder.overview.editDetails.title": "Editar configurações do agente",
     "xpack.agentBuilder.overview.editDetails.workflowAdminOnlyReason": "Somente administradores podem configurar fluxos de trabalho de pré-execução.",
     "xpack.agentBuilder.overview.editDetails.workflowDescription": "Fluxos de trabalho executados automaticamente quando o agente é iniciado, preparando o contexto antes da resposta.",

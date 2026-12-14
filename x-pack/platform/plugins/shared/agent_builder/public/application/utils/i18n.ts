@@ -3010,14 +3010,14 @@ export const labels = {
             'e.g., Prioritize concise answers. Focus on logs and metrics for payment services. Include ES|QL queries when helpful and end with clear next steps.',
         }
       ),
-      tagsTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.tagsTitle', {
-        defaultMessage: 'Tags',
+      labelsLabel: i18n.translate('xpack.agentBuilder.overview.editDetails.labelsLabel', {
+        defaultMessage: 'Labels',
       }),
-      tagsDescription: i18n.translate('xpack.agentBuilder.overview.editDetails.tagsDescription', {
+      labelsPlaceholder: i18n.translate('xpack.agentBuilder.overview.editDetails.tagsDescription', {
         defaultMessage: 'Add labels to organize and quickly find this agent.',
       }),
-      tagsLabel: i18n.translate('xpack.agentBuilder.overview.editDetails.tagsLabel', {
-        defaultMessage: 'Enter a tag',
+      labelsAriaLabel: i18n.translate('xpack.agentBuilder.overview.editDetails.labelsAriaLabel', {
+        defaultMessage: 'Enter a label',
       }),
       agentIdLabel: i18n.translate('xpack.agentBuilder.agents.form.idLabel', {
         defaultMessage: 'Agent ID',

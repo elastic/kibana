@@ -16123,8 +16123,6 @@
     "xpack.agentBuilder.overview.editDetails.sharedWarningSuffix": ". Les modifications concerneront tous les utilisateurs.",
     "xpack.agentBuilder.overview.editDetails.successToast": "Détails de l'agent mis à jour",
     "xpack.agentBuilder.overview.editDetails.tagsDescription": "Veuillez ajouter des étiquettes pour organiser et trouver rapidement cet agent.",
-    "xpack.agentBuilder.overview.editDetails.tagsLabel": "Saisir une balise",
-    "xpack.agentBuilder.overview.editDetails.tagsTitle": "Balises",
     "xpack.agentBuilder.overview.editDetails.title": "Modifier les paramètres de l'agent",
     "xpack.agentBuilder.overview.editDetails.workflowAdminOnlyReason": "Seuls les administrateurs peuvent configurer les workflows avant exécution.",
     "xpack.agentBuilder.overview.editDetails.workflowDescription": "Workflows qui s'exécutent automatiquement au démarrage de l'agent, préparant le contexte avant sa réponse.",

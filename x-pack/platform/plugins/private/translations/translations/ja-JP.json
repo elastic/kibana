@@ -16169,8 +16169,6 @@
     "xpack.agentBuilder.overview.editDetails.sharedWarningSuffix": "を編集しています。変更はすべてのユーザーに影響します。",
     "xpack.agentBuilder.overview.editDetails.successToast": "エージェントの詳細が更新されました",
     "xpack.agentBuilder.overview.editDetails.tagsDescription": "ラベルを追加して整理し、このエージェントをすばやく見つけましょう。",
-    "xpack.agentBuilder.overview.editDetails.tagsLabel": "タグを入力",
-    "xpack.agentBuilder.overview.editDetails.tagsTitle": "タグ",
     "xpack.agentBuilder.overview.editDetails.title": "エージェント設定を編集",
     "xpack.agentBuilder.overview.editDetails.workflowAdminOnlyReason": "実行前ワークフローを設定できるのは管理者のみです。",
     "xpack.agentBuilder.overview.editDetails.workflowDescription": "エージェントが起動すると自動的に実行され、応答前にコンテキストを準備するワークフロー。",

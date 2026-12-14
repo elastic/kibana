@@ -179,7 +179,10 @@ export const EditDetailsFlyout: React.FC<EditDetailsFlyoutProps> = ({
             <IdentificationSection />
 
             <EuiHorizontalRule margin="xl" />
-            <AccessSection canChangeAccessControlMode={canChangeAccessControlMode} />
+            <AccessSection
+              canChangeAccessControlMode={canChangeAccessControlMode}
+              agentId={agent.id}
+            />
 
             <AiIndicesSection agentId={agent.id} />
 

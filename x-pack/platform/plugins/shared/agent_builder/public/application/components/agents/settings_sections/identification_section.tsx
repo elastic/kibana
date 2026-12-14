@@ -196,7 +196,7 @@ export const IdentificationSection: React.FC<IdentificationSectionProps> = ({
       </EuiFlexGroup>
       <EuiSpacer size="m" />
       <EuiFormRow
-        label={sectionLabels.tagsTitle}
+        label={sectionLabels.labelsLabel}
         labelAppend={
           <EuiText size="xs" color="subdued">
             {labels.common.optional}
@@ -209,8 +209,8 @@ export const IdentificationSection: React.FC<IdentificationSectionProps> = ({
           control={control}
           render={({ field }) => (
             <EuiComboBox
-              aria-label={sectionLabels.tagsLabel}
-              placeholder={sectionLabels.tagsDescription}
+              aria-label={sectionLabels.labelsAriaLabel}
+              placeholder={sectionLabels.labelsPlaceholder}
               fullWidth
               selectedOptions={(field.value || []).map((label: string) => ({ label }))}
               options={existingLabels.map((label) => ({ label }))}
