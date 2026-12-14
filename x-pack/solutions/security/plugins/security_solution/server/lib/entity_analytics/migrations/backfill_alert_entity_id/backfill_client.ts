@@ -15,10 +15,10 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
 import { getEuidPainlessSourceUpdateScript } from '@kbn/entity-store/common/domain/euid/painless';
 
+import { retryTransientEsErrors } from '@kbn/core-elasticsearch-server-utils';
 import { ALERT_ENTITY_ID } from '../../../../../common/field_maps/field_names';
 import { getEntityAnalyticsEntityTypes } from '../../../../../common/entity_analytics/utils';
 import type { Range } from '../../../../../common/entity_analytics/risk_engine';
-import { retryTransientEsErrors } from '../../utils/retry_transient_es_errors';
 
 export interface TargetIndices {
   /** Concrete indices we can write the field to. */

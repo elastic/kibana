@@ -23,7 +23,6 @@ import {
   type ReleaseStatsRow,
 } from '../../../common/mobile/releases';
 import { shareOf } from '../../../common/mobile/series';
-import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type {
   MobileReleaseMarker,
   MobileReleasePoint,
@@ -49,6 +48,7 @@ import {
   mobileSummariesScopeQuery,
 } from '../../lib/mobile/summary_queries';
 import type { MobileSeriesSearch } from './mobile_params';
+import { toSources } from '../../../common/indices';
 
 interface ReleaseDetails {
   otherRows: OtherReleaseStatsRow[];
@@ -114,6 +114,7 @@ const releaseMarkers = (
 /** The release health of an application from its session summaries: its top releases and "Other", their trends and markers. */
 export const getMobileReleases = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -128,6 +129,7 @@ export const getMobileReleases = async ({
   // Without it, the releases lose their freeze rates only, not their whole health
   const freezeReports = getMobileFreezeReports({
     esClient,
+    indices,
     serviceName: filters.serviceName,
     start,
     end,
@@ -144,7 +146,7 @@ export const getMobileReleases = async ({
     runEsql<ReleaseStatsRow>(
       esClient,
       'get_mobile_release_stats',
-      mobileReleaseStatsQuery(limit, await statsReports()),
+      mobileReleaseStatsQuery(indices, limit, await statsReports()),
       scope(true)
     );
 
@@ -154,21 +156,21 @@ export const getMobileReleases = async ({
         ? runEsql<OtherReleaseStatsRow>(
             esClient,
             'get_mobile_release_other_stats',
-            mobileOtherReleaseStatsQuery(releases, await statsReports()),
+            mobileOtherReleaseStatsQuery(indices, releases, await statsReports()),
             scope(true)
           )
         : [],
       runEsql<ReleaseSeriesRow>(
         esClient,
         'get_mobile_release_series',
-        mobileReleaseSeriesQuery(releases, histogram.interval),
+        mobileReleaseSeriesQuery(indices, releases, histogram.interval),
         scope(false),
         timeZone
       ),
       runEsql<ReleaseFirstSeenRow>(
         esClient,
         'get_mobile_release_first_seen',
-        mobileReleaseFirstSeenQuery(),
+        mobileReleaseFirstSeenQuery(indices),
         mobileReleaseHistoryScopeQuery({ ...filters, environment })
       ),
       getBucketTimestamps({
@@ -178,7 +180,7 @@ export const getMobileReleases = async ({
         end,
         interval: histogram.interval,
         timeZone,
-        indices: [MOBILE_SESSIONS_READ_PATTERN],
+        indices: toSources(indices.mobileSessions),
       }),
     ]);
     return { otherRows, seriesRows, firstSeenRows, bucketTimestamps };

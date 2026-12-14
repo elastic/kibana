@@ -10,6 +10,7 @@ import {
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getMobileFreezeRates } from './get_mobile_freeze_rates';
+import { LOCAL_INDICES } from '../../../common/indices';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -51,6 +52,7 @@ const setup = (
   const run = () =>
     getMobileFreezeRates({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'shop-mobile', osName: 'Android', release: '2.0.0' },
       start,
       end,

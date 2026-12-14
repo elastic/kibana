@@ -14,7 +14,7 @@ import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import type { OverviewFilters } from '../../../../common/overview_filters';
-import type { JsErrorGroup } from '../../../../common/types/errors';
+import type { ApplicationErrorsResponse, JsErrorGroup } from '../../../../common/types/errors';
 import { DataPanel } from '../../../components/data_panel';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, ERRORS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useFormatters } from '../../../hooks/use_formatters';
@@ -27,6 +27,7 @@ import {
 import { metricColumnPreset, timeColumnPreset } from '../../../utils/column_presets';
 import { useCreateAlert } from '../../alerts/create_alert_context';
 import { CreateAlertIconButton } from '../../alerts/create_alert_icon_button';
+import { ErrorHistogram } from './error_histogram';
 import { JsErrorFlyout } from './js_error_flyout';
 
 const TITLE = i18n.translate('xpack.digitalExperience.errors.table.title', {
@@ -38,19 +39,24 @@ const TOP_TITLE = i18n.translate('xpack.digitalExperience.errors.table.topTitle'
 });
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.errors.table.subtitle', {
-  defaultMessage: 'Grouped by type and stack trace. Open an error to see its stack trace.',
+  defaultMessage:
+    'Grouped by type and stack trace, whichever build or browser threw them. Open an error to see its latest stack trace.',
 });
 
 const TRUNCATED_SUBTITLE = i18n.translate(
   'xpack.digitalExperience.errors.table.truncatedSubtitle',
   {
     defaultMessage:
-      'The {max} most frequent groups, by type and stack trace. Narrow the time range or environment to see the others.',
+      'The {max} most frequent groups, by type and stack trace, whichever build or browser threw them. Narrow the time range or environment to see the others.',
     values: { max: ERROR_GROUPS_ROWS },
   }
 );
 
 const PAGE_SIZE = 10;
+
+const OVER_TIME_LABEL = i18n.translate('xpack.digitalExperience.errors.table.overTime', {
+  defaultMessage: 'Over time',
+});
 
 const ERROR_LABEL = i18n.translate('xpack.digitalExperience.errors.table.error', {
   defaultMessage: 'Error',
@@ -60,15 +66,12 @@ const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.errors.table.empty
   defaultMessage: 'No JS errors in this time range.',
 });
 
-/** What identifies a group across responses: its type and stack trace. */
-type ErrorGroupKey = Pick<JsErrorGroup, 'type' | 'stacktrace'>;
-
 const VIEW_ALL_LABEL = i18n.translate('xpack.digitalExperience.errors.table.viewAll', {
   defaultMessage: 'View all errors',
 });
 
 /**
- * The errors grouped by type and stack trace, each row opening its stack trace in a flyout; with
+ * The errors grouped by type and stack trace, each row opening its latest stack trace in a flyout; with
  * `viewAllHref`, a compact list of the first `maxRows`.
  */
 export function JsErrorsPanel({
@@ -77,6 +80,7 @@ export function JsErrorsPanel({
   maxRows,
   viewAllHref,
   hasMoreErrors = false,
+  histogramRange,
   alertContext,
 }: {
   errors: JsErrorGroup[];
@@ -87,23 +91,25 @@ export function JsErrorsPanel({
   viewAllHref?: string;
   /** Whether less frequent groups were left out; the full list then says so. */
   hasMoreErrors?: boolean;
+  /** The time range the groups' histograms cover; without it the table has no histogram column. */
+  histogramRange?: ApplicationErrorsResponse['histogramRange'];
   alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
 }) {
   const { formatNumber, formatDate } = useFormatters();
   const { canManageRules } = useCreateAlert();
-  const [selectedKey, setSelectedKey] = useState<ErrorGroupKey>();
+  // The fingerprint identifies a group across responses, whose latest stack trace changes.
+  const [selectedFingerprint, setSelectedFingerprint] = useState<string>();
   // Looked up in the current errors, so the flyout never shows a stale group.
   const selected =
-    selectedKey &&
-    errors.find(({ type, stacktrace }) => {
-      return type === selectedKey.type && stacktrace === selectedKey.stacktrace;
-    });
+    selectedFingerprint === undefined
+      ? undefined
+      : errors.find(({ fingerprint }) => fingerprint === selectedFingerprint);
   // Cleared once a loaded response lacks the group, so the flyout never reopens.
   useEffect(() => {
-    if (selectedKey && !selected && !isLoading) {
-      setSelectedKey(undefined);
+    if (selectedFingerprint !== undefined && !selected && !isLoading) {
+      setSelectedFingerprint(undefined);
     }
-  }, [selectedKey, selected, isLoading]);
+  }, [selectedFingerprint, selected, isLoading]);
   const isCompact = maxRows !== undefined;
   const items = isCompact ? errors.slice(0, maxRows) : errors;
 
@@ -116,7 +122,7 @@ export function JsErrorsPanel({
           <div className="eui-textTruncate">
             <EuiLink
               onClick={() => {
-                return setSelectedKey({ type: error.type, stacktrace: error.stacktrace });
+                return setSelectedFingerprint(error.fingerprint);
               }}
               data-test-subj="digitalExperienceError"
               {...getEbtProps({
@@ -135,6 +141,21 @@ export function JsErrorsPanel({
         );
       },
     },
+    ...(!isCompact && histogramRange
+      ? [
+          {
+            name: OVER_TIME_LABEL,
+            width: '150px',
+            render: (error: JsErrorGroup) => (
+              <ErrorHistogram
+                histogram={error.histogram}
+                range={histogramRange}
+                errorType={error.type ?? UNKNOWN_ERROR_TYPE_LABEL}
+              />
+            ),
+          },
+        ]
+      : []),
     {
       field: 'count',
       name: OCCURRENCES_LABEL,
@@ -180,7 +201,7 @@ export function JsErrorsPanel({
                   ...alertContext,
                   templateId: 'error_group_spike',
                   errorType: error.type ?? '',
-                  errorStacktrace: error.stacktrace ?? '',
+                  errorGroupId: error.fingerprint,
                 }}
               />
             ),
@@ -223,7 +244,7 @@ export function JsErrorsPanel({
         <JsErrorFlyout
           error={selected}
           onClose={() => {
-            return setSelectedKey(undefined);
+            return setSelectedFingerprint(undefined);
           }}
         />
       )}
