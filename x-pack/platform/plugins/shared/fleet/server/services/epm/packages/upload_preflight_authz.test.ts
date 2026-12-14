@@ -572,7 +572,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
       security.authz.checkPrivilegesWithRequest = jest.fn().mockReturnValue({
         atSpaces: jest
           .fn()
-          .mockImplementation(async (spaces: string[], req: { kibana?: string[] }) => ({
+          .mockImplementation(async (spaces: string[], req: { kibana: string[] }) => ({
             hasAllRequested:
               (spaces[0] === mockSpaceId && req.kibana.includes('ui:siemV2/crud')) ||
               (spaces[0] === 'space-a' && req.kibana.includes('ui:siem/crud')),
