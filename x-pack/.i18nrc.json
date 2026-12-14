@@ -274,6 +274,8 @@
     "platform/packages/private/kbn-secrets-ui": { "extraction": "skip", "reason": "pre-GA: only the workflows secrets page uses it, and that page needs the secrets plugin, which is off by default" },
     "platform/plugins/private/data_usage": { "extraction": "skip", "reason": "pre-GA: serverless turns the plugin on but keeps its management app disabled" },
     "platform/plugins/private/search_boost": { "extraction": "skip", "reason": "pre-GA: off by default while the feature is built" },
+    "platform/plugins/shared/context_engine": { "extraction": "skip", "reason": "pre-GA: behind an experimental setting that is off by default, held from translation until it stabilizes" },
+    "platform/plugins/shared/context_engine_agent_builder": { "extraction": "skip", "reason": "pre-GA: behind an experimental setting that is off by default, held from translation until it stabilizes" },
     "platform/plugins/shared/evals": { "extraction": "skip", "reason": "pre-GA: off by default, and observability serverless runs it without UI, routes or privileges" },
     "platform/plugins/shared/inbox": { "extraction": "skip", "reason": "pre-GA: off by default, only test configs turn it on" },
     "platform/plugins/shared/notification_center": { "extraction": "skip", "reason": "pre-GA: off by default" },
