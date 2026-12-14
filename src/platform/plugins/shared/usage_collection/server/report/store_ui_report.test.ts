@@ -7,11 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { storeApplicationUsageMock } from './store_ui_report.test.mocks';
-
 import { savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import { METRIC_TYPE } from '@kbn/analytics';
 import type { ReportSchemaType } from './schema';
+import type { IApplicationUsageBuffer } from './application_usage_buffer';
 import { storeUiReport } from './store_ui_report';
 import { usageCountersServiceMock } from '../usage_counters/usage_counters_service.mock';
 
@@ -19,16 +18,14 @@ describe('store_ui_report', () => {
   let repository: ReturnType<typeof savedObjectsRepositoryMock.create>;
   let usageCountersServiceSetup: ReturnType<typeof usageCountersServiceMock.createSetupContract>;
   let usageCounterMock: ReturnType<typeof usageCountersServiceSetup.createUsageCounter>;
+  let applicationUsage: jest.Mocked<IApplicationUsageBuffer>;
 
   beforeEach(() => {
     usageCountersServiceSetup = usageCountersServiceMock.createSetupContract();
     repository = savedObjectsRepositoryMock.create();
     usageCounterMock = usageCountersServiceSetup.createUsageCounter('dashboards');
     usageCountersServiceSetup.createUsageCounter.mockReturnValue(usageCounterMock);
-  });
-
-  afterEach(() => {
-    storeApplicationUsageMock.mockReset();
+    applicationUsage = { add: jest.fn() };
   });
 
   test('stores report for all types of data', async () => {
@@ -67,7 +64,7 @@ describe('store_ui_report', () => {
         },
       },
     };
-    await storeUiReport(repository, usageCountersServiceSetup, report);
+    await storeUiReport(repository, usageCountersServiceSetup, applicationUsage, report);
     await new Promise((resolve) => setTimeout(resolve, 4000));
 
     expect(usageCountersServiceSetup.createUsageCounter.mock.calls).toMatchInlineSnapshot(`
@@ -134,9 +131,8 @@ describe('store_ui_report', () => {
       ]
     `);
 
-    expect(storeApplicationUsageMock).toHaveBeenCalledTimes(1);
-    expect(storeApplicationUsageMock).toHaveBeenCalledWith(
-      repository,
+    expect(applicationUsage.add).toHaveBeenCalledTimes(1);
+    expect(applicationUsage.add).toHaveBeenCalledWith(
       Object.values(report.application_usage!),
       expect.any(Date)
     );
@@ -149,7 +145,7 @@ describe('store_ui_report', () => {
       uiCounter: void 0,
       application_usage: void 0,
     };
-    await storeUiReport(repository, usageCountersServiceSetup, report);
+    await storeUiReport(repository, usageCountersServiceSetup, applicationUsage, report);
 
     expect(repository.bulkCreate).not.toHaveBeenCalled();
     expect(repository.incrementCounter).not.toHaveBeenCalled();

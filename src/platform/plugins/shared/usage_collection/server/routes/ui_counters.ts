@@ -10,13 +10,15 @@
 import { schema } from '@kbn/config-schema';
 import type { IRouter, ISavedObjectsRepository } from '@kbn/core/server';
 import { storeUiReport, reportSchema } from '../report';
+import type { IApplicationUsageBuffer } from '../report';
 import type { UsageCountersServiceSetup } from '../usage_counters';
 import type { UiCounters } from '../../common/types';
 
 export function registerUiCountersRoute(
   router: IRouter,
   getSavedObjects: () => ISavedObjectsRepository | undefined,
-  usageCounters: UsageCountersServiceSetup
+  usageCounters: UsageCountersServiceSetup,
+  applicationUsage: IApplicationUsageBuffer
 ) {
   router.post(
     {
@@ -41,7 +43,12 @@ export function registerUiCountersRoute(
           throw Error(`The saved objects client hasn't been initialised yet`);
         }
         // we need to create UI counters dynamically if not explicitly created on server-side
-        await storeUiReport(internalRepository, usageCounters, requestBody.report);
+        await storeUiReport(
+          internalRepository,
+          usageCounters,
+          applicationUsage,
+          requestBody.report
+        );
         const bodyOk: UiCounters.v1.UiCountersResponseOk = {
           status: 'ok',
         };

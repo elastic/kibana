@@ -14,15 +14,18 @@ import type { ICollectorSet } from '../collector';
 import { registerUiCountersRoute } from './ui_counters';
 import { registerStatsRoute } from './stats';
 import type { UsageCountersServiceSetup } from '../usage_counters';
+import type { IApplicationUsageBuffer } from '../report';
 export function setupRoutes({
   router,
   usageCounters,
+  applicationUsage,
   getSavedObjects,
   ...rest
 }: {
   router: IRouter;
   getSavedObjects: () => ISavedObjectsRepository | undefined;
   usageCounters: UsageCountersServiceSetup;
+  applicationUsage: IApplicationUsageBuffer;
   config: {
     allowAnonymous: boolean;
     kibanaIndex: string;
@@ -38,6 +41,6 @@ export function setupRoutes({
   metrics: MetricsServiceSetup;
   overallStatus$: Observable<ServiceStatus>;
 }) {
-  registerUiCountersRoute(router, getSavedObjects, usageCounters);
+  registerUiCountersRoute(router, getSavedObjects, usageCounters, applicationUsage);
   registerStatsRoute({ router, ...rest });
 }

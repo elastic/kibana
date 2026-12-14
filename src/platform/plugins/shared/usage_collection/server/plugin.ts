@@ -21,6 +21,7 @@ import type { ICollectorSet } from './collector/types';
 import type { UsageCountersServiceSetup, UsageCountersServiceStart } from './usage_counters/types';
 import { CollectorSet } from './collector';
 import { UsageCountersService } from './usage_counters';
+import { ApplicationUsageBuffer } from './report';
 
 /** Plugin's setup API **/
 export type UsageCollectionSetup = ICollectorSet & UsageCountersServiceSetup;
@@ -32,6 +33,7 @@ export class UsageCollectionPlugin implements Plugin<UsageCollectionSetup, Usage
   private readonly logger: Logger;
   private savedObjects?: ISavedObjectsRepository;
   private usageCountersService?: UsageCountersService;
+  private applicationUsageBuffer?: ApplicationUsageBuffer;
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
     this.logger = this.initializerContext.logger.get();
@@ -56,10 +58,17 @@ export class UsageCollectionPlugin implements Plugin<UsageCollectionSetup, Usage
 
     const usageCountersSetup = this.usageCountersService.setup(core);
 
+    this.applicationUsageBuffer = new ApplicationUsageBuffer({
+      logger: this.logger.get('usage-collection', 'application-usage'),
+      retryCount: config.usageCounters.retryCount,
+      bufferDurationMs: config.usageCounters.bufferDuration.asMilliseconds(),
+    });
+
     const router = core.http.createRouter();
     setupRoutes({
       router,
       usageCounters: usageCountersSetup,
+      applicationUsage: this.applicationUsageBuffer,
       getSavedObjects: () => this.savedObjects,
       collectorSet,
       config: {
@@ -91,11 +100,12 @@ export class UsageCollectionPlugin implements Plugin<UsageCollectionSetup, Usage
   public start({ savedObjects }: CoreStart): UsageCollectionStart {
     this.logger.debug('Starting plugin');
     const config = this.initializerContext.config.get<ConfigType>();
-    if (!this.usageCountersService) {
+    if (!this.usageCountersService || !this.applicationUsageBuffer) {
       throw new Error('plugin setup must be called first.');
     }
 
     this.savedObjects = savedObjects.createInternalRepository();
+    this.applicationUsageBuffer.start(this.savedObjects);
     const usageCountersStart = config.usageCounters.enabled
       ? this.usageCountersService.start({ savedObjects })
       : this.usageCountersService.stop();
@@ -108,5 +118,6 @@ export class UsageCollectionPlugin implements Plugin<UsageCollectionSetup, Usage
   public stop() {
     this.logger.debug('Stopping plugin');
     this.usageCountersService?.stop();
+    this.applicationUsageBuffer?.stop();
   }
 }

@@ -11,12 +11,13 @@ import type { ISavedObjectsRepository } from '@kbn/core/server';
 import moment from 'moment';
 import { chain, sumBy } from 'lodash';
 import type { ReportSchemaType } from './schema';
-import { storeApplicationUsage } from './store_application_usage';
+import type { IApplicationUsageBuffer } from './application_usage_buffer';
 import { type UsageCountersServiceSetup } from '../usage_counters';
 
 export async function storeUiReport(
   internalRepository: ISavedObjectsRepository,
   usageCounters: UsageCountersServiceSetup,
+  applicationUsage: IApplicationUsageBuffer,
   report: ReportSchemaType
 ) {
   const uiCounters = report.uiCounter ? Object.entries(report.uiCounter) : [];
@@ -25,6 +26,8 @@ export async function storeUiReport(
 
   const momentTimestamp = moment();
   const timestamp = momentTimestamp.toDate();
+
+  applicationUsage.add(appUsages, timestamp);
 
   return Promise.allSettled([
     // User Agent
@@ -72,7 +75,5 @@ export async function storeUiReport(
         source: 'ui',
       });
     }),
-    // Application Usage
-    storeApplicationUsage(internalRepository, appUsages, timestamp),
   ]);
 }
