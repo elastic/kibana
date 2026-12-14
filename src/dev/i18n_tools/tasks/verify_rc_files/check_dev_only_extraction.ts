@@ -88,14 +88,31 @@ const describeUndecided = (configPath: string, dirs: string[]) =>
     ...dirs.map((dir) => `  - ${dir}`),
   ].join('\n');
 
-const addDevOnlyOverrides = async (configPath: string, rc: RcFile, dirs: string[]) => {
-  const added = dirs.map(
-    (dir) => [normalize(relative(dirname(configPath), dir)), DEV_ONLY_OVERRIDE] as const
-  );
-  const entries = [...Object.entries(rc.pathOverrides ?? {}), ...added].sort(([a], [b]) =>
-    a.localeCompare(b)
-  );
-  const pathOverrides = Object.fromEntries(entries);
+const withDevOnlySkip = (override?: PathOverride): PathOverride => {
+  if (!override) return DEV_ONLY_OVERRIDE;
+  const { reason, ...decisions } = override;
+
+  return {
+    ...decisions,
+    extraction: DEV_ONLY_OVERRIDE.extraction,
+    reason: `${reason}, ${DEV_ONLY_OVERRIDE.reason}`,
+  };
+};
+
+/** Marks each path as a skipped devOnly package, merged into its existing entry, sorted by path. */
+export const addDevOnlySkips = (
+  pathOverrides: Record<string, PathOverride>,
+  paths: string[]
+): Record<string, PathOverride> => {
+  const added = paths.map((path) => [path, withDevOnlySkip(pathOverrides[path])] as const);
+  const entries = Object.entries({ ...pathOverrides, ...Object.fromEntries(added) });
+
+  return Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b)));
+};
+
+const writeDevOnlySkips = async (configPath: string, rc: RcFile, dirs: string[]) => {
+  const paths = dirs.map((dir) => normalize(relative(dirname(configPath), dir)));
+  const pathOverrides = addDevOnlySkips(rc.pathOverrides ?? {}, paths);
 
   await writeFile(configPath, `${JSON.stringify({ ...rc, pathOverrides }, null, 2)}\n`);
 };
@@ -125,7 +142,7 @@ export function checkDevOnlyExtraction(
       if (!undecidedDirs.length) return;
       if (!fix) throw errorReporter.reportFailure(describeUndecided(configPath, undecidedDirs));
 
-      await addDevOnlyOverrides(configPath, rc, undecidedDirs);
+      await writeDevOnlySkips(configPath, rc, undecidedDirs);
     },
     title: `Checking devOnly packages in ${configPath}`,
   }));

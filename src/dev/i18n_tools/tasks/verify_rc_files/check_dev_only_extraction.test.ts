@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { findUndecidedDevOnlyDirs } from './check_dev_only_extraction';
+import { addDevOnlySkips, findUndecidedDevOnlyDirs } from './check_dev_only_extraction';
 
 describe('findUndecidedDevOnlyDirs', () => {
   it('returns devOnly packages that own messages and have no extraction decision at or above them', () => {
@@ -33,5 +33,23 @@ describe('findUndecidedDevOnlyDirs', () => {
     });
 
     expect(undecided).toEqual(['plugins/undecided']);
+  });
+});
+
+describe('addDevOnlySkips', () => {
+  it('keeps an existing untrackedCheck skip and its reason when adding the extraction skip', () => {
+    const pathOverrides = addDevOnlySkips(
+      { 'plugins/partly_registered': { untrackedCheck: 'skip', reason: 'not registered yet' } },
+      ['plugins/partly_registered', 'plugins/dev_only']
+    );
+
+    expect(pathOverrides).toEqual({
+      'plugins/dev_only': { extraction: 'skip', reason: 'devOnly package, not shipped' },
+      'plugins/partly_registered': {
+        untrackedCheck: 'skip',
+        extraction: 'skip',
+        reason: 'not registered yet, devOnly package, not shipped',
+      },
+    });
   });
 });
