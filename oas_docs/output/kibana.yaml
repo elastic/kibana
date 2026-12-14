@@ -57685,15 +57685,19 @@ paths:
 
         Install a package by uploading a .zip or .tar.gz archive (max 100MB).
 
-        Archives that contain Kibana assets requiring additional privileges are subject to a preflight authorization check before the package is installed. Privileges are checked in every space the package will be installed into.
+        Fleet installs the assets of an uploaded package on the caller's behalf, so the caller needs the privileges to write every asset the archive contains. Fleet checks these privileges before it installs anything. Kibana privileges are checked in every space the package will be installed into, and the check also covers the assets of a previous installation that an upgrade replaces.
 
-        The following asset types require the corresponding Kibana API privilege:
+        The following asset types require the corresponding privilege:
 
-        - `security_rule`: `rules-all`
+        - `security_rule`: the `rules-all` Kibana API privilege
         - `security_rule` with type `machine_learning`: `rules-all` and `ml:canCreateJob`
-        - `security_ai_prompt`: `elasticAssistant`
+        - `security_ai_prompt`: the `elasticAssistant` Kibana API privilege
+        - `ml_module`: the `ml:canCreateJob` Kibana API privilege
+        - `ilm_policy`: the `manage_ilm` cluster privilege
+        - `ml_model`: the `manage_ml` cluster privilege
+        - Any other Kibana asset, such as dashboards, visualizations, data views, tags, and osquery objects: write access to its saved object type, which the feature's All privilege grants (for example, Dashboard: All)
 
-        If any required privilege is missing, the request returns 403 and no assets are written. To learn more, refer to [Upload an integration to Kibana](https://www.elastic.co/docs/extend/integrations/upload-new-integration).<br/><br/>[Required authorization] Route required privileges: integrations-all AND fleet-agent-policies-all.
+        If any required privilege is missing, the request returns 403, the response lists the missing privileges, and no assets are written. To learn more, refer to [Upload an integration to Kibana](https://www.elastic.co/docs/extend/integrations/upload-new-integration).<br/><br/>[Required authorization] Route required privileges: integrations-all AND fleet-agent-policies-all.
       operationId: post-fleet-epm-packages
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -57808,11 +57812,11 @@ paths:
             'application/gzip; application/zip':
               examples:
                 insufficientPrivilegesExample:
-                  description: Caller lacks a privilege required by a gated asset type in the archive
-                  summary: Missing rules-all privilege
+                  description: Caller lacks privileges required by assets in the archive
+                  summary: Missing privileges
                   value:
                     error: Forbidden
-                    message: Insufficient privileges to upload this package
+                    message: 'Insufficient privileges to upload this package. Missing: write access to "dashboard" saved objects in this space; Elasticsearch cluster privilege "manage_ilm" (to install ILM policies).'
                     statusCode: 403
               schema:
                 additionalProperties: false
@@ -57835,13 +57839,13 @@ paths:
             application/json:
               examples:
                 insufficientPrivilegesExample:
-                  description: Caller lacks a privilege required by a gated asset type in the archive
-                  summary: Missing rules-all privilege
+                  description: Caller lacks privileges required by assets in the archive
+                  summary: Missing privileges
                   value:
                     error: Forbidden
-                    message: Insufficient privileges to upload this package
+                    message: 'Insufficient privileges to upload this package. Missing: write access to "dashboard" saved objects in this space; Elasticsearch cluster privilege "manage_ilm" (to install ILM policies).'
                     statusCode: 403
-          description: Forbidden. The caller lacks a Kibana API privilege required by an asset in the archive. No assets are written.
+          description: Forbidden. The caller lacks a privilege required by an asset in the archive. The response lists the missing privileges. No assets are written.
       summary: Install a package by upload
       tags:
         - Elastic Package Manager (EPM)
@@ -177654,17 +177658,53 @@ components:
         - dsl
       title: dsl
       type: object
+    Kibana_HTTP_APIs_kbn-as-code-filters-schema_asCodeEsqlConditionFilterSchema:
+      additionalProperties: false
+      description: A filter on a column that an ES|QL query creates, such as the result of an `EVAL` command. Use it instead of `condition`, because a DSL query cannot filter that column. Set `field` to the column name. Kibana applies the filter as a `WHERE` clause to the ES|QL queries that output the column and ignores it in the other queries. The `value` of an `is` condition must match the type of the column; a string also works for date, ip and version columns.
+      properties:
+        condition:
+          $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_esqlConditionSchema'
+        controlled_by:
+          description: Identifier of the panel that manages this filter. When set, the filter is treated as owned by that panel.
+          type: string
+        data_view_id:
+          description: Identifier of the data view used as context for this filter.
+          type: string
+        disabled:
+          description: When `true`, the filter is inactive and does not affect query results. Defaults to `false`.
+          type: boolean
+        is_multi_index:
+          description: When `true`, the filter can be applied across multiple indices. Defaults to `false`.
+          type: boolean
+        label:
+          description: Human-readable label for the filter, used for display purposes.
+          type: string
+        negate:
+          description: When `true`, the filter is negated and matches documents that do NOT satisfy the condition. Defaults to `false`.
+          type: boolean
+        type:
+          enum:
+            - esql_condition
+          type: string
+      required:
+        - type
+        - condition
+      title: esql_condition
+      type: object
+      x-state: Generally available; added in 9.7.0
     Kibana_HTTP_APIs_kbn-as-code-filters-schema_asCodeFilterSchema:
-      description: A filter applied to query results. Can be a field condition (`condition`), a logical group of conditions (`group`), a raw Elasticsearch DSL query (`dsl`), or a geo spatial query (`spatial`).
+      description: A filter applied to query results. Can be a field condition (`condition`), a condition on an ES|QL column (`esql_condition`), a logical group of conditions (`group`), a raw Elasticsearch DSL query (`dsl`), or a geo spatial query (`spatial`).
       discriminator:
         mapping:
           condition: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_asCodeConditionFilterSchema'
           dsl: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_asCodeDSLFilterSchema'
+          esql_condition: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_asCodeEsqlConditionFilterSchema'
           group: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_asCodeGroupFilterSchema'
           spatial: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_asCodeSpatialFilterSchema'
         propertyName: type
       oneOf:
         - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_asCodeConditionFilterSchema'
+        - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_asCodeEsqlConditionFilterSchema'
         - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_asCodeGroupFilterSchema'
         - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_asCodeDSLFilterSchema'
         - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_asCodeSpatialFilterSchema'
@@ -177880,6 +177920,56 @@ components:
         - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_condition_is'
         - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_condition_is_one_of'
         - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_condition_range'
+        - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_condition_exists'
+    Kibana_HTTP_APIs_kbn-as-code-filters-schema_esql_condition_is_one_of:
+      additionalProperties: false
+      description: Matches rows where `field` equals any value in a provided list.
+      properties:
+        field:
+          description: Name of the document field the condition evaluates.
+          type: string
+        negate:
+          description: When `true`, the filter is negated and matches documents that do NOT satisfy the condition. Defaults to `false`.
+          type: boolean
+        operator:
+          enum:
+            - is_one_of
+          type: string
+        value:
+          anyOf:
+            - items:
+                type: string
+              maxItems: 10000
+              minItems: 1
+              type: array
+            - items:
+                type: number
+              maxItems: 10000
+              minItems: 1
+              type: array
+            - items:
+                type: boolean
+              maxItems: 10000
+              minItems: 1
+              type: array
+          description: Homogeneous array of values to match against the column.
+      required:
+        - field
+        - operator
+        - value
+      title: is_one_of
+      type: object
+    Kibana_HTTP_APIs_kbn-as-code-filters-schema_esqlConditionSchema:
+      description: 'A condition on a column created by an ES|QL query: `is`, `is_one_of` or `exists`.'
+      discriminator:
+        mapping:
+          exists: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_condition_exists'
+          is: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_condition_is'
+          is_one_of: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_esql_condition_is_one_of'
+        propertyName: operator
+      oneOf:
+        - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_condition_is'
+        - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_esql_condition_is_one_of'
         - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_condition_exists'
     Kibana_HTTP_APIs_kbn-as-code-filters-schema_groupConditionSchema:
       additionalProperties: false
