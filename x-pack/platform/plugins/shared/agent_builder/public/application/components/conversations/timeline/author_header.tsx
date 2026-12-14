@@ -203,26 +203,24 @@ export const AuthorHeader: React.FC<AuthorHeaderProps> = ({
           flex-wrap: wrap;
         `}
       >
-        {name && (
-          <>
-            <AuthorName name={name} isActive={isActive} />
-            {showAgentBadge && <AgentBadge />}
-            {(label || origin || startedAt) && <AuthorSeparator />}
-          </>
-        )}
-        {label && (
-          <>
-            <AuthorLabel label={label} />
-            {(origin || startedAt) && <AuthorSeparator />}
-          </>
-        )}
-        {origin && (
-          <>
-            <AuthorOrigin origin={origin} />
-            {startedAt && <AuthorSeparator />}
-          </>
-        )}
-        {startedAt && <AuthorTime startedAt={startedAt} />}
+        {[
+          name && (
+            <React.Fragment key="name">
+              <AuthorName name={name} isActive={isActive} />
+              {showAgentBadge && <AgentBadge />}
+            </React.Fragment>
+          ),
+          label && <AuthorLabel key="label" label={label} />,
+          origin && <AuthorOrigin key="origin" origin={origin} />,
+          startedAt && <AuthorTime key="time" startedAt={startedAt} />,
+        ]
+          .filter(Boolean)
+          .map((part, index) => (
+            <React.Fragment key={index}>
+              {index > 0 && <AuthorSeparator />}
+              {part}
+            </React.Fragment>
+          ))}
       </span>
     </div>
   );

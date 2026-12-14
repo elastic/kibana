@@ -6,7 +6,8 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, useEuiTheme } from '@elastic/eui';
+import { css } from '@emotion/react';
 import type {
   AssistantResponse,
   ConversationRoundStep,
@@ -36,6 +37,9 @@ interface AgentResponseProps {
   triggerAttachmentRefs?: AttachmentVersionRef[];
   /** The execution id; enables the feedback buttons when set. */
   executionId?: string;
+  isLatest?: boolean;
+  isActive?: boolean;
+  startedAt?: string;
 }
 
 /** The assistant's turn: shared presenter for both the finished run and the in-flight one. */
@@ -48,11 +52,21 @@ export const AgentResponse: React.FC<AgentResponseProps> = ({
   attachmentRefs,
   triggerAttachmentRefs,
   executionId,
+  isLatest,
+  isActive,
+  startedAt,
 }) => {
+  const { euiTheme } = useEuiTheme();
   const conversationId = useConversationId();
 
   return (
-    <EuiFlexGroup direction="column" gutterSize="m">
+    <EuiFlexGroup
+      direction="column"
+      gutterSize="none"
+      css={css`
+        row-gap: ${euiTheme.size.base};
+      `}
+    >
       {groupSteps(steps).length > 0 && (
         <EuiFlexItem grow={false}>
           <EventSteps
@@ -73,6 +87,9 @@ export const AgentResponse: React.FC<AgentResponseProps> = ({
           attachmentRefs={attachmentRefs}
           conversationId={conversationId}
           executionId={executionId}
+          isLatest={isLatest}
+          isActive={isActive}
+          startedAt={startedAt}
         />
       </EuiFlexItem>
       {!isLoading && (

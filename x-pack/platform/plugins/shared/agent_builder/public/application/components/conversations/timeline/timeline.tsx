@@ -85,6 +85,7 @@ export const Timeline: React.FC<TimelineProps> = ({
                   agent={agent}
                   conversationAttachments={conversationAttachments}
                   isResuming={isResuming && index === lastTurnIndex}
+                  isLatest={index === lastTurnIndex}
                 />
               );
               break;

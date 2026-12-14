@@ -30,6 +30,7 @@ import { UserMessageText } from './user_message_text';
 import { UserMessageAvatar } from './user_message_avatar';
 import { AuthorHeader, MessageTime } from '../author_header';
 import { UserMessageImages } from './user_message_images';
+import { useHoverOrFocus } from '../use_hover_or_focus';
 import { useUserMessageThumbnails } from './use_user_message_thumbnails';
 
 const labels = {
@@ -66,8 +67,7 @@ export const UserMessage = ({
   fallbackAttachments,
 }: UserMessageProps) => {
   const { euiTheme } = useEuiTheme();
-  const [isHovering, setIsHovering] = useState(false);
-  const [isFocused, setIsFocused] = useState(false);
+  const { isActive, handlers } = useHoverOrFocus();
   const [hoveredImageName, setHoveredImageName] = useState<string | null>(null);
   const {
     profile: authorProfile,
@@ -81,7 +81,6 @@ export const UserMessage = ({
     actorFilter: USER_ACTOR_FILTER,
   });
 
-  const isActive = isHovering || isFocused;
   const hasText = input.trim().length > 0;
   const hasBubble = hasText || thumbnails.length > 0;
 
@@ -96,20 +95,21 @@ export const UserMessage = ({
   `;
 
   const side = isCurrentUser ? 'end' : 'start';
+  const rowDirection = isCurrentUser ? 'row-reverse' : 'row';
   const avatarColumnWidth = euiTheme.size.l;
   const textInset = `calc(${avatarColumnWidth} + ${euiTheme.size.m})`;
 
   const layoutStyles = css`
     display: flex;
     flex-direction: column;
-    align-items: flex-${isCurrentUser ? 'end' : 'start'};
+    align-items: flex-${side};
     row-gap: ${euiTheme.size.xxs};
     inline-size: 100%;
   `;
 
   const headerStyles = css`
     display: flex;
-    flex-direction: ${isCurrentUser ? 'row-reverse' : 'row'};
+    flex-direction: ${rowDirection};
     align-items: center;
     column-gap: ${euiTheme.size.m};
   `;
@@ -122,7 +122,7 @@ export const UserMessage = ({
 
   const footerStyles = css`
     display: flex;
-    flex-direction: ${isCurrentUser ? 'row-reverse' : 'row'};
+    flex-direction: ${rowDirection};
     align-items: center;
     column-gap: ${euiTheme.size.base};
     min-block-size: ${euiTheme.size.l};
@@ -131,26 +131,13 @@ export const UserMessage = ({
     transition: opacity 0.2s ease;
   `;
 
-  const handleBlur = (event: React.FocusEvent<HTMLDivElement>) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) {
-      setIsFocused(false);
-    }
-  };
-
   return (
-    <div
-      css={layoutStyles}
-      onMouseEnter={() => setIsHovering(true)}
-      onMouseLeave={() => setIsHovering(false)}
-      onFocus={() => setIsFocused(true)}
-      onBlur={handleBlur}
-      data-test-subj="agentBuilderUserMessageLayout"
-    >
+    <div css={layoutStyles} {...handlers} data-test-subj="agentBuilderUserMessageLayout">
       <div css={headerStyles}>
         <div data-test-subj="agentBuilderUserMessageAvatar">
           <UserMessageAvatar profile={authorProfile} name={authorName} />
         </div>
-        <AuthorHeader name={authorName} origin={origin} isActive={isHovering} />
+        <AuthorHeader name={authorName} origin={origin} isActive={isActive} />
       </div>
       {hasBubble && (
         <div css={bubbleStyles} data-test-subj="agentBuilderUserMessageContent">
@@ -184,7 +171,7 @@ export const UserMessage = ({
       <div css={footerStyles} data-test-subj="agentBuilderUserMessageFooter">
         {hasText && (
           <>
-            <ResponseActions content={input} isVisible={isActive} copyTarget="prompt" />
+            <ResponseActions content={input} isVisible copyTarget="prompt" />
             <MessageTime startedAt={startedAt} />
           </>
         )}
