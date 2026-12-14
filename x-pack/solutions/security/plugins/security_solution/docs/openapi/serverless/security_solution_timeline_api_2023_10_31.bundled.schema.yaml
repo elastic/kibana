@@ -311,6 +311,18 @@ paths:
       requestBody:
         content:
           application/json:
+            examples:
+              differentNotesPerAlertGroup:
+                summary: Add a different note to each group of alerts
+                value:
+                  notes:
+                    - alert_ids:
+                        - 5d4f1a7e9c1b3d2e8f6a0b11
+                        - 7a1c3e5f9b2d4c6e8a0f1d22
+                      note: Confirmed malicious. Host isolated.
+                    - alert_ids:
+                        - 9b8d6f4e2c0a1b3d5f7e9a33
+                      note: Benign. Scheduled backup job.
             schema:
               type: object
               properties:
@@ -328,9 +340,48 @@ paths:
         '200':
           content:
             application/json:
+              examples:
+                partialSuccess:
+                  summary: One note created and one alert not found
+                  value:
+                    created:
+                      - alert_id: 5d4f1a7e9c1b3d2e8f6a0b11
+                        note_id: 709f99c6-89b6-4953-9160-35945c8e174e
+                    errors:
+                      - alert_id: 7a1c3e5f9b2d4c6e8a0f1d22
+                        message: Alert not found
+                        status_code: 404
               schema:
                 $ref: '#/components/schemas/BulkCreateAlertNotesResult'
           description: The created notes and the alerts that failed.
+        '400':
+          content:
+            application/json:
+              examples:
+                duplicateAlert:
+                  value:
+                    message: Alert [id=5d4f1a7e9c1b3d2e8f6a0b11] is listed in more than one notes
+                      entry
+                    status_code: 400
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/PlatformErrorResponse'
+                  - $ref: '#/components/schemas/SiemErrorResponse'
+          description: The request is invalid, for example an alert is listed in more than
+            one entry or the entries list more than 2000 alerts.
+        '403':
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  value:
+                    error: Forbidden
+                    message: API [POST /api/note/alerts/_bulk_create] is unauthorized for user, this
+                      action is granted by the Kibana privileges [notes_write]
+                    statusCode: 403
+              schema:
+                $ref: '#/components/schemas/PlatformErrorResponse'
+          description: The user does not have the Timeline and Notes write privilege.
       summary: Add notes to many alerts
       tags:
         - Security Timeline API
@@ -1901,6 +1952,19 @@ components:
           example: casetester
           nullable: true
           type: string
+    PlatformErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+        statusCode:
+          type: integer
+      required:
+        - statusCode
+        - error
+        - message
     QueryMatchResult:
       type: object
       properties:
@@ -2216,6 +2280,16 @@ components:
             serializedQuery:
               nullable: true
               type: string
+    SiemErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        status_code:
+          type: integer
+      required:
+        - status_code
+        - message
     Sort:
       oneOf:
         - $ref: '#/components/schemas/SortObject'
