@@ -1017,9 +1017,13 @@ export const UpdateCaseRequest = lazySchema(() =>
       * The words and phrases that help categorize cases. The array replaces the existing tags of the case, so include every tag that the case should keep. It can be an empty array.
 
       */
-          tags: CaseTags.describe(
-            'The words and phrases that help categorize cases. The array replaces the existing tags of the case, so include every tag that the case should keep. It can be an empty array.\n'
-          ),
+          tags: z
+            .array(z.string().max(256))
+            .max(200)
+            .optional()
+            .describe(
+              'The words and phrases that help categorize cases. The array replaces the existing tags of the case, so include every tag that the case should keep. It can be an empty array.\n'
+            ),
           title: CaseTitle.optional(),
           closeReason: CaseCloseSyncReason.optional(),
           /**
