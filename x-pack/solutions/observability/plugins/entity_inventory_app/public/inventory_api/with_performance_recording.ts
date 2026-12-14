@@ -19,12 +19,14 @@ const toListDiagnostics = ({
   truncated,
   rows,
   unavailableColumns,
+  alertCounts,
 }: ListResponse): ListCallDiagnostics => ({
   queries,
   probes,
   timings,
   truncated,
   unavailableColumns,
+  alertCountsQuery: alertCounts?.query ?? null,
   rowCount: rows.length,
 });
 
