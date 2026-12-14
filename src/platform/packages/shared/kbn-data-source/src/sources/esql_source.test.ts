@@ -999,6 +999,26 @@ describe('EsqlSource', () => {
       expect(names(await source.getFilterableFields(http))).toEqual(['host']);
     });
 
+    it('returns the fields without http when create resolved the time field of a source command', async () => {
+      const http = createSchemaHttp({ 'FROM resolved-*': ['@timestamp', 'extension'] });
+      const source = await EsqlSource.create({ query: 'FROM resolved-*', http });
+
+      expect(source.timeFieldName).toBe('@timestamp');
+      expect(names(await source.getFilterableFields())).toEqual(['@timestamp', 'extension']);
+    });
+
+    it('returns a source that resolved its time field to a create with that time field', async () => {
+      const http = createSchemaHttp({ 'FROM shared-*': ['@timestamp', 'extension'] });
+      const resolved = await EsqlSource.create({ query: 'FROM shared-*', http });
+
+      const explicit = await EsqlSource.create({
+        query: 'FROM shared-*',
+        timeFieldName: '@timestamp',
+      });
+
+      expect(explicit).toBe(resolved);
+    });
+
     it('does not request the time field for the dataset of a source without one', async () => {
       const http = {
         post: jest.fn(async (path: string) =>

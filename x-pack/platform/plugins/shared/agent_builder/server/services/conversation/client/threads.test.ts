@@ -225,7 +225,7 @@ describe('copyForThread', () => {
 describe('threadWithoutParentHistory', () => {
   const withPermissions = (conversation: Conversation): ConversationWithPermissions => ({
     ...conversation,
-    permissions: { rename: true, delete: true, update_access_control: false },
+    permissions: { rename: true, delete: true, update_access_control: false, feedback: false },
   });
 
   it('drops the events copied from the parent and their rounds', () => {
